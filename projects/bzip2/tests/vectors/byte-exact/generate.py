@@ -17,12 +17,24 @@ def root1000():
     return bytes(out)
 
 
+def digits4999():
+    """4999 ASCII digits `0`-`3`: the 4-runs among them make RLE1 emit a count byte 0, the
+    block's smallest byte, and no `00` pair occurs (seed 93 is one of several such seeds)."""
+    state = 93
+    out = bytearray()
+    for _ in range(4999):
+        state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+        out.append(b"0123"[(state >> 16) & 3])
+    return bytes(out)
+
+
 cases = {
     "empty": b"",
     "one": b"a",
     "abab-under": b"ab" * 4999,
     "abab-over": b"ab" * 5500,
     "full-block-pending-run": b"\0" + b"ab" * 49990 + b"a",
+    "digits-count-zero": digits4999() * 2,
     "same-under": b"a" * 9999,
     "same-over": b"a" * 11000,
     "pattern1000-under": root1000() * 9,

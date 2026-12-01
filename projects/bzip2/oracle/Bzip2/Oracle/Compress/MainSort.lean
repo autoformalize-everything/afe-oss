@@ -205,11 +205,12 @@ def sort? (input : ByteArray) : Option (Array Nat) := Id.run do
             budget := left
             if budget < 0 then return none
         smallDone := smallDone.set! sb true
-    let mut copyStart := Array.replicate 256 0
-    let mut copyEnd := Array.replicate 256 0
+    -- `copyEnd` and `rev` are signed in C (`Int32`) and can be -1 (`blocksort.c:919-934`).
+    let mut copyStart : Array Nat := Array.replicate 256 0
+    let mut copyEnd : Array Int := Array.replicate 256 0
     for j in [0:256] do
       copyStart := copyStart.set! j count[j * 256 + ss]!
-      copyEnd := copyEnd.set! j (count[j * 256 + ss + 1]! - 1)
+      copyEnd := copyEnd.set! j ((count[j * 256 + ss + 1]! : Int) - 1)
     let mut fwd := count[ss * 256]!
     while fwd < copyStart[ss]! do
       let k := (p[fwd]! + n - 1) % n
@@ -218,12 +219,12 @@ def sort? (input : ByteArray) : Option (Array Nat) := Id.run do
         p := p.set! copyStart[c]! k
         copyStart := copyStart.modify c (· + 1)
       fwd := fwd + 1
-    let mut rev := count[(ss + 1) * 256]! - 1
+    let mut rev : Int := (count[(ss + 1) * 256]! : Int) - 1
     while rev > copyEnd[ss]! do
-      let k := (p[rev]! + n - 1) % n
+      let k := (p[rev.toNat]! + n - 1) % n
       let c := (input.get! k).toNat
       if !bigDone[c]! then
-        p := p.set! copyEnd[c]! k
+        p := p.set! copyEnd[c]!.toNat k
         copyEnd := copyEnd.modify c (· - 1)
       rev := rev - 1
     for c in [0:256] do smallDone := smallDone.set! (c * 256 + ss) true

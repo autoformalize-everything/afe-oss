@@ -11,8 +11,9 @@ inverse links (`decompress.c:565-570`), then starts at the link of `origPtr`
 walk, provided the table has the specified low bytes and links. The table is represented by
 the decoder's `Array UInt32`; the spec uses a list of bytes.
 
-The table construction and forward prefix-doubling sort remain to be proved. Independently,
-every nonempty block has at least one valid original row in the spec's sorted rotations.
+The general table construction and forward prefix-doubling sort remain to be proved. The
+single-byte table is handled directly. Independently, every nonempty block has at least one
+valid original row in the spec's sorted rotations.
 -/
 
 namespace Bzip2.Proofs.Bwt
@@ -28,6 +29,13 @@ def TableMatches (L : List UInt8) (tt : Array UInt32) : Prop :=
 
 /-- The low byte of a decoder table entry. -/
 def lowByte (x : UInt32) : UInt8 := (x &&& 0xff).toUInt8
+
+private theorem lowByte_toUInt32 (x : UInt8) : lowByte x.toUInt32 = x := by
+  suffices hmask : x &&& 255 = x by
+    simpa [lowByte, UInt32.toUInt8_and] using hmask
+  apply UInt8.toBitVec_inj.mp
+  change x.toBitVec &&& (255#8) = x.toBitVec
+  exact BitVec.and_allOnes
 
 /-- Two decoder tables have the same length and low bytes at every index. -/
 private def LowBytesEqual (raw cur : Array UInt32) : Prop :=
@@ -185,6 +193,14 @@ theorem decode_bwt_of_high_links (L : List UInt8) (p : Nat) (raw : Array UInt32)
 def rawLastColumn (raw : Array UInt32) : List UInt8 :=
   raw.toList.map lowByte
 
+/-- Link construction preserves the entire last column, not just each individual byte. -/
+theorem rawLastColumn_links (raw : Array UInt32) (c : Array Nat) :
+    rawLastColumn (Oracle.Decompress.Block.links raw c) = rawLastColumn raw := by
+  apply List.ext_getElem?
+  intro i
+  simp only [rawLastColumn, List.getElem?_map, Array.getElem?_toList]
+  exact links_low_byte raw c i
+
 /-- The BWT inverse before randomisation, RLE1 and CRC checking. A bad `origPtr` is rejected
 at the same range check as the decoder (`decompress.c:497-498`); the table is then linked and
 walked as in `decompress.c:565-572`. -/
@@ -255,6 +271,43 @@ theorem inverseChecked_eq_spec_of_high_links (raw : Array UInt32) (c : Array Nat
     inverseChecked raw c p = .ok (Spec.Bwt.decodeBwt (rawLastColumn raw) p) := by
   exact inverseChecked_eq_spec raw c p hp ((links_tableMatches_iff raw c).2 hn)
 
+/-- Every accepted pure inverse produces one byte for each entry of the raw table. -/
+theorem inverseChecked_ok_length (raw : Array UInt32) (c : Array Nat) (p : Nat)
+    (out : List UInt8) (h : inverseChecked raw c p = .ok out) :
+    out.length = raw.size := by
+  unfold inverseChecked at h
+  split_ifs at h with hp
+  · cases h
+    exact inverseWalk_length _ _ _
+
+private theorem array_modify_id {α : Type} (a : Array α) (i : Nat) :
+    a.modify i (fun x => x) = a := by
+  apply Array.ext
+  · simp
+  · intro j hj hj'
+    rw [Array.getElem_modify]
+    split_ifs <;> rfl
+
+/-- The one-entry inverse table is unchanged by link construction: its index is zero, so
+the high-bit update in `decompress.c:565-570` writes zero. -/
+theorem links_singleton (x : UInt8) (c : Array Nat) :
+    Oracle.Decompress.Block.links #[x.toUInt32] c = #[x.toUInt32] := by
+  simp [Oracle.Decompress.Block.links, array_modify_id]
+
+/-- The checked oracle inverse recovers a one-byte block for any initial count table. -/
+theorem inverseChecked_singleton (x : UInt8) (c : Array Nat) :
+    inverseChecked #[x.toUInt32] c 0 = .ok [x] := by
+  have hx : x.toNat >>> 8 = 0 := by
+    rw [Nat.shiftRight_eq_div_pow]
+    have h := x.toNat_lt
+    omega
+  suffices hmask : x &&& 255 = x by
+    simpa [inverseChecked, inverseWalk, Oracle.Decompress.Block.Walk.next,
+      links_singleton, hx] using hmask
+  apply UInt8.toBitVec_inj.mp
+  change x.toBitVec &&& (255#8) = x.toBitVec
+  exact BitVec.and_allOnes
+
 /-- The oracle rejects an out-of-range `origPtr` before constructing the inverse table
 (`decompress.c:497-498`). -/
 theorem output_invalid_origPtr (h : Oracle.Decompress.Header.Header)
@@ -280,6 +333,21 @@ theorem inverse_singleton (x : UInt8) :
   simp [Spec.Bwt.IsOrigPtr, Spec.Bwt.decodeBwt, Spec.Bwt.walk, Spec.Bwt.next,
     Spec.Bwt.slot, Spec.Bwt.cftab, Spec.Bwt.bwt, Spec.Bwt.sortedRotations,
     Spec.Bwt.rotation, List.rotate]
+
+/-- On a one-byte block, the checked oracle inverse equals the spec's inverse without any
+table-link premise. -/
+theorem inverseChecked_singleton_eq_spec (x : UInt8) (c : Array Nat) :
+    inverseChecked #[x.toUInt32] c 0 =
+      .ok (Spec.Bwt.decodeBwt (rawLastColumn #[x.toUInt32]) 0) := by
+  rw [inverseChecked_singleton]
+  have hr : rawLastColumn #[x.toUInt32] = [x] := by
+    simp [rawLastColumn, lowByte_toUInt32]
+  rw [hr]
+  have hb : Spec.Bwt.bwt [x] = [x] := by
+    simp [Spec.Bwt.bwt, Spec.Bwt.sortedRotations, Spec.Bwt.rotation]
+  have hs := (inverse_singleton x).2
+  rw [hb] at hs
+  exact congrArg Except.ok hs.symm
 
 /-- The spec's last column has one byte for each rotation. -/
 theorem bwt_length (b : List UInt8) : (Spec.Bwt.bwt b).length = b.length := by

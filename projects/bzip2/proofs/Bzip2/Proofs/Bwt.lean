@@ -1,6 +1,7 @@
 import Bzip2.Spec.Bwt
 import Bzip2.Oracle.Decompress.Block
 import Mathlib.Data.List.Rotate
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # The BWT inverse walk
@@ -12,8 +13,8 @@ walk, provided the table has the specified low bytes and links. The table is rep
 the decoder's `Array UInt32`; the spec uses a list of bytes.
 
 The general table construction and forward prefix-doubling sort remain to be proved. The
-single-byte table is handled directly. Independently, every nonempty block has at least one
-valid original row in the spec's sorted rotations.
+single-byte inverse table is handled directly. Independently, every nonempty block has at
+least one valid original row in the spec's sorted rotations.
 -/
 
 namespace Bzip2.Proofs.Bwt
@@ -352,6 +353,146 @@ theorem inverseChecked_singleton_eq_spec (x : UInt8) (c : Array Nat) :
 /-- The spec's last column has one byte for each rotation. -/
 theorem bwt_length (b : List UInt8) : (Spec.Bwt.bwt b).length = b.length := by
   simp [Spec.Bwt.bwt, Spec.Bwt.sortedRotations]
+
+/-- Every last-column index fills a row inside the table. This is the bound needed by the
+link update (`decompress.c:565-570`). -/
+theorem slot_lt (L : List UInt8) (i : Nat) (hi : i < L.length) :
+    Spec.Bwt.slot L i < L.length := by
+  induction L generalizing i with
+  | nil => simp at hi
+  | cons a l ih =>
+    cases i with
+    | zero =>
+      simp only [Spec.Bwt.slot, Spec.Bwt.cftab, List.getD_cons_zero,
+        List.take_zero, List.filter_nil, List.length_nil, Nat.add_zero]
+      have h : ((a :: l).filter (· < a)).length < (a :: l).length := by
+        simpa using Nat.lt_succ_of_le
+          (List.length_filter_le (fun x : UInt8 => decide (x < a)) l)
+      exact h
+    | succ i =>
+      have hi' : i < l.length := by simpa using hi
+      have h := ih i hi'
+      simp only [Spec.Bwt.slot, Spec.Bwt.cftab] at h ⊢
+      simp only [List.getD_cons_succ, List.take_succ_cons, List.filter_cons,
+        List.length_cons] at *
+      split_ifs with hlt heq
+      · have heq' : a = l.getD i 0 := by simpa using heq
+        subst a
+        simp at hlt
+      · simp only [List.length_cons]
+        omega
+      · simp only [List.length_cons]
+        omega
+      · omega
+
+private theorem cftab_add_count_le (L : List UInt8) (a b : UInt8) (hab : a < b) :
+    Spec.Bwt.cftab L a + L.count a ≤ Spec.Bwt.cftab L b := by
+  induction L with
+  | nil => simp [Spec.Bwt.cftab]
+  | cons x xs ih =>
+    have h := ih
+    simp only [Spec.Bwt.cftab, List.filter_cons, List.count_cons] at *
+    by_cases hxa : x < a
+    · have hxb : x < b := UInt8.lt_iff_toNat_lt.mpr
+        (Nat.lt_trans (UInt8.lt_iff_toNat_lt.mp hxa) (UInt8.lt_iff_toNat_lt.mp hab))
+      have hne : x ≠ a := by
+        intro he
+        subst x
+        simp at hxa
+      simp [hxa, hxb, hne] at *
+      omega
+    · by_cases hxe : x = a
+      · subst x
+        simp [hab] at *
+        omega
+      · by_cases hxb : x < b
+        · simp [hxa, hxe, hxb] at *
+          omega
+        · simp [hxa, hxe, hxb] at *
+          omega
+
+private theorem slot_lt_of_byte_lt (L : List UInt8) (i j : Nat) (hi : i < L.length)
+    (hbyte : L.getD i 0 < L.getD j 0) :
+    Spec.Bwt.slot L i < Spec.Bwt.slot L j := by
+  have hp : (L.take i).count (L.getD i 0) < L.count (L.getD i 0) := by
+    simpa [List.getD, hi] using
+      (List.count_getElem_take_lt_count (xs := L) (i := i))
+  have hc := cftab_add_count_le L (L.getD i 0) (L.getD j 0) hbyte
+  simp only [Spec.Bwt.slot]
+  rw [← List.count_eq_length_filter, ← List.count_eq_length_filter]
+  omega
+
+private theorem slot_strict_same_byte (L : List UInt8) (i j : Nat) (hi : i < L.length)
+    (hij : i < j) (heq : L.getD i 0 = L.getD j 0) :
+    Spec.Bwt.slot L i < Spec.Bwt.slot L j := by
+  have hcount : (L.take i).count (L.getD i 0) <
+      (L.take j).count (L.getD i 0) := by
+    have hsucc : (L.take (i + 1)).count (L.getD i 0) =
+        (L.take i).count (L.getD i 0) + 1 := by
+      simpa [List.getD, hi] using (List.count_getElem_take_succ (xs := L) (i := i))
+    have hmono : (L.take (i + 1)).count (L.getD i 0) ≤
+        (L.take j).count (L.getD i 0) :=
+      (List.take_sublist_take_left (Nat.succ_le_iff.mpr hij)).count_le _
+    omega
+  unfold Spec.Bwt.slot
+  rw [← heq]
+  rw [← List.count_eq_length_filter, ← List.count_eq_length_filter]
+  omega
+
+/-- Distinct positions in the last column occupy distinct slots in the linked table. -/
+theorem slot_injective (L : List UInt8) (i j : Nat) (hi : i < L.length)
+    (hj : j < L.length) (hslot : Spec.Bwt.slot L i = Spec.Bwt.slot L j) : i = j := by
+  by_contra hne
+  have horder : i < j ∨ j < i := by omega
+  rcases lt_trichotomy (L.getD i 0).toNat (L.getD j 0).toNat with hlt | heq | hgt
+  · have h := slot_lt_of_byte_lt L i j hi (UInt8.lt_iff_toNat_lt.mpr hlt)
+    omega
+  · have heq' : L.getD i 0 = L.getD j 0 := UInt8.toNat_inj.mp heq
+    rcases horder with hij | hji
+    · have h := slot_strict_same_byte L i j hi hij heq'
+      omega
+    · have h := slot_strict_same_byte L j i hj hji heq'.symm
+      omega
+  · have h := slot_lt_of_byte_lt L j i hj (UInt8.lt_iff_toNat_lt.mpr hgt)
+    omega
+
+/-- Looking up the row occupied by a last-column position gives that position back. -/
+theorem next_slot (L : List UInt8) (i : Nat) (hi : i < L.length) :
+    Spec.Bwt.next L (Spec.Bwt.slot L i) = i := by
+  unfold Spec.Bwt.next
+  have hf : (List.range L.length).find?
+      (fun j => Spec.Bwt.slot L j == Spec.Bwt.slot L i) = some i := by
+    apply List.find?_eq_some_iff_getElem.mpr
+    constructor
+    · simp
+    · refine ⟨i, by simpa using hi, ?_, ?_⟩
+      · simp
+      · intro j hj
+        have hj' : j < L.length := by omega
+        have hne : Spec.Bwt.slot L j ≠ Spec.Bwt.slot L i := by
+          intro heq
+          have hji := slot_injective L j i hj' hi heq
+          omega
+        simp [hne]
+  simp [hf]
+
+/-- Every row in the linked table is filled by one last-column position. -/
+theorem slot_surjective (L : List UInt8) (r : Nat) (hr : r < L.length) :
+    ∃ i, i < L.length ∧ Spec.Bwt.slot L i = r := by
+  let f : Fin L.length → Fin L.length := fun i =>
+    ⟨Spec.Bwt.slot L i.val, slot_lt L i.val i.isLt⟩
+  have hinj : Function.Injective f := by
+    intro i j h
+    apply Fin.ext
+    exact slot_injective L i.val j.val i.isLt j.isLt (congrArg Fin.val h)
+  obtain ⟨i, hi⟩ := Finite.surjective_of_injective hinj ⟨r, hr⟩
+  exact ⟨i.val, i.isLt, congrArg Fin.val hi⟩
+
+/-- The spec's `next` and `slot` maps are inverses on valid rows. -/
+theorem slot_next (L : List UInt8) (r : Nat) (hr : r < L.length) :
+    Spec.Bwt.slot L (Spec.Bwt.next L r) = r := by
+  obtain ⟨i, hi, hs⟩ := slot_surjective L r hr
+  rw [← hs, next_slot L i hi]
 
 /-- A pointer to the original rotation passes the decoder's range check. -/
 theorem origPtr_valid (b : List UInt8) (p : Nat) (hp : Spec.Bwt.IsOrigPtr b p) :

@@ -16,7 +16,9 @@ private def gaps : Array Nat :=
 
 /-- Exchanges two rotation indices. -/
 private def swap (p : Array Nat) (a b : Nat) : Array Nat :=
-  (p.set! a p[b]!).set! b p[a]!
+  let x := p[a]!
+  let y := p[b]!
+  (p.set! a y).set! b x
 
 /-- Compares rotations at a depth and accounts for the work in `mainGtU`
 (`blocksort.c:347-469`). `block` and `quadrant` include 34 overshoot entries. -/

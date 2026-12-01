@@ -4,7 +4,7 @@
  * (`bzlib.c:1262-1271`). Its output is checked with the oracle's one-stream
  * decompressor; the oracle's output is checked with BZ2_bzBuffToBuffDecompress.
  * Both decoded results must equal the input after the level byte. Exact
- * compressed-byte comparison is enabled when AFE_FUZZ_BYTE_EXACT is nonzero.
+ * compressed-byte comparison is on by default (AFE_FUZZ_BYTE_EXACT 0 turns it off).
  */
 #include "bzip2_oracle.h"
 
@@ -16,7 +16,7 @@
 #include <string.h>
 
 #ifndef AFE_FUZZ_BYTE_EXACT
-#define AFE_FUZZ_BYTE_EXACT 0
+#define AFE_FUZZ_BYTE_EXACT 1
 #endif
 
 static void fail(const char *reason)

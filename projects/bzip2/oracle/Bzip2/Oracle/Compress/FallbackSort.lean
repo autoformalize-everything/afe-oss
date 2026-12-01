@@ -13,7 +13,9 @@ namespace Bzip2.Oracle.Compress.FallbackSort
 
 /-- Exchanges the values at two positions in the rotation map. -/
 private def swap (p : Array Nat) (a b : Nat) : Array Nat :=
-  (p.set! a p[b]!).set! b p[a]!
+  let x := p[a]!
+  let y := p[b]!
+  (p.set! a y).set! b x
 
 /-- The insertion pass of `fallbackSimpleSort` (`blocksort.c:36-59`). -/
 private def simpleSort (p eclass : Array Nat) (lo hi : Nat) : Array Nat := Id.run do
@@ -125,12 +127,12 @@ def sort (block : ByteArray) : Array Nat := Id.run do
       if heads[i]! then start := i
       let k := (p[i]! + n - h) % n
       eclass := eclass.set! k start
-    let oldHeads := heads
+    let mut newHeads := heads
     let mut notDone := 0
     let mut lo := 0
     while lo < n do
       let mut hi := lo + 1
-      while hi < n && !oldHeads[hi]! do
+      while hi < n && !heads[hi]! do
         hi := hi + 1
       if hi - lo > 1 then
         notDone := notDone + hi - lo
@@ -138,9 +140,10 @@ def sort (block : ByteArray) : Array Nat := Id.run do
         let mut prev : Option Nat := none
         for i in [lo:hi] do
           let ec := eclass[p[i]!]!
-          if prev != some ec then heads := heads.set! i true
+          if prev != some ec then newHeads := newHeads.set! i true
           prev := some ec
       lo := hi
+    heads := newHeads
     h := h * 2
     if h > n || notDone == 0 then break
   return p

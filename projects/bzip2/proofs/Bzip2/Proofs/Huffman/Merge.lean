@@ -852,18 +852,21 @@ theorem kids_card (α N : Nat) (parent : Array Nat)
   rw [this, Finset.card_pair hab]
 
 /-- The root is the only node without a parent. -/
+theorem roots_eq (N : Nat) (parent : Array Nat) (hr : ∀ x, IsRoot N parent x ↔ x = N) :
+    (Finset.Icc 1 N).filter (fun x => parent[x]! = 0) = {N} := by
+  ext x
+  rw [Finset.mem_filter, Finset.mem_Icc, Finset.mem_singleton]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    exact (hr x).mp ⟨h1, h2, h3⟩
+  · intro h3
+    have := (hr x).mpr h3
+    exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
+
+/-- There is exactly one node without a parent. -/
 theorem roots_card (N : Nat) (parent : Array Nat) (hr : ∀ x, IsRoot N parent x ↔ x = N) :
     ((Finset.Icc 1 N).filter (fun x => parent[x]! = 0)).card = 1 := by
-  have : (Finset.Icc 1 N).filter (fun x => parent[x]! = 0) = {N} := by
-    ext x
-    rw [Finset.mem_filter, Finset.mem_Icc, Finset.mem_singleton]
-    constructor
-    · rintro ⟨⟨h1, h2⟩, h3⟩
-      exact (hr x).mp ⟨h1, h2, h3⟩
-    · intro h3
-      have := (hr x).mpr h3
-      exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
-  rw [this, Finset.card_singleton]
+  rw [roots_eq N parent hr, Finset.card_singleton]
 
 /-- In the light case a walk of `d` steps from a node to a root is at most the root's height
 (low byte of its weight) long. -/

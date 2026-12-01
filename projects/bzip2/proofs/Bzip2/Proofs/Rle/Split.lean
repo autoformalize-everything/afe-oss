@@ -132,6 +132,26 @@ theorem addPairToBlock_ch (s : State) :
       bind_pure_comp, map_pure, pure_bind]
     split <;> exact ⟨rfl, rfl⟩
 
+theorem foldl_crc (crc : UInt32) (c : UInt8) (l : List Nat) :
+    l.foldl (fun b _ => Crc.updateByte b c) crc =
+      (List.replicate l.length c).foldl Crc.updateByte crc := by
+  induction l generalizing crc with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, List.length_cons, List.replicate_succ, List.foldl_cons]
+
+theorem addPairToBlock_crc_inUse (s : State) (c : UInt8) (hc : s.ch = some c) :
+    (addPairToBlock s).crc = (List.replicate s.len c).foldl Crc.updateByte s.crc ∧
+      (addPairToBlock s).inUse = if s.len ≤ 3 then s.inUse.setIfInBounds c.toNat true
+        else (s.inUse.setIfInBounds c.toNat true).setIfInBounds (s.len - 4) true := by
+  unfold addPairToBlock
+  rw [hc]
+  simp only [Id.run, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
+    Nat.sub_zero, Nat.add_one_sub_one, Nat.div_one, List.forIn_pure_yield_eq_foldl,
+    Array.set!_eq_setIfInBounds, bind_pure_comp, map_pure, Nat.reduceAdd, Nat.toUInt8_eq,
+    pure_bind]
+  split <;> exact ⟨(foldl_crc _ _ _).trans (by rw [List.length_range']), rfl⟩
+
 /-! ### The loop of `split` -/
 
 /-- One pass of the loop of `split`: close the block if it is full (`bzlib.c:298`), then add

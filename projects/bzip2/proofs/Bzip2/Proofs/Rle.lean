@@ -2,6 +2,7 @@ import Bzip2.Proofs.Rle.Runs
 import Bzip2.Proofs.Rle.Output
 import Bzip2.Proofs.Rle.Symbols
 import Bzip2.Proofs.Rle.Split
+import Bzip2.Proofs.Rle.SplitFacts
 import Bzip2.Proofs.Rle.MtfCode
 import Bzip2.Proofs.Rle.MtfEncode
 
@@ -19,6 +20,8 @@ decompressor and the compressor. The proofs are in the modules under `Bzip2.Proo
   loop of `BZ2_decompress`, `decompress.c:379-490`).
 * `Bzip2.Proofs.Rle.Split`: the oracle's block splitting with RLE1 encoding (`Blocks.split`,
   `copy_input_until_stop` with `ADD_CHAR_TO_BLOCK`, `bzlib.c:289-329`).
+* `Bzip2.Proofs.Rle.SplitFacts`: what each block of the splitting holds, for the compressor's
+  later stages: its CRC, its `inUse`, its size.
 * `Bzip2.Proofs.Rle.MtfCode`: the specification's MTF/RUNA-RUNB decoder symbol by symbol, and
   the roundtrip of the specification itself (`decode_encode`).
 * `Bzip2.Proofs.Rle.MtfEncode`: the oracle's MTF/RUNA-RUNB encoding (`Mtf.generateMtf`,

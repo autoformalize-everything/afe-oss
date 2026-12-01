@@ -8,10 +8,11 @@ made by `generate.py` from the vendored `bzip2`).
 Every stream is compared byte for byte. The blocks under and over 10 000 bytes
 (`blocksort.c:1044-1046` picks `fallbackSort` below that size) are generated here and compared
 with the vendored stream, at levels 1, 5 and 9: `ab` repeated 4999 and 5500 times, `a` repeated
-9999 and 11000 times, and a 1000-byte pattern repeated 9 and 11 times. The vendored streams of
-the three levels differ only in the level digit of the header (`compress.c:626-627`), which
-`tests/vectors/byte-exact` shows by holding all three; the hex below is the level 9 stream and
-`golden` sets the digit.
+9999 and 11000 times, and a 1000-byte pattern repeated 9 and 11 times. For those six cases,
+the vendored streams at the three levels differ only in the header's level digit
+(`compress.c:626-627`); the hex below is the level 9 stream and `golden` sets the digit.
+The compiled byte-exact vector check also covers a level-1 block that
+reaches `nblockMAX` with one input byte pending (`full-block-pending-run`), at levels 1, 5 and 9.
 -/
 
 open Bzip2.Oracle

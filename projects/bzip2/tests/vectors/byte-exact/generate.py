@@ -22,6 +22,7 @@ cases = {
     "one": b"a",
     "abab-under": b"ab" * 4999,
     "abab-over": b"ab" * 5500,
+    "full-block-pending-run": b"\0" + b"ab" * 49990 + b"a",
     "same-under": b"a" * 9999,
     "same-over": b"a" * 11000,
     "pattern1000-under": root1000() * 9,

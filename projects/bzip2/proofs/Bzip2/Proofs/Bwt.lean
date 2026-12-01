@@ -13,8 +13,9 @@ walk, provided the table has the specified low bytes and links. The table is rep
 the decoder's `Array UInt32`; the spec uses a list of bytes.
 
 The general table construction and forward prefix-doubling sort remain to be proved. The
-single-byte inverse table is handled directly. Independently, every nonempty block has at
-least one valid original row in the spec's sorted rotations.
+single-byte inverse table is handled directly. Every constant-byte block has the spec's
+round-trip property. Independently, every nonempty block has at least one valid original row
+in the spec's sorted rotations.
 -/
 
 namespace Bzip2.Proofs.Bwt
@@ -528,5 +529,71 @@ theorem inverse_unique_of_correct (hc : Spec.Bwt.InverseCorrect) :
   rw [hL] at h₁
   rw [hL'] at h₂
   exact h₁.symm.trans h₂
+
+private theorem sorted_rotations_replicate (x : UInt8) (n : Nat) :
+    Spec.Bwt.sortedRotations (List.replicate n x) =
+      List.replicate n (List.replicate n x) := by
+  unfold Spec.Bwt.sortedRotations
+  simp only [List.length_replicate]
+  have hr : (List.range n).map (Spec.Bwt.rotation (List.replicate n x)) =
+      List.replicate n (List.replicate n x) := by
+    apply List.eq_replicate_iff.mpr
+    constructor
+    · simp
+    · intro y hy
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hy
+      exact List.rotate_replicate x n i
+  rw [hr]
+  apply List.eq_replicate_iff.mpr
+  constructor
+  · simp
+  · intro y hy
+    exact List.eq_of_mem_replicate
+      ((List.perm_insertionSort (r := Spec.Bwt.le)
+        (List.replicate n (List.replicate n x))).mem_iff.mp hy)
+
+/-- The forward specification transforms a nonempty constant-byte block to itself. -/
+theorem bwt_replicate (x : UInt8) (n : Nat) (hn : 0 < n) :
+    Spec.Bwt.bwt (List.replicate n x) = List.replicate n x := by
+  have h : (List.replicate n x).getLastD 0 = x := by
+    rw [List.getLastD_eq_getLast?, List.getLast?_replicate]
+    simp [Nat.ne_of_gt hn]
+  rw [Spec.Bwt.bwt, sorted_rotations_replicate, List.map_replicate, h]
+
+/-- Every row is a valid original pointer for a constant-byte block. -/
+theorem origPtr_replicate (x : UInt8) (n p : Nat) (hp : p < n) :
+    Spec.Bwt.IsOrigPtr (List.replicate n x) p := by
+  simp [Spec.Bwt.IsOrigPtr, sorted_rotations_replicate, hp]
+
+private theorem walk_replicate (x : UInt8) (n k t : Nat) (hn : 0 < n) (ht : t < n) :
+    Spec.Bwt.walk (List.replicate n x) k t = List.replicate k x := by
+  induction k generalizing t with
+  | zero => rfl
+  | succ k ih =>
+    have hb : (List.replicate n x).getD t 0 = x := by
+      simp [List.getD, ht]
+    have ht' : Spec.Bwt.next (List.replicate n x) t < n := by
+      simpa using next_lt (List.replicate n x) (by simpa using hn) t
+    simp only [Spec.Bwt.walk, List.replicate_succ, hb]
+    exact congrArg (List.cons x) (ih _ ht')
+
+/-- The spec's inverse recovers a nonempty constant-byte block from any pointer. -/
+theorem inverse_replicate (x : UInt8) (n p : Nat) (hn : 0 < n) :
+    Spec.Bwt.decodeBwt (Spec.Bwt.bwt (List.replicate n x)) p =
+      List.replicate n x := by
+  rw [bwt_replicate x n hn]
+  unfold Spec.Bwt.decodeBwt
+  simpa using walk_replicate x n n
+    (Spec.Bwt.next (List.replicate n x) p) hn
+    (by simpa using next_lt (List.replicate n x) (by simpa using hn) p)
+
+/-- Every nonempty constant-byte block satisfies the spec's forward/inverse identity. -/
+theorem inverse_correct_replicate (x : UInt8) (n p : Nat)
+    (hp : Spec.Bwt.IsOrigPtr (List.replicate n x) p) :
+    Spec.Bwt.ValidInput (Spec.Bwt.bwt (List.replicate n x)) p ∧
+      Spec.Bwt.decodeBwt (Spec.Bwt.bwt (List.replicate n x)) p =
+        List.replicate n x := by
+  exact ⟨origPtr_valid _ _ hp, inverse_replicate x n p
+    (by simpa using Nat.lt_of_le_of_lt (Nat.zero_le p) hp.1)⟩
 
 end Bzip2.Proofs.Bwt

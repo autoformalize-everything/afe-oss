@@ -71,7 +71,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (source_len != 0)
         memcpy(source, data + 1, source_len);
 
-    /* Leave room for compression overhead; report BZ_OUTBUFF_FULL if insufficient. */
+    /* Leave room for compression overhead; insufficient space returns BZ_OUTBUFF_FULL
+     * (`bzlib.c:1282-1293`). */
     size_t c_cap = (size_t)source_len + source_len / 100 + 601;
     if (c_cap > UINT_MAX) {
         free(source);

@@ -88,7 +88,7 @@ at the first stream only. A disagreement is either an oracle bug, fixed in
 `compress_diff.c` uses the first input byte to choose a level, `1 + byte % 9`, and compresses
 the remaining bytes with both libbz2 and the oracle. It checks that each side decompresses the
 other side's stream to those bytes. The C compressor uses `workFactor = 0`, which libbz2 treats
-as 30. A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
+as 30 (`bzlib.c:1269`). A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
 
 `AFE_FUZZ_BYTE_EXACT` enables a comparison of the compressed bytes when defined as a nonzero
 value at compile time. It is off until the oracle's `compress/byte-exact` work is complete.

@@ -10,8 +10,8 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     build.sh             builds libbz2, the oracle library and the harnesses into build/
     run.sh TARGET SECS   runs one harness for SECS seconds on corpus/TARGET (seeded from corpus/seed)
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
-    compress_diff.c      each side decompresses the other's output to the input; byte-identical
-                         output once the oracle reproduces the C library exactly (planned)
+    compress_diff.c      each side decompresses the other's output to the input; optional
+                         byte-identical output check (off until compress/byte-exact)
     corpus/seed/         committed seed inputs; build/ and other corpora are not committed
     make_seeds.py        rewrites corpus/seed/
 
@@ -82,6 +82,20 @@ same check). Compare with the vendored `bzip2 -d` and the oracle CLI:
 at the first stream only. A disagreement is either an oracle bug, fixed in
 `oracle/Bzip2/Oracle/Decompress*` with the input added as a golden case in
 `tests/vectors/generate.py`, or a question for the spec (`bzip2/spec/*`).
+
+## Differential compression
+
+`compress_diff.c` uses the first input byte to choose a level, `1 + byte % 9`, and compresses
+the remaining bytes with both libbz2 and the oracle. It checks that each side decompresses the
+other side's stream to those bytes. The C compressor uses `workFactor = 0`, which libbz2 treats
+as 30. A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
+
+`AFE_FUZZ_BYTE_EXACT` enables a comparison of the compressed bytes when defined as a nonzero
+value at compile time. It is off until the oracle's `compress/byte-exact` work is complete.
+
+Run the committed seeds with:
+
+    projects/bzip2/fuzz/run.sh compress 60 -runs=0
 
 ## Seeds
 

@@ -181,6 +181,80 @@ theorem decode_bwt_of_high_links (L : List UInt8) (p : Nat) (raw : Array UInt32)
       exact hbytes i hi
     · exact hnext i hi
 
+/-- The last-column bytes stored in an undecorated decoder table. -/
+def rawLastColumn (raw : Array UInt32) : List UInt8 :=
+  raw.toList.map lowByte
+
+/-- The BWT inverse before randomisation, RLE1 and CRC checking. A bad `origPtr` is rejected
+at the same range check as the decoder (`decompress.c:497-498`); the table is then linked and
+walked as in `decompress.c:565-572`. -/
+def inverseChecked (raw : Array UInt32) (c : Array Nat) (p : Nat) :
+    Except Unit (List UInt8) :=
+  if p < raw.size then
+    let tt := Oracle.Decompress.Block.links raw c
+    .ok (inverseWalk tt raw.size ((tt[p]! >>> 8).toNat))
+  else .error ()
+
+/-- The pure inverse accepts exactly the in-range original pointers. -/
+theorem inverseChecked_isOk_iff (raw : Array UInt32) (c : Array Nat) (p : Nat) :
+    (inverseChecked raw c p).isOk = true ↔
+      Spec.Bwt.ValidInput (rawLastColumn raw) p := by
+  unfold inverseChecked
+  split_ifs with hp <;>
+    simp_all [Except.isOk, Except.toBool, Spec.Bwt.ValidInput, rawLastColumn]
+
+/-- A rejected original pointer produces the range error. -/
+theorem inverseChecked_invalid (raw : Array UInt32) (c : Array Nat) (p : Nat)
+    (hp : ¬ Spec.Bwt.ValidInput (rawLastColumn raw) p) :
+    inverseChecked raw c p = .error () := by
+  have hp' : ¬ p < raw.size := by
+    simpa [Spec.Bwt.ValidInput, rawLastColumn] using hp
+  simp only [inverseChecked, hp', ↓reduceIte]
+
+/-- For a linked table with the specified high bits, the pure inverse returns the spec's
+inverse on every accepted original pointer. -/
+theorem inverseChecked_eq_spec (raw : Array UInt32) (c : Array Nat) (p : Nat)
+    (hp : Spec.Bwt.ValidInput (rawLastColumn raw) p)
+    (hm : TableMatches (rawLastColumn raw) (Oracle.Decompress.Block.links raw c)) :
+    inverseChecked raw c p = .ok (Spec.Bwt.decodeBwt (rawLastColumn raw) p) := by
+  have hs : raw.size = (rawLastColumn raw).length := by
+    simp [rawLastColumn]
+  have hp' : p < raw.size := by simpa [Spec.Bwt.ValidInput, hs] using hp
+  simp only [inverseChecked, hp', ↓reduceIte]
+  rw [hs]
+  exact congrArg Except.ok (decode_bwt (rawLastColumn raw) p raw c hp hm)
+
+/-- The decoder's link construction supplies the table size and every low byte. The sole
+remaining table condition is the high-bit inverse permutation. -/
+theorem links_tableMatches_iff (raw : Array UInt32) (c : Array Nat) :
+    TableMatches (rawLastColumn raw) (Oracle.Decompress.Block.links raw c) ↔
+      ∀ i, i < raw.size →
+        ((Oracle.Decompress.Block.links raw c)[i]! >>> 8).toNat =
+          Spec.Bwt.next (rawLastColumn raw) i := by
+  constructor
+  · intro hm i hi
+    exact (hm.2 i (by simpa [rawLastColumn] using hi)).2
+  · intro hn
+    constructor
+    · simp [rawLastColumn, links_size]
+    · intro i hi
+      have hi' : i < raw.size := by simpa [rawLastColumn] using hi
+      constructor
+      · change lowByte ((Oracle.Decompress.Block.links raw c)[i]!) =
+          (rawLastColumn raw).getD i 0
+        rw [links_low_byte_get raw c i hi']
+        simp [rawLastColumn, hi']
+      · exact hn i hi'
+
+/-- High-bit correctness alone suffices for the checked inverse to agree with the spec. -/
+theorem inverseChecked_eq_spec_of_high_links (raw : Array UInt32) (c : Array Nat)
+    (p : Nat) (hp : Spec.Bwt.ValidInput (rawLastColumn raw) p)
+    (hn : ∀ i, i < raw.size →
+      ((Oracle.Decompress.Block.links raw c)[i]! >>> 8).toNat =
+        Spec.Bwt.next (rawLastColumn raw) i) :
+    inverseChecked raw c p = .ok (Spec.Bwt.decodeBwt (rawLastColumn raw) p) := by
+  exact inverseChecked_eq_spec raw c p hp ((links_tableMatches_iff raw c).2 hn)
+
 /-- The oracle rejects an out-of-range `origPtr` before constructing the inverse table
 (`decompress.c:497-498`). -/
 theorem output_invalid_origPtr (h : Oracle.Decompress.Header.Header)

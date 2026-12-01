@@ -10,11 +10,11 @@ equal bytes (`Rle1.Truncated`).
 The decoder (`decStep`) only appends to its output, and what it appends depends on the open run
 only, so a fold splits at any point (`foldl_out`, `foldl_run`). A byte other than the open run's
 byte starts a new run just as it does in the empty state (`decStep_ne`): that is why a run
-written by `add_pair_to_block` (`bzlib.c:216-247`) decodes to its bytes whenever the decoder is
-not in the middle of a run of the same byte, or right after four equal bytes (`Compat`,
-`foldl_pair`). The encoder keeps that condition: a run shorter than 255 is cut only by a
-different byte (`bzlib.c:275-276`), and a run of 4 bytes or more ends with a count byte, after
-which the decoder starts afresh (`bzlib.c:658-660`).
+written by `add_pair_to_block` (`bzlib.c:216-247`) decodes to its bytes whenever the decoder has
+no run open, or a run of fewer than four bytes of another byte (`Compat`, `foldl_pair`). The
+encoder keeps that condition: a run shorter than 255 is cut only by a different byte
+(`bzlib.c:275-276`), and a run of 4 bytes or more ends with a count byte, after which the decoder
+starts afresh (`bzlib.c:658-660`).
 -/
 
 namespace Bzip2.Proofs.Rle.Runs

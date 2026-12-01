@@ -35,10 +35,11 @@ link() { # OUTPUT SANITIZERS OBJECT
         -Wl,-Bstatic -lc++ -lc++abi -lunwind -Wl,-Bdynamic \
         -lgmp -luv -lpthread -ldl -lm
 }
-for harness in ffi_smoke decompress_diff; do
+for harness in ffi_smoke decompress_diff compress_diff; do
     "$cc" -std=c11 -O1 -g -fno-omit-frame-pointer $sanitizers \
         -I"$project/fuzz/ffi" -I"$build/upstream" -I"$lean_prefix/include" \
         -c "fuzz/$harness.c" -o "$build/$harness.o"
 done
 link "$build/ffi_smoke" "$sanitizers" "$build/ffi_smoke.o"
 link "$build/decompress_diff" "-fsanitize=address,undefined,fuzzer" "$build/decompress_diff.o"
+link "$build/compress_diff" "-fsanitize=address,undefined,fuzzer" "$build/compress_diff.o"

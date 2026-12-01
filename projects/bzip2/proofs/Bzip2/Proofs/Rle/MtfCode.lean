@@ -70,6 +70,26 @@ theorem runLimit_le_iff (e : Nat) : runLimit ≤ 2 ^ e ↔ 21 ≤ e := by
   · intro h
     exact Nat.le_trans (by decide) (Nat.pow_le_pow_right (by decide) h)
 
+/-! ### Lists -/
+
+theorem map_eraseIdx {α β : Type} (f : α → β) (l : List α) (k : Nat) :
+    (l.map f).eraseIdx k = (l.eraseIdx k).map f := by
+  induction l generalizing k with
+  | nil => simp
+  | cons a l ih => cases k <;> simp [ih]
+
+theorem take_eraseIdx {α : Type} (l : List α) (n k : Nat) (h : k ≤ n) :
+    (l.eraseIdx k).take n = (l.take (n + 1)).eraseIdx k := by
+  induction l generalizing n k with
+  | nil => simp
+  | cons a l ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      cases n with
+      | zero => omega
+      | succ n => simp [ih n k (by omega)]
+
 /-! ### The zero-run code -/
 
 /-- The digits of a run of `z` zeros, read from the place value `N`, add `z * N` to the run:

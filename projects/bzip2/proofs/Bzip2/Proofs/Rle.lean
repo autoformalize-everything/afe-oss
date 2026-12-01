@@ -2,6 +2,8 @@ import Bzip2.Proofs.Rle.Runs
 import Bzip2.Proofs.Rle.Output
 import Bzip2.Proofs.Rle.Symbols
 import Bzip2.Proofs.Rle.Split
+import Bzip2.Proofs.Rle.MtfCode
+import Bzip2.Proofs.Rle.MtfEncode
 
 /-!
 # RLE1 and MTF/RUNA-RUNB: the oracle meets the specification
@@ -17,6 +19,10 @@ decompressor and the compressor. The proofs are in the modules under `Bzip2.Proo
   loop of `BZ2_decompress`, `decompress.c:379-490`).
 * `Bzip2.Proofs.Rle.Split`: the oracle's block splitting with RLE1 encoding (`Blocks.split`,
   `copy_input_until_stop` with `ADD_CHAR_TO_BLOCK`, `bzlib.c:289-329`).
+* `Bzip2.Proofs.Rle.MtfCode`: the specification's MTF/RUNA-RUNB decoder symbol by symbol, and
+  the roundtrip of the specification itself (`decode_encode`).
+* `Bzip2.Proofs.Rle.MtfEncode`: the oracle's MTF/RUNA-RUNB encoding (`Mtf.generateMtf`,
+  `generateMTFValues`, `compress.c:120-231`).
 
 `rle1_decode_eq_spec`: whatever bytes the inverse-BWT walk yields, `unRLE` writes the
 specification's `decodeRle1` of the block's bytes and folds them into the CRC, or fails exactly
@@ -25,6 +31,9 @@ when the block ends right after four equal bytes (`Rle1.Truncated`), as `BZ2_bzD
 
 `split_decode`: decoding each block of `Blocks.split` with `decodeRle1` and concatenating gives
 the input back, at every level, and no block ends right after four equal bytes.
+
+`mtf_encode_decode`: decoding the symbols of `Mtf.generateMtf` with `MtfRle2.decode` gives the
+BWT output back.
 
 `mtf_decode_eq_spec`: on the symbols it reads, `Symbols.decode` gives what `MtfRle2.decode`
 gives: the same block, a data error where it has one, or else the error of the read that fails
@@ -94,6 +103,24 @@ theorem not_truncated_of_mem_split (level : Nat) (input : ByteArray) (oneShot : 
     (b : Compress.Blocks.Block) (hb : b ∈ Compress.Blocks.split level input oneShot) :
     ¬ Rle1.Truncated b.data.toList :=
   Split.not_truncated_of_mem_split level input oneShot b hb
+
+/-- The oracle's MTF/RUNA-RUNB encoding decodes back to the BWT output: decoding the symbols of
+`generateMtf bwt inUse` with the bytes marked in `inUse` gives `bwt`, when `inUse` marks every
+byte of `bwt` and some byte, and `bwt` fits in `maxBlock level` bytes, level up to 9. -/
+theorem mtf_encode_decode (level : Nat) (bwt : ByteArray) (inUse : Array Bool)
+    (hin : ∀ b ∈ bwt.toList, inUse[b.toNat]! = true) (hne : MtfEncode.usedOf inUse ≠ [])
+    (hlen : bwt.size ≤ MtfRle2.maxBlock level) (hlevel : level ≤ 9) :
+    MtfRle2.decode level (MtfEncode.usedOf inUse)
+      ((Compress.Mtf.generateMtf bwt inUse).syms.toList.map UInt16.toNat) = .ok bwt.toList := by
+  rw [Split.toList_eq] at hin ⊢
+  exact MtfEncode.decode_generateMtf level bwt inUse hin hne hlen hlevel
+
+/-- The specification's MTF/RUNA-RUNB roundtrip: decoding `MtfRle2.encode block` with the
+block's used bytes gives the block back. -/
+theorem mtf_decode_encode (level : Nat) (block : List UInt8) (hne : block ≠ [])
+    (hlen : block.length ≤ MtfRle2.maxBlock level) (hlevel : level ≤ 9) :
+    MtfRle2.decode level (MtfRle2.used block) (MtfRle2.encode block) = .ok block :=
+  MtfCode.decode_encode level block hne hlen hlevel
 
 /-- Decoding what the specification's RLE1 encoder writes gives its input back. -/
 theorem decodeRle1_encodeRle1 (x : List UInt8) : Rle1.decodeRle1 (Rle1.encodeRle1 x) = x :=

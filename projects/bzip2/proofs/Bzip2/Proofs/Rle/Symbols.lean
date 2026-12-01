@@ -169,24 +169,6 @@ theorem MtfRel.head {h : Header} {mtf : ByteArray} {order : List UInt8}
   | nil => simp at hlen; omega
   | cons a rest => exact ⟨rest, by rw [← hr.getElem hu 0 (by simp)]; rfl⟩
 
-theorem map_eraseIdx {α β : Type} (f : α → β) (l : List α) (k : Nat) :
-    (l.map f).eraseIdx k = (l.eraseIdx k).map f := by
-  induction l generalizing k with
-  | nil => simp
-  | cons a l ih => cases k <;> simp [ih]
-
-theorem take_eraseIdx {α : Type} (l : List α) (n k : Nat) (h : k ≤ n) :
-    (l.eraseIdx k).take n = (l.take (n + 1)).eraseIdx k := by
-  induction l generalizing n k with
-  | nil => simp
-  | cons a l ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      cases n with
-      | zero => omega
-      | succ n => simp [ih n k (by omega)]
-
 theorem MtfRel.move {h : Header} {mtf : ByteArray} {order : List UInt8}
     (hr : MtfRel h mtf order) (hu : h.usedBytes.size ≤ 256) (k : Nat) (hk : k < order.length) :
     h.usedBytes[(omoveToFront mtf k).1.toNat]! = order[k] ∧

@@ -1,10 +1,12 @@
 /*
  * Differential compression at a level selected by the first fuzz byte.
- * BZ2_bzBuffToBuffCompress accepts levels 1..9 and treats workFactor 0 as 30
- * (`bzlib.c:1262-1271`). Its output is checked with the oracle's one-stream
+ * BZ2_bzCompressInit accepts levels 1..9 and treats workFactor 0 as 30
+ * (`bzlib.c:159-166`). BZ_RUN followed by BZ_FINISH matches the vendored
+ * bzip2 program's write and close sequence (`bzlib.c:984-1003`,
+ * `bzlib.c:1048-1065`). Its output is checked with the oracle's one-stream
  * decompressor; the oracle's output is checked with BZ2_bzBuffToBuffDecompress.
  * Both decoded results must equal the input after the level byte. Exact
- * compressed-byte comparison is enabled when AFE_FUZZ_BYTE_EXACT is nonzero.
+ * compressed-byte comparison is on by default (AFE_FUZZ_BYTE_EXACT 0 turns it off).
  */
 #include "bzip2_oracle.h"
 
@@ -16,7 +18,7 @@
 #include <string.h>
 
 #ifndef AFE_FUZZ_BYTE_EXACT
-#define AFE_FUZZ_BYTE_EXACT 0
+#define AFE_FUZZ_BYTE_EXACT 1
 #endif
 
 static void fail(const char *reason)
@@ -47,6 +49,46 @@ static void fail_status(const char *reason, int status)
     abort();
 }
 
+/* Compress the input as BZ2_bzWrite followed by BZ2_bzWriteClose64 does:
+ * feed it under BZ_RUN, then finish with no input (`bzlib.c:984-1003`,
+ * `bzlib.c:1048-1065`). The one-shot wrapper starts directly with BZ_FINISH
+ * (`bzlib.c:1274-1282`), which changes an exact full-block boundary. */
+static unsigned compress_stream(char *dest, unsigned cap, char *source,
+                                unsigned source_len, unsigned level)
+{
+    bz_stream strm = {0};
+    int status = BZ2_bzCompressInit(&strm, (int)level, 0, 0);
+    if (status != BZ_OK)
+        fail_status("libbz2 compression initialization failed", status);
+
+    strm.next_in = source;
+    strm.avail_in = source_len;
+    strm.next_out = dest;
+    strm.avail_out = cap;
+    if (source_len != 0) {
+        do {
+            status = BZ2_bzCompress(&strm, BZ_RUN);
+            if (status != BZ_RUN_OK)
+                fail_status("libbz2 running compression failed", status);
+            if (strm.avail_out == 0)
+                fail("libbz2 compression output buffer full");
+        } while (strm.avail_in != 0);
+    }
+    do {
+        status = BZ2_bzCompress(&strm, BZ_FINISH);
+        if (status != BZ_FINISH_OK && status != BZ_STREAM_END)
+            fail_status("libbz2 finishing compression failed", status);
+        if (status == BZ_FINISH_OK && strm.avail_out == 0)
+            fail("libbz2 compression output buffer full");
+    } while (status != BZ_STREAM_END);
+
+    unsigned length = cap - strm.avail_out;
+    status = BZ2_bzCompressEnd(&strm);
+    if (status != BZ_OK)
+        fail_status("libbz2 compression cleanup failed", status);
+    return length;
+}
+
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
     (void)argc;
@@ -71,8 +113,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (source_len != 0)
         memcpy(source, data + 1, source_len);
 
-    /* Leave room for compression overhead; insufficient space returns BZ_OUTBUFF_FULL
-     * (`bzlib.c:1282-1293`). */
+    /* Leave room for compression overhead. */
     size_t c_cap = (size_t)source_len + source_len / 100 + 601;
     if (c_cap > UINT_MAX) {
         free(source);
@@ -82,15 +123,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     char *c_decoded = malloc(source_len == 0 ? 1 : source_len);
     if (c_compressed == NULL || c_decoded == NULL)
         fail("output allocation failed");
-    unsigned c_len = (unsigned)c_cap;
-    int status = BZ2_bzBuffToBuffCompress(c_compressed, &c_len, source, source_len,
-                                           (int)level, 0, 0);
-    if (status != BZ_OK)
-        fail_status("libbz2 compression failed", status);
+    unsigned c_len = compress_stream(c_compressed, (unsigned)c_cap, source, source_len, level);
 
     bzip2_oracle_result oracle_compressed = {0};
-    status = bzip2_oracle_compress(level, (const uint8_t *)source, source_len,
-                                   &oracle_compressed);
+    int status = bzip2_oracle_compress(level, (const uint8_t *)source, source_len,
+                                       &oracle_compressed);
     if (status != BZ_OK)
         fail_status("oracle compression failed", status);
     if (oracle_compressed.size > UINT_MAX)

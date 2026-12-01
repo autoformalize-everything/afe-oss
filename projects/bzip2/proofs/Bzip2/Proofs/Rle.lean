@@ -1,6 +1,7 @@
 import Bzip2.Proofs.Rle.Runs
 import Bzip2.Proofs.Rle.Output
 import Bzip2.Proofs.Rle.Symbols
+import Bzip2.Proofs.Rle.Split
 
 /-!
 # RLE1 and MTF/RUNA-RUNB: the oracle meets the specification
@@ -14,11 +15,16 @@ decompressor and the compressor. The proofs are in the modules under `Bzip2.Proo
   `unRLE_obuf_to_output_FAST`, `bzlib.c:542-587`) and its whole block output.
 * `Bzip2.Proofs.Rle.Symbols`: the oracle's MTF/RUNA-RUNB decoding (`Symbols.decode`, the symbol
   loop of `BZ2_decompress`, `decompress.c:379-490`).
+* `Bzip2.Proofs.Rle.Split`: the oracle's block splitting with RLE1 encoding (`Blocks.split`,
+  `copy_input_until_stop` with `ADD_CHAR_TO_BLOCK`, `bzlib.c:289-329`).
 
 `rle1_decode_eq_spec`: whatever bytes the inverse-BWT walk yields, `unRLE` writes the
 specification's `decodeRle1` of the block's bytes and folds them into the CRC, or fails exactly
 when the block ends right after four equal bytes (`Rle1.Truncated`), as `BZ2_bzDecompress` does
 (`bzlib.c:560-561`, `bzlib.c:823`).
+
+`split_decode`: decoding each block of `Blocks.split` with `decodeRle1` and concatenating gives
+the input back, at every level, and no block ends right after four equal bytes.
 
 `mtf_decode_eq_spec`: on the symbols it reads, `Symbols.decode` gives what `MtfRle2.decode`
 gives: the same block, a data error where it has one, or else the error of the read that fails
@@ -75,6 +81,19 @@ theorem mtf_decode_eq_spec (level : Nat) (h : Decompress.Header.Header)
     Symbols.Agrees h (Decompress.Symbols.decode level h reader)
       (MtfRle2.decode level h.usedBytes.toList syms) c' :=
   Symbols.decode_agrees level h reader syms c' hlevel hpos hu halpha hread hlt hmin
+
+/-- The oracle's block splitting with RLE1 encoding decodes back to its input: decoding each
+block with the specification's `decodeRle1` and concatenating gives the input. -/
+theorem split_decode (level : Nat) (input : ByteArray) (oneShot : Bool) :
+    ((Compress.Blocks.split level input oneShot).toList.map
+      fun b => Rle1.decodeRle1 b.data.toList).flatten = input.toList :=
+  Split.split_decode level input oneShot
+
+/-- No block of the oracle's block splitting ends right after four equal bytes. -/
+theorem not_truncated_of_mem_split (level : Nat) (input : ByteArray) (oneShot : Bool)
+    (b : Compress.Blocks.Block) (hb : b ∈ Compress.Blocks.split level input oneShot) :
+    ¬ Rle1.Truncated b.data.toList :=
+  Split.not_truncated_of_mem_split level input oneShot b hb
 
 /-- Decoding what the specification's RLE1 encoder writes gives its input back. -/
 theorem decodeRle1_encodeRle1 (x : List UInt8) : Rle1.decodeRle1 (Rle1.encodeRle1 x) = x :=

@@ -1,6 +1,7 @@
 import Bzip2.Spec.MtfRle2
 import Bzip2.Oracle.Decompress.Symbols
 import Bzip2.Proofs.Rle.Private
+import Bzip2.Proofs.Rle.MtfCode
 
 /-!
 # MTF/RUNA-RUNB decoding: the oracle's `Symbols.decode` is the specification's `MtfRle2.decode`
@@ -37,7 +38,7 @@ loops are private to their module; `Bzip2.Proofs.Rle.Private` reaches them.
 namespace Bzip2.Proofs.Rle.Symbols
 
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Decompress.Header
-  Bzip2.Oracle.Decompress.Symbols Bzip2.Spec.MtfRle2
+  Bzip2.Oracle.Decompress.Symbols Bzip2.Spec.MtfRle2 Bzip2.Proofs.Rle.MtfCode
 
 /-- `Symbols.loop`, the oracle's symbol loop (private to its module). -/
 local macro "oloop" : term => `(oraclePrivate% Bzip2.Oracle.Decompress.Symbols.loop)
@@ -238,51 +239,6 @@ theorem tt_append (acc xs : List UInt8) :
       ((acc ++ xs).map UInt8.toUInt32).toArray := by
   simp
 
-/-! ### The specification's decoder, one symbol at a time -/
-
-theorem decodeAux_run (L E : Nat) (order acc : List UInt8) (es N s : Nat) (ss : List Nat)
-    (hs : s < 2) :
-    decodeAux L E order acc es N (s :: ss) =
-      if N ≥ runLimit then .error .dataError
-      else decodeAux L E order acc (es + (s + 1) * N) (2 * N) ss := by
-  have : s = RUNA ∨ s = RUNB := by simp only [RUNA, RUNB]; omega
-  simp [decodeAux, this]
-
-theorem decodeAux_eob (L E : Nat) (order acc : List UInt8) (N : Nat) (ss : List Nat)
-    (hE : 2 ≤ E) : decodeAux L E order acc 0 N (E :: ss) = .ok acc := by
-  have : ¬ (E = RUNA ∨ E = RUNB) := by simp only [RUNA, RUNB]; omega
-  simp [decodeAux, this, flushRun, bind, Except.bind]
-
-theorem decodeAux_mtf (L E : Nat) (order acc : List UInt8) (N s : Nat) (ss : List Nat)
-    (hs2 : 2 ≤ s) (hsE : s ≠ E) (hs : s - 1 < order.length) :
-    decodeAux L E order acc 0 N (s :: ss) =
-      if L ≤ acc.length then .error .dataError
-      else decodeAux L E (order[s - 1] :: order.eraseIdx (s - 1)) (acc ++ [order[s - 1]]) 0 1
-        ss := by
-  have : ¬ (s = RUNA ∨ s = RUNB) := by simp only [RUNA, RUNB]; omega
-  simp [decodeAux, this, flushRun, hsE, hs, bind, Except.bind]
-
-theorem decodeAux_flush (L E : Nat) (u : UInt8) (rest acc : List UInt8) (es N s : Nat)
-    (ss : List Nat) (hs2 : 2 ≤ s) (hes : 0 < es) :
-    decodeAux L E (u :: rest) acc es N (s :: ss) =
-      if acc.length + es ≤ L then
-        decodeAux L E (u :: rest) (acc ++ List.replicate es u) 0 1 (s :: ss)
-      else .error .dataError := by
-  have : ¬ (s = RUNA ∨ s = RUNB) := by simp only [RUNA, RUNB]; omega
-  have hes' : es ≠ 0 := by omega
-  by_cases hlim : acc.length + es ≤ L
-  · simp [decodeAux, this, flushRun, hes', hlim, bind, Except.bind]
-  · simp [decodeAux, this, flushRun, hes', hlim, bind, Except.bind]
-
-theorem runLimit_le_iff (e : Nat) : runLimit ≤ 2 ^ e ↔ 21 ≤ e := by
-  constructor
-  · intro h
-    by_contra hlt
-    have : 2 ^ e < 2 ^ 21 := Nat.pow_lt_pow_right (by decide) (by omega)
-    exact absurd h (by unfold runLimit; omega)
-  · intro h
-    exact Nat.le_trans (by decide) (Nat.pow_le_pow_right (by decide) h)
-
 /-! ### The RUNA/RUNB loop -/
 
 /-- What the oracle's RUNA/RUNB loop `runLength`, from the run digit `sym` with place value
@@ -358,12 +314,15 @@ theorem runLength_outcome (h : Header) (L E : Nat) (order acc : List UInt8) (c' 
     · rw [ite_eq_left hs']
       have ih' := ih c₁ s' (es + (sym + 1) * 2 ^ e) (e + 1) hs' hread'
       unfold RunOutcome at ih' ⊢
-      split at ih'
-      · rename_i err _
+      revert ih'
+      rcases orunLength h c₁ s' (es + (sym + 1) * 2 ^ e) (e + 1) with err | ⟨es', sym', c₂⟩
+      · intro ih'
+        dsimp only at ih' ⊢
         rcases ih' with ⟨hD, hmsg⟩ | ⟨hD, herr⟩
         · exact Or.inl ⟨by rw [hstep]; exact hD, hmsg⟩
         · exact Or.inr ⟨by rw [hstep]; exact hD, herr⟩
-      · rename_i es' sym' c₂ _
+      · intro ih'
+        dsimp only at ih' ⊢
         rcases ih' with ⟨syms₁, syms'', N, hsyms, hread'', h2, hes, hM⟩ | ⟨hD, hp⟩
         · refine Or.inl ⟨s' :: syms₁, syms'', N, by rw [hsyms]; rfl, hread'', h2, hes, ?_⟩
           intro M

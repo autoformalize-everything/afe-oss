@@ -457,4 +457,17 @@ theorem decodeSyms_encodeSyms (lens : List Nat) (hlegal : ∀ x ∈ lens, 1 ≤ 
     rw [List.length_cons, decodeSyms, e, h]
     simp only [ih ht, Option.map_some]
 
+/-- The codewords of a table that is not over-subscribed form a prefix code: if the codeword of
+`s` begins the codeword of `s'`, they are the same symbol. -/
+theorem codeword_prefix_free (lens : List Nat) (hlegal : ∀ x ∈ lens, 1 ≤ x ∧ x ≤ 20)
+    (hlen : lens.length ≤ 258) (hk : Kraft lens) (s s' : Nat) (hs : s < lens.length)
+    (hs' : s' < lens.length)
+    (hpre : Spec.Huffman.codeword lens s <+: Spec.Huffman.codeword lens s') : s = s' := by
+  obtain ⟨u, hu⟩ := hpre
+  have h1 := decodeSym_codeword lens hlegal hlen hk s hs u
+  have h2 := decodeSym_codeword lens hlegal hlen hk s' hs' []
+  rw [hu] at h1
+  rw [List.append_nil, h1] at h2
+  exact (Spec.Huffman.Result.sym.inj h2).1
+
 end Bzip2.Proofs.Huffman.Canonical

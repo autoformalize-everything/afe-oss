@@ -23,12 +23,12 @@ leaves, as `mergeLoop_inv`: the invariant `MInv` holds when it ends, with one ro
 each root once and nothing else, in heap order (`Heap.Up`, `Heap.Down`); every parent is a later
 node, an inner node (above the leaves `1 .. α`); every inner node has exactly two children; and
 the leaf weights are untouched. These hold for any weights. What the termination of
-`makeCodeLengths` needs (the lengths are at most 15 once every leaf count is 1 or 2, where the
-scaling loop ends, `huffman.c:142-146`) is the `SmallInv` part, which holds when `Light` does:
-the counts of the roots are within a factor of 2 of each other (the merged roots are the two
+`makeCodeLengths` needs is the `SmallInv` part, which holds when `Light` does: every leaf count is
+1 or 2, the counts that the scaling of `huffman.c:142-146` (`w` becomes `1 + w / 2`) leaves alone.
+Then the counts of the roots are within a factor of 2 of each other (the merged roots are the two
 lightest, so the new count is at most twice that of any other root), so a root of height `h` has
 count at least `(3 / 2) ^ h` (`Weights.growth_merge`), and the counts of the roots add up to at
-most `2 α`.
+most `2 α`: every height, and so every length, is at most 15 (`Weights.height_le_15`).
 
 The loops are the copies of `Pass` (`Pass.mergeLoop`); `mergeLoop_eq` shows by `rfl` that it is
 `forIn` of `mergeBody`, so that `Loops.forIn_loop_rel` applies with the number of roots as the
@@ -122,9 +122,9 @@ instance (nNodes : Nat) (parent : Array Nat) (x : Nat) : Decidable (IsRoot nNode
   unfold IsRoot
   infer_instance
 
-/-- The leaves of the tree are light: every leaf weight `w0[i]` (`1 ≤ i ≤ α`) is 1 or 2 shifted
-by 8 (`weight = 256 * count`, count 1 or 2), which is where the scaling loop of
-`BZ2_hbMakeCodeLengths` ends (`huffman.c:142-146`). -/
+/-- The leaves of the tree are light: every leaf weight `w0[i]` (`1 ≤ i ≤ α`) is a count of 1 or 2
+shifted by 8 (`w0[i] = 256 * count`), the counts that the scaling of `BZ2_hbMakeCodeLengths`
+leaves alone (`huffman.c:142-146`: `1 + 1 / 2 = 1`, `1 + 2 / 2 = 2`). -/
 def Light (α : Nat) (w0 : Array Nat) : Prop :=
   ∀ i, 1 ≤ i → i ≤ α → 256 ≤ w0[i]! ∧ w0[i]! % 256 = 0 ∧ w0[i]! ≤ 512
 

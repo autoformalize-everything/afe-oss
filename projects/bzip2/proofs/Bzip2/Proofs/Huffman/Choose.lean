@@ -27,8 +27,9 @@ namespace Bzip2.Proofs.Huffman.Choose
 open Bzip2.Oracle.Compress.Huffman Bzip2.Proofs.Huffman.Loops
 open private initialLens from Bzip2.Oracle.Compress.Huffman
 
-/-- How often each symbol of `mtfv` occurs: the `mtfFreq` from which the initial tables are cut
-(`compress.c:292`, `compress.c:298`). -/
+/-- How often each symbol of `mtfv` occurs: the `mtfFreq` that `generateMTFValues` counts as it
+emits the symbols (`compress.c:157-228`) and from which the initial tables are cut
+(`compress.c:290-300`). -/
 def symbolFreq (mtfv : Array UInt16) (alphaSize : Nat) : Array Nat := Id.run do
   let mut mtfFreq : Array Nat := Array.replicate alphaSize 0
   for s in mtfv do

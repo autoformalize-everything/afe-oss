@@ -38,6 +38,7 @@ whatever `choose` is given.
   output (`compress.c:73-78`, called per symbol at `compress.c:562-566` and
   `compress.c:583-587`): `bsW` does not mask `code` to `len` bits, which does not matter when
   `code < 2 ^ len`; `BitWriter.writeBits` masks. `written` is the written bits.
+* `choose_prefix_free`: no codeword is the beginning of another (a prefix code).
 * `decode_encode`: writing symbols with a table and reading them back with the oracle's decoder
   (`Oracle.Decompress.Huffman.decodeSym`, `GET_MTF_VAL` of `decompress.c:74-102`, on the tables
   `BZ2_decompress` builds from the lengths, `decompress.c:339-352`) returns the symbols and leaves
@@ -217,6 +218,26 @@ theorem choose_written (mtfv : Array UInt16) (alphaSize : Nat) (h2 : 2 ≤ alpha
   have hcs := choose_code_getElem mtfv alphaSize h2 h258 t ht s hs
   unfold written Spec.Huffman.codeword
   rw [hcs, Codes.getElem!_eq_getD (choose mtfv alphaSize).len[t]! s]
+
+/-- The codewords the compressor writes for two symbols of one table are never one the beginning
+of the other, unless the symbols are the same: the lengths and codes form a prefix code. -/
+theorem choose_prefix_free (mtfv : Array UInt16) (alphaSize : Nat) (h2 : 2 ≤ alphaSize)
+    (h258 : alphaSize ≤ 258) (t : Nat) (ht : t < (choose mtfv alphaSize).nGroups) (s s' : Nat)
+    (hs : s < alphaSize) (hs' : s' < alphaSize)
+    (hpre : written (choose mtfv alphaSize).len[t]![s]! (choose mtfv alphaSize).code[t]![s]! <+:
+      written (choose mtfv alphaSize).len[t]![s']! (choose mtfv alphaSize).code[t]![s']!) :
+    s = s' := by
+  obtain ⟨-, hone⟩ := choose_lengths mtfv alphaSize h2 h258
+  obtain ⟨hsize, hrange, hcomplete⟩ := hone t ht
+  have hlegal : ∀ x ∈ (choose mtfv alphaSize).len[t]!.toList, 1 ≤ x ∧ x ≤ 20 := fun x hx => by
+    have := hrange x (Array.mem_toList_iff.mp hx)
+    omega
+  have hlen : ((choose mtfv alphaSize).len[t]!.toList).length = alphaSize := by
+    rw [Array.length_toList, hsize]
+  rw [choose_written mtfv alphaSize h2 h258 t ht s hs,
+    choose_written mtfv alphaSize h2 h258 t ht s' hs'] at hpre
+  exact Canonical.codeword_prefix_free _ hlegal (by omega)
+    (Canonical.Kraft.of_complete hcomplete) s s' (by omega) (by omega) hpre
 
 /-! ### Reading the symbols back -/
 

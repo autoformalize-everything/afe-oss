@@ -23,9 +23,9 @@ compressor chooses.
   (`Tree.pass_spec`: once every count is 1 or 2 no leaf is deeper than 15).
 * `choose_code`: the code `choose` records for a symbol is the spec's `Spec.Huffman.code` of the
   table's lengths (`BZ2_hbAssignCodes`, `huffman.c:152-166`), so the bits written for it are the
-  spec's `codeword`; `decode_encode`: writing a sequence of symbols with one table and reading
-  them back with the oracle's decoder returns the sequence, and leaves the reader on the bits
-  that follow.
+  spec's `codeword`; `choose_prefix_free`: no codeword begins another; `decode_encode`: writing a
+  sequence of symbols with one table and reading them back with the oracle's decoder returns the
+  sequence, and leaves the reader on the bits that follow.
 
 Where each part is proved: the decoder in `DecodeTables`, `Stop`, `Decode` (the tables are the
 spec's, the loop stops where the spec says); the assigned code in `Canonical` (the codeword reads
@@ -76,6 +76,18 @@ theorem choose_code (mtfv : Array UInt16) (alphaSize : Nat) (h2 : 2 ≤ alphaSiz
         Spec.Huffman.codeword (choose mtfv alphaSize).len[t]!.toList s :=
   ⟨Tables.choose_code mtfv alphaSize h2 h258 t ht,
     fun s hs => Tables.choose_written mtfv alphaSize h2 h258 t ht s hs⟩
+
+/-- The codewords the compressor writes for the symbols of one table form a prefix code: if the
+codeword of `s` begins the codeword of `s'`, they are the same symbol. -/
+theorem choose_prefix_free (mtfv : Array UInt16) (alphaSize : Nat) (h2 : 2 ≤ alphaSize)
+    (h258 : alphaSize ≤ 258) (t : Nat) (ht : t < (choose mtfv alphaSize).nGroups) (s s' : Nat)
+    (hs : s < alphaSize) (hs' : s' < alphaSize)
+    (hpre : Tables.written (choose mtfv alphaSize).len[t]![s]!
+        (choose mtfv alphaSize).code[t]![s]! <+:
+      Tables.written (choose mtfv alphaSize).len[t]![s']!
+        (choose mtfv alphaSize).code[t]![s']!) :
+    s = s' :=
+  Tables.choose_prefix_free mtfv alphaSize h2 h258 t ht s s' hs hs' hpre
 
 /-- Encoding then decoding returns the symbols. Take table `t` of the tables `choose` picks,
 symbols below `alphaSize`, and a reader whose remaining bits are what the compressor writes for

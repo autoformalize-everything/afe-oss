@@ -12,8 +12,10 @@ inverse links (`decompress.c:565-570`), then starts at the link of `origPtr`
 walk, provided the table has the specified low bytes and links. The table is represented by
 the decoder's `Array UInt32`; the spec uses a list of bytes.
 
-The spec's slots are a stable byte sort, and its inverse links permute the rows. The general
-oracle table construction and forward prefix-doubling sort remain to be proved. The single-byte
+The spec's slots are a stable byte sort, and its inverse links permute the rows. The link loop
+is correct when started with true cumulative counts and clear upper bits. Connecting the
+decoder's `cftab` computation to those counts and the forward prefix-doubling sort remain.
+The single-byte
 inverse table is handled directly. Every constant-byte block has the spec's round-trip property.
 Independently, every nonempty block has at least one valid original row in the spec's sorted
 rotations.
@@ -683,6 +685,159 @@ private theorem highByte_or_shift (x : UInt32) (i : Nat)
     simpa [UInt32.toNat_shiftRight, h8] using hx
   rw [hx']
   simp [Nat.shiftRight_eq_div_pow]
+
+/-- The upper bits already written at processed slots, and still zero at later slots. -/
+private def HighState (raw cur : Array UInt32) (i : Nat) : Prop :=
+  (∀ k, k < i → (cur[Spec.Bwt.slot (rawLastColumn raw) k]! >>> 8).toNat = k) ∧
+  (∀ k, i ≤ k → k < raw.size →
+    (cur[Spec.Bwt.slot (rawLastColumn raw) k]! >>> 8).toNat = 0)
+
+private theorem high_modify_at (cur : Array UInt32) (r i : Nat) (hr : r < cur.size) :
+    ((cur.modify r (· ||| (i.toUInt32 <<< 8)))[r]! >>> 8).toNat =
+      ((cur[r]! ||| (i.toUInt32 <<< 8)) >>> 8).toNat := by
+  simp [getElem!_pos, hr, Array.getElem_modify]
+
+private theorem high_modify_ne (cur : Array UInt32) (r s i : Nat)
+    (hne : r ≠ s) :
+    ((cur.modify r (· ||| (i.toUInt32 <<< 8)))[s]! >>> 8).toNat =
+      (cur[s]! >>> 8).toNat := by
+  by_cases hs : s < cur.size
+  · simp [getElem!_pos, hs, Array.getElem_modify, hne]
+  · simp [getElem!_neg, hs, Array.size_modify]
+
+private theorem highState_step (raw : Array UInt32) (i : Nat)
+    (s : Array UInt32 × Array Nat) (hi : i < raw.size)
+    (hc : CursorMatches raw i s) (hh : HighState raw s.1 i)
+    (hbound : raw.size < 2 ^ 24) :
+    HighState raw (linkStep i s).1 (i + 1) := by
+  let L := rawLastColumn raw
+  have hiL : i < L.length := by simpa [L, rawLastColumn] using hi
+  have huc : (s.1[i]! &&& 0xff).toNat = (L.getD i 0).toNat := by
+    rw [maskedByteNat, lowBytesEqual_get raw s.1 i hc.1 hi]
+    simp [L, rawLastColumn, hi]
+  have hidx : s.2[(s.1[i]! &&& 0xff).toNat]! = Spec.Bwt.slot L i := by
+    rw [huc, hc.2.2 (L.getD i 0), countAt_current]
+  have hslot : Spec.Bwt.slot L i < s.1.size := by
+    rw [hc.1.1]
+    simpa [L, rawLastColumn] using slot_lt L i hiL
+  have hzero : (s.1[Spec.Bwt.slot L i]! >>> 8).toNat = 0 :=
+    hh.2 i (by omega) hi
+  constructor
+  · intro k hk
+    by_cases hki : k = i
+    · subst k
+      change ((s.1.modify s.2[(s.1[i]! &&& 0xff).toNat]!
+        (· ||| (i.toUInt32 <<< 8)))[Spec.Bwt.slot L i]! >>> 8).toNat = i
+      rw [hidx, high_modify_at s.1 (Spec.Bwt.slot L i) i hslot]
+      exact highByte_or_shift _ i hzero (by omega)
+    · have hk' : k < i := by omega
+      have hki' : k < L.length := by omega
+      have hne : Spec.Bwt.slot L i ≠ Spec.Bwt.slot L k := by
+        intro heq
+        exact hki (slot_injective L k i hki' hiL heq.symm)
+      change ((s.1.modify s.2[(s.1[i]! &&& 0xff).toNat]!
+        (· ||| (i.toUInt32 <<< 8)))[Spec.Bwt.slot L k]! >>> 8).toNat = k
+      rw [hidx, high_modify_ne s.1 (Spec.Bwt.slot L i) (Spec.Bwt.slot L k) i hne]
+      exact hh.1 k hk'
+  · intro k hk hkraw
+    have hkL : k < L.length := by simpa [L, rawLastColumn] using hkraw
+    have hne : Spec.Bwt.slot L i ≠ Spec.Bwt.slot L k := by
+      intro heq
+      have h := slot_injective L i k hiL hkL heq
+      omega
+    change ((s.1.modify s.2[(s.1[i]! &&& 0xff).toNat]!
+      (· ||| (i.toUInt32 <<< 8)))[Spec.Bwt.slot L k]! >>> 8).toNat = 0
+    rw [hidx, high_modify_ne s.1 (Spec.Bwt.slot L i) (Spec.Bwt.slot L k) i hne]
+    exact hh.2 k (by omega) hkraw
+
+/-- Both the count cursor and the upper-link invariant after consecutive link iterations. -/
+private def LinkState (raw : Array UInt32) (i : Nat)
+    (s : Array UInt32 × Array Nat) : Prop :=
+  CursorMatches raw i s ∧ HighState raw s.1 i
+
+private theorem linkLoop_state (raw : Array UInt32) (i n : Nat)
+    (s : Array UInt32 × Array Nat) (hbound : i + n ≤ raw.size)
+    (hsize : raw.size < 2 ^ 24) (h : LinkState raw i s) :
+    LinkState raw (i + n)
+      (forIn (List.range' i n) s fun j t => pure (ForInStep.yield (linkStep j t)) :
+        Id (Array UInt32 × Array Nat)) := by
+  induction n generalizing i s with
+  | zero =>
+    change LinkState raw i s
+    exact h
+  | succ n ih =>
+    have hi : i < raw.size := by omega
+    have hbound' : (i + 1) + n ≤ raw.size := by omega
+    have hstep : LinkState raw (i + 1) (linkStep i s) :=
+      ⟨cursorMatches_step raw i s hi h.1,
+        highState_step raw i s hi h.1 h.2 hsize⟩
+    have h' := ih (i + 1) (linkStep i s) hbound' hstep
+    have heq : (i + 1) + n = i + (n + 1) := by omega
+    rw [heq] at h'
+    simpa [List.range'_succ, List.forIn_cons] using h'
+
+/-- With true cumulative counts and clear upper bits, the C link loop produces every
+inverse link of the spec. The decoder's block cap is at most 900000
+(`decompress.c:206-209`, `decompress.c:358`, `decompress.c:410-427`). -/
+theorem links_high_bits (raw : Array UInt32) (c : Array Nat)
+    (hsize : raw.size < 2 ^ 24)
+    (hraw : ∀ j, j < raw.size → (raw[j]! >>> 8).toNat = 0)
+    (hcsize : c.size = 257)
+    (hc : ∀ b : UInt8, c[b.toNat]! = Spec.Bwt.cftab (rawLastColumn raw) b)
+    (r : Nat) (hr : r < raw.size) :
+    ((Oracle.Decompress.Block.links raw c)[r]! >>> 8).toNat =
+      Spec.Bwt.next (rawLastColumn raw) r := by
+  have hinit : LinkState raw 0 (raw, c) := by
+    constructor
+    · exact ⟨⟨rfl, by intro j; rfl⟩, hcsize, by simpa [countAt] using hc⟩
+    · constructor
+      · intro k hk
+        omega
+      · intro k _ hk
+        apply hraw
+        simpa [rawLastColumn] using
+          slot_lt (rawLastColumn raw) k (by simpa [rawLastColumn] using hk)
+  have hfull := linkLoop_state raw 0 raw.size (raw, c) (by omega) hsize hinit
+  simp only [Nat.zero_add] at hfull
+  have hslot := slot_next (rawLastColumn raw) r
+    (by simpa [rawLastColumn] using hr)
+  have hnext : Spec.Bwt.next (rawLastColumn raw) r < raw.size := by
+    simpa [rawLastColumn] using next_lt (rawLastColumn raw) (by
+      simp [rawLastColumn]; omega) r
+  have h := hfull.2.1 (Spec.Bwt.next (rawLastColumn raw) r) hnext
+  rw [hslot] at h
+  have heq : Oracle.Decompress.Block.links raw c =
+      (forIn (List.range' 0 raw.size) (raw, c)
+        fun j t => pure (ForInStep.yield (linkStep j t)) :
+          Id (Array UInt32 × Array Nat)).1 := by
+    unfold Oracle.Decompress.Block.links
+    simp only [Id.run_bind, Id.run_pure]
+    rw [Std.Legacy.Range.forIn_eq_forIn_range']
+    dsimp only [Id.run]
+    simp [linkStep]
+  rw [heq]
+  exact h
+
+/-- Valid decoder inputs give a table with the spec's bytes and inverse links. -/
+theorem links_tableMatches (raw : Array UInt32) (c : Array Nat)
+    (hsize : raw.size < 2 ^ 24)
+    (hraw : ∀ j, j < raw.size → (raw[j]! >>> 8).toNat = 0)
+    (hcsize : c.size = 257)
+    (hc : ∀ b : UInt8, c[b.toNat]! = Spec.Bwt.cftab (rawLastColumn raw) b) :
+    TableMatches (rawLastColumn raw) (Oracle.Decompress.Block.links raw c) := by
+  apply (links_tableMatches_iff raw c).2
+  exact links_high_bits raw c hsize hraw hcsize hc
+
+/-- The checked inverse agrees with the spec on valid raw bytes and cumulative counts. -/
+theorem inverseChecked_eq_spec_counts (raw : Array UInt32) (c : Array Nat) (p : Nat)
+    (hsize : raw.size < 2 ^ 24)
+    (hraw : ∀ j, j < raw.size → (raw[j]! >>> 8).toNat = 0)
+    (hcsize : c.size = 257)
+    (hc : ∀ b : UInt8, c[b.toNat]! = Spec.Bwt.cftab (rawLastColumn raw) b)
+    (hp : Spec.Bwt.ValidInput (rawLastColumn raw) p) :
+    inverseChecked raw c p = .ok (Spec.Bwt.decodeBwt (rawLastColumn raw) p) := by
+  exact inverseChecked_eq_spec raw c p hp
+    (links_tableMatches raw c hsize hraw hcsize hc)
 
 /-- A pointer to the original rotation passes the decoder's range check. -/
 theorem origPtr_valid (b : List UInt8) (p : Nat) (hp : Spec.Bwt.IsOrigPtr b p) :

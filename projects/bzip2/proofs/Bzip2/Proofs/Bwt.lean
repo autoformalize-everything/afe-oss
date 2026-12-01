@@ -12,10 +12,11 @@ inverse links (`decompress.c:565-570`), then starts at the link of `origPtr`
 walk, provided the table has the specified low bytes and links. The table is represented by
 the decoder's `Array UInt32`; the spec uses a list of bytes.
 
-The general table construction and forward prefix-doubling sort remain to be proved. The
-single-byte inverse table is handled directly. Every constant-byte block has the spec's
-round-trip property. Independently, every nonempty block has at least one valid original row
-in the spec's sorted rotations.
+The spec's slots are a stable byte sort, and its inverse links permute the rows. The general
+oracle table construction and forward prefix-doubling sort remain to be proved. The single-byte
+inverse table is handled directly. Every constant-byte block has the spec's round-trip property.
+Independently, every nonempty block has at least one valid original row in the spec's sorted
+rotations.
 -/
 
 namespace Bzip2.Proofs.Bwt
@@ -494,6 +495,194 @@ theorem slot_next (L : List UInt8) (r : Nat) (hr : r < L.length) :
     Spec.Bwt.slot L (Spec.Bwt.next L r) = r := by
   obtain ⟨i, hi, hs⟩ := slot_surjective L r hr
   rw [← hs, next_slot L i hi]
+
+/-- The decoder's table places bytes in unsigned order and preserves the order of equal
+bytes. This is the stable counting sort used in `decompress.c:565-570`. -/
+theorem slot_lt_slot_iff (L : List UInt8) (i j : Nat)
+    (hi : i < L.length) (hj : j < L.length) :
+    Spec.Bwt.slot L i < Spec.Bwt.slot L j ↔
+      L.getD i 0 < L.getD j 0 ∨
+        (L.getD i 0 = L.getD j 0 ∧ i < j) := by
+  constructor
+  · intro h
+    rcases lt_trichotomy (L.getD i 0).toNat (L.getD j 0).toNat with hlt | heq | hgt
+    · exact Or.inl (UInt8.lt_iff_toNat_lt.mpr hlt)
+    · right
+      have hbyte : L.getD i 0 = L.getD j 0 := UInt8.toNat_inj.mp heq
+      refine ⟨hbyte, ?_⟩
+      by_contra hnot
+      have hji : j ≤ i := by omega
+      rcases eq_or_lt_of_le hji with heqij | hltji
+      · subst i
+        omega
+      · have h' := slot_strict_same_byte L j i hj hltji hbyte.symm
+        omega
+    · have h' := slot_lt_of_byte_lt L j i hj (UInt8.lt_iff_toNat_lt.mpr hgt)
+      omega
+  · rintro (hbyte | ⟨hbyte, hij⟩)
+    · exact slot_lt_of_byte_lt L i j hi hbyte
+    · exact slot_strict_same_byte L i j hi hij hbyte
+
+/-- The inverse-link map permutes all valid rows of the last column. -/
+theorem next_injective (L : List UInt8) (r s : Nat)
+    (hr : r < L.length) (hs : s < L.length)
+    (h : Spec.Bwt.next L r = Spec.Bwt.next L s) : r = s := by
+  calc
+    r = Spec.Bwt.slot L (Spec.Bwt.next L r) := (slot_next L r hr).symm
+    _ = Spec.Bwt.slot L (Spec.Bwt.next L s) := by rw [h]
+    _ = s := slot_next L s hs
+
+/-- Every valid last-column index is reached by an inverse link. -/
+theorem next_surjective (L : List UInt8) (i : Nat) (hi : i < L.length) :
+    ∃ r, r < L.length ∧ Spec.Bwt.next L r = i := by
+  exact ⟨Spec.Bwt.slot L i, slot_lt L i hi, next_slot L i hi⟩
+
+/-- The `next` array lists last-column indices in stable byte order, as the decoder's
+counting sort does in `decompress.c:565-570`. -/
+theorem next_lt_next_iff (L : List UInt8) (r s : Nat)
+    (hr : r < L.length) (hs : s < L.length) :
+    r < s ↔
+      L.getD (Spec.Bwt.next L r) 0 < L.getD (Spec.Bwt.next L s) 0 ∨
+        (L.getD (Spec.Bwt.next L r) 0 = L.getD (Spec.Bwt.next L s) 0 ∧
+          Spec.Bwt.next L r < Spec.Bwt.next L s) := by
+  have hir := next_lt L (by omega) r
+  have his := next_lt L (by omega) s
+  simpa only [slot_next L r hr, slot_next L s hs] using
+    slot_lt_slot_iff L (Spec.Bwt.next L r) (Spec.Bwt.next L s) hir his
+
+/-- The decoder's cursor for byte `b` after processing the first `i` last-column entries. -/
+def countAt (L : List UInt8) (i : Nat) (b : UInt8) : Nat :=
+  Spec.Bwt.cftab L b + (L.take i).count b
+
+/-- The cursor for the current byte is exactly the row filled by that byte. -/
+theorem countAt_current (L : List UInt8) (i : Nat) :
+    countAt L i (L.getD i 0) = Spec.Bwt.slot L i := by
+  simp only [countAt, Spec.Bwt.slot, List.count_eq_length_filter]
+
+/-- Each processed byte advances its cursor once, and leaves every other cursor in place.
+This is the count update in `decompress.c:565-570`. -/
+theorem countAt_succ (L : List UInt8) (i : Nat) (hi : i < L.length) (b : UInt8) :
+    countAt L (i + 1) b =
+      countAt L i b + if L.getD i 0 == b then 1 else 0 := by
+  simp only [countAt, List.take_add_one]
+  have hget : L[i]?.toList = [L.getD i 0] := by
+    simp [List.getD, hi]
+  rw [hget, List.count_append]
+  simp [List.count_cons, List.count_nil]
+  omega
+
+private theorem maskedByteNat (x : UInt32) :
+    (x &&& 0xff).toNat = (lowByte x).toNat := by
+  simp only [lowByte, UInt32.toNat_toUInt8, UInt32.toNat_and]
+  have h : (255 : UInt32).toNat = 255 := by decide
+  rw [h]
+  have hm (y : Nat) : y &&& 255 = y % 256 := by
+    simpa using Nat.and_two_pow_sub_one_eq_mod y 8
+  rw [hm]
+  omega
+
+private theorem lowBytesEqual_get (raw cur : Array UInt32) (i : Nat)
+    (h : LowBytesEqual raw cur) (hi : i < raw.size) :
+    lowByte (cur[i]!) = lowByte (raw[i]!) := by
+  have hi' : i < cur.size := by simpa [h.1] using hi
+  have heq := h.2 i
+  rw [Array.getElem?_eq_some_getElem! _ _ hi',
+    Array.getElem?_eq_some_getElem! _ _ hi] at heq
+  exact Option.some.inj (by simpa only [Option.map_some] using heq)
+
+/-- One oracle link iteration advances exactly the spec's byte cursor. -/
+private theorem linkStep_countAt (raw cur : Array UInt32) (c : Array Nat) (i : Nat)
+    (hi : i < raw.size) (hbytes : LowBytesEqual raw cur) (hcsize : c.size = 257)
+    (hc : ∀ b : UInt8, c[b.toNat]! = countAt (rawLastColumn raw) i b)
+    (b : UInt8) :
+    (linkStep i (cur, c)).2[b.toNat]! =
+      countAt (rawLastColumn raw) (i + 1) b := by
+  have huc : (cur[i]! &&& 0xff).toNat =
+      ((rawLastColumn raw).getD i 0).toNat := by
+    rw [maskedByteNat, lowBytesEqual_get raw cur i hbytes hi]
+    simp [rawLastColumn, hi]
+  have hb : b.toNat < c.size := by have := b.toNat_lt; omega
+  have hiL : i < (rawLastColumn raw).length := by simpa [rawLastColumn] using hi
+  simp only [linkStep]
+  have hm : (c.modify ((cur[i]! &&& 0xff).toNat) (· + 1))[b.toNat]! =
+      if (cur[i]! &&& 0xff).toNat = b.toNat then c[b.toNat]! + 1
+      else c[b.toNat]! := by
+    simp [getElem!_pos, hb, Array.getElem_modify]
+  rw [hm, hc b, countAt_succ (rawLastColumn raw) i hiL b, huc]
+  by_cases heq : (rawLastColumn raw)[i]?.getD 0 = b
+  · simp [heq]
+  · have hne : ((rawLastColumn raw)[i]?.getD 0).toNat ≠ b.toNat := by
+      intro h
+      exact heq (UInt8.toNat_inj.mp h)
+    simp [heq, hne]
+
+/-- The low bytes and count cursors after `i` oracle link iterations. -/
+private def CursorMatches (raw : Array UInt32) (i : Nat)
+    (s : Array UInt32 × Array Nat) : Prop :=
+  LowBytesEqual raw s.1 ∧ s.2.size = 257 ∧
+    ∀ b : UInt8, s.2[b.toNat]! = countAt (rawLastColumn raw) i b
+
+private theorem cursorMatches_step (raw : Array UInt32) (i : Nat)
+    (s : Array UInt32 × Array Nat) (hi : i < raw.size)
+    (h : CursorMatches raw i s) :
+    CursorMatches raw (i + 1) (linkStep i s) := by
+  refine ⟨linkStep_lowBytesEqual raw i s h.1, ?_, ?_⟩
+  · simp [linkStep, h.2.1]
+  · exact linkStep_countAt raw s.1 s.2 i hi h.1 h.2.1 h.2.2
+
+/-- The cursor invariant holds throughout an oracle link loop over a consecutive range. -/
+private theorem linkLoop_cursor (raw : Array UInt32) (i n : Nat)
+    (s : Array UInt32 × Array Nat) (hbound : i + n ≤ raw.size)
+    (h : CursorMatches raw i s) :
+    CursorMatches raw (i + n)
+      (forIn (List.range' i n) s fun j t => pure (ForInStep.yield (linkStep j t)) :
+        Id (Array UInt32 × Array Nat)) := by
+  induction n generalizing i s with
+  | zero =>
+    change CursorMatches raw i s
+    exact h
+  | succ n ih =>
+    have hi : i < raw.size := by omega
+    have hbound' : (i + 1) + n ≤ raw.size := by omega
+    have h' := ih (i + 1) (linkStep i s) hbound'
+      (cursorMatches_step raw i s hi h)
+    have heq : (i + 1) + n = i + (n + 1) := by omega
+    rw [heq] at h'
+    simpa [List.range'_succ, List.forIn_cons] using h'
+
+/-- The oracle's complete link loop ends with the spec's count cursors, provided its initial
+count table holds the spec's cumulative counts. The high-bit table invariant is separate. -/
+private theorem linkLoop_full_cursor (raw : Array UInt32) (c : Array Nat)
+    (hcsize : c.size = 257)
+    (hc : ∀ b : UInt8, c[b.toNat]! = Spec.Bwt.cftab (rawLastColumn raw) b) :
+    CursorMatches raw raw.size
+      (forIn (List.range raw.size) (raw, c)
+        fun j t => pure (ForInStep.yield (linkStep j t)) :
+          Id (Array UInt32 × Array Nat)) := by
+  rw [List.range_eq_range']
+  have hinit : CursorMatches raw 0 (raw, c) :=
+    ⟨⟨rfl, by intro j; rfl⟩, hcsize, by simpa [countAt] using hc⟩
+  simpa only [Nat.zero_add] using
+    linkLoop_cursor raw 0 raw.size (raw, c) (by omega) hinit
+
+/-- A link update writes an index below `2 ^ 24` into an entry's initially zero upper bits. -/
+private theorem highByte_or_shift (x : UInt32) (i : Nat)
+    (hx : (x >>> 8).toNat = 0) (hi : i < 2 ^ 24) :
+    ((x ||| (i.toUInt32 <<< 8)) >>> 8).toNat = i := by
+  have hs : (i.toUInt32 <<< 8).toNat = i * 256 := by
+    simp only [UInt32.toNat_shiftLeft, Nat.toUInt32_eq]
+    have h8 : (8 : UInt32).toNat % 32 = 8 := by decide
+    rw [h8, Nat.shiftLeft_eq, UInt32.toNat_ofNat']
+    rw [Nat.mod_eq_of_lt (show i < 2 ^ 32 by omega)]
+    have hm : i * 2 ^ 8 < 2 ^ 32 := by omega
+    simp [Nat.mod_eq_of_lt hm]
+  simp only [UInt32.toNat_shiftRight, UInt32.toNat_or]
+  have h8 : (8 : UInt32).toNat % 32 = 8 := by decide
+  rw [h8, Nat.shiftRight_or_distrib, hs]
+  have hx' : x.toNat >>> 8 = 0 := by
+    simpa [UInt32.toNat_shiftRight, h8] using hx
+  rw [hx']
+  simp [Nat.shiftRight_eq_div_pow]
 
 /-- A pointer to the original rotation passes the decoder's range check. -/
 theorem origPtr_valid (b : List UInt8) (p : Nat) (hp : Spec.Bwt.IsOrigPtr b p) :

@@ -11,8 +11,8 @@ outside 1 to 9, as the library's `BZ2_bzCompressInit` does (`bzlib.c:159-162`; t
 `BZ2_bzBuffToBuffCompress` checks it too, `bzlib.c:1262-1267`), and otherwise returns
 `Stream.compress`, which follows `BZ2_compressBlock` (`compress.c:602-667`): the header, the
 blocks of `Blocks.split`, the end-of-stream magic and the combined CRC, with the last byte padded
-with zero bits. The proof
-reads the stream back with the specification's `readStream`, field by field:
+with zero bits. The proof reads the stream back with the specification's `readStream`, field by
+field:
 
 * `Bzip2.Proofs.Compress.Writer`, `Bzip2.Proofs.Compress.Parse`: what the oracle's `BitWriter`
   holds after a write, and what the specification's parsers read from a list of bits.
@@ -30,10 +30,9 @@ reads the stream back with the specification's `readStream`, field by field:
   `StreamBits.readStream_compress`.
 
 Everything is proved for any number of blocks, not just one (an empty input has none, since C
-writes a block only `if (s->nblock > 0)`, `compress.c:630`). The
-decoded bytes are those of the blocks in turn, which `Bzip2.Proofs.Rle.split_decode` shows is the
-input, and the combined CRC the specification checks is that of the oracle
-(`Bzip2.Proofs.Crc.combine_eq_spec`).
+writes a block only `if (s->nblock > 0)`, `compress.c:630`). The decoded bytes are those of the
+blocks in turn, which `Bzip2.Proofs.Rle.split_decode` shows is the input, and the combined CRC
+the specification checks is that of the oracle (`Bzip2.Proofs.Crc.combine_eq_spec`).
 
 What is assumed, and why. The block's last column is the specification's (`Exact.bwt_fst`), but
 the pointer `origPtr` is, for a block that is a repetition of a shorter one, the row where the
@@ -45,7 +44,7 @@ the hypothesis `hptr`, for the blocks of the split that are repetitions of a sho
 none of whose blocks is such. Followups: prove `Exact.FallbackSortSorts` and
 `Exact.MainSortSorts`, that `FallbackSort.sort` (`fallbackSort`, `blocksort.c:212-329`) and
 `MainSort.sort?` (`mainSort`, `blocksort.c:751-1011`) return the rotations in order.
-`valid_of_sorts` (and `decodes_of_sorts`) then hold for every input, with no hypothesis.
+`valid_of_sorts` and `decodes_of_sorts` then hold for every input, with no hypothesis left.
 -/
 
 namespace Bzip2.Proofs.Compress

@@ -11,23 +11,24 @@ input.
 * `sound`: `Oracle.decompress x = .ok y → Spec.Format.Decodes x y`.
 * `complete`: `Spec.Format.Decodes x y → Oracle.decompress x = .ok y`.
 * `failure`: when the oracle fails, the specification fails too, with the same class of error:
-  `Error.magic` is `Spec.Format.Error.magic`, `Error.data` is `.data`, `Error.eof` is `.eof`
-  (the specification's classes follow `decompress.c`'s, `bzlib.c:1339-1342` for `.eof`). The
-  oracle's other errors, `Error.param` and `Error.unimplemented`, never happen. So the first
-  failure of the specification, which is what `decode` returns, is the oracle's.
-  `failure_of_spec` is the converse: when the specification fails, so does the oracle, with that
-  class.
+  `Error.magic` is `Spec.Format.Error.magic` (`BZ_DATA_ERROR_MAGIC`), `Error.data` is `.data`
+  (`BZ_DATA_ERROR`) and `Error.eof` is `.eof` (`BZ_UNEXPECTED_EOF`, which
+  `BZ2_bzBuffToBuffDecompress` returns for input that ends inside a stream, `bzlib.c:1339-1342`).
+  The oracle's other errors, `Error.param` and `Error.unimplemented`, never happen. So the
+  oracle's error is of the class of the specification's first failure, which is what `decode`
+  returns. `failure_of_spec` is the converse: when the specification fails, so does the oracle,
+  with an error of that class.
 
-The oracle works on a `ByteArray` and the specification on a `List UInt8`, so the statements
-take `x.data.toList` (the bytes of `x`) for the specification's input and output.
+The oracle works on a `ByteArray` and the specification on a `List UInt8`, so the statements take
+`x.data.toList` (the bytes of `x`) for the specification's input and output.
 
-All three come from `Concat.agree_decompress`, which says that the two results agree (`Agree`:
+All four come from `Concat.agree_decompress`, which says that the two results agree (`Agree`:
 the same bytes, or the same class of error). The proofs are in the modules under
 `Bzip2.Proofs.Decompress`:
 
 * `Read`: the oracle's bit reads against the specification's parsers (`Sim`), and its loops.
 * `Header`: the block header (`decompress.c:241-352`) against the specification's fields.
-* `Symbols`: the Huffman-coded symbols, run lengths and move-to-front (`decompress.c:354-490`)
+* `Symbols`: the Huffman-coded symbols, run lengths and move-to-front (`decompress.c:355-492`)
   against `readSymbols`, using the proofs about Huffman decoding (`Bzip2.Proofs.Huffman`) and
   about the run-length and move-to-front codes (`Bzip2.Proofs.Rle`).
 * `Output`: the block's bytes (`decompress.c:497-580`, `bzlib.c:536-682`): the inverse
@@ -38,8 +39,9 @@ the same bytes, or the same class of error). The proofs are in the modules under
 * `Stream`: one stream, from its header to its combined CRC (`Stream.sim_decode`).
 * `Concat`: the concatenated streams of `bzip2 -d` and the whole input (`Concat.agree_decompress`).
 
-Not covered, as in the oracle (`Bzip2.Oracle.Decompress`): `bzip2 -f`, input and output errors,
-`BZ_MEM_ERROR`, and the output size limit of `BZ2_bzBuffToBuffDecompress`.
+Not covered, because the oracle does not model them (`Bzip2.Oracle.Decompress`): `bzip2 -f`, I/O
+errors, `BZ_MEM_ERROR`, and the output size limit of `BZ2_bzBuffToBuffDecompress`
+(`BZ_OUTBUFF_FULL`, `bzlib.c:1343-1345`).
 -/
 
 namespace Bzip2.Proofs.Decompress

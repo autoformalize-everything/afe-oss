@@ -226,6 +226,11 @@ Notes:
   on `small`, and in fast mode on the size of the output buffers: one call with room for
   everything may report nothing. A block-CRC failure (`bzlib.c:830-831`) comes after the save,
   and both modes report the whole block there.
+- The two modes can also report the same corruption in different calls **(verified)**. A
+  block whose last run is cut off (four equal bytes, then no count byte) is found by fast mode
+  right after it writes the run's last byte, room or not (`bzlib.c:621-634`). Small mode tests
+  for room first (`bzlib.c:764`): when that byte fills the buffer it returns `BZ_OK`, and
+  reports `BZ_DATA_ERROR` only in the next call with room (`bzlib.c:779-780`).
 - The decoder reads input one byte at a time and only when it needs more bits (`GET_BITS`,
   `decompress.c:43-65`), so on `BZ_STREAM_END` `next_in` points just past the byte that holds the
   last bit of the combined CRC; trailing bytes are not consumed **(verified)**.

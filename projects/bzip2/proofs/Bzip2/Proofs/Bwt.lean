@@ -33,12 +33,12 @@ returns for a last column `L` (`Rle.Symbols.blockOf L`), so that its `cftab` che
 
 `bwt_eq_spec`: the oracle's forward transform (`Compress.Bwt.bwt`) gives the spec's last
 column `Spec.Bwt.bwt`, and on a nonempty block an `origPtr` that points at the block
-(`Spec.Bwt.IsOrigPtr`). On a periodic block several rows hold the block; the oracle takes the
-first, which may differ from the C library's choice (`Compress.Bwt`'s module doc).
+(`Spec.Bwt.IsOrigPtr`). On a periodic block several rows hold the block; which of them the
+oracle returns may differ from the C library's choice (`Compress.Bwt`'s module doc).
 
 `inverse_forward`: hence the oracle's inverse after the oracle's forward transform is the
-identity on every block the decoder accepts: nonempty (an empty block has no valid `origPtr`,
-`decompress.c:497-498`) and shorter than `2 ^ 24` bytes.
+identity on every nonempty block shorter than `2 ^ 24` bytes (an empty block has no `origPtr`
+below `nblock`, `decompress.c:497-498`).
 
 Choices: `inverse` returns the bytes as a list, as `Rle.Output.walkFrom` does, so that
 `Rle.Output.output_eq` takes them on to RLE1 decoding.

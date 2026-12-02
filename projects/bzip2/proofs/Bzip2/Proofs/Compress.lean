@@ -7,9 +7,11 @@ import Bzip2.Oracle.Compress
 `valid`: if `Oracle.compress level input = .ok z`, then `z` is one complete stream of block size
 `level` that the specification reads back to `input`, `Spec.Format.ValidCompression`, and in
 particular `Spec.Format.Decodes` it to `input` (`decodes`). `Oracle.compress` fails for a level
-outside 1 to 9 (`bzlib.c:159-162`) and otherwise returns `Stream.compress`, which follows
-`BZ2_compressBlock` (`compress.c:602-667`): the header, the blocks of `Blocks.split`, the
-end-of-stream magic and the combined CRC, with the last byte padded with zero bits. The proof
+outside 1 to 9, as the library's `BZ2_bzCompressInit` does (`bzlib.c:159-162`; the wrapper
+`BZ2_bzBuffToBuffCompress` checks it too, `bzlib.c:1262-1267`), and otherwise returns
+`Stream.compress`, which follows `BZ2_compressBlock` (`compress.c:602-667`): the header, the
+blocks of `Blocks.split`, the end-of-stream magic and the combined CRC, with the last byte padded
+with zero bits. The proof
 reads the stream back with the specification's `readStream`, field by field:
 
 * `Bzip2.Proofs.Compress.Writer`, `Bzip2.Proofs.Compress.Parse`: what the oracle's `BitWriter`
@@ -27,7 +29,8 @@ reads the stream back with the specification's `readStream`, field by field:
 * `Bzip2.Proofs.Compress.StreamBits`: the whole stream, any number of blocks:
   `StreamBits.readStream_compress`.
 
-Everything is proved for any number of blocks, not just one (an empty input has none). The
+Everything is proved for any number of blocks, not just one (an empty input has none, since C
+writes a block only `if (s->nblock > 0)`, `compress.c:630`). The
 decoded bytes are those of the blocks in turn, which `Bzip2.Proofs.Rle.split_decode` shows is the
 input, and the combined CRC the specification checks is that of the oracle
 (`Bzip2.Proofs.Crc.combine_eq_spec`).
@@ -39,9 +42,10 @@ oracle's copies of C's sorts (`FallbackSort.sort`, `MainSort.sort?`) put rotatio
 needs those two sorts to sort the rotations, which this task does not prove. So `valid` has
 the hypothesis `hptr`, for the blocks of the split that are repetitions of a shorter block
 (`Compress.Bwt.rootSize` is below their size), and `valid_aperiodic` has none, for inputs
-none of whose blocks is such. Followups: prove that `FallbackSort.sort` (`fallbackSort`,
-`blocksort.c:212-329`) and `MainSort.sort?` (`mainSort`, `blocksort.c:751-1011`) return the
-rotations in sorted order, which discharges `hptr` for every input.
+none of whose blocks is such. Followups: prove `Exact.FallbackSortSorts` and
+`Exact.MainSortSorts`, that `FallbackSort.sort` (`fallbackSort`, `blocksort.c:212-329`) and
+`MainSort.sort?` (`mainSort`, `blocksort.c:751-1011`) return the rotations in order.
+`valid_of_sorts` (and `decodes_of_sorts`) then hold for every input, with no hypothesis.
 -/
 
 namespace Bzip2.Proofs.Compress
@@ -113,6 +117,17 @@ theorem valid_aperiodic (level : Nat) (input z : ByteArray)
     Spec.Format.ValidCompression level input.toList z.toList :=
   valid level input z (fun b hb hne => absurd (haper b hb) hne) h
 
+/-- With both of C's sorts sorting the rotations (`Exact.FallbackSortSorts`,
+`Exact.MainSortSorts`), `valid` needs no hypothesis on the input: the pointer of every block
+points at it (`Exact.pointsAtBlock_of_sorts`). -/
+theorem valid_of_sorts (hF : Exact.FallbackSortSorts) (hM : Exact.MainSortSorts) (level : Nat)
+    (input z : ByteArray) (h : Oracle.compress level input = .ok z) :
+    Spec.Format.ValidCompression level input.toList z.toList := by
+  obtain ⟨hl, -⟩ := compress_ok h
+  refine valid level input z (fun b hb _ => ?_) h
+  have hpos := Bzip2.Proofs.Rle.SplitFacts.size_pos_of_mem_split level hl.1 input false b hb
+  exact Exact.pointsAtBlock_of_sorts b.data hpos (Exact.sortsRotations_order hF hM b.data hpos)
+
 /-- A valid stream decodes to its input, as `bzip2 -d` does (`Spec.Format.Decodes`). -/
 theorem decodes_of_valid {level : Nat} {input output : List UInt8}
     (h : Spec.Format.ValidCompression level input output) : Spec.Format.Decodes output input := by
@@ -127,5 +142,12 @@ theorem decodes (level : Nat) (input z : ByteArray)
       Bwt.rootSize b.data ≠ b.data.size → Exact.PointsAtBlock b.data)
     (h : Oracle.compress level input = .ok z) : Spec.Format.Decodes z.toList input.toList :=
   decodes_of_valid (valid level input z hptr h)
+
+/-- With both of C's sorts sorting the rotations, what `Oracle.compress` returns decodes to its
+input (`Spec.Format.Decodes`), for every input. -/
+theorem decodes_of_sorts (hF : Exact.FallbackSortSorts) (hM : Exact.MainSortSorts) (level : Nat)
+    (input z : ByteArray) (h : Oracle.compress level input = .ok z) :
+    Spec.Format.Decodes z.toList input.toList :=
+  decodes_of_valid (valid_of_sorts hF hM level input z h)
 
 end Bzip2.Proofs.Compress

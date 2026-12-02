@@ -17,10 +17,10 @@ writes every symbol as the general loop does; the fast track writes the same bit
 `writes_writeSymbols` says that, for the tables `choose` picks, the bits the oracle appends are
 `Symbols.symBits`: the specification's `codeword` of each symbol in the table of its group. The
 bits of a symbol are the low `len` bits of its `code`, most significant first, which is its
-`codeword` (`Bzip2.Proofs.Huffman.Tables.choose_written`). `bsW` does not mask the code, the
-oracle's `writeBits` does, and both write the same bits because the code is below `2 ^ len`
-(`Tables.choose_code_lt`); a length is at most 17 (`Bzip2.Proofs.Huffman.choose_lengths`), within
-the 32 bits of one write.
+`codeword` (`Bzip2.Proofs.Huffman.Tables.choose_written`). `bsW` does not mask the code
+(`compress.c:76`), the oracle's `writeBits` does, and both write the same bits because the code
+is below `2 ^ len` (`Tables.choose_code_lt`); a length is at most 17 (`compress.c:449-451`,
+`compress.c:488-489`; `Bzip2.Proofs.Huffman.choose_lengths`), within the 32 bits of one write.
 
 Edge cases. The statement does not ask that `choose` gave one selector per group of 50 symbols
 (`Selectors.choose_selector` proves it): if `selector` were too short, the writer and `symBits`
@@ -33,7 +33,8 @@ namespace Bzip2.Proofs.Compress.WriteSymbols
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Compress.Huffman Bzip2.Proofs.Compress.Writer
   Bzip2.Proofs.Compress.Symbols
 
-/-- `writeSymbols` as a fold over the symbols' indices (`compress.c:583-587`). -/
+/-- `writeSymbols` as a fold over the symbols' indices (`compress.c:548-593`; each symbol is the
+`bsW` of `compress.c:584-586`). -/
 private theorem writeSymbols_eq (w : BitWriter) (mtfv : Array UInt16) (T : Tables) :
     Compress.Stream.writeSymbols w mtfv T =
       (List.range mtfv.size).foldl (fun w i =>

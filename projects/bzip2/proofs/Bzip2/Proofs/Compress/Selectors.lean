@@ -12,9 +12,10 @@ position, then a zero bit (`compress.c:521-524`). The positions are those of
 `compress.c:461-478`: the list starts as `0, 1, .., nGroups - 1`, and the selector found at
 position `j` moves to the front. The decoder reads the same fields (`decompress.c:287-304`) and
 undoes the move-to-front (`decompress.c:308-320`); it rejects a number of tables outside `2 .. 6`
-(`decompress.c:288`), no selectors (`decompress.c:290`) and a unary code of `nGroups` or more
-ones (`decompress.c:297`), and it reads but ignores the selectors after the first
-`BZ_MAX_SELECTORS = 18002` (`decompress.c:299-306`, `bzlib_private.h:125`).
+(`decompress.c:288`; 6 is `BZ_N_GROUPS`, `bzlib_private.h:121`), no selectors
+(`decompress.c:290`) and a unary code of `nGroups` or more ones (`decompress.c:297`), and it reads
+but ignores the selectors after the first `BZ_MAX_SELECTORS = 18002` (`decompress.c:299-306`,
+`bzlib_private.h:125`).
 `Spec.Format.readSelectors` models this reading.
 
 This module defines the bits (`selBits`) and proves that the specification reads them back
@@ -24,12 +25,14 @@ selectors (`undoSelectors_positions`), when each of them names a table and there
 18002. It also proves what `Oracle.Compress.Huffman.choose` makes of the tables and the selectors,
 which the stream writer needs for the bits to be readable: the number of tables is 2 to 6, from
 the number of symbols (`choose_nGroups`, `compress.c:273-277`), and the loop over the groups of 50
-symbols (`BZ_G_SIZE`, the last group possibly shorter) pushes one selector per group, each the
-index of a table (`choose_selector`, `compress.c:342-434`; the index is the first table of least
-cost, `compress.c:399-405`). `sendMTFValues` asserts that a block has symbols (`nMTF > 0`,
-`compress.c:272`; the last one is `EOB`), which `choose_selector` takes as `hne`, and the
-compressor asserts `nGroups < 8` and fewer than 32768 selectors (`compress.c:455-458`), the
-widths of the two fields.
+symbols (`BZ_G_SIZE`, `bzlib_private.h:122`; the last group possibly shorter,
+`compress.c:349-350`) pushes one selector per group, each the index of a table
+(`choose_selector`, `compress.c:342-434`; the index is the first table of least cost,
+`compress.c:399-405`). `sendMTFValues` asserts that a block has symbols (`nMTF > 0`,
+`compress.c:272`; the last one is `EOB`, `compress.c:228`), which `choose_selector` takes as
+`hne`, and that `nGroups < 8` and `nSelectors < 32768 && nSelectors <= BZ_MAX_SELECTORS`
+(`compress.c:455-458`): the first two are the widths of the two fields, the last is the 18002
+that `reads_readSelectors` asks for.
 -/
 
 namespace Bzip2.Proofs.Compress.Selectors

@@ -7,7 +7,8 @@ import Bzip2.Proofs.Rle.MtfEncode
 `EOB` (`compress.c:228`): a run of `n` equal bytes at the front of the move-to-front list is
 written as the `runDigits n` digits of its bijective base-2 number, at most `n` of them, and any
 other byte as one symbol. `size_syms_le` is that bound on `(generateMtf bwt inUse).syms.size`; the
-number of selectors and the field that holds it (`compress.c:520`) depend on it.
+number of selectors, one for each group of 50 symbols (`compress.c:404-405`), and the field that
+holds it (`compress.c:520`) depend on it.
 -/
 
 namespace Bzip2.Proofs.Compress.MtfSize

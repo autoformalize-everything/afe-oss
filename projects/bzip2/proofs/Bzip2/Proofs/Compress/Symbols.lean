@@ -7,7 +7,8 @@ import Bzip2.Proofs.Huffman.Canonical
 
 The compressor writes the symbols of a block one after the other, each with the code of the
 table that the selector of its group of 50 symbols names (`compress.c:548-593`; the write of
-one symbol, `bsW (len, code)`, is at `compress.c:583-587`). `symBits` is those bits, with the
+one symbol, `bsW (len, code)`, is at `compress.c:583-587`, and at `compress.c:562-566` for the
+symbols of a full group in the fast track). `symBits` is those bits, with the
 codeword of each symbol taken from the specification's canonical code (`Spec.Huffman.codeword`).
 The specification's `Spec.Format.readSymbols` reads them back as `BZ2_decompress` does: one symbol
 at a time with `GET_MTF_VAL` (`decompress.c:74-102`), which takes the selector of a new group of
@@ -21,17 +22,20 @@ bits `rest`, `readSymbols` returns the block that `MtfRle2.decode` gives for the
 `rest`. Edge cases it settles:
 
 * The reader needs a selector for every symbol it reads, and a table for the selector
-  (`hsel`); a missing one is a data error (`decompress.c:77-79`).
+  (`hsel`). A missing selector is a data error (`decompress.c:77-79`); `BZ2_decompress` cannot
+  have a selector without a table: it rejects a unary code of `nGroups` or more ones
+  (`decompress.c:297`) and builds a table for each of the `nGroups` (`decompress.c:338-353`).
 * No symbol of `P` is `EOB`, so the reader stops exactly at the last symbol: the symbols read so
   far are a prefix of `P` after each of the others, and `MtfRle2.decode` of a prefix of `P` needs
   more input (`decodeAux_prefix`, `decode_prefix`).
 * The fuel of `readSymbols` is the number of bits left. The codeword of every symbol has at
   least one bit, since the lengths are legal (at least 1), so the fuel lasts until the last
   symbol (`length_symBitsFrom_ge`).
-* The tables must be complete codes with legal lengths, as the ones `choose` makes are: only
-  then does the decoder read back what `codeword` writes (`Canonical.decodeAssigned`; in an
-  over-subscribed table the assigned values do not fit their lengths, and the decoder never
-  stops at some of them, see the module doc of `Bzip2.Proofs.Huffman.Canonical`).
+* The tables are asked to be complete codes with legal lengths, as the ones `choose` makes are
+  (`Canonical.decodeAssigned`). The decoder reads back what `codeword` writes for any legal
+  table that is not over-subscribed, complete or not; in an over-subscribed table the assigned
+  values do not fit their lengths and the decoder never stops at some of them (see the module
+  doc of `Bzip2.Proofs.Huffman.Canonical`).
 
 Choices. `symBitsFrom` is `symBits` from a symbol on, the form the induction over the symbols
 needs. The `!` reads of `symBits` (`selectors[i / 50]!`, `tables[...]!`, `syms[i]!`) agree with

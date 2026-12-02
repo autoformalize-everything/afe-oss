@@ -10,17 +10,20 @@ import Bzip2.Proofs.Rle.MtfEncode
 (`compress.c:494-515`: the flags of a group are computed at `compress.c:497-501`, the group flags
 written at `compress.c:504-505` and the flags of the flagged groups at `compress.c:507-511`).
 `Spec.Format.readMap` reads them back (`decompress.c:266-283`) as the list of used bytes in
-increasing order, `MtfEncode.usedOf inUse`. `mapBits` is the list of bits written,
-`writes_writeMap` says that the oracle writes exactly those, and `reads_readMap` that the
-specification reads them back and leaves the bits after them.
+increasing order (`makeMaps_d`, `decompress.c:27-36`), `MtfEncode.usedOf inUse`. `mapBits` is
+the list of bits written, `writes_writeMap` says that the oracle writes exactly those, and
+`reads_readMap` that the specification reads them back and leaves the bits after them.
 
 Edge cases. The reader rejects a map without a used byte (`nInUse = 0`,
 `decompress.c:283`), so `reads_readMap` asks for `usedOf inUse ≠ []`: the compressor writes only
-nonempty blocks (`compress.c:630`), and the bytes of a block are in use. A flagged group whose
-flags are all zero, which the reader accepts, never occurs here: a group is flagged exactly when
-one of its bytes is in use.
+nonempty blocks (`compress.c:630`), and the bytes of a block are in use (`bzlib.c:223`,
+`bzlib.c:238`, `bzlib.c:268`). A flagged group whose flags are all zero, which the reader accepts
+(it reads the flags of a flagged group and checks only the whole map, `decompress.c:276-283`),
+never occurs here: a group is flagged exactly when one of its bytes is in use
+(`compress.c:497-501`).
 `inUse` is an array of any size: reading `inUse[k]!` past its end gives `false`, in `mapBits` as in
-the writer, so the statements need no hypothesis on the size (the compressor's has 256).
+the writer, so the statements need no hypothesis on the size (the compressor's has 256,
+`bzlib_private.h:237`).
 -/
 
 namespace Bzip2.Proofs.Compress.Map

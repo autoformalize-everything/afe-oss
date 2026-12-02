@@ -9,10 +9,10 @@ import Bzip2.Proofs.Rle.MtfEncode
 (`compress.c:519-520`), and then, for each selector, the unary code of its position in a
 move-to-front list of the tables (`compress.c:521-524`): a `1` for each place before the
 selector and a `0`. The list starts as `0, 1, .., nGroups - 1` (`compress.c:464`) and each
-selector moves to its front (`compress.c:465-477`). The C code asserts `nGroups < 8` and
-`nSelectors < 32768` (`compress.c:455-458`). It finds the position and shifts the entries
-before it with one loop (`compress.c:469-474`) and then sets the front (`compress.c:475`); the
-oracle finds the position with one loop and shifts with another.
+selector moves to its front (`compress.c:465-477`). The C code asserts `nGroups < 8`,
+`nSelectors < 32768` and `nSelectors <= BZ_MAX_SELECTORS` (`compress.c:455-458`). It finds the
+position and shifts the entries before it with one loop (`compress.c:469-474`) and then sets the
+front (`compress.c:475`); the oracle finds the position with one loop and shifts with another.
 `writes_writeSelectors` says that, on every well-formed writer (`Writer.WF`), the function gives
 a well-formed writer that holds the bits of the old one followed by `selBits`, the bits of the
 selectors defined in `Bzip2.Proofs.Compress.Selectors`.
@@ -27,8 +27,10 @@ and `pos.set! 0 sel` puts the selector in front: the list becomes `sel :: order.
 Edge cases.
 
 * The search for a selector ends only if the selector is in `pos`, so the theorem assumes every
-  selector is below `nGroups` (`hlt`); the C code's search (`compress.c:469-474`) is the same
-  loop and ends only then too.
+  selector is below `nGroups` (`hlt`). The C loop (`compress.c:469-474`) has the same
+  precondition: `pos` has `BZ_N_GROUPS` entries of which only the first `nGroups` are set
+  (`compress.c:463-464`), so a selector outside them would make it read and write past them. The
+  selectors the compressor makes are table indices below `nGroups` (`compress.c:399-401`).
 * The number of tables and the number of selectors must fit the 3 and 15 bits written: these
   are the hypotheses `hg` and `hsz`, which the C code asserts (`compress.c:455-458`).
   `writeBits` keeps only the low `n` bits of its value, which `bsW` does not

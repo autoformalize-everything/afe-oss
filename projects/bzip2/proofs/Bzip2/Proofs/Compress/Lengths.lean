@@ -7,22 +7,25 @@ import Bzip2.Proofs.Compress.Parse
 The compressor writes each coding table's code lengths as the first length in 5 bits and then,
 for each symbol of the alphabet, the steps from the length so far to the symbol's length, `10`
 for each step up and `11` for each step down, and a `0` (`compress.c:531-539`: the start at
-`compress.c:533`, the steps and the `0` at `compress.c:535-537`). The first symbol takes no
-step, since the start is its length. `Spec.Format.readTables` reads the tables back
-(`decompress.c:323-335`): 5 bits, then for each symbol bits that step the length up (`10`) or
-down (`11`) until a `0` ends it (`decompress.c:328-331`). Before each bit it checks that the
-length so far is in `1 .. 20` (`decompress.c:327`).
+`compress.c:532-533`, the steps and the `0` at `compress.c:535-537`). The first symbol takes no
+step, since the start is its length (`compress.c:532`, `compress.c:535-536`).
+`Spec.Format.readTables` reads the tables back (`decompress.c:323-335`): 5 bits, then for each
+symbol bits that step the length up (`10`) or down (`11`) until a `0` ends it
+(`decompress.c:328-331`). It checks that the length so far is in `1 .. 20` before each step and
+before the `0` that ends the steps (`decompress.c:327`).
 
 This module defines the bits (`deltaBits`, `lensBits`, `tableBits`, `tablesBits`) and proves
 `reads_readTables`: the specification reads the bits of any tables whose lengths are all in
-`1 .. 20` back as those tables. (The compressor's lengths are in `1 .. 17`:
-`Bzip2.Proofs.Huffman.choose_lengths`.) The pieces are `reads_readDelta` (one length), the loop
+`1 .. 20` back as those tables. (The compressor's lengths are in `1 .. 17`, `compress.c:449-451`
+and `compress.c:488-489`: `Bzip2.Proofs.Huffman.choose_lengths`.) The pieces are
+`reads_readDelta` (one length), the loop
 of `readLengths` (`reads_lengthsLoop`) and `reads_readLengths` (one table).
 
 Edge cases settled here.
 
-* The range check precedes each bit read, at the length the step starts from and at every length
-  on the way. The steps go straight from one length to the next, so every length on the way is
+* The range check precedes each step and the `0` that ends the steps, so it is made at every
+  length on the way, the first included. The steps go straight from one length to the next, so
+  every length on the way is
   between two lengths of the table, hence in `1 .. 20`; this is why legality of the table's
   lengths is all that is assumed.
 * `readLengths` passes the number of bits left to `readDelta` as its fuel, which the

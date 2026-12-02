@@ -7,8 +7,9 @@ import Bzip2.Proofs.Rle.MtfEncode
 `Bzip2.Oracle.Compress.Mtf.generateMtf` is `generateMTFValues` with `makeMaps_e`
 (`compress.c:106-115`, `compress.c:120-231`). It writes the run digits RUNA and RUNB of a pending
 zero run (`compress.c:174-188`, `compress.c:212-226`), the symbol `j + 1` for a move-to-front
-position `j` (`compress.c:206`), and at the end `EOB = nInUse + 1` (`compress.c:228`), where
-`nInUse` is the number of used bytes (`compress.c:154-155`).
+position `j` (`compress.c:206`), and at the end `EOB` (`compress.c:228`), which is `nInUse + 1`
+(`compress.c:155`), where `nInUse` is the number of used bytes (`makeMaps_e`,
+`compress.c:109-114`, called at `compress.c:154`).
 
 `generateMtf_facts` says what the later stages need beyond `MtfEncode.generateMtf_syms`: the
 recorded `nInUse` is the number of used bytes, and the symbols are a list `P` followed by `EOB`
@@ -33,7 +34,8 @@ theorem nInUse_eq (bwt : ByteArray) (inUse : Array Bool) :
   rw [id_bind]
   split <;> rfl
 
-/-- The digits of a run are RUNA = 0 and RUNB = 1 (`compress.c:177-183`). -/
+/-- The digits of a run are RUNA = 0 and RUNB = 1 (`bzlib_private.h:118-119`; the digit is
+chosen at `compress.c:177-183`). -/
 theorem le_one_of_mem_runDigits (n : Nat) : ∀ x ∈ runDigits n, x ≤ 1 := by
   induction n using Nat.strong_induction_on with
   | _ n ih =>

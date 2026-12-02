@@ -21,7 +21,9 @@ into the lemmas about the whole stream:
   padding bits.
 * `reads_readBlocks`, `reads_readStream`: the specification's `readStream` reads `streamBits`
   and the padding, and returns the level and the concatenated decoding of the blocks (with an
-  empty list of blocks the stream is the header and the trailer, which the lemmas cover).
+  empty list of blocks the stream is the header and the trailer, which the lemmas cover: C writes
+  a block `if (s->nblock > 0)`, `compress.c:630`, the header for the first block,
+  `compress.c:622`, and the trailer for the last, `compress.c:657`).
 * `readStream_compress`: the two put together, for `Stream.compress`.
 
 The combined CRC the specification checks is the fold of `Spec.Crc.combineCrc` over the CRCs
@@ -44,13 +46,14 @@ def headerBits (level : Nat) : List Bool := bytesBits [0x42, 0x5a, 0x68, 0x30 + 
 /-- The magic that ends the blocks, `0x177245385090` (`compress.c:659-661`). -/
 def trailerMagic : List Bool := bytesBits [0x17, 0x72, 0x45, 0x38, 0x50, 0x90]
 
-/-- The combined CRC of a list of blocks: each block's CRC rotated into it, starting from 0
-(`compress.c:607-608`). -/
+/-- The combined CRC of a list of blocks: from 0 (`bzlib.c:192`), the running value rotated left
+by one bit and XORed with the CRC of each block in turn (`compress.c:607-608`). -/
 def combinedCrc (bs : List Blocks.Block) : UInt32 :=
   bs.foldl (fun c b => Crc.combine c b.crc) 0
 
-/-- The bits of a stream made of the blocks `bs`, before the padding of its last byte: header,
-blocks, end-of-stream magic and combined CRC (`compress.c:662`). -/
+/-- The bits of a stream made of the blocks `bs`, before the padding of its last byte: header
+(`compress.c:624-627`), blocks (`compress.c:632-652`), end-of-stream magic (`compress.c:659-661`)
+and combined CRC (`compress.c:662`). -/
 def streamBits (level : Nat) (bs : List Blocks.Block) : List Bool :=
   headerBits level ++ bs.flatMap blockBits ++ trailerMagic ++ written 32 (combinedCrc bs).toNat
 

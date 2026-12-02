@@ -21,8 +21,10 @@ import Bzip2.Oracle.Compress.Stream
 `Stream.writeBlock` writes a block as `BZ2_compressBlock` does after the stream header: the
 magic `0x314159265359`, the CRC of the block, the randomisation bit (always 0), the 24-bit
 `origPtr`, then the map of used bytes, the selectors, the code lengths and the symbols
-(`compress.c:632-652`; `generateMTFValues`, `compress.c:120-231`, and `sendMTFValues`,
-`compress.c:239-598`). This module proves, for a block that is `Good`, that `writeBlock` appends
+(`compress.c:632-652`; `generateMTFValues`, `compress.c:120-231`, makes the symbols and
+`sendMTFValues`, `compress.c:239-598`, the tables and the four fields: `compress.c:494-515`,
+`compress.c:517-524`, `compress.c:528-539` and `compress.c:544-593`). This module proves, for a
+block that is `Good`, that `writeBlock` appends
 exactly `blockBits`, and that the specification's `readBlock` reads `blockBody`, the bits after
 the magic, and returns the block's decoded bytes and its CRC:
 
@@ -37,11 +39,14 @@ the magic, and returns the block's decoded bytes and its CRC:
 * `writes_writeBlock` and `reads_readBlock`: the two halves.
 
 Edge cases. The randomisation bit is 0 (`compress.c:648`), so `readBlock` does not derandomise.
-The pointer is below `2 ^ 24` because a block has at most `100000 * level` bytes. The selectors
-number `(nMTF + 49) / 50`, at most `18002` for a block of that size (`BZ_MAX_SELECTORS`,
-`bzlib_private.h:125`), so `readSelectors` keeps them all. `readBlock` also checks that the block
-does not end right after four equal bytes (`Rle1.Truncated`) and that the stored CRC is the
-block's, which `Good` provides.
+The pointer is below `2 ^ 24` because a block has at most `100000 * level` bytes (a block is
+closed when `nblock` reaches `nblockMAX = 100000 * blockSize100k - 19`, `bzlib.c:194`,
+`bzlib.c:298`, `bzlib.c:314`). The selectors number `(nMTF + 49) / 50`, one for each group of 50
+symbols (`compress.c:348-350`, `compress.c:404-405`), at most `18002` for a block of that size
+(`BZ_MAX_SELECTORS`, `bzlib_private.h:125`), so `readSelectors`, which like the decoder reads but
+drops those past that many (`decompress.c:299-306`), keeps them all. `readBlock` also checks that
+the block does not end right after four equal bytes (`Rle1.Truncated`) and that the stored CRC is
+the block's, which `Good` provides.
 -/
 
 namespace Bzip2.Proofs.Compress.Block
@@ -69,7 +74,8 @@ structure Good (level : Nat) (b : Blocks.Block) : Prop where
   /-- The pointer of the exact transform points at the block. -/
   ptr : Exact.PointsAtBlock b.data
 
-/-- The last column of the block (`BZ2_blockSort`'s result read through `ptr`). -/
+/-- The last column of the block (`BZ2_blockSort`'s result read through `ptr`,
+`compress.c:166-167`). -/
 def lastColumn (b : Blocks.Block) : ByteArray := (ExactBwt.bwt b.data).1
 
 /-- The pointer `origPtr` of the block. -/

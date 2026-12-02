@@ -5,8 +5,9 @@ import Bzip2.Proofs.Bwt
 # The stream writer's transform: the exact BWT
 
 `Stream.writeBlock` takes a block's last column and its `origPtr` from `ExactBwt.bwt`, which
-follows `BZ2_blockSort` (`blocksort.c:1031-1089`): the column is the sorted rotations' last
-column, and the pointer is the row where C's own sort (`fallbackSort` or `mainSort`,
+follows `BZ2_blockSort` (`blocksort.c:1031-1089`) and the read of its result in
+`generateMTFValues` (`compress.c:166-167`): the column is the last column of the sorted rotations,
+and the pointer is the row where C's own sort (`fallbackSort` or `mainSort`,
 `blocksort.c:1044-1081`) put rotation 0 (`blocksort.c:1083-1088`).
 
 * `bwt_fst`: the column is the one `Compress.Bwt.bwt` computes, hence (`Bwt.bwt_eq_spec`) the
@@ -16,12 +17,20 @@ column, and the pointer is the row where C's own sort (`fallbackSort` or `mainSo
   `Compress.Bwt.bwt`'s pointer; with `Bwt.bwt_eq_spec` this is `pointsAtBlock_of_aperiodic`:
   the pointer points at the block (`PointsAtBlock`).
 * `mem_of_mem_bwt`: every byte of the last column is a byte of the block.
+* `order`, `bwt_snd_of_periodic`, `SortsRotations`, `pointsAtBlock_of_sorts`: on a periodic block
+  the pointer is `ExactBwt.bwt`'s `findIdx?` over the order (`order`) that C's sorts leave in
+  `ptr`, and it points at the block when that order lists the rotations in order
+  (`SortsRotations`).
+* `FallbackSortSorts`, `MainSortSorts`, `sortsRotations_order`: the statements that the two sorts
+  sort the rotations, which give `SortsRotations` of `order`.
 
-What is not proved here: on a periodic block the pointer is `ExactBwt.bwt`'s `findIdx?` over the
-order its copies of the C sorts return (`FallbackSort.sort`, `MainSort.sort?`), and that
-`PointsAtBlock` holds for it needs those two sorts to sort the rotations. That is a
-hypothesis of the end result (`Bzip2.Proofs.Compress.valid`), to be discharged by proving
-those sorts correct.
+What is not proved here: `FallbackSortSorts` and `MainSortSorts`, that the copies of C's sorts
+(`FallbackSort.sort`, `MainSort.sort?`) return the rotations in order. The end result
+(`Bzip2.Proofs.Compress.valid`) takes the pointer's being right as a hypothesis, and
+`Bzip2.Proofs.Compress.valid_of_sorts` shows that those two statements discharge it. The main
+sort cannot be assumed to give way to the fallback sort on a repetition: running the oracle,
+`MainSort.sort?` returns an order for a byte repeated 10000 times and for `a b^5000 a b^5000`,
+periodic blocks of 10000 bytes or more.
 -/
 
 namespace Bzip2.Proofs.Compress.Exact
@@ -54,6 +63,80 @@ theorem pointsAtBlock_of_aperiodic (block : ByteArray) (hn : 0 < block.size)
   unfold PointsAtBlock
   rw [bwt_snd_of_aperiodic block h]
   exact (Bzip2.Proofs.Bwt.bwt_eq_spec block).2 hn
+
+/-- The order of the rotations' starts that C's sorts leave for the block, which `ExactBwt.bwt`
+searches for rotation 0 (`blocksort.c:1044-1081`, `blocksort.c:1083-1088`): `FallbackSort.sort`
+for fewer than 10000 bytes, otherwise `MainSort.sort?`, or `FallbackSort.sort` again if the main
+sort runs out of its work budget. -/
+def order (block : ByteArray) : Array Nat :=
+  if block.size < 10000 then FallbackSort.sort block else
+    match MainSort.sort? block with
+    | some sorted => sorted
+    | none => FallbackSort.sort block
+
+/-- On a nonempty block that is a repetition of a shorter one, `ExactBwt.bwt` returns the row of
+rotation 0 in `order`, or `Compress.Bwt.bwt`'s pointer if `order` does not hold it. -/
+theorem bwt_snd_of_periodic (block : ByteArray) (hn : block.size ≠ 0)
+    (h : Bwt.rootSize block ≠ block.size) :
+    (ExactBwt.bwt block).2 = ((order block).findIdx? (· == 0)).getD (Bwt.bwt block).2 := by
+  unfold ExactBwt.bwt order
+  have hn' : (block.size == 0) = false := by simpa using hn
+  have h' : (Bwt.rootSize block == block.size) = false := by simpa using h
+  simp only [Id.run, hn', h', Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+/-- `order` lists the start of each rotation of `block` once, in the order of the rotations
+(`Spec.Bwt.le`): what a sort of the rotations returns. -/
+def SortsRotations (block : ByteArray) (order : Array Nat) : Prop :=
+  order.toList.Perm (List.range block.size) ∧
+    (order.toList.map (Spec.Bwt.rotation block.data.toList)).Pairwise Spec.Bwt.le
+
+/-- If `order` sorts the rotations, the pointer `ExactBwt.bwt` returns points at the block: the
+sorted rotations are the one list of the rotations in order (`Bwt.Rotations.eq_sortedRotations`),
+so the row of start 0 holds rotation 0, which is the block. -/
+theorem pointsAtBlock_of_sorts (block : ByteArray) (hn : 0 < block.size)
+    (h : SortsRotations block (order block)) : PointsAtBlock block := by
+  by_cases hr : Bwt.rootSize block = block.size
+  · exact pointsAtBlock_of_aperiodic block hn hr
+  unfold PointsAtBlock
+  rw [bwt_snd_of_periodic block (by omega) hr]
+  rcases hf : (order block).findIdx? (· == 0) with _ | i
+  · exact (Bzip2.Proofs.Bwt.bwt_eq_spec block).2 hn
+  · obtain ⟨hi, h0, -⟩ := Array.findIdx?_eq_some_iff_getElem.1 hf
+    have hz : (order block)[i] = 0 := by simpa using h0
+    have hlen : (order block).size = block.size := by
+      have := h.1.length_eq
+      simpa using this
+    refine ⟨by simpa using (hlen ▸ hi), ?_⟩
+    have hperm : ((order block).toList.map (Spec.Bwt.rotation block.data.toList)).Perm
+        ((List.range block.data.toList.length).map (Spec.Bwt.rotation block.data.toList)) := by
+      simpa using h.1.map (Spec.Bwt.rotation block.data.toList)
+    rw [Bzip2.Proofs.Bwt.Rotations.eq_sortedRotations _ _ hperm h.2]
+    have h1 : (order block)[i]? = some 0 := by rw [Array.getElem?_eq_getElem hi, hz]
+    simp [Spec.Bwt.rotation, h1]
+
+/-- `FallbackSort.sort` sorts the rotations of every nonempty block. -/
+def FallbackSortSorts : Prop :=
+  ∀ block : ByteArray, 0 < block.size → SortsRotations block (FallbackSort.sort block)
+
+/-- `MainSort.sort?` sorts the rotations of every block it returns an order for, among the blocks
+of 10000 bytes or more: `BZ2_blockSort` calls `mainSort` only for those (`blocksort.c:1044`,
+`blocksort.c:1068`). -/
+def MainSortSorts : Prop :=
+  ∀ (block : ByteArray) (o : Array Nat), 10000 ≤ block.size → MainSort.sort? block = some o →
+    SortsRotations block o
+
+/-- If both sorts sort the rotations, so does `order`. -/
+theorem sortsRotations_order (hF : FallbackSortSorts) (hM : MainSortSorts) (block : ByteArray)
+    (hn : 0 < block.size) : SortsRotations block (order block) := by
+  unfold order
+  by_cases hs : block.size < 10000
+  · simp only [hs, ↓reduceIte]
+    exact hF block hn
+  · simp only [hs, ↓reduceIte]
+    rcases hm : MainSort.sort? block with _ | o
+    · exact hF block hn
+    · exact hM block o (by omega) hm
 
 /-- Every byte of the specification's last column is a byte of the block: the column is the
 last byte of rotations of the block. -/

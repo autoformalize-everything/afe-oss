@@ -23,11 +23,15 @@ example : ∀ (small : Bool) (input : ByteArray) (requests : List (Nat × Nat)) 
         used ((Decompress.run small input requests).take k)) :=
   @Bzip2.Proofs.StreamInvariance.decompress_chunks
 
-/-- Small and fast mode answer every call the same way (status, consumed, output) unless the
-data is corrupt: only `BZ_DATA_ERROR` tells them apart (`docs/surface-area.md`, "On corrupt
-data, fast mode does not report its last output"). -/
+/-- Small and fast mode answer every call the same way (status, consumed, output) as long as
+neither reports `BZ_DATA_ERROR`. On corrupt data they can part before either does
+(`docs/surface-area.md` §2.2): fast mode does not report its last output, and it reports a run
+cut off by the end of the block as soon as it writes the run's last byte (`bzlib.c:621-634`),
+where small mode, finding no room left, returns `BZ_OK` and reports the error in a later call
+(`bzlib.c:764-780`). -/
 example : ∀ (input : ByteArray) (requests : List (Nat × Nat)),
     (∀ s ∈ Decompress.run true input requests, s.status ≠ .dataError) →
+    (∀ s ∈ Decompress.run false input requests, s.status ≠ .dataError) →
     (Decompress.run true input requests).map (fun s => (s.status, s.consumed, s.produced.toList)) =
       (Decompress.run false input requests).map
         (fun s => (s.status, s.consumed, s.produced.toList)) :=

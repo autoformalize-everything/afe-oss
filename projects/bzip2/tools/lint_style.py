@@ -5,7 +5,9 @@ Per file: lines of at most 100 characters, no tabs, no trailing whitespace, a fi
 module doc (`/-! ... -/`); no `set_option maxHeartbeats`, no linter switched off, no
 `native_decide`; and declarations in the namespace named after their module
 (`Bzip2/Spec/Crc.lean` declares in `Bzip2.Spec.Crc`). Comments and strings do not count for
-the forbidden words. Prints every finding as `file:line: message`; exit status 1 if any.
+the forbidden words. In those files and in checks/: no doc comment (`/-- -/`) before a command
+such as `#guard`, which does not parse (only `#guard_msgs` takes one). Prints every finding as
+`file:line: message`; exit status 1 if any.
 
 Usage (from projects/bzip2): lint_style.py [FILE...]   (default: every library and test file)
 """
@@ -30,6 +32,8 @@ NAMESPACE_OF = {"spec/Bzip2/Spec/Quirks.lean": "Bzip2.Spec",
                 "oracle/Bzip2/Oracle/Error.lean": "Bzip2.Oracle", "oracle/Bzip2/Oracle/Decompress.lean": "Bzip2.Oracle",
                 "oracle/Bzip2/Oracle/Compress.lean": "Bzip2.Oracle"}
 FREE = re.compile(r"^(oracle/Bzip2/Cli\.lean|tests/|fuzz/)")
+# A doc comment, then a `#` command other than #guard_msgs: Lean rejects it ("unexpected token").
+DOC_BEFORE_COMMAND = re.compile(r"/--(?:(?!-/).)*-/\s*(#(?!guard_msgs\b)\w+)", re.S)
 DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe)\s+)*"
                   r"(def|theorem|lemma|abbrev|structure|inductive|class|instance|opaque)\b")
 
@@ -55,9 +59,15 @@ def namespace_findings(path: str, code: str) -> list[tuple[int, str]]:
     return out
 
 
+def doc_findings(raw: str) -> list[tuple[int, str]]:
+    return [(raw.count("\n", 0, m.start(1)) + 1,
+             f"a doc comment before {m.group(1)} does not parse: make it `/- ... -/`")
+            for m in DOC_BEFORE_COMMAND.finditer(raw)]
+
+
 def findings(path: str) -> list[tuple[int, str]]:
     raw = Path(path).read_text(encoding="utf-8")
-    out = []
+    out = doc_findings(raw)
     for i, line in enumerate(raw.split("\n")[:-1] if raw.endswith("\n") else raw.split("\n"), 1):
         if len(line) > MAX_LINE:
             out.append((i, f"line is {len(line)} characters, over {MAX_LINE}"))
@@ -85,6 +95,11 @@ def main() -> int:
         for line, msg in findings(f):
             print(f"{f}:{line}: {msg}")
             bad += 1
+    if not sys.argv[1:]:  # checks/ is outside the other rules (its #guard lines are long)
+        for f in sorted(str(f) for f in Path("checks").rglob("*.lean")):
+            for line, msg in doc_findings(Path(f).read_text(encoding="utf-8")):
+                print(f"{f}:{line}: {msg}")
+                bad += 1
     print(f"style: {'ok' if not bad else f'{bad} finding(s)'} in {len(files)} files")
     return 1 if bad else 0
 

@@ -25,7 +25,9 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 
 - The vendored source (`upstream/`) is the only authority. Cite it as `` `decompress.c:283` `` or
   `` `bzlib.c:825-847` ``: exactly that form, so the citation can be checked. [sources: the file
-  exists and has those lines]
+  exists and has those lines; a C function, macro or global named in backticks right before
+  its citations, as in `` `BZ2_hbAssignCodes` (`huffman.c:152-165`) ``, is within 5 lines of
+  them, or they lie inside its definition]
 - Before you write a citation, read those lines. A citation says "this is where the code does
   it", not "somewhere around here". Cite the place a value is computed or a check is made, not
   where it is merely read or stored.

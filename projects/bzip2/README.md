@@ -22,6 +22,13 @@ file in the same commit.
 - `tools/check_surface.py`: derives the surface from the source (public declarations, symbols
   exported by the library objects, `BZ_*` macros, installed programs) and checks that the docs
   cover all of it. `--only-docs` also rejects changes outside `docs/`.
+- `tools/extract_surface.py`: the mechanical surface from clang's AST, `-E -dD` and `nm`: every
+  function (signature, where defined and declared, public, exported, what it calls directly and
+  through pointers, who calls it), file-scope data, records with their layouts, typedefs, enums,
+  and macros. The starting skeleton of a new project's `surface-area.json`; for bzip2 it checks
+  the hand-written one (below).
+- `tools/check_fuzz.py`: the fuzz harnesses, `fuzz/build.sh` and `fuzz/README.md` agree;
+  `--fuzz-toml` also checks afe-tasks' campaigns, `--build` builds and starts every harness.
 - `STYLE.md`, `checks/`: the formalization's rules, and what each task must provide.
 - `tools/verify.sh`: what every formalization task must leave passing (below), in named stages,
   with the checkers it runs; `tools/check-task.sh`; `tools/use-image-packages.sh`.
@@ -31,6 +38,19 @@ python3 projects/bzip2/tools/check_surface.py --only-docs
 ```
 
 It needs `cc`, `nm` and `python3`; it compiles the library in a temporary directory.
+
+The extracted surface agrees with the hand-written `docs/surface-area.json` in every function
+name, signature and `public` flag, and in its data, types and macros (`small` is a windows.h
+workaround that `bzlib.h` tests, not part of the surface):
+
+```sh
+cd projects/bzip2 && python3 tools/extract_surface.py --root upstream --header bzlib.h \
+    --private-header bzlib_private.h --source blocksort.c --source huffman.c --source crctable.c \
+    --source randtable.c --source compress.c --source decompress.c --source bzlib.c \
+    --compare docs/surface-area.json --ignore small [--out /tmp/surface.json]
+```
+
+It needs `clang` (14 or later; the output is the same with 14 and 23) and `nm`.
 
 ## The Lean formalization
 
@@ -71,7 +91,7 @@ projects/bzip2/tools/check-task.sh spec/rle1   # what that task must provide
 | Stage | Checks |
 |---|---|
 | `packages` | the Lake packages are in place (the image's prebuilt copy, or `lake exe cache get`) |
-| `sources` | no `sorry`/`admit`/`axiom`, the import rules, untouched root modules, citations that exist (`check-sources.sh`, `check_citations.py`) |
+| `sources` | no `sorry`/`admit`/`axiom`, the import rules, untouched root modules, citations that exist and, where a citation names a C function, macro or global, cite where it is (`check-sources.sh`, `check_citations.py`); fuzz harnesses, `fuzz/build.sh` and `fuzz/README.md` agree (`check_fuzz.py`) |
 | `build` | `lake build`: every module by glob, the `#guard` unit tests included |
 | `style` | STYLE.md's source rules (`lint_style.py`), and no warning from Lean's or Mathlib's linters in our sources |
 | `axioms` | every declaration rests on `propext`, `Classical.choice`, `Quot.sound` only (`lean_audit.py`) |

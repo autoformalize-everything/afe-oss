@@ -7,6 +7,7 @@
 #
 #   packages  the Lake packages: the image's prebuilt copy, or `lake exe cache get` outside it
 #   sources   no sorry/admit/axiom, the import rules, untouched root modules, citations that exist
+#             and cite what they name, a fuzz setup whose README and build script agree
 #   build     lake build: everything by glob, unit tests (#guard) included
 #   style     STYLE.md's source rules, and no warning from any linter in the build
 #   axioms    every declaration rests on propext, Classical.choice and Quot.sound only
@@ -38,7 +39,7 @@ packages() {
 }
 
 sources() {
-  run sources sh -c 'tools/check-sources.sh && python3 tools/check_citations.py'
+  run sources sh -c 'tools/check-sources.sh && python3 tools/check_citations.py && python3 tools/check_fuzz.py'
 }
 
 build() {

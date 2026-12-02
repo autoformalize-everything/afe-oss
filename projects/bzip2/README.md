@@ -18,6 +18,8 @@ file in the same commit.
 - `docs/`: documentation produced by fleet tasks.
   - `surface-area.md`, `surface-area.json`: everything outside code can touch (task
     `bzip2/surface-area`).
+  - `DEVIATIONS.md`: where the C decoder accepts more than the format, one entry per field of
+    `Bzip2.Spec.Quirks` (the strict and the upstream decoder).
 - `spec/`, `oracle/`, `proofs/`, `fuzz/`, `tests/`: the Lean formalization (below).
 - `tools/check_surface.py`: derives the surface from the source (public declarations, symbols
   exported by the library objects, `BZ_*` macros, installed programs) and checks that the docs
@@ -27,6 +29,8 @@ file in the same commit.
   through pointers, who calls it), file-scope data, records with their layouts, typedefs, enums,
   and macros. The starting skeleton of a new project's `surface-area.json`; for bzip2 it checks
   the hand-written one (below).
+- `tools/check_deviations.py`: `docs/DEVIATIONS.md` has one complete entry (citation, rule, C
+  behaviour, classification, witness) per field of `Bzip2.Spec.Quirks`, and the reverse.
 - `tools/check_fuzz.py`: the fuzz harnesses, `fuzz/build.sh` and `fuzz/README.md` agree;
   `--fuzz-toml` also checks afe-tasks' campaigns, `--build` builds and starts every harness.
 - `STYLE.md`, `checks/`: the formalization's rules, and what each task must provide.

@@ -7,9 +7,7 @@ import Bzip2.Oracle.Stream.Compress.Block
 import Bzip2.Oracle.Decompress
 
 /-!
-# Stream invariance: blocks and streams of any work factor, written and read back (STUB)
-
-STUB: statements only, owned by the fork that proves them. The definitions here are final.
+# Stream invariance: blocks and streams of any work factor, written and read back
 
 `Bzip2.Proofs.Compress.Block` and `Bzip2.Proofs.Compress.StreamBits` prove, for the work factor
 30 that `Stream.writeBlock` uses, that the bits written for a good block are `blockBits` and that
@@ -19,6 +17,17 @@ every work factor, with the pointer of the exact transform for that work factor
 (`Bzip2.Proofs.StreamInvariance.Sort`). Everything is that of the modules above with `workFactor`
 given to `ExactBwt.bwt`: `lastColumnW`, `origPtrW`, `mtfOfW`, `tablesOfW`, `blockBodyW`,
 `blockBitsW`, `streamBitsW`, `GoodW`.
+
+How. Only the pointer depends on the work factor: the last column of `ExactBwt.bwt` is
+`Compress.Bwt.bwt`'s whatever the sort (`bwt_fst_wf`), so the symbols and the tables are those of
+`Compress.Block` (`mtfOfW_eq`, `tablesOfW_eq`). A block that is `GoodW` is `Block.Good`
+(`good_of_goodW`: its pointer for the work factor 30 points at it, as in `Compress.valid`), so the
+facts `Compress.Block` proves of its symbols and tables apply, and `writes_writeBlockW` and
+`reads_readBlockW` are the proofs of `Block.writes_writeBlock` and `Block.reads_readBlock` with
+`origPtrW` for the pointer. The stream follows as in `Compress.StreamBits`. `goodW_of_blockOk`
+takes the pointer from `Sort.pointsAtBlockW`. `decompressStream_stream` is `reads_readStreamW`
+through `Decompress.Stream.sim_decode`, with `BlockBits.Decode.decode_eq` for the number of bytes
+the stream takes.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.BlockBits
@@ -79,52 +88,47 @@ def streamBitsW (wf level : Nat) (bs : List Blocks.Block) : List Bool :=
   headerBits level ++ bs.flatMap (blockBitsW wf) ++ trailerMagic ++
     written 32 (combinedCrc bs).toNat
 
-/-! ### The stages of a block for any work factor
-
-Only the pointer depends on the work factor: the last column is `Compress.Bwt.bwt`'s whatever the
-sort (`Exact.bwt_fst`), so the symbols and tables are those of `Bzip2.Proofs.Compress.Block`, and
-a block that is `GoodW` is `Block.Good` (its pointer for the work factor 30 points at the block by
-the proof of `Compress.valid`). -/
+/-! ### The stages of a block for any work factor -/
 
 /-- The last column `ExactBwt.bwt` returns does not depend on the work factor. -/
 theorem bwt_fst_wf (block : ByteArray) (wf : Nat) :
     (ExactBwt.bwt block wf).1 = (ExactBwt.bwt block).1 := by
-  rw [Bzip2.Proofs.Compress.Exact.bwt_fst]
+  rw [Exact.bwt_fst]
   unfold ExactBwt.bwt
   simp only [Id.run]
   split <;> rfl
 
 /-- The last column for the work factor `wf` is that of `Block`. -/
 theorem lastColumnW_eq (wf : Nat) (b : Blocks.Block) :
-    lastColumnW wf b = Bzip2.Proofs.Compress.Block.lastColumn b :=
+    lastColumnW wf b = Block.lastColumn b :=
   bwt_fst_wf b.data wf
 
 /-- The symbols for the work factor `wf` are those of `Block`. -/
 theorem mtfOfW_eq (wf : Nat) (b : Blocks.Block) :
-    mtfOfW wf b = Bzip2.Proofs.Compress.Block.mtfOf b := by
-  unfold mtfOfW Bzip2.Proofs.Compress.Block.mtfOf
+    mtfOfW wf b = Block.mtfOf b := by
+  unfold mtfOfW Block.mtfOf
   rw [lastColumnW_eq]
 
 /-- The tables for the work factor `wf` are those of `Block`. -/
 theorem tablesOfW_eq (wf : Nat) (b : Blocks.Block) :
-    tablesOfW wf b = Bzip2.Proofs.Compress.Block.tablesOf b := by
-  unfold tablesOfW Bzip2.Proofs.Compress.Block.tablesOf
+    tablesOfW wf b = Block.tablesOf b := by
+  unfold tablesOfW Block.tablesOf
   rw [mtfOfW_eq]
 
 /-- The pointer of the exact transform for the work factor 30 points at every nonempty block of
 at most 900000 bytes: both sorts sort the rotations (as in `Compress.valid`). -/
 theorem pointsAtBlock_30 (block : ByteArray) (hn : 0 < block.size)
-    (hmax : block.size ≤ 900000) : Bzip2.Proofs.Compress.Exact.PointsAtBlock block :=
-  Bzip2.Proofs.Compress.Exact.pointsAtBlock_of_sorts block hn
-    (Bzip2.Proofs.Compress.Exact.sortsRotations_order
-      Bzip2.Proofs.Compress.Fallback.Sort.fallbackSortSorts
-      (Bzip2.Proofs.Compress.MainSort.Sort.mainSortSorts_of_parts
-        Bzip2.Proofs.Compress.MainSort.Quick.quickSort_spec
-        Bzip2.Proofs.Compress.MainSort.Step2.step2_spec) block hn hmax)
+    (hmax : block.size ≤ 900000) : Exact.PointsAtBlock block :=
+  Exact.pointsAtBlock_of_sorts block hn
+    (Exact.sortsRotations_order
+      Fallback.Sort.fallbackSortSorts
+      (MainSort.Sort.mainSortSorts_of_parts
+        MainSort.Quick.quickSort_spec
+        MainSort.Step2.step2_spec) block hn hmax)
 
 /-- A block good for some work factor is good for the work factor 30 (`Block.Good`). -/
 theorem good_of_goodW {wf level : Nat} {b : Blocks.Block} (hb : GoodW wf level b) :
-    Bzip2.Proofs.Compress.Block.Good level b where
+    Block.Good level b where
   levelOk := hb.levelOk
   inUse := hb.inUse
   pos := hb.pos
@@ -152,9 +156,9 @@ theorem origPtrW_lt_pow {wf level : Nat} {b : Blocks.Block} (hb : GoodW wf level
 
 /-- The last column decodes back to the block from the pointer for the work factor `wf`. -/
 theorem decode_bwt_columnW {wf level : Nat} {b : Blocks.Block} (hb : GoodW wf level b) :
-    Bzip2.Spec.Bwt.decodeBwt (Bzip2.Proofs.Compress.Block.lastColumn b).data.toList
+    Bzip2.Spec.Bwt.decodeBwt (Block.lastColumn b).data.toList
       (origPtrW wf b) = b.data.data.toList := by
-  rw [Bzip2.Proofs.Compress.Block.lastColumn_toList]
+  rw [Block.lastColumn_toList]
   exact (Bzip2.Proofs.Bwt.decode_bwt _ _ hb.ptr).2
 
 /-- For the work factor 30 the bits of a block are those of `Bzip2.Proofs.Compress.Block`. -/

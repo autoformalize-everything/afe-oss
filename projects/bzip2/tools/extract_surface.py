@@ -100,7 +100,8 @@ def units_from_compile_commands(path: Path) -> list[Unit]:
             if a in DROP or a in DROP_WITH_ARG:
                 skip = a in DROP_WITH_ARG
                 continue
-            if a.startswith(("-Wp,-M", "-flto", "-MF", "-MT", "-MQ")) or a.startswith("-o") and len(a) > 2:
+            if a.startswith(("-Wp,-M", "-flto", "-MF", "-MT", "-MQ", "-fsanitize", "-fprofile", "-fcoverage")) \
+                    or a.startswith("-o") and len(a) > 2 and not a.startswith("-objc"):
                 continue
             if a == e["file"] or a.endswith(("/" + Path(e["file"]).name)) and Path(cwd / a).resolve() == \
                     Path(cwd / e["file"]).resolve():
@@ -216,10 +217,12 @@ def read_unit(cl: Clang, u: Unit, surface: dict) -> set[str]:
             e.setdefault("parameters", params)
             if params and not any(p["name"] for p in e["parameters"]):
                 e["parameters"] = params
-            e["variadic"] = qual.rstrip().endswith("...)")
+            sp = _params_span(qual)
+            e["variadic"] = sp is not None and qual[sp[0]: sp[1] + 1].replace(" ", "").endswith("...)")
             e["static"] = name in statics
             if body is not None:
                 e["defined"] = where
+                e["_key"], e["_unit_statics"] = key, (f, statics)
                 calls, indirect, refs = _uses(body)
                 e["calls"], e["indirect_calls"], e["refs"] = sorted(calls), sorted(indirect), sorted(refs)
             else:
@@ -291,9 +294,10 @@ def _declarator(type_: str, name: str) -> str:
     """`type name` in C syntax: `int a[4]`, `void (*fn)(int)`."""
     if not name:
         return type_
-    m = re.search(r"\(\s*[*^]", type_)
+    m = re.search(r"\(\s*[*^]+(?:\s*(?:const|volatile|restrict|__restrict)\b\s*\**)*", type_)
     if m:
-        return type_[: m.end()] + name + type_[m.end():]
+        head = type_[: m.end()].rstrip()
+        return head + (" " if head[-1].isalnum() or head[-1] == "_" else "") + name + type_[m.end():]
     if "[" in type_:
         i = type_.index("[")
         return f"{type_[:i].rstrip()} {name}{type_[i:]}"
@@ -331,7 +335,8 @@ def read_macros(cl: Clang, u: Unit, surface: dict) -> None:
             surface["macros"][m.group(1)].setdefault("undef", f"{cur}:{at - 1}")
             continue
         m = re.match(r"#define\s+([A-Za-z_]\w*)(\(([^)]*)\))?\s?(.*)$", line)
-        if m and cur is not None and m.group(1) not in surface["macros"]:
+        old = surface["macros"].get(m.group(1)) if m else None
+        if m and cur is not None and (old is None or old.get("file") == cur and "undef" in old):
             # `at` can drift after a continued #define, which -E prints on one line: macro_lines
             # takes the #define of this name nearest to it, which is the active one (#ifdef
             # branches defining the same name are apart)
@@ -511,12 +516,16 @@ def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str]
             m["include_guard"] = True
         macros.append(m)
     defined = {m["name"] for m in macros}
-    called_by: dict[str, list[str]] = {}
+    # a call names a static of the caller's own file if there is one (`static helper` in a.c and
+    # in b.c are two functions), else the external function
+    called_by: dict[str, set[str]] = {}
     for f in functions:
+        here, statics = f.pop("_unit_statics", (None, set()))
         for c in f.get("calls", []):
-            called_by.setdefault(c, []).append(f["name"])
+            target = f"{here}:{c}" if c in statics else c
+            called_by.setdefault(target, set()).add(f["name"])
     for f in functions:
-        f["called_by"] = sorted(called_by.get(f["name"], []))
+        f["called_by"] = sorted(called_by.get(f.pop("_key", f["name"]), set()))
     return {
         "generator": "extract_surface.py",
         "clang": cl.version(),

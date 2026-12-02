@@ -32,10 +32,13 @@ CITE_BODY = r"(?:upstream/)?([A-Za-z0-9_][A-Za-z0-9_-]*\.[ch]):(\d+)(?:\s*[-–]
 CITE = re.compile(r"(?<![\w/.-])" + CITE_BODY)
 NAME = r"`([A-Za-z_][A-Za-z0-9_]*)`"
 # `name` (citations...)   `name`, in `cite`   `name` at cite   `name` in cite
-NAMED_GROUP = re.compile(NAME + r"\s*\(([^()]*)\)")
-NAMED_ONE = re.compile(NAME + r",?\s+(?:at|in)\s+`?" + CITE_BODY)
+# spaces with at most one line break: a citation may wrap, never across a blank line
+_S = r"[ \t]*(?:\n[ \t]*)?"
+_S1 = r"(?:[ \t]+(?:\n[ \t]*)?|[ \t]*\n[ \t]*)"
+NAMED_GROUP = re.compile(NAME + _S + r"\(([^()]*)\)")
+NAMED_ONE = re.compile(NAME + r",?" + _S1 + r"(?:at|in)" + _S1 + r"`?" + CITE_BODY)
 # cite (`name`)
-NAME_AFTER = re.compile(r"(?<![\w/.-])" + CITE_BODY + r"`?\s*\(" + NAME + r"\)")
+NAME_AFTER = re.compile(r"(?<![\w/.-])" + CITE_BODY + r"`?" + _S + r"\(" + NAME + r"\)")
 MAX_RANGE = 400
 SLACK = 5
 
@@ -229,6 +232,8 @@ def named(text: str) -> list[tuple[int, str, list[tuple[str, int, int]], str]]:
     that names what it cites; a match may span lines."""
     out = []
     for m in NAMED_GROUP.finditer(text):
+        if re.search(r"\n[ \t]*\n", m.group(2)):
+            continue
         cs = cites(m.group(2))
         if cs:
             out.append((m.start(), m.group(1), cs, m.group(0)))
@@ -274,6 +279,17 @@ def check_line(up: Upstream, line: str) -> tuple[int, list[str]]:
     return total, problems
 
 
+def check_continued(up: Upstream, text: str) -> list[tuple[int, str]]:
+    """(offset, problem) for each bare `` `633-634` `` in a named group whose lines its file lacks."""
+    out = []
+    for m in NAMED_GROUP.finditer(text):
+        for f, a, b in cites(m.group(2)):
+            if f in up.lengths and not 1 <= a <= b <= up.lengths[f]:
+                out.append((m.start(), f"bad citation `{f}:{a}-{b}` (a continued range): {f} has "
+                                       f"{up.lengths[f]} lines"))
+    return out
+
+
 def main() -> int:
     up = Upstream(Path("upstream"))
     files = [f for d in SRC_DIRS for f in Path(d).rglob("*") if f.suffix in (".lean", ".md") and f.is_file()]
@@ -285,6 +301,10 @@ def main() -> int:
             total += n
             for p in problems:
                 print(f"{f}:{i}: {p}")
+                bad += 1
+        for at, p in check_continued(up, text):
+            if f"`{p.split('`')[1]}`" not in text:  # a full citation is check_line's
+                print(f"{f}:{text.count(chr(10), 0, at) + 1}: {p}")
                 bad += 1
         k, problems = check_named(up, text)
         against += k

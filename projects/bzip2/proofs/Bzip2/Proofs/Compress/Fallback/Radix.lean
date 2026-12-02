@@ -21,12 +21,13 @@ places where the byte differs from the one before (`radix_spec`).
 * `histogram`, `prefixSums`, `placeLoop` and `headsOf` are the four loops of the pass as
   functions of their own, and `radix` is the pass; `Bzip2.Proofs.Compress.Fallback.Sort` shows by
   `rfl` that the oracle's code is these functions one after the other.
-* `countLt`, `countLe` and `countEq` count the bytes of the block below, up to and equal to a
-  value. The loops are specified by them (`histogram_spec`, `prefixSums_spec`,
-  `placeLoop_spec`, `headsOf_spec`): after the prefix sums `count[c]` is `countLe c`, and the
-  placement loop leaves `count[c] = countLt c`, the first place of the bucket of the byte `c`.
-* `slot block i` is the place the entry `i` goes to, the one that `countEq` of the entries before
-  `i` leaves free at the end of its bucket. It is injective and monotone in the byte
+* `countLt block c` and `countLe block c` count the bytes of the block below `c` and up to `c`,
+  and `countEq block c k` the first `k` bytes that are `c`. The loops are specified by them
+  (`histogram_spec`, `prefixSums_spec`, `placeLoop_spec`, `headsOf_spec`): after the prefix sums
+  `count[c]` is `countLe block c`, and the placement loop leaves `count[c] = countLt block c`,
+  the first place of the bucket of the byte `c`.
+* `slot block i` is the place the entry `i` goes to: the last place of the bucket of its byte,
+  less one for each earlier entry with that byte. It is injective and monotone in the byte
   (`slot_injective`, `slot_lt_slot_of_lt`), and the placement loop writes `i` there
   (`placeLoop_spec`).
 * `Good w h p heads` is what the rest of the sort keeps true: `p` is a permutation ordered by the

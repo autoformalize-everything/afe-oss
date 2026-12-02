@@ -17,11 +17,11 @@ an index that it needs.
 
 * `eclassStep` is one iteration of the loop and `eclassOf` the loop; `Bzip2.Proofs.Compress
   .Fallback.Sort` shows by `rfl` that the oracle's code is `eclassOf`.
-* `first_eq_self` and `first_eq_pred` say where a run of equal keys starts, from the places that
-  `heads` marks (`Radix.Good`).
+* `first_eq_self` and `first_eq_pred` say where a run of equal keys starts: at a place that
+  starts a run, and for a place that does not, where the run of the place before starts.
 * The invariant of the loop: after the places `0 .. i - 1`, the running group start is the first
-  place of the group of `i - 1`, and the class of the rotation `h` before each of those places is
-  the first place of its group.
+  place of the group of `i - 1`, and the class of the start `h` before the one at each place
+  `j < i` is the first place of the group of `j`.
 -/
 
 namespace Bzip2.Proofs.Compress.Fallback.Eclass

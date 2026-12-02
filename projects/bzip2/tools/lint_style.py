@@ -24,8 +24,10 @@ FORBIDDEN = [
     (re.compile(r"\bset_option\s+linter\.[\w.]+\s+false\b"), "a linter is switched off: fix what it reports"),
     (re.compile(r"\bnative_decide\b"), "native_decide trusts the compiler: use decide, or #guard in a test"),
 ]
-# The oracle's API modules declare in Bzip2.Oracle; executables' roots and tests declare freely.
-NAMESPACE_OF = {"oracle/Bzip2/Oracle/Error.lean": "Bzip2.Oracle", "oracle/Bzip2/Oracle/Decompress.lean": "Bzip2.Oracle",
+# The oracle's API modules declare in Bzip2.Oracle, Quirks in Bzip2.Spec (it is `Bzip2.Spec.Quirks`);
+# executables' roots and tests declare freely.
+NAMESPACE_OF = {"spec/Bzip2/Spec/Quirks.lean": "Bzip2.Spec",
+                "oracle/Bzip2/Oracle/Error.lean": "Bzip2.Oracle", "oracle/Bzip2/Oracle/Decompress.lean": "Bzip2.Oracle",
                 "oracle/Bzip2/Oracle/Compress.lean": "Bzip2.Oracle"}
 FREE = re.compile(r"^(oracle/Bzip2/Cli\.lean|tests/|fuzz/)")
 DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe)\s+)*"

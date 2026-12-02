@@ -299,7 +299,7 @@ theorem inv_init (w : ByteArray) (hw : 0 < w.size) (keys : Array Nat)
     (r : Array Nat × Nat)
     (hr : r = keyClasses keys p w.size 1 0 keys[p[0]!]! 1 (Array.replicate w.size 0)) :
     Inv w 2 p r.1 r.2 := by
-  set n := w.size with hn
+  set n := w.size
   set κ : Nat → Nat := fun j => keys[j]! with hκ
   have hlt : ∀ a b, a < n → b < n → (κ a < κ b ↔ pre w 2 a < pre w 2 b) := by
     intro a b ha hb
@@ -380,7 +380,7 @@ theorem inv_double (w : ByteArray) (k : Nat) (p c : Array Nat) (cls : Nat) (hkn 
   rw [distribute_eq] at hp2
   rw [doubleClasses_eq] at hr
   subst hr
-  set n := w.size with hn
+  set n := w.size
   have hB : ∀ j, j < n → back p n k j < n ∧ (back p n k j + k) % n = p[j]! := by
     intro j hj
     have hpj := hperm.1 j hj
@@ -396,7 +396,7 @@ theorem inv_double (w : ByteArray) (k : Nat) (p c : Array Nat) (cls : Nat) (hkn 
     apply hperm.2 j j' hj hj'
     simp only
     rw [← (hB j hj).2, ← (hB j' hj').2, hjj]
-  set κ : Nat → Nat := fun j => c[back p n k j]! with hκ
+  set κ : Nat → Nat := fun j => c[back p n k j]!
   have hκ_eq : ∀ j, j < n → κ j = rank (pre w k) n (back p n k j) :=
     fun j hj => hc _ (hB j hj).1
   have hκ_lt : ∀ j, j < n → κ j < n := fun j hj => by
@@ -500,7 +500,7 @@ of the rotations, and the class of rotation 0 is a row holding it. -/
 theorem inv_final (w : ByteArray) (hw : 0 < w.size) (k : Nat) (p c : Array Nat) (cls : Nat)
     (h : Inv w k p c cls) (hstop : ¬ (k < w.size ∧ cls < w.size)) : SortSpec w p c := by
   obtain ⟨hperm, hsorted, hcls, hc⟩ := h
-  set n := w.size with hn
+  set n := w.size
   obtain ⟨r0, hr0, hp0⟩ := hperm.surj 0 hw
   replace hp0 : p[r0]! = 0 := hp0
   have hc0 : c[0]! = first (fun s => pre w k p[s]!) r0 := by

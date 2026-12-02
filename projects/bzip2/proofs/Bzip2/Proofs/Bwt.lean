@@ -1,3 +1,4 @@
+import Bzip2.Proofs.Bwt.Forward
 import Bzip2.Proofs.Bwt.Links
 import Bzip2.Proofs.Bwt.RoundTrip
 
@@ -15,6 +16,10 @@ The headline statements of the BWT proofs. The proofs are in the modules under
   the rotations.
 * `Bzip2.Proofs.Bwt.RoundTrip`: the spec's inverse undoes the spec's transform
   (`Spec.Bwt.InverseCorrect`).
+* `Bzip2.Proofs.Bwt.Loops`, `Bzip2.Proofs.Bwt.CountingSort`, `Bzip2.Proofs.Bwt.Prefixes`:
+  loop invariants, stable counting sort and class assignment, cyclic prefixes of rotations.
+* `Bzip2.Proofs.Bwt.Sort`: the oracle's prefix-doubling sort orders the rotations.
+* `Bzip2.Proofs.Bwt.Forward`: the oracle's root, last column and `origPtr`.
 
 `decode_eq_spec`: the oracle's inverse (`inverse`: what `Block.output` does before
 randomisation and RLE1) computes the spec's `decodeBwt` on a valid `origPtr`, and fails with
@@ -25,6 +30,15 @@ returns for a last column `L` (`Rle.Symbols.blockOf L`), so that its `cftab` che
 
 `decode_bwt`: the spec's inverse after the spec's transform gives the block back, for every
 `origPtr` at which the sorted rotations hold the block.
+
+`bwt_eq_spec`: the oracle's forward transform (`Compress.Bwt.bwt`) gives the spec's last
+column `Spec.Bwt.bwt`, and on a nonempty block an `origPtr` that points at the block
+(`Spec.Bwt.IsOrigPtr`). On a periodic block several rows hold the block; the oracle takes the
+first, which may differ from the C library's choice (`Compress.Bwt`'s module doc).
+
+`inverse_forward`: hence the oracle's inverse after the oracle's forward transform is the
+identity on every block the decoder accepts: nonempty (an empty block has no valid `origPtr`,
+`decompress.c:497-498`) and shorter than `2 ^ 24` bytes.
 
 Choices: `inverse` returns the bytes as a list, as `Rle.Output.walkFrom` does, so that
 `Rle.Output.output_eq` takes them on to RLE1 decoding.
@@ -106,5 +120,23 @@ theorem inverse_bwt (b : List UInt8) (p : Nat) (hp : Spec.Bwt.IsOrigPtr b p)
     inverse (Rle.Symbols.blockOf (Spec.Bwt.bwt b)) p = .ok b := by
   have hlen := Rotations.length_bwt b
   rw [(decode_eq_spec _ p (by omega)).1 (decode_bwt b p hp).1, (decode_bwt b p hp).2]
+
+/-- The oracle's forward transform is the spec's: its last column is `Spec.Bwt.bwt` of the
+block, and on a nonempty block its `origPtr` points at the block in the spec's sorted
+rotations. -/
+theorem bwt_eq_spec (block : ByteArray) :
+    (Compress.Bwt.bwt block).1.data.toList = Spec.Bwt.bwt block.data.toList ∧
+      (0 < block.size → Spec.Bwt.IsOrigPtr block.data.toList (Compress.Bwt.bwt block).2) :=
+  Forward.bwt_eq_spec block
+
+/-- The oracle's inverse after the oracle's forward transform is the identity on every nonempty
+block of fewer than `2 ^ 24` bytes. -/
+theorem inverse_forward (block : ByteArray) (hn : 0 < block.size)
+    (hlen : block.size < 2 ^ 24) :
+    inverse (Rle.Symbols.blockOf (Compress.Bwt.bwt block).1.data.toList)
+      (Compress.Bwt.bwt block).2 = .ok block.data.toList := by
+  obtain ⟨h1, h2⟩ := bwt_eq_spec block
+  rw [h1]
+  exact inverse_bwt _ _ (h2 hn) (by simpa using hlen)
 
 end Bzip2.Proofs.Bwt

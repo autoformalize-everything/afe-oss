@@ -7,7 +7,8 @@ import Mathlib.Data.List.GetD
 # Decompression proofs: the block header
 
 `sim_parse` says that the oracle's `Header.parse` and the specification's header (`specHeader`,
-the part of `readBlock` before the first Huffman-coded symbol) agree: both fail with the same
+the part of `readBlock` before the first Huffman-coded symbol, with `Quirks.upstream`, the C
+decoder's leniencies; their checks drop out) agree: both fail with the same
 class of error, or both succeed with the fields related by `HeaderRel` and the oracle's reader
 where the specification's bits leave off. The proof follows the fields in the order of
 `BZ2_decompress` (`decompress.c:241-352`), with a simulation (`Sim`, in
@@ -570,9 +571,12 @@ theorem sim_tables (groups size : Nat)
           pure (ForInStep.yield (s'.1, s.2.push (Decompress.Huffman.createDecodeTables s'.2.2
             (Array.foldl (fun m l => min m l.toNat) 32 s'.2.2)
             (Array.foldl (fun m l => max m l.toNat) 0 s'.2.2)))))
-      (Spec.Format.readTables groups size (bits r)) := by
+      (Spec.Format.readTables .upstream groups size (bits r)) := by
   rw [forIn_range]
   unfold Spec.Format.readTables
+  simp only [Spec.Quirks.upstream_allowIncompleteHuffman,
+    Spec.Quirks.upstream_allowOversubscribedHuffman, Bool.or_true, spec_require_true, pure_bind,
+    bind_pure]
   rw [List.range_eq_range']
   have h := sim_forIn_mapM (σ := BitReader × Array Decompress.Huffman.Tables) Prod.fst data
     groups
@@ -677,15 +681,16 @@ structure Fields where
   /-- The code lengths of each table. -/
   tables : List Spec.Huffman.Lens
 
-/-- The first part of the specification's `readBlock`: the header fields. -/
+/-- The first part of the specification's `readBlock`, with `Quirks.upstream`: the header
+fields. -/
 def specHeader (level : Nat) : Spec.Format.Parser Fields := do
   let storedCrc ← Spec.Format.readNat 32
   let randomised ← Spec.Format.readBit
   let origPtr ← Spec.Format.readNat 24
   Spec.Format.require (origPtr ≤ 10 + Spec.MtfRle2.maxBlock level)
   let used ← Spec.Format.readMap
-  let (groups, selectors) ← Spec.Format.readSelectors
-  let tables ← Spec.Format.readTables groups (used.length + 2)
+  let (groups, selectors) ← Spec.Format.readSelectors .upstream
+  let tables ← Spec.Format.readTables .upstream groups (used.length + 2)
   return ⟨storedCrc, randomised, origPtr, used, groups, selectors, tables⟩
 
 /-- The oracle's header `h` holds the fields `f` the specification reads, and what the later
@@ -715,7 +720,9 @@ theorem sim_parse (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReade
   have h1 : ¬ level < 1 := by omega
   have h2 : ¬ level > 9 := by omega
   simp only [h1, h2, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-  simp only [specHeader, Spec.Format.readMap, Spec.Format.readSelectors, bind_assoc, pure_bind]
+  simp only [specHeader, Spec.Format.readMap, Spec.Format.readSelectors,
+    Spec.Quirks.upstream_ignoreExcessSelectors, Bool.or_true, spec_require_true, bind_assoc,
+    pure_bind]
   refine sim_bind (sim_readBits r hd 32 (by omega) (by omega)) ?_
   rintro ⟨crc, r1⟩ _ rfl hd1
   refine sim_bind (sim_readBit r1 hd1) ?_

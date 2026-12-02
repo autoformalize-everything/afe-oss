@@ -11,7 +11,8 @@ block's output (`decompress.c:241-580`), with the CRC check of `BZ2_bzDecompress
 (`bzlib.c:824-831`).
 
 `readBlock_eq` writes the specification's `readBlock` as the header (`Header.specHeader`, which
-`Header.sim_parse` relates to `Header.parse`) and then `specTail`: the symbols
+`Header.sim_parse` relates to `Header.parse`) and then `specTail`, with `Quirks.upstream`, the
+leniencies of the C decoder, whose checks drop out: the symbols
 (`Symbols.sim_symbols`), and the steps of `Block.output` in the order `readBlock` takes them
 (`Output.output_spec`). The checks come in the same order on both sides, so the class of the
 first failure is the same:
@@ -31,8 +32,8 @@ namespace Bzip2.Proofs.Decompress.Block
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Decompress.Block
   Bzip2.Proofs.Huffman.Bits Bzip2.Proofs.Decompress.Read Bzip2.Proofs.Decompress.Header
 
-/-- What the specification's `readBlock` does after the header fields `f`: the symbols, the
-inverse transforms, and the checks on them. -/
+/-- What the specification's `readBlock` does with `Quirks.upstream` after the header fields
+`f`: the symbols, the inverse transforms, and the checks on them. -/
 def specTail (level : Nat) (f : Fields) : Spec.Format.Parser (List UInt8 × BitVec 32) := do
   let lastColumn ← Spec.Format.readSymbols level f.used f.selectors f.tables (← get).length 0 []
   Spec.Format.require (f.origPtr < lastColumn.length)
@@ -54,11 +55,13 @@ theorem trunc_eq (rle : List UInt8) :
   unfold Rle.Output.cut
   split <;> simp_all
 
-/-- `readBlock` is the header, then `specTail`. -/
+/-- `readBlock` with `Quirks.upstream` is the header, then `specTail`: the check on the RLE1
+count bytes drops out. -/
 theorem readBlock_eq (level : Nat) :
-    Spec.Format.readBlock level = specHeader level >>= specTail level := by
+    Spec.Format.readBlock .upstream level = specHeader level >>= specTail level := by
   unfold Spec.Format.readBlock specHeader specTail
-  simp only [bind_assoc, pure_bind]
+  simp only [Spec.Quirks.upstream_allowLongRuns, Bool.or_true, spec_require_true, bind_assoc,
+    pure_bind]
   rfl
 
 /-- The bytes of a block as the specification decodes them agree with the oracle's block
@@ -66,7 +69,7 @@ theorem readBlock_eq (level : Nat) :
 theorem sim_decodeBlock (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReader)
     (data : ByteArray) (hd : r.data = data) :
     Sim Prod.snd (fun s p => s.1.bytes.data.toList = p.1 ∧ s.1.blockCRC.toBitVec = p.2) data
-      (decodeBlock level r) (Spec.Format.readBlock level (bits r)) := by
+      (decodeBlock level r) (Spec.Format.readBlock .upstream level (bits r)) := by
   rw [readBlock_eq]
   unfold decodeBlock
   refine sim_bind (sim_parse level hl r data hd) ?_

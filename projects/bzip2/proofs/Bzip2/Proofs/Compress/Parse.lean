@@ -54,6 +54,10 @@ theorem reads_require (p : Bool) (hp : p = true) (e : Error) (s : List Bool) :
   subst hp
   rfl
 
+/-- A check that holds reads nothing: the checks that a leniency of `Quirks.upstream` turns
+off, `require (rule || true)`, drop out with it. -/
+theorem require_true (e : Error) : require true e = pure () := rfl
+
 private theorem written_succ (n v : Nat) : written (n + 1) v = v.testBit n :: written n v := by
   simp [written, List.range_succ]
 

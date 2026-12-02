@@ -25,8 +25,8 @@ magic `0x314159265359`, the CRC of the block, the randomisation bit (always 0), 
 `sendMTFValues`, `compress.c:239-598`, the tables and the four fields: `compress.c:494-515`,
 `compress.c:519-524`, `compress.c:531-539` and `compress.c:548-593`). This module proves, for a
 block that is `Good`, that `writeBlock` appends exactly `blockBits`, and that the specification's
-`readBlock` reads `blockBody`, the bits after the magic, and returns the block's decoded bytes and
-its CRC:
+`readBlock` (with `Quirks.upstream`, the C decoder's leniencies) reads `blockBody`, the bits after
+the magic, and returns the block's decoded bytes and its CRC:
 
 * `Good`: what the lemmas ask of a block. `Blocks.split` establishes all of it except `ptr`
   (`Bzip2.Proofs.Rle.SplitFacts`); `ptr` is that the pointer of the transform points at the block
@@ -334,7 +334,7 @@ theorem table_legal (hb : Good level b) :
 
 open Bzip2.Spec.Format Bzip2.Proofs.Compress.Parse in
 theorem reads_readBlock (hb : Good level b) (rest : List Bool) :
-    Reads (readBlock level) (blockBody b ++ rest)
+    Reads (readBlock .upstream level) (blockBody b ++ rest)
       (Bzip2.Spec.Rle1.decodeRle1 b.data.data.toList, b.crc.toBitVec) rest := by
   obtain ⟨P, hP, hPlt⟩ := syms_facts hb
   have hdec := decode_syms hb P hP
@@ -384,6 +384,7 @@ theorem reads_readBlock (hb : Good level b) (rest : List Bool) :
   · rw [lastColumn_length]
     exact origPtr_lt hb
   refine Reads.bind (reads_require _ (not_truncated_match _ hb.notTruncated) _ _) ?_
+  refine Reads.bind (reads_require _ (by simp) _ _) ?_
   rw [crc_eq hb]
   refine Reads.bind (reads_require _ ?_ _ _) ?_
   · simp

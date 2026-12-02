@@ -401,10 +401,10 @@ def go : Nat → Pc → M Unit
     let next ← arm pc
     go fuel next
 
-/-- `BZ2_decompress` (`decompress.c:106-647`) on a state whose `inp` is the call's input and
-`pos` is 0: how the call ends, and the state it leaves. -/
+/-- `BZ2_decompress` (`decompress.c:106-647`) on a state whose input is `inp` from `pos` to
+`inEnd`: how the call ends, and the state it leaves. -/
 def run (m : State) : Ret × State :=
-  let fuel := m.bsLive + 8 * (m.inp.size - m.pos) + 2
+  let fuel := m.bsLive + 8 * (m.inEnd - m.pos) + 2
   let pc := m.pc
   let (r, m) := (go fuel pc).run.run m
   match r with

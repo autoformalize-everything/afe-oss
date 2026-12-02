@@ -36,8 +36,9 @@ Choices: the C variables are the fields, under the C names (`nGroups`, `nSelecto
 read so far (`usedBytes` is `seqToUnseq` up to `nInUse`; `row` is `len[t]` up to `i`;
 `tables` holds the decoding tables of the groups whose lengths are complete). `groupsUsed` is
 `groupNo + 1`, so that it is a `Nat`. `tt` is created empty with the capacity of the block when
-its symbols start, and its size is `nblock`. The input of a call is a field, `inp`, with the
-count of bytes taken, `pos`; the machine is a state monad, so that the code reads like the C.
+its symbols start, and its size is `nblock`. The input of a call is a window of a buffer, the
+fields `inp`, `pos` and `inEnd`, so that making it costs nothing whatever its length; the
+machine is a state monad, so that the code reads like the C.
 -/
 
 namespace Bzip2.Oracle.Stream.Decompress.Machine
@@ -150,10 +151,12 @@ inductive Ret where
 
 /-- Everything `BZ2_decompress` keeps between calls, and the call it is in. -/
 structure State where
-  /-- The input of the call: `next_in` to `next_in + avail_in`. Empty between calls. -/
+  /-- The buffer the input of the call is in. Empty between calls. -/
   inp : ByteArray
-  /-- How many bytes of `inp` the call has taken. -/
+  /-- Where in `inp` the next byte to take is: `next_in`, as an index. -/
   pos : Nat
+  /-- Where in `inp` the input of the call ends: `next_in + avail_in`, as an index. -/
+  inEnd : Nat
   /-- The caller's allocator, during the call (`bzalloc`, `bzfree`, `BZALLOC`,
   `bzlib_private.h:102`). -/
   alloc : Alloc
@@ -234,13 +237,13 @@ structure State where
 /-- A decompressor state after `BZ2_bzDecompressInit` (`bzlib.c:508-525`): at the first byte, no
 bits live, no block arrays. -/
 def State.init (small : Bool) : State :=
-  { inp := ByteArray.empty, pos := 0, alloc := {}, pc := .magic1, bsBuff := 0, bsLive := 0, small,
-    hasTt := false, hasLl16 := false, hasLl4 := false, blockSize100k := 0, storedBlockCRC := 0,
-    storedCombinedCRC := 0, blockRandomised := false, origPtr := 0, i := 0, j := 0, t := 0,
-    inUse16 := Array.replicate 16 false, usedBytes := #[], nGroups := 0, nSelectors := 0,
-    curr := 0, selectorMtf := #[], selector := #[], row := #[], tables := #[], nblockMAX := 0,
-    groupsUsed := 0, groupPos := 0, nextSym := 0, es := 0, N := 0, zn := 0, zvec := 0, gSel := 0,
-    mtf := ByteArray.empty, unzftab := #[], tt := #[] }
+  { inp := ByteArray.empty, pos := 0, inEnd := 0, alloc := {}, pc := .magic1, bsBuff := 0,
+    bsLive := 0, small, hasTt := false, hasLl16 := false, hasLl4 := false, blockSize100k := 0,
+    storedBlockCRC := 0, storedCombinedCRC := 0, blockRandomised := false, origPtr := 0, i := 0,
+    j := 0, t := 0, inUse16 := Array.replicate 16 false, usedBytes := #[], nGroups := 0,
+    nSelectors := 0, curr := 0, selectorMtf := #[], selector := #[], row := #[], tables := #[],
+    nblockMAX := 0, groupsUsed := 0, groupPos := 0, nextSym := 0, es := 0, N := 0, zn := 0,
+    zvec := 0, gSel := 0, mtf := ByteArray.empty, unzftab := #[], tt := #[] }
 
 /-- The machine: the state, and the way the call ends as an exception, which is also how code
 that reaches `RETURN` stops. -/
@@ -258,11 +261,11 @@ def stop {α : Type} (r : Ret) : M α := throw r
 /-- The loop of `GET_BITS` before it takes bits: shifts bytes of the input into `bsBuff` while
 fewer than `n` bits are live and input is left (`decompress.c:54-62`). -/
 def fill (m : State) (n : Nat) : State :=
-  if m.bsLive ≥ n ∨ m.inp.size ≤ m.pos then m
+  if m.bsLive ≥ n ∨ m.inEnd ≤ m.pos then m
   else
     let byte := (m.inp.get! m.pos).toUInt32
     fill { m with bsBuff := (m.bsBuff <<< 8) ||| byte, bsLive := m.bsLive + 8, pos := m.pos + 1 } n
-termination_by m.inp.size - m.pos
+termination_by m.inEnd - m.pos
 decreasing_by omega
 
 /-- `GET_BITS(label, v, n)` (`decompress.c:43-65`): sets the state to `label`; returns the next

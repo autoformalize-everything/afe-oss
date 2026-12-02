@@ -246,6 +246,17 @@ def calls (small : Bool) (input : ByteArray) (failAt : Option Nat) (reqs : List 
       again.consumed == 0 && again.produced.size == 0
   | _ => false
 
+-- `stepAt` reads a window of a buffer as `step` reads a copy of it, and the window may run past
+-- the end of the buffer.
+#guard
+  match Decompress.init false {} with
+  | (_, some s, a) =>
+    let buf := "xx".toUTF8 ++ hello ++ "yy".toUTF8
+    [(20, 100), (51, big), (1000, big), (0, big)].all fun (n, room) =>
+      showStep (Decompress.stepAt s buf 2 n room a).1 ==
+        showStep (Decompress.step s (hello.extract 0 n) room a).1
+  | _ => false
+
 -- Bit flips.
 
 /-- `input` with bit `k` of byte `i` flipped. -/

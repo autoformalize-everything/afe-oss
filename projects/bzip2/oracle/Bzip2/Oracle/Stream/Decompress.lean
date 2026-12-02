@@ -41,9 +41,12 @@ nothing here relies on that choice, and `run` makes no such call.
 
 Choices: the output of a call is a `ByteArray` of what the call reports, so the fast mode's
 unreported bytes are simply not in it. A call takes its input as a `ByteArray` of the
-`avail_in` bytes at `next_in`, and returns the number it consumed. `step` does work in
-proportion to the bytes it consumes and produces, plus a block's set-up when one ends: the
-state keeps everything a block needs between calls, and nothing is decoded twice.
+`avail_in` bytes at `next_in`, and returns the number it consumed; `stepAt` takes the bytes as
+a window of a longer buffer instead, which is not copied. `step` does work in proportion to the
+bytes it consumes and produces, plus a block's set-up when one ends: the state keeps everything
+a block needs between calls, and nothing is decoded twice. `run` offers a call all that is left
+of the input, up to its request, and so uses `stepAt`: a call offered a megabyte that takes ten
+bytes does not touch the rest.
 -/
 
 namespace Bzip2.Oracle.Stream.Decompress
@@ -127,23 +130,34 @@ def loop : Nat → State → Nat → ByteArray → Status × State × ByteArray
       | .dataErrorMagic => (.dataErrorMagic, s.halt .dataErrorMagic, produced)
       | .memError => (.memError, s.halt .memError, produced)
 
-/-- One `BZ2_bzDecompress` call (`bzlib.c:808-858`) with `inp` as the `avail_in` bytes at
-`next_in`, `availOut` bytes of room and the caller's allocator `a`. Returns what the call shows
-its caller, the state after it and the allocator. -/
-def step (s : State) (inp : ByteArray) (availOut : Nat) (a : Alloc) : Step × State × Alloc :=
+/-- One `BZ2_bzDecompress` call (`bzlib.c:808-858`) with the `avail` bytes of `buf` from index
+`start` on as the input (`next_in` and `avail_in`), `availOut` bytes of room and the caller's
+allocator `a`; the window is not copied. Returns what the call shows its caller, the state after
+it and the allocator; `consumed` counts from `start`. -/
+def stepAt (s : State) (buf : ByteArray) (start avail availOut : Nat) (a : Alloc) :
+    Step × State × Alloc :=
   match s.stage with
   | .halted status => ({ status, allocs := a.live }, s, a)
   | _ =>
     let { stage, parser, out, combinedCrc } := s
+    let inEnd := min (start + avail) buf.size
     let s : State :=
-      { stage, parser := { parser with inp, pos := 0, alloc := a }, out, combinedCrc }
-    -- each pass that goes on has finished a block, which took at least one byte of input
-    let (status, s, produced) := loop (2 * inp.size + 4) s availOut ByteArray.empty
+      { stage, parser := { parser with inp := buf, pos := start, inEnd, alloc := a }, out,
+        combinedCrc }
+    -- the passes: one to finish a block that an earlier call left, two for each block parsed
+    -- in this one (each takes input), and one that stops
+    let (status, s, produced) := loop (2 * (inEnd - start) + 4) s availOut ByteArray.empty
     let { stage, parser, out, combinedCrc } := s
     let a := parser.alloc
-    ({ status, consumed := parser.pos, produced, allocs := a.live },
-      { stage, parser := { parser with inp := ByteArray.empty, pos := 0, alloc := {} }, out,
+    ({ status, consumed := parser.pos - start, produced, allocs := a.live },
+      { stage,
+        parser := { parser with inp := ByteArray.empty, pos := 0, inEnd := 0, alloc := {} }, out,
         combinedCrc }, a)
+
+/-- `stepAt` with all of `inp` as the input: one `BZ2_bzDecompress` call with `inp` as the
+`avail_in` bytes at `next_in`. -/
+def step (s : State) (inp : ByteArray) (availOut : Nat) (a : Alloc) : Step × State × Alloc :=
+  stepAt s inp 0 inp.size availOut a
 
 /-- `BZ2_bzDecompressEnd` (`bzlib.c:862-878`): frees the block arrays that exist and `DState`. -/
 def close (s : State) (a : Alloc) : Alloc :=
@@ -152,7 +166,7 @@ def close (s : State) (a : Alloc) : Alloc :=
   let a := if s.parser.hasLl4 then a.give else a
   a.give
 
-/-- The calls after `Init`, one `step` per request `(availIn, availOut)`, on the input from
+/-- The calls after `Init`, one `stepAt` per request `(availIn, availOut)`, on the input from
 byte `pos` on, then `close`; `stopped` is the status that ended the decompression, if any, which
 the requests after it repeat. The steps are collected in `acc`, latest first. -/
 def runFrom (input : ByteArray) (s : State) (a : Alloc) (pos : Nat) (stopped : Option Status)
@@ -163,7 +177,7 @@ def runFrom (input : ByteArray) (s : State) (a : Alloc) (pos : Nat) (stopped : O
     | some status => runFrom input s a pos stopped ({ status, allocs := a.live } :: acc) rest
     | none =>
       let n := min availIn (input.size - pos)
-      let (st, s, a) := step s (input.extract pos (pos + n)) availOut a
+      let (st, s, a) := stepAt s input pos n availOut a
       let stopped := if st.status.stopsDecompress then some st.status else none
       runFrom input s a (pos + st.consumed) stopped (st :: acc) rest
 

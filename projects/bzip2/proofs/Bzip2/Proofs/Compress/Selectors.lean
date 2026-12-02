@@ -16,7 +16,8 @@ undoes the move-to-front (`decompress.c:308-320`); it rejects a number of tables
 (`decompress.c:290`) and a unary code of `nGroups` or more ones (`decompress.c:297`), and it reads
 but ignores the selectors after the first `BZ_MAX_SELECTORS = 18002` (`decompress.c:299-306`,
 `bzlib_private.h:125`).
-`Spec.Format.readSelectors` models this reading.
+`Spec.Format.readSelectors` models this reading with `Quirks.upstream`, which the proofs here
+take.
 
 This module defines the bits (`selBits`) and proves that the specification reads them back
 (`reads_readSelectors`): the unary code of a position `j` below `nGroups` is read as `j`
@@ -184,7 +185,8 @@ selectors, and the bits that follow. -/
 theorem reads_readSelectors (nGroups : Nat) (selector : List Nat) (h2 : 2 ≤ nGroups)
     (h6 : nGroups ≤ 6) (hpos : 0 < selector.length) (hmax : selector.length ≤ 18002)
     (hlt : ∀ s ∈ selector, s < nGroups) (rest : List Bool) :
-    Reads readSelectors (selBits nGroups selector ++ rest) (nGroups, selector) rest := by
+    Reads (readSelectors .upstream) (selBits nGroups selector ++ rest) (nGroups, selector)
+      rest := by
   have hlen := length_positions selector (List.range nGroups)
   have hplt : ∀ p ∈ positions (List.range nGroups) selector, p < nGroups := by
     intro p hp
@@ -200,6 +202,7 @@ theorem reads_readSelectors (nGroups : Nat) (selector : List Nat) (h2 : 2 ≤ nG
   refine Reads.bind (reads_require _ (by simp; omega) _ _) ?_
   refine Reads.bind (reads_readNat 15 selector.length (by omega) _) ?_
   refine Reads.bind (reads_require _ (by simpa using hpos) _ _) ?_
+  refine Reads.bind (reads_require _ (by simp) _ _) ?_
   refine Reads.bind (a := positions (List.range nGroups) selector) (s' := rest) ?_ ?_
   · rw [mapM_const_congr (readUnary nGroups nGroups 0) (List.range selector.length)
       (positions (List.range nGroups) selector) (by rw [hlen, List.length_range])]

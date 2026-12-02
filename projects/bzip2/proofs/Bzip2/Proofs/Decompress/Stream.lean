@@ -176,9 +176,9 @@ def specLevel : Spec.Format.Parser Nat := do
   Spec.Format.require (0x31 ≤ levelByte && levelByte ≤ 0x39) .magic
   return levelByte - 0x30
 
-theorem readStream_eq : Spec.Format.readStream = (do
+theorem readStream_eq : Spec.Format.readStream .upstream = (do
     let level ← specLevel
-    let output ← Spec.Format.readBlocks level (← get).length [] 0#32
+    let output ← Spec.Format.readBlocks .upstream level (← get).length [] 0#32
     return (level, output)) := by
   unfold Spec.Format.readStream specLevel
   simp only [bind_assoc, pure_bind]
@@ -242,8 +242,9 @@ theorem bits_align (r : BitReader) : bits (align r) = (bits r).drop ((bits r).le
     rfl
 
 theorem spec_discardPadding (bs : List Bool) :
-    Spec.Format.discardPadding bs = .ok ((), bs.drop (bs.length % 8)) := by
+    Spec.Format.discardPadding .upstream bs = .ok ((), bs.drop (bs.length % 8)) := by
   unfold Spec.Format.discardPadding
+  simp only [Spec.Quirks.upstream_ignorePaddingBits, Bool.or_true, spec_require_true]
   rw [spec_get_bind]
   have h : (Spec.Format.readNat (bs.length % 8) >>= fun _ => (pure () : Spec.Format.Parser Unit))
       bs = .ok ((), bs.drop (bs.length % 8)) := by
@@ -276,23 +277,24 @@ theorem blocks_succ (level : Nat) (r : BitReader) (out : ByteArray) (c : UInt32)
   rw [blocks]
 
 theorem readBlocks_zero (level : Nat) (out : List UInt8) (c : BitVec 32) :
-    Spec.Format.readBlocks level 0 out c = throw .eof := by
+    Spec.Format.readBlocks .upstream level 0 out c = throw .eof := by
   rw [Spec.Format.readBlocks]
 
 theorem readBlocks_succ (level fuel : Nat) (out : List UInt8) (c : BitVec 32) :
-    Spec.Format.readBlocks level (fuel + 1) out c = (do
+    Spec.Format.readBlocks .upstream level (fuel + 1) out c = (do
       let first ← Spec.Format.readByte
       if first = 0x17 then
         forIn [0x72, 0x45, 0x38, 0x50, 0x90] PUnit.unit (specExpect .data)
         let stored ← Spec.Format.readNat 32
         Spec.Format.require (c.toNat == stored)
-        Spec.Format.discardPadding
+        Spec.Format.discardPadding .upstream
         return out
       else
         Spec.Format.require (first == 0x31)
         forIn [0x41, 0x59, 0x26, 0x53, 0x59] PUnit.unit (specExpect .data)
-        let (block, crc) ← Spec.Format.readBlock level
-        Spec.Format.readBlocks level fuel (out ++ block) (Spec.Crc.combineCrc c crc)) := by
+        let (block, crc) ← Spec.Format.readBlock .upstream level
+        Spec.Format.readBlocks .upstream level fuel (out ++ block)
+          (Spec.Crc.combineCrc c crc)) := by
   rw [Spec.Format.readBlocks]
   rfl
 
@@ -305,7 +307,8 @@ theorem sim_blocks (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (data : Byte
       r.data = data → r.remaining < 48 * fuel → (bits r).length ≤ fuelS →
       out.data.toList = outS → c.toBitVec = cS →
       Sim (fun s : ByteArray × BitReader => align s.2) (fun s o => s.1.data.toList = o) data
-        (blocks level r out c fuel) (Spec.Format.readBlocks level fuelS outS cS (bits r)) := by
+        (blocks level r out c fuel)
+        (Spec.Format.readBlocks .upstream level fuelS outS cS (bits r)) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -405,7 +408,7 @@ theorem sim_decode (input : ByteArray) (start : Nat) :
     Sim (fun s : ByteArray × Nat => readerAt input (start + s.2))
       (fun s o => s.1.data.toList = o.2 ∧ 1 ≤ s.2) input
       (Decompress.Stream.decode input start)
-      (Spec.Format.readStream (bits (readerAt input start))) := by
+      (Spec.Format.readStream .upstream (bits (readerAt input start))) := by
   rw [readStream_eq]
   unfold Decompress.Stream.decode
   refine sim_bind (sim_readHeader (readerAt input start) input rfl) ?_

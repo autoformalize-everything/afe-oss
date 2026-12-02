@@ -18,8 +18,8 @@ decompression of one stream:
   stream took (`Stream.align`).
 * A first stream whose header is wrong is `Error.magic`; a later one ends the input, whose result
   is then the bytes of the streams before it (`bzip2.c:465`, `bzip2.c:533-543`). The
-  specification's `completed` is the oracle's `!first`. Any other error, in any stream, is the
-  error.
+  specification's `completed` is the oracle's `!first`, and its quirks are `Quirks.upstream`,
+  whose `allowTrailingGarbage` is this rule. Any other error, in any stream, is the error.
 * Fuel: both loops get `input.size + 1` passes, and a stream takes at least one byte, so neither
   runs out before the input does (`agree_decompressFrom` takes the bytes left as less than the
   fuel).
@@ -46,7 +46,7 @@ one byte, so both run out of fuel only when none is left. -/
 theorem agree_decompressFrom (input : ByteArray) : ∀ (fuel start : Nat) (out : ByteArray)
     (outS : List UInt8) (first : Bool), input.size - start < fuel → out.data.toList = outS →
     Agree (decompressFrom input start out first fuel)
-      (Spec.Format.decodeAll fuel (bits (readerAt input start)) outS (!first)) := by
+      (Spec.Format.decodeAll .upstream fuel (bits (readerAt input start)) outS (!first)) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -58,7 +58,7 @@ theorem agree_decompressFrom (input : ByteArray) : ∀ (fuel start : Nat) (out :
     have h := sim_decode input start
     cases ho : Oracle.Decompress.Stream.decode input start with
     | error e =>
-      cases hp : Spec.Format.readStream (bits (readerAt input start)) with
+      cases hp : Spec.Format.readStream .upstream (bits (readerAt input start)) with
       | ok x => rw [ho, hp] at h; exact h.elim
       | error e' =>
         rw [ho, hp] at h
@@ -68,7 +68,8 @@ theorem agree_decompressFrom (input : ByteArray) : ∀ (fuel start : Nat) (out :
           have he' : e' = .magic := by simpa [errorOf] using he.symm
           subst he'
           cases first <;> simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-            Bool.not_false]
+            Bool.not_false, Spec.Quirks.upstream_allowTrailingGarbage, Bool.false_and,
+            Bool.true_and]
           · exact hout
           · exact he
         | data s =>
@@ -83,7 +84,7 @@ theorem agree_decompressFrom (input : ByteArray) : ∀ (fuel start : Nat) (out :
         | unimplemented s => simp [errorOf] at he
     | ok s =>
       obtain ⟨bytes, used⟩ := s
-      cases hp : Spec.Format.readStream (bits (readerAt input start)) with
+      cases hp : Spec.Format.readStream .upstream (bits (readerAt input start)) with
       | error e' => rw [ho, hp] at h; exact h.elim
       | ok x =>
         obtain ⟨⟨lvl, block⟩, rest⟩ := x

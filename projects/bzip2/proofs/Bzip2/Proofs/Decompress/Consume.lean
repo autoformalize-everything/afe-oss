@@ -5,7 +5,8 @@ import Bzip2.Proofs.Decompress.Block
 
 `Consumes p` says that a parser of the specification, run on some bits, leaves no more bits than
 it started with when it succeeds. `consumes_readBlock` and `consumes_readBlocks` show it for the
-specification's block and stream parsers, by following their structure (`consumes_bind`,
+specification's block and stream parsers with `Quirks.upstream`, the quirks the oracle has, by
+following their structure (`consumes_bind`,
 `consumes_mapM`, `consumes_forIn`) down to the reads, which take bits (`consumes_readBit`,
 `consumes_readNat`), and the Huffman decoder, which leaves the bits after the symbol it takes
 (`consumes_readSymbol`).
@@ -144,11 +145,12 @@ theorem consumes_readUnary (groups fuel : Nat) :
       · exact ih _
     · exact consumes_pure _
 
-theorem consumes_readSelectors : Consumes Spec.Format.readSelectors := by
+theorem consumes_readSelectors : Consumes (Spec.Format.readSelectors .upstream) := by
   unfold Spec.Format.readSelectors
   refine consumes_bind (consumes_readNat 3) fun groups => ?_
   refine consumes_bind (consumes_require _ _) fun _ => ?_
   refine consumes_bind (consumes_readNat 15) fun count => ?_
+  refine consumes_bind (consumes_require _ _) fun _ => ?_
   refine consumes_bind (consumes_require _ _) fun _ => ?_
   exact consumes_bind (consumes_mapM _ (fun _ => consumes_readUnary _ _ _) _) fun _ =>
     consumes_pure _
@@ -181,8 +183,12 @@ theorem consumes_readLengths (size : Nat) : Consumes (Spec.Format.readLengths si
     consumes_pure _
 
 theorem consumes_readTables (groups size : Nat) :
-    Consumes (Spec.Format.readTables groups size) :=
-  consumes_mapM _ (fun _ => consumes_readLengths size) _
+    Consumes (Spec.Format.readTables .upstream groups size) := by
+  unfold Spec.Format.readTables
+  refine consumes_mapM _ (fun _ => ?_) _
+  refine consumes_bind (consumes_readLengths size) fun _ => ?_
+  refine consumes_bind (consumes_require _ _) fun _ => ?_
+  exact consumes_bind (consumes_require _ _) fun _ => consumes_pure _
 
 theorem decodeSym_rest (lens : Spec.Huffman.Lens) (bs : List Bool) (s : Nat) (rest : List Bool)
     (h : Spec.Huffman.decodeSym lens bs = .sym s rest) : rest.length ≤ bs.length := by
@@ -243,7 +249,8 @@ theorem consumes_readSymbols (level : Nat) (used : List UInt8) (selectors : List
       · exact consumes_throw _
     · exact consumes_throw _
 
-theorem consumes_readBlock (level : Nat) : Consumes (Spec.Format.readBlock level) := by
+theorem consumes_readBlock (level : Nat) :
+    Consumes (Spec.Format.readBlock .upstream level) := by
   unfold Spec.Format.readBlock
   refine consumes_bind (consumes_readNat 32) fun _ => ?_
   refine consumes_bind consumes_readBit fun _ => ?_
@@ -256,14 +263,17 @@ theorem consumes_readBlock (level : Nat) : Consumes (Spec.Format.readBlock level
   refine consumes_bind (consumes_readSymbols _ _ _ _ _ _ _) fun _ => ?_
   refine consumes_bind (consumes_require _ _) fun _ => ?_
   refine consumes_bind (consumes_require _ _) fun _ => ?_
+  refine consumes_bind (consumes_require _ _) fun _ => ?_
   exact consumes_bind (consumes_require _ _) fun _ => consumes_pure _
 
-theorem consumes_discardPadding : Consumes Spec.Format.discardPadding := by
+theorem consumes_discardPadding : Consumes (Spec.Format.discardPadding .upstream) := by
   unfold Spec.Format.discardPadding
-  exact consumes_get_bind fun _ => consumes_bind (consumes_readNat _) fun _ => consumes_pure _
+  exact consumes_get_bind fun _ => consumes_bind (consumes_readNat _) fun _ =>
+    consumes_require _ _
 
 theorem consumes_readBlocks (level fuel : Nat) :
-    ∀ output combined, Consumes (Spec.Format.readBlocks level fuel output combined) := by
+    ∀ output combined,
+      Consumes (Spec.Format.readBlocks .upstream level fuel output combined) := by
   induction fuel with
   | zero =>
     intro output combined

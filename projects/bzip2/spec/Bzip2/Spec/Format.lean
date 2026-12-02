@@ -3,6 +3,7 @@ import Bzip2.Spec.Rle1
 import Bzip2.Spec.Bwt
 import Bzip2.Spec.MtfRle2
 import Bzip2.Spec.Huffman
+import Bzip2.Spec.Quirks
 
 /-!
 # The bzip2 stream format
@@ -17,13 +18,47 @@ The block size and `origPtr` checks are at `decompress.c:358` and
 `decompress.c:495-498`; block and combined CRC checks are at `bzlib.c:823-848`.
 The end marker and CRC are read at `decompress.c:587-609`. Padding bits are discarded, as the
 library stops at the end marker; `bzip2` starts another stream and ignores trailing garbage
-after a later magic error (`bzip2.c:435-479`, `bzip2.c:531-543`). An incomplete later header
+after a later magic error (`bzip2.c:435-479`, `bzip2.c:533-543`). An incomplete later header
 remains an EOF error (`bzlib.c:1202-1212`).
 The compressor writes the header, block fields and trailer at `compress.c:621-665`.
 
 The representation is a list of bytes and a list of bits. This keeps the spec structural and
 lets a failed read distinguish exhaustion from a bad field. `.eof` models the file-reading
 wrapper's `BZ_UNEXPECTED_EOF`, not a return from `BZ2_bzDecompress` itself.
+
+## The quirks
+
+What is described above is `bzip2 -d`, which accepts more than the format: the decoder takes a
+`Quirks` (`Bzip2.Spec.Quirks`), one switch per leniency of the C decoder, and each leniency is
+documented in `docs/DEVIATIONS.md`. `decode`, `Decodes` and `ValidCompression` take it as their
+last argument, with the default `Quirks.upstream` (every leniency, the C decoder), so a statement
+written without it is about `bzip2 -d`. `Quirks.strict` is the format as its writer defines it.
+A field that is `false` adds one check, `require (rule || q.field)`, a data error when the rule
+fails, and changes nothing else in the parse, so turning a leniency off only rejects more:
+
+* `ignoreExcessSelectors`: at most `BZ_MAX_SELECTORS` = 18002 selectors (`bzlib_private.h:125`),
+  checked once the count is read, after C's own check that it is not 0 (`decompress.c:289-290`).
+* `allowIncompleteHuffman`, `allowOversubscribedHuffman`: the Kraft sum of each table
+  (`kraftSum`) is not below 1, and not above 1, checked once that table's lengths are read
+  (`decompress.c:323-335`, where C checks only that each length is in 1 to 20).
+* `allowLongRuns`: every RLE1 count byte (`countBytes`) is at most 251, as the writer ends a run
+  at 255 bytes (`bzlib.c:275-276`), four bytes and a count of 251; checked on the block's bytes
+  after derandomising and before RLE1 decoding.
+* `ignorePaddingBits`: the bits after the combined CRC up to the byte boundary are zero, as the
+  writer pads (`compress.c:46-54`), checked in `discardPadding`.
+* `allowTrailingGarbage`: `decodeAll` ends with the output so far on a magic error after a
+  complete stream only when this field is on (`bzip2.c:533-543`); otherwise that is the error.
+
+Choices. The parsers on the way down (`readSelectors`, `readTables`, `readBlock`,
+`discardPadding`, `readBlocks`, `readStream`, `decodeAll`) take the quirks explicitly, as their
+first argument: a `Parser` is applied to its bits, which would take the place of a default
+argument, and the quirks stay fixed through the recursion of `readBlocks` and `decodeAll`. The
+Kraft sum is a natural number, in units of `2 ^ -20` (the longest length is 20), so
+`Huffman.Complete` is `kraftSum lens = 2 ^ 20`. The count bytes are read off the state of
+`Rle1.decStep`, so they are exactly the bytes that `Rle1.decodeRle1` takes as counts. Each strict
+check comes after C's own checks on the same field. A stream that C rejects as well can still
+get another error in strict mode, from a strict check on an earlier field: strict mode decides
+only what is accepted (`docs/DEVIATIONS.md`, "Not deviations").
 -/
 
 namespace Bzip2.Spec.Format
@@ -97,12 +132,14 @@ def undoSelectors (groups : Nat) (codes : List Nat) : List Nat :=
       (t :: s.1.erase t, t :: s.2)) (List.range groups, [])).2).reverse
 
 /-- Read all `nSelectors` selectors but keep only the first 18002, as the C decoder reads the
-rest without storing them and then clamps `nSelectors` (`decompress.c:299-306`). -/
-def readSelectors : Parser (Nat × List Nat) := do
+rest without storing them and then clamps `nSelectors` (`decompress.c:299-306`). Without
+`ignoreExcessSelectors`, more than 18002 is a data error. -/
+def readSelectors (q : Quirks) : Parser (Nat × List Nat) := do
   let groups ← readNat 3
   require (2 ≤ groups && groups ≤ 6)
   let count ← readNat 15
   require (0 < count)
+  require (count ≤ 18002 || q.ignoreExcessSelectors)
   let codes ← (List.range count).mapM fun _ => readUnary groups groups 0
   return (groups, undoSelectors groups (codes.take 18002))
 
@@ -128,9 +165,23 @@ def readLengths (size : Nat) : Parser (List Nat) := do
     lens := curr :: lens
   return lens.reverse
 
-/-- Read the tables in group order. -/
-def readTables (groups size : Nat) : Parser (List Huffman.Lens) :=
-  (List.range groups).mapM fun _ => readLengths size
+/-- The Kraft sum of a table of lengths in `1 .. 20`, in units of `2 ^ -20`: the table is a
+Huffman code (`Huffman.Complete`) when it is `2 ^ 20`, incomplete below, over-subscribed
+above. -/
+def kraftSum (lens : Huffman.Lens) : Nat := (lens.map fun l => 2 ^ (20 - l)).sum
+
+/-- A complete table is one whose Kraft sum is 1. -/
+example (lens : Huffman.Lens) : Huffman.Complete lens ↔ kraftSum lens = 2 ^ 20 := Iff.rfl
+
+/-- Read the tables in group order. Without `allowIncompleteHuffman`, a table whose Kraft sum
+is below 1 is a data error, and without `allowOversubscribedHuffman`, one whose sum is above 1;
+both are checked once the table's lengths are read. -/
+def readTables (q : Quirks) (groups size : Nat) : Parser (List Huffman.Lens) :=
+  (List.range groups).mapM fun _ => do
+    let lens ← readLengths size
+    require (2 ^ 20 ≤ kraftSum lens || q.allowIncompleteHuffman)
+    require (kraftSum lens ≤ 2 ^ 20 || q.allowOversubscribedHuffman)
+    return lens
 
 /-- Read one Huffman symbol, keeping the unused suffix of the bit stream. -/
 def readSymbol (lens : Huffman.Lens) : Parser Nat := do
@@ -209,15 +260,31 @@ def derandomise (xs : List UInt8) : List UInt8 := Id.run do
     out := (if remaining = 1 then x ^^^ 1 else x) :: out
   return out.reverse
 
-/-- Read and decode one block, including its decoded-byte CRC. -/
-def readBlock (level : Nat) : Parser (List UInt8 × BitVec 32) := do
+/-- The RLE1 count bytes among `xs`, read from the decoder state `s`: each byte that
+`Rle1.decStep` reads after four equal bytes (a run of 4 in `s.run`) and takes as the number of
+further copies. -/
+def countBytes : Rle1.DecState → List UInt8 → List UInt8
+  | _, [] => []
+  | s, x :: xs =>
+    match s.run with
+    | some (_, 4) => x :: countBytes (Rle1.decStep s x) xs
+    | _ => countBytes (Rle1.decStep s x) xs
+
+/-- The count after a run of four may equal the run's byte; the byte after a count starts a new
+run; a block that ends after four equal bytes has no count (it is `Rle1.Truncated`). -/
+example : countBytes {} [7, 7, 7, 7, 7, 7, 7, 7, 7, 255, 8, 8, 8, 8] = [7, 255] := by
+  decide +kernel
+
+/-- Read and decode one block, including its decoded-byte CRC. Without `allowLongRuns`, an RLE1
+count byte above 251 (a run of more than 255 bytes) is a data error. -/
+def readBlock (q : Quirks) (level : Nat) : Parser (List UInt8 × BitVec 32) := do
   let storedCrc ← readNat 32
   let randomised ← readBit
   let origPtr ← readNat 24
   require (origPtr ≤ 10 + MtfRle2.maxBlock level)
   let used ← readMap
-  let (groups, selectors) ← readSelectors
-  let tables ← readTables groups (used.length + 2)
+  let (groups, selectors) ← readSelectors q
+  let tables ← readTables q groups (used.length + 2)
   let lastColumn ← readSymbols level used selectors tables (← get).length 0 []
   require (origPtr < lastColumn.length)
   let rle := Bwt.decodeBwt lastColumn origPtr
@@ -225,18 +292,21 @@ def readBlock (level : Nat) : Parser (List UInt8 × BitVec 32) := do
   require (match (Rle1.decState rle).run with
     | some (_, 4) => false
     | _ => true)
+  require ((countBytes {} rle).all (·.toNat ≤ 251) || q.allowLongRuns)
   let output := Rle1.decodeRle1 rle
   let crc := Crc.blockCrc (output.map fun b => BitVec.ofNat 8 b.toNat)
   require (crc.toNat == storedCrc)
   return (output, crc)
 
-/-- Consume unused bits of the trailer's final byte. Their values are not checked. -/
-def discardPadding : Parser Unit := do
+/-- Consume unused bits of the trailer's final byte. With `ignorePaddingBits`, as in C, their
+values are not checked; without it, they must be zero. -/
+def discardPadding (q : Quirks) : Parser Unit := do
   let count := (← get).length % 8
-  let _ ← readNat count
+  let padding ← readNat count
+  require (padding == 0 || q.ignorePaddingBits)
 
 /-- Read blocks until the end marker, checking the combined CRC. -/
-def readBlocks (level : Nat) : Nat → List UInt8 → BitVec 32 → Parser (List UInt8)
+def readBlocks (q : Quirks) (level : Nat) : Nat → List UInt8 → BitVec 32 → Parser (List UInt8)
   | 0, _, _ => throw .eof
   | fuel + 1, output, combined => do
     let first ← readByte
@@ -245,53 +315,60 @@ def readBlocks (level : Nat) : Nat → List UInt8 → BitVec 32 → Parser (List
         require ((← readByte) == expected)
       let stored ← readNat 32
       require (combined.toNat == stored)
-      discardPadding
+      discardPadding q
       return output
     else
       require (first == 0x31)
       for expected in [0x41, 0x59, 0x26, 0x53, 0x59] do
         require ((← readByte) == expected)
-      let (block, crc) ← readBlock level
-      readBlocks level fuel (output ++ block) (Crc.combineCrc combined crc)
+      let (block, crc) ← readBlock q level
+      readBlocks q level fuel (output ++ block) (Crc.combineCrc combined crc)
 
 /-- Read one `BZh` stream, returning its level and decoded bytes. -/
-def readStream : Parser (Nat × List UInt8) := do
+def readStream (q : Quirks) : Parser (Nat × List UInt8) := do
   for expected in [0x42, 0x5a, 0x68] do
     require ((← readByte) == expected) .magic
   let levelByte ← readByte
   require (0x31 ≤ levelByte && levelByte ≤ 0x39) .magic
   let level := levelByte - 0x30
-  let output ← readBlocks level (← get).length [] 0#32
+  let output ← readBlocks q level (← get).length [] 0#32
   return (level, output)
 
 /-- Decode successive streams as `bzip2 -d` does. A magic error after a complete stream
-means trailing garbage; an EOF or data error in that position is still reported. -/
-def decodeAll : Nat → List Bool → List UInt8 → Bool → Except Error (List UInt8)
+means trailing garbage, which ends the input with `allowTrailingGarbage` and is the error
+without it; an EOF or data error in that position is still reported. -/
+def decodeAll (q : Quirks) : Nat → List Bool → List UInt8 → Bool → Except Error (List UInt8)
   | 0, _, _, _ => .error .eof
   | fuel + 1, input, output, completed =>
-    match readStream input with
-    | .error .magic => if completed then .ok output else .error .magic
+    match readStream q input with
+    | .error .magic =>
+      if completed && q.allowTrailingGarbage then .ok output else .error .magic
     | .error e => .error e
     | .ok ((_, block), rest) =>
       if rest.isEmpty then .ok (output ++ block)
-      else decodeAll fuel rest (output ++ block) true
+      else decodeAll q fuel rest (output ++ block) true
 
-/-- The output of `bzip2 -d`, or its first format failure. -/
-def decode (input : List UInt8) : Except Error (List UInt8) :=
-  decodeAll (input.length + 1) (bits input) [] false
+/-- The output of `bzip2 -d` (with the quirks `q`, by default those of `bzip2 -d`), or its first
+format failure. -/
+def decode (input : List UInt8) (q : Quirks := .upstream) : Except Error (List UInt8) :=
+  decodeAll q (input.length + 1) (bits input) [] false
 
-/-- The input stream decodes to these bytes under `bzip2 -d`'s concatenation rules. -/
-def Decodes (input output : List UInt8) : Prop := decode input = .ok output
+/-- The input stream decodes to these bytes under `bzip2 -d`'s concatenation rules, with the
+quirks `q` (by default those of `bzip2 -d`). -/
+def Decodes (input output : List UInt8) (q : Quirks := .upstream) : Prop :=
+  decode input q = .ok output
 
-instance (input output : List UInt8) : Decidable (Decodes input output) := by
+instance (input output : List UInt8) (q : Quirks) : Decidable (Decodes input output q) := by
   unfold Decodes
   infer_instance
 
-/-- A compressor result is one complete stream of the requested level, decoding to its input.
-The block decoder checks the size bound and both CRCs. -/
-def ValidCompression (level : Nat) (input output : List UInt8) : Prop :=
+/-- A compressor result is one complete stream of the requested level, decoding to its input
+with the quirks `q` (by default those of `bzip2 -d`). The block decoder checks the size bound
+and both CRCs. -/
+def ValidCompression (level : Nat) (input output : List UInt8) (q : Quirks := .upstream) :
+    Prop :=
   1 ≤ level ∧ level ≤ 9 ∧
-    readStream (bits output) = .ok ((level, input), [])
+    readStream q (bits output) = .ok ((level, input), [])
 
 /-- `printf x | bzip2 -c`: a complete one-byte stream from the program. -/
 example : Decodes
@@ -305,6 +382,14 @@ example : Decodes
 example : Decodes
     ([0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0] ++
      [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0]) [] := by
+  decide +kernel
+
+/-- An empty stream and a newline: `bzip2 -d` ignores the trailing garbage, and without
+`allowTrailingGarbage` it is a magic failure. -/
+example : decode [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0, 0x0a] =
+      .ok [] ∧
+    decode [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0, 0x0a]
+      .strict = .error .magic := by
   decide +kernel
 
 /-- The first malformed header gives a magic failure. -/

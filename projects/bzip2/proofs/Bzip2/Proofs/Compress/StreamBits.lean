@@ -28,8 +28,9 @@ into the lemmas about the whole stream:
 
 The combined CRC the specification checks is the fold of `Spec.Crc.combineCrc` over the CRCs
 of the blocks it read; `Bzip2.Proofs.Crc.combine_eq_spec` is why that is the oracle's
-`Crc.combine` fold, which the writer put in the trailer. The padding bits' values are not
-checked by the specification (`discardPadding`), only their number.
+`Crc.combine` fold, which the writer put in the trailer. The lemmas are about the specification
+with `Quirks.upstream`, as `Compress.valid` is; in that mode the padding bits' values are not
+checked (`discardPadding`), only their number matters.
 -/
 
 namespace Bzip2.Proofs.Compress.StreamBits
@@ -177,7 +178,7 @@ theorem trailerMagic_eq :
 
 /-- Fewer than 8 bits are left to `discardPadding`: it reads them all. -/
 theorem reads_discardPadding (pad : Nat) (hpad : pad < 8) :
-    Reads Spec.Format.discardPadding (List.replicate pad false) () [] := by
+    Reads (Spec.Format.discardPadding .upstream) (List.replicate pad false) () [] := by
   unfold Spec.Format.discardPadding
   refine Reads.get ?_
   have hlen : (List.replicate pad false).length % 8 = pad := by
@@ -187,7 +188,7 @@ theorem reads_discardPadding (pad : Nat) (hpad : pad < 8) :
   rw [hlen]
   have h := reads_readNat pad 0 (Nat.two_pow_pos pad) []
   rw [written_zero, List.append_nil] at h
-  exact Reads.bind h (Reads.pure _ _)
+  exact Reads.bind h (reads_require _ (by simp) _ _)
 
 /-- Reading the blocks after the header: the blocks, the end-of-stream magic, the combined CRC and
 fewer than 8 padding bits. The reader returns what it had read before, followed by what the
@@ -195,7 +196,7 @@ blocks decode to, and leaves nothing. -/
 theorem reads_readBlocks (level : Nat) (pad : Nat) (hpad : pad < 8) :
     ∀ (bs : List Blocks.Block), (∀ b ∈ bs, Good level b) → ∀ (fuel : Nat), bs.length < fuel →
       ∀ (output : List UInt8) (c : UInt32),
-      Reads (Spec.Format.readBlocks level fuel output c.toBitVec)
+      Reads (Spec.Format.readBlocks .upstream level fuel output c.toBitVec)
         (bs.flatMap blockBits ++ trailerMagic ++
           written 32 (bs.foldl (fun c b => Crc.combine c b.crc) c).toNat ++
           List.replicate pad false)
@@ -253,7 +254,7 @@ bits of padding: it returns the level and the decodings of the blocks in turn, a
 bits. -/
 theorem reads_readStream (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (bs : List Blocks.Block)
     (hbs : ∀ b ∈ bs, Good level b) (pad : Nat) (hpad : pad < 8) :
-    Reads readStream (streamBits level bs ++ List.replicate pad false)
+    Reads (readStream .upstream) (streamBits level bs ++ List.replicate pad false)
       (level, (bs.map fun b => Spec.Rle1.decodeRle1 b.data.data.toList).flatten) [] := by
   unfold readStream streamBits
   rw [headerBits_eq]
@@ -280,7 +281,8 @@ returns the level and the decodings of the blocks of `Blocks.split` in turn, and
 bits. -/
 theorem readStream_compress (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (input : ByteArray)
     (hbs : ∀ b ∈ (Blocks.split level input).toList, Good level b) :
-    Spec.Format.readStream (Spec.Format.bits (Stream.compress level input).data.toList) =
+    Spec.Format.readStream .upstream
+        (Spec.Format.bits (Stream.compress level input).data.toList) =
       .ok ((level, ((Blocks.split level input).toList.map
         fun b => Spec.Rle1.decodeRle1 b.data.data.toList).flatten), []) := by
   obtain ⟨pad, hpad, hbits⟩ := bits_compress level hl.2 input hbs

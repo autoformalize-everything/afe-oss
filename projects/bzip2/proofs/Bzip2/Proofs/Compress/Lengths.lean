@@ -16,7 +16,8 @@ before the `0` that ends the steps (`decompress.c:327`).
 
 This module defines the bits (`deltaBits`, `lensBits`, `tableBits`, `tablesBits`) and proves
 `reads_readTables`: the specification reads the bits of any tables whose lengths are all in
-`1 .. 20` back as those tables. (The compressor's lengths are in `1 .. 17`, `compress.c:449-451`
+`1 .. 20` back as those tables, with `Quirks.upstream`, which does not check their Kraft sums
+(as C does not). (The compressor's lengths are in `1 .. 17`, `compress.c:449-451`
 and `compress.c:488-489`: `Bzip2.Proofs.Huffman.choose_lengths`.) The pieces are
 `reads_readDelta` (one length), the loop
 of `readLengths` (`reads_lengthsLoop`) and `reads_readLengths` (one table).
@@ -249,8 +250,11 @@ private theorem mapM_const_congr {α β γ : Type} (p : Parser γ) :
 theorem reads_readTables (groups size : Nat) (tables : List (List Nat))
     (hg : tables.length = groups) (hs : ∀ t ∈ tables, t.length = size)
     (hlegal : ∀ t ∈ tables, ∀ x ∈ t, 1 ≤ x ∧ x ≤ 20) (rest : List Bool) :
-    Reads (readTables groups size) (tablesBits tables ++ rest) tables rest := by
+    Reads (readTables .upstream groups size) (tablesBits tables ++ rest) tables rest := by
   unfold readTables
+  simp only [Spec.Quirks.upstream_allowIncompleteHuffman,
+    Spec.Quirks.upstream_allowOversubscribedHuffman, Bool.or_true, require_true, pure_bind,
+    bind_pure]
   rw [mapM_const_congr (readLengths size) (List.range groups) tables (by simp [hg])]
   have h := reads_mapM (fun _ => readLengths size) tableBits id tables (fun x hx r => by
     have e : readLengths size = readLengths x.length := by rw [hs x hx]

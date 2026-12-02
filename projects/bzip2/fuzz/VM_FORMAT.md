@@ -79,7 +79,7 @@ Ids are permanent. Operands are read in the order listed.
 | 7 | `d_end` | | `BZ2_bzDecompressEnd` on both lanes |
 | 8 | `raw_bytes` | `slice(255)` | append to `raw` |
 | 9 | `flip` | `modn(2)` target, `u8` lo, `u8` hi, `u8` x | in `comp` (0) or `raw` (1): byte `(lo + 256·hi) % len` ^= x, where for `comp` `len` leaves out the stream `c` is writing (from its `c_init` until `BZ_STREAM_END` or `c_end`); `skip:empty` if `len` is 0 |
-| 10 | `oom` | `modn(3)` lane, `modn(8)` n | lane `c`, `d0` or `d1`: the next n allocations succeed, the one after fails (once) |
+| 10 | `oom` | `modn(3)` lane, `modn(8)` n | lane `c`, `d0` or `d1`: the next n allocations succeed, the one after fails (once). The count is the lane's, not its stream's: it goes on across `c_end`/`d_end` and the next Init, and only another `oom` on the lane replaces it |
 | 11 | `plain_noise` | `u8` seed, `u8` mask, `size` n | append n bytes: `x := seed`; per byte `x := x·1103515245 + 12345 mod 2^32`, byte = `(x >> 24) & mask` (`ALL` = 150000) |
 
 `d_step` reports `op=d_step:skip:after-error` when either lane is skipped (the other is called

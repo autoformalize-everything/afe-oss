@@ -15,10 +15,10 @@ that begin with `[ss, ss]`, and of the buckets `[t, ss]`, by scanning the sorted
 `Prop`s, what each part is to be proved to do, each in a module of its own: `GtSound` is
 `MainSort.Gt.gt_sound`, `RadixSpec` is `MainSort.Radix.radix_spec`, `OrderSpec` is
 `MainSort.Order.order_spec`, `Step3Spec` is `MainSort.Quadrant.step3_spec`, `ScanSpec` is
-`MainSort.ListScan.scan_spec` and `Step2Spec` is `MainSort.Step2.step2_spec`; `SimpleSortSpec`
-and `QuickSortSpec` are not proved yet. `MainSort.Sort.mainSortSorts_of_parts` puts the parts
-together: from `QuickSortSpec` and `Step2Spec` the main sort sorts the rotations
-(`Exact.MainSortSorts`).
+`MainSort.ListScan.scan_spec`, `Step2Spec` is `MainSort.Step2.step2_spec` and `SimpleSortSpec`
+is `MainSort.Shell.simpleSort_spec`; `QuickSortSpec` is not proved yet.
+`MainSort.Sort.mainSortSorts_of_parts` puts the parts together: from `QuickSortSpec` and
+`Step2Spec` the main sort sorts the rotations (`Exact.MainSortSorts`).
 
 * `byte`, `rot`, `key2`: the byte at a place read cyclically, the rotation that starts at a place
   (the first `w.size` bytes from there, as numbers: what the specification orders), and its

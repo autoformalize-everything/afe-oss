@@ -61,10 +61,10 @@ and `valid_aperiodic` has none, for inputs none of whose blocks is a repetition 
 The modules `Bzip2.Proofs.Compress.MainSort.*` prove `Exact.MainSortSorts` from it:
 `MainSort.Basic` cuts the main sort into parts and states what each is to do; the radix pass, the
 order of the big buckets, the comparison `gt` (`mainGtU`), the quadrant values, the scan of a big
-bucket in step 2 (`blocksort.c:918-935`, `MainSort.Step2.step2_spec`) and the loop over the big
-buckets are proved. Followup: prove the Shell sort (`Basic.SimpleSortSpec`) and with it the
-quicksort (`Basic.QuickSortSpec`); `valid` and `decodes` then hold for every input, with no
-hypothesis left.
+bucket in step 2 (`blocksort.c:918-935`, `MainSort.Step2.step2_spec`), the Shell sort that the
+quicksort hands short or deep ranges to (`MainSort.Shell.simpleSort_spec`) and the loop over the
+big buckets are proved. Followup: prove the quicksort (`Basic.QuickSortSpec`) from the Shell sort;
+`valid` and `decodes` then hold for every input, with no hypothesis left.
 -/
 
 namespace Bzip2.Proofs.Compress

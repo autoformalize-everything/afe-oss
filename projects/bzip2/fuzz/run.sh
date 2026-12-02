@@ -1,8 +1,9 @@
 #!/bin/sh
 # run.sh TARGET SECONDS [LIBFUZZER-OPTION...]
 #
-# Runs the harness TARGET_diff.c for SECONDS seconds on corpus/TARGET/, which it creates and
-# grows, seeded from corpus/seed/. Builds first (build.sh) when the harness is missing or older
+# Runs the harness TARGET_diff.c (or TARGET.c: stream_vm) for SECONDS seconds on
+# corpus/TARGET/, which it creates and grows, seeded from corpus/TARGET-seed/ if there is one
+# and corpus/seed/ otherwise. Builds first (build.sh) when the harness is missing or older
 # than any source. Crashes go to build/artifacts/TARGET/. Exits non-zero when libFuzzer finds
 # something. Further arguments go to libFuzzer, after the defaults, so they override them.
 set -eu
@@ -17,11 +18,16 @@ shift 2
 
 fuzz=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 project=$(dirname -- "$fuzz")
-harness="$fuzz/build/${target}_diff"
-if [ ! -f "$fuzz/${target}_diff.c" ]; then
-    echo "run.sh: no harness $fuzz/${target}_diff.c" >&2
+if [ -f "$fuzz/${target}_diff.c" ]; then
+    harness="$fuzz/build/${target}_diff"
+elif [ -f "$fuzz/${target}.c" ]; then
+    harness="$fuzz/build/${target}"
+else
+    echo "run.sh: no harness $fuzz/${target}_diff.c or $fuzz/${target}.c" >&2
     exit 2
 fi
+seeds="$fuzz/corpus/seed"
+[ -d "$fuzz/corpus/${target}-seed" ] && seeds="$fuzz/corpus/${target}-seed"
 
 stale=yes
 if [ -x "$harness" ]; then
@@ -37,4 +43,4 @@ corpus="$fuzz/corpus/$target"
 artifacts="$fuzz/build/artifacts/$target"
 mkdir -p "$corpus" "$artifacts"
 exec "$harness" -max_total_time="$seconds" -timeout=60 -print_final_stats=1 \
-    -artifact_prefix="$artifacts/" "$@" "$corpus" "$fuzz/corpus/seed"
+    -artifact_prefix="$artifacts/" "$@" "$corpus" "$seeds"

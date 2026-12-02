@@ -8,11 +8,19 @@ Layout (the `bzip2/fuzz/*` tasks create it):
 
     ffi/                 Lean side: @[export] C entry points over Bzip2.Oracle, and their header
     build.sh             builds libbz2, the oracle library and the harnesses into build/
-    run.sh TARGET SECS   runs one harness for SECS seconds on corpus/TARGET (seeded from corpus/seed)
+    run.sh TARGET SECS   runs one harness for SECS seconds on corpus/TARGET (seeded from
+                         corpus/TARGET-seed if there is one, else corpus/seed)
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
     compress_diff.c      each side decompresses the other's output to the input; optional
                          byte-identical output check (off until compress/byte-exact)
+    stream_vm.c          libbz2's streaming API against itself, driven by a byte-coded program
+                         (VM_FORMAT.md); needs no Lean
+    VM_FORMAT.md         the stream VM's wire format, fingerprints and checks: the contract
+                         the Lean model of the VM follows
+    vm/vmprog.py         writes VM programs (seeds, tests)
+    vm/make_seeds.py     rewrites corpus/stream_vm-seed/
     corpus/seed/         committed seed inputs; build/ and other corpora are not committed
+    corpus/stream_vm-seed/  committed stream VM programs
     make_seeds.py        rewrites corpus/seed/
 
 Build and run the FFI smoke test from the repository root:
@@ -96,6 +104,26 @@ value at compile time. It is off until the oracle's `compress/byte-exact` work i
 Run the committed seeds with:
 
     projects/bzip2/fuzz/run.sh compress 60 -runs=0
+
+## The stream VM
+
+`stream_vm.c` runs a program of up to 256 operations against one compressing stream and two
+decompressing ones (`small` 0 and 1, fed the same requests). The operations cover building
+input, `Init`/`Compress`/`Decompress`/`End` with chosen buffer sizes and actions, flipping
+bits in the compressed bytes and failing a chosen allocation. It checks libbz2 against itself:
+the two decompressors agree, chunked decompression and compression agree with the one-shot
+calls, nothing leaks, and `End` answers as documented. `VM_FORMAT.md` is the contract,
+including the fingerprint line each step prints (`AFE_VM_TRACE=1` prints them all), which the
+Lean model of the VM is to reproduce. It needs no oracle, so `build.sh` builds it first.
+
+    projects/bzip2/fuzz/run.sh stream_vm 60 -runs=0
+    AFE_VM_TRACE=1 projects/bzip2/fuzz/build/stream_vm \
+        projects/bzip2/fuzz/corpus/stream_vm-seed/byte-at-a-time-*
+
+`vm/make_seeds.py` rewrites `corpus/stream_vm-seed/`; `git status` must show no change
+afterwards. Calls outside the API are not made: `BZ2_bzDecompress` again
+after `BZ_DATA_ERROR` or `BZ_MEM_ERROR` (undefined behaviour, a leak;
+`docs/upstream-bugs/stream-vm-call-after-error.md`).
 
 ## Seeds
 

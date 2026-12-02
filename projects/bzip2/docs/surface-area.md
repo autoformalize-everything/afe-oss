@@ -211,8 +211,21 @@ Notes:
   `Init` (see `BZ2_bzReadGetUnused` and `bzip2.c:454-482`).
 - After any error return the internal state is left where the error was detected; there is no
   terminal error state. The only documented next call is `BZ2_bzDecompressEnd`
-  (`manual.xml:1567-1569`). What a further `BZ2_bzDecompress` call does is not specified
-  (**uncertain**; see [§10](#10-open-questions)).
+  (`manual.xml:1567-1569`). A further `BZ2_bzDecompress` call resumes the decoder in that
+  state. After `BZ_DATA_ERROR` this is undefined behaviour: signed shifts out of range, and an
+  out-of-bounds write to `inUse16`. After `BZ_MEM_ERROR` in small mode it leaks a block array.
+  Both were found by the stream VM **(verified)**; see
+  `docs/upstream-bugs/stream-vm-call-after-error.md`.
+- On corrupt data, fast mode does not report its last output **(verified, stream VM)**. When
+  `unRLE_obuf_to_output_FAST` finds the walk corrupt, it returns from inside its loop
+  (`bzlib.c:633-634`, `bzlib_private.h:453`) before saving `next_out`, `avail_out` and
+  `total_out` (`bzlib.c:664-679`). The bytes it wrote in that call stay in the buffer
+  unreported. Small mode updates the stream as it writes each byte (`bzlib.c:720-721`,
+  `769-770`), before its own corruption checks (`bzlib.c:730-731`, `779-780`), and reports
+  everything it wrote. So the output reported before such a `BZ_DATA_ERROR` depends
+  on `small`, and in fast mode on the size of the output buffers: one call with room for
+  everything may report nothing. A block-CRC failure (`bzlib.c:830-831`) comes after the save,
+  and both modes report the whole block there.
 - The decoder reads input one byte at a time and only when it needs more bits (`GET_BITS`,
   `decompress.c:43-65`), so on `BZ_STREAM_END` `next_in` points just past the byte that holds the
   last bit of the combined CRC; trailing bytes are not consumed **(verified)**.
@@ -1383,13 +1396,16 @@ authoritative.
 
 ## 10. Open questions
 
-1. **Calls after an error.** After `BZ_DATA_ERROR`/`BZ_DATA_ERROR_MAGIC`/`BZ_MEM_ERROR`, the
-   decoder state is left at the failing step (`decompress.c:40-41`, `619-646`), not in a
-   terminal error state. A further `BZ2_bzDecompress` call resumes from there; for a block-CRC
-   failure it would even re-complement `calculatedBlockCRC` (`bzlib.c:824-825`). The manual
-   only allows `End` after an error. The exact behaviour of further calls is not characterised
-   here (**uncertain**). Similarly `BZ2_bzRead`/`BZ2_bzWrite` keep working on a handle whose
-   `lastErr` is an error.
+1. **Calls after an error.** Settled for `BZ2_bzDecompress` by the stream VM (`fuzz/VM_FORMAT.md`):
+   after `BZ_DATA_ERROR`/`BZ_DATA_ERROR_MAGIC`/`BZ_MEM_ERROR`, the decoder state is left at the
+   failing step (`decompress.c:40-41`, `619-646`), and a further call resumes from there. That
+   is undefined behaviour after a data error (UBSan: `decompress.c:259`, `270-271`, `315`,
+   `379`, `400`, `489`) and a leak after `BZ_MEM_ERROR` in small mode
+   (`docs/upstream-bugs/stream-vm-call-after-error.md`). The specification ends the stream at
+   these errors. Calls after `BZ_STREAM_END`, which answer `BZ_SEQUENCE_ERROR` (`bzlib.c:818`), and after
+   `BZ_PARAM_ERROR` leave the state alone; the VM makes them, and neither has failed in a
+   30-minute campaign. Still open: `BZ2_bzRead`/`BZ2_bzWrite` keep working on a handle
+   whose `lastErr` is an error (**uncertain**).
 2. **Thread safety** is inferred from the absence of shared mutable state; the source makes no
    promise, and `bzlib.h:227-234` explicitly disclaims it for the zlib-style functions.
 3. **`BZ2_bzWrite` error codes.** It passes through anything `BZ2_bzCompress` returns besides

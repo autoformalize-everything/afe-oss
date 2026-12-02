@@ -17,6 +17,11 @@ ar rcs "$build/libbz2.a" \
     "$build/randtable.o" "$build/compress.o" "$build/decompress.o" "$build/bzlib.o"
 
 cd "$project"
+# The stream VM (VM_FORMAT.md) checks libbz2 against itself: it needs no Lean, so it is built
+# before the oracle and builds where Lean is missing.
+"$cc" -std=c11 -O1 -g -fno-omit-frame-pointer -no-pie -fsanitize=address,undefined,fuzzer \
+    -I"$build/upstream" fuzz/stream_vm.c "$build/libbz2.a" -o "$build/stream_vm"
+
 lake build Bzip2Oracle:static Bzip2Ffi:static
 "$cc" -std=c11 -O1 -g -fno-omit-frame-pointer $sanitizers \
     -I"$project/fuzz/ffi" -I"$build/upstream" \

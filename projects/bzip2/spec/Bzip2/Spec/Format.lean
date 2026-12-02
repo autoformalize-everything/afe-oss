@@ -18,7 +18,7 @@ The block size and `origPtr` checks are at `decompress.c:358` and
 `decompress.c:495-498`; block and combined CRC checks are at `bzlib.c:823-848`.
 The end marker and CRC are read at `decompress.c:587-609`. Padding bits are discarded, as the
 library stops at the end marker; `bzip2` starts another stream and ignores trailing garbage
-after a later magic error (`bzip2.c:435-479`, `bzip2.c:531-543`). An incomplete later header
+after a later magic error (`bzip2.c:435-479`, `bzip2.c:533-543`). An incomplete later header
 remains an EOF error (`bzlib.c:1202-1212`).
 The compressor writes the header, block fields and trailer at `compress.c:621-665`.
 

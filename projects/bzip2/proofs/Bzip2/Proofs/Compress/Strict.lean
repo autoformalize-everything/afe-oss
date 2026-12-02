@@ -19,8 +19,9 @@ What the strict decoder adds to `Quirks.upstream`, and where the writer guarante
   Huffman tree over all `alphaSize` symbols, unused ones with weight 1 (`huffman.c:79-80`), and
   scales the weights down and builds a full tree again when a code is longer than 17 bits
   (`huffman.c:114-146`). This is proved of the oracle's construction, with that loop, in
-  `Bzip2.Proofs.Huffman` (`Outer.makeCodeLengths_spec`, `Tables.table_lengths`,
-  `choose_lengths`), and put in the strict reader's terms in `Strict.Fields.kraftSum_choose`;
+  `Bzip2.Proofs.Huffman` (`Tree.pass_spec`, `Outer.makeCodeLengths_spec`,
+  `Tables.table_lengths`, `choose_lengths`), and put in the strict reader's terms in
+  `Strict.Fields.kraftSum_choose`;
 * at most 18002 selectors: `sendMTFValues` asserts it (`compress.c:456-458`), and
   `Block.selector_size_bounds` has it from the size of a block;
 * RLE1 count bytes of at most 251, as runs end at 255 bytes (`bzlib.c:275-276`):

@@ -8,7 +8,7 @@ import Bzip2.Proofs.Huffman
 `Bzip2.Proofs.Compress.Selectors.reads_readSelectors` and
 `Bzip2.Proofs.Compress.Lengths.reads_readTables` say that the specification's readers take the
 bits the compressor writes for the selectors and the tables of a block back as those fields, with
-`Quirks.upstream`. The strict reader (`Quirks.strict`) adds a check to each
+`Quirks.upstream`. The strict reader (`Quirks.strict`) adds checks to each
 (`Bzip2.Spec.Format.readSelectors`, `readTables`), and this module proves the same for it, given
 what the writer guarantees:
 
@@ -19,18 +19,20 @@ what the writer guarantees:
 * every table is a Huffman code: its Kraft sum is exactly 1 (`reads_readTables`, which asks for
   `Huffman.Complete` of each table). The writer builds each table with `BZ2_hbMakeCodeLengths`
   (`huffman.c:63-148`): a Huffman tree over all `alphaSize` symbols, unused ones with weight 1
-  (`huffman.c:79-80`); when a code is longer than 17 bits it replaces each weight `w` by
-  `1 + w / 2` and builds the tree again (`huffman.c:114-123`, `huffman.c:142-146`), and every
-  tree is a full binary tree. That the lengths it returns have Kraft sum 1, with that loop, is
-  proved of the oracle's construction in `Bzip2.Proofs.Huffman`: `Outer.makeCodeLengths_spec`
-  for the loop, `Tables.table_lengths` for `makeCodeLengths freq 17` and `choose_lengths` for the
-  tables `choose` picks. `kraftSum_makeCodeLengths` and `kraftSum_choose` here say it in the terms
-  of the strict reader's check, `Bzip2.Spec.Format.kraftSum`, and `kraft_checks` that a table with
-  that sum passes both of its checks.
+  (`huffman.c:79-80`); when a code is longer than 17 bits it replaces the count `c` of each
+  symbol, the upper bits of its weight, by `1 + c / 2` and builds the tree again
+  (`huffman.c:114-123`, `huffman.c:142-146`), and every tree is a full binary tree. That the
+  lengths it returns have Kraft sum 1, with that loop, is proved of the oracle's construction in
+  `Bzip2.Proofs.Huffman`: `Tree.pass_spec` for one tree, `Outer.makeCodeLengths_spec` for the
+  loop, `Tables.table_lengths` for `makeCodeLengths freq 17` and `choose_lengths` for the tables
+  `choose` picks.
+  `kraftSum_makeCodeLengths` and `kraftSum_choose` here say it in the terms of the strict
+  reader's check, `Bzip2.Spec.Format.kraftSum`, and `kraft_checks` that a table with that sum
+  passes both of its checks.
 
 The proofs are those of the two lemmas above, with the new check, which holds, in place of the one
 that `Quirks.upstream` turns off. `mapM_const_congr` is a copy of the private lemma of that name
-in each of `Selectors` and `Lengths`.
+in `Lengths` and in `Selectors`.
 -/
 
 namespace Bzip2.Proofs.Compress.Strict.Fields
@@ -42,7 +44,7 @@ open Bzip2.Oracle.Compress.Huffman Bzip2.Spec.Format Bzip2.Proofs.Compress.Parse
 
 /-- The lengths `BZ2_hbMakeCodeLengths` returns for 2 to 258 symbols, with the limit the compressor
 passes, have Kraft sum exactly 1 (`2 ^ 20` in the units of `kraftSum`): the tree is full, also
-after the weights are halved and the tree is built again (`huffman.c:114-146`). -/
+after the counts are scaled down and the tree is built again (`huffman.c:114-146`). -/
 theorem kraftSum_makeCodeLengths (freq : Array Nat) (h2 : 2 ≤ freq.size)
     (h258 : freq.size ≤ 258) :
     kraftSum (makeCodeLengths freq maxCodeLen).toList = 2 ^ 20 :=

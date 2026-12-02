@@ -3,7 +3,9 @@
 
 The two-byte radix buckets, bucket processing order, forward and backward pointer scans,
 quicksort, and quadrant values follow `mainSort` (`blocksort.c:758-1017`). A negative work
-budget requests the fallback sorter, as `BZ2_blockSort` does (`blocksort.c:1053-1080`).
+budget requests the fallback sorter, as `BZ2_blockSort` does (`blocksort.c:1053-1080`). The
+budget is `nblock * ((wfact - 1) / 3)`, with the work factor held to 1..100
+(`blocksort.c:1063-1066`); `sort?` takes it as a parameter, 30 by default.
 Arrays store the C permutation and quadrant values directly. The sorted order is needed only
 for the row of rotation zero when rotations are equal; the BWT last column is unaffected.
 -/
@@ -153,9 +155,14 @@ where
     (a.set! i a[j]!).set! j a[i]!
   sizeOf (v : Int × Int × Nat) : Int := v.2.1 - v.1
 
+/-- `mainSort`'s work budget per byte of the block for the work factor `workFactor`: the factor is
+held to 1..100, and `budgetInit = nblock * ((wfact - 1) / 3)` (`blocksort.c:1063-1066`). -/
+def budgetPerByte (workFactor : Nat) : Nat := (min (max workFactor 1) 100 - 1) / 3
+
 /-- The main rotation map, or `none` if its work budget was exhausted
-(`blocksort.c:758-1017`, `blocksort.c:1053-1080`). -/
-def sort? (input : ByteArray) : Option (Array Nat) := Id.run do
+(`blocksort.c:758-1017`, `blocksort.c:1053-1080`). `workFactor` is `s->workFactor`, 1..250 once
+`BZ2_bzCompressInit` has replaced 0 by 30 (`bzlib.c:164`); the default is that 30. -/
+def sort? (input : ByteArray) (workFactor : Nat := 30) : Option (Array Nat) := Id.run do
   let n := input.size
   if n == 0 then return some #[]
   let mut block := input
@@ -190,7 +197,7 @@ def sort? (input : ByteArray) : Option (Array Nat) := Id.run do
     if h == 1 then break
   let mut bigDone := Array.replicate 256 false
   let mut smallDone := Array.replicate 65536 false
-  let mut budget : Int := n * 9
+  let mut budget : Int := n * budgetPerByte workFactor
   for oi in [0:256] do
     let ss := order[oi]!
     for j in [0:256] do

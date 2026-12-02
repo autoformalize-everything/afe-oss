@@ -53,6 +53,8 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 - Examples in the spec are `example ... := by decide` (or `decide +kernel`), small enough to
   check in seconds. Unit tests of the oracle are `#guard`s in
   `tests/Bzip2/Test/<Part>.lean`. [build]
+- A comment on a `#guard` (or another `#` command) is `/- ... -/` or `--`: a doc comment
+  there does not parse. [style]
 
 ## Running Lean code
 

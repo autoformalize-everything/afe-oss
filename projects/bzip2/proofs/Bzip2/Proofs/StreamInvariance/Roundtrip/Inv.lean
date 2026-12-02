@@ -85,6 +85,14 @@ structure SInv (wf lv : Nat) (s : State) (bs : List Blocks.Block) (P O : List UI
     ∃ pad, pad < 8 ∧
       Spec.Format.bits (O ++ pend s) = streamBitsW wf lv bs ++ List.replicate pad false
 
+/-- The derived `==` of modes is equality. -/
+theorem mode_beq (a b : Mode) : (a == b) = true ↔ a = b := by
+  cases a <;> cases b <;> decide
+
+/-- The derived `!=` of modes is disequality. -/
+theorem mode_bne (a b : Mode) : (a != b) = true ↔ a ≠ b := by
+  cases a <;> cases b <;> decide
+
 /-- `Blocks.State.next` keeps the run pending. -/
 theorem next_ch (r : Blocks.State) : r.next.ch = r.ch ∧ r.next.len = r.len := ⟨rfl, rfl⟩
 

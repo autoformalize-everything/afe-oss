@@ -225,7 +225,8 @@ theorem rInv_flushed (lv : Nat) (bs : List Blocks.Block) (r : Blocks.State) (P :
       BlockOk (Blocks.nblockMax lv) (Blocks.addPairToBlock r).toBlock := fun hpos =>
     ⟨by simp [Blocks.State.toBlock, hcrc'], hsz', hin', hpos,
       by simp only [Blocks.State.toBlock]; dsimp only at hlen; omega⟩
-  refine ⟨⟨⟨?_, ?_, ?_⟩, ⟨?_, (facts_init _).2⟩, fun h' => by simp at h'⟩, fun hpos => ⟨hok hpos, htr⟩⟩
+  refine ⟨⟨⟨?_, ?_, ?_⟩, ⟨?_, (facts_init _).2⟩, fun h' => by simp at h'⟩,
+    fun hpos => ⟨hok hpos, htr⟩⟩
   · rw [← hdec]
     unfold flushed
     split

@@ -1,7 +1,7 @@
 import Bzip2.Proofs.StreamInvariance.Sort
 import Bzip2.Proofs.Compress.StreamBits
 import Bzip2.Proofs.Compress
-import Bzip2.Proofs.Decompress.Concat
+import Bzip2.Proofs.StreamInvariance.BlockBits.Decode
 import Bzip2.Proofs.Rle.SplitFacts
 import Bzip2.Oracle.Stream.Compress.Block
 import Bzip2.Oracle.Decompress
@@ -294,7 +294,8 @@ theorem reads_readBlockW {wf level : Nat} {b : Blocks.Block} (hb : GoodW wf leve
 than 8 padding bits. The reader returns what it had read before, followed by what the blocks
 decode to, and leaves nothing. -/
 theorem reads_readBlocksW (wf level : Nat) (pad : Nat) (hpad : pad < 8) :
-    ∀ (bs : List Blocks.Block), (∀ b ∈ bs, GoodW wf level b) → ∀ (fuel : Nat), bs.length < fuel →
+    ∀ (bs : List Blocks.Block), (∀ b ∈ bs, GoodW wf level b) →
+      ∀ (fuel : Nat), bs.length < fuel →
       ∀ (output : List UInt8) (c : UInt32),
       Reads (Bzip2.Spec.Format.readBlocks .upstream level fuel output c.toBitVec)
         (bs.flatMap (blockBitsW wf) ++ trailerMagic ++
@@ -374,6 +375,8 @@ theorem decompressStream_stream (wf level : Nat) (hl : 1 ≤ level ∧ level ≤
       .ok (ByteArray.mk
         ((bs.map fun b => Bzip2.Spec.Rle1.decodeRle1 b.data.data.toList).flatten.toArray),
         z.size) := by
-  sorry
+  have hr := reads_readStreamW wf level hl bs hbs pad hpad
+  rw [← hz] at hr
+  exact Decode.decode_eq z _ level hr
 
 end Bzip2.Proofs.StreamInvariance.BlockBits

@@ -117,6 +117,20 @@ theorem spec_require (p : Bool) (err : Spec.Format.Error) (bs : List Bool) :
 theorem range_eq (n : Nat) : List.range' [:n].start [:n].size [:n].step = List.range' 0 n := by
   simp [Std.Legacy.Range.size]
 
+theorem spec_require_true (err : Spec.Format.Error) :
+    Spec.Format.require true err = pure () := rfl
+
+theorem spec_require_false (err : Spec.Format.Error) :
+    Spec.Format.require false err = throw err := rfl
+
+/-- A parser that has failed stays failed. -/
+theorem spec_throw_bind (err : Spec.Format.Error) (f : β → Spec.Format.Parser β')
+    (bs : List Bool) : (throw err >>= f : Spec.Format.Parser β') bs = .error err := rfl
+
+/-- `get` reads the bits left without taking them. -/
+theorem spec_get_bind (f : List Bool → Spec.Format.Parser β) (bs : List Bool) :
+    (get >>= f : Spec.Format.Parser β) bs = f bs bs := rfl
+
 /-- The loop of `readNat` from the value `v`, over the list `l` (one bit per element). -/
 theorem spec_readNat_loop (l : List Nat) (v : Nat) (bs : List Bool) :
     (forIn (m := Spec.Format.Parser) l v fun _ value => do
@@ -221,6 +235,39 @@ theorem sim_readByte {data : ByteArray} (r : BitReader) (hd : r.data = data) :
         · cases hq
       show v.toUInt8.toNat = y.1
       rw [← hv, UInt32.toNat_toUInt8, Nat.mod_eq_of_lt hlt]
+
+/-- `sim_readBit`, also saying that one bit was taken. -/
+theorem sim_readBit_len {data : ByteArray} (r : BitReader) (hd : r.data = data) :
+    Sim Prod.snd (fun s b => s.1 = b ∧ (bits s.2).length + 1 = (bits r).length) data
+      r.readBit (Spec.Format.readBit (bits r)) := by
+  subst hd
+  cases h : r.atEnd with
+  | true =>
+    rw [readBit_eof r h, (bits_eq_nil_iff r).2 h]
+    rfl
+  | false =>
+    rw [readBit_eq r h]
+    have hc := bits_cons r h
+    rw [hc]
+    exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+
+/-- `sim_readBits`, also saying that `n` bits were taken. -/
+theorem sim_readBits_len {data : ByteArray} (r : BitReader) (hd : r.data = data) (n : Nat)
+    (h0 : 0 < n) (h32 : n ≤ 32) :
+    Sim Prod.snd (fun s m => s.1.toNat = m ∧ (bits s.2).length + n = (bits r).length) data
+      (r.readBits n) (Spec.Format.readNat n (bits r)) := by
+  subst hd
+  rw [spec_readNat, bits_length]
+  by_cases hn : n ≤ r.remaining
+  · obtain ⟨v, hv, hval⟩ := readBits_ok r n h0 h32 hn
+    rw [hv]
+    simp only [hn, ↓reduceIte]
+    refine ⟨⟨hval, ?_⟩, rfl, (drop_bits r n hn).symm⟩
+    rw [← drop_bits r n hn, List.length_drop, bits_length]
+    omega
+  · rw [readBits_eof r n h32 (by omega)]
+    simp only [hn, ↓reduceIte]
+    rfl
 
 /-! ### Loops -/
 

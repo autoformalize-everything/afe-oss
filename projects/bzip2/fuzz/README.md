@@ -13,8 +13,9 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
     compress_diff.c      each side decompresses the other's output to the input; optional
                          byte-identical output check (off until compress/byte-exact)
-    stream_vm.c          libbz2's streaming API against itself, driven by a byte-coded program
-                         (VM_FORMAT.md); needs no Lean
+    stream_vm.c          libbz2's streaming API against itself and, built with
+                         -DSTREAM_VM_ORACLE (the default), against the oracle's trace of the
+                         same byte-coded program (VM_FORMAT.md)
     VM_FORMAT.md         the stream VM's wire format, fingerprints and checks: the contract
                          the Lean model of the VM follows
     vm/vmprog.py         writes VM programs (seeds, tests)
@@ -114,7 +115,23 @@ bits in the compressed bytes and failing a chosen allocation. It checks libbz2 a
 the two decompressors agree, chunked decompression and compression agree with the one-shot
 calls, nothing leaks, and `End` answers as documented. `VM_FORMAT.md` is the contract,
 including the fingerprint line each step prints (`AFE_VM_TRACE=1` prints them all), which the
-Lean model of the VM is to reproduce. It needs no oracle, so `build.sh` builds it first.
+Lean model of the VM (`Bzip2.Oracle.StreamVM.trace`) reproduces.
+
+The same source is also compared with that model, selected at compile time: `build.sh` builds
+`build/stream_vm` with `-DSTREAM_VM_ORACLE`, linked against the oracle library, and
+`STREAM_VM_ORACLE=0 projects/bzip2/fuzz/build.sh` builds the libbz2-only `build/stream_vm`
+(no Lean needed) and stops. With the oracle, the program keeps its own fingerprint lines, and
+once its own checks have passed it hands its input to the model (`bzip2_oracle_stream_vm`, in
+`ffi/bzip2_oracle.h`: the program's bytes in, the lines out) and compares the two traces line
+by line. At the first difference it prints both lines and
+
+    AFE-FUZZ: stream VM: <op> differs from the oracle (<field>)
+
+where `<op>` is the operation's name (`c_step:finish`, `d_init:comp`, ...) and `<field>` the
+first token of the line that differs, `ret`, `in`, `out`, `crc` or `allocs`, or `line` for
+anything else (an operand, a skip reason, a missing or extra line). It has no numbers, so the
+fuzz runner groups by it. The leak check does not cover the oracle's call, which leaves a
+Lean-runtime GMP number allocated.
 
     projects/bzip2/fuzz/run.sh stream_vm 60 -runs=0
     AFE_VM_TRACE=1 projects/bzip2/fuzz/build/stream_vm \

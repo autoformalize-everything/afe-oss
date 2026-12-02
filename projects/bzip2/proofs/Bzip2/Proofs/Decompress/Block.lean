@@ -89,7 +89,10 @@ theorem sim_decodeBlock (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : Bi
         rfl
     · simp only [↓reduceIte, Bool.not_true, spec_require_false, spec_throw_bind]
       rfl
-  · rw [Bwt.output_invalid_origPtr h _ (by simp [Rle.Symbols.blockOf]; rw [hrel.origPtr]; omega)]
+  · have hs : (Rle.Symbols.blockOf L).tt.size ≤ h.origPtr := by
+      simp only [Rle.Symbols.blockOf, List.size_toArray, List.length_map, hrel.origPtr]
+      omega
+    rw [Bwt.output_invalid_origPtr h _ hs]
     simp only [hp, decide_false, spec_require_false, spec_throw_bind]
     rfl
 

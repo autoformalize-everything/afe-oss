@@ -23,10 +23,10 @@ magic `0x314159265359`, the CRC of the block, the randomisation bit (always 0), 
 `origPtr`, then the map of used bytes, the selectors, the code lengths and the symbols
 (`compress.c:632-652`; `generateMTFValues`, `compress.c:120-231`, makes the symbols and
 `sendMTFValues`, `compress.c:239-598`, the tables and the four fields: `compress.c:494-515`,
-`compress.c:517-524`, `compress.c:528-539` and `compress.c:544-593`). This module proves, for a
-block that is `Good`, that `writeBlock` appends
-exactly `blockBits`, and that the specification's `readBlock` reads `blockBody`, the bits after
-the magic, and returns the block's decoded bytes and its CRC:
+`compress.c:519-524`, `compress.c:531-539` and `compress.c:548-593`). This module proves, for a
+block that is `Good`, that `writeBlock` appends exactly `blockBits`, and that the specification's
+`readBlock` reads `blockBody`, the bits after the magic, and returns the block's decoded bytes and
+its CRC:
 
 * `Good`: what the lemmas ask of a block. `Blocks.split` establishes all of it except `ptr`
   (`Bzip2.Proofs.Rle.SplitFacts`); `ptr` is that the pointer of the transform points at the block

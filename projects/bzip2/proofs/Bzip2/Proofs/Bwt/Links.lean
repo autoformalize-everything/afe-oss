@@ -1,6 +1,7 @@
 import Bzip2.Oracle.Decompress.Block
 import Bzip2.Proofs.Rle.Output
 import Bzip2.Proofs.Rle.Symbols
+import Bzip2.Proofs.Bwt.Loops
 import Bzip2.Proofs.Bwt.Slots
 
 /-!
@@ -31,6 +32,7 @@ randomised block flips some of the same bytes (`Block.Walk.next`, `bzlib.c:565-5
 namespace Bzip2.Proofs.Bwt.Links
 
 open Bzip2 Bzip2.Oracle Bzip2.Oracle.Decompress.Block Bzip2.Proofs.Bwt.Slots
+open Bzip2.Proofs.Bwt.Loops
 
 /-! ### `cftab` -/
 
@@ -84,22 +86,6 @@ theorem unzOf_get (L : List UInt8) (i : Nat) (hi : i < 256) (hL : L.length < 2 ^
     have := List.count_le_length (a := UInt8.ofNat i) (l := L)
     omega
   simp [Rle.Symbols.unzOf, hi, UInt8.ofNatLT_eq_ofNat, hc]
-
-/-- A property `I i` of the state of a `for` loop over `j .. j + m - 1` that each iteration
-carries from `i` to `i + 1` without leaving the loop holds at its end. -/
-theorem forIn_range'_inv {β : Type} (f : Nat → β → Id (ForInStep β)) (I : Nat → β → Prop)
-    (j m : Nat)
-    (step : ∀ i s, j ≤ i → i < j + m → I i s → ∃ s', f i s = .yield s' ∧ I (i + 1) s') :
-    ∀ s, I j s → I (j + m) (forIn (List.range' j m) s f : Id β) := by
-  induction m generalizing j with
-  | zero => intro s hs; exact hs
-  | succ m ih =>
-    intro s hs
-    obtain ⟨s', hf, hs'⟩ := step j s (Nat.le_refl j) (by omega) hs
-    rw [List.range'_succ, List.forIn_cons, hf]
-    have h := ih (j + 1) (fun i s hi hi' his => step i s (by omega) (by omega) his) s' hs'
-    rw [show j + 1 + m = j + (m + 1) by omega] at h
-    exact h
 
 /-- The state of the `cftab` loop after `i` iterations: no error, and the first `i + 1`
 entries built. -/

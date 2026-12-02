@@ -71,7 +71,7 @@ theorem agree_decompressFrom (input : ByteArray) : ∀ (fuel start : Nat) (out :
             Bool.not_false]
           · exact hout
           · exact he
-        | data s => 
+        | data s =>
           have he' : e' = .data := by simpa [errorOf] using he.symm
           subst he'
           exact he

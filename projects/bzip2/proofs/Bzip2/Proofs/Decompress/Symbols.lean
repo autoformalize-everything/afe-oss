@@ -5,7 +5,26 @@ import Bzip2.Proofs.Huffman.Decode
 /-!
 # Decompression proofs: the block's symbols
 
-WIP
+`sim_symbols` says that the oracle's `Symbols.decode` and the specification's `readSymbols` agree
+on the Huffman-coded symbols of a block, from just after its header: both fail with the same class
+of error, or both succeed with the same block (laid out as `Rle.Symbols.blockOf` lays out the
+specification's bytes, at most `maxBlock level` long) and the oracle's reader at the same bit,
+just after the end-of-block symbol. It follows the symbol loop of `BZ2_decompress`
+(`decompress.c:355-492`):
+* A symbol is read with the table of its group of 50, and each new group takes the next selector
+  (`GET_MTF_VAL`, `decompress.c:74-102`; `CursorAt` says where the oracle's cursor is after `i`
+  symbols). A symbol with no selector left is `Error.data`, and no bit of it is read first
+  (`decompress.c:78-79`, `nextSym_none`). What one table decodes is
+  `Huffman.Decode.decode_eq_spec` (`Bzip2.Proofs.Huffman`).
+* The run-length and move-to-front decoding, and its checks (a run digit with place value
+  `N ≥ 2 * 1024 * 1024`, `decompress.c:396`; a byte past the block size, `decompress.c:410`,
+  `decompress.c:417`, `decompress.c:427`), are `Rle.Symbols.decode_agrees`
+  (`Bzip2.Proofs.Rle`), applied to the symbols read so far. The specification runs them as soon as
+  the symbol that triggers them is read, before it reads any further symbol, so a failure of
+  theirs is reported before a later failure of the Huffman code, as in the oracle.
+* Input that ends before the end-of-block symbol is `Error.eof` on both sides. The
+  specification's fuel is the number of bits left, which is enough because every symbol takes at
+  least one bit (`decodeSym_sym`: every code length is in 1 to 20, as `Header.parse` checks).
 -/
 
 namespace Bzip2.Proofs.Decompress.Symbols
@@ -101,7 +120,7 @@ theorem decodeAux_length (limit eobSym : Nat) : ∀ (syms : List Nat) (order acc
             · cases h
 
 /-- A block the specification decodes fits in `maxBlock level` bytes (`decompress.c:410`,
-`decompress.c:427`). -/
+`decompress.c:417`, `decompress.c:427`). -/
 theorem decode_length (level : Nat) (used : List UInt8) (syms : List Nat) (block : List UInt8)
     (h : Spec.MtfRle2.decode level used syms = .ok block) :
     block.length ≤ Spec.MtfRle2.maxBlock level := by
@@ -113,7 +132,7 @@ theorem decode_length (level : Nat) (used : List UInt8) (syms : List Nat) (block
 /-! ### The oracle's cursor -/
 
 /-- The cursor after `i` symbols: the selectors used (`groupNo + 1`) and the symbols left of the
-group (`groupPos`, `decompress.c:76-81`), with no more selectors used than there are. -/
+group (`groupPos`, `decompress.c:76-87`), with no more selectors used than there are. -/
 def CursorAt (h : Header) (i : Nat) (c : Cursor) : Prop :=
   c.groupsUsed = (i + 49) / 50 ∧ c.groupPos = (50 - i % 50) % 50 ∧
     c.groupsUsed ≤ h.selectors.size

@@ -3,7 +3,27 @@ import Bzip2.Proofs.Decompress.Output
 /-!
 # Decompression proofs: one block
 
-WIP
+`sim_decodeBlock` says that the oracle's `Block.decodeBlock` and the specification's `readBlock`
+agree on a block after its 48-bit magic: both fail with the same class of error, or both succeed
+with the same bytes and the same CRC, the oracle's reader being just after the block's
+end-of-block symbol. The block is all of `BZ2_decompress` from the stored CRC to the end of the
+block's output (`decompress.c:241-580`), with the CRC check of `BZ2_bzDecompress`
+(`bzlib.c:824-831`).
+
+`readBlock_eq` writes the specification's `readBlock` as the header (`Header.specHeader`, which
+`Header.sim_parse` relates to `Header.parse`) and then `specTail`: the symbols
+(`Symbols.sim_symbols`), and the steps of `Block.output` in the order `readBlock` takes them
+(`Output.output_spec`). The checks come in the same order on both sides, so the class of the
+first failure is the same:
+* `origPtr` below the number of bytes decoded (`decompress.c:497-498`), so that an empty block
+  is always `Error.data`; the oracle makes this check before it builds the inverse table
+  (`Bwt.output_invalid_origPtr`);
+* the inverse transform, derandomisation and RLE1 decoding, which fails where the block ends
+  right after four equal bytes (`bzlib.c:560-561`, `bzlib.c:633-634`);
+* the block CRC (`bzlib.c:824-831`).
+
+A block has at most `100000 * level ≤ 900000` bytes (`decompress.c:358`), below the `2 ^ 24` that
+the 24-bit links of the oracle's inverse table (`decompress.c:566-570`) need.
 -/
 
 namespace Bzip2.Proofs.Decompress.Block

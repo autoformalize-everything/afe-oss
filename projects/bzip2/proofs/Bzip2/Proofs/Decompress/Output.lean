@@ -6,7 +6,28 @@ import Bzip2.Proofs.Crc
 /-!
 # Decompression proofs: a block's bytes
 
-WIP
+`output_spec` says what the oracle's `Block.output` does on the block that `Symbols.decode` builds
+from a last column `L`, once `origPtr` is below its length: the specification's steps on `L`, in
+the order of `readBlock`, as one computation. The bytes `rleOf` are the inverse Burrows-Wheeler
+transform of `L` from `origPtr` (`decompress.c:497-572`; the proof is in `Bzip2.Proofs.Bwt`),
+derandomised if the block is randomised. They are decoded as RLE1 (`Bzip2.Proofs.Rle`), which
+fails where the block ends right after four equal bytes (`bzlib.c:560-561`, `bzlib.c:633-634`),
+and the CRC of the result is compared with the stored one (`bzlib.c:824-831`).
+
+What is proved here, beyond what the Bwt and Rle proofs give:
+* Randomisation (`decompress.c:574-577`, `bzlib.c:565-566`). The oracle's walk flips the low bit
+  of a byte where the mask (`BZ_RAND_MASK`, `bzlib_private.h:141`) says, from the state
+  `rNToGo`, `rTPos` (`BZ_RAND_UPD_MASK`, `bzlib_private.h:143-149`). The specification's
+  `derandomise` flips the same bits, with a loop over the bytes; `derandAux` is that loop as a
+  recursion (`derandomise_eq`), and `walkFrom_true` says that the oracle's randomised walk is
+  `derandomise` of the plain walk (`walkBytes_true`). The table is the same list on both sides
+  (`rNums_get`, `randtable.c:27-79`).
+* The CRC (`crc_eq`): the oracle's table-driven CRC of the output bytes, complemented, is the
+  specification's `blockCrc` of them (`Bzip2.Proofs.Crc`).
+
+Choices. `rleOf` names the bytes that the specification's `readBlock` hands to RLE1 decoding
+(`decodeBwt`, then `derandomise` if the block is randomised), so that `output_spec` can state the
+oracle's result in terms of them.
 -/
 
 namespace Bzip2.Proofs.Decompress.Output

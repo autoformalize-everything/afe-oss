@@ -6,7 +6,36 @@ import Mathlib.Data.List.GetD
 /-!
 # Decompression proofs: the block header
 
-WIP
+`sim_parse` says that the oracle's `Header.parse` and the specification's header (`specHeader`,
+the part of `readBlock` before the first Huffman-coded symbol) agree: both fail with the same
+class of error, or both succeed with the fields related by `HeaderRel` and the oracle's reader
+where the specification's bits leave off. The proof follows the fields in the order of
+`BZ2_decompress` (`decompress.c:241-352`), with a simulation (`Sim`, in
+`Bzip2.Proofs.Decompress.Read`) for each loop:
+* The block CRC, the randomisation flag and the 24-bit `origPtr` (`decompress.c:241-259`). An
+  `origPtr` over `10 + 100000 * blockSize100k` is `Error.data` (`decompress.c:263-264`) before
+  anything after it is read; the sign test before it (`decompress.c:261-262`) cannot fail on 24
+  bits.
+* The symbol map: 16 group flags, then 16 bits for each flagged group only (`sim_flags`,
+  `sim_usedGroup`, `sim_used`; `decompress.c:267-281`). No byte in use is `Error.data`
+  (`decompress.c:283`).
+* The selectors (`decompress.c:287-320`): 2 to 6 tables and at least one selector, else
+  `Error.data` (`decompress.c:288`, `decompress.c:290`). Each selector is a unary number below the
+  number of tables (`sim_unary`, `decompress.c:292-298`). All are read and checked, and only the
+  first 18002 kept, `BZ_MAX_SELECTORS` (`sim_selectorMtf`, `decompress.c:299-306`,
+  `bzlib_private.h:125`); the kept ones are undone with move-to-front (`mtf_eq`,
+  `decompress.c:308-320`) and are below the number of tables (`undoSelectors_lt`).
+* The code lengths of each table (`decompress.c:322-335`): `curr` is checked to be in 1 to 20
+  before each bit that follows it is read, so a length outside that range is `Error.data` even
+  where no bits are left (`sim_delta`, `decompress.c:326-332`). The oracle turns the lengths into
+  decoding tables (`decompress.c:337-352`); `Bzip2.Proofs.Huffman.DecodeTables` relates them to
+  the lengths (`HeaderRel.tables`).
+
+Choices. `Fields` is what the specification reads; `HeaderRel` says that the oracle's `Header`
+holds it, and adds what the proofs after this one need of it: the map is not empty and has at
+most 256 bytes, the selectors are below the number of tables, and each table has `nInUse + 2`
+lengths in 1 to 20. The loops of `Header.parse` are stated with their body given by an equation
+(`hbody`), so that a proof about them does not depend on how `do` notation lays the body out.
 -/
 
 namespace Bzip2.Proofs.Decompress.Header
@@ -31,7 +60,7 @@ theorem set_replicate (acc : List Bool) (b : Bool) (i : Nat) (hi : acc.length = 
     List.set_cons_zero]
   simp
 
-/-- The first loop of the map: the 16 group flags (`decompress.c:267-270`). -/
+/-- The first loop of the map: the 16 group flags (`decompress.c:267-272`). -/
 theorem sim_flags (r : BitReader) (data : ByteArray) (hd : r.data = data) :
     Sim Prod.fst (fun s flags => s.2.toList = flags) data
       (forIn [:16] (r, Array.replicate 16 false) fun i s =>
@@ -55,7 +84,7 @@ theorem sim_flags (r : BitReader) (data : ByteArray) (hd : r.data = data) :
       simp only [Array.set!_eq_setIfInBounds, Array.toList_setIfInBounds, ha']
       exact set_replicate acc b i hl hi
 
-/-- The inner loop of the map: the 16 bytes of group `i` (`decompress.c:271-276`), appended to
+/-- The inner loop of the map: the 16 bytes of group `i` (`decompress.c:278-281`), appended to
 the bytes `pre` of the groups before. -/
 theorem sim_usedGroup (i : Nat) (r : BitReader) (data : ByteArray) (hd : r.data = data)
     (pre : Array UInt8) :
@@ -105,7 +134,7 @@ theorem getElem!_toList (a : Array Bool) (i : Nat) : a[i]! = a.toList[i]! := by
     simp
   · rw [getElem!_neg a i h, getElem!_neg a.toList i (by simpa using h)]
 
-/-- The second loop of the map: the bytes of the flagged groups (`decompress.c:271-276`). -/
+/-- The second loop of the map: the bytes of the flagged groups (`decompress.c:276-281`). -/
 theorem sim_used (r : BitReader) (data : ByteArray) (hd : r.data = data) (inUse16 : Array Bool)
     (flags : List Bool) (hf : inUse16.toList = flags) :
     Sim Prod.fst (fun s groups => s.2.toList = groups.flatten ∧ groups.flatten.length ≤ 256)
@@ -166,7 +195,7 @@ theorem sim_used (r : BitReader) (data : ByteArray) (hd : r.data = data) (inUse1
 
 /-! ### The selectors -/
 
-/-- The `while` loop that reads one selector in unary (`decompress.c:296-303`), from the count
+/-- The `while` loop that reads one selector in unary (`decompress.c:293-298`), from the count
 `index` so far, against the specification's `readUnary` with `fuel` steps left. -/
 theorem sim_unary (groups : Nat)
     (body : Unit → BitReader × Nat × Bool → Except Error (ForInStep (BitReader × Nat × Bool)))
@@ -205,7 +234,7 @@ theorem sim_unary (groups : Nat)
       simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
       exact ⟨⟨rfl, h1⟩, hd', rfl⟩
 
-/-- The loop over the `nSelectors` selectors (`decompress.c:294-307`): all are read and checked,
+/-- The loop over the `nSelectors` selectors (`decompress.c:291-306`): all are read and checked,
 the first 18002 kept. -/
 theorem sim_selectorMtf (groups count : Nat) (hg : 0 < groups)
     (body : Unit → BitReader × Nat × Bool → Except Error (ForInStep (BitReader × Nat × Bool)))
@@ -261,7 +290,7 @@ theorem sim_selectorMtf (groups count : Nat) (hg : 0 < groups)
 
 /-! ### Undoing the selectors' move-to-front coding -/
 
-/-- The shift of the selector move-to-front loop (`decompress.c:312-317`) after `k` of its
+/-- The shift of the selector move-to-front loop (`decompress.c:316`) after `k` of its
 steps: entries `v - k + 1 .. v` hold the entries just below them. -/
 theorem shift_get (a : Array Nat) (v : Nat) (hv : v < a.size) :
     ∀ k, k ≤ v →
@@ -287,7 +316,7 @@ theorem shift_get (a : Array Nat) (v : Nat) (hv : v < a.size) :
     rw [Huffman.Loops.getElem!_set!, hg, hg, hs]
     split_ifs <;> first | rfl | omega | (congr 1; omega)
 
-/-- The move-to-front step on the selector list (`decompress.c:312-317`): entry `v` moves to the
+/-- The move-to-front step on the selector list (`decompress.c:314-317`): entry `v` moves to the
 front. -/
 theorem shift_toList (a : Array Nat) (v : Nat) (hv : v < a.size) :
     (((List.range' 0 v).foldl (fun pos k => pos.set! (v - k) pos[v - k - 1]!) a).set! 0
@@ -358,7 +387,7 @@ theorem mtf_fold (groups : Nat) (codes : List Nat) (hc : ∀ c ∈ codes, c < gr
       omega
     · simp only [Array.toList_push, h4, hget, List.getD_eq_getElem _ _ hvl, List.reverse_cons]
 
-/-- The selector move-to-front loop of `Header.parse` (`decompress.c:309-319`), with every coded
+/-- The selector move-to-front loop of `Header.parse` (`decompress.c:309-320`), with every coded
 selector below `groups`, gives the specification's `undoSelectors`. -/
 theorem mtf_eq (groups : Nat) (sel : Array Nat) (hsel : ∀ c ∈ sel.toList, c < groups) :
     ∃ pos, (forIn sel (Array.range groups, (#[] : Array Nat)) fun v s =>
@@ -378,7 +407,7 @@ theorem mtf_eq (groups : Nat) (sel : Array Nat) (hsel : ∀ c ∈ sel.toList, c 
 
 /-! ### The code lengths -/
 
-/-- The `while` loop of one code length's deltas (`decompress.c:325-332`), against the
+/-- The `while` loop of one code length's deltas (`decompress.c:326-332`), against the
 specification's `readDelta`, whose `fuel` is at least the bits left. -/
 theorem sim_delta
     (body : Unit → BitReader × Nat × Bool → Except Error (ForInStep (BitReader × Nat × Bool)))
@@ -460,7 +489,7 @@ theorem sim_delta
       rw [hc'', spec_require_false, spec_throw_bind]
       rfl
 
-/-- The loop over the symbols of one table (`decompress.c:323-334`), against the loop of the
+/-- The loop over the symbols of one table (`decompress.c:324-334`), against the loop of the
 specification's `readLengths`: the lengths read, each in `1 .. 20`. -/
 theorem sim_lengths (size : Nat)
     (body : Unit → BitReader × Nat × Bool → Except Error (ForInStep (BitReader × Nat × Bool)))
@@ -515,7 +544,7 @@ theorem sim_lengths (size : Nat)
         rw [hc2]
         omega
 
-/-- The loop over the tables (`decompress.c:322-334`), against the specification's
+/-- The loop over the tables (`decompress.c:323-335`), against the specification's
 `readTables`: the oracle builds `tablesOf` of the lengths whose `lensOf` the specification
 reads, each of `size` lengths in `1 .. 20`. -/
 theorem sim_tables (groups size : Nat)

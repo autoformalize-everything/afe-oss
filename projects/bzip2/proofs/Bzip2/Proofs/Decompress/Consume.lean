@@ -3,7 +3,20 @@ import Bzip2.Proofs.Decompress.Block
 /-!
 # Decompression proofs: the specification's parsers only take bits
 
-WIP
+`Consumes p` says that a parser of the specification, run on some bits, leaves no more bits than
+it started with when it succeeds. `consumes_readBlock` and `consumes_readBlocks` show it for the
+specification's block and stream parsers, by following their structure (`consumes_bind`,
+`consumes_mapM`, `consumes_forIn`) down to the reads, which take bits (`consumes_readBit`,
+`consumes_readNat`), and the Huffman decoder, which leaves the bits after the symbol it takes
+(`consumes_readSymbol`).
+
+`sim_consumes` carries it over to the oracle: where the oracle agrees (`Sim`) with a parser that
+only takes bits, its reader has no more bits left than the parser started with. The proofs about
+a stream (`Stream.sim_blocks`, `Stream.sim_decode`) use this to count the bits a block takes, so
+that the oracle's fuel for the blocks of a stream is enough, and that a stream is at least as
+long as its header.
+
+This is about the specification, not about the C code, so it cites none.
 -/
 
 namespace Bzip2.Proofs.Decompress.Consume

@@ -32,7 +32,7 @@ open Bzip2.Proofs.Bwt.CountingSort
 /-! ### The end of a group -/
 
 /-- The place after the group that starts at `lo`: the first place after `lo` that is a head, or
-`n` (`blocksort.c:279-291`). -/
+`n` (`blocksort.c:286-291`). -/
 def groupEnd (n : Nat) (heads : Array Bool) (lo : Nat) : Nat :=
   Id.run (forIn (m := Id) Lean.Loop.mk (lo + 1) fun _ hi =>
     if (decide (hi < n) && !heads[hi]!) = true then pure (ForInStep.yield (hi + 1))

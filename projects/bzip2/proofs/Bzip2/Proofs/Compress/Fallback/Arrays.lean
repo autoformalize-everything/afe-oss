@@ -14,8 +14,10 @@ the proofs of its parts (`Bzip2.Proofs.Compress.Fallback.*`) share. The sort's o
 * `swap_perm`, `getElem!_swap`: the oracle's `swap` (the C `fswap`, `blocksort.c:63-64`) is
   `Array.swap`, which rearranges an array.
 * `SortedOn eclass p a b`: the entries `p[a] .. p[b]` have non-decreasing keys `eclass[·]!`.
-* `while_step`, `forIn_range_inv`: the two kinds of loop the oracle uses (`while` and `for`
-  over a range), by an invariant.
+* `getElem!_modify`: a read of an array after `Array.modify`, which the oracle's byte counts use.
+* `while_step`, `forIn_range_inv`, `forIn_range_from_inv`, `forIn_list_inv`: the kinds of loop
+  the oracle uses (`while`, `for` over a range, from `0` or from another start, and `for` over the
+  entries of a list), by an invariant.
 
 There is no C code to cite for the loop rules.
 -/
@@ -117,5 +119,54 @@ theorem forIn_range_inv {β : Type} (f : Nat → β → Id (ForInStep β)) (I : 
   have := Bzip2.Proofs.Bwt.Loops.forIn_range'_inv f I 0 b
     (fun i s _ hi hI => step i s (by omega) hI) s hs
   simpa [Std.Legacy.Range.size] using this
+
+/-- An entry of an array after `Array.modify` (for an index inside the array). -/
+theorem getElem!_modify (a : Array Nat) (i j : Nat) (f : Nat → Nat) (hi : i < a.size) :
+    (a.modify i f)[j]! = if i = j then f a[i]! else a[j]! := by
+  by_cases hj : j < a.size
+  · rw [getElem!_pos _ j (by simpa using hj), Array.getElem_modify]
+    by_cases hij : i = j
+    · subst hij
+      simp [getElem!_pos a i hi]
+    · simp [hij, getElem!_pos a j hj]
+  · have hj' : ¬ j < (a.modify i f).size := by simpa using hj
+    rw [getElem!_neg _ j hj', getElem!_neg a j hj]
+    have : ¬ i = j := by omega
+    simp [this]
+
+/-- A `for` loop over the entries of a list in `Id`: an invariant `I k` about the state before the
+entry `l[k]` that each iteration carries forward gives `I l.length` for the final state. -/
+theorem forIn_list_inv {α β : Type} (l : List α) (f : α → β → Id (ForInStep β))
+    (I : Nat → β → Prop)
+    (step : ∀ k s, (hk : k < l.length) → I k s → ∃ s', f l[k] s = .yield s' ∧ I (k + 1) s') :
+    ∀ s, I 0 s → I l.length (forIn (m := Id) l s f) := by
+  have key : ∀ m k s, l.length = k + m → I k s → I l.length (forIn (m := Id) (l.drop k) s f) := by
+    intro m
+    induction m with
+    | zero =>
+      intro k s hm hs
+      rw [List.drop_eq_nil_of_le (by omega)]
+      have : k = l.length := by omega
+      subst this
+      exact hs
+    | succ m ih =>
+      intro k s hm hs
+      obtain ⟨s', hf, hs'⟩ := step k s (by omega) hs
+      rw [List.drop_eq_getElem_cons (by omega), List.forIn_cons, hf]
+      exact ih (k + 1) s' (by omega) hs'
+  intro s hs
+  simpa using key l.length 0 s (by omega) hs
+
+/-- A `for` loop over the range `[a:b]` in `Id`, which starts at `a`: an invariant `I i` about the
+state before iteration `i` that each iteration carries forward gives `I b` for the final state. -/
+theorem forIn_range_from_inv {β : Type} (f : Nat → β → Id (ForInStep β)) (I : Nat → β → Prop)
+    (a b : Nat) (hab : a ≤ b)
+    (step : ∀ i s, a ≤ i → i < b → I i s → ∃ s', f i s = .yield s' ∧ I (i + 1) s') :
+    ∀ s, I a s → I b (forIn (m := Id) [a:b] s f) := by
+  intro s hs
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
+  have := Bzip2.Proofs.Bwt.Loops.forIn_range'_inv f I a (b - a)
+    (fun i s hi hi' hI => step i s hi (by omega) hI) s hs
+  simpa [Std.Legacy.Range.size, show a + (b - a) = b by omega] using this
 
 end Bzip2.Proofs.Compress.Fallback.Arrays

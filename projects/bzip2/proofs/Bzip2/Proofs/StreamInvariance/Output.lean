@@ -234,6 +234,132 @@ theorem smallLoop_spec (tt : Array UInt32) (rnd : Bool) (nb : Nat) (fuel : Nat) 
     have hw : r1.walk.used = r.walk.used := by rw [ww]
     exact ih (afterRun tt rnd nb r1) (by simp only [afterRun]; omega) (by omega)
 
+/-! ### The fast loop -/
+
+theorem writes_congr {tt : Array UInt32} {rnd : Bool} {nb : Nat} {r r' : Output.Regs}
+    {rest : List UInt8 × Bool} {res : Output.Regs × Bool} (hout : r'.out = r.out)
+    (hcrc : r'.crc = r.crc) (hav : r'.avail = r.avail) (h : Writes tt rnd nb r' rest res) :
+    Writes tt rnd nb r rest res := by
+  simpa only [Writes, hout, hcrc, hav] using h
+
+theorem tail_congr {tt : Array UInt32} {rnd : Bool} {nb : Nat} {w : Walk} (k k' : UInt8)
+    (h : w.used = nb + 1) : tail tt rnd nb w k = tail tt rnd nb w k' := by
+  rw [tail_of_eq k h, tail_of_eq k' h]
+
+/-- What is left to write from the registers `r` at the entry `e` of the fast loop: at
+`oneLeft`, the last byte of the run is still to write, whatever `r.len`; at `newRun`, nothing of
+the run is. -/
+def remAt (tt : Array UInt32) (nb : Nat) : Output.Entry → Output.Regs → List UInt8 × Bool
+  | .top, r => regsRem tt false nb r
+  | .oneLeft, r => remFrom tt false nb 1 r.ch r.walk r.k0
+  | .newRun, r => tail tt false nb r.walk r.k0
+
+/-- How many entries of the fast loop at most come before the next step of the walk, plus one. -/
+def cost : Output.Entry → Nat
+  | .top => 3
+  | .oneLeft => 2
+  | .newRun => 1
+
+theorem cost_le (e : Output.Entry) : cost e ≤ 3 := by
+  cases e <;> decide
+
+/-- The fast loop reading a new run (`bzlib.c:640-660`) goes on with the run as `readRun` reads
+it, at the entry that writes it. -/
+theorem fastLoop_newRun (tt : Array UInt32) (nb fuel : Nat) (r : Output.Regs)
+    (hu : r.walk.used ≤ nb) :
+    ∃ e r', Output.fastLoop tt nb (fuel + 1) .newRun r = Output.fastLoop tt nb fuel e r' ∧
+      r'.out = r.out ∧ r'.crc = r.crc ∧ r'.avail = r.avail ∧ r.walk.used < r'.walk.used ∧
+      remAt tt nb e r' = tail tt false nb r.walk r.k0 := by
+  simp only [Output.fastLoop]
+  rw [ite_eq_right (by omega), ite_eq_right (by simp only [beq_iff_eq]; omega),
+    tail_of_le _ hu]
+  rcases hn1 : r.walk.next tt false with ⟨k1, w1⟩
+  rcases hn2 : w1.next tt false with ⟨k2, w2⟩
+  rcases hn3 : w2.next tt false with ⟨k3, w3⟩
+  rcases hn4 : w3.next tt false with ⟨k4, w4⟩
+  rcases hn5 : w4.next tt false with ⟨k5, w5⟩
+  have hu1 : w1.used = r.walk.used + 1 := by rw [← Rle.Output.next_used tt false r.walk, hn1]
+  have hu2 : w2.used = w1.used + 1 := by rw [← Rle.Output.next_used tt false w1, hn2]
+  have hu3 : w3.used = w2.used + 1 := by rw [← Rle.Output.next_used tt false w2, hn3]
+  have hu4 : w4.used = w3.used + 1 := by rw [← Rle.Output.next_used tt false w3, hn4]
+  have hu5 : w5.used = w4.used + 1 := by rw [← Rle.Output.next_used tt false w4, hn5]
+  simp only [readRun, hn1, hn2, hn3, hn4, hn5]
+  split_ifs <;> refine ⟨_, _, rfl, rfl, rfl, rfl, by dsimp only; omega, ?_⟩ <;> try rfl
+  -- the run of one byte that ends the block: the byte read after it is not looked at
+  rename_i h
+  dsimp only [remAt, remFrom]
+  rw [tail_congr k1 r.k0 (beq_iff_eq.mp h)]
+
+/-- The fast loop, given three entries per step of the walk left and enough for the entry it
+starts at, writes what is left to write as far as the room goes. -/
+theorem fastLoop_spec (tt : Array UInt32) (nb : Nat) (fuel : Nat) :
+    ∀ (e : Output.Entry) (r : Output.Regs), 3 * (nb + 1 - r.walk.used) + cost e ≤ fuel →
+      Writes tt false nb r (remAt tt nb e r) (Output.fastLoop tt nb fuel e r) := by
+  induction fuel with
+  | zero =>
+    intro e r hf
+    cases e <;> simp [cost] at hf
+  | succ fuel ih =>
+    intro e r hf
+    cases e with
+    | top =>
+      simp only [Output.fastLoop]
+      by_cases hl : r.len > 0
+      · rw [ite_eq_left hl]
+        have hm : min (r.len - 1) r.avail ≤ r.len := by omega
+        obtain ⟨wo, wc, wl, wa, -, -, ww⟩ := write_eq r (min (r.len - 1) r.avail)
+        dsimp only [remAt]
+        rw [regsRem_write tt false nb r _ hm]
+        set r1 := r.write (min (r.len - 1) r.avail) with hr1
+        have hp : (List.replicate (min (r.len - 1) r.avail) r.ch).length ≤ r.avail := by
+          rw [List.length_replicate]
+          exact Nat.min_le_right _ _
+        have hpl : r1.avail = r.avail - (List.replicate (min (r.len - 1) r.avail) r.ch).length := by
+          rw [List.length_replicate, wa]
+        refine writes_prefix _ hp wo wc hpl ?_
+        by_cases ha : r1.avail = 0
+        · rw [ite_eq_left (by simp [ha])]
+          exact writes_stop r1 ha
+        rw [ite_eq_right (by simp [ha])]
+        have hl1 : r1.len = 1 := by omega
+        have hw : r1.walk.used = r.walk.used := by rw [ww]
+        have h := ih .oneLeft r1 (by simp only [cost] at hf ⊢; omega)
+        simpa only [remAt, regsRem, hl1] using h
+      · rw [ite_eq_right hl]
+        have h := ih .newRun r (by simp only [cost] at hf ⊢; omega)
+        simpa only [remAt, regsRem, remFrom, show r.len = 0 by omega, List.replicate_zero,
+          List.nil_append] using h
+    | oneLeft =>
+      simp only [Output.fastLoop]
+      by_cases ha : r.avail = 0
+      · rw [ite_eq_left (by simp [ha])]
+        exact writes_stop { r with len := 1 } ha
+      rw [ite_eq_right (by simp [ha])]
+      have he := Rle.Output.emit_eq r.out r.crc r.ch 1
+      rw [he]
+      refine writes_prefix [r.ch] (by simp only [List.length_singleton]; omega)
+        (by simp) (by simp) (by simp) (ih .newRun _ ?_)
+      simp only [cost] at hf ⊢
+      omega
+    | newRun =>
+      by_cases hg : r.walk.used > nb + 1
+      · simp only [Output.fastLoop]
+        rw [ite_eq_left hg]
+        exact writes_corrupt _ _ _ (by simp [remAt, tail_of_lt _ hg])
+      by_cases he : r.walk.used = nb + 1
+      · simp only [Output.fastLoop]
+        rw [ite_eq_right hg, ite_eq_left (by simp [he])]
+        have ht := tail_of_eq (tt := tt) (rnd := false) r.k0 he
+        simp only [remAt, ht]
+        exact writes_done _ _ rfl rfl rfl (by simp [regsRem, remFrom, ht])
+      obtain ⟨e, r', hrun, hout, hcrc, hav, hlt, hrem⟩ :=
+        fastLoop_newRun tt nb fuel r (by omega)
+      rw [hrun]
+      simp only [remAt]
+      rw [← hrem]
+      have := cost_le e
+      exact writes_congr hout hcrc hav (ih e r' (by simp only [cost] at hf; omega))
+
 /-! ### The statements -/
 
 /-- The output state `Parser.finishBlock` hands over (`decompress.c:524-584`): the links in `tt`,

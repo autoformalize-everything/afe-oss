@@ -4,7 +4,7 @@ import Bzip2.Proofs.Compress.Fallback.Groups
 /-!
 # The fallback sort sorts the rotations
 
-`fallbackSort` (`blocksort.c:211-329`) sorts the rotations of a block with the Manber-Myers
+`fallbackSort` (`blocksort.c:212-329`) sorts the rotations of a block with the Manber-Myers
 doubling: a one-byte radix sort (`blocksort.c:231-245`, `Bzip2.Proofs.Compress.Fallback.Radix`)
 puts the rotations in order of their first byte, and the rounds of the `log(N)` loop
 (`blocksort.c:261-313`, `Bzip2.Proofs.Compress.Fallback.Groups`) order them by the first `H`

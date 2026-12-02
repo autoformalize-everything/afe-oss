@@ -21,13 +21,15 @@ and the pointer is the row where C's own sort (`fallbackSort` or `mainSort`,
   the pointer is `ExactBwt.bwt`'s `findIdx?` over the order (`order`) that C's sorts leave in
   `ptr`, and it points at the block when that order lists the rotations in order
   (`SortsRotations`).
-* `FallbackSortSorts`, `MainSortSorts`, `sortsRotations_order`: the statements that the two sorts
-  sort the rotations, which give `SortsRotations` of `order`.
+* `FallbackSortSorts`, `MainSortSorts`, `sortsRotations_order`, `sortsRotations_order_of_lt`: the
+  statements that the two sorts sort the rotations, which give `SortsRotations` of `order`
+  (of a block of fewer than 10000 bytes, which `BZ2_blockSort` gives to the fallback sort alone,
+  `blocksort.c:1044-1045`, from `FallbackSortSorts` alone).
 
-What is not proved here: `FallbackSortSorts` and `MainSortSorts`, that the copies of C's sorts
-(`FallbackSort.sort`, `MainSort.sort?`) return the rotations in order. The end result
-(`Bzip2.Proofs.Compress.valid`) takes the pointer's being right as a hypothesis, and
-`Bzip2.Proofs.Compress.valid_of_sorts` shows that those two statements discharge it. The main
+What is proved elsewhere and what is not: `FallbackSortSorts`, that the copy of C's fallback sort
+(`FallbackSort.sort`) returns the rotations in order, is `Bzip2.Proofs.Compress.Fallback.Sort
+.fallbackSortSorts`. `MainSortSorts`, the same for the copy of the main sort (`MainSort.sort?`),
+is not proved. The end result (`Bzip2.Proofs.Compress.valid`) takes it as a hypothesis. The main
 sort cannot be assumed to give way to the fallback sort on a repetition: running the oracle,
 `MainSort.sort?` returns an order for a byte repeated 10000 times and for `a b^5000 a b^5000`,
 periodic blocks of 10000 bytes or more.
@@ -121,10 +123,19 @@ def FallbackSortSorts : Prop :=
 
 /-- `MainSort.sort?` sorts the rotations of every block it returns an order for, among the blocks
 of 10000 bytes or more: `BZ2_blockSort` calls `mainSort` only for those (`blocksort.c:1044`,
-`blocksort.c:1068`). -/
+`blocksort.c:1068`), and the fallback sort when `mainSort` runs out of its budget
+(`blocksort.c:1075-1080`). -/
 def MainSortSorts : Prop :=
   ∀ (block : ByteArray) (o : Array Nat), 10000 ≤ block.size → MainSort.sort? block = some o →
     SortsRotations block o
+
+/-- For a block of fewer than 10000 bytes, `order` is the fallback sort's (`blocksort.c:1044-1045`),
+so `FallbackSortSorts` is all it takes. -/
+theorem sortsRotations_order_of_lt (hF : FallbackSortSorts) (block : ByteArray)
+    (hn : 0 < block.size) (hs : block.size < 10000) : SortsRotations block (order block) := by
+  unfold order
+  simp only [hs, ↓reduceIte]
+  exact hF block hn
 
 /-- If both sorts sort the rotations, so does `order`. -/
 theorem sortsRotations_order (hF : FallbackSortSorts) (hM : MainSortSorts) (block : ByteArray)

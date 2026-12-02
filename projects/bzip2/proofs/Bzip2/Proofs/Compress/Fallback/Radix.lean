@@ -6,7 +6,7 @@ import Bzip2.Proofs.Rle.Split
 /-!
 # The fallback sort's radix pass
 
-`fallbackSort` (`blocksort.c:211-329`) starts by sorting the rotations by their first byte
+`fallbackSort` (`blocksort.c:212-329`) starts by sorting the rotations by their first byte
 (`blocksort.c:231-245`). It counts the bytes (`blocksort.c:232`), adds the counts up
 (`blocksort.c:234`), puts every start index `i`, from `0` up, at the last free place of the bucket
 of its byte (`blocksort.c:236-241`), and marks the places where a bucket starts

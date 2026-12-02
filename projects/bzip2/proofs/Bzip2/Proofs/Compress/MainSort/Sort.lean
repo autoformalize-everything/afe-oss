@@ -15,7 +15,7 @@ The loop over the big buckets of `mainSort` (`blocksort.c:868-1006`, `Model.main
 together from what its parts are proved to do: `mainSortSorts_of_parts` shows
 `Exact.MainSortSorts`, that `MainSort.sort?` lists the rotations of a block of 10000 to 900000
 bytes in order whenever it does not give up, from `QuickSortSpec` (`mainQSort3` on a small
-bucket), which is not proved yet, `Step2Spec` (the scan of step 2, proved in `MainSort.Step2`),
+bucket, proved in `MainSort.Quick`), `Step2Spec` (the scan of step 2, proved in `MainSort.Step2`),
 and from the radix pass (`Radix.radix_spec`, `Radix.ext_extend`), the order of the big buckets
 (`Order.order_spec`) and step 3 (`Quadrant.step3_spec`).
 

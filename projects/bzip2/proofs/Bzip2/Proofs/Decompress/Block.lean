@@ -10,9 +10,9 @@ end-of-block symbol. The block is all of `BZ2_decompress` from the stored CRC to
 block's output (`decompress.c:241-580`), with the CRC check of `BZ2_bzDecompress`
 (`bzlib.c:824-831`).
 
-`readBlock_eq` writes the specification's `readBlock` as the header (`Header.specHeader`, which
-`Header.sim_parse` relates to `Header.parse`) and then `specTail`, with `Quirks.upstream`, the
-leniencies of the C decoder, whose checks drop out: the symbols
+`readBlock_eq` writes the specification's `readBlock` with `Quirks.upstream` (the C decoder's
+leniencies, so the checks they turn off drop out) as the header (`Header.specHeader`, which
+`Header.sim_parse` relates to `Header.parse`) and then `specTail`: the symbols
 (`Symbols.sim_symbols`), and the steps of `Block.output` in the order `readBlock` takes them
 (`Output.output_spec`). The checks come in the same order on both sides, so the class of the
 first failure is the same:

@@ -7,8 +7,8 @@ import Mathlib.Data.List.GetD
 # Decompression proofs: the block header
 
 `sim_parse` says that the oracle's `Header.parse` and the specification's header (`specHeader`,
-the part of `readBlock` before the first Huffman-coded symbol, with `Quirks.upstream`, the C
-decoder's leniencies; their checks drop out) agree: both fail with the same
+the part of `readBlock` with `Quirks.upstream` before the first Huffman-coded symbol) agree:
+both fail with the same
 class of error, or both succeed with the fields related by `HeaderRel` and the oracle's reader
 where the specification's bits leave off. The proof follows the fields in the order of
 `BZ2_decompress` (`decompress.c:241-352`), with a simulation (`Sim`, in

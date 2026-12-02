@@ -29,8 +29,8 @@ into the lemmas about the whole stream:
 The combined CRC the specification checks is the fold of `Spec.Crc.combineCrc` over the CRCs
 of the blocks it read; `Bzip2.Proofs.Crc.combine_eq_spec` is why that is the oracle's
 `Crc.combine` fold, which the writer put in the trailer. The lemmas are about the specification
-with `Quirks.upstream`, as `Compress.valid` is, which does not check the padding bits' values
-(`discardPadding`), only their number.
+with `Quirks.upstream`, as `Compress.valid` is; in that mode the padding bits' values are not
+checked (`discardPadding`), only their number matters.
 -/
 
 namespace Bzip2.Proofs.Compress.StreamBits

@@ -35,8 +35,8 @@ example : Compress.State → Alloc → Alloc := Compress.close
     ("BZ_SEQUENCE_ERROR", 0, [], 4),
     ("BZ_OK", 0, [], 0)]
 
--- BZ_RUN a byte at a time, then BZ_FINISH a byte of output at a time
-#guard (Compress.run 9 0 (ByteArray.mk #[104, 101, 108, 108, 111, 44, 32, 104, 101, 108, 108, 111, 44, 32, 104, 101, 108, 108, 111, 33, 32, 97, 98, 99, 97, 98, 99, 97, 98, 99]) [(.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1)]).map Step.view ==
+-- BZ_RUN a byte at a time, then BZ_FINISH a byte of output at a time, to the end and once more
+#guard (Compress.run 9 0 (ByteArray.mk #[104, 101, 108, 108, 111, 44, 32, 104, 101, 108, 108, 111, 44, 32, 104, 101, 108, 108, 111, 33, 32, 97, 98, 99, 97, 98, 99, 97, 98, 99]) [(.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.run, 1, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1), (.finish, 0, 1)]).map Step.view ==
   [
     ("BZ_OK", 0, [], 4),
     ("BZ_RUN_OK", 1, [], 4),
@@ -119,6 +119,8 @@ example : Compress.State → Alloc → Alloc := Compress.close
     ("BZ_FINISH_OK", 0, [68], 4),
     ("BZ_FINISH_OK", 0, [106], 4),
     ("BZ_FINISH_OK", 0, [16], 4),
+    ("BZ_STREAM_END", 0, [128], 4),
+    ("BZ_SEQUENCE_ERROR", 0, [], 4),
     ("BZ_OK", 0, [], 0)]
 
 -- BZ_FLUSH after 10 bytes: the block ends there

@@ -65,9 +65,18 @@ def Status.name : Status → String
   | .dataError => "BZ_DATA_ERROR"
   | .dataErrorMagic => "BZ_DATA_ERROR_MAGIC"
 
-/-- An error status: one that `BZ2_bzDecompress` does not recover from (the streaming API's
-caller must call `End`, `manual.xml:1567-1569`). -/
+/-- A negative status. Not all of them end a stream: `BZ_SEQUENCE_ERROR` and `BZ_PARAM_ERROR`
+refuse the call and leave the state as it was, so the caller can go on; see `stopsDecompress`
+for the ones that do end it. -/
 def Status.isError (s : Status) : Bool := s.code < 0
+
+/-- The statuses after which `BZ2_bzDecompress` must not be called again on the stream, only
+`BZ2_bzDecompressEnd`: `BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC` and `BZ_MEM_ERROR`. libbz2's
+behaviour on a further call is undefined (`docs/upstream-bugs/stream-vm-call-after-error.md`);
+`Decompress.run` makes no such call and the stream VM prints `skip:after-error` instead. -/
+def Status.stopsDecompress : Status → Bool
+  | .dataError | .dataErrorMagic | .memError => true
+  | _ => false
 
 /-- What `BZ2_bzCompress` is asked to do: `BZ_RUN`, `BZ_FLUSH` or `BZ_FINISH`
 (`bzlib.h:38-40`), or `invalid`, any other value (the stream VM passes 99). -/

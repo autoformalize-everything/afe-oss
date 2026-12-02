@@ -21,8 +21,10 @@ theorem forIn_range {m : Type → Type} [Monad m] {γ : Type} (n : Nat) (init : 
     forIn [:n] init f = forIn (List.range' 0 n) init f := by
   rw [Std.Legacy.Range.forIn_eq_forIn_range', range_eq]
 
-theorem set_replicate (acc : List Bool) (b : Bool) (i : Nat) (hi : acc.length = i) (h16 : i < 16) :
-    (acc ++ List.replicate (16 - i) false).set i b = acc ++ [b] ++ List.replicate (16 - (i + 1)) false := by
+theorem set_replicate (acc : List Bool) (b : Bool) (i : Nat) (hi : acc.length = i)
+    (h16 : i < 16) :
+    (acc ++ List.replicate (16 - i) false).set i b =
+      acc ++ [b] ++ List.replicate (16 - (i + 1)) false := by
   subst hi
   rw [List.set_append_right _ _ (by omega), Nat.sub_self,
     show 16 - acc.length = (16 - (acc.length + 1)) + 1 by omega, List.replicate_succ,

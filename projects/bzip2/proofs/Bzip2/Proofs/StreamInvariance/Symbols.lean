@@ -346,6 +346,152 @@ theorem runDigit_next {m : State} {r : BitReader} {fuel es0 e : Nat} (hF : Fixed
   · rw [heq, runLen, ite_eq_right (by omega)]
     rfl
 
+/-- The parser after a byte, about to read the next symbol at `mtf5`, is where the one-shot loop
+is about to read it. -/
+theorem inv_mtf5 {m : State} {r : BitReader} {fuel : Nat} (hF : Fixed level hdr m)
+    (hR : Reads m r) (hok : ¬ (m.groupPos = 0 ∧ m.nSelectors ≤ m.groupsUsed))
+    (hfuel : m.nblockMAX < fuel + m.tt.size)
+    (heq : decode level hdr r₀ = match nextSym hdr ⟨r, m.groupsUsed, m.groupPos⟩ with
+        | .error e => .error e
+        | .ok (s, c) => symLoop hdr m.nblockMAX c s m.tt m.unzftab m.mtf fuel) :
+    Inv level hdr r₀ .mtf5 (head m) := by
+  obtain ⟨hF', hzn, hnext⟩ := head_spec hF hok
+  obtain ⟨h1, h2, h3, -, -, h6, -, h8, h9, h10, h11, h12⟩ := head_fields m
+  refine ⟨r, fuel, 0, 0, ⟨by unfold IsSym; simp, hF', hR.congr h8 h9 h10 h11 h12, ?_,
+    fun _ => hzn, fun h => by simp at h, fun _ => h6 ▸ h1 ▸ hfuel⟩⟩
+  rw [heq, hnext, symPart_first (by simp), cont_loop (by simp)]
+  simp only [h1, h2, h3, h6]
+  rcases decodeSym hdr.tables[(head m).gSel]! r with err | ⟨s, r'⟩ <;> rfl
+
+/-- A symbol that is a byte: `Parser.byteSym` (`decompress.c:427-487`) checks the block size,
+moves the byte to the front and stores it as the one-shot loop does, and goes on at `mtf5`. -/
+theorem byteSym_next {m : State} {r : BitReader} {fuel : Nat} (hF : Fixed level hdr m)
+    (hR : Reads m r) (hfuel : m.nblockMAX < fuel + 1 + m.tt.size)
+    (heob : ¬ (m.nextSym + 1 == hdr.alphaSize) = true) (hrun : ¬ m.nextSym < 2)
+    (heq : decode level hdr r₀ = symLoop hdr m.nblockMAX ⟨r, m.groupsUsed, m.groupPos⟩ m.nextSym
+      m.tt m.unzftab m.mtf (fuel + 1)) :
+    Next level hdr r₀ (Parser.byteSym.run.run m) := by
+  rw [symLoop, ite_eq_right heob, ite_eq_right hrun] at heq
+  unfold Parser.byteSym
+  rw [gets_bind_run]
+  simp only
+  by_cases hfull : m.tt.size ≥ m.nblockMAX
+  · simp only [hfull, ↓reduceIte, stop_bind_run]
+    trivial
+  rw [ite_eq_right hfull] at heq
+  simp only [hfull, ↓reduceIte, modify_bind_run]
+  rcases hmv : Parser.moveToFront m.mtf (m.nextSym - 1) with ⟨i, mtf'⟩
+  rw [hmv] at heq
+  apply head_next
+  intro hok
+  refine inv_mtf5 (fuel := fuel) { hF with ttLe := ?_ } hR hok ?_ ?_
+  · show (m.tt.push _).size ≤ m.nblockMAX
+    rw [Array.size_push]
+    omega
+  · show m.nblockMAX < fuel + (m.tt.push _).size
+    rw [Array.size_push]
+    omega
+  · rw [heq, ← hF.used]
+    rfl
+
+/-- The top of the symbol loop (`decompress.c:381-427`), with the symbol `m.nextSym` read: the
+end of the block, the first digit of a run, or a byte, as in the one-shot loop. -/
+theorem topOfLoop_next {m : State} {r : BitReader} {fuel : Nat}
+    (halpha : hdr.alphaSize = hdr.usedBytes.size + 2) (hF : Fixed level hdr m) (hR : Reads m r)
+    (hfuel : m.nblockMAX < fuel + m.tt.size)
+    (heq : decode level hdr r₀ = symLoop hdr m.nblockMAX ⟨r, m.groupsUsed, m.groupPos⟩ m.nextSym
+      m.tt m.unzftab m.mtf fuel) :
+    Next level hdr r₀ (Parser.topOfLoop.run.run m) := by
+  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by have := hF.ttLe; omega⟩
+  unfold Parser.topOfLoop
+  rw [gets_bind_run]
+  simp only
+  have hu := hF.used
+  by_cases heob : m.nextSym = m.usedBytes.size + 1
+  · simp only [heob, beq_self_eq_true, ↓reduceIte]
+    apply finishBlock_next hF hR
+    rw [heq, symLoop, ite_eq_left (by simp [halpha, ← hu, heob])]
+  have heob' : ¬ (m.nextSym + 1 == hdr.alphaSize) = true := by
+    simp only [beq_iff_eq, halpha, ← hu]
+    omega
+  simp only [beq_iff_eq, heob, ↓reduceIte]
+  by_cases hrun : m.nextSym < 2
+  · simp only [hrun, ↓reduceIte, modify_bind_run]
+    rw [symLoop, ite_eq_right heob', ite_eq_left hrun] at heq
+    exact runDigit_next (es0 := 0) (e := 0) { hF with } hR rfl rfl
+      (show m.nblockMAX ≤ f + m.tt.size by omega) heq
+  · simp only [hrun, ↓reduceIte]
+    exact byteSym_next hF hR (by omega) heob' hrun heq
+
+theorem pushRun_size (tt : Array UInt32) (b : UInt32) (n : Nat) :
+    (Parser.pushRun tt b n).size = tt.size + n := by
+  induction n generalizing tt with
+  | zero => rfl
+  | succ n ih =>
+    rw [Parser.pushRun, ih, Array.size_push]
+    omega
+
+/-- `Parser.runEnd` (`decompress.c:404-423`): the run of `es + 1` front bytes is checked
+against `nblockMAX` and stored. -/
+theorem runEnd_run (m : State) :
+    Parser.runEnd.run.run m =
+      if m.tt.size + (m.es + 1).toNat > m.nblockMAX then (.error .dataError, m)
+      else (.ok (), { m with
+        unzftab := m.unzftab.modify (m.usedBytes[(m.mtf.get! 0).toNat]!).toNat
+          (· + (m.es + 1).toNat.toUInt32),
+        tt := Parser.pushRun m.tt (m.usedBytes[(m.mtf.get! 0).toNat]!).toUInt32
+          (m.es + 1).toNat }) := by
+  unfold Parser.runEnd
+  rw [gets_bind_run]
+  simp only
+  split_ifs with h
+  · rfl
+  · rfl
+
+/-- A symbol decoded at the label `L2`: after the first symbol or a byte the loop goes on; in a
+run, a digit goes on with the run and anything else ends it (`decompress.c:98-101`,
+`decompress.c:404-423`), as in the one-shot loop. -/
+theorem afterSym_next {L2 : Pc} {sym : Nat} {m : State} {r : BitReader} {fuel es e : Nat}
+    (halpha : hdr.alphaSize = hdr.usedBytes.size + 2) (hL2 : L2 = .mtf2 ∨ L2 = .mtf4 ∨ L2 = .mtf6)
+    (hF : Fixed level hdr m) (hR : Reads m r)
+    (hrun : (L2 = .mtf3 ∨ L2 = .mtf4) →
+      m.es + 1 = (es : Int) ∧ 1 ≤ es ∧ m.N = 2 ^ (e + 1) ∧ m.nblockMAX ≤ fuel + m.tt.size)
+    (hnot : ¬ (L2 = .mtf3 ∨ L2 = .mtf4) → m.nblockMAX < fuel + m.tt.size)
+    (heq : decode level hdr r₀ = cont hdr L2 m fuel es e sym r) :
+    Next level hdr r₀ ((Parser.afterSym L2 sym).run.run m) := by
+  unfold Parser.afterSym
+  rw [modify_bind_run]
+  by_cases h4 : L2 = .mtf4
+  · subst h4
+    simp only [beq_self_eq_true, ↓reduceIte]
+    obtain ⟨hes, hes1, hN, hfuel⟩ := hrun (Or.inr rfl)
+    rw [cont_run (Or.inr rfl)] at heq
+    by_cases hs : sym < 2
+    · simp only [hs, ↓reduceIte] at heq ⊢
+      exact runDigit_next { hF with } hR hes hN hfuel heq
+    simp only [hs, ↓reduceIte] at heq ⊢
+    have hes' : (m.es + 1).toNat = es := by rw [hes]; rfl
+    rw [run_bind, runEnd_run]
+    simp only [hes']
+    split_ifs with hbig
+    · trivial
+    unfold runK at heq
+    simp only [← hF.used] at heq
+    rw [ite_eq_right hbig] at heq
+    refine topOfLoop_next halpha { hF with ttLe := ?_ } hR ?_ heq
+    · show (Parser.pushRun _ _ _).size ≤ m.nblockMAX
+      rw [pushRun_size]
+      omega
+    · show m.nblockMAX < fuel + (Parser.pushRun _ _ _).size
+      rw [pushRun_size]
+      omega
+  · have h4' : (L2 == .mtf4) = false := by simpa using h4
+    simp only [h4', Bool.false_eq_true, ↓reduceIte]
+    have hn : ¬ (L2 = .mtf3 ∨ L2 = .mtf4) := by
+      rcases hL2 with h | h | h <;> simp_all
+    rw [cont_loop hn] at heq
+    exact topOfLoop_next halpha { hF with } hR (hnot hn) heq
+
 end
 
 /-- The arms from `.mtf1` to the block's end read the symbols as `Symbols.decode` does, and

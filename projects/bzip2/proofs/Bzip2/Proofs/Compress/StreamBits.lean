@@ -13,11 +13,12 @@ into the lemmas about the whole stream:
 
 * `headerBits`, `trailerMagic`, `combinedCrc`, `streamBits`: the bits of a stream made of a list
   of blocks, before the padding.
-* `compress_eq`: `Stream.compress` is the fold of `writeBlock` over the blocks (a loop over
-  `Blocks.split` that carries the writer and the combined CRC) between the header and the
-  trailer.
+* `streamWriter`, `compress_eq`: `Stream.compress` is `finish` of the writer that writes the
+  header, the blocks of `Blocks.split` in turn, the trailer magic and the combined CRC (its loop
+  over the blocks carries the writer and the CRC together, which `foldl_pair` splits into two
+  folds). `writes_stream`: that writer appends `streamBits`, when every block is `Block.Good`.
 * `bits_compress`: the bits of the result are `streamBits` of the blocks and fewer than 8 zero
-  padding bits, when every block is `Block.Good`.
+  padding bits.
 * `reads_readBlocks`, `reads_readStream`: the specification's `readStream` reads `streamBits`
   and the padding, and returns the level and the concatenated decoding of the blocks (with an
   empty list of blocks the stream is the header and the trailer, which the lemmas cover).

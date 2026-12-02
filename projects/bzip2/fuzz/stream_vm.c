@@ -39,9 +39,21 @@
  * chunks: the reference is small mode's, fast mode's output is a prefix of it, and the
  * fingerprint shows both lanes with quirk:unreported-output.
  *
+ * Against the oracle. Built with -DSTREAM_VM_ORACLE (fuzz/build.sh does, unless told to build
+ * without Lean), the program also hands its input to Bzip2.Oracle.StreamVM.trace through the
+ * FFI (ffi/bzip2_oracle.h) and, when the checks above have passed, compares the oracle's lines
+ * with its own, one by one. At the first difference it prints both lines and
+ * `AFE-FUZZ: stream VM: <op> differs from the oracle (<field>)`: <op> is the operation's name
+ * on this side's line, <field> the first field that differs (ret, in, out, crc, allocs, or
+ * `line` for anything else: a different operand, a skip reason, a missing or extra line).
+ * Without the switch it needs no Lean.
+ *
  * Set AFE_VM_TRACE=1 to print every step's fingerprint to stdout.
  */
 #include <bzlib.h>
+#ifdef STREAM_VM_ORACLE
+#include "bzip2_oracle.h"
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -196,23 +208,25 @@ static const char *status_name(int status)
     }
 }
 
-#define TRACE_LINES 48
-#define LINE_CAP 224 /* the longest fingerprint line is about 190 characters */
+#define TRACE_SHOWN 48 /* lines a failure prints */
+#define LINE_CAP 224   /* the longest fingerprint line is about 190 characters */
+/* every line of the run: one per step, then the closing c_end and d_end (VM_FORMAT.md) */
+#define TRACE_LINES (MAX_STEPS + 2)
 static char trace[TRACE_LINES][LINE_CAP];
 static unsigned trace_n;
 static int trace_all;
 
 static void fingerprint(const char *line)
 {
-    snprintf(trace[trace_n++ % TRACE_LINES], sizeof trace[0], "%s", line);
+    snprintf(trace[trace_n++], sizeof trace[0], "%s", line);
     if (trace_all) printf("%s\n", line);
 }
 
 static void fail(const char *reason)
 {
-    unsigned first = trace_n > TRACE_LINES ? trace_n - TRACE_LINES : 0;
+    unsigned first = trace_n > TRACE_SHOWN ? trace_n - TRACE_SHOWN : 0;
     fprintf(stderr, "stream_vm: last steps:\n");
-    for (unsigned i = first; i < trace_n; i++) fprintf(stderr, "  %s\n", trace[i % TRACE_LINES]);
+    for (unsigned i = first; i < trace_n; i++) fprintf(stderr, "  %s\n", trace[i]);
     fprintf(stderr, "AFE-FUZZ: %s\n", reason);
     abort();
 }
@@ -669,6 +683,87 @@ static void reset(void)
     trace_n = 0;
 }
 
+#ifdef STREAM_VM_ORACLE
+/* -- the oracle's trace ---------------------------------------------------------------------- */
+
+/* The value of the token's name in `op=<name>`, or the whole line's when it has none: the
+ * operation's name, copied to out. */
+static void op_name(const char *line, char *out, size_t cap)
+{
+    const char *p = strstr(line, " op=");
+    size_t n = 0;
+    if (p != NULL)
+        for (p += 4; *p && *p != ' ' && n + 1 < cap; p++) out[n++] = *p;
+    out[n] = 0;
+}
+
+/* The field of the first space-separated token that differs between two lines: the name before
+ * its `=` if it is one of the five the fingerprint reports, else "line". */
+static const char *first_field(const char *a, const char *b)
+{
+    for (;;) {
+        const char *ea = strchr(a, ' '), *eb = strchr(b, ' ');
+        size_t la = ea ? (size_t)(ea - a) : strlen(a), lb = eb ? (size_t)(eb - b) : strlen(b);
+        if (la != lb || memcmp(a, b, la) != 0) {
+            static const char *const fields[] = {"ret", "in", "out", "crc", "allocs"};
+            for (size_t k = 0; k < sizeof fields / sizeof *fields; k++) {
+                size_t fl = strlen(fields[k]);
+                if (la > fl && a[fl] == '=' && memcmp(a, fields[k], fl) == 0) return fields[k];
+            }
+            return "line";
+        }
+        if (!ea || !eb) return "line";
+        a = ea + 1;
+        b = eb + 1;
+    }
+}
+
+static void differs(const char *mine, const char *theirs, const char *field)
+{
+    char op[LINE_CAP], reason[LINE_CAP + 64];
+    op_name(mine[0] ? mine : theirs, op, sizeof op);
+    fprintf(stderr, "stream_vm: libbz2: %s\n", mine[0] ? mine : "(no line)");
+    fprintf(stderr, "stream_vm: oracle: %s\n", theirs[0] ? theirs : "(no line)");
+    snprintf(reason, sizeof reason, "stream VM: %s differs from the oracle (%s)", op, field);
+    fail(reason);
+}
+
+extern void __lsan_disable(void) __attribute__((weak));
+extern void __lsan_enable(void) __attribute__((weak));
+
+/* The program, run by the oracle: its lines are this run's, or the first difference aborts. */
+static void compare_with_oracle(const uint8_t *data, size_t size)
+{
+    bzip2_oracle_result r = {0};
+    /* The Lean runtime leaves a 16-byte GMP number allocated for the rest of the process on
+     * runs that compress or decompress successfully (seen with LeakSanitizer; not libbz2's):
+     * the leak check is for libbz2, so it does not look at the oracle's call. bzip2_oracle.c
+     * hides the same kind of object in its initialisation. */
+    if (__lsan_disable != NULL) __lsan_disable();
+    int status = bzip2_oracle_stream_vm(data, size, &r);
+    if (__lsan_enable != NULL) __lsan_enable();
+    if (status != BZ_OK) fail("stream VM: the oracle call failed");
+    const char *p = (const char *)r.data, *end = p + r.size;
+    unsigned k = 0;
+    while (p < end || k < trace_n) {
+        char theirs[LINE_CAP] = "";
+        if (p < end) {
+            const char *nl = memchr(p, '\n', (size_t)(end - p));
+            size_t n = nl ? (size_t)(nl - p) : (size_t)(end - p);
+            if (n >= sizeof theirs) n = sizeof theirs - 1;
+            memcpy(theirs, p, n);
+            theirs[n] = 0;
+            p = nl ? nl + 1 : end;
+        }
+        const char *mine = k < trace_n ? trace[k] : "";
+        if (!mine[0] || !theirs[0] || strcmp(mine, theirs) != 0)
+            differs(mine, theirs, mine[0] && theirs[0] ? first_field(mine, theirs) : "line");
+        k++;
+    }
+    bzip2_oracle_result_free(&r);
+}
+#endif
+
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
     (void)argc;
@@ -685,6 +780,12 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
         fprintf(stderr, "stream_vm: initialisation failed\n");
         abort();
     }
+#ifdef STREAM_VM_ORACLE
+    if (bzip2_oracle_init() != BZ_OK) {
+        fprintf(stderr, "stream_vm: the oracle did not initialise\n");
+        abort();
+    }
+#endif
     const char *t = getenv("AFE_VM_TRACE");
     trace_all = t != NULL && *t && strcmp(t, "0") != 0;
     return 0;
@@ -694,12 +795,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     struct dec d;
     reset();
-    if (!dec_init(&d, data, size)) return 0;
-    run(&d);
+    if (dec_init(&d, data, size)) run(&d);
     /* the program is over: end what is still open, with the same checks */
     vm.step = MAX_STEPS;
     if (vm.c.init) op_c_end();
     if (vm.d[0].init || vm.d[1].init) op_d_end();
     if (vm.c.allocs || vm.d[0].allocs || vm.d[1].allocs) fail("leak: allocations left at the end of the program");
+#ifdef STREAM_VM_ORACLE
+    compare_with_oracle(data, size);
+#endif
     return 0;
 }

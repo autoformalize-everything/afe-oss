@@ -1,6 +1,7 @@
 import Bzip2.Oracle.Error
 import Bzip2.Oracle.Decompress
 import Bzip2.Oracle.Compress
+import Bzip2.Oracle.StreamVM
 
 /-!
 The C-facing oracle calls. Each exported function accepts a `ByteArray` and returns a status,
@@ -12,6 +13,10 @@ unfinished oracle API. A bad stream header is `BZ_DATA_ERROR_MAGIC` (`decompress
 The one-stream and concatenated-stream entry points are distinct: libbz2's
 `BZ2_bzBuffToBuffDecompress` stops on one stream (`bzlib.c:1330-1351`), while the oracle's
 `decompress` API accepts concatenated streams.
+
+`streamVm` runs a stream VM program (`fuzz/VM_FORMAT.md`) through `Bzip2.Oracle.StreamVM.trace`.
+Its output is the trace's lines, each ended by a newline (no line contains one), and its code
+is always zero: a program that does nothing has an empty trace.
 -/
 
 namespace Bzip2.Ffi.Oracle
@@ -53,5 +58,11 @@ def compress (level : UInt32) (input : ByteArray) : Result :=
   match Bzip2.Oracle.compress level.toNat input with
   | .ok output => ⟨0, output, 0⟩
   | .error err => ⟨errorCode err, ByteArray.empty, 0⟩
+
+/-- The fingerprint lines of a stream VM program, one per line, each ended by a newline. -/
+@[export bzip2_oracle_lean_stream_vm]
+def streamVm (input : ByteArray) : Result :=
+  let lines := Bzip2.Oracle.StreamVM.trace input
+  ⟨0, lines.foldl (fun out line => out ++ line.toUTF8 ++ "\n".toUTF8) ByteArray.empty, 0⟩
 
 end Bzip2.Ffi.Oracle

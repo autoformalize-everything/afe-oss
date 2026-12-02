@@ -28,15 +28,15 @@ What each part follows in C:
 
 Choices: `MainState`, the state of the loop over the big buckets, is `(r, quadrant, p, bigDone,
 smallDone, budget)`; `r` is the early exit, `some none` when the budget is used up, as the `do`
-notation makes it for a `return` inside the loop. The two `match`es of the oracle are the ones the
-elaborator picked, `Break.runK.match_1` (on the `Option` of the early exit) and `quickSort.match_1`
-(on the pair that `quickSort` returns); the models use these same matchers, because `rfl` cannot
-see that two matchers with the same cases are one.
+notation makes it for a `return` inside the loop. The early exits are taken apart with
+`Break.runK`, the function whose `match` the `do` notation uses for them, and the pair that
+`quickSort` returns with its projections, which `rfl` sees is the oracle's `match` on it (a pair
+is the pair of its projections).
 -/
 
 namespace Bzip2.Proofs.Compress.MainSort.Model
 
-open private quickSort quickSort.match_1 from Bzip2.Oracle.Compress.MainSort
+open private quickSort from Bzip2.Oracle.Compress.MainSort
 
 /-- The block with its first 34 bytes copied after its end (`blocksort.c:795-796`). -/
 def extend (input : ByteArray) : ByteArray :=
@@ -98,12 +98,10 @@ def step1 (block : ByteArray) (quadrant count : Array Nat) (n ss : Nat) (p : Arr
     if (j != ss) = true then
       if (!s.2.2.1[ss * 256 + j]!) = true then
         if count[ss * 256 + j + 1]! - 1 > count[ss * 256 + j]! then
-          quickSort.match_1 (fun _ => Id (ForInStep Step1State))
-            (quickSort s.2.1 block quadrant n count[ss * 256 + j]!
-              (count[ss * 256 + j + 1]! - 1) 2 s.2.2.2)
-            (fun sorted left =>
-              if left < 0 then pure (ForInStep.done (some none, sorted, s.2.2.1, left))
-              else pure (ForInStep.yield (none, sorted, s.2.2.1.set! (ss * 256 + j) true, left)))
+          let r := quickSort s.2.1 block quadrant n count[ss * 256 + j]!
+            (count[ss * 256 + j + 1]! - 1) 2 s.2.2.2
+          if r.2 < 0 then pure (ForInStep.done (some none, r.1, s.2.2.1, r.2))
+          else pure (ForInStep.yield (none, r.1, s.2.2.1.set! (ss * 256 + j) true, r.2))
         else pure (ForInStep.yield (none, s.2.1, s.2.2.1.set! (ss * 256 + j) true, s.2.2.2))
       else pure (ForInStep.yield (none, s.2.1, s.2.2.1.set! (ss * 256 + j) true, s.2.2.2))
     else pure (ForInStep.yield (none, s.2.1, s.2.2.1, s.2.2.2))
@@ -192,8 +190,7 @@ the buckets in the order `order`. -/
 def mainBody (input block : ByteArray) (n : Nat) (count order : Array Nat) (oi : Nat)
     (s : MainState) : Id (ForInStep MainState) :=
   let r1 := step1 block s.2.1 count n order[oi]! s.2.2.1 s.2.2.2.2.1 s.2.2.2.2.2
-  Break.runK.match_1 (motive := fun _ => Id (ForInStep MainState)) r1.1
-    (fun r => pure (ForInStep.done (some r, s.2.1, r1.2.1, s.2.2.2.1, r1.2.2.1, r1.2.2.2)))
+  Break.runK r1.1
     (fun _ =>
       let p2 := step2 input n count s.2.2.2.1 order[oi]! r1.2.1
       if oi < 255 then
@@ -202,6 +199,7 @@ def mainBody (input block : ByteArray) (n : Nat) (count order : Array Nat) (oi :
       else
         pure (ForInStep.yield (none, s.2.1, p2, s.2.2.2.1.set! order[oi]! true,
           markSmall r1.2.2.1 order[oi]!, r1.2.2.2)))
+    (fun r => pure (ForInStep.done (some r, s.2.1, r1.2.1, s.2.2.2.1, r1.2.2.1, r1.2.2.2)))
 
 /-- The counts the radix pass leaves: the first places of the buckets after `place`. -/
 def counts (input : ByteArray) : Array Nat :=
@@ -227,8 +225,7 @@ the rotation map after the loop over the big buckets, or `none` if it ended earl
 def sortM (input : ByteArray) : Option (Array Nat) :=
   if (input.size == 0) = true then some #[]
   else
-    Break.runK.match_1 (motive := fun _ => Option (Array Nat)) (mainLoop input).1
-      (fun r => r) (fun _ => some (mainLoop input).2.2.1)
+    Break.runK (mainLoop input).1 (fun _ => some (mainLoop input).2.2.1) (fun r => r)
 
 /-- The oracle's `MainSort.sort?` is `sortM`: the same loops, one after the other. -/
 theorem sort_eq (input : ByteArray) : Bzip2.Oracle.Compress.MainSort.sort? input = sortM input := by

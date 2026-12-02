@@ -2,6 +2,7 @@ import Batteries.Tactic.OpenPrivate
 import Bzip2.Oracle.Compress.MainSort
 import Bzip2.Proofs.Bwt.Loops
 import Bzip2.Proofs.Compress.MainSort.Basic
+import Bzip2.Proofs.Huffman.Loops
 
 /-!
 # The comparison of the main sort is right
@@ -428,5 +429,152 @@ theorem cmp8_spec {w block : ByteArray} {q : Array Nat} (hn : 10000 ≤ w.size)
   rcases h with ⟨hs, hG'⟩ | ⟨t, _, hQ⟩
   · exact Or.inr ⟨hs, hG'⟩
   · exact Or.inl hQ
+
+/-! ### The rounds -/
+
+/-- What holds of the state of the rounds while they go on, for rotations at `x` and `y` that
+agree on the first `d` bytes and the budget `budget` given to `gt`: there is no answer yet, the
+places to read next are at most `n + 26` and are `x + o` and `y + o` modulo the size `n` of the
+block for an `o` on which the rotations agree, `o + k` is `n + d + 20` with `k ≥ 0`, and the budget
+is at most the one given. -/
+def RoundInv (w : ByteArray) (x y d : Nat) (budget : Int) (s : Rounds) : Prop :=
+  s.1 = none ∧ s.2.1 ≤ w.size + 26 ∧ s.2.2.1 ≤ w.size + 26 ∧ 0 ≤ s.2.2.2.1 ∧
+    s.2.2.2.2 ≤ budget ∧
+    ∃ o : Nat, s.2.1 % w.size = (x + o) % w.size ∧ s.2.2.1 % w.size = (y + o) % w.size ∧
+      pre w o x = pre w o y ∧ (o : Int) + s.2.2.2.1 = w.size + d + 20
+
+/-- A place brought back into the block is the same place modulo its size. -/
+theorem wrapped_mod (n i : Nat) : wrapped n i % n = i % n := by
+  unfold wrapped
+  split_ifs with h
+  · rw [Nat.mod_eq_sub_mod h]
+  · rfl
+
+/-- A place at most `n + 34` brought back into a block of `n ≥ 34` bytes is at most `n + 26`. -/
+theorem wrapped_le {n i : Nat} (hn : 34 ≤ n) (hi : i ≤ n + 34) : wrapped n i ≤ n + 26 := by
+  unfold wrapped
+  split_ifs <;> omega
+
+/-- A round whose eight comparisons give no answer ends as `endRound` from the places eight on,
+brought back into the block. -/
+theorem round_of_none (block : ByteArray) (q : Array Nat) (n i j : Nat) (k bud : Int)
+    (h : cmp8 block q bud i j = (none, i + 8, j + 8)) :
+    round block q n () (none, i, j, k, bud) =
+      endRound k bud (wrapped n (i + 8)) (wrapped n (j + 8)) := by
+  unfold round
+  dsimp only
+  rw [h]
+  dsimp only [Break.runK]
+  unfold wrapped
+  split_ifs <;> rfl
+
+/-- What `verdict` makes of a state with an answer. -/
+theorem verdict_some (v : Bool × Int) (i j : Nat) (k bud : Int) :
+    verdict (some v, i, j, k, bud) = v := rfl
+
+/-- What `verdict` makes of a state without an answer: "not greater", with the budget. -/
+theorem verdict_none (i j : Nat) (k bud : Int) :
+    verdict (none, i, j, k, bud) = (false, bud) := rfl
+
+/-- One round keeps `RoundInv` and lowers `k` while the rounds go on; if it ends the rounds, the
+answer is right and the budget at most the one given. -/
+theorem round_step {w block : ByteArray} {q : Array Nat} (hn : 10000 ≤ w.size)
+    (hext : Ext w block) (hq : QuadOk w q) {x y d : Nat} {budget : Int} (s : Rounds)
+    (hs : RoundInv w x y d budget s) :
+    (∃ s', round block q w.size () s = .yield s' ∧ RoundInv w x y d budget s' ∧
+      s'.2.2.2.1.toNat < s.2.2.2.1.toNat) ∨
+    (∃ s', round block q w.size () s = .done s' ∧ Right w x y (verdict s').1 ∧
+      (verdict s').2 ≤ budget) := by
+  obtain ⟨s1, i, j, k, bud⟩ := s
+  obtain ⟨hs1, hi, hj, hk, hbud, o, hxi, hyj, hG, hok⟩ := hs
+  dsimp only at hs1 hi hj hk hbud hxi hyj hok
+  subst hs1
+  rcases cmp8_spec hn hext hq hi hj hxi hyj hG bud with ⟨v, hv, hR, hv2⟩ | ⟨hc, hG8⟩
+  · refine Or.inr ⟨(some v, (cmp8 block q bud i j).2.1, (cmp8 block q bud i j).2.2, k, bud),
+      ?_, hR, by rw [verdict_some, hv2]; exact hbud⟩
+    unfold round
+    dsimp only
+    rw [hv]
+    rfl
+  · rw [round_of_none block q w.size i j k bud hc]
+    unfold endRound
+    have hmx : wrapped w.size (i + 8) % w.size = (x + (o + 8)) % w.size := by
+      rw [wrapped_mod, ← Nat.add_assoc]
+      exact add_mod_of_mod_eq hxi 8
+    have hmy : wrapped w.size (j + 8) % w.size = (y + (o + 8)) % w.size := by
+      rw [wrapped_mod, ← Nat.add_assoc]
+      exact add_mod_of_mod_eq hyj 8
+    by_cases hk8 : k - 8 < 0
+    · rw [Bzip2.Proofs.Huffman.Loops.ite_of_true hk8]
+      refine Or.inr ⟨_, rfl, ?_⟩
+      rw [verdict_none]
+      refine ⟨right_of_eq ?_ false, by omega⟩
+      have hfull : w.size ≤ o + 8 := by omega
+      exact pre_eq_of_eq w hfull x y hG8
+    · rw [Bzip2.Proofs.Huffman.Loops.ite_of_false hk8]
+      refine Or.inl ⟨_, rfl, ⟨rfl, wrapped_le (by omega) (by omega),
+        wrapped_le (by omega) (by omega), ?_, ?_, o + 8, hmx, hmy, hG8, ?_⟩, ?_⟩
+      · show (0 : Int) ≤ k - 8
+        omega
+      · show bud - 1 ≤ budget
+        omega
+      · show ((o + 8 : Nat) : Int) + (k - 8) = w.size + d + 20
+        push_cast
+        omega
+      · show (k - 8).toNat < k.toNat
+        omega
+
+/-- The rounds from a state with `RoundInv` end with an answer that is right, and a budget at most
+the one given. -/
+theorem rounds_spec {w block : ByteArray} {q : Array Nat} (hn : 10000 ≤ w.size)
+    (hext : Ext w block) (hq : QuadOk w q) {x y d : Nat} {budget : Int} (i j : Nat)
+    (hs : RoundInv w x y d budget (none, i, j, (w.size : Int) + 8, budget)) :
+    Right w x y (verdict (rounds block q w.size i j budget)).1 ∧
+      (verdict (rounds block q w.size i j budget)).2 ≤ budget := by
+  unfold rounds
+  refine Bzip2.Proofs.Bwt.Loops.while_inv (round block q w.size) (RoundInv w x y d budget)
+    (fun s => s.2.2.2.1.toNat)
+    (fun s => Right w x y (verdict s).1 ∧ (verdict s).2 ≤ budget) ?_ _ hs
+  intro s hs
+  rcases round_step hn hext hq s hs with ⟨s', h, h1, h2⟩ | ⟨s', h, h1⟩
+  · rw [h]
+    exact ⟨h1, h2⟩
+  · rw [h]
+    exact h1
+
+/-- `gt`, which compares the rotations that start at `x + d` and `y + d` (`mainGtU`,
+`blocksort.c:347-469`), is right for the rotations at `x` and `y` if they agree on the first
+`d ≤ 15` bytes and the quadrant values are `QuadOk`, and only lowers the budget
+(`Basic.GtSound`). -/
+theorem gt_sound : GtSound := by
+  intro w block q x y d budget hn hext hq hx hy hd hG
+  rw [gt_eq]
+  unfold gtM
+  rcases cmp12_spec hext hx hy hd hG budget with ⟨v, hv, hR, hv2⟩ | ⟨hc, hG12⟩
+  · dsimp only
+    rw [hv]
+    dsimp only [Break.runK]
+    exact ⟨hR.1, hR.2, Int.le_of_eq hv2⟩
+  · dsimp only
+    rw [hc]
+    dsimp only [Break.runK]
+    have hs :
+        RoundInv w x y d budget (none, x + d + 12, y + d + 12, (w.size : Int) + 8, budget) := by
+      refine ⟨rfl, ?_, ?_, ?_, Int.le_refl _, d + 12, ?_, ?_, hG12, ?_⟩
+      · show x + d + 12 ≤ w.size + 26
+        omega
+      · show y + d + 12 ≤ w.size + 26
+        omega
+      · show (0 : Int) ≤ (w.size : Int) + 8
+        omega
+      · show (x + d + 12) % w.size = (x + (d + 12)) % w.size
+        rw [Nat.add_assoc]
+      · show (y + d + 12) % w.size = (y + (d + 12)) % w.size
+        rw [Nat.add_assoc]
+      · show ((d + 12 : Nat) : Int) + ((w.size : Int) + 8) = w.size + d + 20
+        push_cast
+        omega
+    obtain ⟨hR, hb⟩ := rounds_spec hn hext hq (x + d + 12) (y + d + 12) hs
+    exact ⟨hR.1, hR.2, hb⟩
 
 end Bzip2.Proofs.Compress.MainSort.Gt

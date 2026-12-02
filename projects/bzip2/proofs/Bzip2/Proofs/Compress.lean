@@ -47,11 +47,19 @@ the rotations. C sorts a block of fewer than 10000 bytes with `fallbackSort`, a 
 (`blocksort.c:1044-1045`, `blocksort.c:1068`, `blocksort.c:1075-1080`). The oracle's copy of
 `fallbackSort` is proved to sort the rotations (`Fallback.Sort.fallbackSortSorts`); the copy of
 `mainSort` (`MainSort.sort?`, `blocksort.c:751-1011`) is not. So `valid` has the hypothesis
-`hM : Exact.MainSortSorts`, that `MainSort.sort?` sorts the rotations of every block it returns an
-order for. `valid_small` has no hypothesis, for inputs none of whose blocks has 10000 bytes or
-more, and `valid_aperiodic` has none, for inputs none of whose blocks is a repetition of a
-shorter one (`Compress.Bwt.rootSize` is below their size). Followup: prove `Exact.MainSortSorts`;
-`valid` and `decodes` then hold for every input, with no hypothesis left.
+`hM : Exact.MainSortSorts`, that `MainSort.sort?` sorts the rotations of every block of 10000 to
+900000 bytes it returns an order for (a block has at most `100000 * level` bytes,
+`Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split`). `valid_small` has no hypothesis, for inputs
+none of whose blocks has 10000 bytes or more, and `valid_aperiodic` has none, for inputs none of
+whose blocks is a repetition of a shorter one (`Compress.Bwt.rootSize` is below their size).
+
+The modules `Bzip2.Proofs.Compress.MainSort.*` work towards `Exact.MainSortSorts`:
+`MainSort.Basic` cuts the main sort into parts and states what each is to do, and the radix pass,
+the order of the big buckets, the comparison `gt` (`mainGtU`), the quadrant values and the scan of
+a big bucket on lists are proved. Followup: prove the Shell sort and the quicksort of a small
+bucket (`Basic.SimpleSortSpec`, `Basic.QuickSortSpec`), the scan of a big bucket on the arrays
+(`Basic.Step2Spec`), and the loop over the big buckets that puts the parts together into
+`Exact.MainSortSorts`; `valid` and `decodes` then hold for every input, with no hypothesis left.
 -/
 
 namespace Bzip2.Proofs.Compress
@@ -124,8 +132,9 @@ theorem valid (level : Nat) (input z : ByteArray) (hM : Exact.MainSortSorts)
   obtain ⟨hl, -⟩ := compress_ok h
   refine valid_of_pointers level input z (fun b hb _ => ?_) h
   have hpos := Bzip2.Proofs.Rle.SplitFacts.size_pos_of_mem_split level hl.1 input false b hb
+  have hmax := Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split level hl.1 input false b hb
   exact Exact.pointsAtBlock_of_sorts b.data hpos
-    (Exact.sortsRotations_order Fallback.Sort.fallbackSortSorts hM b.data hpos)
+    (Exact.sortsRotations_order Fallback.Sort.fallbackSortSorts hM b.data hpos (by omega))
 
 /-- For an input none of whose blocks has 10000 bytes or more, `valid` needs no hypothesis: C
 sorts such a block with `fallbackSort` alone (`blocksort.c:1044-1045`). -/

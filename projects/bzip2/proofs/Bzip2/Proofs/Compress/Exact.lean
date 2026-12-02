@@ -22,9 +22,9 @@ and the pointer is the row where C's own sort (`fallbackSort` or `mainSort`,
   `ptr`, and it points at the block when that order lists the rotations in order
   (`SortsRotations`).
 * `FallbackSortSorts`, `MainSortSorts`, `sortsRotations_order`, `sortsRotations_order_of_lt`: the
-  statements that the two sorts sort the rotations, which give `SortsRotations` of `order`
-  (of a block of fewer than 10000 bytes, which `BZ2_blockSort` gives to the fallback sort alone,
-  `blocksort.c:1044-1045`, from `FallbackSortSorts` alone).
+  statements that the two sorts sort the rotations, which give `SortsRotations` of `order` for a
+  block of at most 900000 bytes (of a block of fewer than 10000 bytes, which `BZ2_blockSort`
+  gives to the fallback sort alone, `blocksort.c:1044-1045`, from `FallbackSortSorts` alone).
 
 What is proved elsewhere and what is not: `FallbackSortSorts`, that the copy of C's fallback sort
 (`FallbackSort.sort`) returns the rotations in order, is `Bzip2.Proofs.Compress.Fallback.Sort
@@ -33,6 +33,15 @@ is not proved. The end result (`Bzip2.Proofs.Compress.valid`) takes it as a hypo
 sort cannot be assumed to give way to the fallback sort on a repetition: running the oracle,
 `MainSort.sort?` returns an order for a byte repeated 10000 times and for `a b^5000 a b^5000`,
 periodic blocks of 10000 bytes or more.
+
+`MainSortSorts` is about blocks of at most 900000 bytes, which is all a block can have
+(`Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split`: at most `100000 * level`; C's limit is
+`nblockMAX = 100000 * blockSize100k - 19`, `bzlib.c:194`). Without the bound it could not be
+proved: the oracle's Shell sort looks for the first gap not below the number of places it sorts,
+in the table that ends with 2391484 (`blocksort.c:479-482`), with a `while` loop that does not
+end for more places than that, and a loop that does not end has no value that can be reasoned
+about. A block of `(a b)` repeated more than 2391484 times hands the Shell sort a range that big
+(`blocksort.c:649-651`).
 -/
 
 namespace Bzip2.Proofs.Compress.Exact
@@ -122,12 +131,12 @@ def FallbackSortSorts : Prop :=
   ∀ block : ByteArray, 0 < block.size → SortsRotations block (FallbackSort.sort block)
 
 /-- `MainSort.sort?` sorts the rotations of every block it returns an order for, among the blocks
-of 10000 bytes or more: `BZ2_blockSort` calls `mainSort` only for those (`blocksort.c:1044`,
-`blocksort.c:1068`), and the fallback sort when `mainSort` runs out of its budget
-(`blocksort.c:1075-1080`). -/
+of 10000 to 900000 bytes: `BZ2_blockSort` calls `mainSort` only for blocks of 10000 bytes or more
+(`blocksort.c:1044`, `blocksort.c:1068`), and the fallback sort when `mainSort` runs out of its
+budget (`blocksort.c:1075-1080`); no block has more than 900000 bytes. -/
 def MainSortSorts : Prop :=
-  ∀ (block : ByteArray) (o : Array Nat), 10000 ≤ block.size → MainSort.sort? block = some o →
-    SortsRotations block o
+  ∀ (block : ByteArray) (o : Array Nat), 10000 ≤ block.size → block.size ≤ 900000 →
+    MainSort.sort? block = some o → SortsRotations block o
 
 /-- For a block of fewer than 10000 bytes, `order` is the fallback sort's (`blocksort.c:1044-1045`),
 so `FallbackSortSorts` is all it takes. -/
@@ -137,9 +146,9 @@ theorem sortsRotations_order_of_lt (hF : FallbackSortSorts) (block : ByteArray)
   simp only [hs, ↓reduceIte]
   exact hF block hn
 
-/-- If both sorts sort the rotations, so does `order`. -/
+/-- If both sorts sort the rotations, so does `order`, for a block of at most 900000 bytes. -/
 theorem sortsRotations_order (hF : FallbackSortSorts) (hM : MainSortSorts) (block : ByteArray)
-    (hn : 0 < block.size) : SortsRotations block (order block) := by
+    (hn : 0 < block.size) (hmax : block.size ≤ 900000) : SortsRotations block (order block) := by
   unfold order
   by_cases hs : block.size < 10000
   · simp only [hs, ↓reduceIte]
@@ -147,7 +156,7 @@ theorem sortsRotations_order (hF : FallbackSortSorts) (hM : MainSortSorts) (bloc
   · simp only [hs, ↓reduceIte]
     rcases hm : MainSort.sort? block with _ | o
     · exact hF block hn
-    · exact hM block o (by omega) hm
+    · exact hM block o (by omega) hmax hm
 
 /-- Every byte of the specification's last column is a byte of the block: the column is the
 last byte of rotations of the block. -/

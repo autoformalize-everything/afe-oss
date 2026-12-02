@@ -12,8 +12,11 @@ by bucket: it sorts the buckets of rotations that begin with the same two bytes 
 three-way quicksort and a Shell sort (`blocksort.c:484-717`), and makes the order of the rotations
 that begin with `[ss, ss]`, and of the buckets `[t, ss]`, by scanning the sorted big bucket `ss`
 (`blocksort.c:918-935`). This module has the notions the proofs of the parts share and, as
-`Prop`s, what each part is proved to do; each is proved in a module of its own, and
-`Bzip2.Proofs.Compress.MainSort.Sort` puts them together.
+`Prop`s, what each part is to be proved to do, each in a module of its own: `GtSound` is
+`MainSort.Gt.gt_sound`, `RadixSpec` is `MainSort.Radix.radix_spec`, `OrderSpec` is
+`MainSort.Order.order_spec`, `Step3Spec` is `MainSort.Quadrant.step3_spec` and `ScanSpec` is
+`MainSort.ListScan.scan_spec`; `SimpleSortSpec`, `QuickSortSpec` and `Step2Spec` are not proved
+yet.
 
 * `byte`, `rot`, `key2`: the byte at a place read cyclically, the rotation that starts at a place
   (the first `w.size` bytes from there, as numbers: what the specification orders), and its

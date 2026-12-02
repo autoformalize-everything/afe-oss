@@ -10,7 +10,7 @@ import Bzip2.Proofs.Huffman.Loops
 rotation map `p`, and the cursors `copyStart` and `copyEnd` (`blocksort.c:919-922`). The lists of
 `Basic.ScanStep` say what they do without the arrays: `stream` is the places of the big bucket
 read in turn, and `out c` the rotations written to the small bucket `[c, ss]`. This module has
-what the simulations of the two scans by those lists (`Step2Forward`, `Step2Backward`) share.
+what a simulation of each of the two scans by those lists needs.
 
 * `pred`, `col`, `Reach`: the rotation before `a` (`k = ptr[j] - 1`, `blocksort.c:925`), the first
   byte `c1` of it (`blocksort.c:926`), and the states of a scan that start from the entries `L0`.
@@ -23,7 +23,7 @@ what the simulations of the two scans by those lists (`Step2Forward`, `Step2Back
 * `copyInit_get`: what `copyInit` makes of `count` (`blocksort.c:919-922`).
 -/
 
-namespace Bzip2.Proofs.Compress.MainSort.Step2
+namespace Bzip2.Proofs.Compress.MainSort.Step2Scan
 
 open Bzip2.Proofs.Compress.MainSort.Basic
 open Bzip2.Proofs.Compress.MainSort.Buckets
@@ -142,7 +142,8 @@ theorem ArrRel.other {ly : Layout ss capS capC} {S : List Nat} {o : Nat → List
   have hlt : ly.wpos c (o c).length < p.size := hp ▸ ly.wpos_lt c _ hc hcs hnew
   refine ⟨fun i hi => ?_, fun d hd hds i hi => ?_⟩
   · dsimp only at hi ⊢
-    have hne : ly.wpos c (o c).length ≠ ly.rpos i := fun e => ly.disj c i _ hc hcs (by omega) hnew e.symm
+    have hne : ly.wpos c (o c).length ≠ ly.rpos i := fun e =>
+      ly.disj c i _ hc hcs (by omega) hnew e.symm
     rw [getElem!_set!_ne _ _ hne]
     exact h.1 i hi
   · dsimp only at hi ⊢
@@ -246,4 +247,4 @@ theorem copyInit_get (count : Array Nat) (ss : Nat) :
   unfold Model.copyInit
   exact key
 
-end Bzip2.Proofs.Compress.MainSort.Step2
+end Bzip2.Proofs.Compress.MainSort.Step2Scan

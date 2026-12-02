@@ -34,8 +34,9 @@ theorem bwt_fst (block : ByteArray) : (ExactBwt.bwt block).1 = (Bwt.bwt block).1
   simp only [Id.run]
   split <;> rfl
 
-/-- On a block that is its own root `ExactBwt.bwt` returns `Compress.Bwt.bwt`'s pointer
-(`blocksort.c:1083-1088` on distinct rotations is the first row, which is the only one). -/
+/-- On a block that is its own root `ExactBwt.bwt` returns `Compress.Bwt.bwt`'s pointer: the
+rotations of such a block are all distinct, so rotation 0 has only the row `Bwt.bwt` finds, where
+C's sort looks for it (`blocksort.c:1083-1088`) without any tie to break. -/
 theorem bwt_snd_of_aperiodic (block : ByteArray) (h : Bwt.rootSize block = block.size) :
     (ExactBwt.bwt block).2 = (Bwt.bwt block).2 := by
   unfold ExactBwt.bwt

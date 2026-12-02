@@ -11,3 +11,4 @@ __pycache__/
 /projects/bzip2/fuzz/build/
 /projects/bzip2/fuzz/corpus/*/
 !/projects/bzip2/fuzz/corpus/seed/
+!/projects/bzip2/fuzz/corpus/stream_vm-seed/

@@ -1,0 +1,667 @@
+/*
+ * The stream VM: libbz2's stateful streaming API driven by a byte-coded program, with
+ * self-checks that need no oracle. fuzz/VM_FORMAT.md is the contract (wire format, operations,
+ * fingerprints, skip reasons); a Lean model of the same VM will be compared trace for trace.
+ *
+ * Three streams ("lanes"): c compresses (BZ2_bzCompressInit/Compress/End, bzlib.c:148-480),
+ * d0 and d1 decompress with small = 0 and small = 1 (BZ2_bzDecompressInit/Decompress/End,
+ * bzlib.c:501-891), fed the same chunks. Every lane allocates through a counting allocator
+ * that can be told to fail its n-th allocation.
+ *
+ * Checks (each failure prints `AFE-FUZZ: <reason>` and aborts):
+ *
+ *   lockstep   d0 and d1 return the same status, consume the same number of bytes and produce
+ *              the same bytes on every call, until an injected allocation failure takes one of
+ *              them elsewhere (on BZ_DATA_ERROR d0 may produce a prefix: "Corrupt data" below).
+ *   chunking   what a d lane has produced is always a prefix of what BZ2_bzDecompress with
+ *              small 1 and all of the input produces (the reference, run at d_init); when a d
+ *              lane ends the stream or first fails, it does so with the reference's status,
+ *              output and consumed count. A finished c stream decompresses to exactly the bytes c
+ *              consumed, and, unless it was flushed, equals BZ2_bzBuffToBuffCompress of them.
+ *   leaks      a lane has no live allocation after its End, or after an Init that failed.
+ *   End        End returns BZ_OK on an initialised stream and BZ_PARAM_ERROR otherwise.
+ *
+ * Not called: BZ2_bzDecompress on a stream that returned BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC or
+ * BZ_MEM_ERROR (skip:after-error). The manual allows only End after an error; libbz2 does not
+ * check it and resumes its state machine where the error left it: after a data error that is
+ * undefined behaviour (signed shifts past the range at decompress.c:259, index 16 of a Bool[16]
+ * at decompress.c:270-271), after BZ_MEM_ERROR in small mode a leak
+ * (docs/upstream-bugs/stream-vm-call-after-error.md).
+ * flip on comp leaves alone the stream c is still writing (it would test the VM).
+ *
+ * Corrupt data. In fast mode (small 0) the call that finds the block walk corrupt returns
+ * BZ_DATA_ERROR from inside its output loop (bzlib.c:633-634; bzlib_private.h:446, 453), before
+ * it saves its progress (bzlib.c:664-679): the bytes it wrote in that call are in the buffer
+ * but not reported (avail_out, next_out, total_out stay). Small mode reports them. So in that
+ * call fast mode may report fewer bytes than small mode, and how many depends on the output
+ * chunks: the reference is small mode's, fast mode's output is a prefix of it, and the
+ * fingerprint shows both lanes with quirk:unreported-output.
+ *
+ * Set AFE_VM_TRACE=1 to print every step's fingerprint to stdout.
+ */
+#include <bzlib.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* -- the wire format (VM_FORMAT.md) ---------------------------------------------------------- */
+
+static const unsigned char WIRE_MAGIC[] = {'B', 'Z', '2', 'V', 'M', 0x01, 0x00};
+#define WIRE_MAGIC_LEN 7
+#define NOPS 12        /* operations in this version; ids are permanent */
+#define LEGACY_NOPS 12 /* operations an input without the header selects among */
+#define MAX_STEPS 256
+
+#define PLAIN_CAP (256u << 10)
+#define RAW_CAP (64u << 10)
+#define COMP_CAP (2u * PLAIN_CAP + (256u << 10))
+#define DOUT_CAP (2u << 20)
+#define ALL ((size_t)-1)
+
+struct dec {
+    const uint8_t *p;
+    size_t len, pos, nops;
+};
+
+static int dec_init(struct dec *d, const uint8_t *data, size_t size)
+{
+    d->p = data;
+    d->len = size;
+    d->pos = 0;
+    d->nops = LEGACY_NOPS;
+    if (size >= WIRE_MAGIC_LEN && memcmp(data, WIRE_MAGIC, WIRE_MAGIC_LEN) == 0) {
+        if (size < WIRE_MAGIC_LEN + 2) return 0;
+        size_t n = (size_t)data[WIRE_MAGIC_LEN] | (size_t)data[WIRE_MAGIC_LEN + 1] << 8;
+        if (n < 1 || n > 256) return 0;
+        d->nops = n;
+        d->pos = WIRE_MAGIC_LEN + 2;
+    }
+    return 1;
+}
+
+static int dec_u8(struct dec *d, unsigned *out)
+{
+    if (d->pos >= d->len) return 0;
+    *out = d->p[d->pos++];
+    return 1;
+}
+
+static int dec_modn(struct dec *d, unsigned m, unsigned *out)
+{
+    unsigned b;
+    if (!dec_u8(d, &b)) return 0;
+    *out = m == 0 ? 0 : b % m;
+    return 1;
+}
+
+/* A chunk size: one byte, class = b >> 5, low = b & 31 (VM_FORMAT.md, "Sizes"). */
+static int dec_size(struct dec *d, size_t *out)
+{
+    unsigned b;
+    if (!dec_u8(d, &b)) return 0;
+    unsigned cls = b >> 5, low = b & 31;
+    switch (cls) {
+    case 0: *out = low; break;
+    case 1: *out = 32 + (size_t)low * 8; break;
+    case 2: *out = 512 + (size_t)low * 128; break;
+    case 3: *out = 4096 + (size_t)low * 2048; break;
+    case 4: *out = (size_t)1 << (low > 20 ? 20 : low); break;
+    case 5: *out = 99970 + (size_t)low; break; /* 99970..100001: a level-1 block holds 99981 */
+    default: *out = ALL; break;
+    }
+    return 1;
+}
+
+/* n = u8 % (max + 1), then n bytes */
+static int dec_slice(struct dec *d, unsigned max, const uint8_t **out, size_t *n)
+{
+    unsigned k;
+    if (!dec_modn(d, max + 1, &k)) return 0;
+    if (d->len - d->pos < k) return 0;
+    *out = d->p + d->pos;
+    *n = k;
+    d->pos += k;
+    return 1;
+}
+
+/* -- lanes and their allocator ------------------------------------------------------------- */
+
+struct lane {
+    const char *name;
+    bz_stream s;
+    int init;      /* Init returned BZ_OK and End has not been called */
+    long allocs;   /* live allocations */
+    long fail_in;  /* -1: none; else this many more allocations succeed, then one fails */
+    int oom_hit;   /* an injected failure happened since this lane's last Init */
+    int ended;     /* d lanes: a terminal status (stream end or an error) was seen */
+    int failed;    /* d lanes: BZ2_bzDecompress returned BZ_DATA_ERROR(_MAGIC) or BZ_MEM_ERROR since Init */
+    size_t cursor; /* input consumed */
+    unsigned char *out;
+    size_t out_len;
+};
+
+static void *vm_alloc(void *opaque, int n, int m)
+{
+    struct lane *l = opaque;
+    if (l->fail_in == 0) {
+        l->fail_in = -1;
+        l->oom_hit = 1;
+        return NULL;
+    }
+    if (l->fail_in > 0) l->fail_in--;
+    void *p = malloc((size_t)n * (size_t)m);
+    if (p != NULL) l->allocs++;
+    return p;
+}
+
+static void vm_free(void *opaque, void *p)
+{
+    struct lane *l = opaque;
+    if (p != NULL) {
+        l->allocs--;
+        free(p);
+    }
+}
+
+static void lane_prepare(struct lane *l)
+{
+    l->s.bzalloc = vm_alloc;
+    l->s.bzfree = vm_free;
+    l->s.opaque = l;
+}
+
+/* -- reporting ----------------------------------------------------------------------------- */
+
+static const char *status_name(int status)
+{
+    switch (status) {
+    case BZ_OK: return "BZ_OK";
+    case BZ_RUN_OK: return "BZ_RUN_OK";
+    case BZ_FLUSH_OK: return "BZ_FLUSH_OK";
+    case BZ_FINISH_OK: return "BZ_FINISH_OK";
+    case BZ_STREAM_END: return "BZ_STREAM_END";
+    case BZ_SEQUENCE_ERROR: return "BZ_SEQUENCE_ERROR";
+    case BZ_PARAM_ERROR: return "BZ_PARAM_ERROR";
+    case BZ_MEM_ERROR: return "BZ_MEM_ERROR";
+    case BZ_DATA_ERROR: return "BZ_DATA_ERROR";
+    case BZ_DATA_ERROR_MAGIC: return "BZ_DATA_ERROR_MAGIC";
+    case BZ_IO_ERROR: return "BZ_IO_ERROR";
+    case BZ_UNEXPECTED_EOF: return "BZ_UNEXPECTED_EOF";
+    case BZ_OUTBUFF_FULL: return "BZ_OUTBUFF_FULL";
+    case BZ_CONFIG_ERROR: return "BZ_CONFIG_ERROR";
+    default: return "?";
+    }
+}
+
+#define TRACE_LINES 48
+static char trace[TRACE_LINES][160];
+static unsigned trace_n;
+static int trace_all;
+
+static void fingerprint(const char *line)
+{
+    snprintf(trace[trace_n++ % TRACE_LINES], sizeof trace[0], "%s", line);
+    if (trace_all) printf("%s\n", line);
+}
+
+static void fail(const char *reason)
+{
+    unsigned first = trace_n > TRACE_LINES ? trace_n - TRACE_LINES : 0;
+    fprintf(stderr, "stream_vm: last steps:\n");
+    for (unsigned i = first; i < trace_n; i++) fprintf(stderr, "  %s\n", trace[i % TRACE_LINES]);
+    fprintf(stderr, "AFE-FUZZ: %s\n", reason);
+    abort();
+}
+
+static uint32_t crc_table[256];
+
+static void crc_init(void)
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        crc_table[i] = c;
+    }
+}
+
+/* CRC-32 (IEEE 802.3, reflected), the fingerprint's hash32 */
+static uint32_t crc32_of(const unsigned char *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0; i < n; i++) c = crc_table[(c ^ p[i]) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+/* -- the machine --------------------------------------------------------------------------- */
+
+static struct vm {
+    unsigned char *plain, *raw, *comp, *src, *ref;
+    size_t plain_len, raw_len, comp_len, src_len, ref_len, ref_consumed;
+    int ref_ret, ref_capped;
+    struct lane c, d[2];
+    int c_level, c_wf, c_flushed;
+    int c_writing; /* c is initialised and has not returned BZ_STREAM_END: comp from c_comp0 on is its */
+    size_t c_plain0, c_comp0; /* where c's current stream started, in plain and comp */
+    int lockstep;
+    unsigned step;
+} vm;
+
+static size_t clamp(size_t want, size_t avail)
+{
+    return want == ALL || want > avail ? avail : want;
+}
+
+static void line_lane(const char *op, const struct lane *l, const char *ret, size_t in, size_t out,
+                      const unsigned char *buf, size_t buf_len)
+{
+    char line[160];
+    snprintf(line, sizeof line, "step=%u op=%s lane=%s ret=%s in=%zu out=%zu crc=%08x allocs=%ld", vm.step, op,
+             l->name, ret, in, out, crc32_of(buf, buf_len), l->allocs);
+    fingerprint(line);
+}
+
+static void line_d(const char *op, const int ret[2], const size_t in[2], const size_t out[2])
+{
+    char line[200];
+    if (vm.lockstep && vm.d[0].out_len == vm.d[1].out_len && ret[0] == ret[1] && in[0] == in[1]
+        && out[0] == out[1])
+        snprintf(line, sizeof line, "step=%u op=%s lane=d ret=%s in=%zu out=%zu crc=%08x allocs=%ld/%ld", vm.step,
+                 op, status_name(ret[0]), in[0], out[0], crc32_of(vm.d[0].out, vm.d[0].out_len), vm.d[0].allocs,
+                 vm.d[1].allocs);
+    else
+        snprintf(line, sizeof line,
+                 "step=%u op=%s lane=d ret=%s/%s in=%zu/%zu out=%zu/%zu crc=%08x/%08x allocs=%ld/%ld %s",
+                 vm.step, op, status_name(ret[0]), status_name(ret[1]), in[0], in[1], out[0], out[1],
+                 crc32_of(vm.d[0].out, vm.d[0].out_len), crc32_of(vm.d[1].out, vm.d[1].out_len), vm.d[0].allocs,
+                 vm.d[1].allocs, vm.lockstep ? "quirk:unreported-output" : "skip:oom-path");
+    fingerprint(line);
+}
+
+static void line_plain(const char *op, const char *what)
+{
+    char line[160];
+    snprintf(line, sizeof line, "step=%u op=%s %s", vm.step, op, what);
+    fingerprint(line);
+}
+
+static void check_end(struct lane *l, int was_init, int ret)
+{
+    if (was_init && ret != BZ_OK) fail("End of an initialised stream did not return BZ_OK");
+    if (!was_init && ret != BZ_PARAM_ERROR) fail("End of a stream that is not initialised did not return BZ_PARAM_ERROR");
+    if (l->allocs != 0) fail(l == &vm.c ? "leak: the compressor has live allocations after End"
+                                        : "leak: a decompressor has live allocations after End");
+}
+
+/* Decompress src in one call (the reference for the chunking check). */
+static void reference(void)
+{
+    bz_stream s;
+    memset(&s, 0, sizeof s);
+    vm.ref_len = vm.ref_consumed = 0;
+    vm.ref_capped = 0;
+    /* small 1: it reports every byte it writes, also in the call that fails (fast mode does not:
+     * the header comment, "Corrupt data") */
+    if (BZ2_bzDecompressInit(&s, 0, 1) != BZ_OK) fail("reference BZ2_bzDecompressInit failed");
+    s.next_in = (char *)vm.src;
+    s.avail_in = (unsigned)vm.src_len;
+    int ret;
+    for (;;) {
+        s.next_out = (char *)vm.ref + vm.ref_len;
+        s.avail_out = (unsigned)(DOUT_CAP - vm.ref_len);
+        unsigned in0 = s.avail_in, out0 = s.avail_out;
+        ret = BZ2_bzDecompress(&s);
+        vm.ref_len += out0 - s.avail_out;
+        if (ret != BZ_OK) break;
+        if (vm.ref_len == DOUT_CAP) {
+            vm.ref_capped = 1;
+            break;
+        }
+        if (s.avail_in == in0 && s.avail_out == out0) break; /* needs more input: the stream is cut short */
+    }
+    vm.ref_ret = ret;
+    vm.ref_consumed = vm.src_len - s.avail_in;
+    BZ2_bzDecompressEnd(&s);
+}
+
+static void op_c_init(struct dec *dd)
+{
+    unsigned level, wf;
+    if (!dec_modn(dd, 11, &level) || !dec_modn(dd, 256, &wf)) return;
+    if (vm.c.init) {
+        line_plain("c_init", "lane=c skip:reinit");
+        return;
+    }
+    lane_prepare(&vm.c);
+    vm.c.oom_hit = 0;
+    int ret = BZ2_bzCompressInit(&vm.c.s, (int)level, 0, (int)wf);
+    if (ret == BZ_OK) {
+        vm.c.init = 1;
+        vm.c_level = (int)level;
+        vm.c_wf = (int)wf;
+        vm.c_flushed = 0;
+        vm.c_writing = 1;
+        vm.c_plain0 = vm.c.cursor;
+        vm.c_comp0 = vm.comp_len;
+    } else if (vm.c.allocs != 0) {
+        fail("leak: allocations left after a failed BZ2_bzCompressInit");
+    }
+    line_lane("c_init", &vm.c, status_name(ret), 0, 0, vm.comp, vm.comp_len);
+}
+
+static void check_c_stream(void)
+{
+    const unsigned char *stream = vm.comp + vm.c_comp0, *plain = vm.plain + vm.c_plain0;
+    size_t slen = vm.comp_len - vm.c_comp0, plen = vm.c.cursor - vm.c_plain0;
+    if (vm.c.s.total_in_lo32 != (unsigned)plen || vm.c.s.total_out_lo32 != (unsigned)slen)
+        fail("compress: total_in or total_out disagrees with what was consumed or produced");
+    unsigned char *back = malloc(plen + 1);
+    unsigned blen = (unsigned)plen + 1;
+    int r = BZ2_bzBuffToBuffDecompress((char *)back, &blen, (char *)stream, (unsigned)slen, 0, 0);
+    if (r != BZ_OK || blen != plen || memcmp(back, plain, plen) != 0)
+        fail("compress round trip: the finished stream does not decompress to what was consumed");
+    free(back);
+    if (vm.c_flushed) return;
+    unsigned char *one = malloc(slen + 1);
+    unsigned olen = (unsigned)slen + 1;
+    r = BZ2_bzBuffToBuffCompress((char *)one, &olen, (char *)plain, (unsigned)plen, vm.c_level, 0, vm.c_wf);
+    if (r != BZ_OK || olen != slen || memcmp(one, stream, slen) != 0)
+        fail("compress chunking: the stream differs from BZ2_bzBuffToBuffCompress of the same bytes");
+    free(one);
+}
+
+static void op_c_step(struct dec *dd)
+{
+    static const int actions[4] = {BZ_RUN, BZ_FLUSH, BZ_FINISH, 99};
+    static const char *names[4] = {"c_step:run", "c_step:flush", "c_step:finish", "c_step:bad"};
+    unsigned a;
+    size_t want_in, want_out;
+    if (!dec_modn(dd, 4, &a) || !dec_size(dd, &want_in) || !dec_size(dd, &want_out)) return;
+    struct lane *l = &vm.c;
+    unsigned avail_in = (unsigned)clamp(want_in, vm.plain_len - l->cursor);
+    unsigned avail_out = (unsigned)clamp(want_out, COMP_CAP - vm.comp_len);
+    l->s.next_in = (char *)vm.plain + l->cursor;
+    l->s.avail_in = avail_in;
+    l->s.next_out = (char *)vm.comp + vm.comp_len;
+    l->s.avail_out = avail_out;
+    int ret = BZ2_bzCompress(&l->s, actions[a]);
+    size_t in = avail_in - l->s.avail_in, out = avail_out - l->s.avail_out;
+    if (l->init) {
+        l->cursor += in;
+        vm.comp_len += out;
+    } else if (in || out) {
+        fail("compress: a stream that is not initialised consumed or produced bytes");
+    }
+    if (actions[a] == BZ_FLUSH && ret != BZ_PARAM_ERROR && ret != BZ_SEQUENCE_ERROR) vm.c_flushed = 1;
+    line_lane(names[a], l, status_name(ret), in, out, vm.comp, vm.comp_len);
+    if (ret == BZ_STREAM_END && l->init) {
+        vm.c_writing = 0;
+        if (!l->oom_hit) check_c_stream();
+    }
+}
+
+static void op_c_end(void)
+{
+    int was = vm.c.init;
+    int ret = BZ2_bzCompressEnd(&vm.c.s);
+    vm.c.init = 0;
+    vm.c_writing = 0;
+    line_lane("c_end", &vm.c, status_name(ret), 0, 0, vm.comp, vm.comp_len);
+    check_end(&vm.c, was, ret);
+}
+
+static void op_d_init(struct dec *dd)
+{
+    unsigned which;
+    if (!dec_modn(dd, 2, &which)) return;
+    if (vm.d[0].init || vm.d[1].init) {
+        line_plain("d_init", "lane=d skip:reinit");
+        return;
+    }
+    vm.src_len = which == 0 ? vm.comp_len : vm.raw_len;
+    memcpy(vm.src, which == 0 ? vm.comp : vm.raw, vm.src_len);
+    reference();
+    int ret[2];
+    size_t zero[2] = {0, 0};
+    for (int k = 0; k < 2; k++) {
+        struct lane *l = &vm.d[k];
+        lane_prepare(l);
+        l->oom_hit = 0;
+        l->ended = 0;
+        l->cursor = 0;
+        l->out_len = 0;
+        l->failed = 0;
+        ret[k] = BZ2_bzDecompressInit(&l->s, 0, k);
+        if (ret[k] == BZ_OK)
+            l->init = 1;
+        else if (l->allocs != 0)
+            fail("leak: allocations left after a failed BZ2_bzDecompressInit");
+    }
+    vm.lockstep = !vm.d[0].oom_hit && !vm.d[1].oom_hit;
+    line_d(which == 0 ? "d_init:comp" : "d_init:raw", ret, zero, zero);
+    if (vm.lockstep && ret[0] != ret[1]) fail("lockstep small=0/1: Init statuses differ");
+}
+
+static void check_d_chunking(struct lane *l, int ret, size_t before)
+{
+    if (l->oom_hit || !l->init) return;
+    if (vm.ref_capped) {
+        if (l->out_len <= vm.ref_len && memcmp(l->out + before, vm.ref + before, l->out_len - before) != 0)
+            fail("decompress chunking: the output is not a prefix of the one-shot output");
+        return;
+    }
+    if (l->out_len > vm.ref_len || memcmp(l->out + before, vm.ref + before, l->out_len - before) != 0)
+        fail("decompress chunking: the output is not a prefix of the one-shot output");
+    if (l->ended) return; /* calls after the end: lockstep only */
+    if (ret == BZ_STREAM_END || ret < 0) {
+        l->ended = 1;
+        if (ret != vm.ref_ret) fail("decompress chunking: the stream ends or fails differently from one-shot");
+        /* the reference is small mode's; fast mode reports less of it on a data error */
+        if (l->out_len != vm.ref_len && !(ret == BZ_DATA_ERROR && l == &vm.d[0]))
+            fail("decompress chunking: at the end the output differs from one-shot");
+        if (ret == BZ_STREAM_END && l->cursor != vm.ref_consumed)
+            fail("decompress chunking: at the end the consumed count differs from one-shot");
+    }
+}
+
+static void op_d_step(struct dec *dd)
+{
+    size_t want_in, want_out;
+    if (!dec_size(dd, &want_in) || !dec_size(dd, &want_out)) return;
+    int ret[2], skipped = 0;
+    size_t in[2], out[2], before[2];
+    for (int k = 0; k < 2; k++) {
+        struct lane *l = &vm.d[k];
+        before[k] = l->out_len;
+        if (l->failed) { /* skip:after-error (the header comment) */
+            ret[k] = l->failed;
+            in[k] = out[k] = 0;
+            skipped = 1;
+            continue;
+        }
+        unsigned avail_in = (unsigned)clamp(want_in, vm.src_len - l->cursor);
+        unsigned avail_out = (unsigned)clamp(want_out, DOUT_CAP - l->out_len);
+        l->s.next_in = (char *)vm.src + l->cursor;
+        l->s.avail_in = avail_in;
+        l->s.next_out = (char *)l->out + l->out_len;
+        l->s.avail_out = avail_out;
+        ret[k] = BZ2_bzDecompress(&l->s);
+        if (ret[k] == BZ_MEM_ERROR || ret[k] == BZ_DATA_ERROR || ret[k] == BZ_DATA_ERROR_MAGIC) l->failed = ret[k];
+        in[k] = avail_in - l->s.avail_in;
+        out[k] = avail_out - l->s.avail_out;
+        if (!l->init && (in[k] || out[k])) fail("decompress: a stream that is not initialised consumed or produced bytes");
+        l->cursor += in[k];
+        l->out_len += out[k];
+    }
+    if (vm.d[0].oom_hit || vm.d[1].oom_hit) vm.lockstep = 0;
+    line_d(skipped ? "d_step:skip:after-error" : "d_step", ret, in, out);
+    if (vm.lockstep) {
+        if (ret[0] != ret[1]) fail("lockstep small=0/1: statuses differ");
+        if (in[0] != in[1]) fail("lockstep small=0/1: consumed counts differ");
+        /* fast mode does not report what it wrote in the call that finds the data corrupt */
+        if (ret[0] == BZ_DATA_ERROR && !skipped ? out[0] > out[1] : out[0] != out[1])
+            fail("lockstep small=0/1: produced counts differ");
+        if (memcmp(vm.d[0].out + before[0], vm.d[1].out + before[1], out[0]) != 0)
+            fail("lockstep small=0/1: output bytes differ");
+    }
+    for (int k = 0; k < 2; k++) check_d_chunking(&vm.d[k], ret[k], before[k]);
+}
+
+static void op_d_end(void)
+{
+    int ret[2], was[2];
+    size_t zero[2] = {0, 0};
+    for (int k = 0; k < 2; k++) {
+        was[k] = vm.d[k].init;
+        ret[k] = BZ2_bzDecompressEnd(&vm.d[k].s);
+        vm.d[k].init = 0;
+    }
+    line_d("d_end", ret, zero, zero);
+    for (int k = 0; k < 2; k++) check_end(&vm.d[k], was[k], ret[k]);
+}
+
+static void append(unsigned char *buf, size_t *len, size_t cap, const uint8_t *p, size_t n)
+{
+    if (n > cap - *len) n = cap - *len;
+    memcpy(buf + *len, p, n);
+    *len += n;
+}
+
+static void run(struct dec *dd)
+{
+    for (vm.step = 0; vm.step < MAX_STEPS; vm.step++) {
+        unsigned op;
+        if (!dec_modn(dd, (unsigned)dd->nops, &op)) break;
+        char what[96];
+        const uint8_t *bytes;
+        size_t n;
+        unsigned u, v, w;
+        switch (op) {
+        case 0: /* plain_bytes */
+            if (!dec_slice(dd, 255, &bytes, &n)) return;
+            append(vm.plain, &vm.plain_len, PLAIN_CAP, bytes, n);
+            snprintf(what, sizeof what, "len=%zu total=%zu", n, vm.plain_len);
+            line_plain("plain_bytes", what);
+            break;
+        case 1: { /* plain_run */
+            size_t len;
+            if (!dec_u8(dd, &u) || !dec_size(dd, &len)) return;
+            if (len == ALL) len = 300; /* a run over the 255 of one RLE1 group */
+            len = clamp(len, PLAIN_CAP - vm.plain_len);
+            memset(vm.plain + vm.plain_len, (int)u, len);
+            vm.plain_len += len;
+            snprintf(what, sizeof what, "byte=%02x len=%zu total=%zu", u, len, vm.plain_len);
+            line_plain("plain_run", what);
+            break;
+        }
+        case 2: op_c_init(dd); break;
+        case 3: op_c_step(dd); break;
+        case 4: op_c_end(); break;
+        case 5: op_d_init(dd); break;
+        case 6: op_d_step(dd); break;
+        case 7: op_d_end(); break;
+        case 8: /* raw_bytes */
+            if (!dec_slice(dd, 255, &bytes, &n)) return;
+            append(vm.raw, &vm.raw_len, RAW_CAP, bytes, n);
+            snprintf(what, sizeof what, "len=%zu total=%zu", n, vm.raw_len);
+            line_plain("raw_bytes", what);
+            break;
+        case 9: { /* flip: target, position (u16, little-endian), xor */
+            if (!dec_modn(dd, 2, &u) || !dec_u8(dd, &v) || !dec_u8(dd, &w)) return;
+            unsigned x;
+            if (!dec_u8(dd, &x)) return;
+            unsigned char *buf = u == 0 ? vm.comp : vm.raw;
+            /* not the stream c is writing: that would test the VM, not the library */
+            size_t len = u == 0 ? (vm.c_writing ? vm.c_comp0 : vm.comp_len) : vm.raw_len;
+            if (len == 0) {
+                line_plain("flip", "skip:empty");
+                break;
+            }
+            size_t pos = ((size_t)v | (size_t)w << 8) % len;
+            buf[pos] ^= (unsigned char)x;
+            snprintf(what, sizeof what, "target=%s pos=%zu xor=%02x", u == 0 ? "comp" : "raw", pos, x);
+            line_plain("flip", what);
+            break;
+        }
+        case 10: { /* oom: lane, n */
+            static struct lane *const lanes[3] = {&vm.c, &vm.d[0], &vm.d[1]};
+            if (!dec_modn(dd, 3, &u) || !dec_modn(dd, 8, &v)) return;
+            lanes[u]->fail_in = (long)v;
+            snprintf(what, sizeof what, "lane=%s n=%u", lanes[u]->name, v);
+            line_plain("oom", what);
+            break;
+        }
+        case 11: { /* plain_noise: seed, mask, size; x = seed, then x = x * 1103515245 + 12345 (mod 2^32)
+                    * for each byte, which is (x >> 24) & mask */
+            size_t len;
+            if (!dec_u8(dd, &u) || !dec_u8(dd, &v) || !dec_size(dd, &len)) return;
+            if (len == ALL) len = 150000; /* past a level-1 block */
+            len = clamp(len, PLAIN_CAP - vm.plain_len);
+            uint32_t x = u;
+            for (size_t i = 0; i < len; i++) {
+                x = x * 1103515245u + 12345u;
+                vm.plain[vm.plain_len + i] = (unsigned char)((x >> 24) & v);
+            }
+            vm.plain_len += len;
+            snprintf(what, sizeof what, "seed=%02x mask=%02x len=%zu total=%zu", u, v, len, vm.plain_len);
+            line_plain("plain_noise", what);
+            break;
+        }
+        default: /* an operation of a later version: no operands, nothing happens */
+            line_plain("unknown", "skip:unknown-op");
+            break;
+        }
+    }
+}
+
+static void reset(void)
+{
+    vm.plain_len = vm.raw_len = vm.comp_len = vm.src_len = vm.ref_len = 0;
+    vm.lockstep = 1;
+    vm.c_flushed = 0;
+    struct lane *lanes[3] = {&vm.c, &vm.d[0], &vm.d[1]};
+    static const char *names[3] = {"c", "d0", "d1"};
+    for (int k = 0; k < 3; k++) {
+        unsigned char *out = lanes[k]->out;
+        memset(lanes[k], 0, sizeof *lanes[k]);
+        lanes[k]->out = out;
+        lanes[k]->name = names[k];
+        lanes[k]->fail_in = -1;
+    }
+    trace_n = 0;
+}
+
+int LLVMFuzzerInitialize(int *argc, char ***argv)
+{
+    (void)argc;
+    (void)argv;
+    crc_init();
+    vm.plain = malloc(PLAIN_CAP);
+    vm.raw = malloc(RAW_CAP);
+    vm.comp = malloc(COMP_CAP);
+    vm.src = malloc(COMP_CAP);
+    vm.ref = malloc(DOUT_CAP);
+    vm.d[0].out = malloc(DOUT_CAP);
+    vm.d[1].out = malloc(DOUT_CAP);
+    if (!vm.plain || !vm.raw || !vm.comp || !vm.src || !vm.ref || !vm.d[0].out || !vm.d[1].out) {
+        fprintf(stderr, "stream_vm: initialisation failed\n");
+        abort();
+    }
+    const char *t = getenv("AFE_VM_TRACE");
+    trace_all = t != NULL && *t && strcmp(t, "0") != 0;
+    return 0;
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    struct dec d;
+    reset();
+    if (!dec_init(&d, data, size)) return 0;
+    run(&d);
+    /* the program is over: end what is still open, with the same checks */
+    vm.step = MAX_STEPS;
+    if (vm.c.init) op_c_end();
+    if (vm.d[0].init || vm.d[1].init) op_d_end();
+    if (vm.c.allocs || vm.d[0].allocs || vm.d[1].allocs) fail("leak: allocations left at the end of the program");
+    return 0;
+}

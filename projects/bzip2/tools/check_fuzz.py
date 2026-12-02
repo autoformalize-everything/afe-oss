@@ -37,10 +37,11 @@ PREFIX = PROJECT.relative_to(REPO).as_posix()  # projects/bzip2
 def build_script() -> tuple[set[str], set[str]]:
     """(harnesses build.sh compiles from fuzz/<name>.c, programs it links into build/)."""
     text = (FUZZ / "build.sh").read_text()
-    compiled = set()
+    compiled = set(re.findall(r"\bfuzz/([A-Za-z0-9_]+)\.c\b", text))
     for m in re.finditer(r"for\s+harness\s+in\s+([^;\n]+?)\s*;\s*do", text):
         compiled |= set(m.group(1).split())
     linked = set(re.findall(r'^\s*link\s+"\$build/([A-Za-z0-9_]+)"', text, flags=re.M))
+    linked |= set(re.findall(r'-o\s+"\$build/([A-Za-z0-9_]+)"(?=\s|$)', text))  # compiled and linked at once
     return compiled, linked
 
 
@@ -63,11 +64,12 @@ def check_readme(problems: list[str], linked: set[str]) -> None:
         if name not in linked and name not in ("artifacts", "upstream"):
             problems.append(f"fuzz/README.md runs build/{name}, which build.sh does not link")
     for target in sorted(set(re.findall(r"run\.sh\s+([a-z0-9_]+)\s+\d", text))):
-        if f"{target}_diff" not in linked:
+        if f"{target}_diff" not in linked and target not in linked:
             problems.append(f"fuzz/README.md runs `run.sh {target}`, but build.sh links no {target}_diff")
     # files named in the layout block and in prose: `ffi/bzip2_oracle.h`, `decompress_diff.c`
-    for name in sorted(set(re.findall(r"(?<![\w/.-])((?:ffi/|corpus/)?[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
-        if not (FUZZ / name).exists() and not (PROJECT / name).exists() and not name.startswith("bzip2_oracle_"):
+    for name in sorted(set(re.findall(r"(?<![\w/.-])((?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
+        if not (FUZZ / name).exists() and not (PROJECT / name).exists() and not (REPO / name).exists() \
+                and not name.startswith("bzip2_oracle_"):
             if (FUZZ / "ffi" / name).exists() or (PROJECT / "upstream" / name).exists():
                 continue
             problems.append(f"fuzz/README.md names {name}, which is not in fuzz/")
@@ -113,10 +115,10 @@ def check_build(problems: list[str], linked: set[str]) -> None:
         if not exe.is_file():
             problems.append(f"build.sh did not produce build/{prog}")
             continue
-        if not prog.endswith("_diff"):
+        if not prog.endswith("_diff") and not (FUZZ / "corpus" / f"{prog}-seed").is_dir():
             continue
-        r = subprocess.run([str(exe), "-runs=0", str(FUZZ / "corpus" / "seed")], capture_output=True, text=True,
-                           timeout=1800)
+        seeds = FUZZ / "corpus" / (f"{prog}-seed" if (FUZZ / "corpus" / f"{prog}-seed").is_dir() else "seed")
+        r = subprocess.run([str(exe), "-runs=0", str(seeds)], capture_output=True, text=True, timeout=1800)
         if r.returncode != 0:
             problems.append(f"build/{prog} fails on the committed seeds:\n{(r.stdout + r.stderr)[-2000:]}")
 
@@ -127,7 +129,11 @@ def main() -> int:
     linked = check_sources(problems)
     check_readme(problems, linked)
     if "--fuzz-toml" in args:
-        check_fuzz_toml(problems, Path(args[args.index("--fuzz-toml") + 1]), linked)
+        i = args.index("--fuzz-toml") + 1
+        if i >= len(args) or args[i].startswith("--"):
+            print("usage: check_fuzz.py [--fuzz-toml PATH] [--build]", file=sys.stderr)
+            return 2
+        check_fuzz_toml(problems, Path(args[i]), linked)
     if "--build" in args and not problems:
         check_build(problems, linked)
     for p in problems:

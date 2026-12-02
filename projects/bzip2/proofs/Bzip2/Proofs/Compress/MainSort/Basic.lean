@@ -14,10 +14,11 @@ that begin with `[ss, ss]`, and of the buckets `[t, ss]`, by scanning the sorted
 (`blocksort.c:918-935`). This module has the notions the proofs of the parts share and, as
 `Prop`s, what each part is to be proved to do, each in a module of its own: `GtSound` is
 `MainSort.Gt.gt_sound`, `RadixSpec` is `MainSort.Radix.radix_spec`, `OrderSpec` is
-`MainSort.Order.order_spec`, `Step3Spec` is `MainSort.Quadrant.step3_spec` and `ScanSpec` is
-`MainSort.ListScan.scan_spec`; `SimpleSortSpec`, `QuickSortSpec` and `Step2Spec` are not proved
-yet. `MainSort.Sort.mainSortSorts_of_parts` puts the parts together: from `QuickSortSpec` and
-`Step2Spec` the main sort sorts the rotations (`Exact.MainSortSorts`).
+`MainSort.Order.order_spec`, `Step3Spec` is `MainSort.Quadrant.step3_spec`, `ScanSpec` is
+`MainSort.ListScan.scan_spec` and `Step2Spec` is `MainSort.Step2.step2_spec`; `SimpleSortSpec`
+and `QuickSortSpec` are not proved yet. `MainSort.Sort.mainSortSorts_of_parts` puts the parts
+together: from `QuickSortSpec` and `Step2Spec` the main sort sorts the rotations
+(`Exact.MainSortSorts`).
 
 * `byte`, `rot`, `key2`: the byte at a place read cyclically, the rotation that starts at a place
   (the first `w.size` bytes from there, as numbers: what the specification orders), and its
@@ -143,13 +144,13 @@ counts are: a Shell sort only rearranges. -/
 def OrderSpec : Prop :=
   ∀ count : Array Nat, OrderPerm (Model.runOrder count)
 
-/-- Step 2 for the big bucket `ss` (`blocksort.c:918-935`). Before it the rotation map is
-`KeySorted`, the big buckets that are done are in order, and the small buckets `[ss, j]`, `j ≠
-ss`, are in order; the big bucket `ss` is not done. Afterwards the rotation map is `KeySorted`,
-the big bucket `ss` and every small bucket `[c, ss]` are in order, and the places outside the
-small buckets `[c, ss]` of the big buckets not done are as they were. -/
+/-- Step 2 for the big bucket `ss` (`blocksort.c:918-935`), for a nonempty block. Before it the
+rotation map is `KeySorted`, the big buckets that are done are in order, and the small buckets
+`[ss, j]`, `j ≠ ss`, are in order; the big bucket `ss` is not done. Afterwards the rotation map is
+`KeySorted`, the big bucket `ss` and every small bucket `[c, ss]` are in order, and the places
+outside the small buckets `[c, ss]` of the big buckets not done are as they were. -/
 def Step2Spec : Prop :=
-  ∀ (w : ByteArray) (count p : Array Nat) (bigDone : Array Bool) (ss : Nat),
+  ∀ (w : ByteArray) (count p : Array Nat) (bigDone : Array Bool) (ss : Nat), 0 < w.size →
     Counts w count → KeySorted w p → ss < 256 → bigDone.size = 256 → bigDone[ss]! = false →
     (∀ c, c < 256 → bigDone[c]! = true → SortedIn w p count[c * 256]! count[(c + 1) * 256]!) →
     (∀ j, j < 256 → j ≠ ss → SortedIn w p count[ss * 256 + j]! count[ss * 256 + j + 1]!) →

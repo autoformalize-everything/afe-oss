@@ -15,9 +15,9 @@ The loop over the big buckets of `mainSort` (`blocksort.c:868-1006`, `Model.main
 together from what its parts are proved to do: `mainSortSorts_of_parts` shows
 `Exact.MainSortSorts`, that `MainSort.sort?` lists the rotations of a block of 10000 to 900000
 bytes in order whenever it does not give up, from `QuickSortSpec` (`mainQSort3` on a small
-bucket) and `Step2Spec` (the scan of step 2), which are not proved yet, and from the radix pass
-(`Radix.radix_spec`, `Radix.ext_extend`), the order of the big buckets (`Order.order_spec`) and
-step 3 (`Quadrant.step3_spec`), which are.
+bucket), which is not proved yet, `Step2Spec` (the scan of step 2, proved in `MainSort.Step2`),
+and from the radix pass (`Radix.radix_spec`, `Radix.ext_extend`), the order of the big buckets
+(`Order.order_spec`) and step 3 (`Quadrant.step3_spec`).
 
 * `Step1Inv`, `step1_spec`: step 1 for the big bucket `ss` (`blocksort.c:886-907`) sorts each
   small bucket `[ss, j]`, `j ≠ ss`, that is not marked done and has two places or more, with
@@ -501,8 +501,8 @@ theorem main_step (hQ : QuickSortSpec) (h2 : Step2Spec) {block : ByteArray}
       have hcs : c ≠ order[oi]! := fun e => by rw [e, hnd] at hd; exact absurd hd (by simp)
       exact SortedIn.congr (h.bigSorted c hc256 hd) fun x hx1 hx2 => h1.frame x fun j' hj' _ _ =>
         not_mem_small_of_mem_big hc hc256 hss hj' hcs ⟨hx1, hx2⟩
-    obtain ⟨hk2, hbig2, hcol2, hout2⟩ := h2 w count p1 s.2.2.2.1 order[oi]! hc h1.keySorted hss
-      h.bigSize hnd hbig1 fun j hj hne => h1.sorted j hj hne
+    obtain ⟨hk2, hbig2, hcol2, hout2⟩ := h2 w count p1 s.2.2.2.1 order[oi]! (by omega) hc
+      h1.keySorted hss h.bigSize hnd hbig1 fun j hj hne => h1.sorted j hj hne
     by_cases h255 : oi < 255
     · refine Or.inl ⟨_, ?_, MainInv.next hc rfl h hss hnd h1
         (Quadrant.step3_spec w count _ s.2.1 order[oi]! hw hc hk2 hss h.quad hbig2) hk2 hbig2

@@ -12,8 +12,8 @@ rotation map `p`, and the cursors `copyStart` and `copyEnd` (`blocksort.c:919-92
 read in turn, and `out c` the rotations written to the small bucket `[c, ss]`. This module has
 what a simulation of each of the two scans by those lists needs.
 
-* `pred`, `col`, `Reach`: the rotation before `a` (`k = ptr[j] - 1`, `blocksort.c:925`), the first
-  byte `c1` of it (`blocksort.c:926`), and the states of a scan that start from the entries `L0`.
+* `pred`, `col`, `Reach`: the rotation before `a` (`k = ptr[j] - 1`, `blocksort.c:924`), the first
+  byte `c1` of it (`blocksort.c:925`), and the states of a scan that start from the entries `L0`.
 * `Layout`: where the arrays keep the lists. The place `rpos i` holds `stream[i]` and `wpos c i`
   holds `(out c)[i]`; the scan forward reads from the start of the big bucket and writes from the
   start of each small bucket, the scan backward does both from the end.
@@ -31,11 +31,11 @@ open Bzip2.Proofs.Compress.MainSort.Buckets
 /-! ### The rotation before -/
 
 /-- The start of the rotation before the one that starts at `a`, `k = ptr[j] - 1` and `nblock` more
-if that is negative (`blocksort.c:925`). -/
+if that is negative (`blocksort.c:924`). -/
 def pred (n a : Nat) : Nat := (a + n - 1) % n
 
 /-- The first byte of the rotation before the one that starts at `a`, `c1 = block[k]`
-(`blocksort.c:926`). -/
+(`blocksort.c:925`). -/
 def col (w : ByteArray) (a : Nat) : Nat := byte w (pred w.size a)
 
 /-- The states a scan reaches from the stream `L0`, with nothing written yet, when `bigDone` says

@@ -1,5 +1,6 @@
 import Bzip2.Proofs.Compress.Fallback.Sort
 import Bzip2.Proofs.Compress.MainSort.Sort
+import Bzip2.Proofs.Compress.MainSort.Step2
 import Bzip2.Proofs.Compress.StreamBits
 import Bzip2.Oracle.Compress
 
@@ -49,23 +50,21 @@ the rotations. C sorts a block of fewer than 10000 bytes with `fallbackSort`, a 
 `fallbackSort` is proved to sort the rotations (`Fallback.Sort.fallbackSortSorts`); the copy of
 `mainSort` (`MainSort.sort?`, `blocksort.c:751-1011`) is proved to, for every block of 10000 to
 900000 bytes it returns an order for (`Exact.MainSortSorts`; a block has at most
-`100000 * level` bytes, `Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split`), from what two of its
-parts do, which is not proved yet (`MainSort.Sort.mainSortSorts_of_parts`). So `valid` has two
-hypotheses: `hQ : MainSort.Basic.QuickSortSpec`, that `mainQSort3` (`blocksort.c:620-717`) puts
+`100000 * level` bytes, `Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split`), from what one of its
+parts does, which is not proved yet (`MainSort.Sort.mainSortSorts_of_parts`). So `valid` has one
+hypothesis, `hQ : MainSort.Basic.QuickSortSpec`: that `mainQSort3` (`blocksort.c:620-717`) puts
 the places of a small bucket in order when the budget is not used up, and leaves the other places
-alone, and `h2 : MainSort.Basic.Step2Spec`, that the scan of a big bucket in step 2
-(`blocksort.c:918-935`) puts it and the small buckets `[c, ss]` in order. `valid_small` has no
-hypothesis, for inputs none of whose blocks has 10000 bytes or more, and `valid_aperiodic` has
-none, for inputs none of whose blocks is a repetition of a shorter one (`Compress.Bwt.rootSize`
-is below their size).
+alone. `valid_small` has no hypothesis, for inputs none of whose blocks has 10000 bytes or more,
+and `valid_aperiodic` has none, for inputs none of whose blocks is a repetition of a shorter one
+(`Compress.Bwt.rootSize` is below their size).
 
-The modules `Bzip2.Proofs.Compress.MainSort.*` prove `Exact.MainSortSorts` from the two:
+The modules `Bzip2.Proofs.Compress.MainSort.*` prove `Exact.MainSortSorts` from it:
 `MainSort.Basic` cuts the main sort into parts and states what each is to do; the radix pass, the
 order of the big buckets, the comparison `gt` (`mainGtU`), the quadrant values, the scan of a big
-bucket on lists and the loop over the big buckets are proved. Followup: prove the Shell sort
-(`Basic.SimpleSortSpec`) and with it the quicksort (`Basic.QuickSortSpec`), and the scan on the
-arrays (`Basic.Step2Spec`, from `ListScan.scan_spec` with the relations of `Step2Scan`); `valid`
-and `decodes` then hold for every input, with no hypothesis left.
+bucket in step 2 (`blocksort.c:918-935`, `MainSort.Step2.step2_spec`) and the loop over the big
+buckets are proved. Followup: prove the Shell sort (`Basic.SimpleSortSpec`) and with it the
+quicksort (`Basic.QuickSortSpec`); `valid` and `decodes` then hold for every input, with no
+hypothesis left.
 -/
 
 namespace Bzip2.Proofs.Compress
@@ -130,11 +129,10 @@ theorem valid_of_pointers (level : Nat) (input z : ByteArray)
 
 /-- The end result for compression: what `Oracle.compress` returns is one complete stream of the
 requested level that the specification reads back to the input
-(`Spec.Format.ValidCompression`). The hypotheses `hQ` and `h2` are the ones the module doc
-explains: what the quicksort of a small bucket and the scan of step 2 of the oracle's copy of
-`mainSort` do. -/
+(`Spec.Format.ValidCompression`). The hypothesis `hQ` is the one the module doc explains: what
+the quicksort of a small bucket of the oracle's copy of `mainSort` does. -/
 theorem valid (level : Nat) (input z : ByteArray) (hQ : MainSort.Basic.QuickSortSpec)
-    (h2 : MainSort.Basic.Step2Spec) (h : Oracle.compress level input = .ok z) :
+    (h : Oracle.compress level input = .ok z) :
     Spec.Format.ValidCompression level input.toList z.toList := by
   obtain ⟨hl, -⟩ := compress_ok h
   refine valid_of_pointers level input z (fun b hb _ => ?_) h
@@ -142,7 +140,7 @@ theorem valid (level : Nat) (input z : ByteArray) (hQ : MainSort.Basic.QuickSort
   have hmax := Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split level hl.1 input false b hb
   exact Exact.pointsAtBlock_of_sorts b.data hpos
     (Exact.sortsRotations_order Fallback.Sort.fallbackSortSorts
-      (MainSort.Sort.mainSortSorts_of_parts hQ h2) b.data hpos (by omega))
+      (MainSort.Sort.mainSortSorts_of_parts hQ MainSort.Step2.step2_spec) b.data hpos (by omega))
 
 /-- For an input none of whose blocks has 10000 bytes or more, `valid` needs no hypothesis: C
 sorts such a block with `fallbackSort` alone (`blocksort.c:1044-1045`). -/
@@ -174,8 +172,8 @@ theorem decodes_of_valid {level : Nat} {input output : List UInt8}
 /-- What `Oracle.compress` returns decodes to its input (`Spec.Format.Decodes`), under the same
 hypotheses as `valid`. -/
 theorem decodes (level : Nat) (input z : ByteArray) (hQ : MainSort.Basic.QuickSortSpec)
-    (h2 : MainSort.Basic.Step2Spec) (h : Oracle.compress level input = .ok z) :
+    (h : Oracle.compress level input = .ok z) :
     Spec.Format.Decodes z.toList input.toList :=
-  decodes_of_valid (valid level input z hQ h2 h)
+  decodes_of_valid (valid level input z hQ h)
 
 end Bzip2.Proofs.Compress

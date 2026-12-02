@@ -280,7 +280,12 @@ def check_line(up: Upstream, line: str) -> tuple[int, list[str]]:
 
 
 def check_continued(up: Upstream, text: str) -> list[tuple[int, str]]:
-    """(offset, problem) for each bare `` `633-634` `` in a named group whose lines its file lacks."""
+    """(offset, problem) for each bare `` `633-634` `` in a named group whose lines its file lacks.
+
+    Known quirks: does not skip groups spanning a blank line (unlike `named()`), and formats a
+    single-line hit as `f:a-a`, so an out-of-range full single-line citation inside a named group
+    bypasses the `not in text` dedup in `main()` and is reported twice.
+    """
     out = []
     for m in NAMED_GROUP.finditer(text):
         for f, a, b in cites(m.group(2)):

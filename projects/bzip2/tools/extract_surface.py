@@ -517,7 +517,11 @@ def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str]
         macros.append(m)
     defined = {m["name"] for m in macros}
     # a call names a static of the caller's own file if there is one (`static helper` in a.c and
-    # in b.c are two functions), else the external function
+    # in b.c are two functions), else the external function.
+    # Known limitation: a `static inline` helper defined in an included header (keyed as
+    # `priv.h:helper`) is looked up here as `{here}:helper` (the caller's file) and missed;
+    # fix by storing `statics: dict[str, str]` (`name -> f"{f}:{name}"`) and setting `_key`
+    # unconditionally on `setdefault`.
     called_by: dict[str, set[str]] = {}
     for f in functions:
         here, statics = f.pop("_unit_statics", (None, set()))

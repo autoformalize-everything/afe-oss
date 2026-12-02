@@ -17,10 +17,14 @@ ar rcs "$build/libbz2.a" \
     "$build/randtable.o" "$build/compress.o" "$build/decompress.o" "$build/bzlib.o"
 
 cd "$project"
-# The stream VM (VM_FORMAT.md) checks libbz2 against itself: it needs no Lean, so it is built
-# before the oracle and builds where Lean is missing.
-"$cc" -std=c11 -O1 -g -fno-omit-frame-pointer -no-pie -fsanitize=address,undefined,fuzzer \
-    -I"$build/upstream" fuzz/stream_vm.c "$build/libbz2.a" -o "$build/stream_vm"
+# The stream VM (VM_FORMAT.md) checks libbz2 against itself, and against the oracle's trace of
+# the same program when it is built with -DSTREAM_VM_ORACLE (below). STREAM_VM_ORACLE=0 builds
+# only the libbz2 program, which needs no Lean, and stops there.
+if [ "${STREAM_VM_ORACLE:-1}" = 0 ]; then
+    "$cc" -std=c11 -O1 -g -fno-omit-frame-pointer -no-pie -fsanitize=address,undefined,fuzzer \
+        -I"$build/upstream" fuzz/stream_vm.c "$build/libbz2.a" -o "$build/stream_vm"
+    exit 0
+fi
 
 lake build Bzip2Oracle:static Bzip2Ffi:static
 "$cc" -std=c11 -O1 -g -fno-omit-frame-pointer $sanitizers \
@@ -48,3 +52,8 @@ done
 link "$build/ffi_smoke" "$sanitizers" "$build/ffi_smoke.o"
 link "$build/decompress_diff" "-fsanitize=address,undefined,fuzzer" "$build/decompress_diff.o"
 link "$build/compress_diff" "-fsanitize=address,undefined,fuzzer" "$build/compress_diff.o"
+# The stream VM with the oracle: the same source, compared line by line with the oracle's trace.
+"$cc" -std=c11 -O1 -g -fno-omit-frame-pointer $sanitizers -DSTREAM_VM_ORACLE \
+    -I"$project/fuzz/ffi" -I"$build/upstream" -I"$lean_prefix/include" \
+    -c fuzz/stream_vm.c -o "$build/stream_vm.o"
+link "$build/stream_vm" "-fsanitize=address,undefined,fuzzer" "$build/stream_vm.o"

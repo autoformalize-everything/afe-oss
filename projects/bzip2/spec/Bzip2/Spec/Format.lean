@@ -41,9 +41,9 @@ fails, and changes nothing else in the parse, so turning a leniency off only rej
 * `allowIncompleteHuffman`, `allowOversubscribedHuffman`: the Kraft sum of each table
   (`kraftSum`) is not below 1, and not above 1, checked once that table's lengths are read
   (`decompress.c:323-335`, where C checks only that each length is in 1 to 20).
-* `allowLongRuns`: every RLE1 count byte (`countBytes`) is at most 251, the longest run the
-  writer cuts (255 bytes, `bzlib.c:275-276`), checked on the block's bytes after derandomising
-  and before RLE1 decoding.
+* `allowLongRuns`: every RLE1 count byte (`countBytes`) is at most 251, as the writer ends a run
+  at 255 bytes (`bzlib.c:275-276`), four bytes and a count of 251; checked on the block's bytes
+  after derandomising and before RLE1 decoding.
 * `ignorePaddingBits`: the bits after the combined CRC up to the byte boundary are zero, as the
   writer pads (`compress.c:46-54`), checked in `discardPadding`.
 * `allowTrailingGarbage`: `decodeAll` ends with the output so far on a magic error after a
@@ -51,12 +51,14 @@ fails, and changes nothing else in the parse, so turning a leniency off only rej
 
 Choices. The parsers on the way down (`readSelectors`, `readTables`, `readBlock`,
 `discardPadding`, `readBlocks`, `readStream`, `decodeAll`) take the quirks explicitly, as their
-first argument: a `Parser` is applied to its bits, so a default argument would not be filled in,
-and the quirks stay fixed through the recursion of `readBlocks` and `decodeAll`. The Kraft sum is
-a natural number, in units of `2 ^ -20` (the longest length is 20), so `Huffman.Complete` is
-`kraftSum lens = 2 ^ 20`. The count bytes are read off the state of `Rle1.decStep`, so they are
-exactly the bytes that `Rle1.decodeRle1` takes as counts. Each strict check comes after C's own
-checks on the same field, so that C's error is reported where C reports one.
+first argument: a `Parser` is applied to its bits, which would take the place of a default
+argument, and the quirks stay fixed through the recursion of `readBlocks` and `decodeAll`. The
+Kraft sum is a natural number, in units of `2 ^ -20` (the longest length is 20), so
+`Huffman.Complete` is `kraftSum lens = 2 ^ 20`. The count bytes are read off the state of
+`Rle1.decStep`, so they are exactly the bytes that `Rle1.decodeRle1` takes as counts. Each strict
+check comes after C's own checks on the same field. A stream that C rejects as well can still
+get another error in strict mode, from a strict check on an earlier field: strict mode decides
+only what is accepted (`docs/DEVIATIONS.md`, "Not deviations").
 -/
 
 namespace Bzip2.Spec.Format
@@ -164,8 +166,12 @@ def readLengths (size : Nat) : Parser (List Nat) := do
   return lens.reverse
 
 /-- The Kraft sum of a table of lengths in `1 .. 20`, in units of `2 ^ -20`: the table is a
-Huffman code (`Huffman.Complete`) when it is `2 ^ 20`. -/
+Huffman code (`Huffman.Complete`) when it is `2 ^ 20`, incomplete below, over-subscribed
+above. -/
 def kraftSum (lens : Huffman.Lens) : Nat := (lens.map fun l => 2 ^ (20 - l)).sum
+
+/-- A complete table is one whose Kraft sum is 1. -/
+example (lens : Huffman.Lens) : Huffman.Complete lens ↔ kraftSum lens = 2 ^ 20 := Iff.rfl
 
 /-- Read the tables in group order. Without `allowIncompleteHuffman`, a table whose Kraft sum
 is below 1 is a data error, and without `allowOversubscribedHuffman`, one whose sum is above 1;
@@ -263,6 +269,11 @@ def countBytes : Rle1.DecState → List UInt8 → List UInt8
     match s.run with
     | some (_, 4) => x :: countBytes (Rle1.decStep s x) xs
     | _ => countBytes (Rle1.decStep s x) xs
+
+/-- The count after a run of four may equal the run's byte; the byte after a count starts a new
+run; a block that ends after four equal bytes has no count (it is `Rle1.Truncated`). -/
+example : countBytes {} [7, 7, 7, 7, 7, 7, 7, 7, 7, 255, 8, 8, 8, 8] = [7, 255] := by
+  decide +kernel
 
 /-- Read and decode one block, including its decoded-byte CRC. Without `allowLongRuns`, an RLE1
 count byte above 251 (a run of more than 255 bytes) is a data error. -/
@@ -371,6 +382,14 @@ example : Decodes
 example : Decodes
     ([0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0] ++
      [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0]) [] := by
+  decide +kernel
+
+/-- An empty stream and a newline: `bzip2 -d` ignores the trailing garbage, and without
+`allowTrailingGarbage` it is a magic failure. -/
+example : decode [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0, 0x0a] =
+      .ok [] ∧
+    decode [0x42, 0x5a, 0x68, 0x39, 0x17, 0x72, 0x45, 0x38, 0x50, 0x90, 0, 0, 0, 0, 0x0a]
+      .strict = .error .magic := by
   decide +kernel
 
 /-- The first malformed header gives a magic failure. -/

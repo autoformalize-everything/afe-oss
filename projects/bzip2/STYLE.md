@@ -8,7 +8,7 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 - One module per part. A module's declarations live in the namespace named after it:
   `spec/Bzip2/Spec/Bwt.lean` declares in `Bzip2.Spec.Bwt`. The exceptions are the oracle's API
   modules (`Oracle/Error.lean`, `Oracle/Decompress.lean`, `Oracle/Compress.lean`), which declare
-  in `Bzip2.Oracle`. [style]
+  in `Bzip2.Oracle`, and `Spec/Quirks.lean`, which declares `Bzip2.Spec.Quirks`. [style]
 - Add your own files; do not edit a file another task owns, and never the root modules
   `Bzip2/Spec.lean`, `Bzip2/Oracle.lean`, `Bzip2/Proofs.lean`. [sources] Import the modules you
   need directly.

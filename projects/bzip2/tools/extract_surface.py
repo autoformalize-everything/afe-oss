@@ -78,9 +78,18 @@ class Unit:
         self.file, self.flags, self.cwd = file, flags, cwd
 
 
+C_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".c++", ".C")
+# compile-command flags that would write files beside the build's (dependency files) or make
+# something other than an object nm reads (LTO bitcode); with an argument, or alone
+DROP_WITH_ARG = ("-o", "-MF", "-MT", "-MQ")
+DROP = ("-c", "-MD", "-MMD", "-MP", "-M", "-MM")
+
+
 def units_from_compile_commands(path: Path) -> list[Unit]:
     out = []
     for e in json.loads(path.read_text()):
+        if not e["file"].endswith(C_SUFFIXES):  # assembly (`arm/filter_neon.S`) has no AST
+            continue
         argv = e.get("arguments") or shlex.split(e["command"])
         cwd = Path(e.get("directory", path.parent))
         flags, skip = [], False
@@ -88,8 +97,11 @@ def units_from_compile_commands(path: Path) -> list[Unit]:
             if skip:
                 skip = False
                 continue
-            if a in ("-c", "-o"):
-                skip = a == "-o"
+            if a in DROP or a in DROP_WITH_ARG:
+                skip = a in DROP_WITH_ARG
+                continue
+            if a.startswith(("-Wp,-M", "-flto", "-MF", "-MT", "-MQ", "-fsanitize", "-fprofile", "-fcoverage")) \
+                    or a.startswith("-o") and len(a) > 2 and not a.startswith("-objc"):
                 continue
             if a == e["file"] or a.endswith(("/" + Path(e["file"]).name)) and Path(cwd / a).resolve() == \
                     Path(cwd / e["file"]).resolve():
@@ -126,10 +138,16 @@ def annotate_locations(node, state=None) -> None:
             annotate_locations(v, state)
 
 
+def _strip(n):
+    """The expression under casts, parentheses and `*`/`&`: what a callee expression names."""
+    while n.get("kind") in ("ImplicitCastExpr", "ParenExpr", "UnaryOperator", "CStyleCastExpr") and n.get("inner"):
+        n = n["inner"][0]
+    return n
+
+
 def _callee(node) -> tuple[str, str] | None:
     """('direct', name) or ('indirect', how) for the callee expression of a CallExpr."""
-    while node.get("kind") in ("ImplicitCastExpr", "ParenExpr", "UnaryOperator", "CStyleCastExpr") and node.get("inner"):
-        node = node["inner"][0]
+    node = _strip(node)
     if node.get("kind") == "DeclRefExpr":
         ref = node.get("referencedDecl", {})
         if ref.get("kind") == "FunctionDecl":
@@ -158,13 +176,7 @@ def _uses(body) -> tuple[set[str], set[str], set[str]]:
                 walk(v)
 
     walk(body)
-    return calls, indirect, refs - calls
-
-
-def _strip(n):
-    while n.get("kind") in ("ImplicitCastExpr", "ParenExpr") and n.get("inner"):
-        n = n["inner"][0]
-    return n
+    return calls, indirect, refs
 
 
 def _loc(cl: Clang, node: dict, cwd: Path) -> tuple[str | None, int | None, int | None]:
@@ -181,7 +193,8 @@ def read_unit(cl: Clang, u: Unit, surface: dict) -> set[str]:
     ast = json.loads(cl.run(["-Xclang", "-ast-dump=json", "-fsyntax-only", "-w", *u.flags, u.file], u.cwd))
     annotate_locations(ast)
     records_by_id: dict[str, dict] = {}
-    for d in ast.get("inner", []):
+    statics: set[str] = set()  # names this unit gives internal linkage (a later `void f() {}` stays static)
+    for d in _file_scope_decls(ast):
         if d.get("isImplicit"):
             continue
         f, a, b = _loc(cl, d, u.cwd)
@@ -189,20 +202,27 @@ def read_unit(cl: Clang, u: Unit, surface: dict) -> set[str]:
             continue
         kind, name = d.get("kind"), d.get("name")
         where = f"{f}:{a}" + (f"-{b}" if b and b != a else "")
+        if kind in ("FunctionDecl", "VarDecl") and name and d.get("storageClass") == "static":
+            statics.add(name)
+        # a static is its file's own: two files' `static void helper()` are two functions, and
+        # neither makes another file's exported `helper` static
+        key = f"{f}:{name}" if name in statics else name
         if kind == "FunctionDecl" and name:
             body = next((x for x in d.get("inner", []) if x.get("kind") == "CompoundStmt"), None)
             params = [{"name": p.get("name", ""), "type": p["type"]["qualType"]}
                       for p in d.get("inner", []) if p.get("kind") == "ParmVarDecl"]
             qual = d["type"]["qualType"]
-            e = surface["functions"].setdefault(name, {"name": name})
-            e.setdefault("returns", qual[: qual.index("(")].strip() if "(" in qual else qual)
+            e = surface["functions"].setdefault(key, {"name": name})
+            e.setdefault("returns", _returns(qual))
             e.setdefault("parameters", params)
             if params and not any(p["name"] for p in e["parameters"]):
                 e["parameters"] = params
-            e["variadic"] = qual.rstrip().endswith("...)")
-            e["static"] = d.get("storageClass") == "static" or e.get("static", False)
+            sp = _params_span(qual)
+            e["variadic"] = sp is not None and qual[sp[0]: sp[1] + 1].replace(" ", "").endswith("...)")
+            e["static"] = name in statics
             if body is not None:
                 e["defined"] = where
+                e["_key"], e["_unit_statics"] = key, (f, statics)
                 calls, indirect, refs = _uses(body)
                 e["calls"], e["indirect_calls"], e["refs"] = sorted(calls), sorted(indirect), sorted(refs)
             else:
@@ -210,9 +230,9 @@ def read_unit(cl: Clang, u: Unit, surface: dict) -> set[str]:
                 if where not in e["declared"]:
                     e["declared"].append(where)
         elif kind == "VarDecl" and name:
-            e = surface["data"].setdefault(name, {"name": name})
+            e = surface["data"].setdefault(key, {"name": name})
             e["type"] = d["type"]["qualType"]
-            e["static"] = d.get("storageClass") == "static"
+            e["static"] = name in statics
             if d.get("storageClass") == "extern" and not d.get("init"):
                 e.setdefault("declared", [])
                 if where not in e["declared"]:
@@ -243,6 +263,47 @@ def read_unit(cl: Clang, u: Unit, surface: dict) -> set[str]:
     return seen
 
 
+def _file_scope_decls(ast: dict):
+    """The translation unit's top-level declarations, with those inside `extern "C" { }`."""
+    for d in ast.get("inner", []):
+        if d.get("kind") == "LinkageSpecDecl":
+            yield from _file_scope_decls(d)
+        else:
+            yield d
+
+
+def _params_span(qual: str) -> tuple[int, int] | None:
+    """Where the function's own parameter list is in its type as clang prints it: `int (int)`,
+    and for a function returning a function pointer `void (*(int))(char)`, the `(int)`."""
+    for i, ch in enumerate(qual):
+        if ch == "(" and not qual[i + 1:].lstrip().startswith(("*", "^")):
+            depth = 0
+            for j in range(i, len(qual)):
+                depth += {"(": 1, ")": -1}.get(qual[j], 0)
+                if depth == 0:
+                    return i, j
+    return None
+
+
+def _returns(qual: str) -> str:
+    sp = _params_span(qual)
+    return qual if sp is None else " ".join((qual[: sp[0]] + qual[sp[1] + 1:]).split())
+
+
+def _declarator(type_: str, name: str) -> str:
+    """`type name` in C syntax: `int a[4]`, `void (*fn)(int)`."""
+    if not name:
+        return type_
+    m = re.search(r"\(\s*[*^]+(?:\s*(?:const|volatile|restrict|__restrict)\b\s*\**)*", type_)
+    if m:
+        head = type_[: m.end()].rstrip()
+        return head + (" " if head[-1].isalnum() or head[-1] == "_" else "") + name + type_[m.end():]
+    if "[" in type_:
+        i = type_.index("[")
+        return f"{type_[:i].rstrip()} {name}{type_[i:]}"
+    return f"{type_} {name}"
+
+
 def _owned_record(typedef: dict) -> str | None:
     def find(n):
         if isinstance(n, dict):
@@ -261,15 +322,25 @@ def _owned_record(typedef: dict) -> str | None:
 
 def read_macros(cl: Clang, u: Unit, surface: dict) -> None:
     out = cl.run(["-E", "-dD", "-w", *u.flags, u.file], u.cwd)
-    cur = None
+    cur, at = None, 0  # the file and line the next output line comes from
     for line in out.splitlines():
-        m = re.match(r'#\s*\d+\s+"([^"]*)"', line)
+        m = re.match(r'#\s*(\d+)\s+"([^"]*)"', line)
         if m:
-            cur = cl.rel(m.group(1), u.cwd)
+            cur, at = cl.rel(m.group(2), u.cwd), int(m.group(1))
+            continue
+        at += 1
+        m = re.match(r"#undef\s+([A-Za-z_]\w*)", line)
+        if m and cur is not None and surface["macros"].get(m.group(1), {}).get("file") == cur:
+            # a helper its file defines and takes back: kept (functions use it), never public
+            surface["macros"][m.group(1)].setdefault("undef", f"{cur}:{at - 1}")
             continue
         m = re.match(r"#define\s+([A-Za-z_]\w*)(\(([^)]*)\))?\s?(.*)$", line)
-        if m and cur is not None and m.group(1) not in surface["macros"]:
-            e = {"name": m.group(1), "file": cur, "value": m.group(4).strip()}
+        old = surface["macros"].get(m.group(1)) if m else None
+        if m and cur is not None and (old is None or old.get("file") == cur and "undef" in old):
+            # `at` can drift after a continued #define, which -E prints on one line: macro_lines
+            # takes the #define of this name nearest to it, which is the active one (#ifdef
+            # branches defining the same name are apart)
+            e = {"name": m.group(1), "file": cur, "value": m.group(4).strip(), "_near": at - 1}
             if m.group(2) is not None:
                 e["parameters"] = [p.strip() for p in m.group(3).split(",") if p.strip()]
             surface["macros"][m.group(1)] = e
@@ -281,8 +352,9 @@ def macro_lines(root: Path, surface: dict) -> None:
         lines = cache.setdefault(e["file"], (root / e["file"]).read_text(encoding="latin-1").splitlines())
         rx = re.compile(rf"^\s*#\s*define\s+{re.escape(e['name'])}\b")
         hits = [i for i, ln in enumerate(lines, 1) if rx.match(ln)]
+        near = e.pop("_near", 0)
         if hits:
-            a = hits[0]
+            a = min(hits, key=lambda h: (abs(h - near), h))
             b = a
             while lines[b - 1].rstrip().endswith("\\") and b < len(lines):
                 b += 1
@@ -379,13 +451,13 @@ def exported(cl: Clang, units: list[Unit]) -> dict[str, str]:
         objs = []
         for i, u in enumerate(units):
             obj = Path(tmp) / f"{i}.o"
-            cl.run(["-c", "-O0", "-w", *u.flags, u.file, "-o", str(obj)], u.cwd)
+            cl.run(["-c", "-O0", "-w", *u.flags, "-fno-lto", u.file, "-o", str(obj)], u.cwd)
             objs.append(str(obj))
         out = subprocess.run([cl.nm, "-g", "--defined-only", *objs], capture_output=True, text=True, check=True).stdout
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[1] in "TDRBCGSV":
-            syms[parts[2]] = "function" if parts[1] == "T" else "data"
+        if len(parts) == 3 and parts[1] in "TWiDRBCGSV":  # W, V: weak; i: an ifunc
+            syms[parts[2]] = "function" if parts[1] in "TWi" else "data"
     return syms
 
 
@@ -393,10 +465,14 @@ def exported(cl: Clang, units: list[Unit]) -> dict[str, str]:
 
 
 def signature(e: dict) -> str:
-    params = ", ".join(f"{p['type']} {p['name']}".strip() for p in e.get("parameters", []))
+    params = ", ".join(_declarator(p["type"], p["name"]) for p in e.get("parameters", []))
     if e.get("variadic"):
         params += ", ..."
-    return f"{e.get('returns', '')} {e['name']}({params or 'void'})"
+    ret = e.get("returns", "")
+    m = re.search(r"\(\s*[*^]\s*\)", ret)  # returns a function pointer: the name goes inside
+    if m:
+        return f"{ret[: m.end() - 1]}{e['name']}({params or 'void'}){ret[m.end() - 1:]}"
+    return f"{ret} {e['name']}({params or 'void'})"
 
 
 def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str], flags: list[str],
@@ -407,7 +483,7 @@ def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str]
         read_macros(cl, u, surface)
         read_layouts(cl, u, sorted(records), surface)
     for h in headers + private:  # a header no unit includes still counts
-        hu = Unit(str(cl.root / h), flags, cwd)
+        hu = Unit(str(cl.root / h), flags, units[0].cwd if units else cwd)
         read_unit(cl, hu, surface)
         read_macros(cl, hu, surface)
     macro_lines(cl.root, surface)
@@ -421,12 +497,12 @@ def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str]
     for name, e in sorted(surface["functions"].items()):
         e["signature"] = signature(e)
         e["public"] = public(e.get("declared")) or public(e.get("defined"))
-        e["exported"] = syms.get(name) == "function"
+        e["exported"] = not e["static"] and syms.get(e["name"]) == "function"
         functions.append(e)
     data = []
     for name, e in sorted(surface["data"].items()):
         e["public"] = public(e.get("declared")) or public(e.get("defined"))
-        e["exported"] = syms.get(name) == "data"
+        e["exported"] = not e["static"] and syms.get(e["name"]) == "data"
         data.append(e)
     types = []
     for name, t in sorted(surface["types"].items()):
@@ -435,17 +511,25 @@ def extract(cl: Clang, units: list[Unit], headers: list[str], private: list[str]
     guards = {g for h in headers + private if (g := include_guard(cl.root, h))}
     macros = []
     for name, m in sorted(surface["macros"].items()):
-        m["public"] = public(m.get("defined"))
+        m["public"] = public(m.get("defined")) and "undef" not in m
         if name in guards:
             m["include_guard"] = True
         macros.append(m)
     defined = {m["name"] for m in macros}
-    called_by: dict[str, list[str]] = {}
+    # a call names a static of the caller's own file if there is one (`static helper` in a.c and
+    # in b.c are two functions), else the external function.
+    # Known limitation: a `static inline` helper defined in an included header (keyed as
+    # `priv.h:helper`) is looked up here as `{here}:helper` (the caller's file) and missed;
+    # fix by storing `statics: dict[str, str]` (`name -> f"{f}:{name}"`) and setting `_key`
+    # unconditionally on `setdefault`.
+    called_by: dict[str, set[str]] = {}
     for f in functions:
+        here, statics = f.pop("_unit_statics", (None, set()))
         for c in f.get("calls", []):
-            called_by.setdefault(c, []).append(f["name"])
+            target = f"{here}:{c}" if c in statics else c
+            called_by.setdefault(target, set()).add(f["name"])
     for f in functions:
-        f["called_by"] = sorted(called_by.get(f["name"], []))
+        f["called_by"] = sorted(called_by.get(f.pop("_key", f["name"]), set()))
     return {
         "generator": "extract_surface.py",
         "clang": cl.version(),
@@ -491,6 +575,7 @@ def compare(got: dict, curated: dict, ignore: set[str] = frozenset()) -> list[st
     gt = {t["name"] for t in got["types"] if t["public"]}
     ct = {t["name"] for t in curated.get("types", []) if isinstance(t, dict)}
     diffs += [f"types: {n}: curated, not a public type in the source" for n in sorted(ct - gt)]
+    diffs += [f"types: {n}: a public type in the source, not curated" for n in sorted(gt - ct)]
     gm = {m["name"] for m in got["macros"] if m["public"] and not m.get("include_guard")} | set(got["tested"])
     gm = {n for n in gm if not reserved(n)}  # platform and compiler macros: not the library's
     cm = {m["name"] for m in curated.get("macros", []) if isinstance(m, dict)}

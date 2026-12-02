@@ -196,7 +196,7 @@ input until it needs more bytes, finishes a block, or reaches the end of stream.
 | PARSING | end-of-stream marker read, combined CRC differs | `BZ_DATA_ERROR` (`bzlib.c:847-848`) | IDLE |
 | OUTPUT | `avail_out` reaches 0 with block bytes pending | `BZ_OK` (`bzlib.c:837-838`) | OUTPUT |
 | OUTPUT | block exhausted, block CRC differs | `BZ_DATA_ERROR` (`bzlib.c:830-831`) **(verified)** | OUTPUT |
-| OUTPUT | inverse-BWT walk out of range / overruns (corrupt data) | `BZ_DATA_ERROR` (`bzlib.c:560-561`, `633-634`, `730-731`, `779-780`, `bzlib_private.h:446`, `453`, `477`) | OUTPUT |
+| OUTPUT | inverse-BWT walk out of range / overruns (corrupt data) | `BZ_DATA_ERROR`, from the checks at `bzlib.c:560-561`, `633-634`, `730-731`, `779-780`, `bzlib_private.h:446`, `453`, `477` | OUTPUT |
 | OUTPUT | block exhausted, CRC ok | combined CRC updated, continue PARSING in the same call (`bzlib.c:832-836`) | PARSING |
 
 `BZ2_bzDecompressInit` takes UNINIT to PARSING; `BZ2_bzDecompressEnd` takes any initialised
@@ -844,8 +844,8 @@ Declared `bzlib.h:251-255`, defined `bzlib.c:1481-1491`. stdio only.
 
 Returns 0 immediately if the handle's `lastErr` is `BZ_STREAM_END` (`bzlib.c:1484`); otherwise
 calls `BZ2_bzRead` and returns its byte count if the status is `BZ_OK` or `BZ_STREAM_END`, else
--1. Precondition: `b` non-`NULL` (dereferenced unchecked at `bzlib.c:1484`) and a read handle
-(a write handle yields -1). Only the first stream of a file is read.
+-1. Preconditions: `b` is a read handle (a write handle yields -1), not `NULL`: it is dereferenced
+unchecked at `bzlib.c:1484`. Only the first stream of a file is read.
 
 #### `BZ2_bzwrite`
 
@@ -924,7 +924,7 @@ them by name. All are present under `BZ_NO_STDIO` except `BZ2_bz__AssertH__fail`
 ### `BZ2_blockSort`
 `void BZ2_blockSort ( EState* s );` (decl `bzlib_private.h:272-273`). Pre: `s->nblock > 0`
 block bytes in `((UChar*)s->arr2)[0..nblock-1]`, work arrays as allocated by
-`BZ2_bzCompressInit` (`blocksort.c:1019-1030`). Effect: `s->arr1[0..nblock-1]` (`s->ptr`) holds
+`BZ2_bzCompressInit` (`bzlib.c:176-179`; the precondition is `blocksort.c:1019-1029`). Effect: `s->arr1[0..nblock-1]` (`s->ptr`) holds
 the sorted rotation order, `s->origPtr` the index of rotation 0; `ftab` and the rest of `arr2`
 beyond the block are clobbered. Uses `fallbackSort` when `nblock < 10000` or when the main sort
 exceeds its budget `nblock * ((wfact-1)/3)` with `wfact` clamped to 1..100
@@ -1112,7 +1112,7 @@ Short flags can be combined (`-vk9`). `-c` together with `-t` is rejected with e
 | 0 | success; also `-h`/`--help` |
 | 1 | environmental: bad flag, `-c` with `-t`, per-file refusals listed above (processing continues), I/O error (`ioError`, immediate exit after cleanup), out of memory (`outOfMemory`), over-long file name, `SIGINT`/`SIGTERM`/`SIGHUP` in F2F mode (`bzip2.c:791-813`, `880-889`, `1965-1971`; in I2O/F2O modes no handler is installed and the default signal action applies) |
 | 2 | corrupt or non-bzip2 input: CRC/data error or unexpected EOF while decompressing (immediate exit, `bzip2.c:762-788`); "not a bzip2 file" (recorded, continues); any `-t` failure (recorded, continues, `bzip2.c:2020-2030`); `SIGSEGV`/`SIGBUS` while decompressing or testing (`bzip2.c:875`) |
-| 3 | internal error: `panic` (`bzip2.c:747-758`); `BZ_CONFIG_ERROR` (`bzip2.c:893-904`); `SIGSEGV`/`SIGBUS` while compressing (`bzip2.c:875`); library assertion (`exit(3)` in `BZ2_bz__AssertH__fail`, without the program's cleanup) |
+| 3 | internal error: `panic` (`bzip2.c:747-758`); `BZ_CONFIG_ERROR`: `configError` (`bzip2.c:893-904`); `SIGSEGV`/`SIGBUS` while compressing (`bzip2.c:875`); library assertion (`exit(3)` in `BZ2_bz__AssertH__fail`, without the program's cleanup) |
 
 On fatal errors in F2F mode `cleanUpAndFail` deletes the partial output file, but only if the
 input still exists (`bzip2.c:688-743`). The `SIGSEGV`/`SIGBUS` handler calls `_exit` without

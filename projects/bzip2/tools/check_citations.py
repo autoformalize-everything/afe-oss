@@ -15,7 +15,8 @@ A wrong citation was the commonest review finding, and it is mechanical to catch
 Whether the lines say what is claimed is still for the author to re-read and the reviewer to
 spot-check.
 
-Scans the Lean sources and their READMEs (spec, oracle, proofs, tests, fuzz). Write citations
+Scans the Lean sources and the Markdown (spec, oracle, proofs, tests, fuzz, docs). A name and
+its citations may be on two lines, as wrapped prose puts them. Write citations
 as `file.c:LINE` or `file.c:FROM-TO`, optionally with a leading `upstream/`. Prints every bad
 one as `file:line: message`; exit status 1 if any. Run from projects/bzip2.
 """
@@ -26,15 +27,18 @@ import re
 import sys
 from pathlib import Path
 
-SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz")
-CITE_BODY = r"(?:upstream/)?([A-Za-z0-9_]+\.[ch]):(\d+)(?:\s*[-–]\s*(\d+))?"
+SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz", "docs")
+CITE_BODY = r"(?:upstream/)?([A-Za-z0-9_][A-Za-z0-9_-]*\.[ch]):(\d+)(?:\s*[-–]\s*(\d+))?"
 CITE = re.compile(r"(?<![\w/.-])" + CITE_BODY)
 NAME = r"`([A-Za-z_][A-Za-z0-9_]*)`"
 # `name` (citations...)   `name`, in `cite`   `name` at cite   `name` in cite
-NAMED_GROUP = re.compile(NAME + r"\s*\(([^()]*)\)")
-NAMED_ONE = re.compile(NAME + r",?\s+(?:at|in)\s+`?" + CITE_BODY)
+# spaces with at most one line break: a citation may wrap, never across a blank line
+_S = r"[ \t]*(?:\n[ \t]*)?"
+_S1 = r"(?:[ \t]+(?:\n[ \t]*)?|[ \t]*\n[ \t]*)"
+NAMED_GROUP = re.compile(NAME + _S + r"\(([^()]*)\)")
+NAMED_ONE = re.compile(NAME + r",?" + _S1 + r"(?:at|in)" + _S1 + r"`?" + CITE_BODY)
 # cite (`name`)
-NAME_AFTER = re.compile(r"(?<![\w/.-])" + CITE_BODY + r"`?\s*\(" + NAME + r"\)")
+NAME_AFTER = re.compile(r"(?<![\w/.-])" + CITE_BODY + r"`?" + _S + r"\(" + NAME + r"\)")
 MAX_RANGE = 400
 SLACK = 5
 
@@ -76,10 +80,28 @@ def file_scope(text: str) -> dict[str, list[tuple[int, int]]]:
         i = j + 1
 
     # everything else: depth-0 items, each from its first token to `;` or its closing brace
-    depth, start, header = 0, None, []
+    depth, start, header, header_text, body = 0, None, [], "", []
     linkage = 0  # open `extern "C" {` blocks: transparent, their contents are at file scope
+    # #if/#elif/#else branches may each open a brace (`#ifdef X` `void f(int a) {` `#else`
+    # `void f(long a) {` `#endif`): every branch starts from the state at its #if, and the
+    # first branch's state carries on after #endif
+    conds: list[list] = []
     for ln, line in enumerate(lines, 1):
         if ln in pp:
+            d = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b", line)
+            state = (depth, start, list(header), header_text, linkage)
+            if d and d.group(1).startswith("if"):
+                conds.append([state, None])
+            elif d and conds and d.group(1) in ("elif", "else"):
+                if conds[-1][1] is None:
+                    conds[-1][1] = state
+                depth, start, header, header_text, linkage = conds[-1][0]
+                header = list(header)
+            elif d and conds:  # endif
+                _, first = conds.pop()
+                if first is not None:
+                    depth, start, header, header_text, linkage = first
+                    header = list(header)
             continue
         for ch in line:
             if depth == 0 and start is None and not ch.isspace():
@@ -93,13 +115,17 @@ def file_scope(text: str) -> dict[str, list[tuple[int, int]]]:
                         continue
                 depth += 1
             elif ch == "}":
-                if depth == 0 and linkage:
-                    linkage -= 1
+                if depth == 0:  # a stray `}` (or an `extern "C"` block's end): no item
+                    linkage = max(0, linkage - 1)
                     start, header = None, []
                     continue
                 depth -= 1
                 if depth == 0:
                     names = _item_names(header_text)
+                    if re.match(r"\s*(?:typedef\s+)?enum\b", header_text):  # and its constants
+                        names = names + re.findall(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?:=[^,]*)?(?=,|$)",
+                                                   "".join(body).strip())
+                    body = []
                     for n in names:
                         add(n, start or ln, ln)
                     header = []
@@ -115,6 +141,8 @@ def file_scope(text: str) -> dict[str, list[tuple[int, int]]]:
                 continue
             if depth == 0:
                 header.append(ch)
+            elif depth == 1 and ch != "{":
+                body.append(ch)
         if depth == 0:
             header.append("\n")
     return scopes
@@ -126,6 +154,11 @@ def _item_names(header: str, end: bool = False) -> list[str]:
     h = " ".join(header.split())
     if not h:
         return []
+    m = re.search(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(", h)  # typedef void (*fn)(int); a pointer
+    if m and m.start() < h.find("(") + 1:
+        return [m.group(1)]
+    if "=" in h.split("(", 1)[0]:  # int x = (1 << 10): a variable, whatever its initializer
+        h = h.split("=", 1)[0].strip()
     if "(" in h:  # a function or prototype: the name before the first `(`
         m = re.search(r"\b[A-Za-z_]\w*\s*\(\s*([A-Za-z_]\w*)\s*\)\s*\(", h)  # BZ_API(name) (...)
         if m:
@@ -163,6 +196,11 @@ class Upstream:
             return True
         return any(a - SLACK <= x <= b + SLACK for x in self.mentions(file, name))
 
+    def is_definition(self, file: str, a: int, b: int) -> bool:
+        """Whether lines a-b are one whole file-scope definition (give or take SLACK lines)."""
+        return any(abs(x - a) <= SLACK and abs(y - b) <= SLACK
+                   for ext in self.scopes[file].values() for x, y in ext)
+
     def where(self, name: str, file: str) -> str:
         defs = self.scopes[file].get(name)
         if defs:
@@ -175,29 +213,57 @@ class Upstream:
         return f"not in {file}" + (f"; defined in {', '.join(homes)}" if homes else "")
 
 
+CONTINUED = re.compile(r"(?<![\w/.:-])`(\d+)(?:\s*[-–]\s*(\d+))?`")
+
+
 def cites(text: str) -> list[tuple[str, int, int]]:
-    return [(m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))) for m in CITE.finditer(text)]
-
-
-def named(line: str) -> list[tuple[str, list[tuple[str, int, int]], str]]:
-    """(name, the citations it goes with, the matched text) for each citation that names what it cites."""
-    out = []
-    for m in NAMED_GROUP.finditer(line):
-        cs = cites(m.group(2))
-        if cs:
-            out.append((m.group(1), cs, m.group(0)))
-    for m in NAMED_ONE.finditer(line):
-        out.append((m.group(1), [(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3)))], m.group(0)))
-    for m in NAME_AFTER.finditer(line):
-        out.append((m.group(4), [(m.group(1), int(m.group(2)), int(m.group(3) or m.group(2)))], m.group(0)))
+    """The citations in `text`, a bare `` `633-634` `` after one counting in the file before it."""
+    out: list[tuple[str, int, int]] = []
+    for m in sorted([*CITE.finditer(text), *CONTINUED.finditer(text)], key=lambda m: m.start()):
+        if m.re is CITE:
+            out.append((m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))))
+        elif out:
+            out.append((out[-1][0], int(m.group(1)), int(m.group(2) or m.group(1))))
     return out
 
 
-def check_line(up: Upstream, line: str) -> tuple[int, int, list[str]]:
-    """(citations checked, of them checked against the name they go with, problems) for one
-    line of a source file."""
+def named(text: str) -> list[tuple[int, str, list[tuple[str, int, int]], str]]:
+    """(offset, name, the citations it goes with, the matched text) for each citation in `text`
+    that names what it cites; a match may span lines."""
+    out = []
+    for m in NAMED_GROUP.finditer(text):
+        if re.search(r"\n[ \t]*\n", m.group(2)):
+            continue
+        cs = cites(m.group(2))
+        if cs:
+            out.append((m.start(), m.group(1), cs, m.group(0)))
+    for m in NAMED_ONE.finditer(text):
+        out.append((m.start(), m.group(1), [(m.group(2), int(m.group(3)), int(m.group(4) or m.group(3)))], m.group(0)))
+    for m in NAME_AFTER.finditer(text):
+        out.append((m.start(), m.group(4), [(m.group(1), int(m.group(2)), int(m.group(3) or m.group(2)))], m.group(0)))
+    return out
+
+
+def check_named(up: Upstream, text: str) -> tuple[int, list[tuple[int, str]]]:
+    """(citations checked against the name they go with, (offset, problem) for each bad one)."""
     problems = []
-    total = against = 0
+    against = 0
+    for at, name, cs, matched in named(text):
+        cs = [c for c in cs if c[0] in up.lengths and 1 <= c[1] <= c[2] <= up.lengths[c[0]]]
+        if not cs or name not in up.names:
+            continue
+        against += len(cs)
+        if not any(up.at(name, f, a, b) for f, a, b in cs):
+            shown = " ".join(matched.split())
+            problems.append((at, f"`{name}` is not at the lines cited for it in `{shown}`: "
+                             + "; ".join(up.where(name, f) for f in dict.fromkeys(f for f, _, _ in cs))))
+    return against, problems
+
+
+def check_line(up: Upstream, line: str) -> tuple[int, list[str]]:
+    """(citations checked, problems with the files and lines they cite) for one line."""
+    problems = []
+    total = 0
     for m in CITE.finditer(line):
         total += 1
         name, a, b = m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))
@@ -206,19 +272,27 @@ def check_line(up: Upstream, line: str) -> tuple[int, int, list[str]]:
             msg = f"no upstream/{name}"
         elif not 1 <= a <= b <= up.lengths[name]:
             msg = f"{name} has {up.lengths[name]} lines"
-        elif b - a > MAX_RANGE:
+        elif b - a > MAX_RANGE and not up.is_definition(name, a, b):
             msg = f"a range of {b - a + 1} lines cites nothing in particular"
         if msg:
             problems.append(f"bad citation `{m.group(0)}`: {msg}")
-    for name, cs, text in named(line):
-        cs = [c for c in cs if c[0] in up.lengths and 1 <= c[1] <= c[2] <= up.lengths[c[0]]]
-        if not cs or name not in up.names:
-            continue
-        against += len(cs)
-        if not any(up.at(name, f, a, b) for f, a, b in cs):
-            problems.append(f"`{name}` is not at the lines cited for it in `{text}`: "
-                            + "; ".join(up.where(name, f) for f in dict.fromkeys(f for f, _, _ in cs)))
-    return total, against, problems
+    return total, problems
+
+
+def check_continued(up: Upstream, text: str) -> list[tuple[int, str]]:
+    """(offset, problem) for each bare `` `633-634` `` in a named group whose lines its file lacks.
+
+    Known quirks: does not skip groups spanning a blank line (unlike `named()`), and formats a
+    single-line hit as `f:a-a`, so an out-of-range full single-line citation inside a named group
+    bypasses the `not in text` dedup in `main()` and is reported twice.
+    """
+    out = []
+    for m in NAMED_GROUP.finditer(text):
+        for f, a, b in cites(m.group(2)):
+            if f in up.lengths and not 1 <= a <= b <= up.lengths[f]:
+                out.append((m.start(), f"bad citation `{f}:{a}-{b}` (a continued range): {f} has "
+                                       f"{up.lengths[f]} lines"))
+    return out
 
 
 def main() -> int:
@@ -226,12 +300,22 @@ def main() -> int:
     files = [f for d in SRC_DIRS for f in Path(d).rglob("*") if f.suffix in (".lean", ".md") and f.is_file()]
     bad = total = against = 0
     for f in sorted(files):
-        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            n, k, problems = check_line(up, line)
-            total, against = total + n, against + k
+        text = f.read_text(encoding="utf-8", errors="replace")
+        for i, line in enumerate(text.splitlines(), 1):
+            n, problems = check_line(up, line)
+            total += n
             for p in problems:
                 print(f"{f}:{i}: {p}")
                 bad += 1
+        for at, p in check_continued(up, text):
+            if f"`{p.split('`')[1]}`" not in text:  # a full citation is check_line's
+                print(f"{f}:{text.count(chr(10), 0, at) + 1}: {p}")
+                bad += 1
+        k, problems = check_named(up, text)
+        against += k
+        for at, p in problems:
+            print(f"{f}:{text.count(chr(10), 0, at) + 1}: {p}")
+            bad += 1
     print(f"citations: {'ok' if not bad else f'{bad} bad'} ({total} checked, {against} against the name they cite)")
     return 1 if bad else 0
 

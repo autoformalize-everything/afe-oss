@@ -16,7 +16,8 @@ that begin with `[ss, ss]`, and of the buckets `[t, ss]`, by scanning the sorted
 `MainSort.Gt.gt_sound`, `RadixSpec` is `MainSort.Radix.radix_spec`, `OrderSpec` is
 `MainSort.Order.order_spec`, `Step3Spec` is `MainSort.Quadrant.step3_spec` and `ScanSpec` is
 `MainSort.ListScan.scan_spec`; `SimpleSortSpec`, `QuickSortSpec` and `Step2Spec` are not proved
-yet.
+yet. `MainSort.Sort.mainSortSorts_of_parts` puts the parts together: from `QuickSortSpec` and
+`Step2Spec` the main sort sorts the rotations (`Exact.MainSortSorts`).
 
 * `byte`, `rot`, `key2`: the byte at a place read cyclically, the rotation that starts at a place
   (the first `w.size` bytes from there, as numbers: what the specification orders), and its

@@ -5,23 +5,31 @@ import Bzip2.Proofs.Rle.Split
 # The RLE1 counts of the oracle's blocks are at most 251
 
 The strict reader (`Quirks.strict`: the field `allowLongRuns` is `false`) rejects a block with an
-RLE1 count byte above 251, as a run of more than 255 bytes (`Bzip2.Spec.Format.readBlock`,
-`countBytes`: the bytes `Rle1.decStep` takes as counts, after four equal bytes). The writer never
-writes one. A run is cut when it has 255 bytes: `ADD_CHAR_TO_BLOCK` extends the pending run only
-`if (... state_in_len == 255)` is false (`bzlib.c:275-276`), so `state_in_len` is at most 255.
-`add_pair_to_block` (`bzlib.c:216-247`) writes a run of 1 to 3 bytes as it is, and a longer one as
-four copies and the count byte `state_in_len - 4` (`bzlib.c:237-243`), at most 251.
+RLE1 count byte above 251, a run of more than 255 bytes (`Bzip2.Spec.Format.readBlock`;
+`countBytes` finds the bytes that `Rle1.decStep` takes as counts, those that follow four equal
+bytes). The writer never writes one. `ADD_CHAR_TO_BLOCK` extends the pending run only with the
+same byte and while it has fewer than 255 bytes, and otherwise writes it and starts another
+(`bzlib.c:275-283`), so `state_in_len` is at most 255. `add_pair_to_block` (`bzlib.c:216-247`)
+writes a run of 1 to 3 bytes as it is, and a longer one as four copies and the count byte
+`state_in_len - 4` (`bzlib.c:237-243`), at most 251.
 
 This module proves that every block of `Blocks.split` has only such counts
 (`countsOk_of_mem_split`). `CountsOk xs` says that the count bytes of `xs` are at most 251, with
-the count bytes of `Spec.Format.countBytes`, read from the decoder's empty state.
+the count bytes of `Spec.Format.countBytes` found from the decoder's empty state, where the
+reader starts a block.
 
 The proof extends the invariant of `Bzip2.Proofs.Rle.Split` (`Split.Inv`: the decoder, after the
 bytes of the block being filled, may take the pending run, which has 1 to 255 bytes, `Split.RunOk`)
 with `LoopOk`: the closed blocks and the block being filled have `CountsOk` bytes. The count bytes
-of a block that is a concatenation (`countBytes_append`) are those of its parts, and `Compat` says
-that the pending run starts afresh, so that the part written for it is `pair c n`, whose only
-count byte is the one of a run of 4 or more (`countBytes_pair`).
+of a concatenation are those of its parts (`countBytes_append`), and a run that the decoder may
+take starts a run of its own (`Runs.Compat`), so what `add_pair_to_block` writes for a run of `n`
+bytes, `Rle1.pair`, has a count byte only for `n ≥ 4`, namely `n - 4` (`countBytes_pair`).
+
+Edge cases. A run of 255 bytes is the longest and has the count 251; a run of 4 has the count 0.
+A block is closed only between runs, and the run that is pending then is written to the next
+block (`bzlib.c:390-393` do not flush it, `Split.inv_close`), so each block starts from the
+decoder's empty state, as the reader does. The statement holds at every level, also 0, which the
+library rejects (`bzlib.c:159-161`), and for both ways of driving the library (`oneShot`).
 -/
 
 namespace Bzip2.Proofs.Compress.Strict.Counts

@@ -21,7 +21,7 @@ What the strict decoder adds to `Quirks.upstream`, and where the writer guarante
   (`huffman.c:114-146`). This is proved of the oracle's construction, with that loop, in
   `Bzip2.Proofs.Huffman` (`Outer.makeCodeLengths_spec`, `Tables.table_lengths`,
   `choose_lengths`), and put in the strict reader's terms in `Strict.Fields.kraftSum_choose`;
-* at most 18002 selectors: `sendMTFValues` asserts it (`compress.c:455-458`), and
+* at most 18002 selectors: `sendMTFValues` asserts it (`compress.c:456-458`), and
   `Block.selector_size_bounds` has it from the size of a block;
 * RLE1 count bytes of at most 251, as runs end at 255 bytes (`bzlib.c:275-276`):
   `Strict.Counts.countsOk_of_mem_split`;
@@ -44,7 +44,7 @@ open Bzip2.Oracle Bzip2.Oracle.Compress Bzip2.Proofs.Compress.Block
 /-- Every block of the split of an input is `Block.Good`: what `Blocks.split` establishes of it,
 and that the pointer of the transform points at it, which follows from the two sorts the
 compressor uses sorting the rotations, as in `Compress.valid`. -/
-theorem good_of_mem_split (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (input : ByteArray)
+theorem good_of_mem_split_of_sorts (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (input : ByteArray)
     (b : Blocks.Block) (hb : b ∈ Blocks.split level input) : Good level b := by
   have hpos := Bzip2.Proofs.Rle.SplitFacts.size_pos_of_mem_split level hl.1 input false b hb
   have hmax := Bzip2.Proofs.Rle.SplitFacts.size_le_of_mem_split level hl.1 input false b hb
@@ -61,7 +61,7 @@ theorem valid_strict (level : Nat) (input z : ByteArray) (h : Oracle.compress le
     Spec.Format.ValidCompression level input.toList z.toList .strict := by
   obtain ⟨hl, hz⟩ := compress_ok h
   have hgood : ∀ b ∈ (Blocks.split level input).toList, Good level b := fun b hb =>
-    good_of_mem_split level hl input b (Array.mem_toList_iff.1 hb)
+    good_of_mem_split_of_sorts level hl input b (Array.mem_toList_iff.1 hb)
   have hcounts : ∀ b ∈ (Blocks.split level input).toList, Counts.CountsOk b.data.data.toList :=
     fun b hb => Counts.countsOk_of_mem_split level input false b (Array.mem_toList_iff.1 hb)
   refine ⟨hl.1, hl.2, ?_⟩

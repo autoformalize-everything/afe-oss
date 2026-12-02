@@ -7,18 +7,19 @@ import Bzip2.Proofs.Compress.Strict.Fields
 
 `Bzip2.Proofs.Compress.Block.reads_readBlock` says that the specification's `readBlock`, with
 `Quirks.upstream`, reads the bits `blockBody b` of a good block back as its decoded bytes and its
-CRC. `Quirks.strict` adds three checks to `readBlock` (`Bzip2.Spec.Format.readBlock`): the number
-of selectors, the Kraft sum of each table (both in `readSelectors` and `readTables`, see
-`Bzip2.Proofs.Compress.Strict.Fields`), and the RLE1 counts of the block's bytes
-(`allowLongRuns`). `reads_readBlock` here is the same statement for the strict reader. It takes
-what `Block.Good` does not have: that the block's counts are at most 251
+CRC. `Quirks.strict` adds four checks to `readBlock` (`Bzip2.Spec.Format.readBlock`): at most
+18002 selectors, and a Kraft sum neither below nor above 1 for each table (in `readSelectors` and
+`readTables`, `Bzip2.Proofs.Compress.Strict.Fields`), and RLE1 counts of at most 251 in the
+block's bytes (`allowLongRuns`). `reads_readBlock` here is the same statement for the strict
+reader. It takes what `Block.Good` does not have, that the counts of the block are at most 251
 (`Strict.Counts.CountsOk`, which `Blocks.split` establishes of every block it returns).
 
 The block is not randomised (the bit is 0, `compress.c:648`), so the bytes whose counts are
 checked are those the inverse transform returns, the block's own (`Block.decode_bwt_column`).
 The proof is that of the lemma above, with the strict readers of `Fields` for the selectors and
 the tables and the new check, which holds by `hc`, in the place of the one `Quirks.upstream` turns
-off. Everything about the compressor (the transform, the symbols, the CRC) is that lemma's.
+off. Everything about the compressor (the transform, the symbols, the CRC) is that lemma's: the
+steps and the lemmas they use are the same.
 -/
 
 namespace Bzip2.Proofs.Compress.Strict.ReadBlock

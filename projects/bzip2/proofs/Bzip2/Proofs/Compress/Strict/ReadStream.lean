@@ -14,14 +14,15 @@ which adds to the stream reader (`Bzip2.Spec.Format.readStream`):
   `StreamBits.bits_compress` says that what follows the combined CRC is fewer than 8 zero bits;
 * the checks of each block (`Strict.ReadBlock.reads_readBlock`).
 
-That nothing follows the stream is `readStream`'s result leaving no bits: the padding fills the
-last byte, and the reader takes it all (`reads_discardPadding`). A byte after it would be left in
-the result.
+That nothing follows the stream is that `readStream` leaves no bits: the padding fills the last
+byte and `discardPadding` takes all of it (`reads_discardPadding`). `Spec.Format.decode` then has
+no later stream to read and no trailing garbage (`allowTrailingGarbage`), see
+`Strict.decodes_of_valid`.
 
 The proofs are those of `reads_discardPadding`, `reads_readBlocks`, `reads_readStream` and
-`readStream_compress` of `Bzip2.Proofs.Compress.StreamBits`, with the strict reader of a block
-and the padding check, which holds. The stream's header and trailer, and the writer's bits, are
-those lemmas' (`StreamBits.bits_compress`, `reads_expect`, `headerBits_eq`).
+`readStream_compress` of `Bzip2.Proofs.Compress.StreamBits`, with the strict reader of a block and
+the padding check, which holds. The stream's header and trailer, and the writer's bits, are those
+lemmas' (`StreamBits.bits_compress`, `reads_expect`, `headerBits_eq`).
 -/
 
 namespace Bzip2.Proofs.Compress.Strict.ReadStream

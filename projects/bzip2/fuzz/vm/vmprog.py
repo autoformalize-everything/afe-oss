@@ -6,8 +6,9 @@ ALL = 0xE0  # a size byte of class 7: everything available
 
 
 def size(n: int) -> int:
-    """The size byte for n (VM_FORMAT.md, "Sizes"): exact for n < 32 and a few classes, else the
-    nearest class-1 value at or below n."""
+    """A size byte for at most n (VM_FORMAT.md, "Sizes"): exact below 32 and where n is a value
+    of classes 1-3, else the largest value of the class n falls in that is not above n (and
+    280 for 281..511). Class 4 (powers of two) and 5 are written by hand."""
     if n < 32:
         return n
     if n <= 280:

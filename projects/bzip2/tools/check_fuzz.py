@@ -65,7 +65,7 @@ def check_readme(problems: list[str], linked: set[str]) -> None:
             problems.append(f"fuzz/README.md runs build/{name}, which build.sh does not link")
     for target in sorted(set(re.findall(r"run\.sh\s+([a-z0-9_]+)\s+\d", text))):
         if f"{target}_diff" not in linked and target not in linked:
-            problems.append(f"fuzz/README.md runs `run.sh {target}`, but build.sh links no {target}_diff")
+            problems.append(f"fuzz/README.md runs `run.sh {target}`, but build.sh links no {target}_diff or {target}")
     # files named in the layout block and in prose: `ffi/bzip2_oracle.h`, `decompress_diff.c`
     for name in sorted(set(re.findall(r"(?<![\w/.-])((?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
         if not (FUZZ / name).exists() and not (PROJECT / name).exists() and not (REPO / name).exists() \

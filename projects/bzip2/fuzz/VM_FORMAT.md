@@ -55,7 +55,12 @@ A size is then clamped to what is available (input left, output room left).
 | lane `c` | a compressing `bz_stream`, its cursor into `plain` | |
 | lanes `d0`, `d1` | decompressing `bz_stream`s, `small` = 0 and 1; each has a cursor into `src` and its output (capacity 2097152) | |
 
-Appends beyond a capacity are cut at it. Every lane allocates through its own counter
+All state starts empty (cursors 0, nothing initialised) for each input. `c`'s cursor
+persists across `c_end` and `c_init`: a new stream compresses the bytes after what the last
+one consumed, and `comp` keeps every stream. `d_init` (when it makes the calls) sets both `d`
+lanes' cursors to 0 and empties their output.
+
+Appends beyond a capacity are cut at it, and the fingerprint's `len` is what was appended. Every lane allocates through its own counter
 (`allocs`: live allocations), which can be told to fail one allocation (`oom`).
 
 ## Operations
@@ -76,6 +81,9 @@ Ids are permanent. Operands are read in the order listed.
 | 9 | `flip` | `modn(2)` target, `u8` lo, `u8` hi, `u8` x | in `comp` (0) or `raw` (1): byte `(lo + 256·hi) % len` ^= x, where for `comp` `len` leaves out the stream `c` is writing (from its `c_init` until `BZ_STREAM_END` or `c_end`); `skip:empty` if `len` is 0 |
 | 10 | `oom` | `modn(3)` lane, `modn(8)` n | lane `c`, `d0` or `d1`: the next n allocations succeed, the one after fails (once) |
 | 11 | `plain_noise` | `u8` seed, `u8` mask, `size` n | append n bytes: `x := seed`; per byte `x := x·1103515245 + 12345 mod 2^32`, byte = `(x >> 24) & mask` (`ALL` = 150000) |
+
+`d_step` reports `op=d_step:skip:after-error` when either lane is skipped (the other is called
+as usual).
 
 A program runs at most `MAX_STEPS = 256` operations. Then, as if by further steps numbered 256,
 `c_end` if `c` is initialised and `d_end` if either `d` lane is.
@@ -116,8 +124,24 @@ One line per operation, `step=<k> op=<name> ...`, step counting from 0:
 - `allocs`: live allocations after the call.
 - For `d`, one value stands for both lanes while their status, counts and output length agree.
   Otherwise both values are printed, `d0`'s first. The line ends in `skip:oom-path` once an
-  injected allocation failure has hit either lane since `d_init`, else in
+  injected allocation failure has hit either lane since the last `d_init` that made its calls
+  (through the `d_end` after it, until the next such `d_init`), else in
   `quirk:unreported-output` (the lanes differ only by the corrupt-data quirk above).
+- Lines are at most 223 characters.
+
+The other operations print, after `step=<k> op=<name> `:
+
+| operation | rest of the line |
+|---|---|
+| `plain_bytes`, `raw_bytes` | `len=<appended> total=<buffer length>` |
+| `plain_run` | `byte=<xx> len=<appended> total=<plain length>` |
+| `plain_noise` | `seed=<xx> mask=<xx> len=<appended> total=<plain length>` |
+| `flip` | `target=<comp\|raw> pos=<p> xor=<xx>`, or `skip:empty` |
+| `oom` | `lane=<c\|d0\|d1> n=<n>` |
+| `c_init`, `d_init` on an initialised lane | `lane=c skip:reinit`, `lane=d skip:reinit` |
+| an unknown id | `op=unknown skip:unknown-op` |
+
+`<xx>` is two lowercase hex digits; numbers are decimal.
 
 `AFE_VM_TRACE=1` prints every fingerprint to stdout; on a failure the last 48 go to stderr.
 libFuzzer may run an input more than once (a file given on the command line runs twice); each
@@ -144,7 +168,7 @@ Printed verbatim by both implementations:
 |---|---|
 | lockstep | `d0` and `d1` return the same status, consume the same count and produce the same bytes at every `d_init` and `d_step` until `skip:oom-path`. The exception is a call returning `BZ_DATA_ERROR`: there `d0` may produce fewer bytes (a prefix of `d1`'s) |
 | decompress chunking | a `d` lane's output is always a prefix of the reference: `BZ2_bzDecompress` with `small` 1, all of `src` and 2 MiB of room, called until it stops making progress. When the lane first returns `BZ_STREAM_END` or an error, that is the reference's status, with the reference's output (for `d0` after `BZ_DATA_ERROR`, a prefix of it), and on `BZ_STREAM_END` the reference's consumed count. Not checked for a lane an injected failure hit. When the reference filled its 2 MiB, only the prefix is checked |
-| compress chunking | on `BZ_STREAM_END` from `c` (no injected failure): `total_in`/`total_out` match what was consumed and produced; the stream `BZ2_bzBuffToBuffDecompress`es to exactly the bytes consumed since `c_init`; and if no `FLUSH` was accepted, it equals `BZ2_bzBuffToBuffCompress` of them (same level and workFactor) |
+| compress chunking | on `BZ_STREAM_END` from `c` (no injected failure): `total_in`/`total_out` match what was consumed and produced; the stream `BZ2_bzBuffToBuffDecompress`es to exactly the bytes consumed since `c_init`; and if no `FLUSH` was accepted, it equals the one-shot compression of them with the same level and workFactor. That is `BZ2_bzBuffToBuffCompress` if the last byte `c` consumed came in a `BZ_FINISH` call, else one `BZ_RUN` call with all of them and then `BZ_FINISH`. The two differ when the last byte fills a block exactly: `BZ_RUN` closes the block there (`bzlib.c:390-393`), and the pending run gets a block of its own; `BZ_FINISH` flushes it into the same block (`bzlib.c:384-388`). Elsewhere a full block is closed the same way under both, since more input is pending; the VM has found no other way chunking changes the stream |
 | leaks | no live allocation after End, after an Init that failed, or at the end of the program |
 | End | `BZ_OK` on an initialised stream, `BZ_PARAM_ERROR` otherwise |
 | uninitialised | a call on a stream that is not initialised consumes and produces nothing |
@@ -158,4 +182,5 @@ The Lean model computes the same fingerprints from its own state. Comparing the 
 byte-at-a-time compression and decompression, two level-1 blocks, a flush with the fallback
 sort, protocol errors, uninitialised calls and invalid parameters, every early allocation
 failing in turn, calls after a data error and after the end, raw bytes and two streams back to
-back, runs around the RLE thresholds.
+back, runs of exactly 1-5, 255, 256, 259 and 260 bytes, and 99982 bytes that fill a level-1
+block exactly with the last byte pending, finished under `BZ_RUN` and under `BZ_FINISH`.

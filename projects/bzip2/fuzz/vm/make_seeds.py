@@ -62,11 +62,26 @@ def seeds() -> dict[str, bytes]:
          .plain_bytes(b"one").compress_all(1).plain_bytes(b"two").compress_all(2)
          .d_init().d_step().d_step().d_step().d_end())
     s["raw-and-two-streams"] = p.bytes()
-    # a run over 255 and long runs around the RLE1 thresholds
+    # runs around the RLE1 thresholds: 1-5, and 255 (one group), 256, 259, 260 (two groups). A
+    # size byte is exact below 32, for 248 (class 1) and 256 (class 4); others are two runs
     p = Prog()
-    for n in (1, 2, 3, 4, 5, 251, 255, 256, 260):
-        p.plain_run(0x41 + n % 7, size(n) if n < 32 else 0xE0 if n > 255 else size(n))
+    for n in (1, 2, 3, 4, 5, 255, 256, 259, 260):
+        if n < 32:
+            p.plain_run(0x41 + n % 7, size(n))
+        elif n == 256:
+            p.plain_run(0x41 + n % 7, 0x88)
+        else:
+            p.plain_run(0x41 + n % 7, size(248)).plain_run(0x41 + n % 7, size(n - 248))
     s["runs"] = p.compress_all(9).d_init().d_step(size(3), size(7)).d_step().d_end().bytes()
+    # 99982 noise bytes (seed 0) fill a level-1 block exactly (nblock = nblockMAX = 99981) with
+    # the last byte still pending: under BZ_RUN the block closes and the byte gets a block of
+    # its own, under BZ_FINISH it joins the block (check_c_stream in stream_vm.c)
+    full = 0xA0 | 12  # class 5: 99970 + 12
+    s["full-block-run"] = (Prog().plain_noise(0, 0xFF, full).c_init(1).c_step("run", ALL, ALL)
+                           .c_step("finish", 0, ALL).c_step("finish", 0, ALL).c_end()
+                           .d_init().d_step().d_step().d_end().bytes())
+    s["full-block-finish"] = (Prog().plain_noise(0, 0xFF, full).c_init(1).c_step("run", size(4480), ALL)
+                              .c_step("finish", ALL, ALL).c_step("finish", ALL, ALL).c_end().bytes())
     return s
 
 

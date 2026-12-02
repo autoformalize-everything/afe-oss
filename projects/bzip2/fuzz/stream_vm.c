@@ -17,7 +17,9 @@
  *              small 1 and all of the input produces (the reference, run at d_init); when a d
  *              lane ends the stream or first fails, it does so with the reference's status,
  *              output and consumed count. A finished c stream decompresses to exactly the bytes c
- *              consumed, and, unless it was flushed, equals BZ2_bzBuffToBuffCompress of them.
+ *              consumed, and, unless it was flushed, equals the one-shot compression of them:
+ *              BZ2_bzBuffToBuffCompress, or one BZ_RUN and then BZ_FINISH when the last input
+ *              came under BZ_RUN (check_c_stream says why).
  *   leaks      a lane has no live allocation after its End, or after an Init that failed.
  *   End        End returns BZ_OK on an initialised stream and BZ_PARAM_ERROR otherwise.
  *
@@ -195,7 +197,8 @@ static const char *status_name(int status)
 }
 
 #define TRACE_LINES 48
-static char trace[TRACE_LINES][160];
+#define LINE_CAP 224 /* the longest fingerprint line is about 190 characters */
+static char trace[TRACE_LINES][LINE_CAP];
 static unsigned trace_n;
 static int trace_all;
 
@@ -238,10 +241,11 @@ static uint32_t crc32_of(const unsigned char *p, size_t n)
 static struct vm {
     unsigned char *plain, *raw, *comp, *src, *ref;
     size_t plain_len, raw_len, comp_len, src_len, ref_len, ref_consumed;
-    int ref_ret, ref_capped;
+    int ref_ret, ref_capped, ref_valid;
     struct lane c, d[2];
     int c_level, c_wf, c_flushed;
     int c_writing; /* c is initialised and has not returned BZ_STREAM_END: comp from c_comp0 on is its */
+    int c_last_run; /* the last byte c consumed came in a BZ_RUN call (check_c_stream) */
     size_t c_plain0, c_comp0; /* where c's current stream started, in plain and comp */
     int lockstep;
     unsigned step;
@@ -255,7 +259,7 @@ static size_t clamp(size_t want, size_t avail)
 static void line_lane(const char *op, const struct lane *l, const char *ret, size_t in, size_t out,
                       const unsigned char *buf, size_t buf_len)
 {
-    char line[160];
+    char line[LINE_CAP];
     snprintf(line, sizeof line, "step=%u op=%s lane=%s ret=%s in=%zu out=%zu crc=%08x allocs=%ld", vm.step, op,
              l->name, ret, in, out, crc32_of(buf, buf_len), l->allocs);
     fingerprint(line);
@@ -263,7 +267,7 @@ static void line_lane(const char *op, const struct lane *l, const char *ret, siz
 
 static void line_d(const char *op, const int ret[2], const size_t in[2], const size_t out[2])
 {
-    char line[200];
+    char line[LINE_CAP];
     if (vm.lockstep && vm.d[0].out_len == vm.d[1].out_len && ret[0] == ret[1] && in[0] == in[1]
         && out[0] == out[1])
         snprintf(line, sizeof line, "step=%u op=%s lane=d ret=%s in=%zu out=%zu crc=%08x allocs=%ld/%ld", vm.step,
@@ -280,7 +284,7 @@ static void line_d(const char *op, const int ret[2], const size_t in[2], const s
 
 static void line_plain(const char *op, const char *what)
 {
-    char line[160];
+    char line[LINE_CAP];
     snprintf(line, sizeof line, "step=%u op=%s %s", vm.step, op, what);
     fingerprint(line);
 }
@@ -341,6 +345,7 @@ static void op_c_init(struct dec *dd)
         vm.c_wf = (int)wf;
         vm.c_flushed = 0;
         vm.c_writing = 1;
+        vm.c_last_run = 0;
         vm.c_plain0 = vm.c.cursor;
         vm.c_comp0 = vm.comp_len;
     } else if (vm.c.allocs != 0) {
@@ -362,11 +367,34 @@ static void check_c_stream(void)
         fail("compress round trip: the finished stream does not decompress to what was consumed");
     free(back);
     if (vm.c_flushed) return;
-    unsigned char *one = malloc(slen + 1);
-    unsigned olen = (unsigned)slen + 1;
-    r = BZ2_bzBuffToBuffCompress((char *)one, &olen, (char *)plain, (unsigned)plen, vm.c_level, 0, vm.c_wf);
+    /* The stream depends on the chunks in one way only. A block that the input fills exactly
+     * (nblock reaches nblockMAX) with the stream's last byte is closed there under BZ_RUN
+     * (bzlib.c:390-393), and the run still pending goes into a block of its own at BZ_FINISH;
+     * under BZ_FINISH that run is flushed into the same block, which ends the stream
+     * (bzlib.c:384-388). So the reference is BZ2_bzBuffToBuffCompress (all input under
+     * BZ_FINISH) when the last byte came under BZ_FINISH, else one BZ_RUN with all of it, then
+     * BZ_FINISH. */
+    unsigned cap = (unsigned)(plen + plen / 100 + 601), olen = cap;
+    unsigned char *one = malloc(cap);
+    if (!vm.c_last_run) {
+        r = BZ2_bzBuffToBuffCompress((char *)one, &olen, (char *)plain, (unsigned)plen, vm.c_level, 0, vm.c_wf);
+    } else {
+        bz_stream rs;
+        memset(&rs, 0, sizeof rs);
+        r = BZ2_bzCompressInit(&rs, vm.c_level, 0, vm.c_wf);
+        if (r != BZ_OK) fail("reference BZ2_bzCompressInit failed");
+        rs.next_in = (char *)plain;
+        rs.avail_in = (unsigned)plen;
+        rs.next_out = (char *)one;
+        rs.avail_out = cap;
+        r = BZ2_bzCompress(&rs, BZ_RUN);
+        while (r == BZ_RUN_OK || r == BZ_FINISH_OK) r = BZ2_bzCompress(&rs, BZ_FINISH);
+        olen = cap - rs.avail_out;
+        BZ2_bzCompressEnd(&rs);
+        if (r == BZ_STREAM_END) r = BZ_OK;
+    }
     if (r != BZ_OK || olen != slen || memcmp(one, stream, slen) != 0)
-        fail("compress chunking: the stream differs from BZ2_bzBuffToBuffCompress of the same bytes");
+        fail("compress chunking: the stream differs from the one-shot compression of the same bytes");
     free(one);
 }
 
@@ -389,6 +417,7 @@ static void op_c_step(struct dec *dd)
     if (l->init) {
         l->cursor += in;
         vm.comp_len += out;
+        if (in) vm.c_last_run = actions[a] == BZ_RUN;
     } else if (in || out) {
         fail("compress: a stream that is not initialised consumed or produced bytes");
     }
@@ -418,9 +447,15 @@ static void op_d_init(struct dec *dd)
         line_plain("d_init", "lane=d skip:reinit");
         return;
     }
-    vm.src_len = which == 0 ? vm.comp_len : vm.raw_len;
-    memcpy(vm.src, which == 0 ? vm.comp : vm.raw, vm.src_len);
-    reference();
+    const unsigned char *from = which == 0 ? vm.comp : vm.raw;
+    size_t len = which == 0 ? vm.comp_len : vm.raw_len;
+    /* the reference depends on src alone: computed again only when src changes */
+    if (!vm.ref_valid || len != vm.src_len || memcmp(vm.src, from, len) != 0) {
+        vm.src_len = len;
+        memcpy(vm.src, from, len);
+        reference();
+        vm.ref_valid = 1;
+    }
     int ret[2];
     size_t zero[2] = {0, 0};
     for (int k = 0; k < 2; k++) {
@@ -520,11 +555,12 @@ static void op_d_end(void)
     for (int k = 0; k < 2; k++) check_end(&vm.d[k], was[k], ret[k]);
 }
 
-static void append(unsigned char *buf, size_t *len, size_t cap, const uint8_t *p, size_t n)
+static size_t append(unsigned char *buf, size_t *len, size_t cap, const uint8_t *p, size_t n)
 {
     if (n > cap - *len) n = cap - *len;
     memcpy(buf + *len, p, n);
     *len += n;
+    return n;
 }
 
 static void run(struct dec *dd)
@@ -539,7 +575,7 @@ static void run(struct dec *dd)
         switch (op) {
         case 0: /* plain_bytes */
             if (!dec_slice(dd, 255, &bytes, &n)) return;
-            append(vm.plain, &vm.plain_len, PLAIN_CAP, bytes, n);
+            n = append(vm.plain, &vm.plain_len, PLAIN_CAP, bytes, n);
             snprintf(what, sizeof what, "len=%zu total=%zu", n, vm.plain_len);
             line_plain("plain_bytes", what);
             break;
@@ -562,7 +598,7 @@ static void run(struct dec *dd)
         case 7: op_d_end(); break;
         case 8: /* raw_bytes */
             if (!dec_slice(dd, 255, &bytes, &n)) return;
-            append(vm.raw, &vm.raw_len, RAW_CAP, bytes, n);
+            n = append(vm.raw, &vm.raw_len, RAW_CAP, bytes, n);
             snprintf(what, sizeof what, "len=%zu total=%zu", n, vm.raw_len);
             line_plain("raw_bytes", what);
             break;
@@ -617,8 +653,10 @@ static void run(struct dec *dd)
 static void reset(void)
 {
     vm.plain_len = vm.raw_len = vm.comp_len = vm.src_len = vm.ref_len = 0;
+    vm.ref_valid = 0;
     vm.lockstep = 1;
-    vm.c_flushed = 0;
+    vm.c_level = vm.c_wf = vm.c_flushed = vm.c_writing = vm.c_last_run = 0;
+    vm.c_plain0 = vm.c_comp0 = 0;
     struct lane *lanes[3] = {&vm.c, &vm.d[0], &vm.d[1]};
     static const char *names[3] = {"c", "d0", "d1"};
     for (int k = 0; k < 3; k++) {

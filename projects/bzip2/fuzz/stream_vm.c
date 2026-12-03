@@ -12,7 +12,8 @@
  *
  *   lockstep   d0 and d1 return the same status, consume the same number of bytes and produce
  *              the same bytes on every call, until an injected allocation failure takes one of
- *              them elsewhere (on BZ_DATA_ERROR d0 may produce a prefix: "Corrupt data" below).
+ *              them elsewhere (on BZ_DATA_ERROR d0 may produce a prefix, and may return it where
+ *              d1 still returns BZ_OK: "Corrupt data" below).
  *   chunking   what a d lane has produced is always a prefix of what BZ2_bzDecompress with
  *              small 1 and all of the input produces (the reference, run at d_init); when a d
  *              lane ends the stream or first fails, it does so with the reference's status,
@@ -37,7 +38,11 @@
  * but not reported (avail_out, next_out, total_out stay). Small mode reports them. So in that
  * call fast mode may report fewer bytes than small mode, and how many depends on the output
  * chunks: the reference is small mode's, fast mode's output is a prefix of it, and the
- * fingerprint shows both lanes with quirk:unreported-output.
+ * fingerprint shows both lanes with quirk:unreported-output. Fast mode also finds a run that the
+ * end of its block cuts off right after writing the run's last byte (bzlib.c:633-634), even when
+ * the call has no room left; small mode tests the room first (bzlib.c:715, 764) and finds it in
+ * the next call that has some (bzlib.c:730-731, 779-780). So a call may return BZ_DATA_ERROR from
+ * d0 and BZ_OK from d1, with d1's bytes the superset; d1 returns BZ_DATA_ERROR on its next call.
  *
  * Against the oracle. Built with -DSTREAM_VM_ORACLE (fuzz/build.sh does, unless told to build
  * without Lean), the program also hands its input to Bzip2.Oracle.StreamVM.trace through the
@@ -545,7 +550,12 @@ static void op_d_step(struct dec *dd)
     if (vm.d[0].oom_hit || vm.d[1].oom_hit) vm.lockstep = 0;
     line_d(skipped ? "d_step:skip:after-error" : "d_step", ret, in, out);
     if (vm.lockstep) {
-        if (ret[0] != ret[1]) fail("lockstep small=0/1: statuses differ");
+        /* fast mode finds a run cut off by the end of its block in the call that writes the run's
+           last byte, even with no room left; small mode tests the room first and finds it in the
+           next call that has some (bzlib.c:633-634 against 715, 730-731, 764, 779-780): there
+           fast mode says BZ_DATA_ERROR where small mode says BZ_OK. Both lanes really ran. */
+        int early = ret[0] == BZ_DATA_ERROR && ret[1] == BZ_OK && !skipped;
+        if (ret[0] != ret[1] && !early) fail("lockstep small=0/1: statuses differ");
         if (in[0] != in[1]) fail("lockstep small=0/1: consumed counts differ");
         /* fast mode does not report what it wrote in the call that finds the data corrupt */
         if (ret[0] == BZ_DATA_ERROR && !skipped ? out[0] > out[1] : out[0] != out[1])

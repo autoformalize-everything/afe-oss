@@ -58,7 +58,7 @@ theorem core_setS (s m : State) : core (setS s m) = core m := rfl
 
 /-- Takes a program apart along `Sim`'s closure lemmas, and an exception that is not
 `Ret.needInput` for granted. -/
-scoped macro "cont_sim0" : tactic => `(tactic| repeat' (first
+scoped macro (name := contSim0) "cont_sim0" : tactic => `(tactic| repeat' (first
   | (apply Sim.stop'; intro h; cases h)
   | sim_step))
 
@@ -90,7 +90,7 @@ theorem sim_selectorsDone (s : State) :
   cont_sim0
 
 /-- `cont_sim0`, with the helpers above. -/
-scoped macro "cont_sim" : tactic => `(tactic| repeat' (first
+scoped macro (name := contSim) "cont_sim" : tactic => `(tactic| repeat' (first
   | exact sim_lookup _ _ | exact sim_groupDone _ | exact sim_codingCheck _
   | exact sim_mapDone _ | exact sim_selectorsDone _
   | (apply Sim.stop'; intro h; cases h)

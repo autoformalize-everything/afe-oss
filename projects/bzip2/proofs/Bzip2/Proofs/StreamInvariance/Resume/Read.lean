@@ -134,7 +134,8 @@ theorem run_getBits (label : Pc) (n : Nat) (m : State) : (getBits label n).run.r
     rfl
 
 /-- `getBits` does not see what `core` forgets. -/
-theorem getBits_core (label : Pc) (n : Nat) : Sim (Img core) (fun _ => True) Any (getBits label n) := by
+theorem getBits_core (label : Pc) (n : Nat) :
+    Sim (Img core) (fun _ => True) Any (getBits label n) := by
   intro m₁ m₂ r m₁' hR h
   rw [Img] at hR
   subst hR

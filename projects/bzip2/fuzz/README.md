@@ -13,6 +13,7 @@ Layout (the `bzip2/fuzz/*` tasks create it):
                          from corpus/bzip2-tests)
     coverage.sh TARGET [DIR...]  which lines and branches of libbz2 the seeds (and DIR...) reach
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
+    test_fix_crcs.sh     checks decompress_diff.c's CRC repair (multi-block streams; seconds)
     compress_diff.c      each side decompresses the other's output to the input, and the
                          two compressed streams are byte-identical
     stream_vm.c          libbz2's streaming API against itself and, built with
@@ -53,9 +54,26 @@ output limit). The header comment of `decompress_diff.c` says how each verdict a
 count are obtained.
 
 A mutation inside a block nearly always breaks the block's CRC, and then both sides say `data`.
-So the harness has its own mutator: after libFuzzer's mutation, half the time, it rewrites the
-first block's CRC and the combined CRC to match what libbz2 decodes. Mutated blocks then
-decode, and their bytes are compared.
+So the harness has its own mutator: after libFuzzer's mutation, half the time, `fix_crcs`
+rewrites every CRC of the stream: each block's stored CRC becomes the CRC of the bytes the
+block decompresses to, and the combined CRC after the end-of-stream magic becomes the
+combination of the block CRCs, both as libbz2 computes them (`bzlib.c:824-835`). Mutated blocks
+then decode, in any block of the stream, and their bytes are compared.
+
+The blocks are found by libbz2's own progress, not by a scan for the block magic (which can
+occur inside a block's data): `fix_crcs` has `BZ2_bzDecompress` decode the stream once and stop
+at the first CRC error, takes the block's CRC from the decoder's state and writes it into the
+stream, lets the decoder accept the block, and reads the bit position where the next magic
+starts from the decoder's input position. If a block magic is there, the 32 bits after it, which
+the decoder has not read yet, get a placeholder, so that the next block's CRC is an error too
+and the decoder stops at it. Only CRC fields change; a stream broken before some block is
+repaired up to there and left as it is after it. The header comment of `decompress_diff.c`
+gives the steps and the cases. `sh projects/bzip2/fuzz/test_fix_crcs.sh` checks it: it
+builds `decompress_diff.c` with `-DFIX_CRCS_TEST` (a `main` instead of the libFuzzer entry
+points) and, on `corpus/seed/made-two-blocks.bz2` and a three-block stream made with the
+vendored bzip2, damages every CRC, repairs them, and requires the original bytes back; it also
+changes a byte of the second block and requires that libbz2 then fails, if at all, with
+something other than a CRC error.
 
 Run it from the repository root (it builds first when a source is newer than the binary):
 

@@ -4,10 +4,10 @@ import Bzip2.Proofs.Compress.Writer
 # Stream invariance, `BZ_RUN` then `BZ_FINISH`: writers with bytes already handed out
 
 The resumable compressor writes a stream into the bit buffer `s->bsBuff` and moves the whole
-bytes out to `zbits` (`bsW`, `compress.c:73-78`); the one-shot writer
-(`Bzip2.Oracle.Compress.Stream`) keeps every byte in one `BitWriter`. `shift p w` is the writer
-`w` with the bytes `p` before its own: the one-shot writer, when `p` are the bytes the stream has
-already handed out and `w` the stream's bit buffer.
+bytes out to `zbits` (`bsNEEDW`, `compress.c:58-67`, in `bsW`, `compress.c:73-78`); the one-shot
+writer (`Bzip2.Oracle.Compress.Stream`) keeps every byte in one `BitWriter`. `shift p w` is the
+writer `w` with the bytes `p` before its own: the one-shot writer, when `p` are the bytes the
+stream has already handed out and `w` the stream's bit buffer.
 
 A function that appends a fixed list of bits to every well-formed writer (`Writer.Writes`) does
 not look at the bytes before the pending bits, so it commutes with `shift` (`Writes.shift`): a

@@ -195,9 +195,11 @@ theorem loop_out_finish {fuel : Nat} {parser : Machine.State} {out : Output.Stat
     (hq : (Crc.finalise (Output.run parser.small out avail).state.crc !=
       (Output.run parser.small out avail).state.storedCrc) = false) :
     loop (fuel + 1) ⟨.output, parser, out, cc⟩ avail p =
-      loop fuel ⟨.parsing, { parser with pc := .blkhdr1 }, (Output.run parser.small out avail).state,
-        Crc.combine cc (Crc.finalise (Output.run parser.small out avail).state.crc)⟩
-        (Output.run parser.small out avail).avail (p ++ (Output.run parser.small out avail).bytes) := by
+      loop fuel
+        ⟨.parsing, { parser with pc := .blkhdr1 }, (Output.run parser.small out avail).state,
+          Crc.combine cc (Crc.finalise (Output.run parser.small out avail).state.crc)⟩
+        (Output.run parser.small out avail).avail
+        (p ++ (Output.run parser.small out avail).bytes) := by
   rw [loop.eq_2]
   simp [hc, hf, hq]
 
@@ -217,7 +219,8 @@ the loop from `produced = p` is the loop from `ByteArray.empty`, with `p` in fro
 theorem loop_acc (fuel : Nat) :
     ∀ (s : State) (avail : Nat) (p : ByteArray),
       ∃ (st : Status) (s' : State) (X : ByteArray),
-        loop fuel s avail ByteArray.empty = (st, s', X) ∧ loop fuel s avail p = (st, s', p ++ X) := by
+        loop fuel s avail ByteArray.empty = (st, s', X) ∧
+          loop fuel s avail p = (st, s', p ++ X) := by
   induction fuel with
   | zero => intro s avail p; exact ⟨.ok, s, ByteArray.empty, rfl, by simp [loop]⟩
   | succ fuel ih =>
@@ -250,7 +253,8 @@ theorem loop_acc (fuel : Nat) :
           loop_parse_dataError hr, by rw [loop_parse_dataError hr, ByteArray.append_empty]⟩
       | dataErrorMagic =>
         exact ⟨.dataErrorMagic, ⟨.halted .dataErrorMagic, m', out, cc⟩, ByteArray.empty,
-          loop_parse_dataErrorMagic hr, by rw [loop_parse_dataErrorMagic hr, ByteArray.append_empty]⟩
+          loop_parse_dataErrorMagic hr,
+          by rw [loop_parse_dataErrorMagic hr, ByteArray.append_empty]⟩
       | memError =>
         exact ⟨.memError, ⟨.halted .memError, m', out, cc⟩, ByteArray.empty,
           loop_parse_memError hr, by rw [loop_parse_memError hr, ByteArray.append_empty]⟩

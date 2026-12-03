@@ -126,8 +126,8 @@ theorem pinv_blkhdr1 {input : ByteArray} {m' mw : Machine.State} (hok : ParserOk
     (hc : core mw = core { m' with inEnd := input.size }) (hw : mw.alloc.failIn = none) :
     PInv input m'.pos { m' with pc := .blkhdr1 } { mw with pc := .blkhdr1 } := by
   refine pinv_of_view (parserOk_blkhdr1 hok) hin hf ?_ hw
-  exact view_of_core (congrArg (fun x : Machine.State => { x with pc := Machine.Pc.blkhdr1 }) hc.symm)
-    hf hw
+  exact view_of_core
+    (congrArg (fun x : Machine.State => { x with pc := Machine.Pc.blkhdr1 }) hc.symm) hf hw
 
 /-! ### The output stage -/
 

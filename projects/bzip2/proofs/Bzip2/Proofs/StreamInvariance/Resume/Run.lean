@@ -4,18 +4,20 @@ import Bzip2.Proofs.StreamInvariance.Resume.Ok
 /-!
 # Stream invariance: a call of the parser, arm by arm
 
-`Parser.run` is `Parser.go` with `bits m + 2` arms to run, where `bits m` is the number of bits
-the state can still read (`Bzip2.Proofs.StreamInvariance.Resume.Read.bits`). The arms of a state
-that is `ParserOk` read at least one bit each (`Resume.Ok.ok_nb`), so `go` with `bits m + 1` arms
-never runs out of them, and any more arms are of no use (`go_fuel`): the call ends when an arm
-does. `arm_step` is the one arm that goes on, and every statement here about `go` is by induction
-on the arms, from the facts about one arm in `Bzip2.Proofs.StreamInvariance.Resume.Call`:
+`Parser.run` is `BZ2_decompress` (`decompress.c:106-647`) on a state: `Parser.go` with `bits m + 2`
+arms to run, where `bits m` is the number of bits the state can still read
+(`Bzip2.Proofs.StreamInvariance.Resume.Read.bits`). The arms of a state that is `ParserOk` read at
+least one bit each (`Resume.Ok.ok_nb`), so `go` with `bits m + 1` arms never runs out of them, and
+any more arms are of no use (`go_fuel`): the call ends when an arm does. `arm_step` is the one arm
+that goes on, and every statement here about `go` is by induction on the arms, from the facts
+about one arm in `Bzip2.Proofs.StreamInvariance.Resume.Call`:
 * a call is `ParserOk` where it ends (`go_ok`);
 * a call that did not run out of input ends the same way with a later end of the window
   (`go_extend`);
 * a call that ran out of input has taken all of it (`go_need`), and a call from the state it left,
   with more input, is the call from the start with it (`go_resume`);
 * the mode and the allocator do not change a call (`go_core`).
+`run_iff` and `run_congr` turn these into statements about `Parser.run`.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Resume.Run

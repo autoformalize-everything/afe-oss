@@ -7,9 +7,13 @@ import Bzip2.Proofs.StreamInvariance.Resume.Read
 An arm of `Parser.arm` runs `getBits` and then `cont` (`Bzip2.Proofs.StreamInvariance.Resume.Arms`).
 `arm_run` is its run in these terms: the bytes `fill` takes, then the bits or the end of the call
 (`Bzip2.Proofs.StreamInvariance.Resume.Read.run_getBits`), then `cont`, whose facts are in
-`Bzip2.Proofs.StreamInvariance.Resume.Cont`. This module is what an arm does when the end of the
-window moves (`arm_ext`, `arm_resume`), to the bits there are to read (`arm_bits`), and when the
-mode and the allocator are not those of the state it runs on (`arm_core`).
+`Bzip2.Proofs.StreamInvariance.Resume.Cont`. This module is what an arm does
+* to the bits there are to read (`arm_bits`);
+* when the end of the window moves: an arm that does not end the call for lack of input does not
+  see it (`arm_ext`); one that ended it for lack of input stopped at the end of the window
+  (`arm_inEnd`, `arm_pos`, `arm_need`), and goes on from there as if it had had the input from
+  the start (`arm_resume`);
+* when the mode and the allocator are not those of the state it runs on (`arm_core`).
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Resume.Call

@@ -18,6 +18,9 @@ Layout (the `bzip2/fuzz/*` tasks create it):
                          same byte-coded program (VM_FORMAT.md)
     VM_FORMAT.md         the stream VM's wire format, fingerprints and checks: the contract
                          the Lean model of the VM follows
+    unit/NAME_diff.c     unit harnesses: one internal libbz2 function against its oracle
+                         function ("Unit harnesses" below)
+    unit/unit.h          their helpers: the Lean module's start, ByteArrays, AFE-FUZZ lines
     vm/vmprog.py         writes VM programs (seeds, tests)
     vm/make_seeds.py     rewrites corpus/stream_vm-seed/
     corpus/seed/         committed seed inputs; build/ and other corpora are not committed
@@ -141,6 +144,38 @@ Lean-runtime GMP number allocated.
 afterwards. Calls outside the API are not made: `BZ2_bzDecompress` again
 after `BZ_DATA_ERROR` or `BZ_MEM_ERROR` (undefined behaviour, a leak;
 `docs/upstream-bugs/stream-vm-call-after-error.md`).
+
+## Unit harnesses
+
+A unit harness calls one internal libbz2 function directly and compares it with the oracle
+function that follows it: no stream around it, so no CRC or header stands between the fuzzer
+and the function, and the harness states exactly what the C function is given. The internal
+functions are global symbols of the library objects (`docs/surface-area.md` §6); a `static`
+one is reached by including its C file from `build/upstream/` in the harness.
+
+A harness `NAME` is two files, and adding them is all it takes (no list names them):
+
+- `unit/NAME_diff.c`: the libFuzzer harness. Its header comment gives the input layout and
+  the C function's preconditions, with the C lines they come from. It starts its Lean module
+  in `LLVMFuzzerInitialize` with `unit_init(initialize_bzip2_Bzip2_Ffi_Unit_NAME)`, and on a
+  disagreement prints the details and then `unit_fail("NAME: ...")`, which prints one
+  `AFE-FUZZ:` line in stable words (no numbers) and aborts.
+- `ffi/Bzip2/Ffi/Unit/NAME.lean` (`NAME` capitalised, `Huffman` for `huffman`): module
+  `Bzip2.Ffi.Unit.NAME`, the oracle calls the harness needs as `@[export]` functions over
+  `ByteArray`s and machine numbers, in the format of `Bzip2.Ffi.Unit.Bytes` (numbers as
+  32-bit little-endian words). The harness declares them `extern`.
+
+`build.sh` builds every `unit/*_diff.c` into `build/NAME_diff`, the Lake library `Bzip2Ffi`
+builds every `Bzip2.Ffi.Unit` module, and `run.sh NAME` runs it. A process starts one Lean
+module (`ffi/bzip2_ffi.h`). `tools/check_fuzz.py` checks that each harness has its module and
+starts it.
+
+`unit/huffman_diff.c` is the reference harness: `BZ2_hbMakeCodeLengths`, `BZ2_hbAssignCodes`
+and `BZ2_hbCreateDecodeTables` (`huffman.c:63-200`) against `Bzip2.Oracle.Compress.Huffman`
+and `Bzip2.Oracle.Decompress.Huffman`, on any alphabet size, frequencies, lengths and
+`minLen`/`maxLen` within the functions' preconditions. Its inputs are at most 778 bytes:
+
+    projects/bzip2/fuzz/run.sh huffman 60 -max_len=800
 
 ## Seeds
 

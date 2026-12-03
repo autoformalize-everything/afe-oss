@@ -57,3 +57,14 @@ link "$build/compress_diff" "-fsanitize=address,undefined,fuzzer" "$build/compre
     -I"$project/fuzz/ffi" -I"$build/upstream" -I"$lean_prefix/include" \
     -c fuzz/stream_vm.c -o "$build/stream_vm.o"
 link "$build/stream_vm" "-fsanitize=address,undefined,fuzzer" "$build/stream_vm.o"
+
+# Unit harnesses (README.md, "Unit harnesses"): every fuzz/unit/NAME_diff.c is built into
+# build/NAME_diff, so a harness is added by adding its files, and no list here names them.
+for source in fuzz/unit/*_diff.c; do
+    [ -e "$source" ] || continue
+    name=$(basename "$source" .c)
+    "$cc" -std=c11 -O1 -g -fno-omit-frame-pointer $sanitizers \
+        -I"$project/fuzz/unit" -I"$project/fuzz/ffi" -I"$build/upstream" -I"$lean_prefix/include" \
+        -c "$source" -o "$build/$name.o"
+    link "$build/$name" "-fsanitize=address,undefined,fuzzer" "$build/$name.o"
+done

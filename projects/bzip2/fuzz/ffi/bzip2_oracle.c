@@ -1,4 +1,5 @@
 #include "bzip2_oracle.h"
+#include "bzip2_ffi.h"
 
 #include <lean/lean.h>
 #include <pthread.h>
@@ -18,31 +19,43 @@ extern lean_object *bzip2_oracle_lean_stream_vm(lean_object *input);
 extern void __lsan_disable(void) __attribute__((weak));
 extern void __lsan_enable(void) __attribute__((weak));
 
-static pthread_once_t init_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
+static lean_object *(*init_module)(uint8_t) = NULL;
 static int init_status = BZ_CONFIG_ERROR;
 
-static void initialize(void)
+static int initialize(lean_object *(*initialize_module)(uint8_t))
 {
     if (__lsan_disable != NULL)
         __lsan_disable();
-    lean_object *res = initialize_bzip2_Bzip2_Ffi_Oracle(1);
+    lean_object *res = initialize_module(1);
     if (__lsan_enable != NULL)
         __lsan_enable();
     if (lean_io_result_is_error(res)) {
         lean_dec(res);
-        return;
+        return BZ_CONFIG_ERROR;
     }
     lean_dec(res);
     lean_io_mark_end_initialization();
     lean_init_task_manager();
-    init_status = BZ_OK;
+    return BZ_OK;
+}
+
+int bzip2_ffi_init(lean_object *(*initialize_module)(uint8_t))
+{
+    if (initialize_module == NULL || pthread_mutex_lock(&init_lock) != 0)
+        return BZ_CONFIG_ERROR;
+    if (init_module == NULL) {
+        init_module = initialize_module;
+        init_status = initialize(initialize_module);
+    }
+    int status = init_module == initialize_module ? init_status : BZ_CONFIG_ERROR;
+    pthread_mutex_unlock(&init_lock);
+    return status;
 }
 
 int bzip2_oracle_init(void)
 {
-    if (pthread_once(&init_once, initialize) != 0)
-        return BZ_CONFIG_ERROR;
-    return init_status;
+    return bzip2_ffi_init(initialize_bzip2_Bzip2_Ffi_Oracle);
 }
 
 void bzip2_oracle_result_free(bzip2_oracle_result *result)

@@ -107,16 +107,24 @@ other side's stream to those bytes. The C compressor uses `workFactor = 0`, whic
 as 30 (`bzlib.c:1269`). A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
 
 It also compares the two compressed streams byte for byte, since the oracle's compressor is
-byte-exact. That check is on by default; building with `-DAFE_FUZZ_BYTE_EXACT=0` turns it off,
-leaving the round trips.
+byte-exact. That check is on by default. To leave only the round trips, change the
+`#define AFE_FUZZ_BYTE_EXACT` in `compress_diff.c` to 0: `build.sh` takes no extra compiler
+flags, and the edit makes `run.sh` rebuild.
 
 Run the committed seeds with:
 
     projects/bzip2/fuzz/run.sh compress 60 -runs=0
 
-libFuzzer lengthens its inputs slowly, so a short run stays below a hundred bytes and only
-reaches `fallbackSort`: `BZ2_blockSort` (`blocksort.c:1044`) sends only blocks of 10000
-bytes or more to `mainSort`. To reach them, let it pick any length from the start:
+The seeds include `sample1.bz2` and `sample2.bz2` (32348 and 73732 bytes), which to this
+harness are input data, and already compressed, so run-length coding barely shortens them:
+their blocks go to `mainSort`. `BZ2_blockSort` (`blocksort.c:1044`) uses it for blocks of
+10000 bytes or more after run-length coding, and sorts again with `fallbackSort` when a block is
+too repetitive for its work budget (`blocksort.c:1076-1079`).
+
+A corpus without large inputs stays small: libFuzzer lengthens inputs slowly, and from an empty
+corpus a 90-second run stayed under 100 bytes. `-len_control=0` lets it pick any length up to
+`-max_len` from the start (in 90 seconds from an empty corpus, about 6700 coverage counters
+instead of 4300):
 
     projects/bzip2/fuzz/run.sh compress 600 -max_len=150000 -len_control=0
 

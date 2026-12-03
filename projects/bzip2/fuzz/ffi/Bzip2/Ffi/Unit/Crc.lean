@@ -17,8 +17,8 @@ namespace Bzip2.Ffi.Unit.Crc
 
 open Bzip2.Ffi.Unit
 
-/-- `Crc.table`, one word per entry. The argument is ignored: an exported function takes one, and
-an exported constant would be a C global instead. -/
+/-- `Crc.table`, one word per entry. The argument is ignored: it makes the export a function, which
+the harness calls once. -/
 @[export bzip2_unit_lean_crc_table]
 def table (_ : Unit) : ByteArray :=
   Bytes.ofNats (Bzip2.Oracle.Crc.table.map (·.toNat))

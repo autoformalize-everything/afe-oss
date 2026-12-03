@@ -8,10 +8,11 @@
                or not the block has it (docs/DEVIATIONS.md, "Not deviations")
      1 byte    flags: bit 0 takes the stride below from the input (otherwise 1), bit 1 reads
                the body as runs, bit 2 takes nblock below from the input (otherwise the
-               expanded body's length)
+               expanded body's length), bits 3-7 a shift k, taken modulo 20, for that nblock
      3 bytes   stride, little-endian (with bit 0)
      3 bytes   offset, little-endian
-     3 bytes   nblock - 1, little-endian, modulo 900000 (with bit 2)
+     3 bytes   v for nblock = 1 + ((v % 900000) >> k), little-endian (with bit 2): k spreads
+               the sizes over every scale, so that most executions stay fast
      the rest  body: its bytes, or with bit 1 runs of 3 bytes each, a byte and a 16-bit
                little-endian count c for c + 1 copies of it; an empty body is one byte 0
 
@@ -22,11 +23,12 @@
    least 1: BZ2_compressBlock calls generateMTFValues only on a block that is not empty
    (compress.c:630-651).
 
-   s->ptr: any permutation of 0..nblock-1 will do (generateMTFValues only reads it,
-   compress.c:166), so it is ptr[i] = (offset + stride * i) % nblock, with offset reduced
-   modulo nblock and stride = 1 + (stride % nblock), raised to the next number coprime to
-   nblock (nblock itself becoming 1). The all-zero header gives ptr[i] = i, so ptr[0] = 0 and the C wraps j = -1 to
-   nblock - 1 (compress.c:166).
+   s->ptr: any permutation of 0..nblock-1 will do (generateMTFValues uses ptr[i] only to
+   pick the byte before position ptr[i], compress.c:166-167, and needs no sorted order), so
+   it is ptr[i] = (offset + stride * i) % nblock, with offset reduced modulo nblock and
+   stride = 1 + (stride % nblock), raised to the next number coprime to nblock (nblock
+   itself becoming 1). The all-zero header gives ptr[i] = i, so ptr[0] = 0 and the C wraps
+   j = -1 to nblock - 1 (compress.c:166).
 
    s->inUse: the block's bytes, as add_pair_to_block marks them (bzlib.c:223, bzlib.c:238),
    and those of the extra map.
@@ -178,7 +180,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     uint8_t flags = unit_u8(&in);
     uint32_t stride_in = unit_u24(&in), offset_in = unit_u24(&in), nblock_in = unit_u24(&in);
     size_t body_len = expand_body(&in, flags & 2, body);
-    Int32 nblock = (flags & 4) ? (Int32)(1 + nblock_in % MAX_NBLOCK) : (Int32)body_len;
+    Int32 nblock = (flags & 4) ? (Int32)(1 + ((nblock_in % MAX_NBLOCK) >> ((flags >> 3) % 20)))
+                               : (Int32)body_len;
 
     EState *s = calloc(1, sizeof(EState));
     UInt32 *arr1 = malloc((size_t)nblock * sizeof(UInt32));

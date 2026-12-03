@@ -137,8 +137,9 @@ theorem bits_before {wf lv : Nat} {s : State} {bs : List Blocks.Block} {P O : Li
   rw [hb, hdr]
   simp [hout]
 
-/-- Closing a full block under `BZ_RUN` (`bzlib.c:390-393`): the block joins the closed ones, the
-run pending stays, and its bits are written after the header (if it is the first closing). -/
+/-- Closing a full block in `handle_compress` (`bzlib.c:390-393`), as under `BZ_RUN`: the block
+joins the closed ones, the run pending stays, and its bits are written after the header (if it is
+the first closing). -/
 theorem sInv_closeFull {wf lv : Nat} {s : State} {bs : List Blocks.Block} {P O : List UInt8}
     (h : SInv wf lv s bs P O false) (hout : s.outputting = false)
     (hfull : Blocks.nblockMax lv ≤ s.rl.block.size) :

@@ -77,7 +77,8 @@ theorem block_output_of_outInit {h : Header} {b : Bzip2.Oracle.Decompress.Symbol
   rw [hc] at ho
   simp only [Except.ok.injEq] at ho
   subst ho
-  obtain ⟨out, hout, hun⟩ := Output.unRLE_of_rem _ _ _ _ _ _ bytes hrem
+  obtain ⟨out, hout, hun⟩ := Output.unRLE_of_rem_of_one_le _ _ _ _ _ _ bytes
+    (by rw [Rle.Output.next_used]) hrem
   refine ⟨{ bytes := out, blockCRC := h.storedBlockCRC }, ?_, hout, rfl⟩
   simp only [bind, Except.bind, hun, hcrc, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   rfl

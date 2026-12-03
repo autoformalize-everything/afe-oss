@@ -34,10 +34,10 @@ fast loop's entries other than the top have their own remainders (`remAt`): at
 `s_state_out_len_eq_one` the last byte of the run is left whatever `len` says, and before a new
 run nothing of a run is. Corruption is reported only where `tail` is cut off.
 
-The stub `unRLE_of_rem` does not hold as stated (`not_unRLE_of_rem`): its walk may not have taken
-any step, and `unRLE` then needs `nb + 2` passes, one more than the `nb + 1` of the statement,
-when every run of the block is one byte. `unRLE_of_rem_of_one_le` adds `1 ≤ w.used`, which holds
-for the walk `Parser.finishBlock` hands over: it has read `k0`.
+The statement without `1 ≤ w.used` does not hold (`not_unRLE_of_rem`): a walk that may not have
+taken any step needs `nb + 2` passes of `unRLE`, one more than the `nb + 1` that `Block.output`
+gives it, when every run of the block is one byte. `unRLE_of_rem_of_one_le` has `1 ≤ w.used`, which
+holds for the walk `Parser.finishBlock` hands over: it has read `k0`.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Output
@@ -617,7 +617,7 @@ theorem unRLE_of_rem_of_one_le (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : 
   have hempty : (ByteArray.emptyWithCapacity nb).data = #[] := rfl
   rw [Rle.Split.toList_eq, hempty, Array.empty_append, List.toList_toArray]
 
-/-- `unRLE_of_rem` as stated does not hold: a walk that has not taken its first step
+/-- `unRLE_of_rem_of_one_le` needs `1 ≤ w.used`: a walk that has not taken its first step
 (`w.used = 0`) needs `nb + 2` passes of `unRLE` when its runs are all single bytes. Here a block
 of no byte, whose walk then reads one byte past its end: `rem` is that byte, and `unRLE` with one
 pass of fuel runs out. -/
@@ -635,17 +635,5 @@ theorem not_unRLE_of_rem :
     simp [readRun, Walk.next, tail_of_eq]
   obtain ⟨out, -, hout⟩ := hall _ _ _ _ _ _ _ hrem
   simp [unRLE, Walk.next] at hout
-
-/-- From the state `Parser.finishBlock` makes (`decompress.c:524-584`), when the whole block can
-be written (`rem` ends no cut-off run), `Block.unRLE` on the same walk gives the same bytes and
-the CRC state of folding them in. FALSE as stated (`not_unRLE_of_rem`, a walk with `w.used = 0`);
-`unRLE_of_rem_of_one_le` is the statement with `1 ≤ w.used`. -/
-theorem unRLE_of_rem (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8)
-    (storedCrc : UInt32) (bytes : List UInt8)
-    (h : rem (start tt rnd nb w k0 storedCrc) = (bytes, false)) :
-    ∃ out : ByteArray, out.toList = bytes ∧
-      unRLE tt rnd nb w k0 (ByteArray.emptyWithCapacity nb) Crc.init (nb + 1) =
-        .ok (out, bytes.foldl Crc.updateByte Crc.init) := by
-  sorry
 
 end Bzip2.Proofs.StreamInvariance.Output

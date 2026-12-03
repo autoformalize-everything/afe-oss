@@ -9,7 +9,9 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     ffi/                 Lean side: @[export] C entry points over Bzip2.Oracle, and their header
     build.sh             builds libbz2, the oracle library and the harnesses into build/
     run.sh TARGET SECS   runs one harness for SECS seconds on corpus/TARGET (seeded from
-                         corpus/TARGET-seed if there is one, else corpus/seed)
+                         corpus/TARGET-seed if there is one, else corpus/seed; decompress also
+                         from corpus/bzip2-tests)
+    coverage.sh TARGET [DIR...]  which lines and branches of libbz2 the seeds (and DIR...) reach
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
     compress_diff.c      each side decompresses the other's output to the input; optional
                          byte-identical output check (off until compress/byte-exact)
@@ -24,6 +26,7 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     vm/vmprog.py         writes VM programs (seeds, tests)
     vm/make_seeds.py     rewrites corpus/stream_vm-seed/
     corpus/seed/         committed seed inputs; build/ and other corpora are not committed
+    corpus/bzip2-tests/  the bzip2-tests collection's .bz2 files under 100 kB ("Seeds" below)
     corpus/stream_vm-seed/  committed stream VM programs
     make_seeds.py        rewrites corpus/seed/
 
@@ -58,7 +61,7 @@ Run it from the repository root (it builds first when a source is newer than the
 
     projects/bzip2/fuzz/run.sh decompress 120
 
-It reads and grows `corpus/decompress/`, reads `corpus/seed/`, and writes a crashing input to
+It reads and grows `corpus/decompress/`, reads `corpus/seed/` and `corpus/bzip2-tests/`, and writes a crashing input to
 `build/artifacts/decompress/crash-<sha1>`, after printing a stable disagreement line (for
 instance `AFE-FUZZ: verdict libbz2=data oracle=eof`). The exit status is non-zero when it
 found something. The standing campaign is configured in afe-tasks' `tasks/bzip2/fuzz.toml`
@@ -74,7 +77,8 @@ much faster. Every crash lands in `build/artifacts/decompress/`. Shrink the corp
 (`-merge=1` into a fresh directory, then replace `corpus/decompress/` with it):
 
     projects/bzip2/fuzz/build/decompress_diff -merge=1 /tmp/merged \
-        projects/bzip2/fuzz/corpus/decompress projects/bzip2/fuzz/corpus/seed
+        projects/bzip2/fuzz/corpus/decompress projects/bzip2/fuzz/corpus/seed \
+        projects/bzip2/fuzz/corpus/bzip2-tests
 
 Reproduce and minimise a crash:
 
@@ -193,3 +197,72 @@ Regenerate them:
     python3 projects/bzip2/fuzz/make_seeds.py "$b"
 
 `git status` must show no change afterwards.
+
+`corpus/bzip2-tests/` is a second seed directory of the `decompress` target, which `run.sh`
+reads after `corpus/seed/` (libFuzzer reads directories recursively). It is not under
+`corpus/seed/` because `make_seeds.py` deletes and rewrites that directory. Its files, their
+licenses and how it was made are in `corpus/bzip2-tests/README.md`. The directory is ignored by
+the root `.gitignore` (`/projects/bzip2/fuzz/corpus/*/`), so a new file there needs
+`git add -f`.
+
+## Coverage
+
+`coverage.sh TARGET [CORPUS_DIR...]` reports which lines and branches of libbz2 a harness
+reaches. `TARGET` is named as for `run.sh` (`decompress`, `compress`, `stream_vm`, a unit
+harness such as `huffman`). It builds libbz2 from `upstream/*.c` with
+`-fprofile-instr-generate -fcoverage-mapping` into the directory `coverage` under `build/` (only libbz2 is
+instrumented, so the report is about the C library and not the oracle or the harness), links
+the harness against it, replays once (`-runs=0`) the seed directories `run.sh` uses for the
+target and each `CORPUS_DIR`, merges the profile with `llvm-profdata` and prints `llvm-cov
+report` for the C files of libbz2 (`crctable.c` and `randtable.c` hold tables only and have no
+lines to report): per file the regions, functions, lines and branches, and a total.
+
+    sh projects/bzip2/fuzz/coverage.sh decompress
+    sh projects/bzip2/fuzz/coverage.sh decompress projects/bzip2/fuzz/corpus/decompress
+
+On the seeds alone it takes about 10 seconds (most of it the compiler and `lake build`). The
+exit status is that of the replay: a seed on which the harness reports a disagreement stops
+the script with the harness's output, since an aborted process writes no profile. For
+`decompress`, `COVERAGE_WITHOUT_BZIP2_TESTS=1` leaves `corpus/bzip2-tests/` out, to measure
+what it adds.
+
+What the bzip2-tests import adds to `decompress` (`llvm-cov` lines and branches, covered of
+total; the other columns of the report are in `coverage.sh`'s output):
+
+| File | Lines, `corpus/seed` | Lines, with `corpus/bzip2-tests` | Branches, `corpus/seed` | Branches, with `corpus/bzip2-tests` |
+|---|---|---|---|---|
+| `blocksort.c` | 0 / 585 (0.00%) | 0 / 585 (0.00%) | 0 / 358 (0.00%) | 0 / 358 (0.00%) |
+| `huffman.c` | 19 / 77 (24.68%) | 19 / 77 (24.68%) | 18 / 68 (26.47%) | 18 / 68 (26.47%) |
+| `compress.c` | 0 / 410 (0.00%) | 0 / 410 (0.00%) | 0 / 202 (0.00%) | 0 / 202 (0.00%) |
+| `decompress.c` | 402 / 446 (90.13%) | 402 / 446 (90.13%) | 384 / 594 (64.65%) | 388 / 594 (65.32%) |
+| `bzlib.c` | 219 / 989 (22.14%) | 227 / 989 (22.95%) | 92 / 898 (10.24%) | 99 / 898 (11.02%) |
+| total | 640 / 2507 (25.53%) | 648 / 2507 (25.85%) | 494 / 2120 (23.30%) | 505 / 2120 (23.82%) |
+
+The decompressor was already well covered; the import adds 8 lines and 11 branches:
+
+- the output buffer filling up: `unRLE_obuf_to_output_FAST` stops for want of room
+  (`bzlib.c:613`), `BZ2_bzDecompress` returns `BZ_OK` with the block unfinished (`bzlib.c:838`)
+  and `BZ2_bzBuffToBuffDecompress` returns `BZ_OUTBUFF_FULL` (`bzlib.c:1340-1345`):
+  `lbzip2/idx899999.bz2`, `lbzip2/ch255.bz2` and `pyflate/45MB-00.bz2`, `45MB-fb.bz2`, which
+  decompress to 46 619 999, 46 620 000 and 45 899 235 bytes, more than the harness's 16 MiB
+  buffer. The harness skips `BZ_OUTBUFF_FULL` (the oracle has no output limit), so they check
+  nothing beyond "no crash";
+- a block ending inside a run (`bzlib.c:645-650`): `commons-compress/multiple.bz2`,
+  `lbzip2/codelen20.bz2`, `lbzip2/fib.bz2`;
+- a wrong block CRC (`bzlib.c:830-831`, `lbzip2/crc2.bz2.bad`) and a wrong combined CRC
+  (`bzlib.c:847-848`, `lbzip2/crc1.bz2.bad`);
+- a run length of 2 Mi or more (`decompress.c:396`, `lbzip2/cve.bz2.bad`, `cve2.bz2.bad`) and
+  a block that overruns `nblockMAX` (`decompress.c:427`, `lbzip2/overrun2.bz2.bad`);
+- a wrong first or third magic byte (`decompress.c:198`, `204`): the README and license text
+  files (`BZ2 test files from ...` has `B` and `Z`, then not `h`; the others do not start
+  with `B`).
+
+Measured one file at a time on top of `corpus/seed/` (lines and branches that the seeds
+leave uncovered), the other 30 `.bz2` and `.bz2.bad` files add nothing: `commons-compress/`
+`COMPRESS-131.bz2`, `bla.tar.bz2`, `bla.txt.bz2`, `bla.xml.bz2`; `dotnetzip/sample1.bz2`,
+`sample2.bz2`; `go/compress/` `e.txt.bz2`, `fail-issue5747.bz2.bad`, `pass-random1.bz2`,
+`pass-random2.bz2`, `pass-sawtooth.bz2`, `random.data.bz2`; `go/crypto/` `SigVer.rsp.bz2`,
+`pss-vect.txt.bz2`; `lbzip2/` `32767.bz2`, `concat.bz2`, `empty.bz2`, `gap.bz2`,
+`incomp-1.bz2`, `incomp-2.bz2`, `overrun.bz2.bad`, `rand.bz2`, `repet.bz2`, `trash.bz2`,
+`void.bz2.bad`; `pyflate/` `510B.bz2`, `765B.bz2`, `aaa.bz2`, `empty.bz2`,
+`hello-world.bz2`. They stay: they are small and are libbz2's own regression inputs.

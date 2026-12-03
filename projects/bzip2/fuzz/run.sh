@@ -3,7 +3,8 @@
 #
 # Runs the harness TARGET_diff.c (or TARGET.c: stream_vm; or unit/TARGET_diff.c) for SECONDS
 # seconds on corpus/TARGET/, which it creates and grows, seeded from corpus/TARGET-seed/ if
-# there is one and corpus/seed/ otherwise. Builds first (build.sh) when the harness is missing
+# there is one and corpus/seed/ otherwise; the decompress target is also seeded from
+# corpus/bzip2-tests/ (README.md there). Builds first (build.sh) when the harness is missing
 # or older than any source. Crashes go to build/artifacts/TARGET/. Exits non-zero when libFuzzer finds
 # something. Further arguments go to libFuzzer, after the defaults, so they override them.
 set -eu
@@ -44,5 +45,8 @@ fi
 corpus="$fuzz/corpus/$target"
 artifacts="$fuzz/build/artifacts/$target"
 mkdir -p "$corpus" "$artifacts"
+# libFuzzer reads the seed directories recursively; the corpus is the first, the one it writes to.
+set -- "$@" "$corpus" "$seeds"
+[ "$target" = decompress ] && set -- "$@" "$fuzz/corpus/bzip2-tests"
 exec "$harness" -max_total_time="$seconds" -timeout=60 -print_final_stats=1 \
-    -artifact_prefix="$artifacts/" "$@" "$corpus" "$seeds"
+    -artifact_prefix="$artifacts/" "$@"

@@ -16,7 +16,7 @@ from the arm of the first group flag on (`Fr1`), from the arm of the number of t
 from the arms of the selectors on (`Fr3`), and from the arm of the first code length on (`Fr4`).
 -/
 
-namespace Bzip2.Proofs.StreamInvariance.Header.Block
+namespace Bzip2.Proofs.StreamInvariance.Header.Block.Defs
 
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Stream.Decompress
   Bzip2.Oracle.Stream.Decompress.Machine Bzip2.Proofs.StreamInvariance.Machine
@@ -165,4 +165,4 @@ theorem array_ext {α : Type} [Inhabited α] {a b : Array α} (hs : a.size = b.s
   have := h i hi
   rwa [getElem!_pos a i hi, getElem!_pos b i hi'] at this
 
-end Bzip2.Proofs.StreamInvariance.Header.Block
+end Bzip2.Proofs.StreamInvariance.Header.Block.Defs

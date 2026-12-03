@@ -18,7 +18,7 @@ namespace Bzip2.Proofs.StreamInvariance.Header.Block.Map
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Stream.Decompress
   Bzip2.Oracle.Stream.Decompress.Machine Bzip2.Proofs.StreamInvariance.Machine
   Bzip2.Proofs.StreamInvariance.Header.Arms Bzip2.Proofs.StreamInvariance.Header.Step
-  Bzip2.Proofs.StreamInvariance.Header.Bits Bzip2.Proofs.StreamInvariance.Header.Block
+  Bzip2.Proofs.StreamInvariance.Header.Bits Bzip2.Proofs.StreamInvariance.Header.Block.Defs
 
 /-! ### The group flags -/
 

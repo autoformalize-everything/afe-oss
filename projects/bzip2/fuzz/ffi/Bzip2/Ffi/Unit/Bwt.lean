@@ -16,7 +16,7 @@ open Bzip2.Ffi.Unit
 open Bzip2.Oracle.Compress
 
 /-- `FallbackSort.sort` of the block `block` (`blocksort.c:208-329`): one word per rotation,
-the sort map `s->ptr` of `BZ2_blockSort` below 10000 bytes (`blocksort.c:1039-1040`). -/
+the sort map `s->ptr` of `BZ2_blockSort` below 10000 bytes (`blocksort.c:1044-1045`). -/
 @[export bzip2_unit_lean_fallback_sort]
 def fallbackSort (block : ByteArray) : ByteArray :=
   Bytes.ofNats (FallbackSort.sort block)

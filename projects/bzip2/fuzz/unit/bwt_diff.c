@@ -3,7 +3,7 @@
    on a block, with no stream around it.
 
    The EState is set up as BZ2_bzCompressInit leaves it (bzlib.c:176-201), for the smallest
-   block size level whose nblockMAX = 100000 * level - 19 holds the block (bzlib.c:195):
+   block size level whose nblockMAX = 100000 * level - 19 holds the block (bzlib.c:194):
    arr1 of 100000 * level words, arr2 of 100000 * level + BZ_N_OVERSHOOT words, ftab of 65537
    words (bzlib.c:177-179), each its own allocation, so that AddressSanitizer sees any access
    past them; s->block = arr2 and s->ptr = arr1 (bzlib.c:198-201); verbosity 0; the block in
@@ -12,14 +12,15 @@
    more, arr1 has nblock words. Every other field of the EState is 0: the sort reads no other.
 
    Input, read front to back; missing bytes are 0, so every input is used:
-     2 bytes   the work factor: if the first byte is odd, 1 + (its upper 7 bits % 3), the values
-               at which the main sort's budget nblock * ((wfact - 1) / 3) is 0 at once and the
-               fallback sort takes over (blocksort.c:1063-1068, 1075-1080); otherwise the second
+     2 bytes   the work factor: if the first byte is odd, 1 + (its upper 7 bits % 3): the
+               values at which the main sort's budget nblock * ((wfact - 1) / 3) is 0, so its
+               first unit of work runs it out and the fallback sort takes over
+               (blocksort.c:1063-1066, 1075-1080); otherwise the second
                byte % 251, so 0 to 250, BZ2_bzCompressInit's whole range (bzlib.c:161-164).
                0 means 30 (bzlib.c:164), the value put in s->workFactor.
      3 bytes   nblock: a class byte and 16 bits n. Class % 4 is 0: 1 + n % 9999 (the fallback
-               sort, blocksort.c:1039-1040); 1 or 2: 10000 + n % 20000; 3: 10000 + n (up to
-               75535). From 10000 bytes the main sort runs (blocksort.c:1041-1081).
+               sort, blocksort.c:1044-1045); 1 or 2: 10000 + n % 20000; 3: 10000 + n (up to
+               75535). From 10000 bytes the main sort runs (blocksort.c:1046-1081).
      rest      the block, as segments until nblock bytes are made; after the input's last
                byte the remainder of the block is zeros. A segment starts with an op byte:
                  op % 4 = 0  a literal: 1 byte k, then 1 + k bytes of the block
@@ -35,13 +36,13 @@
                made yet does nothing.
 
    Checks, each printing `AFE-FUZZ: bwt: ...` on a disagreement:
-     1. Budget: the main sort run alone (the file's static mainSort, blocksort.c:751-1017, in a
+     1. Budget: the main sort run alone (the file's static mainSort, blocksort.c:751-1010, in a
         copy of the file with BZ2_blockSort renamed) with budget nblock * ((wfact - 1) / 3),
         wfact held to 1..100 (blocksort.c:1063-1066), runs out of budget (budget < 0,
         blocksort.c:1075) exactly when MainSort.sort? answers none. From 10000 bytes only.
      2. The sort map s->ptr[0..nblock) BZ2_blockSort leaves, and s->origPtr, against the
         oracle's: below 10000 bytes FallbackSort.sort; from 10000 bytes MainSort.sort? for
-        the work factor, and FallbackSort.sort when that gives none (blocksort.c:1039-1081).
+        the work factor, and FallbackSort.sort when that gives none (blocksort.c:1044-1081).
         origPtr is the first i with ptr[i] = 0 (blocksort.c:1083-1088).
      3. The last column the compressor takes from the sort map, block[(ptr[i] - 1) mod nblock]
         (compress.c:166), and origPtr, against ExactBwt.bwt for the work factor, which the
@@ -204,7 +205,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             lean_dec(map);
             map = bzip2_unit_lean_fallback_sort(unit_bytes(block, (size_t)nblock));
         }
-        /* 1. the main sort's budget, run alone (blocksort.c:1050-1068) */
+        /* 1. the main sort's budget, run alone (blocksort.c:1052-1068) */
         Int32 clamped = wfact < 1 ? 1 : wfact > 100 ? 100 : wfact;
         Int32 budget = nblock * ((clamped - 1) / 3);
         Int32 i = nblock + BZ_N_OVERSHOOT;

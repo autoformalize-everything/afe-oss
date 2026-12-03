@@ -148,7 +148,10 @@ theorem calls_good {wf lv : Nat} (input : ByteArray) :
       by_cases hj : j ≤ steps.toList.length
       · rw [List.take_append_of_le_length hj]
         exact hgood j
-      · rw [List.take_of_length_le (by simp only [List.length_append, List.length_singleton]; omega)]
+      · have hlen : (steps.toList ++ [r]).length ≤ j := by
+          simp only [List.length_append, List.length_singleton]
+          omega
+        rw [List.take_of_length_le hlen]
         exact hend'
 
 end Bzip2.Proofs.StreamInvariance.Roundtrip.Calls

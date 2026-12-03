@@ -14,8 +14,8 @@ and `BZ_FINISH`s with no input, having consumed the bytes `P` and handed out the
 
 `step_g` is the one call: it keeps `G`, takes a prefix of the input it is given, and when it
 returns `BZ_STREAM_END` what has been handed out is `Compress.Stream.compress` of the bytes
-consumed. `BZ_RUN` is `Handle.handle_running` (`bzlib.c:421-427`), `BZ_FINISH` while running sets
-the mode and goes on as in the mode that follows (`bzlib.c:433-438`; `finishing_fin` for what
+consumed. `BZ_RUN` is `Handle.handle_running` (`bzlib.c:422-426`), `BZ_FINISH` while running sets
+the mode and goes on as in the mode that follows (`bzlib.c:434-438`; `finishing_fin` for what
 follows, `bzlib.c:452-461`), and a `BZ_RUN` while finishing, or any call after the end, is
 `BZ_SEQUENCE_ERROR` (`bzlib.c:420`, `bzlib.c:453`) and changes nothing.
 -/

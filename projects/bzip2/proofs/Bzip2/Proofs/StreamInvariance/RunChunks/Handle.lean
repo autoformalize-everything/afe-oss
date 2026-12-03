@@ -31,7 +31,7 @@ open Bzip2.Oracle.Compress.Blocks (addCharToBlock nblockMax)
 copied and whether progress was made. -/
 abbrev Loop := State × Nat × ByteArray × Bool
 
-/-- The part of the loop that takes input and closes the block (`bzlib.c:379-394`). -/
+/-- The part of the loop that takes input and closes the block (`bzlib.c:382-398`). -/
 def copyPhase (inp : ByteArray) (u : State) (used : Nat) (out : ByteArray) (progress : Bool) :
     ForInStep Loop :=
   match u.copyInput inp used with
@@ -45,7 +45,7 @@ def copyPhase (inp : ByteArray) (u : State) (used : Nat) (out : ByteArray) (prog
       else ForInStep.yield (u', used + n, out, progress)
     if 0 < n then k true else k progress
 
-/-- The part of the loop after copying out (`bzlib.c:367-377`): stop while bytes are left to
+/-- The part of the loop after copying out (`bzlib.c:371-379`): stop while bytes are left to
 copy out or the stream has ended, else prepare a new block and take input. -/
 def afterOut (inp : ByteArray) (t : State) (used : Nat) (out : ByteArray) (progress : Bool) :
     ForInStep Loop :=
@@ -59,7 +59,7 @@ def afterOut (inp : ByteArray) (t : State) (used : Nat) (out : ByteArray) (progr
       copyPhase inp t.prepareNewBlock used out progress
     else .yield (t.prepareNewBlock, used, out, progress)
 
-/-- One turn of the loop of `handle_compress` (`bzlib.c:366-395`). -/
+/-- One turn of the loop of `handle_compress` (`bzlib.c:367-400`). -/
 def body (inp : ByteArray) (availOut : Nat) (st : Loop) : ForInStep Loop :=
   let t := st.1
   let used := st.2.1

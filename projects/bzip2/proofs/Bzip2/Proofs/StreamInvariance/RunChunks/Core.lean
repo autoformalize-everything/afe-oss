@@ -13,9 +13,10 @@ are the one-shot writer after the header and the closed blocks (`Close.Emits`).
 Each part of `handle_compress` (`bzlib.c:360-403`) keeps it: copying out
 (`copy_output_until_stop`, `bzlib.c:334-356`; `core_copyOut`), `prepare_new_block`
 (`bzlib.c:116-126`; `core_prepare`), taking input into a block that does not get full
-(`core_noClose`) or that gets full and is closed under `BZ_RUN` (`bzlib.c:390-393`;
-`core_closeMid`). The last closing, `flush_RL` then `BZ2_compressBlock` with `isLast`
-(`bzlib.c:385-387`), hands out the rest of `Compress.Stream.compress` (`core_last`).
+(`core_noClose`) or that gets full and is closed (`bzlib.c:390-393`; `core_closeMid`), while the
+stream runs under `BZ_RUN` (`bzlib.c:423-425`). The last closing, `flush_RL` then
+`BZ2_compressBlock` with `isLast` (`bzlib.c:385-387`), hands out the rest of
+`Compress.Stream.compress` (`core_last`).
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.RunChunks.Core
@@ -154,7 +155,7 @@ theorem efold_run {level : Nat} {s : State} {P : List UInt8} {O : ByteArray}
     ((efold (nblockMax level) P).1, s.rl) from Prod.ext rfl h1]
   exact foldl_estep_run _ cs _ s.rl h2 hk
 
-/-- Bytes taken into a block that is not full after them (`bzlib.c:298-327`). -/
+/-- Bytes taken into a block that is not full after them (`bzlib.c:296-307`). -/
 theorem core_noClose {level : Nat} {s : State} {P : List UInt8} {O : ByteArray}
     (h : Inv level s P O) (ho : s.outputting = false) (cs : List UInt8)
     (hk : ∀ k < cs.length, ((cs.take k).foldl addCharToBlock s.rl).block.size < nblockMax level)

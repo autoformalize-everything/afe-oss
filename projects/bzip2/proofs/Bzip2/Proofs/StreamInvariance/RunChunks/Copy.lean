@@ -6,7 +6,7 @@ import Bzip2.Proofs.Bwt.Loops
 
 `State.copyInput` is `copy_input_until_stop` (`bzlib.c:289-329`): while the stream runs
 (`BZ_M_RUNNING`, `bzlib.c:293-307`) it takes the input bytes one at a time with
-`ADD_CHAR_TO_BLOCK` (`bzlib.c:304`), and stops when the block is full (`bzlib.c:298`) or the input
+`ADD_CHAR_TO_BLOCK` (`bzlib.c:302`), and stops when the block is full (`bzlib.c:298`) or the input
 is used up (`bzlib.c:300`). `copyInput_running` says that it takes the bytes from `pos` on, in
 order, each into a block that is not full, and stops at the end of the input or at a full block.
 `copyInput_empty` is the call with no input: nothing is taken and nothing changes.

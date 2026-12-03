@@ -12,7 +12,7 @@ pass: add the byte (`ADD_CHAR_TO_BLOCK`, `bzlib.c:260-284`), then close the bloc
 last block (`efold_eq`), so `split` is `efold` and then `flushLast` (`split_efold`).
 
 `foldl_estep_run` is the fold over bytes all added to a block that is not full until the last of
-them (as `copy_input_until_stop` adds them, `bzlib.c:298-327`), and `efold_pending` says that a
+them (as `copy_input_until_stop` adds them, `bzlib.c:296-307`), and `efold_pending` says that a
 run is pending after any byte (`state_in_ch < 256`, `state_in_len ≥ 1`).
 -/
 

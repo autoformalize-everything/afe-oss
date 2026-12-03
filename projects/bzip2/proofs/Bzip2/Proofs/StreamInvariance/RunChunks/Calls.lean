@@ -88,8 +88,8 @@ theorem calls_spec {level : Nat} (input : ByteArray) (requests : List (Action ×
     obtain ⟨action, availIn, availOut⟩ := q
     intro hreq pos s alloc steps O hpos hG hu ho j hj hj' hlast
     have hwin := size_extract_window input pos availIn hpos
-    have hact : action = .run ∨
-        (action = .finish ∧ (input.extract pos (pos + min availIn (input.size - pos))).size = 0) := by
+    have hact : action = .run ∨ (action = .finish ∧
+        (input.extract pos (pos + min availIn (input.size - pos))).size = 0) := by
       rcases hreq (action, availIn, availOut) (List.mem_cons_self ..) with h | ⟨h1, h2⟩
       · exact Or.inl h
       · refine Or.inr ⟨h1, ?_⟩
@@ -120,5 +120,58 @@ theorem calls_spec {level : Nat} (input : ByteArray) (requests : List (Action ×
         (steps.push r) (O ++ r.produced) (by omega) hG1 ?_ ?_ j (by simp; omega) hj' hlast
       · rw [Array.toList_push, used_append_one, hu]
       · rw [Array.toList_push, output_append_one, ho]
+
+/-- `BZ2_bzCompressInit` with a level of 1 to 9 and the work factor 0 succeeds, with the work
+factor 30 (`bzlib.c:159-164`, `bzlib.c:189-209`) when no allocation fails. -/
+theorem init_ok (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) :
+    ∃ a, init level 0 { failIn := none } =
+      (.ok, some ({ level, workFactor := 30 } : State), a) := by
+  refine ⟨{ live := 4 }, ?_⟩
+  unfold init
+  rw [ite_eq_right (by simp; omega)]
+  rfl
+
+/-- The steps of `Compress.run` after a successful Init: Init's, those of the calls, End's. -/
+theorem run_eq (level : Nat) (input : ByteArray) (requests : List (Action × Nat × Nat))
+    (s : State) (a : Alloc) (hinit : init level 0 { failIn := none } = (.ok, some s, a)) :
+    Compress.run level 0 input requests =
+      { status := .ok, allocs := a.live } ::
+        ((ocalls input requests 0 s a #[]).1.toList ++
+          [{ status := .ok, allocs := (close (ocalls input requests 0 s a #[]).2.1
+            (ocalls input requests 0 s a #[]).2.2).live }]) := by
+  unfold Compress.run
+  rw [hinit]
+  rfl
+
+/-- An extract from the start is the bytes before it. -/
+theorem extract_zero (input : ByteArray) (u : Nat) :
+    input.extract 0 u = ⟨⟨input.data.toList.take u⟩⟩ := by
+  apply ByteArray.ext
+  apply Array.toList_inj.1
+  simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
+    List.drop_zero, Nat.sub_zero]
+
+/-- The steps of `Compress.run` for a level of 1 to 9 and the work factor 0, `BZ_RUN` requests and
+`BZ_FINISH` requests with no input: Init's step, those of the calls, End's; and after any call up
+to one that returns `BZ_STREAM_END`, what the calls reported is `Compress.Stream.compress` of the
+bytes they consumed. -/
+theorem run_spec (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (input : ByteArray)
+    (requests : List (Action × Nat × Nat))
+    (hreq : ∀ r ∈ requests, r.1 = .run ∨ (r.1 = .finish ∧ r.2.1 = 0)) :
+    ∃ (a : Alloc) (steps : List Step) (e : Step),
+      Compress.run level 0 input requests =
+        { status := .ok, allocs := a.live } :: (steps ++ [e]) ∧ e.status = .ok ∧
+      ∀ j, 0 < j → j ≤ steps.length → (steps.take j).getLast?.map Step.status = some .streamEnd →
+        Compress.Stream.compress level ⟨⟨input.data.toList.take (used (steps.take j))⟩⟩ =
+          output (steps.take j) := by
+  obtain ⟨a, hinit⟩ := init_ok level hl
+  refine ⟨a, (ocalls input requests 0 { level, workFactor := 30 } a #[]).1.toList,
+    { status := .ok, allocs :=
+      (close (ocalls input requests 0 { level, workFactor := 30 } a #[]).2.1
+        (ocalls input requests 0 { level, workFactor := 30 } a #[]).2.2).live },
+    run_eq level input requests _ a hinit, rfl, ?_⟩
+  intro j hj hjl hlast
+  exact calls_spec input requests hreq 0 _ a #[] .empty (Nat.zero_le _)
+    (Or.inl ⟨rfl, Core.core_init level hl⟩) rfl rfl j hj (by simpa using hjl) hlast
 
 end Bzip2.Proofs.StreamInvariance.RunChunks.Calls

@@ -546,9 +546,10 @@ theorem arm_coding2 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m' 
         exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inr (.inl ⟨hv, hi, ht, rfl, rfl⟩))⟩
       · simp only [ht, ↓reduceIte, Parser.startSymbols, Parser.symHead] at h
         arm_simp at h
-        split at h
-        · cases h
-        · rename_i hs
+        by_cases hs : 0 ≥ m.nSelectors
+        · simp only [hs, ↓reduceIte] at h
+          cases h
+        · simp only [hs, ↓reduceIte] at h
           cases h
           exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inr (.inr ⟨hv, hi, ht, by omega, rfl, rfl⟩))⟩
   · have hv' : (v == 0) = false := by simpa using hv

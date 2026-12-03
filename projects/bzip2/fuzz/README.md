@@ -14,8 +14,8 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     coverage.sh TARGET [DIR...]  which lines and branches of libbz2 the seeds (and DIR...) reach
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
     test_fix_crcs.sh     checks decompress_diff.c's CRC repair (multi-block streams; seconds)
-    compress_diff.c      each side decompresses the other's output to the input; optional
-                         byte-identical output check (off until compress/byte-exact)
+    compress_diff.c      each side decompresses the other's output to the input, and the
+                         two compressed streams are byte-identical
     stream_vm.c          libbz2's streaming API against itself and, built with
                          -DSTREAM_VM_ORACLE (the default), against the oracle's trace of the
                          same byte-coded program (VM_FORMAT.md)
@@ -124,12 +124,27 @@ the remaining bytes with both libbz2 and the oracle. It checks that each side de
 other side's stream to those bytes. The C compressor uses `workFactor = 0`, which libbz2 treats
 as 30 (`bzlib.c:1269`). A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
 
-`AFE_FUZZ_BYTE_EXACT` enables a comparison of the compressed bytes when defined as a nonzero
-value at compile time. It is off until the oracle's `compress/byte-exact` work is complete.
+It also compares the two compressed streams byte for byte, since the oracle's compressor is
+byte-exact. That check is on by default. To leave only the round trips, change the
+`#define AFE_FUZZ_BYTE_EXACT` in `compress_diff.c` to 0: `build.sh` takes no extra compiler
+flags, and the edit makes `run.sh` rebuild.
 
 Run the committed seeds with:
 
     projects/bzip2/fuzz/run.sh compress 60 -runs=0
+
+The seeds include `sample1.bz2` and `sample2.bz2` (32348 and 73732 bytes), which to this
+harness are input data, and already compressed, so run-length coding barely shortens them:
+their blocks go to `mainSort`. `BZ2_blockSort` (`blocksort.c:1044`) uses it for blocks of
+10000 bytes or more after run-length coding, and sorts again with `fallbackSort` when a block is
+too repetitive for its work budget (`blocksort.c:1076-1079`).
+
+A corpus without large inputs stays small: libFuzzer lengthens inputs slowly, and from an empty
+corpus a 90-second run stayed under 100 bytes. `-len_control=0` lets it pick any length up to
+`-max_len` from the start (in 90 seconds from an empty corpus, about 6700 coverage counters
+instead of 4300):
+
+    projects/bzip2/fuzz/run.sh compress 600 -max_len=150000 -len_control=0
 
 ## The stream VM
 

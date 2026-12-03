@@ -5,9 +5,27 @@ import Bzip2.Proofs.StreamInvariance.Roundtrip
 import Bzip2.Proofs.StreamInvariance.RunChunks
 
 /-!
-# The resumable compressor and decompressor agree with the one-shot oracle (STUB)
+# The resumable compressor and decompressor agree with the one-shot oracle
 
-STUB: the root of the proofs of `bzip2/proofs/stream-invariance`; the statements are final.
+The root of the proofs of `bzip2/proofs/stream-invariance`: the four theorems of
+`checks/proofs/stream-invariance.lean`, each by delegation to the module that proves it.
+
+* `decompress_chunks`: any run of `BZ2_bzDecompress` calls that reaches `BZ_STREAM_END` reports
+  what one call that has all the input and room enough reports (`Chunks.chunks_ref`), and that is
+  what `decompressStream` returns (`Single.single_ref`).
+* `decompress_small_agrees`: small and fast mode stay in step as long as no call reports
+  `BZ_DATA_ERROR` (`Small.small_agrees`).
+* `compress_roundtrip`: whatever the calls, a stream that reaches `BZ_STREAM_END` decompresses to
+  the bytes consumed (`Roundtrip.compress_roundtrip`).
+* `compress_run_chunks`: with `BZ_RUN` calls then `BZ_FINISH`, the stream is `compress` of the
+  bytes consumed (`RunChunks.compress_run_chunks`).
+
+The decompressor's parser is a machine of arms (`Machine`): its header arms read what
+`readHeader`, `Header.parse` and the end of `blocks` read (`Header`), its symbol arms what
+`Symbols.decode` reads (`Symbols`), and a call does not depend on how the input is cut or on the
+mode (`Resume`); the output stage is `Output`, and `Whole` is the decompressor that has all its
+input. The compressor's closing of a block is `Closing` and `BlockBits`; `Sort` is the pointer of
+the block-sorting transform for every work factor.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance

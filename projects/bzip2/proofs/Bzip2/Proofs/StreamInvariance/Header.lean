@@ -6,17 +6,25 @@ import Bzip2.Proofs.StreamInvariance.Header.Block.Map
 import Bzip2.Proofs.StreamInvariance.Header.Block.Sel
 import Bzip2.Proofs.StreamInvariance.Header.Block.Tab
 import Bzip2.Proofs.StreamInvariance.Header.Block.Parse
+import Bzip2.Proofs.StreamInvariance.Header.Block.Size
 import Bzip2.Oracle.Decompress.Stream
 import Bzip2.Oracle.Decompress.Header
 
 /-!
-# Stream invariance: the parser's header arms read what `Header.parse` reads (STUB)
+# Stream invariance: the parser's header arms read what `Header.parse` reads
 
-STUB: `block_header` is a statement only, owned by the fork that proves it (`stream_header` and
-`trailer` are in `Bzip2.Proofs.StreamInvariance.Header.Ends`, owned by another fork). `SymStart` is
-final: it is what the
-parser holds when it has read a block's header and is about to read its first symbol, which is
-where this module ends and `Bzip2.Proofs.StreamInvariance.Symbols` begins.
+`SymStart` is what the parser holds when it has read a block's header and is about to read its
+first symbol, which is where this module ends and `Bzip2.Proofs.StreamInvariance.Symbols` begins.
+`stream_header` and `trailer` are in `Bzip2.Proofs.StreamInvariance.Header.Ends`.
+
+`block_header_of_size` is the proof that the arms from `.blkhdr1` to `.mtf1` read a block's magic
+and `Header.parse`'s fields. It puts together the stages in the modules `Header.Block.*`: `front`
+(the magic, the CRC, the randomisation bit and `origPtr`), `map_stage` (the symbol map),
+`sel_stage` (the selectors), `tab_loop` (the code lengths of the tables) and `parse_eq` (the run
+of `Header.parse` on what they read). It has one hypothesis more than `block_header`: that the
+parser's `inUse16` has its 16 flags, which every state the parser reaches does
+(`Header.Block.Size`). Without it `block_header` is false (see `block_header_of_size`), so it
+stays a statement only.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Header

@@ -73,7 +73,7 @@ theorem parse_need {input : ByteArray} {pos e : Nat} {ci wp : Machine.State}
   have hok := install_ok hI hinp hpos hend
   have hwin := win_self hinp hpos hend
   obtain ⟨hp', hend', hv⟩ := run_resume (input := input) (p := pos) (e := e) (e' := input.size)
-    (m := ci) hok hpe he le_rfl (m' := m') (by rw [hwin]; exact h)
+    (m := ci) hok hpe he (m' := m') (by rw [hwin]; exact h)
   have hfr := Chunks.Frame.run_frame ci (by omega)
   rw [h] at hfr
   dsimp only at hfr
@@ -101,8 +101,8 @@ theorem parse_done {input : ByteArray} {pos e : Nat} {ci wp : Machine.State}
         core mw = core { m' with inEnd := input.size } ∧ mw.alloc.failIn = none := by
   have hok := install_ok hI hinp hpos hend
   have hwin := win_self hinp hpos hend
-  have hx := run_extend (input := input) (p := pos) (e := e) (e' := input.size) (m := ci) hok hpe
-    he le_rfl (m' := m') (by rw [hwin]; exact h) hne
+  have hx := run_extend (input := input) (p := pos) (e := e) (e' := input.size) (m := ci) hok
+    he (m' := m') (by rw [hwin]; exact h) hne
   have hfr := Chunks.Frame.run_frame ci (by omega)
   rw [h] at hfr
   dsimp only at hfr

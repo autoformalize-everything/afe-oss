@@ -54,11 +54,9 @@ theorem parserOk_blkhdr1 {m : State} (h : ParserOk m m.pc) :
 /-- More input does not change a call that did not run out of input: it ends the same way, with
 the window's end moved. -/
 theorem run_extend {m : State} (hok : ParserOk m m.pc) {input : ByteArray} {p e e' : Nat}
-    (hp : p ≤ e) (hee' : e ≤ e') (he' : e' ≤ input.size) {ret : Ret} {m' : State}
+    (hee' : e ≤ e') {ret : Ret} {m' : State}
     (h : Parser.run (win m input p e) = (ret, m')) (hne : ¬ ret.IsNeed) :
     Parser.run (win m input p e') = (ret, { m' with inEnd := e' }) := by
-  have _ := hp
-  have _ := he'
   have hne' : ret ≠ .needInput := by
     intro h'
     subst h'
@@ -82,11 +80,10 @@ theorem run_extend {m : State} (hok : ParserOk m m.pc) {input : ByteArray} {p e 
 needed more: a later call with more input goes on from the state it left, as if the first call
 had been given the same input. -/
 theorem run_resume {m : State} (hok : ParserOk m m.pc) {input : ByteArray} {p e e' : Nat}
-    (hp : p ≤ e) (hee' : e ≤ e') (he' : e' ≤ input.size) {m' : State}
+    (hp : p ≤ e) (hee' : e ≤ e') {m' : State}
     (h : Parser.run (win m input p e) = (.needInput, m')) :
     m'.pos = e ∧ m'.inEnd = e ∧
       Parser.run (win m input p e') = Parser.run { m' with inEnd := e' } := by
-  have _ := he'
   have hokM : Ok.ParserOk (win m input p e) (win m input p e).pc :=
     Ok.parserOk_win hok input p e m.alloc
   have b1 : Read.bits (win m input p e) = m.bsLive + 8 * (e - p) := rfl

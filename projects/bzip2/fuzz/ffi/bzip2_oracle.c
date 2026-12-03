@@ -13,6 +13,7 @@ extern lean_object *initialize_bzip2_Bzip2_Ffi_Oracle(uint8_t builtin);
 extern lean_object *bzip2_oracle_lean_decompress(lean_object *input);
 extern lean_object *bzip2_oracle_lean_decompress_stream(lean_object *input);
 extern lean_object *bzip2_oracle_lean_compress(uint32_t level, lean_object *input);
+extern lean_object *bzip2_oracle_lean_stream_vm(lean_object *input);
 
 /* Lean's module initialization retains global GMP constants for the process lifetime. */
 extern void __lsan_disable(void) __attribute__((weak));
@@ -146,4 +147,13 @@ int bzip2_oracle_compress(unsigned level, const uint8_t *input, size_t size,
     if (status != BZ_OK)
         return status;
     return finish(bzip2_oracle_lean_compress(level, bytes), result);
+}
+
+int bzip2_oracle_stream_vm(const uint8_t *input, size_t size, bzip2_oracle_result *result)
+{
+    lean_object *bytes;
+    int status = prepare(input, size, result, &bytes);
+    if (status != BZ_OK)
+        return status;
+    return finish(bzip2_oracle_lean_stream_vm(bytes), result);
 }

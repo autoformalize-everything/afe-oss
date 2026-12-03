@@ -27,6 +27,9 @@ int bzip2_oracle_decompress_stream(const uint8_t *input, size_t size,
                                    bzip2_oracle_result *result);
 int bzip2_oracle_compress(unsigned level, const uint8_t *input, size_t size,
                           bzip2_oracle_result *result);
+/* The oracle's trace of a stream VM program (../VM_FORMAT.md): result->data holds its
+ * fingerprint lines, each ended by a newline. Always BZ_OK, with no lines when nothing runs. */
+int bzip2_oracle_stream_vm(const uint8_t *input, size_t size, bzip2_oracle_result *result);
 void bzip2_oracle_result_free(bzip2_oracle_result *result);
 
 #ifdef __cplusplus

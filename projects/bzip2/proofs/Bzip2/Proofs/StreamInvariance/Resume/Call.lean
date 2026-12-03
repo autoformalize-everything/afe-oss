@@ -118,11 +118,26 @@ theorem arm_ext {pc : Pc} {m : State} {r : Except Ret Pc} {m₁ : State} (e' : N
   · simp only [hn, ↓reduceIte] at h
     exact absurd (Prod.mk.inj h).1.symm hr
 
-/-! ### An arm that does not go past the end of the window -/
+/-! ### An arm and the end of the window -/
 
-/-- An arm keeps the end of the window, and does not go past it. -/
+/-- An arm does not move the end of the window. -/
+theorem arm_inEnd {pc : Pc} {m : State} {r : Except Ret Pc} {m₁ : State}
+    (h : (arm pc).run.run m = (r, m₁)) : m₁.inEnd = m.inEnd := by
+  rw [arm_run] at h
+  have he := filled_inEnd pc m
+  by_cases hn : nb pc m ≤ (filled pc m).bsLive
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, -, he', -, -⟩ := cont_frame h
+    simp only at he'
+    omega
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    exact he
+
+/-- An arm does not go past the end of the window. -/
 theorem arm_pos {pc : Pc} {m : State} (hp : m.pos ≤ m.inEnd) {r : Except Ret Pc} {m₁ : State}
-    (h : (arm pc).run.run m = (r, m₁)) : m₁.inEnd = m.inEnd ∧ m₁.pos ≤ m₁.inEnd := by
+    (h : (arm pc).run.run m = (r, m₁)) : m₁.pos ≤ m₁.inEnd := by
+  have hi := arm_inEnd h
   rw [arm_run] at h
   have hf : (filled pc m).pos ≤ (filled pc m).inEnd :=
     fill_pos_le (m := { m with pc := pc }) (nb pc m) hp
@@ -131,10 +146,33 @@ theorem arm_pos {pc : Pc} {m : State} (hp : m.pos ≤ m.inEnd) {r : Except Ret P
   · simp only [hn, ↓reduceIte] at h
     obtain ⟨-, hp', he', -, -⟩ := cont_frame h
     simp only at hp' he'
-    exact ⟨by omega, by omega⟩
+    omega
   · simp only [hn, ↓reduceIte] at h
     obtain ⟨-, rfl⟩ := Prod.mk.inj h
-    exact ⟨he, hf⟩
+    exact hf
+
+/-- An arm that ran out of input has left what `GET_BITS`' loop left, without the bits it asked
+for. -/
+theorem arm_need_eq {pc : Pc} {m m' : State}
+    (h : (arm pc).run.run m = (.error .needInput, m')) :
+    m' = filled pc m ∧ (filled pc m).bsLive < nb pc m := by
+  rw [arm_run] at h
+  by_cases hn : nb pc m ≤ (filled pc m).bsLive
+  · simp only [hn, ↓reduceIte] at h
+    exact absurd (cont_not_need h) (by simp)
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    exact ⟨rfl, Nat.lt_of_not_le hn⟩
+
+/-- An arm that ran out of input stopped at the end of the window, with its label set. -/
+theorem arm_need {pc : Pc} {m : State} (hp : m.pos ≤ m.inEnd) {m' : State}
+    (h : (arm pc).run.run m = (.error .needInput, m')) :
+    m'.pc = pc ∧ m'.pos = m.inEnd ∧ m'.inEnd = m.inEnd := by
+  obtain ⟨rfl, hl⟩ := arm_need_eq h
+  have hpos : (filled pc m).pos = (filled pc m).inEnd :=
+    fill_pos_of_lt (m := { m with pc := pc }) (n := nb pc m) hp hl
+  have he := filled_inEnd pc m
+  exact ⟨filled_pc pc m, by omega, he⟩
 
 /-! ### An arm that ran out of input, and goes on with more -/
 
@@ -149,24 +187,20 @@ from there. -/
 theorem arm_resume {pc : Pc} {m m' : State} (e' : Nat) (he : m.inEnd ≤ e')
     (h : (arm pc).run.run m = (.error .needInput, m')) :
     (arm pc).run.run { m' with inEnd := e' } = (arm pc).run.run { m with inEnd := e' } := by
-  rw [arm_run] at h
-  by_cases hn : nb pc m ≤ (filled pc m).bsLive
-  · simp only [hn, ↓reduceIte] at h
-    exact absurd (cont_not_need h) (by simp)
-  · simp only [hn, ↓reduceIte] at h
-    obtain ⟨-, rfl⟩ := Prod.mk.inj h
-    have hzn : nb pc { filled pc m with inEnd := e' } = nb pc { m with inEnd := e' } :=
-      nb_congr pc (filled_zn pc m)
-    have hn2 : nb pc { m with inEnd := e' } = nb pc m := nb_congr pc rfl
-    have h1 : { { filled pc m with inEnd := e' } with pc := pc } = { filled pc m with inEnd := e' } := by
-      have := congrArg (fun s : State => { s with inEnd := e' }) (setPc_filled pc m)
-      exact this
-    refine arm_congr hzn ?_
-    change fill { { filled pc m with inEnd := e' } with pc := pc }
-      (nb pc { filled pc m with inEnd := e' }) =
-      fill { { m with inEnd := e' } with pc := pc } (nb pc { m with inEnd := e' })
-    rw [hzn, hn2, h1]
-    exact fill_resume (m := { m with pc := pc }) (n := nb pc m) he
+  obtain ⟨rfl, -⟩ := arm_need_eq h
+  have hzn : nb pc { filled pc m with inEnd := e' } = nb pc { m with inEnd := e' } :=
+    nb_congr pc (filled_zn pc m)
+  have hn2 : nb pc { m with inEnd := e' } = nb pc m := nb_congr pc rfl
+  have h1 : { { filled pc m with inEnd := e' } with pc := pc } =
+      { filled pc m with inEnd := e' } := by
+    have := congrArg (fun s : State => { s with inEnd := e' }) (setPc_filled pc m)
+    exact this
+  refine arm_congr hzn ?_
+  change fill { { filled pc m with inEnd := e' } with pc := pc }
+    (nb pc { filled pc m with inEnd := e' }) =
+    fill { { m with inEnd := e' } with pc := pc } (nb pc { m with inEnd := e' })
+  rw [hzn, hn2, h1]
+  exact fill_resume (m := { m with pc := pc }) (n := nb pc m) he
 
 /-! ### An arm on states that differ in the mode and the allocator -/
 

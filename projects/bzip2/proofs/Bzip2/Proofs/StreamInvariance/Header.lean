@@ -1,11 +1,15 @@
 import Bzip2.Proofs.StreamInvariance.Machine
+import Bzip2.Proofs.StreamInvariance.Header.Ends
+import Bzip2.Proofs.StreamInvariance.Header.Step
 import Bzip2.Oracle.Decompress.Stream
 import Bzip2.Oracle.Decompress.Header
 
 /-!
 # Stream invariance: the parser's header arms read what `Header.parse` reads (STUB)
 
-STUB: statements only, owned by the fork that proves them. `SymStart` is final: it is what the
+STUB: `block_header` is a statement only, owned by the fork that proves it (`stream_header` and
+`trailer` are in `Bzip2.Proofs.StreamInvariance.Header.Ends`, owned by another fork). `SymStart` is
+final: it is what the
 parser holds when it has read a block's header and is about to read its first symbol, which is
 where this module ends and `Bzip2.Proofs.StreamInvariance.Symbols` begins.
 -/
@@ -76,13 +80,13 @@ structure SymStart (level : Nat) (hdr : Bzip2.Oracle.Decompress.Header.Header) (
   tt : m.tt = #[]
 
 /-- The arms from `.magic1` to `.blkhdr1` read the stream header as `readHeader` does
-(`decompress.c:197-209`). -/
+(`decompress.c:197-209`); proved in `Bzip2.Proofs.StreamInvariance.Header.Ends`. -/
 theorem stream_header (r : BitReader) (m₀ m₁ : State) (hR : Reads m₀ r)
     (hs : Steps .magic1 m₀ .blkhdr1 m₁) :
     ∃ (level : Nat) (r₁ : BitReader),
       Bzip2.Oracle.Decompress.Stream.readHeader r = .ok (level, r₁) ∧ Reads m₁ r₁ ∧
-      m₁.blockSize100k = level ∧ 1 ≤ level ∧ level ≤ 9 := by
-  sorry
+      m₁.blockSize100k = level ∧ 1 ≤ level ∧ level ≤ 9 :=
+  Ends.stream_header r m₀ m₁ hR hs
 
 /-- The arms from `.blkhdr1` to `.mtf1` read a block's magic and `Header.parse`'s fields
 (`decompress.c:222-352`). -/
@@ -97,13 +101,14 @@ theorem block_header (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitRe
   sorry
 
 /-- The arms from `.blkhdr1` through the end-of-stream magic and the stored combined CRC read
-what `blocks` reads at the end of a stream (`decompress.c:588-612`). -/
+what `blocks` reads at the end of a stream (`decompress.c:588-612`); proved in
+`Bzip2.Proofs.StreamInvariance.Header.Ends`. -/
 theorem trailer (r : BitReader) (m₀ m₁ m₂ : State) (hR : Reads m₀ r)
     (hs : Steps .blkhdr1 m₀ .ccrc4 m₁) (hh : Halts .ccrc4 m₁ .streamEnd m₂) :
     ∃ (r₁ r₂ r₃ : BitReader) (stored : UInt32), r.readByte = .ok (0x17, r₁) ∧
       Bzip2.Oracle.Decompress.Stream.expectBytes Bzip2.Oracle.Decompress.Stream.endMagic r₁ =
         .ok r₂ ∧
-      r₂.readBits 32 = .ok (stored, r₃) ∧ m₂.storedCombinedCRC = stored ∧ Reads m₂ r₃ := by
-  sorry
+      r₂.readBits 32 = .ok (stored, r₃) ∧ m₂.storedCombinedCRC = stored ∧ Reads m₂ r₃ :=
+  Ends.trailer r m₀ m₁ m₂ hR hs hh
 
 end Bzip2.Proofs.StreamInvariance.Header

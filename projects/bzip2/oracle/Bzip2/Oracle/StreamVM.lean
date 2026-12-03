@@ -47,7 +47,7 @@ What the machine settles, following `fuzz/stream_vm.c` where `fuzz/VM_FORMAT.md`
   the call's status, input and output counts agree; else both, with `skip:oom-path` when the
   lanes are out of lockstep and `quirk:unreported-output` when they are not (the only ways they
   then differ are fast mode leaving its last output of a corrupt block unreported, and fast mode
-  reporting `BZ_DATA_ERROR` for a cut-off run one call before small mode does,
+  reporting `BZ_DATA_ERROR` for a cut-off run in an earlier call than small mode does,
   `bzlib.c:633-634`, which `Decompress.Output` models).
 * **The end.** After at most 256 operations, steps numbered 256 end `c` if it has state and
   then the `d` lanes if either has.

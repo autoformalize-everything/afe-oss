@@ -42,7 +42,9 @@
  * end of its block cuts off right after writing the run's last byte (bzlib.c:633-634), even when
  * the call has no room left; small mode tests the room first (bzlib.c:715, 764) and finds it in
  * the next call that has some (bzlib.c:730-731, 779-780). So a call may return BZ_DATA_ERROR from
- * d0 and BZ_OK from d1, with d1's bytes the superset; d1 returns BZ_DATA_ERROR on its next call.
+ * d0 and BZ_OK from d1, with d1's bytes the superset. d1 then returns BZ_OK, consuming and
+ * producing nothing, on every call with no room (bzlib.c:764, 838) while d0 is skipped
+ * (skip:after-error), and BZ_DATA_ERROR on its first call with room.
  *
  * Against the oracle. Built with -DSTREAM_VM_ORACLE (fuzz/build.sh does, unless told to build
  * without Lean), the program also hands its input to Bzip2.Oracle.StreamVM.trace through the
@@ -267,6 +269,7 @@ static struct vm {
     int c_last_run; /* the last byte c consumed came in a BZ_RUN call (check_c_stream) */
     size_t c_plain0, c_comp0; /* where c's current stream started, in plain and comp */
     int lockstep;
+    int d1_pending; /* since d_init, d0 found a cut-off run that d1 has not (op_d_step) */
     unsigned step;
 } vm;
 
@@ -492,6 +495,7 @@ static void op_d_init(struct dec *dd)
             fail("leak: allocations left after a failed BZ2_bzDecompressInit");
     }
     vm.lockstep = !vm.d[0].oom_hit && !vm.d[1].oom_hit;
+    vm.d1_pending = 0;
     line_d(which == 0 ? "d_init:comp" : "d_init:raw", ret, zero, zero);
     if (vm.lockstep && ret[0] != ret[1]) fail("lockstep small=0/1: Init statuses differ");
 }
@@ -553,9 +557,15 @@ static void op_d_step(struct dec *dd)
         /* fast mode finds a run cut off by the end of its block in the call that writes the run's
            last byte, even with no room left; small mode tests the room first and finds it in the
            next call that has some (bzlib.c:633-634 against 715, 730-731, 764, 779-780): there
-           fast mode says BZ_DATA_ERROR where small mode says BZ_OK. Both lanes really ran. */
+           fast mode says BZ_DATA_ERROR where small mode says BZ_OK. Both lanes really ran. Until
+           small mode gets room it keeps saying BZ_OK, consuming and producing nothing (bzlib.c:764,
+           838), while fast mode is skipped with its BZ_DATA_ERROR. */
         int early = ret[0] == BZ_DATA_ERROR && ret[1] == BZ_OK && !skipped;
-        if (ret[0] != ret[1] && !early) fail("lockstep small=0/1: statuses differ");
+        int pending = vm.d1_pending && ret[0] == BZ_DATA_ERROR && ret[1] == BZ_OK && vm.d[0].failed
+                      && !vm.d[1].failed && in[1] == 0 && out[1] == 0;
+        if (ret[0] != ret[1] && !early && !pending) fail("lockstep small=0/1: statuses differ");
+        if (early) vm.d1_pending = 1;
+        else if (ret[1] != BZ_OK) vm.d1_pending = 0;
         if (in[0] != in[1]) fail("lockstep small=0/1: consumed counts differ");
         /* fast mode does not report what it wrote in the call that finds the data corrupt */
         if (ret[0] == BZ_DATA_ERROR && !skipped ? out[0] > out[1] : out[0] != out[1])

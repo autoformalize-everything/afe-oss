@@ -396,4 +396,165 @@ theorem arm_selector2 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m
     rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_one] at hv
     exact ⟨v, r', bb, bl, p, hr, by omega, rfl, rfl, hR'.congr rfl rfl rfl rfl rfl⟩
 
+/-- An arm of a selector's unary code (`decompress.c:291-306`): a 0 ends the selector, which
+is kept if fewer than `BZ_MAX_SELECTORS` are (after the last one their move-to-front code is
+undone, `decompress.c:308-320`, and the tables are next); a 1 counts up, below the number of
+tables (`decompress.c:297`). -/
+theorem arm_selector3 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m' : State}
+    (h : Arm .selector3 m pc' m') :
+    ∃ (v : UInt32) (r' : BitReader) (bb : UInt32) (bl p : Nat), r.readBits 1 = .ok (v, r') ∧
+      Reads m' r' ∧
+      ((v = 0 ∧ m.i + 1 < m.nSelectors ∧ pc' = .selector3 ∧
+        m' = { m with
+          pc := .selector3, bsBuff := bb, bsLive := bl, pos := p, i := m.i + 1, j := 0,
+          selectorMtf :=
+            if m.i < Parser.maxSelectors then m.selectorMtf.push m.j else m.selectorMtf }) ∨
+       (v = 0 ∧ ¬ m.i + 1 < m.nSelectors ∧ pc' = .coding1 ∧
+        m' = { m with
+          pc := .selector3, bsBuff := bb, bsLive := bl, pos := p, i := m.i + 1, j := 0,
+          selectorMtf :=
+            if m.i < Parser.maxSelectors then m.selectorMtf.push m.j else m.selectorMtf,
+          nSelectors := min m.nSelectors Parser.maxSelectors, t := 0, tables := #[],
+          selector := Parser.undoMtf m.nGroups
+            (if m.i < Parser.maxSelectors then m.selectorMtf.push m.j else m.selectorMtf) }) ∨
+       (v ≠ 0 ∧ m.j + 1 < m.nGroups ∧ pc' = .selector3 ∧
+        m' = { m with
+          pc := .selector3, bsBuff := bb, bsLive := bl, pos := p, j := m.j + 1 })) := by
+  unfold Arm at h
+  simp only [Parser.arm] at h
+  obtain ⟨v, r', bb, bl, p, hr, hR', h⟩ := bind_getBits (by omega) hR h
+  refine ⟨v, r', bb, bl, p, hr, ?_⟩
+  by_cases hv : v = 0
+  · simp only [hv, beq_self_eq_true, ↓reduceIte] at h
+    arm_simp at h
+    by_cases hi : m.i + 1 < m.nSelectors
+    · simp only [hi, ↓reduceIte] at h
+      cases h
+      exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inl ⟨hv, hi, rfl, rfl⟩⟩
+    · simp only [hi, ↓reduceIte, Parser.selectorsDone] at h
+      arm_simp at h
+      cases h
+      exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inl ⟨hv, hi, rfl, rfl⟩)⟩
+  · have hv' : (v == 0) = false := by simpa using hv
+    simp only [hv', Bool.false_eq_true, ↓reduceIte] at h
+    arm_simp at h
+    split at h
+    · cases h
+    · rename_i hj
+      cases h
+      exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inr ⟨hv, by omega, rfl, rfl⟩)⟩
+
+/-- The check of a code length (`decompress.c:326-328`) and the next bit. -/
+theorem run_codingCheck {m : State} {pc' : Pc} {m' : State}
+    (h : Parser.codingCheck.run.run m = (.ok pc', m')) :
+    1 ≤ m.curr ∧ m.curr ≤ 20 ∧ pc' = .coding2 ∧ m' = m := by
+  unfold Parser.codingCheck at h
+  arm_simp at h
+  split at h
+  · cases h
+  · rename_i hc
+    cases h
+    simp only [not_or, not_lt, Decompress.Huffman.longestCode] at hc
+    exact ⟨hc.1, hc.2, rfl, rfl⟩
+
+/-- The arm of the first code length of a table (`decompress.c:323-328`): in 1 to 20. -/
+theorem arm_coding1 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m' : State}
+    (h : Arm .coding1 m pc' m') :
+    ∃ (v : UInt32) (r' : BitReader) (bb : UInt32) (bl p : Nat), r.readBits 5 = .ok (v, r') ∧
+      1 ≤ v.toNat ∧ v.toNat ≤ 20 ∧ pc' = .coding2 ∧
+      m' = { m with
+        pc := .coding1, bsBuff := bb, bsLive := bl, pos := p, curr := v.toNat, i := 0,
+        row := #[] } ∧
+      Reads m' r' := by
+  unfold Arm at h
+  simp only [Parser.arm] at h
+  obtain ⟨v, r', bb, bl, p, hr, hR', h⟩ := bind_getBits (by omega) hR h
+  rw [run_bind, run_modify] at h
+  obtain ⟨h1, h2, rfl, rfl⟩ := run_codingCheck h
+  exact ⟨v, r', bb, bl, p, hr, h1, h2, rfl, rfl, hR'.congr rfl rfl rfl rfl rfl⟩
+
+/-- The arm of the second bit of a step of a code length (`decompress.c:331-332`): the length
+goes up for 0 and down for 1, and stays in 1 to 20. -/
+theorem arm_coding3 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m' : State}
+    (h : Arm .coding3 m pc' m') :
+    ∃ (v : UInt32) (r' : BitReader) (bb : UInt32) (bl p : Nat), r.readBits 1 = .ok (v, r') ∧
+      1 ≤ (if v = 0 then m.curr + 1 else m.curr - 1) ∧
+      (if v = 0 then m.curr + 1 else m.curr - 1) ≤ 20 ∧ pc' = .coding2 ∧
+      m' = { m with
+        pc := .coding3, bsBuff := bb, bsLive := bl, pos := p,
+        curr := if v = 0 then m.curr + 1 else m.curr - 1 } ∧
+      Reads m' r' := by
+  unfold Arm at h
+  simp only [Parser.arm] at h
+  obtain ⟨v, r', bb, bl, p, hr, hR', h⟩ := bind_getBits (by omega) hR h
+  rw [run_bind, run_modify] at h
+  obtain ⟨h1, h2, rfl, rfl⟩ := run_codingCheck h
+  simp only [beq_iff_eq] at h1 h2
+  exact ⟨v, r', bb, bl, p, hr, h1, h2, rfl, by simp only [beq_iff_eq],
+    hR'.congr rfl rfl rfl rfl rfl⟩
+
+/-- The decoding tables `Parser.groupDone` makes of the code lengths `row` of a table
+(`decompress.c:338-353`), as `Header.parse` does. -/
+def tablesOfRow (row : Array UInt8) : Decompress.Huffman.Tables :=
+  Decompress.Huffman.createDecodeTables row (row.foldl (fun a l => min a l.toNat) 32)
+    (row.foldl (fun a l => max a l.toNat) 0)
+
+/-- The arm of the first bit of a step of a code length (`decompress.c:329-334`): a 1 is a
+step (its direction is next); a 0 ends the length, and then the next length (checked to be
+in 1 to 20), the next table, or, after the last table, the first symbol (`decompress.c:337-379`)
+is next, with the first group's table chosen (at least one selector, `decompress.c:78-79`). -/
+theorem arm_coding2 {m : State} {r : BitReader} (hR : Reads m r) {pc' : Pc} {m' : State}
+    (h : Arm .coding2 m pc' m') :
+    ∃ (v : UInt32) (r' : BitReader) (bb : UInt32) (bl p : Nat), r.readBits 1 = .ok (v, r') ∧
+      Reads m' r' ∧
+      ((v ≠ 0 ∧ pc' = .coding3 ∧
+        m' = { m with pc := .coding2, bsBuff := bb, bsLive := bl, pos := p }) ∨
+       (v = 0 ∧ m.i + 1 < m.usedBytes.size + 2 ∧ 1 ≤ m.curr ∧ m.curr ≤ 20 ∧ pc' = .coding2 ∧
+        m' = { m with
+          pc := .coding2, bsBuff := bb, bsLive := bl, pos := p,
+          row := m.row.push m.curr.toUInt8, i := m.i + 1 }) ∨
+       (v = 0 ∧ ¬ m.i + 1 < m.usedBytes.size + 2 ∧ m.t + 1 < m.nGroups ∧ pc' = .coding1 ∧
+        m' = { m with
+          pc := .coding2, bsBuff := bb, bsLive := bl, pos := p, row := #[], i := m.i + 1,
+          tables := m.tables.push (tablesOfRow (m.row.push m.curr.toUInt8)), t := m.t + 1 }) ∨
+       (v = 0 ∧ ¬ m.i + 1 < m.usedBytes.size + 2 ∧ ¬ m.t + 1 < m.nGroups ∧ 0 < m.nSelectors ∧
+        pc' = .mtf1 ∧
+        m' = { m with
+          pc := .coding2, bsBuff := bb, bsLive := bl, pos := p, row := #[], i := m.i + 1,
+          tables := m.tables.push (tablesOfRow (m.row.push m.curr.toUInt8)), t := m.t + 1,
+          nblockMAX := 100000 * m.blockSize100k, groupsUsed := 1, groupPos := 49,
+          unzftab := Array.replicate 256 0, mtf := ByteArray.mk ((Array.range 256).map Nat.toUInt8),
+          tt := #[], gSel := m.selector[0]!,
+          zn := ((m.tables.push (tablesOfRow (m.row.push m.curr.toUInt8)))[m.selector[0]!]!).minLen
+          })) := by
+  unfold Arm at h
+  simp only [Parser.arm] at h
+  obtain ⟨v, r', bb, bl, p, hr, hR', h⟩ := bind_getBits (by omega) hR h
+  refine ⟨v, r', bb, bl, p, hr, ?_⟩
+  by_cases hv : v = 0
+  · simp only [hv, beq_self_eq_true, ↓reduceIte] at h
+    arm_simp at h
+    by_cases hi : m.i + 1 < m.usedBytes.size + 2
+    · simp only [hi, ↓reduceIte] at h
+      obtain ⟨h1, h2, rfl, rfl⟩ := run_codingCheck h
+      exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inl ⟨hv, hi, h1, h2, rfl, rfl⟩)⟩
+    · simp only [hi, ↓reduceIte, Parser.groupDone] at h
+      arm_simp at h
+      by_cases ht : m.t + 1 < m.nGroups
+      · simp only [ht, ↓reduceIte] at h
+        cases h
+        exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inr (.inl ⟨hv, hi, ht, rfl, rfl⟩))⟩
+      · simp only [ht, ↓reduceIte, Parser.startSymbols, Parser.symHead] at h
+        arm_simp at h
+        split at h
+        · cases h
+        · rename_i hs
+          cases h
+          exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inr (.inr (.inr ⟨hv, hi, ht, by omega, rfl, rfl⟩))⟩
+  · have hv' : (v == 0) = false := by simpa using hv
+    simp only [hv', Bool.false_eq_true, ↓reduceIte] at h
+    arm_simp at h
+    cases h
+    exact ⟨hR'.congr rfl rfl rfl rfl rfl, .inl ⟨hv, rfl, rfl⟩⟩
+
 end Bzip2.Proofs.StreamInvariance.Header.Step

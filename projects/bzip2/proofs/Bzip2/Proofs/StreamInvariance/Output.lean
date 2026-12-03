@@ -6,7 +6,38 @@ import Bzip2.Proofs.Rle.Split
 /-!
 # Stream invariance: the output stage writes the block as `unRLE` does
 
-WIP
+`rem o` is what the output stage still has to write from the state `o` if it had unlimited room,
+and whether the walk then ends in a run cut off by the end of the block. Both loops of
+`Bzip2.Oracle.Stream.Decompress.Output.run` refine it, whatever the room of each call: a call
+that does not report the block corrupt writes the first `avail` bytes of `rem` and leaves the
+rest (`run_spec`), and a call never reports it corrupt unless `rem` ends cut off
+(`corrupt_false_of_flag`). A block is written out exactly when `rem` is empty and not cut off
+(`finished_iff`). From the state `Parser.finishBlock` makes, `Block.unRLE` writes the bytes of
+`rem` (`unRLE_of_rem_of_one_le`).
+
+The definitions:
+* `readRun` reads one run of RLE1 from the walk as the small loop does (`bzlib.c:782-800`): a
+  run of one to three bytes ends at a different byte or at the end of the block, four equal
+  bytes are followed by a count and then by the next byte.
+* `tail` is what the walk still gives, run by run, until `nblock_used` is `nblock + 1`. Past that
+  (four equal bytes at the end of the block, whose count and next byte are read from past it,
+  `bzlib.c:779-780`) it is cut off. It recurses on `nblock + 1 - nblock_used`, without fuel.
+* `rem o` is the `stateOutLen` pending copies of `stateOutCh`, then `tail` of the walk and `k0`.
+  At the end of the block `k0` is not looked at: there the loops keep either the byte after the
+  run or the run's own byte (`bzlib.c:642-643` against `bzlib.c:785`), and `rem` does not tell
+  them apart.
+
+The proofs: each loop writes, by induction on its fuel, the first `avail` bytes of what is left
+and folds them into the CRC (`Writes`), as long as the fuel is enough: the small loop takes a
+step of the walk at each pass but the last, the fast loop at each three entries (`cost`). The
+fast loop's entries other than the top have their own remainders (`remAt`): at
+`s_state_out_len_eq_one` the last byte of the run is left whatever `len` says, and before a new
+run nothing of a run is. Corruption is reported only where `tail` is cut off.
+
+The stub `unRLE_of_rem` does not hold as stated (`not_unRLE_of_rem`): its walk may not have taken
+any step, and `unRLE` then needs `nb + 2` passes, one more than the `nb + 1` of the statement,
+when every run of the block is one byte. `unRLE_of_rem_of_one_le` adds `1 ≤ w.used`, which holds
+for the walk `Parser.finishBlock` hands over: it has read `k0`.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Output
@@ -33,6 +64,7 @@ def readRun (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8) 
         let (k0, w) := w.next tt rnd
         (k1.toNat + 4, k0, w)
 
+/-- A run takes at least one step of the walk and has at least one byte. -/
 theorem readRun_spec (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8) :
     w.used < (readRun tt rnd nb w k0).2.2.used ∧ 1 ≤ (readRun tt rnd nb w k0).1 := by
   rcases hn1 : w.next tt rnd with ⟨k1, w1⟩
@@ -62,14 +94,17 @@ decreasing_by
   have := (readRun_spec tt rnd nb w k0).1
   omega
 
+/-- At the end of the block (`nblock_used = nblock + 1`) nothing is left. -/
 theorem tail_of_eq {tt : Array UInt32} {rnd : Bool} {nb : Nat} {w : Walk} (k0 : UInt8)
     (h : w.used = nb + 1) : tail tt rnd nb w k0 = ([], false) := by
   rw [tail, ite_eq_left h]
 
+/-- Past the end of the block nothing is left, and the block is cut off. -/
 theorem tail_of_lt {tt : Array UInt32} {rnd : Bool} {nb : Nat} {w : Walk} (k0 : UInt8)
     (h : nb + 1 < w.used) : tail tt rnd nb w k0 = ([], true) := by
   rw [tail, ite_eq_right (by omega), ite_eq_left h]
 
+/-- Inside the block, what is left is the next run and what follows it. -/
 theorem tail_of_le {tt : Array UInt32} {rnd : Bool} {nb : Nat} {w : Walk} (k0 : UInt8)
     (h : w.used ≤ nb) : tail tt rnd nb w k0 =
       (List.replicate (readRun tt rnd nb w k0).1 k0 ++
@@ -91,6 +126,8 @@ def rem (o : Output.State) : List UInt8 × Bool :=
 
 /-! ### The registers of the loops -/
 
+/-- `Regs.write n` appends `n` copies of the run's byte, folds them into the CRC and
+takes them off the run and the room. -/
 theorem write_eq (r : Output.Regs) (n : Nat) :
     (r.write n).out.data.toList = r.out.data.toList ++ List.replicate n r.ch ∧
     (r.write n).crc = (List.replicate n r.ch).foldl Crc.updateByte r.crc ∧
@@ -117,6 +154,8 @@ def Writes (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs)
     res.1.crc = (rest.1.take r.avail).foldl Crc.updateByte r.crc ∧
     res.1.avail = r.avail - min r.avail rest.1.length)
 
+/-- Writing `p` first, then what is left from `r1`, is writing `p ++ rest1` from `r`, when
+`p` fits in the room. -/
 theorem writes_prefix {tt : Array UInt32} {rnd : Bool} {nb : Nat} {r r1 : Output.Regs}
     {rest1 : List UInt8 × Bool} {res : Output.Regs × Bool} (p : List UInt8)
     (hp : p.length ≤ r.avail) (hout : r1.out.data.toList = r.out.data.toList ++ p)
@@ -134,29 +173,35 @@ theorem writes_prefix {tt : Array UInt32} {rnd : Bool} {nb : Nat} {r r1 : Output
   · rw [g4, hav, List.length_append]
     omega
 
+/-- A loop that returns with no room left has written all the room. -/
 theorem writes_stop {tt : Array UInt32} {rnd : Bool} {nb : Nat} (r : Output.Regs)
     (h : r.avail = 0) : Writes tt rnd nb r (regsRem tt rnd nb r) (r, false) := by
   refine ⟨fun h => by simp at h, fun _ => ?_⟩
   simp [h]
 
+/-- A loop that returns at the end of the block with nothing written has written the rest,
+which is empty. -/
 theorem writes_done {tt : Array UInt32} {rnd : Bool} {nb : Nat} (r r' : Output.Regs)
     (hout : r'.out = r.out) (hcrc : r'.crc = r.crc) (hav : r'.avail = r.avail)
     (hrem : regsRem tt rnd nb r' = ([], false)) : Writes tt rnd nb r ([], false) (r', false) := by
   refine ⟨fun h => by simp at h, fun _ => ?_⟩
   simp [hout, hcrc, hav, hrem]
 
+/-- A loop that reports the block corrupt meets `Writes` when the rest ends cut off. -/
 theorem writes_corrupt {tt : Array UInt32} {rnd : Bool} {nb : Nat} (r r' : Output.Regs)
     (rest : List UInt8 × Bool) (h : rest.2 = true) : Writes tt rnd nb r rest (r', true) :=
   ⟨fun _ => h, fun h => by simp at h⟩
 
 /-! ### The small loop -/
 
-/-- The registers after the small loop reads the run of `r.k0` (`bzlib.c:733-756`). -/
+/-- The registers after the small loop reads the run of `r.k0` (`bzlib.c:782-800`). -/
 def afterRun (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs) : Output.Regs :=
   { r with len := (readRun tt rnd nb r.walk r.k0).1, ch := r.k0,
            k0 := (readRun tt rnd nb r.walk r.k0).2.1,
            walk := (readRun tt rnd nb r.walk r.k0).2.2 }
 
+/-- One pass of the small loop (`bzlib.c:761-801`): the pending run as the room permits,
+then the tests on the room and the end of the block, then the next run as `readRun` reads it. -/
 theorem smallLoop_succ (tt : Array UInt32) (rnd : Bool) (nb fuel : Nat) (r : Output.Regs) :
     Output.smallLoop tt rnd nb (fuel + 1) r =
       let r1 := r.write (min r.len r.avail)
@@ -175,6 +220,7 @@ theorem smallLoop_succ (tt : Array UInt32) (rnd : Bool) (nb fuel : Nat) (r : Out
   simp only [afterRun, readRun, hn1, hn2, hn3, hn4, hn5]
   split_ifs <;> rfl
 
+/-- Writing `n` bytes of the pending run takes them off the front of what is left. -/
 theorem regsRem_write (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs) (n : Nat)
     (hn : n ≤ r.len) : regsRem tt rnd nb r =
       (List.replicate n r.ch ++ (regsRem tt rnd nb (r.write n)).1,
@@ -183,16 +229,19 @@ theorem regsRem_write (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Re
   simp only [regsRem, remFrom, wl, wch, wk, ww, ← List.append_assoc, ← List.replicate_add]
   rw [Nat.add_sub_cancel' hn]
 
+/-- With no run pending, reading the next run does not change what is left. -/
 theorem regsRem_afterRun (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs)
     (hl : r.len = 0) (hu : r.walk.used ≤ nb) :
     regsRem tt rnd nb r = regsRem tt rnd nb (afterRun tt rnd nb r) := by
   simp only [regsRem, remFrom, hl, List.replicate_zero, List.nil_append, afterRun]
   rw [tail_of_le _ hu]
 
+/-- With no run pending at the end of the block, nothing is left. -/
 theorem regsRem_of_eq (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs)
     (hl : r.len = 0) (hu : r.walk.used = nb + 1) : regsRem tt rnd nb r = ([], false) := by
   simp [regsRem, remFrom, hl, tail_of_eq _ hu]
 
+/-- Past the end of the block, what is left ends cut off. -/
 theorem regsRem_of_lt (tt : Array UInt32) (rnd : Bool) (nb : Nat) (r : Output.Regs)
     (hu : nb + 1 < r.walk.used) : (regsRem tt rnd nb r).2 = true := by
   simp [regsRem, remFrom, tail_of_lt _ hu]
@@ -236,12 +285,14 @@ theorem smallLoop_spec (tt : Array UInt32) (rnd : Bool) (nb : Nat) (fuel : Nat) 
 
 /-! ### The fast loop -/
 
+/-- `Writes` reads only the output, the CRC and the room of the registers it starts from. -/
 theorem writes_congr {tt : Array UInt32} {rnd : Bool} {nb : Nat} {r r' : Output.Regs}
     {rest : List UInt8 × Bool} {res : Output.Regs × Bool} (hout : r'.out = r.out)
     (hcrc : r'.crc = r.crc) (hav : r'.avail = r.avail) (h : Writes tt rnd nb r' rest res) :
     Writes tt rnd nb r rest res := by
   simpa only [Writes, hout, hcrc, hav] using h
 
+/-- At the end of the block, the byte read ahead does not matter. -/
 theorem tail_congr {tt : Array UInt32} {rnd : Bool} {nb : Nat} {w : Walk} (k k' : UInt8)
     (h : w.used = nb + 1) : tail tt rnd nb w k = tail tt rnd nb w k' := by
   rw [tail_of_eq k h, tail_of_eq k' h]
@@ -260,6 +311,7 @@ def cost : Output.Entry → Nat
   | .oneLeft => 2
   | .newRun => 1
 
+/-- No entry of the fast loop costs more than three. -/
 theorem cost_le (e : Output.Entry) : cost e ≤ 3 := by
   cases e <;> decide
 
@@ -360,14 +412,44 @@ theorem fastLoop_spec (tt : Array UInt32) (nb : Nat) (fuel : Nat) :
       have := cost_le e
       exact writes_congr hout hcrc hav (ih e r' (by simp only [cost] at hf; omega))
 
-/-! ### The statements -/
+/-! ### One call -/
 
-/-- The output state `Parser.finishBlock` hands over (`decompress.c:524-584`): the links in `tt`,
-the walk after its first step with the byte `k0` read, nothing pending, the CRC state fresh. -/
-def start (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8)
-    (storedCrc : UInt32) : Output.State :=
-  { tt := tt, randomised := rnd, nblock := nb, walk := w, k0 := k0, stateOutLen := 0,
-    stateOutCh := 0, crc := Crc.init, storedCrc := storedCrc }
+/-- The registers one call of `Output.run` starts from, with `avail` bytes of room. -/
+def regs0 (o : Output.State) (avail : Nat) : Output.Regs :=
+  { len := o.stateOutLen, ch := o.stateOutCh, k0 := o.k0, walk := o.walk, crc := o.crc,
+    avail, out := ByteArray.empty }
+
+/-- The small loop of a call meets `Writes` for `rem`. -/
+theorem small_writes (o : Output.State) (avail : Nat) (r : Output.Regs) (c : Bool)
+    (heq : Output.smallLoop o.tt o.randomised o.nblock (o.nblock + 4) (regs0 o avail) = (r, c)) :
+    Writes o.tt o.randomised o.nblock (regs0 o avail) (rem o) (r, c) :=
+  heq ▸ smallLoop_spec o.tt o.randomised o.nblock (o.nblock + 4) (regs0 o avail)
+    (by simp only [regs0]; omega) (by omega)
+
+/-- The fast loop of a call on a block that is not randomised meets `Writes` for `rem`. -/
+theorem fast_writes (o : Output.State) (avail : Nat) (r : Output.Regs) (c : Bool)
+    (hr : o.randomised = false)
+    (heq : Output.fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o avail) = (r, c)) :
+    Writes o.tt o.randomised o.nblock (regs0 o avail) (rem o) (r, c) := by
+  have h := fastLoop_spec o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o avail)
+    (by simp only [cost]; omega)
+  rw [heq] at h
+  rw [hr]
+  simpa only [rem, remAt, regsRem, regs0, hr] using h
+
+/-- A call whose loop meets `Writes` and reports no corruption meets `run_spec`. -/
+theorem run_of_writes (o : Output.State) (avail : Nat) (r : Output.Regs) (c : Bool)
+    (hw : Writes o.tt o.randomised o.nblock (regs0 o avail) (rem o) (r, c)) (hc : c = false) :
+    r.out.toList = (rem o).1.take avail ∧
+    rem (o.save r) = ((rem o).1.drop avail, (rem o).2) ∧
+    (o.save r).crc = ((rem o).1.take avail).foldl Crc.updateByte o.crc ∧
+    r.avail = avail - min avail (rem o).1.length ∧
+    (o.save r).tt = o.tt ∧ (o.save r).randomised = o.randomised ∧
+    (o.save r).nblock = o.nblock ∧ (o.save r).storedCrc = o.storedCrc := by
+  obtain ⟨g1, g2, g3, g4⟩ := hw.2 hc
+  refine ⟨?_, g2, g3, g4, rfl, rfl, rfl, rfl⟩
+  rw [Rle.Split.toList_eq, g1]
+  rfl
 
 /-- One call of the output loop, small or fast, that does not report the block corrupt, writes
 the first `avail` bytes of `rem o` and leaves a state whose `rem` is the rest. -/
@@ -382,22 +464,182 @@ theorem run_spec (small : Bool) (o : Output.State) (avail : Nat)
     (Output.run small o avail).state.randomised = o.randomised ∧
     (Output.run small o avail).state.nblock = o.nblock ∧
     (Output.run small o avail).state.storedCrc = o.storedCrc := by
-  sorry
+  have hr0 :
+      ({ len := o.stateOutLen, ch := o.stateOutCh, k0 := o.k0, walk := o.walk, crc := o.crc,
+         avail, out := ByteArray.empty } : Output.Regs) = regs0 o avail := rfl
+  simp only [Output.run, hr0] at h ⊢
+  by_cases hs : (small || o.randomised) = true
+  · rcases heq : Output.smallLoop o.tt o.randomised o.nblock (o.nblock + 4) (regs0 o avail) with
+      ⟨r, c⟩
+    simp only [hs, heq, ↓reduceIte] at h ⊢
+    exact run_of_writes o avail r c (small_writes o avail r c heq) h
+  · rcases heq : Output.fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o avail) with
+      ⟨r, c⟩
+    cases c
+    · simp only [hs, heq, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      exact run_of_writes o avail r false
+        (fast_writes o avail r false (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hs)).2 heq) rfl
+    · simp [hs, heq] at h
 
 /-- A block whose walk does not end in a cut-off run is never reported corrupt, whatever the mode
 and the room of the call. -/
 theorem corrupt_false_of_flag (small : Bool) (o : Output.State) (avail : Nat)
     (h : (rem o).2 = false) : (Output.run small o avail).corrupt = false := by
-  sorry
+  have hr0 :
+      ({ len := o.stateOutLen, ch := o.stateOutCh, k0 := o.k0, walk := o.walk, crc := o.crc,
+         avail, out := ByteArray.empty } : Output.Regs) = regs0 o avail := rfl
+  simp only [Output.run, hr0]
+  by_cases hs : (small || o.randomised) = true
+  · rcases heq : Output.smallLoop o.tt o.randomised o.nblock (o.nblock + 4) (regs0 o avail) with
+      ⟨r, c⟩
+    simp only [hs, ↓reduceIte]
+    cases c
+    · rfl
+    · have := (small_writes o avail r true heq).1 rfl
+      simp [h] at this
+  · rcases heq : Output.fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o avail) with
+      ⟨r, c⟩
+    simp only [hs, Bool.false_eq_true, ↓reduceIte]
+    cases c
+    · rfl
+    · have := (fast_writes o avail r true (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hs)).2 heq).1 rfl
+      simp [h] at this
 
 /-- A block is written out (`Output.State.finished`, what `BZ2_bzDecompress` tests before the
 block CRC) exactly when nothing is left to write and the walk does not end cut off. -/
 theorem finished_iff (o : Output.State) : o.finished = true ↔ rem o = ([], false) := by
-  sorry
+  simp only [Output.State.finished, Bool.and_eq_true, beq_iff_eq, rem, remFrom, Prod.mk.injEq,
+    List.append_eq_nil_iff, List.replicate_eq_nil_iff]
+  rcases Nat.lt_trichotomy o.walk.used (o.nblock + 1) with hlt | heq | hgt
+  · have := (readRun_spec o.tt o.randomised o.nblock o.walk o.k0).2
+    rw [tail_of_le _ (by omega)]
+    simp only [List.append_eq_nil_iff, List.replicate_eq_nil_iff]
+    omega
+  · simp [tail_of_eq _ heq, heq]
+  · simp only [tail_of_lt _ hgt]
+    simp only [and_false, Bool.true_eq_false, iff_false, not_and]
+    omega
+
+/-! ### `Block.unRLE` -/
+
+/-- One pass of `unRLE` (`bzlib.c:557-586`) writes the run `readRun` reads and goes on from the
+walk after it, with a byte read ahead that the rest of the block does not tell apart. -/
+theorem unRLE_pass (tt : Array UInt32) (rnd : Bool) (nb fuel : Nat) (w : Walk) (k0 : UInt8)
+    (out : ByteArray) (crc : UInt32) (hu : w.used ≤ nb) :
+    ∃ k', unRLE tt rnd nb w k0 out crc (fuel + 1) =
+        unRLE tt rnd nb (readRun tt rnd nb w k0).2.2 k'
+          (emit out crc k0 (readRun tt rnd nb w k0).1).1
+          (emit out crc k0 (readRun tt rnd nb w k0).1).2 fuel ∧
+      tail tt rnd nb (readRun tt rnd nb w k0).2.2 k' =
+        tail tt rnd nb (readRun tt rnd nb w k0).2.2 (readRun tt rnd nb w k0).2.1 := by
+  rw [unRLE, ite_eq_right (by simp only [beq_iff_eq]; omega), ite_eq_right (by omega)]
+  rcases hn1 : w.next tt rnd with ⟨k1, w1⟩
+  rcases hn2 : w1.next tt rnd with ⟨k2, w2⟩
+  rcases hn3 : w2.next tt rnd with ⟨k3, w3⟩
+  rcases hn4 : w3.next tt rnd with ⟨k4, w4⟩
+  rcases hn5 : w4.next tt rnd with ⟨k5, w5⟩
+  simp only [readRun, hn1, hn2, hn3, hn4, hn5]
+  by_cases a1 : w1.used = nb + 1
+  · simp only [a1, beq_self_eq_true, Bool.true_or, ↓reduceIte]
+    exact ⟨k1, rfl, tail_congr _ _ a1⟩
+  simp only [beq_eq_false_iff_ne.mpr a1, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+  by_cases b1 : k1 = k0
+  swap
+  · simp only [bne_iff_ne.mpr b1, ↓reduceIte]
+    exact ⟨k1, rfl, rfl⟩
+  simp only [b1, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  by_cases a2 : w2.used = nb + 1
+  · simp only [a2, beq_self_eq_true, Bool.true_or, ↓reduceIte]
+    exact ⟨k2, rfl, tail_congr _ _ a2⟩
+  simp only [beq_eq_false_iff_ne.mpr a2, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+  by_cases b2 : k2 = k0
+  swap
+  · simp only [bne_iff_ne.mpr b2, ↓reduceIte]
+    exact ⟨k2, rfl, rfl⟩
+  simp only [b2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  by_cases a3 : w3.used = nb + 1
+  · simp only [a3, beq_self_eq_true, Bool.true_or, ↓reduceIte]
+    exact ⟨k3, rfl, tail_congr _ _ a3⟩
+  simp only [beq_eq_false_iff_ne.mpr a3, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+  by_cases b3 : k3 = k0
+  swap
+  · simp only [bne_iff_ne.mpr b3, ↓reduceIte]
+    exact ⟨k3, rfl, rfl⟩
+  simp only [b3, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl, rfl⟩
+
+/-- `unRLE`, given one pass per step of the walk left and one more, writes what the walk still
+gives, when it does not end in a cut-off run. -/
+theorem unRLE_spec (tt : Array UInt32) (rnd : Bool) (nb : Nat) (fuel : Nat) :
+    ∀ (w : Walk) (k0 : UInt8) (out : ByteArray) (crc : UInt32),
+      nb + 2 ≤ fuel + w.used → 0 < fuel → (tail tt rnd nb w k0).2 = false →
+      unRLE tt rnd nb w k0 out crc fuel =
+        .ok (⟨out.data ++ (tail tt rnd nb w k0).1.toArray⟩,
+          (tail tt rnd nb w k0).1.foldl Crc.updateByte crc) := by
+  induction fuel with
+  | zero => intro w k0 out crc _ h; omega
+  | succ fuel ih =>
+    intro w k0 out crc hf _ hflag
+    rcases Nat.lt_trichotomy w.used (nb + 1) with hlt | heq | hgt
+    · obtain ⟨k', hrun, ht⟩ := unRLE_pass tt rnd nb fuel w k0 out crc (by omega)
+      have hlt' := (readRun_spec tt rnd nb w k0).1
+      rw [tail_of_le _ (by omega)] at hflag ⊢
+      rw [← ht] at hflag ⊢
+      rw [hrun, ih _ _ _ _ (by omega) (by omega) hflag, Rle.Output.emit_eq]
+      simp only [List.foldl_append, Array.append_assoc, List.append_toArray]
+    · rw [unRLE, ite_eq_left (by simp [heq]), tail_of_eq _ heq]
+      simp
+    · rw [tail_of_lt _ hgt] at hflag
+      simp at hflag
+
+/-! ### The statements -/
+
+/-- The output state `Parser.finishBlock` hands over (`decompress.c:524-584`): the links in `tt`,
+the walk after its first step with the byte `k0` read, nothing pending, the CRC state fresh. -/
+def start (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8)
+    (storedCrc : UInt32) : Output.State :=
+  { tt := tt, randomised := rnd, nblock := nb, walk := w, k0 := k0, stateOutLen := 0,
+    stateOutCh := 0, crc := Crc.init, storedCrc := storedCrc }
+
+/-- From the state `Parser.finishBlock` makes (`decompress.c:524-584`), whose walk has taken its
+first step, when the whole block can be written (`rem` ends no cut-off run), `Block.unRLE` on the
+same walk gives the same bytes and the CRC state of folding them in. -/
+theorem unRLE_of_rem_of_one_le (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk)
+    (k0 : UInt8) (storedCrc : UInt32) (bytes : List UInt8) (hw : 1 ≤ w.used)
+    (h : rem (start tt rnd nb w k0 storedCrc) = (bytes, false)) :
+    ∃ out : ByteArray, out.toList = bytes ∧
+      unRLE tt rnd nb w k0 (ByteArray.emptyWithCapacity nb) Crc.init (nb + 1) =
+        .ok (out, bytes.foldl Crc.updateByte Crc.init) := by
+  simp only [rem, start, remFrom, List.replicate_zero, List.nil_append, Prod.mk.injEq] at h
+  obtain ⟨h1, h2⟩ := h
+  rw [unRLE_spec tt rnd nb (nb + 1) w k0 _ _ (by omega) (by omega) h2, h1]
+  refine ⟨_, ?_, rfl⟩
+  have hempty : (ByteArray.emptyWithCapacity nb).data = #[] := rfl
+  rw [Rle.Split.toList_eq, hempty, Array.empty_append, List.toList_toArray]
+
+/-- `unRLE_of_rem` as stated does not hold: a walk that has not taken its first step
+(`w.used = 0`) needs `nb + 2` passes of `unRLE` when its runs are all single bytes. Here a block
+of no byte, whose walk then reads one byte past its end: `rem` is that byte, and `unRLE` with one
+pass of fuel runs out. -/
+theorem not_unRLE_of_rem :
+    ¬ ∀ (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8)
+      (storedCrc : UInt32) (bytes : List UInt8),
+      rem (start tt rnd nb w k0 storedCrc) = (bytes, false) →
+      ∃ out : ByteArray, out.toList = bytes ∧
+        unRLE tt rnd nb w k0 (ByteArray.emptyWithCapacity nb) Crc.init (nb + 1) =
+          .ok (out, bytes.foldl Crc.updateByte Crc.init) := by
+  intro hall
+  have hrem : rem (start #[] false 0 ⟨0, 0, Rand.init⟩ 0 0) = ([0], false) := by
+    simp only [rem, start, remFrom, List.replicate_zero, List.nil_append]
+    rw [tail_of_le _ (by decide)]
+    simp [readRun, Walk.next, tail_of_eq]
+  obtain ⟨out, -, hout⟩ := hall _ _ _ _ _ _ _ hrem
+  simp [unRLE, Walk.next] at hout
 
 /-- From the state `Parser.finishBlock` makes (`decompress.c:524-584`), when the whole block can
 be written (`rem` ends no cut-off run), `Block.unRLE` on the same walk gives the same bytes and
-the CRC state of folding them in. -/
+the CRC state of folding them in. FALSE as stated (`not_unRLE_of_rem`, a walk with `w.used = 0`);
+`unRLE_of_rem_of_one_le` is the statement with `1 ≤ w.used`. -/
 theorem unRLE_of_rem (tt : Array UInt32) (rnd : Bool) (nb : Nat) (w : Walk) (k0 : UInt8)
     (storedCrc : UInt32) (bytes : List UInt8)
     (h : rem (start tt rnd nb w k0 storedCrc) = (bytes, false)) :

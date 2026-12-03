@@ -218,9 +218,9 @@ theorem body_run {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
   unfold body
   dsimp only
   by_cases ho : t.outputting = true
-  · simp only [ho, ite_true]
+  · rw [ite_eq_left ho]
     by_cases hn : 0 < min (availOut - out.size) (t.zbits.size - t.stateOutPos)
-    · simp only [hn, ite_true]
+    · rw [ite_eq_left hn]
       have hI' := core_copyOut hI ho (min (availOut - out.size) (t.zbits.size - t.stateOutPos))
         (Nat.min_le_right _ _)
       rw [ByteArray.append_assoc] at hI'
@@ -241,7 +241,7 @@ theorem body_run {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
       | done st' =>
         intro hc
         exact hc
-    · simp only [hn, ite_false]
+    · rw [ite_eq_right hn]
       have hc := afterOut_run (inp := inp) (progress := progress) ⟨hu, hm, hI⟩ ho
       revert hc
       cases afterOut inp t used out progress with
@@ -255,7 +255,7 @@ theorem body_run {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
         intro hc
         exact hc
   · have ho' : t.outputting = false := by simpa using ho
-    simp only [ho', Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
+    rw [ite_eq_right ho, ite_eq_left (by simp [ho'])]
     have hc := copyPhase_run (progress := progress) (out := out) ⟨hu, hm, hI⟩ ho'
     revert hc
     cases copyPhase inp t used out progress with
@@ -282,7 +282,11 @@ theorem handle_running {level : Nat} {s : State} {P : List UInt8} {O : ByteArray
   rw [handleCompress_eq]
   have key := Bzip2.Proofs.Bwt.Loops.while_inv (fun _ st => pure (body inp availOut st))
     (RunI level inp P O) (runMeasure inp) (RunI level inp P O)
-    (fun st hst => by simp only [Id.run_pure]; exact body_run availOut st hst) (s, 0, .empty, false)
+    (fun st hst => by
+      simp only [Id.run_pure]
+      have hb := body_run (P := P) (O := O) availOut st hst
+      revert hb
+      cases body inp availOut st <;> intro hb <;> exact hb) (s, 0, .empty, false)
     ⟨Nat.zero_le _, hm, by simpa using h⟩
   exact key
 
@@ -408,10 +412,10 @@ theorem body_fin {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
   unfold body
   dsimp only
   by_cases ho : t.outputting = true
-  · simp only [ho, ite_true]
+  · rw [ite_eq_left ho]
     set n := min (availOut - out.size) (t.zbits.size - t.stateOutPos) with hn_def
     by_cases hn : 0 < n
-    · simp only [hn, ite_true]
+    · rw [ite_eq_left hn]
       have hc' : Fin level { t with stateOutPos := t.stateOutPos + n } P
           (O ++ (out ++ t.zbits.extract t.stateOutPos (t.stateOutPos + n))) := by
         refine ⟨hm, ha, ?_⟩
@@ -427,26 +431,27 @@ theorem body_fin {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
       | yield st' =>
         intro hr
         refine ⟨hr.1, ?_⟩
-        simp only [finMeasure, hr.2.1, hr.2.2.1, ho, ite_true]
-        have : t.rlEmpty = false := hr.2.2.2
-        simp [this]
+        have hre : t.rlEmpty = false := hr.2.2.2
+        simp only [finMeasure, hr.2.1, hr.2.2.1, ho, ite_true, hre]
+        simp
       | done st' =>
         intro hr
         exact hr
-    · simp only [hn, ite_false]
+    · rw [ite_eq_right hn]
       have hr := afterOut_fin (progress := progress) hinp ⟨rfl, hm, ha, hc⟩ ho
       revert hr
       cases afterOut inp t 0 out progress with
       | yield st' =>
         intro hr
         refine ⟨hr.1, ?_⟩
-        simp only [finMeasure, hr.2.1, hr.2.2.1, ho, ite_true, hr.2.2.2]
+        have hre : t.rlEmpty = false := hr.2.2.2
+        simp only [finMeasure, hr.2.1, hr.2.2.1, ho, ite_true, hre]
         simp
       | done st' =>
         intro hr
         exact hr
   · have ho' : t.outputting = false := by simpa using ho
-    simp only [ho, ite_false, ho', Bool.not_false, ite_true]
+    rw [ite_eq_right ho, ite_eq_left (by simp [ho'])]
     have hI : Inv level t P (O ++ out) := by
       rcases hc with hc | hc
       · exact hc
@@ -457,7 +462,7 @@ theorem body_fin {level : Nat} {inp : ByteArray} {P : List UInt8} {O : ByteArray
     | yield st' =>
       intro hr
       refine ⟨hr.1, ?_⟩
-      simp only [finMeasure, hr.2.1, hr.2.2, ho, ite_true, ite_false]
+      simp only [finMeasure, hr.2.1, hr.2.2, ho', Bool.false_eq_true, ite_true, ite_false]
       omega
     | done st' =>
       intro hr
@@ -468,12 +473,17 @@ still finishing, copying out a block, before or after its last closing. -/
 theorem handle_finishing {level : Nat} {s : State} {P : List UInt8} {O : ByteArray}
     (h : Fin level s P O) (inp : ByteArray) (hinp : inp.size = 0) (availOut : Nat) :
     (s.handleCompress inp availOut).2.1 = 0 ∧
-      Fin level (s.handleCompress inp availOut).2.2.2 P (O ++ (s.handleCompress inp availOut).2.2.1) ∧
+      Fin level (s.handleCompress inp availOut).2.2.2 P
+        (O ++ (s.handleCompress inp availOut).2.2.1) ∧
       (s.handleCompress inp availOut).2.2.2.outputting = true := by
   rw [handleCompress_eq]
   have key := Bzip2.Proofs.Bwt.Loops.while_inv (fun _ st => pure (body inp availOut st))
     (FinI level P O) finMeasure (fun st => FinI level P O st ∧ st.1.outputting = true)
-    (fun st hst => by simp only [Id.run_pure]; exact body_fin hinp availOut st hst) (s, 0, .empty, false)
+    (fun st hst => by
+      simp only [Id.run_pure]
+      have hb := body_fin (P := P) (O := O) hinp availOut st hst
+      revert hb
+      cases body inp availOut st <;> intro hb <;> exact hb) (s, 0, .empty, false)
     ⟨rfl, by simpa using h⟩
   exact ⟨key.1.1, key.1.2, key.2⟩
 

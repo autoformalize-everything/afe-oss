@@ -17,14 +17,12 @@ import Bzip2.Oracle.Decompress.Header
 first symbol, which is where this module ends and `Bzip2.Proofs.StreamInvariance.Symbols` begins.
 `stream_header` and `trailer` are in `Bzip2.Proofs.StreamInvariance.Header.Ends`.
 
-`block_header_of_size` is the proof that the arms from `.blkhdr1` to `.mtf1` read a block's magic
-and `Header.parse`'s fields. It puts together the stages in the modules `Header.Block.*`: `front`
-(the magic, the CRC, the randomisation bit and `origPtr`), `map_stage` (the symbol map),
-`sel_stage` (the selectors), `tab_loop` (the code lengths of the tables) and `parse_eq` (the run
-of `Header.parse` on what they read). It has one hypothesis more than `block_header`: that the
-parser's `inUse16` has its 16 flags, which every state the parser reaches does
-(`Header.Block.Size`). Without it `block_header` is false (see `block_header_of_size`), so it
-stays a statement only.
+`block_header` is the proof that the arms from `.blkhdr1` to `.mtf1` read a block's magic and
+`Header.parse`'s fields. It puts together the stages in the modules `Header.Block.*`: `front` (the
+magic, the CRC, the randomisation bit and `origPtr`), `map_stage` (the symbol map), `sel_stage`
+(the selectors), `tab_loop` (the code lengths of the tables) and `parse_eq` (the run of
+`Header.parse` on what they read). It needs the parser's `inUse16` to have its 16 flags, which
+every state the parser reaches has (`Header.Block.Size`); without them the statement is false.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Header
@@ -107,24 +105,10 @@ theorem stream_header (r : BitReader) (m₀ m₁ : State) (hR : Reads m₀ r)
 /-- The arms from `.blkhdr1` to `.mtf1` read a block's magic and `Header.parse`'s fields
 (`decompress.c:222-352`), when the parser's flags of the groups of bytes in use, `inUse16`, are
 its 16 (they are, in every state the parser reaches: the state it starts in has 16, and the arms
-only `set!` them; without it the arm of a flag past the last would do nothing). -/
-theorem block_header (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReader)
-    (m₀ m₁ : State) (hR : Reads m₀ r) (hlev : m₀.blockSize100k = level)
-    (hI : m₀.inUse16.size = 16) (hs : Steps .blkhdr1 m₀ .mtf1 m₁) :
-    ∃ (r₁ ra r' : BitReader) (hdr : Bzip2.Oracle.Decompress.Header.Header),
-      r.readByte = .ok (0x31, r₁) ∧
-      Bzip2.Oracle.Decompress.Stream.expectBytes Bzip2.Oracle.Decompress.Stream.blockMagic r₁ =
-        .ok ra ∧
-      Bzip2.Oracle.Decompress.Header.parse level ra = .ok (hdr, r') ∧ SymStart level hdr r' m₁ := by
-  sorry
-
-/-- The arms from `.blkhdr1` to `.mtf1` read a block's magic and `Header.parse`'s fields
-(`decompress.c:222-352`), when the parser's flags of the groups of bytes in use, `inUse16`, are
-its 16 (they are, in every state the parser reaches: the state it starts in has 16, and the arms
-only `set!` them). `block_header` is this without `hI`, which is not enough: with fewer than 16
+only `set!` them: `Header.Block.Size`). Without `hI` the statement is false: with fewer than 16
 flags the arm of a flag past the last is a `set!` that does nothing, and the parser reads the
 symbol map differently. -/
-theorem block_header_of_size (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReader)
+theorem block_header (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReader)
     (m₀ m₁ : State) (hR : Reads m₀ r) (hlev : m₀.blockSize100k = level)
     (hI : m₀.inUse16.size = 16) (hs : Steps .blkhdr1 m₀ .mtf1 m₁) :
     ∃ (r₁ ra r' : BitReader) (hdr : Bzip2.Oracle.Decompress.Header.Header),

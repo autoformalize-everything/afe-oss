@@ -8,7 +8,7 @@ import Bzip2.Proofs.StreamInvariance.Header.Arms
 
 The arm of a group flag (`decompress.c:267-272`) sets the flag with `set!`, which does nothing
 for an index past the end of the array: the parser reads the symbol map as `Header.parse` does
-only if `inUse16` has its 16 entries (`Header.block_header_of_size`). Every state the parser
+only if `inUse16` has its 16 entries (`Header.block_header`). Every state the parser
 reaches has them, since the state it starts in has them and no arm changes their number
 (`inUse16_size_of_arm`, `inUse16_size_of_halts`, `inUse16_size_of_steps`).
 

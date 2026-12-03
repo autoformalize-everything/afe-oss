@@ -1,6 +1,7 @@
 import Bzip2.Proofs.StreamInvariance.Whole
 import Bzip2.Proofs.StreamInvariance.Machine
 import Bzip2.Proofs.StreamInvariance.Header
+import Bzip2.Proofs.StreamInvariance.Header.Block.Size
 import Bzip2.Proofs.StreamInvariance.Symbols
 import Bzip2.Proofs.StreamInvariance.Output
 import Bzip2.Proofs.Decompress.Stream
@@ -38,7 +39,7 @@ namespace Bzip2.Proofs.StreamInvariance.Single
 open Bzip2.Oracle Bzip2.Oracle.BitIO Bzip2.Oracle.Stream.Decompress
   Bzip2.Proofs.StreamInvariance.Whole
   Bzip2.Proofs.StreamInvariance.Machine Bzip2.Proofs.Huffman.Bits
-  Bzip2.Oracle.Decompress.Stream
+  Bzip2.Oracle.Decompress.Stream Bzip2.Proofs.StreamInvariance.Header.Block.Size
 
 /-! ### What the one-shot reads take -/
 
@@ -235,15 +236,15 @@ theorem boundary (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (fuel : Nat) :
       (produced : ByteArray) (r : BitReader) (ret : Machine.Ret) (m' : Machine.State)
       (s' : State) (P : ByteArray),
       Parser.run parser = (ret, m') →
-      (∃ m pc₁ m₁, Reads m r ∧ m.blockSize100k = level ∧ Steps .blkhdr1 m pc₁ m₁ ∧
-        Halts pc₁ m₁ ret m') →
+      (∃ m pc₁ m₁, Reads m r ∧ m.blockSize100k = level ∧ m.inUse16.size = 16 ∧
+        Steps .blkhdr1 m pc₁ m₁ ∧ Halts pc₁ m₁ ret m') →
       loop fuel ⟨.parsing, parser, out, cc⟩ avail produced = (.streamEnd, s', P) →
       ∃ rEnd : BitReader, (∀ F, r.remaining < 48 * F →
         blocks level r produced cc F = .ok (P, rEnd)) ∧ rEnd.bytePos = s'.parser.pos := by
   induction fuel using Nat.strong_induction_on with
   | _ fuel ih =>
   intro parser out cc avail produced r ret m' s' P hrun hst h
-  obtain ⟨m, pc₁, m₁, hR, hlev, hs, hh⟩ := hst
+  obtain ⟨m, pc₁, m₁, hR, hlev, hI, hs, hh⟩ := hst
   cases fuel with
   | zero => simp [loop] at h
   | succ fuel =>
@@ -275,7 +276,7 @@ theorem boundary (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (fuel : Nat) :
       simp only at h
       obtain ⟨mb, hs1, hs2⟩ := steps_sym hs (halts_block hh)
       obtain ⟨r₁, ra, r', hdr, h₁, h₂, h₃, hS⟩ :=
-        Header.block_header level hl r m mb hR hlev hs1
+        Header.block_header level hl r m mb hR hlev hI hs1
       obtain ⟨b, r'', h₄, ho, hR'', hlev''⟩ := Symbols.symbols_phase level hdr r' mb hS hs2 hh
       cases fuel with
       | zero => simp [loop] at h
@@ -308,8 +309,12 @@ theorem boundary (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (fuel : Nat) :
         obtain ⟨pc₂, m₃, hs₂, hh₂⟩ := run_halts hrun₂ hne
         have hR₂ : Reads { m' with pc := .blkhdr1 } r'' :=
           Reads.congr hR'' rfl rfl rfl rfl rfl
+        have hI' : ({ m' with pc := .blkhdr1 } : Machine.State).inUse16.size = 16 := by
+          show m'.inUse16.size = 16
+          rw [inUse16_size_of_halts hh, inUse16_size_of_steps hs]
+          exact hI
         obtain ⟨rEnd, hF, hpos⟩ := ih fuel (by omega) _ _ _ _ _ r'' ret₂ m₂ s' P hrun₂
-          ⟨_, pc₂, m₃, hR₂, hlev''.trans hS.blockSize, hs₂, hh₂⟩ h
+          ⟨_, pc₂, m₃, hR₂, hlev''.trans hS.blockSize, hI', hs₂, hh₂⟩ h
         refine ⟨rEnd, fun F hF' => ?_, hpos⟩
         obtain ⟨-, hl₁⟩ := readByte_some h₁
         obtain ⟨-, hl₂⟩ := expectBytes_some h₂
@@ -342,9 +347,12 @@ theorem single_ref (small : Bool) (input : ByteArray) (fuel room : Nat) (s' : St
     · rcases halts_block hh with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [IsMagic]
   obtain ⟨ma, hsa, hsb⟩ := steps_magic hs hpc
   obtain ⟨level, r₁, hhead, hR₁, hlev, hl1, hl9⟩ := Header.stream_header _ _ _ hR₀ hsa
+  have hI : ma.inUse16.size = 16 := by
+    rw [inUse16_size_of_steps hsa]
+    simp [whole, Machine.State.init]
   obtain ⟨rEnd, hF, hpos⟩ :=
     boundary level ⟨hl1, hl9⟩ fuel _ _ _ _ _ r₁ ret m' s' produced
-    hrun ⟨ma, pc₁, m₁, hR₁, hlev, hsb, hh⟩ h
+    hrun ⟨ma, pc₁, m₁, hR₁, hlev, hI, hsb, hh⟩ h
   unfold decompressStream Decompress.Stream.decode
   simp only [Nat.zero_mul, hhead, bind, Except.bind]
   rw [hF _ (by omega)]

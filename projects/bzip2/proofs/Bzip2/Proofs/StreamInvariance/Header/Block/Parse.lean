@@ -7,7 +7,7 @@ import Bzip2.Proofs.StreamInvariance.Header.Block.Defs
 (`flagBody`, `mapBody`, `selBody`, `tableBody`, the bodies `Header.Block.Defs` writes out) and the
 reads of the fixed-size fields. It is about the oracle only: the proofs of the other modules of
 `Header.Block` say that the parser's arms make each of those steps, and
-`Header.block_header_of_size` puts the two together.
+`Header.block_header` puts the two together.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Header.Block.Parse

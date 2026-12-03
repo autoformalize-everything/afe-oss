@@ -35,7 +35,8 @@ def groupBody (i j : Nat) (s : BitReader × Array UInt8) :
     if x.1 = true then pure (ForInStep.yield (x.2, s.2.push (i * 16 + j).toUInt8))
     else pure (ForInStep.yield (x.2, s.2))
 
-/-- The body of the loop over the groups, the flags of which are `flags` (`decompress.c:276-281`). -/
+/-- The body of the loop over the groups, the flags of which are `flags`
+(`decompress.c:276-281`). -/
 def mapBody (flags : Array Bool) (i : Nat) (s : BitReader × Array UInt8) :
     Except Error (ForInStep (BitReader × Array UInt8)) :=
   if flags[i]! = true then

@@ -7,7 +7,20 @@ import Bzip2.Oracle.Decompress.Block
 /-!
 # Stream invariance: the parser's symbol arms read what `Symbols.decode` reads
 
-STUB: statements only, owned by the fork that proves them. `outInit` is final.
+`symbols_phase` is the statement: from the label `.mtf1`, with a block's header read (`SymStart`),
+the arms that end the call with a block (`decompress.c:354-584`) have read the symbols as
+`Symbols.decode` reads them, from the reader the header left, and have handed over the output
+state `outInit` makes of the header and the block (`Parser.finishBlock`,
+`decompress.c:497-584`); `block_output_of_outInit` says that if all the bytes that output state
+writes can be written, and have the stored CRC, they are the bytes `Block.output` gives.
+
+The proof follows the parser through the loop of the symbols. `Fixed` is what the symbol arms
+keep (the header's fields, the tables, the selectors, the bound of the block), `At` and `Inv` say
+where the parser is in the one-shot loop `Symbols.OneShot.symLoop` at each label (`symPart`: what
+is left of the symbol being read; `cont`: what the loop does after it), and `head_spec`,
+`finishBlock_next`, `runDigit_next`, `byteSym_next`, `topOfLoop_next`, `afterSym_next`,
+`lookup_next`, `symBits_next` and `symBit_next` are the arms, piece by piece, as `arm_next`
+puts them together; `steps_inv` follows arms one after the other, and `inv_start` starts it.
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.Symbols

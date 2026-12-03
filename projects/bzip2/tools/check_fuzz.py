@@ -5,7 +5,9 @@ and (with --fuzz-toml) the standing campaigns in afe-tasks' tasks/bzip2/fuzz.tom
 Without options (cheap, part of tools/verify.sh's `sources` stage):
 
   * every harness `fuzz/*.c` is compiled and linked by build.sh, and every harness build.sh
-    names has its source;
+    names has its source; build.sh builds every unit harness `fuzz/unit/NAME_diff.c` by glob,
+    each has its Lean module `fuzz/ffi/Bzip2/Ffi/Unit/NAME.lean` (capitalised), whose
+    initializer it calls, and no other C file in fuzz/unit/ looks like a harness;
   * every program fuzz/README.md runs (`build/<name>`, `run.sh <target>`) is one build.sh
     links, and every file it names under fuzz/ exists.
 
@@ -34,6 +36,14 @@ REPO = PROJECT.parent.parent
 PREFIX = PROJECT.relative_to(REPO).as_posix()  # projects/bzip2
 
 
+UNIT_GLOB = "fuzz/unit/*_diff.c"
+
+
+def unit_harnesses() -> set[str]:
+    """The unit harnesses' names, `huffman_diff` for fuzz/unit/huffman_diff.c."""
+    return {p.stem for p in (FUZZ / "unit").glob("*_diff.c")}
+
+
 def build_script() -> tuple[set[str], set[str]]:
     """(harnesses build.sh compiles from fuzz/<name>.c, programs it links into build/)."""
     text = (FUZZ / "build.sh").read_text()
@@ -42,7 +52,28 @@ def build_script() -> tuple[set[str], set[str]]:
         compiled |= set(m.group(1).split())
     linked = set(re.findall(r'^\s*link\s+"\$build/([A-Za-z0-9_]+)"', text, flags=re.M))
     linked |= set(re.findall(r'-o\s+"\$build/([A-Za-z0-9_]+)"(?=\s|$)', text))  # compiled and linked at once
+    if re.search(rf"for\s+source\s+in\s+{re.escape(UNIT_GLOB)}\s*;\s*do", text):
+        linked |= unit_harnesses()
     return compiled, linked
+
+
+def check_units(problems: list[str], linked: set[str]) -> None:
+    units = unit_harnesses()
+    if units and not units <= linked:
+        problems.append(f"build.sh does not build the unit harnesses ({UNIT_GLOB})")
+    for c in sorted((FUZZ / "unit").glob("*.c")):
+        if not c.stem.endswith("_diff"):
+            problems.append(f"fuzz/unit/{c.name}: build.sh builds only fuzz/unit/NAME_diff.c")
+    for name in sorted(units):
+        if name in {p.stem for p in FUZZ.glob("*.c")}:
+            problems.append(f"fuzz/unit/{name}.c and fuzz/{name}.c would both build build/{name}")
+        module = name.removesuffix("_diff").title().replace("_", "")
+        lean = FUZZ / "ffi" / "Bzip2" / "Ffi" / "Unit" / f"{module}.lean"
+        if not lean.is_file():
+            problems.append(f"fuzz/unit/{name}.c: no Lean module {lean.relative_to(PROJECT)}")
+        init = f"initialize_bzip2_Bzip2_Ffi_Unit_{module}"
+        if init not in (FUZZ / "unit" / f"{name}.c").read_text():
+            problems.append(f"fuzz/unit/{name}.c never calls unit_init({init})")
 
 
 def check_sources(problems: list[str]) -> set[str]:
@@ -61,13 +92,16 @@ def check_readme(problems: list[str], linked: set[str]) -> None:
     text = (FUZZ / "README.md").read_text()
     for name in sorted(set(re.findall(r"\bfuzz/build/([A-Za-z0-9_]+)\b", text))
                        | set(re.findall(r"(?<![\w/])build/([A-Za-z0-9_]+)\b", text))):
-        if name not in linked and name not in ("artifacts", "upstream"):
+        if name not in linked and name not in ("artifacts", "upstream") and "NAME" not in name:
             problems.append(f"fuzz/README.md runs build/{name}, which build.sh does not link")
     for target in sorted(set(re.findall(r"run\.sh\s+([a-z0-9_]+)\s+\d", text))):
         if f"{target}_diff" not in linked and target not in linked:
             problems.append(f"fuzz/README.md runs `run.sh {target}`, but build.sh links no {target}_diff or {target}")
     # files named in the layout block and in prose: `ffi/bzip2_oracle.h`, `decompress_diff.c`
-    for name in sorted(set(re.findall(r"(?<![\w/.-])((?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
+    # (`NAME` is a placeholder, and `*` makes a glob)
+    for name in sorted(set(re.findall(r"(?<![\w/.*-])((?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
+        if "NAME" in name:
+            continue
         if not (FUZZ / name).exists() and not (PROJECT / name).exists() and not (REPO / name).exists() \
                 and not name.startswith("bzip2_oracle_"):
             if (FUZZ / "ffi" / name).exists() or (PROJECT / "upstream" / name).exists():
@@ -127,6 +161,7 @@ def main() -> int:
     args = sys.argv[1:]
     problems: list[str] = []
     linked = check_sources(problems)
+    check_units(problems, linked)
     check_readme(problems, linked)
     if "--fuzz-toml" in args:
         i = args.index("--fuzz-toml") + 1

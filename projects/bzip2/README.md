@@ -69,6 +69,7 @@ is a Lake package rooted here (`lakefile.toml`; Lean 4.36, Mathlib v4.36.0).
 | `proofs/` | Proofs that the oracle meets the spec | `Bzip2Proofs` (`Bzip2.Proofs.*`) |
 | `fuzz/` | libFuzzer harnesses comparing libbz2 and the oracle ([fuzz/README.md](fuzz/README.md)) | |
 | `tests/` | Golden vectors, run by `lake test` | |
+| `bmc/` | A bounded model checking pilot (CBMC on the Huffman table functions) and its results ([bmc/README.md](bmc/README.md)) | |
 
 Behaviour is the vendored source's (`upstream/`), and where any description disagrees with it,
 the source wins. `docs/surface-area.md` is the cited inventory of that source (API, programs,

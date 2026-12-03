@@ -148,10 +148,11 @@ static unsigned c_consumed(char *source, unsigned size, unsigned expected_len)
  *     That is the case when it returns BZ_DATA_ERROR in state BZ_X_OUTPUT with the block fully
  *     written (nblock_used == save_nblock + 1 and state_out_len == 0, bzlib.c:824-831); any
  *     other BZ_DATA_ERROR is not one (a bad magic, a bad table, an inconsistent run).
- *  3. The block CRC is written to its field. The error left the state as before the check, so
- *     fix_crcs sets storedBlockCRC to the right CRC and calculatedBlockCRC to its complement
- *     (the check finalises it by complementing, bzlib.c:825), and calls BZ2_bzDecompress
- *     again: it accepts the block and goes on, the output continuing in the same buffer.
+ *  3. The block CRC (calculatedBlockCRC, already finalised) is written to its field. The state
+ *     is still BZ_X_OUTPUT with the block output, so fix_crcs sets storedBlockCRC to that CRC
+ *     and calculatedBlockCRC to its complement (the check complements it again,
+ *     bzlib.c:825), and calls BZ2_bzDecompress again: it accepts the block and goes on, the
+ *     output continuing in the same buffer.
  *  4. libbz2 has consumed the input up to the end of the block and nothing more than the
  *     bits it holds in bsLive (fewer than 8, decompress.c:43-65), so the end of the block, bit
  *     (size - avail_in) * 8 - bsLive, is where the next magic starts. If the 48 bits there are

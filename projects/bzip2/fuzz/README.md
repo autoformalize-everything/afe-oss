@@ -11,8 +11,8 @@ Layout (the `bzip2/fuzz/*` tasks create it):
     run.sh TARGET SECS   runs one harness for SECS seconds on corpus/TARGET (seeded from
                          corpus/TARGET-seed if there is one, else corpus/seed)
     decompress_diff.c    same verdict (ok / magic / data / eof) and, on ok, the same bytes
-    compress_diff.c      each side decompresses the other's output to the input; optional
-                         byte-identical output check (off until compress/byte-exact)
+    compress_diff.c      each side decompresses the other's output to the input, and the
+                         two compressed streams are byte-identical
     stream_vm.c          libbz2's streaming API against itself and, built with
                          -DSTREAM_VM_ORACLE (the default), against the oracle's trace of the
                          same byte-coded program (VM_FORMAT.md)
@@ -102,12 +102,19 @@ the remaining bytes with both libbz2 and the oracle. It checks that each side de
 other side's stream to those bytes. The C compressor uses `workFactor = 0`, which libbz2 treats
 as 30 (`bzlib.c:1269`). A mismatch prints a stable `AFE-FUZZ:` reason before aborting.
 
-`AFE_FUZZ_BYTE_EXACT` enables a comparison of the compressed bytes when defined as a nonzero
-value at compile time. It is off until the oracle's `compress/byte-exact` work is complete.
+It also compares the two compressed streams byte for byte, since the oracle's compressor is
+byte-exact. That check is on by default; building with `-DAFE_FUZZ_BYTE_EXACT=0` turns it off,
+leaving the round trips.
 
 Run the committed seeds with:
 
     projects/bzip2/fuzz/run.sh compress 60 -runs=0
+
+libFuzzer lengthens its inputs slowly, so a short run stays below a hundred bytes and only
+reaches `fallbackSort`: `BZ2_blockSort` (`blocksort.c:1044`) sends only blocks of 10000
+bytes or more to `mainSort`. To reach them, let it pick any length from the start:
+
+    projects/bzip2/fuzz/run.sh compress 600 -max_len=150000 -len_control=0
 
 ## The stream VM
 

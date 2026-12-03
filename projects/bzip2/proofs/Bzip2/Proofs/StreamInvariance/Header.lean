@@ -89,10 +89,12 @@ theorem stream_header (r : BitReader) (m₀ m₁ : State) (hR : Reads m₀ r)
   Ends.stream_header r m₀ m₁ hR hs
 
 /-- The arms from `.blkhdr1` to `.mtf1` read a block's magic and `Header.parse`'s fields
-(`decompress.c:222-352`). -/
+(`decompress.c:222-352`), when the parser's flags of the groups of bytes in use, `inUse16`, are
+its 16 (they are, in every state the parser reaches: the state it starts in has 16, and the arms
+only `set!` them; without it the arm of a flag past the last would do nothing). -/
 theorem block_header (level : Nat) (hl : 1 ≤ level ∧ level ≤ 9) (r : BitReader)
     (m₀ m₁ : State) (hR : Reads m₀ r) (hlev : m₀.blockSize100k = level)
-    (hs : Steps .blkhdr1 m₀ .mtf1 m₁) :
+    (hI : m₀.inUse16.size = 16) (hs : Steps .blkhdr1 m₀ .mtf1 m₁) :
     ∃ (r₁ ra r' : BitReader) (hdr : Bzip2.Oracle.Decompress.Header.Header),
       r.readByte = .ok (0x31, r₁) ∧
       Bzip2.Oracle.Decompress.Stream.expectBytes Bzip2.Oracle.Decompress.Stream.blockMagic r₁ =

@@ -502,7 +502,8 @@ theorem corrupt_false_of_flag (small : Bool) (o : Output.State) (avail : Nat)
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
     cases c
     · rfl
-    · have := (fast_writes o avail r true (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hs)).2 heq).1 rfl
+    · have := (fast_writes o avail r true
+        (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hs)).2 heq).1 rfl
       simp [h] at this
 
 /-- A block is written out (`Output.State.finished`, what `BZ2_bzDecompress` tests before the

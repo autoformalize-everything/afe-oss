@@ -12,7 +12,8 @@ and requests that are `BZ_RUN`s and `BZ_FINISH`s with no input: it applies `Step
 call, and a call's window `input.extract pos (pos + min availIn (input.size - pos))` is cut at
 the position the calls before reached (`extract_take`).
 
-There is no C code here beyond the citations of `Step`.
+The C code is `BZ2_bzCompressInit` (`bzlib.c:148-211`) for the state the calls start from, and
+`BZ2_bzCompress` (`bzlib.c:407-464`) for each call (`Step`).
 -/
 
 namespace Bzip2.Proofs.StreamInvariance.RunChunks.Calls

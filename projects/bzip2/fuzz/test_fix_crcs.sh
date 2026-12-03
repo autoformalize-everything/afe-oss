@@ -58,7 +58,7 @@ def put(data, bit, value):
 
 def fields(data):
     """Bit offsets of the block CRCs and of the combined CRC, from the CRCs `bzip2 -vvvv -t`
-    prints (bzip2.c's verbose output of bzlib.c:827-828 and :846), found after a magic."""
+    prints (bzip2.c's verbose output of bzlib.c:827-828 and :845-846), found after a magic."""
     text = subprocess.run([bzip2, "-vvvv", "-t"], input=data, capture_output=True, timeout=60).stderr.decode()
     stored = [int(m, 16) for m in re.findall(r"\{0x([0-9a-f]{8}), 0x[0-9a-f]{8}\}", text)]
     combined = int(re.search(r"combined CRCs: stored = 0x([0-9a-f]{8})", text).group(1), 16)

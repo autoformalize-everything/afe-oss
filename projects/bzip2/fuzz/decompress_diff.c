@@ -130,8 +130,8 @@ static unsigned c_consumed(char *source, unsigned size, unsigned expected_len)
  * to, and checks at the block's end (BZ_FINALISE_CRC then the comparison, bzlib.c:825-831).
  * The 32 bits after the end-of-stream magic (decompress.c:601-609) become the combined CRC,
  * which libbz2 builds from the block CRCs by rotating left by one and xoring
- * (bzlib.c:832-835; the compressor's side is compress.c:606-607) and compares at
- * bzlib.c:846-847. Both values are libbz2's own: fix_crcs lets BZ2_bzDecompress decode the
+ * (bzlib.c:832-835; the compressor's side is compress.c:606-608) and compares at
+ * bzlib.c:847-848. Both values are libbz2's own: fix_crcs lets BZ2_bzDecompress decode the
  * stream, and reads calculatedBlockCRC and calculatedCombinedCRC from its state (DState,
  * bzlib_private.h:347-437) instead of computing a CRC of its own.
  *
@@ -159,7 +159,7 @@ static unsigned c_consumed(char *source, unsigned size, unsigned expected_len)
  *     the block magic, the next block's CRC field is 48 bits on, not read yet: it gets the
  *     placeholder (step 1) and decoding goes on. If they are the end-of-stream magic, the
  *     combined CRC field follows it; when BZ2_bzDecompress ends the stream with
- *     BZ_DATA_ERROR in state BZ_X_IDLE (decompress.c:611, bzlib.c:846-847), the field is the
+ *     BZ_DATA_ERROR in state BZ_X_IDLE (decompress.c:611, bzlib.c:847-848), the field is the
  *     32 bits before the position then reached, and gets calculatedCombinedCRC.
  *
  * So only the fields right after a block magic that libbz2 has just reached, and the 32 bits
@@ -216,7 +216,7 @@ static int block_crc_error(const DState *s, int status)
 }
 
 /* BZ2_bzDecompress returned `status` after the stream's last field, the combined CRC, not
- * matching (decompress.c:611 sets BZ_X_IDLE, bzlib.c:846-847 returns BZ_DATA_ERROR). */
+ * matching (decompress.c:611 sets BZ_X_IDLE, bzlib.c:847-848 returns BZ_DATA_ERROR). */
 static int combined_crc_error(const DState *s, int status)
 {
     return status == BZ_DATA_ERROR && s->state == BZ_X_IDLE;

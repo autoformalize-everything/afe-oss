@@ -118,4 +118,105 @@ theorem arm_ext {pc : Pc} {m : State} {r : Except Ret Pc} {m₁ : State} (e' : N
   · simp only [hn, ↓reduceIte] at h
     exact absurd (Prod.mk.inj h).1.symm hr
 
+/-! ### An arm that does not go past the end of the window -/
+
+/-- An arm keeps the end of the window, and does not go past it. -/
+theorem arm_pos {pc : Pc} {m : State} (hp : m.pos ≤ m.inEnd) {r : Except Ret Pc} {m₁ : State}
+    (h : (arm pc).run.run m = (r, m₁)) : m₁.inEnd = m.inEnd ∧ m₁.pos ≤ m₁.inEnd := by
+  rw [arm_run] at h
+  have hf : (filled pc m).pos ≤ (filled pc m).inEnd :=
+    fill_pos_le (m := { m with pc := pc }) (nb pc m) hp
+  have he := filled_inEnd pc m
+  by_cases hn : nb pc m ≤ (filled pc m).bsLive
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, hp', he', -, -⟩ := cont_frame h
+    simp only at hp' he'
+    exact ⟨by omega, by omega⟩
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    exact ⟨he, hf⟩
+
+/-! ### An arm that ran out of input, and goes on with more -/
+
+/-- An arm of `pc` depends on the state through the number of bits it reads and what `GET_BITS`
+leaves. -/
+theorem arm_congr {pc : Pc} {m₁ m₂ : State} (hn : nb pc m₁ = nb pc m₂)
+    (hf : filled pc m₁ = filled pc m₂) : (arm pc).run.run m₁ = (arm pc).run.run m₂ := by
+  rw [arm_run, arm_run, hn, hf]
+
+/-- An arm that ran out of input stopped at `GET_BITS`' loop, and having more input is going on
+from there. -/
+theorem arm_resume {pc : Pc} {m m' : State} (e' : Nat) (he : m.inEnd ≤ e')
+    (h : (arm pc).run.run m = (.error .needInput, m')) :
+    (arm pc).run.run { m' with inEnd := e' } = (arm pc).run.run { m with inEnd := e' } := by
+  rw [arm_run] at h
+  by_cases hn : nb pc m ≤ (filled pc m).bsLive
+  · simp only [hn, ↓reduceIte] at h
+    exact absurd (cont_not_need h) (by simp)
+  · simp only [hn, ↓reduceIte] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    have hzn : nb pc { filled pc m with inEnd := e' } = nb pc { m with inEnd := e' } :=
+      nb_congr pc (filled_zn pc m)
+    have hn2 : nb pc { m with inEnd := e' } = nb pc m := nb_congr pc rfl
+    have h1 : { { filled pc m with inEnd := e' } with pc := pc } = { filled pc m with inEnd := e' } := by
+      have := congrArg (fun s : State => { s with inEnd := e' }) (setPc_filled pc m)
+      exact this
+    refine arm_congr hzn ?_
+    change fill { { filled pc m with inEnd := e' } with pc := pc }
+      (nb pc { filled pc m with inEnd := e' }) =
+      fill { { m with inEnd := e' } with pc := pc } (nb pc { m with inEnd := e' })
+    rw [hzn, hn2, h1]
+    exact fill_resume (m := { m with pc := pc }) (n := nb pc m) he
+
+/-! ### An arm on states that differ in the mode and the allocator -/
+
+/-- `GET_BITS`' loop does not see what `core` forgets. -/
+theorem filled_core (pc : Pc) (m : State) : filled pc (core m) = core (filled pc m) := by
+  have h1 : nb pc (core m) = nb pc m := nb_congr pc rfl
+  have h2 := fill_core { m with pc := pc } (nb pc m)
+  change fill { core m with pc := pc } (nb pc (core m)) = core (fill { m with pc := pc } (nb pc m))
+  rw [h1]
+  exact h2
+
+/-- Arms do not depend on the mode and the allocator, if no allocation is to fail. -/
+theorem arm_core {pc : Pc} {m₁ m₂ : State} (h : core m₁ = core m₂)
+    (a₁ : m₁.alloc.failIn = none) (a₂ : m₂.alloc.failIn = none) {r₁ r₂ : Except Ret Pc}
+    {m₁' m₂' : State} (h₁ : (arm pc).run.run m₁ = (r₁, m₁'))
+    (h₂ : (arm pc).run.run m₂ = (r₂, m₂')) :
+    r₁ = r₂ ∧ core m₁' = core m₂' ∧ m₁'.alloc.failIn = none ∧ m₂'.alloc.failIn = none := by
+  have hzn : m₁.zn = m₂.zn := by
+    have := congrArg State.zn h
+    exact this
+  have hnb : nb pc m₁ = nb pc m₂ := nb_congr pc hzn
+  have hF : core (filled pc m₁) = core (filled pc m₂) := by
+    rw [← filled_core, ← filled_core, h]
+  have hl : (filled pc m₁).bsLive = (filled pc m₂).bsLive := by
+    have := congrArg State.bsLive hF
+    exact this
+  have hb : (filled pc m₁).bsBuff = (filled pc m₂).bsBuff := by
+    have := congrArg State.bsBuff hF
+    exact this
+  rw [arm_run] at h₁ h₂
+  by_cases hn : nb pc m₁ ≤ (filled pc m₁).bsLive
+  · have hn₂ : nb pc m₂ ≤ (filled pc m₂).bsLive := by rw [← hnb, ← hl]; exact hn
+    simp only [hn, hn₂, ↓reduceIte] at h₁ h₂
+    have hv : taken (filled pc m₂) (nb pc m₂) = taken (filled pc m₁) (nb pc m₁) := by
+      simp only [taken, hnb, hl, hb]
+    rw [hv] at h₂
+    refine cont_core ?_ ?_ ?_ h₁ h₂
+    · have := congrArg (fun s : State => { s with bsLive := s.bsLive - nb pc m₁ }) hF
+      rw [← hnb]
+      exact this
+    · show (filled pc m₁).alloc.failIn = none
+      rw [filled_alloc]
+      exact a₁
+    · show (filled pc m₂).alloc.failIn = none
+      rw [filled_alloc]
+      exact a₂
+  · have hn₂ : ¬ nb pc m₂ ≤ (filled pc m₂).bsLive := by rw [← hnb, ← hl]; exact hn
+    simp only [hn, hn₂, ↓reduceIte] at h₁ h₂
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₁
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₂
+    exact ⟨rfl, hF, by rw [filled_alloc]; exact a₁, by rw [filled_alloc]; exact a₂⟩
+
 end Bzip2.Proofs.StreamInvariance.Resume.Call

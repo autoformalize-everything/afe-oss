@@ -159,6 +159,9 @@ def check_build(problems: list[str], linked: set[str]) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
+    if not (FUZZ / "build.sh").exists():  # a new project, before its fuzz/ task
+        print("check_fuzz: ok (no fuzz/build.sh yet)")
+        return 0
     problems: list[str] = []
     linked = check_sources(problems)
     check_units(problems, linked)

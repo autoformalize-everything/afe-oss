@@ -613,7 +613,8 @@ def main() -> int:
     if not units:
         sys.exit("extract_surface: no translation units (--source or --compile-commands)")
     got = extract(cl, units, a.header, a.private_header, flags, cwd)
-    text = json.dumps(got, indent=2) + "\n"
+    # clang spells an anonymous record's type with its absolute path: keep it relative to --root
+    text = json.dumps(got, indent=2).replace(f" at {root}/", " at ") + "\n"
     if a.out:
         Path(a.out).write_text(text)
     elif not a.compare:

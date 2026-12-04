@@ -20,6 +20,8 @@ Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png
   is what tasks read and cite (`png-3.md §11.2.1`).
 - `spec/`, `oracle/`, `proofs/`, `tests/`: the Lean formalization; `tools/verify.sh` checks it.
 - `checks/`: each task's acceptance check (`tools/check-task.sh <task>`).
+- `plan/`: the task tree the `libpng/plan` task proposes (`tools/check_plan.py`), with its reasons in
+  `docs/PLAN.md`; once merged, a person copies it to afe-tasks `tasks/libpng/`.
 - `docs/`: `surface-area.json` (generated: `tools/ingest_oss_fuzz.py surface libpng`), its documentation in
   `surface-area/{read,write,core,types,format}.md` (`tools/check_surface_doc.py PART` checks each
   names its part of the inventory), and what the other tasks write.

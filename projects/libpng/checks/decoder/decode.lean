@@ -11,6 +11,8 @@ only their own field off to what the standard says: a rejection (`[0]`) in all b
 `rejectReservedBit` (libpng rejects, the standard decodes the image), `keepUnmaskedTrns` (both decode,
 the standard masks the tRNS sample) and `ignoreUnmaskedBkgd` (both decode: the standard masks the bKGD
 sample and keeps the chunk, so the PLTE after it is dropped, `allowMisplacedAncillary` being on).
+`unusedInFinalIdat` is not a witness: one unused byte at the end of the final IDAT chunk is what
+`png-3.md §11.2.3` tells a decoder to ignore, so the standard and libpng decode the image alike.
 -/
 
 open Png.Spec Png.Decoder.Decode Png.Decoder.Zlib Png.Decoder.Outcome
@@ -200,8 +202,19 @@ def wAllowExtraImageData : List UInt8 :=
      0x31, 0xe8, 0x3b, 0x99, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
      0x82]
 
-/-- `allowTrailingIdatData`: a byte after the end of the zlib stream inside IDAT. -/
+/-- `allowTrailingIdatData`: IDAT 1 is the zlib stream and one byte more, IDAT 2 is one byte: unused
+bytes in an IDAT that another follows (`png-3.md §11.2.3` covers the final IDAT only). -/
 def wAllowTrailingIdatData : List UInt8 :=
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+     0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
+     0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
+     0x00, 0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0x01, 0x76, 0x00, 0xa1, 0x00, 0x75,
+     0xfa, 0xb9, 0x6a, 0x00, 0x00, 0x00, 0x01, 0x49, 0x44, 0x41, 0x54, 0x00, 0x28, 0x38, 0x7d,
+     0xe8, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
+
+/-- `png-3.md §11.2.3`: one unused byte at the end of the final IDAT, here the only one: a decoder
+should ignore it. Not a departure: the standard and libpng both decode the image. -/
+def unusedInFinalIdat : List UInt8 :=
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
      0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
      0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
@@ -342,6 +355,11 @@ def wAllowIndexBeyondPalette : List UInt8 :=
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
 #guard encode (decode stored { Quirks.libpng with allowTrailingIdatData := false } wAllowTrailingIdatData) ==
   [0]
+/- `png-3.md §11.2.3`: the standard ignores the unused byte at the end of the final IDAT, as libpng does. -/
+#guard encode (decode stored .strict unusedInFinalIdat) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
+#guard encode (decode stored .libpng unusedInFinalIdat) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
 
 /- `ignoreZlibErrorAfterImage`: with every quirk on, libpng's outcome; with only `ignoreZlibErrorAfterImage` off, the standard's. -/
 #guard encode (decode stored .libpng wIgnoreZlibErrorAfterImage) ==

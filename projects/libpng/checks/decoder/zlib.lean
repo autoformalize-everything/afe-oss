@@ -41,10 +41,19 @@ def img : List UInt8 := [0, 16, 32, 0, 48, 64]
 
 #guard decompress .strict stored rows 3 [z] == some img
 #guard decompress .strict stored rows 3 [z.take 7, [], z.drop 7] == some img
-#guard decompress .strict stored rows 3 [z ++ [0]] == none
-#guard readImage stored rows 3 [z ++ [0]] == some (img, .trailing)
-#guard decompress { Quirks.strict with allowTrailingIdatData := true } stored rows 3 [z ++ [0]] ==
-  some img
+#guard readImage stored rows 3 [z] == some (img, .streamEnd)
+/- Unused bytes at the end of the final IDAT chunk (`png-3.md §11.2.3`): ignored by every `Quirks`,
+also when the stream ends where the final IDAT begins. -/
+#guard readImage stored rows 3 [z ++ [0]] == some (img, .unused)
+#guard readImage stored rows 3 [z, [0]] == some (img, .unused)
+#guard decompress .strict stored rows 3 [z ++ [0]] == some img
+#guard decompress .strict stored rows 3 [z, [0]] == some img
+/- In an IDAT that another follows: `allowTrailingIdatData`. -/
+#guard readImage stored rows 3 [z ++ [0], [0]] == some (img, .trailing)
+#guard readImage stored rows 3 [z ++ [0], []] == some (img, .trailing)
+#guard decompress .strict stored rows 3 [z ++ [0], [0]] == none
+#guard decompress { Quirks.strict with allowTrailingIdatData := true } stored rows 3
+    [z ++ [0], [0]] == some img
 /-- Two bytes of output more than the image. -/
 def zMore : List UInt8 :=
     [120, 1, 1, 8, 0, 247, 255, 0, 16, 32, 0, 48, 64, 0, 0, 2, 184, 0, 161]

@@ -5,7 +5,10 @@ side of `Png.Spec.Zlib`. `libpng/spec/zlib` says what each definition means and 
 `Status`, `Inflated`, `Inflate` (a state, `init`, and one call `step` with an input and room for output),
 `Inflate.run`, `Inflate.feed`, `adler32` (table-free, one pass), `stored`, `After`, `readImage` and
 `decompress`, with the quirks `allowTrailingIdatData`, `allowExtraImageData` and
-`ignoreZlibErrorAfterImage`.
+`ignoreZlibErrorAfterImage`. Under every `Quirks` it ignores the unused bytes at the end of the final IDAT
+chunk, as `png-3.md §11.2.3` says a decoder should (`After.unused`: the bytes left after the stream's end all
+lie in the last payload, also when the stream ends where that payload begins); bytes left in an IDAT chunk
+that another follows are `allowTrailingIdatData`'s (`After.trailing`).
 
 `stored` handles zlib streams of stored blocks (`png-3.md §10.1`: the header checks, `LEN`/`NLEN`, the
 Adler-32 trailer), call by call, with zlib's limits: a call stops when the input runs out or when the next

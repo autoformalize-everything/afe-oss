@@ -16,7 +16,9 @@ task's `verify`), and each seed is named after what it is, `kind-detail.png`, at
   grey and RGB images with tRNS and bKGD; the ancillary chunks of `png-3.md §11.3` each once (gAMA, cHRM, sRGB, iCCP,
   sBIT, tEXt, zTXt, iTXt, hIST, pHYs, sPLT, tIME, eXIf, cICP, mDCV, cLLI) and an APNG (`acTL`, `fcTL`, `fdAT`);
 - the same image with its IDAT split in one chunk, in many, in empty chunks between others, with ancillary
-  chunks between IDATs (`png-3.md §5.6`), and trailing bytes after `IEND`;
+  chunks between IDATs (`png-3.md §5.6`), unused bytes after the end of the zlib stream (at the end of the final
+  IDAT, which `png-3.md §11.2.3` says a decoder should ignore; in an IDAT that another follows; in an IDAT of
+  their own at the end), and trailing bytes after `IEND`;
 - the 21 quirk witnesses of `checks/spec/quirks.lean`, as `witness-<field>.png`, each as is and each with the
   flag-off variant of its chunks fixed where that makes a valid file (the script reads the witnesses'
   bytes from `checks/spec/quirks.lean`: `def w<Name> : List UInt8 :=` followed by a list literal);

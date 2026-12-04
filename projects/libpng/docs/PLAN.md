@@ -109,20 +109,28 @@ of the project image (1.2.13):
 - the call that fills the last row and also meets an error (a wrong Adler-32 in the same IDAT, an invalid code) loses that
   row, because the error test comes first (`pngpread.c:544-567`): the application sees too few rows, an error;
 - after the last row, an error is only the warning "Truncated compressed data in IDAT" (`pngpread.c:553-555`), more output
-  is "Extra compressed data in IDAT" (`pngpread.c:576-588`), and IDAT bytes after the end of the stream are "Extra
-  compression data in IDAT" (`pngpread.c:600-605`). Each time the image is delivered, so a wrong Adler-32 alone in a later
-  IDAT, or a block of type 3 after the image's data, is an image;
+  is "Extra compressed data in IDAT" (`pngpread.c:576-588`), and IDAT bytes after the end of the stream, in whichever IDAT
+  chunk they lie, are "Extra compression data in IDAT" (`pngpread.c:600-605`). Each time the image is delivered, so a wrong
+  Adler-32 alone in a later IDAT, or a block of type 3 after the image's data, is an image;
 - if the IDAT data runs out first, the next chunk is "Not enough compressed data" (`pngpread.c:420-425`), an error. zlib
   holds a literal or a back-reference it has decoded but has no room for. So a compressed stream with one literal too many
   and nothing after it is an error, and the same stream with one more IDAT byte after it is an image ("Extra compressed
   data"). A stored block's extra byte is not consumed, so libpng reads it on, and the image is kept.
 
 The spec models this reading. `Png.Spec.Zlib.readImage` feeds the IDAT payloads to the abstract inflate call by call, as
-libpng does with the whole input, and says what came after the last row; `decompress` keeps the image then only under
-`allowTrailingIdatData`, `allowExtraImageData` or `ignoreZlibErrorAfterImage` (section 6, departures 20-22).
-`Quirks.strict` is the standard: one zlib stream, exactly the image data, nothing after it (`png-3.md §10.1`,
-`png-3.md §10.2`). So the spec and the decoder take the IDAT payloads, not their concatenation. Section 11 says how the rule
-was tested against libpng.
+libpng does with the whole input, and says what came after the last row. `Quirks.strict` is the standard: one zlib stream
+that ends with exactly the image data (`png-3.md §10.1`, `png-3.md §10.2`), and what may follow it is `png-3.md §11.2.3`'s:
+"Some images have unused trailing bytes at the end of the final IDAT chunk. ... A decoder should ignore these trailing
+bytes." The standard says "should", and `Quirks.strict` follows the advice, as a validating decoder that takes the standard's
+own recommendation: the bytes left after the stream's end are ignored when they all lie in the last IDAT chunk
+(`After.unused`). That holds too when the stream ends where the last chunk begins and the chunk holds nothing else: the
+chunk boundaries are arbitrary (`png-3.md §10.2`), and §11.2.3's reason, a whole buffer stored in place of its used part,
+holds for a buffer with no used part. libpng does the same there, so it is no departure. What §11.2.3 does not cover (unused
+bytes in an IDAT chunk that another one follows: `After.trailing`; an empty last chunk does not make the bytes before it the
+last chunk's) `decompress` keeps only under `allowTrailingIdatData`, and the image after more output or an error under
+`allowExtraImageData` or `ignoreZlibErrorAfterImage` (section 6, departures 20-22). libpng keeps the image in all of them. So
+the spec and the decoder take the IDAT payloads, not their concatenation: which chunk the bytes lie in decides. Section 11 says
+how the rule was tested against libpng.
 
 **Chunking.** Fed in pieces, libpng depends on the pieces too (the numbers are in `checks/oracle/idat.lean` and
 `checks/oracle/vm.lean`):
@@ -220,7 +228,7 @@ does not contain; the fuzzers' seeds contain such files, so a later version can 
 | 17 | keywords and names not validated | not modelled | |
 | 18 | memory limits: ancillary data over 8,000,000 bytes, text and sPLT chunks beyond the first 998 | libpng configuration | VM `SETCHUNKMALLOC`, `SETCHUNKCACHE`; the oracle's `Config`; the effect is only on chunks the outcome does not contain |
 | 19 | trailing data after the zlib stream of zTXt, iCCP... | not modelled | |
-| 20 | too much image data tolerated; too little | Quirks fields (`allowExtraImageData`, `allowTrailingIdatData`), as `readImage` reads the IDAT data (section 3); too little: application rule | |
+| 20 | too much image data tolerated; too little | Quirks fields (`allowExtraImageData`, `allowTrailingIdatData`), as `readImage` reads the IDAT data (section 3); too little: application rule. Unused bytes at the end of the final IDAT chunk are not a departure (`png-3.md §11.2.3`: a decoder should ignore them, and `Quirks.strict` does); `allowTrailingIdatData` is the rest | |
 | 21 | a zlib stream without its end marker | agrees: cut before the last row, it is too little data (application rule); cut after it with no more IDAT data, it is libpng's fatal "Not enough compressed data" (`pngpread.c:420-425`), `readImage`'s `needMore`, rejected under every `Quirks`. IDAT data after the last row is read on: an error there is `ignoreZlibErrorAfterImage`, more output `allowExtraImageData` | section 3, `readImage` |
 | 22 | invalid deflate data is a benign "ADLER32 mismatch" | before the last row: the row is lost, application rule; after it: "Truncated compressed data in IDAT" and the image is kept, Quirks field; which of the two depends on where the IDAT chunks end, and on the chunking | `ignoreZlibErrorAfterImage`; chunking: `checks/oracle/idat.lean`, `push-vm` |
 | 23 | palette indexes beyond the palette | Quirks field | `allowIndexBeyondPalette` |
@@ -456,11 +464,12 @@ So that a reviewer knows which numbers to trust (scratch work, outside the repos
   `png_process_IDAT_data` does, and compared with libpng's outcome through the reference application on 35,000 random
   datastreams: grey, truecolour and RGBA images of every depth, interlaced or not, compressed stored, fixed, Huffman-only,
   RLE or default, in one block or several; then cut short, given trailing bytes, extra image data, a broken Adler-32 or
-  flipped bits; and split into IDAT chunks at random, up to one per byte. They disagreed on none. Every `After` and the
-  three quirks occurred among them. A Lean prototype of the new `Png.Spec.Zlib` passes `checks/spec/zlib.lean` (a false
-  `#guard` added to it is reported), and `decompress .libpng stored` agreed with libpng on 799 of 800 random datastreams
-  of stored blocks. The one it did not agree on had a fixed-Huffman block, made by a flipped bit, which `stored` rejects
-  by design.
+  flipped bits; and split into IDAT chunks at random, up to one per byte. They disagreed on none. Every `After` of that
+  revision (`trailing` was the bytes left after the stream's end, wherever they lay) and the three quirks occurred among
+  them. A Lean prototype of the new `Png.Spec.Zlib` passes `checks/spec/zlib.lean` (a false `#guard` added to it is
+  reported), and `decompress .libpng stored` agreed with libpng on 799 of 800 random datastreams of stored blocks. The one
+  it did not agree on had a fixed-Huffman block, made by a flipped bit, which `stored` rejects by design. Neither run was
+  repeated for the split of `trailing` into `unused` and `trailing` (the last bullet says what was).
 - **The spec and the decoder.** The first revision's 12 files of `checks/spec/` and 8 of `checks/decoder/` were run against a
   scratch implementation written from `png-3.md` (the decoder copy imports only `Png.Spec.Quirks`): every `#guard` held,
   with `Quirks.libpng` and, for each witness, with its field off. This revision changed eleven of those files.

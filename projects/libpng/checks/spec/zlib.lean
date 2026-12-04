@@ -9,6 +9,9 @@ stored blocks the `stored` numbers are what zlib 1.2.13 returns for the same cal
 a compressed block (`[120, 1, 3, 0]`) is `dataError` there by design. The datastreams of the `stored`
 examples of `decompress` were run through libpng 1.6.59's progressive reader, whole input in one
 `png_process_data` call (`docs/PLAN.md`, section 3), and `Quirks.libpng` gives its outcome on each.
+`Quirks.strict` ignores the unused bytes at the end of the final IDAT chunk, as `png-3.md §11.2.3` says a
+decoder should (`.unused`); unused bytes anywhere else after the stream's end (`.trailing`) are
+`allowTrailingIdatData`'s.
 -/
 
 open Png.Spec Png.Spec.Zlib
@@ -50,17 +53,39 @@ def rows : List Nat := [3, 3]
 /-- Its data. -/
 def img : List UInt8 := [0, 16, 32, 0, 48, 64]
 
-/- The standard: one zlib stream, exactly the image data, nothing after it; split into IDATs at will. -/
+/- The standard: one zlib stream that ends with exactly the image data; split into IDATs at will
+(`png-3.md §10.2`). -/
 #guard decompress .strict stored rows 3 [z] == some img
 #guard decompress .strict stored rows 3 [z.take 7, [], z.drop 7] == some img
 #guard decompress .libpng stored rows 3 [z] == some img
-#guard decompress .strict stored rows 3 [z ++ [0]] == none
+#guard readImage stored rows 3 [z] == some (img, .streamEnd)
+#guard readImage stored rows 3 [z, []] == some (img, .streamEnd)
 #guard decompress .strict stored [3, 3, 3] 3 [z] == none
 
-/- Bytes after the end of the stream (`allowTrailingIdatData`), here in the same IDAT. -/
-#guard readImage stored rows 3 [z ++ [0]] == some (img, .trailing)
+/- Unused bytes at the end of the final IDAT chunk (`png-3.md §11.2.3`: "A decoder should ignore these
+trailing bytes"): `.unused`, and `Quirks.strict` ignores them. The stream may also end where the final
+IDAT begins, so that this IDAT holds only unused bytes. -/
+#guard readImage stored rows 3 [z ++ [0]] == some (img, .unused)
+#guard readImage stored rows 3 [z.take 13, z.drop 13 ++ [0, 0, 0]] == some (img, .unused)
+#guard readImage stored rows 3 [z, [0]] == some (img, .unused)
+#guard readImage stored rows 3 [z, [], [0]] == some (img, .unused)
+#guard [[z ++ [0]], [z ++ [0, 0, 0]], [z.take 13, z.drop 13 ++ [0, 0, 0]], [z, [0]], [z, [], [0]]].all
+  (fun d => decompress .strict stored rows 3 d == some img)
 #guard decompress .libpng stored rows 3 [z ++ [0]] == some img
-#guard decompress { Quirks.libpng with allowTrailingIdatData := false } stored rows 3 [z ++ [0]] == none
+
+/- Unused bytes in an IDAT that another IDAT follows (`allowTrailingIdatData`; `png-3.md §11.2.3` speaks
+of the final IDAT chunk only): `.trailing`, here with the stream's end before the last IDAT begins. The
+final IDAT being empty does not make the bytes before it the final chunk's. -/
+#guard readImage stored rows 3 [z ++ [0], [0]] == some (img, .trailing)
+#guard readImage stored rows 3 [z ++ [0], []] == some (img, .trailing)
+#guard readImage stored rows 3 [z, [0], [0]] == some (img, .trailing)
+#guard readImage stored rows 3 [z, [0], []] == some (img, .trailing)
+#guard decompress .libpng stored rows 3 [z ++ [0], [0]] == some img
+#guard decompress .strict stored rows 3 [z ++ [0], [0]] == none
+#guard decompress { Quirks.libpng with allowTrailingIdatData := false } stored rows 3
+    [z ++ [0], [0]] == none
+#guard decompress { Quirks.strict with allowTrailingIdatData := true } stored rows 3
+    [z ++ [0], [0]] == some img
 
 /- Two bytes of output more than the image (`allowExtraImageData`). -/
 def zMore : List UInt8 :=

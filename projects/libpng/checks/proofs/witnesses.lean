@@ -36,7 +36,7 @@ def crc32 (l : List UInt8) : UInt32 :=
   [(87, 0x2ECCE6AB), (86, 0x2A3801C5), (87, 0x7023934C), (78, 0xEDA888A1), (75, 0xCE7FC601),
    (74, 0xDC36032E), (89, 0x6B93F7CD), (90, 0x6C92C835), (106, 0xA692F3C7), (105, 0x4888732E),
    (91, 0xA219326C), (89, 0x6079514D), (91, 0x678B7524), (90, 0x54317586), (87, 0xFFC52D05),
-   (88, 0xFE78FC3E), (108, 0xEE4FFE54), (76, 0x9AFAA652), (75, 0xB8F1972F), (86, 0xFF4C8F62),
+   (88, 0xFE78FC3E), (108, 0xEE4FFE54), (76, 0x9AFAA652), (88, 0xDBF827B1), (86, 0xFF4C8F62),
    (89, 0x0CB5F879)]
 #guard all.all (·.on == Quirks.libpng)
 #guard all.map (·.off) ==

@@ -25,9 +25,9 @@ It mirrors:
   `ByteArray`s `saveBuffer` and `currentBuffer`, and the sizes are `size_t` (`UInt64`) as in C,
   with C's wrapping arithmetic.
 * `saveBuffer` holds `save_buffer_max` bytes, as the C allocation does: the saved bytes are at
-  its start, the rest is zero (C leaves it indeterminate, and nothing reads it). An empty
-  `saveBuffer` is C's `NULL`: it is empty until the first allocation, which is at least 256
-  bytes long.
+  its start, after them zeros from the allocation or bytes already read (C's are indeterminate
+  there; nothing reads them). An empty `saveBuffer` is C's `NULL`: it is empty until the first
+  allocation, which is at least 256 bytes long.
 * Allocation does not fail: `png_malloc_warn` always gives the buffer, so `"Insufficient memory
   for save_buffer"` (`pngpread.c:369-373`) is never raised. The overflow check before it,
   `"Potential overflow of save_buffer"` (`pngpread.c:358-362`), is kept with its arithmetic.

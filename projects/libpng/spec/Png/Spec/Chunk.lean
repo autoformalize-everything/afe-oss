@@ -51,7 +51,9 @@ check of a type here is that it is a well-formed name. A type is four bytes by c
 The length limit is not a quirk: both readers read every length with `png_get_uint_31`, which is
 the error "PNG unsigned integer out of range" above 2^31 - 1 (`pngrutil.c:45-46`; for the header
 after IDAT, `pngpread.c:414`). Nor is input that ends early, as far as this module goes: the
-progressive reader then waits for more input and gives no image, and `parse` is `none`.
+progressive reader keeps the bytes and returns to wait for more (`PNG_PUSH_SAVE_BUFFER_IF_LT`,
+`pngpread.c:30-32`), so it never reaches the end of the datastream (`png_push_have_end`,
+`pngpread.c:255`), and `parse` is `none`.
 
 ## Choices
 

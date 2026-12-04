@@ -73,7 +73,7 @@ with the flag off it is an error. -/
   #[Event.warning "IHDR: Too many IDATs found"]
 #guard (run (benignError "x") { inIhdr with chunkName := 0 }).2.events == #[Event.warning "x"]
 #guard (run (chunkBenignError "x") inIhdr).2.events == #[Event.warning "IHDR: x"]
-#guard match run (chunkBenignError "x") { inIhdr with flags := inIhdr.flags &&& ~~~Flag.benignErrorsWarn } with
+#guard match run (chunkBenignError "x" : M stored Unit) { inIhdr with flags := inIhdr.flags &&& ~~~Flag.benignErrorsWarn } with
   | (.error f, s) => f.msg == "IHDR: x" && s.events == #[Event.error "IHDR: x"]
   | _ => false
 

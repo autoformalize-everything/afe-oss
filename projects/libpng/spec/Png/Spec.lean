@@ -1,14 +1,16 @@
 /-!
-# libpng: the specification
+# PNG: the specification
 
-What libpng's inputs and outputs are, stated declaratively, as the vendored libpng behaves:
-`projects/libpng/upstream`, commit cd952f4, v1.6.59. Its C sources are the reference, and
-`docs/surface-area.md` documents them. The oracle must agree with this specification, and
-`Png.Proofs` shows that it does.
+The PNG standard in Lean: what a PNG datastream is and what image it decodes to, stated
+declaratively from the W3C PNG Specification, Third Edition (`standard/png-3.md`, cited by
+section: `png-3.md §11.2.1`). Where libpng (`projects/libpng/upstream`, v1.6.59) departs from
+the standard, the departure is a field of `Png.Spec.Quirks`: the spec is stated for every
+`Quirks`, `Quirks.strict` is the standard, `Quirks.libpng` is what libpng does, and each field
+has its entry in `docs/DEVIATIONS.md` with a witness.
 
 Each part is its own module under `Png.Spec`; Lake builds them all (see `lakefile.toml`), and a
 module imports the parts it needs directly. This file lists none of them and is not edited by
 tasks (`tools/check-sources.sh` rejects it). Definitions here favour clarity over speed; they
 need not be executable. They import Mathlib and other `Png.Spec` modules only, never
-`Png.Oracle`.
+`Png.Decoder` or `Png.Oracle`.
 -/

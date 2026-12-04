@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from lean_holes import code_only  # noqa: E402
 
-SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz")
+SRC_DIRS = ("spec", "decoder", "oracle", "proofs", "tests", "fuzz")
 MAX_LINE = 100
 FORBIDDEN = [
     (re.compile(r"\bset_option\s+maxHeartbeats\b"), "set_option maxHeartbeats: make the proof cheaper instead"),

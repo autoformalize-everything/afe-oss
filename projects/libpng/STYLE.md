@@ -52,8 +52,13 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 - No `set_option maxHeartbeats`, and no linter switched off: make the proof cheaper, or fix
   what the linter reports. [style] The build must be free of warnings in our sources. [style]
 - Lines of at most 100 characters, no tabs, no trailing whitespace. [style]
-- `spec/` imports Mathlib and other `Png.Spec` modules only; `oracle/` imports Lean core, `Std`
-  and other `Png.Oracle` modules only; `proofs/` imports both. [sources]
+- `spec/` imports Mathlib and other `Png.Spec` modules only, and `Spec/Quirks.lean` imports
+  nothing. `decoder/` imports Lean core, `Std`, `Png.Spec.Quirks` and other `Png.Decoder`
+  modules only. `oracle/` imports Lean core, `Std` and other `Png.Oracle` modules only: the
+  decoder and the oracle never import each other. `proofs/` imports all three. [sources]
+- The decoder is written from the standard: cite `png-3.md` sections, not libpng, for what it
+  does. The oracle is written from libpng: cite the C lines it mirrors, and keep its
+  structure close enough to the C code that the two can be read side by side.
 - Spec definitions are written to be reasoned about: structural recursion on lists, `Option`
   or an error type for failure, no arrays or machine words unless the C arithmetic is the
   point. Oracle definitions are written to run: `ByteArray`, `Array`, `UInt32`, tail

@@ -1,6 +1,6 @@
 name = "libpng"
 version = "0.1.0"
-defaultTargets = ["PngSpec", "PngOracle", "PngProofs", "PngUnitTests"]
+defaultTargets = ["PngSpec", "PngDecoder", "PngOracle", "PngProofs", "PngUnitTests"]
 testDriver = "libpng_tests"
 
 [leanOptions]
@@ -37,7 +37,17 @@ srcDir = "spec"
 roots = ["Png.Spec"]
 globs = ["Png.Spec.*"]
 
-# The oracle: the executable Lean implementation. Must not import Png.Spec or Png.Proofs.
+# The decoder: a PNG decoder written from the standard, for any `Png.Spec.Quirks`; Png.Proofs
+# proves it decodes exactly what the spec says. Imports Png.Spec.Quirks, and no other module of
+# Png.Spec, Png.Oracle or Png.Proofs.
+[[lean_lib]]
+name = "PngDecoder"
+srcDir = "decoder"
+roots = ["Png.Decoder"]
+globs = ["Png.Decoder.*"]
+
+# The oracle: libpng's C, mirrored in Lean (its structure, state and order of checks), which the
+# diff fuzzer compares with the C library. Must not import Png.Spec, Png.Decoder or Png.Proofs.
 [[lean_lib]]
 name = "PngOracle"
 srcDir = "oracle"

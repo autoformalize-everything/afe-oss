@@ -7,8 +7,8 @@
     `**C behaviour:**`, `**Classification:**` (exactly one of benign_extension, spec_ambiguity,
     suspected_bug) and `**Witness:**` naming a definition `wName`;
   * that witness is defined in checks/spec/quirks.lean, which checks it with the field off
-    (`{ Quirks.upstream with field := false }`);
-  * `Quirks.strict` sets every field to false and `Quirks.upstream` every field to true.
+    (`{ Quirks.libpng with field := false }`);
+  * `Quirks.strict` sets every field to false and `Quirks.libpng` every field to true.
 
 Prints every problem as `check_deviations: <what>`; exit status 1 if any. Run from
 projects/libpng (tools/verify.sh runs it in the `sources` stage).
@@ -85,7 +85,7 @@ def check_entry(field: str, body: str, check_text: str, problems: list[str]) -> 
         name = w.group(1)
         if not re.search(rf"^def {name}\b", check_text, re.M):
             problems.append(f"{where}: witness {name} is not defined in {CHECK.relative_to(PROJECT)}")
-        elif not re.search(rf"\b{name}\s*\{{\s*Quirks\.upstream with {field} := false\s*\}}", check_text):
+        elif not re.search(rf"\b{name}\s*\{{\s*Quirks\.libpng with {field} := false\s*\}}", check_text):
             problems.append(f"{where}: {CHECK.relative_to(PROJECT)} never decodes {name} with {field} off")
 
 
@@ -101,7 +101,7 @@ def main() -> int:
     fields = quirk_fields(quirks_text)
     if not fields:
         problems.append(f"{QUIRKS.name}: no `structure Quirks` with Bool fields found")
-    for mode, want in (("strict", "false"), ("upstream", "true")):
+    for mode, want in (("strict", "false"), ("libpng", "true")):
         values = mode_values(quirks_text, mode)
         for f in fields:
             if values.get(f) != want:

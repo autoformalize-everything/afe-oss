@@ -25,15 +25,28 @@ Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png
 
 ## The Lean formalization
 
-A specification, an executable Lean implementation (the oracle) proven to meet it, and
-differential fuzzers that hold the C library and the oracle to the same behaviour. It is a Lake
-package rooted here (`lakefile.toml`; Lean 4.36.0, Mathlib v4.36.0).
+Three layers, each held to the next, and every difference between libpng and the standard shown
+rather than hidden:
+
+1. **The spec** (`Png.Spec`): the PNG standard (`standard/png-3.md`) in Lean, stated for every
+   `Png.Spec.Quirks`. `Quirks.strict` is the standard; `Quirks.libpng` is libpng's behaviour,
+   one field per departure, each with its `docs/DEVIATIONS.md` entry and a witness PNG.
+2. **The decoder** (`Png.Decoder`): an executable decoder written from the standard, proven to
+   decode exactly what the spec says, for every `Quirks`.
+3. **The oracle** (`Png.Oracle`): libpng's C mirrored in Lean, the same structure, state and
+   order of checks, held to the C library by differential fuzzing.
+
+The oracle and the decoder under `Quirks.libpng` should agree: a fuzzer compares them, and
+proofs relate them where they can. Where they disagree, either a quirk is missing or one of them
+is wrong; either way it becomes a finding. It is a Lake package rooted here (`lakefile.toml`;
+Lean 4.36.0, Mathlib v4.36.0).
 
 | Directory | What | Lean library |
 |---|---|---|
-| `spec/` | What libpng's inputs are and what they mean, stated declaratively | `PngSpec` (`Png.Spec.*`) |
-| `oracle/` | The executable implementation | `PngOracle` (`Png.Oracle.*`) |
-| `proofs/` | Proofs that the oracle meets the spec | `PngProofs` (`Png.Proofs.*`) |
+| `spec/` | The PNG standard in Lean, with libpng's departures as `Quirks` | `PngSpec` (`Png.Spec.*`) |
+| `decoder/` | A decoder written from the standard, for every `Quirks` | `PngDecoder` (`Png.Decoder.*`) |
+| `oracle/` | libpng's C, mirrored in Lean | `PngOracle` (`Png.Oracle.*`) |
+| `proofs/` | The decoder meets the spec; the oracle agrees with the decoder | `PngProofs` (`Png.Proofs.*`) |
 | `tests/` | Unit tests (`#guard`) and golden vectors, run by `lake test` | `PngUnitTests` (`Png.Test.*`) |
 | `fuzz/` | libFuzzer harnesses comparing the C library and the oracle | |
 

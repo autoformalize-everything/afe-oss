@@ -20,7 +20,7 @@ A wrong citation was the commonest review finding, and it is mechanical to catch
 Whether the lines say what is claimed is still for the author to re-read and the reviewer to
 spot-check.
 
-Scans the Lean sources and the Markdown (spec, oracle, proofs, tests, fuzz, docs). A name and
+Scans the Lean sources and the Markdown (spec, decoder, oracle, proofs, tests, fuzz, docs). A name and
 its citations may be on two lines, as wrapped prose puts them. Write citations
 as `file.c:LINE` or `file.c:FROM-TO`, optionally with a leading `upstream/`. Prints every bad
 one as `file:line: message`; exit status 1 if any. Run from projects/libpng.
@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz", "docs")
+SRC_DIRS = ("spec", "decoder", "oracle", "proofs", "tests", "fuzz", "docs")
 STANDARD = Path("standard/png-3.md")
 SECTION = re.compile(r"(?<![\w/.-])(?:standard/)?png-3\.md\s*§\s*((?:[A-Z]|\d+)(?:\.\d+)*)")
 

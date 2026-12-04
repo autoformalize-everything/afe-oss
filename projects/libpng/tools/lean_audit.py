@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-LIBS = {"spec": "Png/Spec", "oracle": "Png/Oracle", "proofs": "Png/Proofs", "tests": "Png/Test"}
+LIBS = {"spec": "Png/Spec", "decoder": "Png/Decoder", "oracle": "Png/Oracle", "proofs": "Png/Proofs", "tests": "Png/Test"}
 
 AXIOMS = """
 open Lean Elab Command in

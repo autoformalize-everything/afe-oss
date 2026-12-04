@@ -64,8 +64,8 @@ style() {
     exit 1
   fi
   # Every warning about our own sources, except Lake's notice that Mathlib prefers the module system.
-  if grep -E "^warning: (spec|oracle|proofs|tests|fuzz)/" "$build_log" | grep -v "module system" > "$log"; then
-    grep -A6 -E "^warning: (spec|oracle|proofs|tests|fuzz)/" "$build_log" | grep -v "module system" | head -200
+  if grep -E "^warning: (spec|decoder|oracle|proofs|tests|fuzz)/" "$build_log" | grep -v "module system" > "$log"; then
+    grep -A6 -E "^warning: (spec|decoder|oracle|proofs|tests|fuzz)/" "$build_log" | grep -v "module system" | head -200
     echo "verify: style: FAILED ($(wc -l < "$log") linter warning(s) in the build; fix them, do not silence them)"
     exit 1
   fi

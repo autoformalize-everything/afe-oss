@@ -31,10 +31,12 @@ share a file). Builds go to `projects/libpng/fuzz/build/` (ignored by git).
   `inflateInit2(strm, 0)`, `reset` is `inflateReset2(strm, 0)`, and `inflate` makes one `inflate(strm, Z_SYNC_FLUSH)`
   call with the given input and output room, in place when the state object is not shared (`lean_is_exclusive`) and on
   an `inflateCopy` of it otherwise, so that the interface is pure and a linear run copies nothing.
-  `inflateAll : Png.Decoder.Zlib.Inflate`: the whole input in one go, output capped at 256 MiB (the campaigns' inputs
-  are at most 64 kB, which zlib expands at most 1032 times); `Z_STREAM_END` is `streamEnd`, input exhausted before
-  the end `needMore`, any other error `dataError`, `used` is `total_in`. Both read what libpng reads of a
-  `z_stream`: `pngrutil.c:425-521` for how libpng starts and resets it.
+  `inflate : Png.Decoder.Zlib.Inflate`: the same state and the same call (`init` is `inflateInit2(strm, 0)`, `step`
+  is one `inflate(strm, Z_SYNC_FLUSH)` call with the given input and room, in place or on a copy as above), for the
+  spec's and the decoder's call-by-call reading (`libpng/spec/zlib`). `Z_STREAM_END` is `streamEnd`, `Z_OK` and
+  `Z_BUF_ERROR` (no progress) are `needMore`, and any other return is `dataError`. `used` is the input the call
+  consumed and `out` the bytes it wrote. Both read what libpng reads of a `z_stream`: `pngrutil.c:425-521` for
+  how libpng starts and resets it.
 - `fuzz/ffi/libpng_app.c` and `.h`: the reference application in C, as `docs/PLAN.md` ("The reference application")
   defines it: `libpng_app_decode(data, size, &out, &out_size)` runs libpng's progressive reader on the whole input
   in one `png_process_data` call and returns the canonical outcome bytes (`Png.Spec.Outcome.encode`'s). It
@@ -50,7 +52,8 @@ share a file). Builds go to `projects/libpng/fuzz/build/` (ignored by git).
 - `fuzz/ffi_smoke.c` and `Png.Ffi.Smoke`: call each entry point once and exit 0: the C application on the 2x2 grey
   image of `docs/PLAN.md` gives the 25 bytes `checks/spec/outcome.lean` shows; `real` on a compressed stream and
   on its stored-block re-encoding gives the same output as zlib called directly from C with the same input and
-  room schedule, and as `Png.Oracle.Zlib.stored` on the stored one; `inflateAll` agrees with a one-shot C `inflate`.
+  room schedule, and as `Png.Oracle.Zlib.stored` on the stored one; `inflate` gives the same calls' results as
+  `real`, and as `Png.Decoder.Zlib.stored` on the stored stream.
 - `fuzz/README.md`: the layout, the build and run commands, the unit-harness protocol (the paragraph the harness
   tasks repeat), the `AFE-FUZZ:` convention, `AFE_FUZZ_DUMP`, the `-no-pie` reason. It names only files that exist
   (`tools/check_fuzz.py` checks it).
@@ -59,7 +62,7 @@ share a file). Builds go to `projects/libpng/fuzz/build/` (ignored by git).
 
 - `projects/libpng/fuzz/build.sh` builds libpng, the Lean libraries and `build/ffi_smoke` in the project image, and `build/ffi_smoke` exits 0.
 - `python3 projects/libpng/tools/check_fuzz.py` passes; `lake build PngFfi:static` is not part of `verify.sh`'s default `build` stage.
-- `libpng_app_decode` reproduces, on the 19 quirk witnesses of `checks/spec/quirks.lean`, the libpng outcomes of `checks/spec/decode.lean`: the smoke test (or a second program `build.sh` links) compares them, and the summary quotes the result.
+- `libpng_app_decode` reproduces, on the 21 quirk witnesses of `checks/spec/quirks.lean`, the libpng outcomes of `checks/spec/decode.lean`: the smoke test (or a second program `build.sh` links) compares them, and the summary quotes the result.
 - `projects/libpng/tools/verify.sh` passes.
 
 ## Files

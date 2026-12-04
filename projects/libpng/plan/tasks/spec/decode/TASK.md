@@ -5,8 +5,11 @@ decodes to, from the parts:
 
 - `decode (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) : Option Outcome.Image`: `Chunk.parse q`,
   `Sequence.effective q`, `Header.parse` of the IHDR data, `Palette.plte` / `Palette.trns` for the PLTE and
-  tRNS chunks that remain (`keep`: used, `drop`: as if absent, `reject`: `none`), the IDAT data
-  concatenated and `Zlib.decompress q inflate (Scanline.dataSize h)`, then for each pass of
+  tRNS chunks that remain (`keep`: used, `drop`: as if absent, `reject`: `none`), the data fields of
+  the IDAT chunks that remain, in order, and
+  `Zlib.decompress q inflate (Scanline.rowSizes h) (1 + h.rowBytes h.width) payloads`. These are the
+  payloads, not their concatenation: libpng's reading after the last row depends on where they end
+  (`libpng/spec/zlib`). Then, for each pass of
   `Scanline.passSizes h`: `Filter.unfilter` (with `Filter.bytesPerPixel h.bitsPerPixel`),
   `Scanline.unpackRow` of every row (`width * channels` samples), and `Adam7.deinterlace` (or the single pass)
   into `Image.samples`; an indexed image whose sample exceeds the palette is rejected unless
@@ -26,7 +29,7 @@ produced from the standard without changing a part, report the part in `debug`.
 ## Done when
 
 - `Png.Spec.Decode.decode` and `Decodes` exist as in `checks/spec/decode.lean`.
-- Every `#guard` of `checks/spec/decode.lean` holds: the 19 quirk witnesses, each with `Quirks.libpng` and with only its own field off, plus the minimal datastream.
+- Every `#guard` of `checks/spec/decode.lean` holds: the 21 quirk witnesses, each with `Quirks.libpng` and with only its own field off, plus the minimal datastream.
 - `projects/libpng/tools/check-task.sh spec/decode` passes.
 
 ## Files

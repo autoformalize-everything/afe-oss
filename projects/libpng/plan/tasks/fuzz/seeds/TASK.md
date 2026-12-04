@@ -17,7 +17,7 @@ task's `verify`), and each seed is named after what it is, `kind-detail.png`, at
   sBIT, tEXt, zTXt, iTXt, hIST, pHYs, sPLT, tIME, eXIf, cICP, mDCV, cLLI) and an APNG (`acTL`, `fcTL`, `fdAT`);
 - the same image with its IDAT split in one chunk, in many, in empty chunks between others, with ancillary
   chunks between IDATs (`png-3.md §5.6`), and trailing bytes after `IEND`;
-- the 19 quirk witnesses of `checks/spec/quirks.lean`, as `witness-<field>.png`, each as is and each with the
+- the 21 quirk witnesses of `checks/spec/quirks.lean`, as `witness-<field>.png`, each as is and each with the
   flag-off variant of its chunks fixed where that makes a valid file (the script reads the witnesses'
   bytes from `checks/spec/quirks.lean`: `def w<Name> : List UInt8 :=` followed by a list literal);
 - broken ones: every prefix of a small valid file at each chunk boundary and inside the IHDR, a wrong signature,
@@ -31,7 +31,7 @@ The files are small on purpose: libFuzzer mutates them, it does not need big one
 ## Done when
 
 - `python3 projects/libpng/fuzz/make_seeds.py --check` passes: the committed `fuzz/seeds/png/` is what the script writes, all files at most 4 kB.
-- The seeds include the 15 valid colour type and depth combinations in both interlace modes, the ancillary chunks, an APNG and the 19 witnesses; `README`-style header comment in the script lists the kinds with their counts.
+- The seeds include the 15 valid colour type and depth combinations in both interlace modes, the ancillary chunks, an APNG and the 21 witnesses; `README`-style header comment in the script lists the kinds with their counts.
 - `projects/libpng/tools/verify.sh` passes.
 
 ## Files

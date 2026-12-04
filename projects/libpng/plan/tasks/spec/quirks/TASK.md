@@ -19,7 +19,7 @@ And write `projects/libpng/docs/DEVIATIONS.md`: `## Ledger`, and under it one `#
 starting with the witness's name `wName`. The witnesses are fixed: `checks/spec/quirks.lean` defines them (a
 datastream per field, checked against libpng 1.6.59 by the plan's author) and `checks/spec/decode.lean`
 says what each decodes to. The table is the plan's seed, from `docs/surface-area/format.md` section 6
-(departures 1, 2, 6-11, 13, 20, 23 and 24 of its list) and its sections 2.3 and 3.5 (the duplicate-chunk and
+(departures 1, 2, 6-11, 13, 14, 20, 22, 23 and 24 of its list) and its sections 2.3 and 3.5 (the duplicate-chunk and
 tRNS fields); `docs/PLAN.md` says where each of the 24 departures went. Read each C line yourself, correct
 the citation or the classification where they are wrong,
 and say so in your result's `debug`; the field names and witnesses stay.
@@ -42,8 +42,10 @@ and say so in your result's `debug`; the field names and witnesses stay.
 | `useBadCrcPlteInRgb` | a PLTE with a wrong CRC in a truecolour image is used after a warning | `pngrutil.c:1048-1051` | `spec_ambiguity` | `wUseBadCrcPlteInRgb` |
 | `ignoreInvalidTrns` | a tRNS of the wrong length or colour type is a benign error, ignored | `png_handle_tRNS` (`pngrutil.c:1695-1774`) | `benign_extension` | `wIgnoreInvalidTrns` |
 | `keepUnmaskedTrns` | a tRNS grey or RGB sample above the bit depth is kept as it is, with a warning; the standard says mask it (`png-3.md §11.3.1.1`) | `png_set_tRNS` (`pngset.c:1240-1258`) | `suspected_bug` | `wKeepUnmaskedTrns` |
-| `allowExtraImageData` | decompressed data beyond the last row is a warning, dropped | `png_process_IDAT_data` (`pngpread.c:576-582`) | `benign_extension` | `wAllowExtraImageData` |
+| `ignoreUnmaskedBkgd` | a bKGD grey or RGB sample above the bit depth (below 16) is a benign error and the chunk is dropped; the standard says mask the unused bits (`png-3.md §11.3.4.1`). The outcome shows it through PLTE: in a truecolour image libpng drops a PLTE that follows a bKGD it kept, and only one it kept | `png_handle_bKGD` (`pngrutil.c:1849-1874`), `pngrutil.c:1022-1024`, `pngrutil.c:3219-3222` | `suspected_bug` | `wIgnoreUnmaskedBkgd` |
+| `allowExtraImageData` | decompressed data beyond the last row is a warning, dropped | `png_process_IDAT_data` (`pngpread.c:576-588`) | `benign_extension` | `wAllowExtraImageData` |
 | `allowTrailingIdatData` | IDAT bytes after the end of the zlib stream are a warning, dropped | `pngpread.c:600-605` | `benign_extension` | `wAllowTrailingIdatData` |
+| `ignoreZlibErrorAfterImage` | an inflate error after the last row (a wrong Adler-32 in a later IDAT, a bad block after the image's data) is the warning "Truncated compressed data in IDAT", and the image is kept | `png_process_IDAT_data` (`pngpread.c:544-555`) | `benign_extension` | `wIgnoreZlibErrorAfterImage` |
 | `allowIndexBeyondPalette` | a palette index above the palette is not checked in the progressive reader | `pngpread.c` has no palette check; the sequential reader reports only in `png_read_end` (`pngread.c:695-700`) | `benign_extension` | `wAllowIndexBeyondPalette` |
 
 Every field is a leniency or a strictness of the *progressive reader*; `Quirks.libpng` says nothing about
@@ -55,8 +57,8 @@ go") lists them.
 
 ## Done when
 
-- `Png.Spec.Quirks` exists with exactly the 19 fields of `checks/spec/quirks.lean`, `Quirks.strict` and `Quirks.libpng`.
-- `docs/DEVIATIONS.md` has one complete entry per field; `python3 projects/libpng/tools/check_deviations.py` prints `ok (19 quirks, 19 ledger entries)`.
+- `Png.Spec.Quirks` exists with exactly the 21 fields of `checks/spec/quirks.lean`, `Quirks.strict` and `Quirks.libpng`.
+- `docs/DEVIATIONS.md` has one complete entry per field; `python3 projects/libpng/tools/check_deviations.py` prints `ok (21 quirks, 21 ledger entries)`.
 - Every C citation in the ledger was read, names the function it cites where it names one, and passes `tools/check_citations.py`.
 
 ## Files

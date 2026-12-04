@@ -5,10 +5,12 @@ Prove, in `projects/libpng/proofs/Png/Proofs/Witnesses.lean` (module `Png.Proofs
 rather than `#guard`s:
 
 - `structure Witness` (`field : String`, `bytes : List UInt8`, `on off : Quirks`, `onEnc offEnc : List UInt8`) and
-  `all : List Witness`: the 19 witnesses of `checks/spec/quirks.lean` (the byte strings copied, since a module
+  `all : List Witness`: the 21 witnesses of `checks/spec/quirks.lean` (the byte strings copied, since a module
   cannot import a check), `on = Quirks.libpng`, `off = { Quirks.libpng with <field> := false }`, and the encoded
   outcomes of `checks/spec/decode.lean` (the libpng column and the standard column);
-- `all_length : all.length = 19` and `fields_nodup`;
+- `all_length : all.length = 21` and `fields_nodup`. `checks/proofs/witnesses.lean` pins `all` with `#guard`s:
+  the fields in the order of `Png.Spec.Quirks`, each witness's length and CRC-32, its `on` and `off`, and the
+  two encoded outcomes;
 - `spec_outcomes`: for every witness, `Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.on w.bytes) =
   w.onEnc` and the same with `w.off` and `w.offEnc`;
 - `decoder_outcomes`: the same for `Png.Decoder.Decode.decode Png.Decoder.Zlib.stored` (no dependence on
@@ -22,7 +24,7 @@ spec or decoder function that makes it so, or split the check by witness, and sa
 
 ## Done when
 
-- `Png.Proofs.Witnesses` has the definitions and theorems of `checks/proofs/witnesses.lean`, with exactly those statements.
+- `Png.Proofs.Witnesses` has the definitions and theorems of `checks/proofs/witnesses.lean`, with exactly those statements, and its `#guard`s hold.
 - No `sorry`, no `native_decide`, no option overrides.
 - `projects/libpng/tools/check-task.sh proofs/witnesses` passes; `verify.sh axioms` shows no `sorry`, no `native_decide`, no new axiom.
 

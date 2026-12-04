@@ -9,9 +9,10 @@ entry per field whose `**Witness:**` is one of the `w...` definitions below.
 Each witness is a datastream that libpng's progressive reader (`png_process_data` fed the whole
 input at once, default configuration, the reference application of `docs/PLAN.md`) takes through
 to the end with the outcome `checks/spec/decode.lean` gives, and that breaks one rule of the
-standard. Under `Quirks.libpng` it decodes as libpng does; with only its own field off it decodes
-as the standard says. The bytes were written by a small encoder that breaks one rule at a time,
-and the libpng outcomes were produced by libpng 1.6.59 itself. This file only needs the
+standard. (`wIgnoreUnmaskedBkgd` breaks two: its bKGD is out of place too, since only a bKGD before
+the PLTE has an effect on the outcome.) Under `Quirks.libpng` it decodes as libpng does; with only its
+own field off it decodes as the standard says. The bytes were written by a small encoder that breaks
+one rule at a time, and the libpng outcomes were produced by libpng 1.6.59 itself. This file only needs the
 structure: the table `off` pairs each witness with the quirks that switch its field off, and
 `checks/spec/decode.lean`, `checks/decoder/decode.lean` and `checks/oracle/app.lean` decode them.
 -/
@@ -36,8 +37,10 @@ example : Quirks :=
     useBadCrcPlteInRgb := true,
     ignoreInvalidTrns := true,
     keepUnmaskedTrns := true,
+    ignoreUnmaskedBkgd := true,
     allowExtraImageData := true,
     allowTrailingIdatData := true,
+    ignoreZlibErrorAfterImage := true,
     allowIndexBeyondPalette := true }
 
 #check (Quirks.strict : Quirks)
@@ -61,8 +64,10 @@ example : Quirks.libpng =
       useBadCrcPlteInRgb := true,
       ignoreInvalidTrns := true,
       keepUnmaskedTrns := true,
+      ignoreUnmaskedBkgd := true,
       allowExtraImageData := true,
       allowTrailingIdatData := true,
+      ignoreZlibErrorAfterImage := true,
       allowIndexBeyondPalette := true } := by decide
 
 #guard Quirks.libpng.rejectReservedBit && !Quirks.strict.rejectReservedBit
@@ -81,8 +86,10 @@ example : Quirks.libpng =
 #guard Quirks.libpng.useBadCrcPlteInRgb && !Quirks.strict.useBadCrcPlteInRgb
 #guard Quirks.libpng.ignoreInvalidTrns && !Quirks.strict.ignoreInvalidTrns
 #guard Quirks.libpng.keepUnmaskedTrns && !Quirks.strict.keepUnmaskedTrns
+#guard Quirks.libpng.ignoreUnmaskedBkgd && !Quirks.strict.ignoreUnmaskedBkgd
 #guard Quirks.libpng.allowExtraImageData && !Quirks.strict.allowExtraImageData
 #guard Quirks.libpng.allowTrailingIdatData && !Quirks.strict.allowTrailingIdatData
+#guard Quirks.libpng.ignoreZlibErrorAfterImage && !Quirks.strict.ignoreZlibErrorAfterImage
 #guard Quirks.libpng.allowIndexBeyondPalette && !Quirks.strict.allowIndexBeyondPalette
 
 /-- A witness and the quirks it is decoded with. -/
@@ -237,6 +244,19 @@ def wKeepUnmaskedTrns : List UInt8 :=
      0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0x01, 0x76, 0x00, 0xa1, 0x9f, 0x70, 0x86,
      0xe4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
+/-- `ignoreUnmaskedBkgd`: bKGD red sample 0x0105 in an eight-bit truecolor image, before the PLTE. libpng
+drops the bKGD and keeps the PLTE; the standard masks the sample to 0x0005 and keeps the bKGD, so the
+PLTE after it is dropped (`allowMisplacedAncillary`). -/
+def wIgnoreUnmaskedBkgd : List UInt8 :=
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+     0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x7b,
+     0x40, 0xe8, 0xdd, 0x00, 0x00, 0x00, 0x06, 0x62, 0x4b, 0x47, 0x44, 0x01, 0x05, 0x00, 0x00,
+     0x00, 0x00, 0xfa, 0xff, 0xe7, 0xaa, 0x00, 0x00, 0x00, 0x03, 0x50, 0x4c, 0x54, 0x45, 0x01,
+     0x02, 0x03, 0x0d, 0x87, 0x64, 0xd5, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78,
+     0x01, 0x01, 0x07, 0x00, 0xf8, 0xff, 0x00, 0x0a, 0x14, 0x1e, 0x28, 0x32, 0x3c, 0x02, 0x37,
+     0x00, 0xd3, 0x1d, 0x22, 0xd0, 0xad, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+     0x42, 0x60, 0x82]
+
 /-- `allowExtraImageData`: the zlib stream inflates to two bytes more than the image needs. -/
 def wAllowExtraImageData : List UInt8 :=
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
@@ -253,6 +273,16 @@ def wAllowTrailingIdatData : List UInt8 :=
      0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
      0x00, 0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0x01, 0x76, 0x00, 0xa1, 0x00, 0x75,
      0xfa, 0xb9, 0x6a, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
+
+/-- `ignoreZlibErrorAfterImage`: the image's stored block ends the first IDAT; the second IDAT holds
+only a wrong Adler-32. -/
+def wIgnoreZlibErrorAfterImage : List UInt8 :=
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+     0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
+     0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
+     0x00, 0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0xee, 0x6f, 0x08, 0x75, 0x00, 0x00,
+     0x00, 0x04, 0x49, 0x44, 0x41, 0x54, 0x01, 0x02, 0x03, 0x04, 0x7d, 0x5b, 0xc3, 0xd6, 0x00,
+     0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
 /-- `allowIndexBeyondPalette`: 2x1 eight-bit palette image with a two-entry PLTE and index 5. -/
 def wAllowIndexBeyondPalette : List UInt8 :=
@@ -281,8 +311,10 @@ def off : List Case :=
    Case.mk wUseBadCrcPlteInRgb { Quirks.libpng with useBadCrcPlteInRgb := false },
    Case.mk wIgnoreInvalidTrns { Quirks.libpng with ignoreInvalidTrns := false },
    Case.mk wKeepUnmaskedTrns { Quirks.libpng with keepUnmaskedTrns := false },
+   Case.mk wIgnoreUnmaskedBkgd { Quirks.libpng with ignoreUnmaskedBkgd := false },
    Case.mk wAllowExtraImageData { Quirks.libpng with allowExtraImageData := false },
    Case.mk wAllowTrailingIdatData { Quirks.libpng with allowTrailingIdatData := false },
+   Case.mk wIgnoreZlibErrorAfterImage { Quirks.libpng with ignoreZlibErrorAfterImage := false },
    Case.mk wAllowIndexBeyondPalette { Quirks.libpng with allowIndexBeyondPalette := false }]
 
-#guard off.length = 19
+#guard off.length = 21

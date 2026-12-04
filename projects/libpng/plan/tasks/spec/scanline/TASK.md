@@ -6,8 +6,11 @@ image data is laid out (`png-3.md §7.2`, `png-3.md §4.6.2`, `png-3.md §8.1`):
 - `passSizes (h : Header) : List (Nat × Nat)`: `(width, height)` of each pass that has scanlines, in order:
   one `(h.width, h.height)` when the interlace method is 0; for method 1 the seven reduced images of
   `Png.Spec.Adam7`, leaving out the empty ones;
-- `dataSize (h : Header) : Nat`: the number of bytes the decompressed image data must have: for each
-  pass, `height * (1 + h.rowBytes width)`; this is the `expected` argument of `Png.Spec.Zlib.decompress`;
+- `rowSizes (h : Header) : List Nat`: the size in bytes of each scanline, filter byte included, in the
+  order the data holds them: for each pass `(width, height)` of `passSizes h`, `height` copies of
+  `1 + h.rowBytes width`. This is the `rows` argument of `Png.Spec.Zlib.decompress`;
+- `dataSize (h : Header) : Nat`: the number of bytes the decompressed image data must have,
+  `(rowSizes h).sum`;
 - `unpackRow (bitDepth count : Nat) (row : List UInt8) : List Nat`: the first `count` samples of a
   reconstructed scanline: `bitDepth` bits each, most significant bit first for depths 1, 2 and 4, one byte
   for 8, two bytes big-endian for 16 (`png-3.md §7.2`); the bits after the last sample (padding) are
@@ -20,7 +23,7 @@ argument.
 ## Done when
 
 - `Png.Spec.Scanline` has the definitions of `checks/spec/scanline.lean`.
-- `#guard`s show `passSizes` and `dataSize` for a non-interlaced and an interlaced image, and `unpackRow` at every bit depth.
+- `#guard`s show `passSizes`, `rowSizes` and `dataSize` for a non-interlaced and an interlaced image, and `unpackRow` at every bit depth.
 - `projects/libpng/tools/check-task.sh spec/scanline` passes.
 
 ## Files

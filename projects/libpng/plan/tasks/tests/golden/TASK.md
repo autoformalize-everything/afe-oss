@@ -10,7 +10,7 @@ golden vectors, so that libpng's recorded behaviour is checked on every `verify.
   its re-encoding (`tests/tools/stored.py`: decompress the IDAT data with Python's `zlib`, write it as stored
   blocks with the right Adler-32 in one IDAT chunk, and copy every other chunk as it is, a wrong CRC included, since
   the damage is what some files are for), and its `.out` is libpng's outcome *on the re-encoded file*, not on the
-  original. Contents: the 19 quirk witnesses (the libpng column of `checks/spec/decode.lean`); files of the three
+  original. Contents: the 21 quirk witnesses (the libpng column of `checks/spec/decode.lean`); files of the three
   collections of real PNGs in the repository, `upstream/contrib/pngsuite/*.png` (the PngSuite: every valid combination of
   colour type, bit depth and interlace, and the deliberately damaged `x*` files), `upstream/contrib/testpngs/*.png`
   (and its `badpal/` and `crashers/`) and `fuzz/corpus/seed/*.png`, each taken if its re-encoding is at most 2 kB and
@@ -20,8 +20,8 @@ golden vectors, so that libpng's recorded behaviour is checked on every `verify.
   counts per source); the chunking-dependent cases of `checks/oracle/idat.lean` and `checks/oracle/vm.lean` as `.vm`
   vectors, and the interlaced 3x3 image with and without interlace handling.
 - `tests/Png/Tests.lean` and `tests/Png/Tests/*` (modules `Png.Tests.*`): the runner. For each `NAME.png` it
-  runs `Png.Oracle.App.decodeAll Png.Oracle.Zlib.stored` and `Png.Decoder.Decode.decode Png.Spec.Quirks.libpng
-  Png.Decoder.Zlib.stored` and compares `encode` of each with `NAME.out`; for each `NAME.vm` it splits the input as
+  runs `Png.Oracle.App.decodeAll Png.Oracle.Zlib.stored` and `Png.Decoder.Decode.decode Png.Decoder.Zlib.stored
+  Png.Spec.Quirks.libpng` (inflate, quirks, bytes) and compares `encode` of each with `NAME.out`; for each `NAME.vm` it splits the input as
   `libpng/fuzz/push-vm` does and compares `encodeTrace (filterWarnings (run stored prog data))` with `NAME.trace`. It
   prints one line per failing vector and a summary, and exits non-zero on any failure. The vectors are read at run
   time from `tests/vectors/` (the path is relative to the project, as `lake test` runs there). The runner imports
@@ -41,7 +41,7 @@ and a later task that fixes the part moves it back. `lake test` must finish in u
 ## Done when
 
 - `lake test` runs every vector in `tests/vectors/` through the oracle and the decoder and prints a summary line; `projects/libpng/tools/verify.sh` runs it in its `test` stage and passes.
-- `tests/vectors/` has the 19 witnesses, the chunking-dependent cases and at least 20 re-encoded files from each of `pngsuite`, `testpngs` and the seeds; `tests/vectors/README.md` says where each came from and how to add one.
+- `tests/vectors/` has the 21 witnesses, the chunking-dependent cases and at least 20 re-encoded files from each of `pngsuite`, `testpngs` and the seeds; `tests/vectors/README.md` says where each came from and how to add one.
 - `tests/tools/record.sh` reproduces every `.out` and `.trace` file byte for byte when run on a fuzz build (the summary says it was run, and quotes the result).
 
 ## Files

@@ -7,9 +7,10 @@ What task `libpng/decoder/decode` provides: the whole standard, `decode`, for ev
 abstract inflate. The quirk witnesses of `checks/spec/quirks.lean` (copied here) decode to what libpng's
 reference application outputs (`docs/PLAN.md`: libpng 1.6.59's progressive reader, whole input in
 one `png_process_data` call, canonical encoding of `Png.Decoder.Outcome`) under `Quirks.libpng`, and with
-only their own field off to what the standard says: a rejection (`[0]`) in all but two cases:
-`rejectReservedBit` (libpng rejects, the standard decodes the image) and `keepUnmaskedTrns` (both decode,
-the standard masks the tRNS sample).
+only their own field off to what the standard says: a rejection (`[0]`) in all but three cases:
+`rejectReservedBit` (libpng rejects, the standard decodes the image), `keepUnmaskedTrns` (both decode,
+the standard masks the tRNS sample) and `ignoreUnmaskedBkgd` (both decode: the standard masks the bKGD
+sample and keeps the chunk, so the PLTE after it is dropped, `allowMisplacedAncillary` being on).
 -/
 
 open Png.Spec Png.Decoder.Decode Png.Decoder.Zlib Png.Decoder.Outcome
@@ -177,6 +178,19 @@ def wKeepUnmaskedTrns : List UInt8 :=
      0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0x01, 0x76, 0x00, 0xa1, 0x9f, 0x70, 0x86,
      0xe4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
+/-- `ignoreUnmaskedBkgd`: bKGD red sample 0x0105 in an eight-bit truecolor image, before the PLTE. libpng
+drops the bKGD and keeps the PLTE; the standard masks the sample to 0x0005 and keeps the bKGD, so the
+PLTE after it is dropped (`allowMisplacedAncillary`). -/
+def wIgnoreUnmaskedBkgd : List UInt8 :=
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+     0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x7b,
+     0x40, 0xe8, 0xdd, 0x00, 0x00, 0x00, 0x06, 0x62, 0x4b, 0x47, 0x44, 0x01, 0x05, 0x00, 0x00,
+     0x00, 0x00, 0xfa, 0xff, 0xe7, 0xaa, 0x00, 0x00, 0x00, 0x03, 0x50, 0x4c, 0x54, 0x45, 0x01,
+     0x02, 0x03, 0x0d, 0x87, 0x64, 0xd5, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78,
+     0x01, 0x01, 0x07, 0x00, 0xf8, 0xff, 0x00, 0x0a, 0x14, 0x1e, 0x28, 0x32, 0x3c, 0x02, 0x37,
+     0x00, 0xd3, 0x1d, 0x22, 0xd0, 0xad, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+     0x42, 0x60, 0x82]
+
 /-- `allowExtraImageData`: the zlib stream inflates to two bytes more than the image needs. -/
 def wAllowExtraImageData : List UInt8 :=
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
@@ -193,6 +207,16 @@ def wAllowTrailingIdatData : List UInt8 :=
      0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
      0x00, 0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0x01, 0x76, 0x00, 0xa1, 0x00, 0x75,
      0xfa, 0xb9, 0x6a, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
+
+/-- `ignoreZlibErrorAfterImage`: the image's stored block ends the first IDAT; the second IDAT holds
+only a wrong Adler-32. -/
+def wIgnoreZlibErrorAfterImage : List UInt8 :=
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+     0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
+     0xdd, 0x52, 0xf8, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x06,
+     0x00, 0xf9, 0xff, 0x00, 0x10, 0x20, 0x00, 0x30, 0x40, 0xee, 0x6f, 0x08, 0x75, 0x00, 0x00,
+     0x00, 0x04, 0x49, 0x44, 0x41, 0x54, 0x01, 0x02, 0x03, 0x04, 0x7d, 0x5b, 0xc3, 0xd6, 0x00,
+     0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
 /-- `allowIndexBeyondPalette`: 2x1 eight-bit palette image with a two-entry PLTE and index 5. -/
 def wAllowIndexBeyondPalette : List UInt8 :=
@@ -300,6 +324,13 @@ def wAllowIndexBeyondPalette : List UInt8 :=
 #guard encode (decode stored { Quirks.libpng with keepUnmaskedTrns := false } wKeepUnmaskedTrns) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 5, 0, 16, 0, 32, 0, 48, 0, 64]
 
+/- `ignoreUnmaskedBkgd`: with every quirk on, libpng's outcome; with only `ignoreUnmaskedBkgd` off, the standard's. -/
+#guard encode (decode stored .libpng wIgnoreUnmaskedBkgd) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 1, 1, 2, 3, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50,
+   0, 60]
+#guard encode (decode stored { Quirks.libpng with ignoreUnmaskedBkgd := false } wIgnoreUnmaskedBkgd) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50, 0, 60]
+
 /- `allowExtraImageData`: with every quirk on, libpng's outcome; with only `allowExtraImageData` off, the standard's. -/
 #guard encode (decode stored .libpng wAllowExtraImageData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
@@ -310,6 +341,12 @@ def wAllowIndexBeyondPalette : List UInt8 :=
 #guard encode (decode stored .libpng wAllowTrailingIdatData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
 #guard encode (decode stored { Quirks.libpng with allowTrailingIdatData := false } wAllowTrailingIdatData) ==
+  [0]
+
+/- `ignoreZlibErrorAfterImage`: with every quirk on, libpng's outcome; with only `ignoreZlibErrorAfterImage` off, the standard's. -/
+#guard encode (decode stored .libpng wIgnoreZlibErrorAfterImage) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
+#guard encode (decode stored { Quirks.libpng with ignoreZlibErrorAfterImage := false } wIgnoreZlibErrorAfterImage) ==
   [0]
 
 /- `allowIndexBeyondPalette`: with every quirk on, libpng's outcome; with only `allowIndexBeyondPalette` off, the standard's. -/

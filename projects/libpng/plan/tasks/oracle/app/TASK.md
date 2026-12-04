@@ -16,7 +16,7 @@ oracle, as `docs/PLAN.md` ("The reference application") defines it and `fuzz/ffi
   input in one `png_process_data` call (the reference column of the quirk witnesses, and the oracle side of the
   comparison of `libpng/fuzz/read-diff`).
 
-`checks/oracle/app.lean` decodes the 19 quirk witnesses of `checks/spec/quirks.lean` and compares their
+`checks/oracle/app.lean` decodes the 21 quirk witnesses of `checks/spec/quirks.lean` and compares their
 encodings with what the C application printed for libpng: that is this task's acceptance test of the whole oracle.
 If a witness does not come out, the difference is a finding about a part (say which in `debug`), not a reason to
 change the expected bytes.
@@ -24,7 +24,7 @@ change the expected bytes.
 ## Done when
 
 - `Png.Oracle.App` has the definitions of `checks/oracle/app.lean`.
-- Every `#guard` of it holds: the minimal datastream, the chunking-dependent bad Adler-32, and the 19 quirk witnesses.
+- Every `#guard` of it holds: the minimal datastream, the chunking-dependent bad Adler-32, and the 21 quirk witnesses.
 - `projects/libpng/tools/check-task.sh oracle/app` passes.
 
 ## Files

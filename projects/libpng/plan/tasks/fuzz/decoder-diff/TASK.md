@@ -3,8 +3,9 @@
 The standing check that the decoder, written from the standard, with `Quirks.libpng` does what libpng does: the
 decoder's output is compared with the oracle's, which `libpng/fuzz/read-diff` keeps equal to libpng's, so that
 the three (decoder, oracle, libpng) stay equal on whole-input decodes, and the `Png.Spec.Quirks` fields are
-complete. `fuzz/unit/decoder_diff.c` gives its input to `Png.Decoder.Decode.decode Png.Spec.Quirks.libpng` with
-the real zlib's `Png.Ffi.Zlib.inflateAll` and to `Png.Oracle.App.decodeAll` with `Png.Ffi.Zlib.real`, both through
+complete. `fuzz/unit/decoder_diff.c` gives its input to `Png.Decoder.Decode.decode Png.Ffi.Zlib.inflate
+Png.Spec.Quirks.libpng` (the real zlib, call by call, `libpng/fuzz/ffi`) and to `Png.Oracle.App.decodeAll` with
+`Png.Ffi.Zlib.real`, both through
 `fuzz/ffi/Png/Ffi/Unit/Decoder.lean` (`Png.Ffi.Unit.Decoder`), compares the canonical bytes, and on a disagreement
 also runs `libpng_app_decode`, so that the finding says who is the odd one out. The stable words: `decoder: the
 decoder differs from the oracle and libpng`, `decoder: the oracle differs from the decoder and libpng`, `decoder:

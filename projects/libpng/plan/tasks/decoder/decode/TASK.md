@@ -6,22 +6,25 @@ because the decoder imports no spec module but `Png.Spec.Quirks`), and in
 `projects/libpng/decoder/Png/Decoder/Decode.lean` (module `Png.Decoder.Decode`):
 
 - `decode (inflate : Inflate) (q : Quirks) (input : List UInt8) : Option Image`, the pipeline of
-  `Png.Spec.Decode.decode` (`libpng/spec/decode`) over the decoder's parts;
+  `Png.Spec.Decode.decode` (`libpng/spec/decode`) over the decoder's parts. The IDAT payloads go to
+  `Png.Decoder.Zlib.decompress` one by one, with the row sizes of `Png.Spec.Scanline.rowSizes` and room
+  `1 + rowBytes width` after the last row, as in the spec;
 - `structure Limits` (`maxWidth maxHeight : Nat`) and `Limits.libpng` (1,000,000 each, libpng's default
   `png_set_user_limits`, `png.c:2010-2040`), and `decodeWith (limits : Limits) ...`: the same decode, rejecting an
   IHDR that exceeds the limits; `decode` is `decodeWith Limits.libpng` (the comparison with the oracle
   runs libpng in its default configuration); the spec has no such limit, which is why
   `libpng/proofs/decode` states the agreement with the limits at `maxWidth = maxHeight = 2^31 - 1`.
 
-Memory: nothing proportional to the header's width and height is allocated before the IDAT data that
-fills it has been decompressed (a 10-byte input with a 1000000 x 1000000 header must fail on the
-data, quickly). `checks/decoder/decode.lean` repeats the 19 quirk witnesses of `checks/spec/decode.lean`
-with the decoder's own types.
+Memory: nothing proportional to the image's size (width times height) is allocated before the IDAT
+data that fills it has been decompressed. The list of row sizes (one number per row) is allowed. A
+10-byte input with a 1000000 x 1000000 header must fail on the data, quickly.
+`checks/decoder/decode.lean` repeats the 21 quirk witnesses of `checks/spec/decode.lean` with the
+decoder's own types.
 
 ## Done when
 
 - `Png.Decoder.Decode` and `Png.Decoder.Outcome` have the definitions of `checks/decoder/decode.lean`.
-- Every `#guard` of it holds: the encodings of `checks/spec/outcome.lean`, the minimal datastream and the 19 quirk witnesses, each with `Quirks.libpng` and with only its own field off.
+- Every `#guard` of it holds: the encodings of `checks/spec/outcome.lean`, the minimal datastream and the 21 quirk witnesses, each with `Quirks.libpng` and with only its own field off.
 - `projects/libpng/tools/check-task.sh decoder/decode` passes.
 
 ## Files

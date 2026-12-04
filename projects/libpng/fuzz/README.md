@@ -85,8 +85,10 @@ What `build.sh` builds, in this order:
    harnesses link libFuzzer (`-fsanitize=address,undefined,fuzzer`).
 
 Every program is linked `-no-pie`: clang 14's ASan crashes at startup (a bare `SIGSEGV`, before
-`main`) in some runs of a position-independent executable on kernels that randomise `mmap` with
-32 bits.
+`main`, with no output) in some runs of a position-independent executable. On the machine this was
+written on, 16 of 40 starts of `ffi_smoke` linked that way crashed, and none of 40 linked
+`-no-pie`; `projects/bzip2/fuzz/README.md` attributes it to kernels that randomise `mmap` with 32
+bits, which was not investigated here.
 
 ## Unit harnesses
 
@@ -121,17 +123,18 @@ input is valid). Lean's `@[export]` functions take their arguments owned (the ca
 and return an owned result, which the caller releases with `lean_dec`; name each export after its
 module (`png_filter_lean_...`), since the exports of all harnesses share one namespace of C
 symbols. A process starts one Lean module (`ffi/libpng_ffi.h`: `png_ffi_init`, which `unit_init`
-calls). The runtime is started with the leak checker off for its own constants, and `lean_dec` of
-what a call returns keeps the harness free of leaks.
+calls). `png_ffi_init` switches the leak checker off while Lean's module initialization runs,
+because that keeps some constants (GMP numbers) for the life of the process; everything else a
+harness is given must be released with `lean_dec`, or LeakSanitizer reports it.
 
 ## `AFE-FUZZ:` and `AFE_FUZZ_DUMP`
 
 `unit_fail(what)` prints `AFE-FUZZ: <what>` to stderr and aborts. `what` names the kind of
 disagreement in stable words, without numbers (`read: libpng accepts and the oracle rejects`):
-afe-fleet's fuzz runner files one task per distinct `AFE-FUZZ:` line, found in the output of the
-crashing run, so a line with a number in it would file one task per input. The details (which
-entry, both values) are printed before, on lines of their own; `unit_show(label, data, size)`
-prints a hex dump of at most 256 bytes.
+afe-fleet's fuzz runner files one task per distinct line (`plan/fuzz.toml`), so a line with a
+number in it would file one task per input. The details (which entry, both values) are printed
+before, on lines of their own; `unit_show(label, data, size)` prints a hex dump of at most 256
+bytes.
 
 A harness that records libpng's result for others to compare with calls
 `unit_dump("AFE_FUZZ_DUMP", bytes, size)` first. When the environment variable `AFE_FUZZ_DUMP` is
@@ -150,12 +153,12 @@ that compare outcomes call it:
 
 - `libpng_app_decode(data, size, &out, &out_size)` runs libpng's progressive reader
   (`png_process_data`, the whole input in one call, libpng's default configuration, no transform)
-  and returns the
-  canonical bytes of `Png.Spec.Outcome.encode` in a `malloc`ed buffer (`ffi/libpng_app.h` has the
-  encoding; the 2x2 grey image of `docs/PLAN.md` is the 25 bytes `checks/spec/outcome.lean` shows).
-  The outcome is an image only if libpng raised no error, the info and end callbacks ran and every
-  row of the image arrived (the application's rule, not libpng's); otherwise it is the error,
-  the one byte `00`. It keeps the rows as they arrive and never allocates by the header's claim.
+  and returns the canonical bytes of `Png.Spec.Outcome.encode` in a `malloc`ed buffer
+  (`ffi/libpng_app.h` has the encoding; the 2x2 grey image of `docs/PLAN.md` is the 25 bytes
+  `checks/spec/outcome.lean` shows). The outcome is an image only if libpng raised no error, the
+  info and end callbacks ran and every row of the image arrived (the application's rule, not
+  libpng's); otherwise it is the error, the one byte `00`. It keeps the rows as they arrive and
+  never allocates by the header's claim.
 - `libpng_app_skip(data, size)` says whether the first IHDR claims more than 2^24 samples; the
   harnesses skip those inputs (neither side's memory is what is being tested).
 
@@ -192,12 +195,13 @@ prints a line `ffi_smoke: FAILED: ...` and the exit status is 1. It checks:
 - `Png.Ffi.Zlib.real` and `Png.Ffi.Zlib.inflate`, on a compressed stream, on its re-encoding in
   stored blocks, and on seven streams zlib rejects (a wrong Adler-32, a wrong header check, an
   unknown method, an invalid window size, invalid stored block lengths, an invalid block type, a
-  preset dictionary), with seven schedules of calls (the whole stream at once, byte by byte,
-  windows and room of other sizes, no room at first, empty windows, a run that stops early): the
-  record of every call (return code, input used, output, `msg`) must equal that of zlib called
-  directly from C with the same schedule. It also checks `reset` (the same schedule again on the
-  stream a run ended in) and that two schedules that share their first calls and continue from one
-  state do not see each other;
+  preset dictionary), each with seven schedules of calls (the whole stream at once, byte by byte,
+  13 bytes in and 5 out, 16 bytes of room, no room at first, empty windows, a run that stops
+  early): the record of every call (return code, input used, output, `msg`) must equal that of
+  zlib called directly from C with the same schedule. Each stream is also run through zlib once,
+  to check that it ends with the return code and message it is named for. It also checks `reset`
+  (the same schedule again on the stream a run ended in) and that two schedules that share their
+  first calls and continue from one state do not see each other;
 - `Png.Oracle.Zlib.stored` and `Png.Decoder.Zlib.stored` against the same records, on the streams
   of stored blocks and on those they reject as zlib does;
 - the words of `Png.Ffi.Unit.Bytes` against `unit/unit.h`.

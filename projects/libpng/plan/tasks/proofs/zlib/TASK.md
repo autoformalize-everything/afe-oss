@@ -1,19 +1,28 @@
-# Proofs: the decoder's zlib wrapper is the spec's
+# Proofs: the decoder's zlib module is the spec's
 
-Prove, in `projects/libpng/proofs/Png/Proofs/Zlib.lean` (module `Png.Proofs.Zlib`), that the decoder's use of an
-abstract inflate is the spec's (`png-3.md §10.1`): `toSpec` maps the decoder's `Inflate` (and its `Status` and
-`Inflated`) to the spec's; `decoder_adler32_eq_spec` (the one-pass Adler-32 against the spec's definition),
-`decoder_stored_eq_spec` (`toSpec Png.Decoder.Zlib.stored = Png.Spec.Zlib.stored`) and
-`decoder_decompress_eq_spec` for every `Quirks`, every `Inflate`, every expected size and every input
-(`allowTrailingIdatData` and `allowExtraImageData` included). Nothing is proved about real zlib: it is outside the
-formalization (`docs/PLAN.md`, "zlib").
+Prove, in `projects/libpng/proofs/Png/Proofs/Zlib.lean` (module `Png.Proofs.Zlib`), that the decoder's
+zlib module is the spec's (`png-3.md §10.1`, `png-3.md §10.2`). `toSpec` maps the decoder's `Inflate` (and
+its `Status` and `Inflated`) to the spec's. The theorems are:
 
-State each theorem as in `checks/proofs/zlib.lean`, under the names there. Where the two sides have their own
-copies of a type (the decoder's `Header`, `Chunk`, `Zlib.Inflate`... are not the spec's: the decoder imports no
-spec module but `Png.Spec.Quirks`), the module defines the structure-preserving map (`toSpec`) and states the
-equality through it. The proofs are by induction on the decoder's loops against the spec's definitions;
-if the decoder's definition is awkward to reason about, say so in `debug` and ask for the decoder task to be
-reopened rather than weakening the statement.
+- `decoder_adler32_eq_spec`: the one-pass Adler-32 against the spec's definition.
+- `decoder_stored_eq_spec`: the two stored-blocks references give the same results on every sequence of
+  calls on a new stream (`Inflate.feed`). Their states are their own types, so the statement is about
+  results, not the structures.
+- `decoder_decompress_eq_spec`: for every `Quirks`, every `Inflate`, every list of row sizes, every room
+  after the image and every list of IDAT payloads. This covers the three quirks of `decompress`,
+  including libpng's reading (`readImage`) call by call.
+
+Nothing is proved about real zlib: it is outside the formalization (`docs/PLAN.md`, "zlib").
+
+State each theorem as in `checks/proofs/zlib.lean`, under the names there. Where the two sides have their
+own copies of a type, the module defines the structure-preserving map (`toSpec`) and states the equality
+through it. (The decoder's `Header`, `Chunk`, `Zlib.Inflate`... are not the spec's: the decoder imports no
+spec module but `Png.Spec.Quirks`.)
+
+The proofs are by induction on the decoder's loops against the spec's definitions. The spec's
+`readImage` runs on fuel, so a proof needs a lemma that the fuel never runs out, or one that relates both
+sides at every fuel large enough. If the decoder's definition is awkward to reason about, say so in
+`debug` and ask for the decoder task to be reopened rather than weakening the statement.
 
 ## Done when
 

@@ -1,12 +1,20 @@
 # Decoder: the zlib stream, abstractly
 
 Write, in `projects/libpng/decoder/Png/Decoder/Zlib.lean` (module `Png.Decoder.Zlib`), the decoder's
-side of `Png.Spec.Zlib` (`libpng/spec/zlib` says what the types mean and why): `Status`, `Inflated`,
-`Inflate`, `adler32` (table-free, one pass), `stored` (zlib streams of stored blocks, `png-3.md §10.1`: the
-header checks, `LEN`/`NLEN`, the Adler-32 trailer; any compressed block is `dataError`) and
-`decompress (q : Quirks) (inflate : Inflate) (expected : Nat) (z : List UInt8) : Option (List UInt8)` with the
-quirks `allowTrailingIdatData` and `allowExtraImageData`. The Lean executables reach real zlib through
-`fuzz/ffi`, which supplies an `Inflate` built on the C library: do not write DEFLATE.
+side of `Png.Spec.Zlib`. `libpng/spec/zlib` says what each definition means and why. The definitions are
+`Status`, `Inflated`, `Inflate` (a state, `init`, and one call `step` with an input and room for output),
+`Inflate.run`, `Inflate.feed`, `adler32` (table-free, one pass), `stored`, `After`, `readImage` and
+`decompress`, with the quirks `allowTrailingIdatData`, `allowExtraImageData` and
+`ignoreZlibErrorAfterImage`.
+
+`stored` handles zlib streams of stored blocks (`png-3.md §10.1`: the header checks, `LEN`/`NLEN`, the
+Adler-32 trailer), call by call, with zlib's limits: a call stops when the input runs out or when the next
+byte to copy has no room. Any compressed block is `dataError`. `readImage` follows libpng's calls
+(`pngpread.c:496-606`) as the spec's does. It is written as a loop the decoder runs, over the payloads and
+the rows that remain, so that `libpng/proofs/zlib` can follow it.
+
+The Lean executables reach real zlib through `fuzz/ffi`, which supplies an `Inflate` built on the C
+library: do not write DEFLATE.
 
 ## Done when
 

@@ -2,3 +2,6 @@ priority = 74
 deps = ["libpng/spec/header", "libpng/oracle/ihdr"]
 paths = ["projects/libpng/proofs/Png/Proofs/OracleIhdr.lean", "projects/libpng/proofs/Png/Proofs/OracleIhdr/*"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/oracle-ihdr"]
+
+[agent.work]
+effort = "max"

@@ -2,3 +2,6 @@ priority = 78
 deps = ["libpng/spec/zlib", "libpng/decoder/zlib"]
 paths = ["projects/libpng/proofs/Png/Proofs/Zlib.lean", "projects/libpng/proofs/Png/Proofs/Zlib/*"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/zlib"]
+
+[agent.work]
+effort = "max"

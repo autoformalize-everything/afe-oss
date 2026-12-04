@@ -365,9 +365,10 @@ def trns_bkgd_seeds(seeds: Seeds) -> None:
 def icc_profile() -> bytes:
     """A 364-byte ICC profile of colour space GRAY (a 128-byte header, a tag table of one entry,
     the 20-byte `wtpt` tag it points to, and 200 bytes of padding), which libpng accepts without
-    a warning: length and 'acsp' at 36 (png.c:1614), D50 illuminant at 68, a tag inside the
-    profile (png.c:1797). The iCCP chunk must be longer than 81 bytes plus LZ77Min, or libpng
-    calls it too short (pngrutil.c:1359-1364): the padding is noise and the stream is stored."""
+    a warning: the length at 0 (png.c:1626-1628), 'acsp' at 36 (png.c:1669-1671), the D50
+    illuminant at 68 (png.c:1680-1682), a tag inside the profile (png.c:1824-1826).
+    The iCCP chunk must be longer than 81 bytes plus LZ77Min, or libpng calls it too short
+    (pngrutil.c:1359-1364): the padding is noise and the stream is stored."""
     h = bytearray(128)
     h[0:4] = be32(364)
     h[8:12] = bytes([4, 0x20, 0, 0])

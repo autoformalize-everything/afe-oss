@@ -59,10 +59,16 @@ What libpng's handlers do beyond that, and the oracle does not:
   and the like) and for gAMA, sRGB, cHRM, iCCP, sBIT, cICP and mDCV they set the colour space the
   gamma and background transforms use. The oracle models a reader that sets no transform and keeps
   none of it.
-* tEXt, zTXt, iTXt and sPLT count against `png_struct::user_chunk_cache_max`
-  (`pngrutil.c:2394-2410` for tEXt, `pngrutil.c:1575-1591` for sPLT): when the count reaches 1,
-  the chunk is skipped with `no space in chunk cache`. `PngStruct.userChunkCacheMax` is kept
-  and not changed here.
+* tEXt, zTXt, iTXt and sPLT count against `png_struct::user_chunk_cache_max` when it is not 0
+  (`pngrutil.c:2394-2410` for tEXt, `pngrutil.c:2465-2478` for zTXt, `pngrutil.c:2581-2594` for
+  iTXt, `pngrutil.c:1575-1591` for sPLT). With a count of 1 the chunk is skipped (`png_crc_finish`,
+  `handled_error`) without a message. Otherwise the count is decremented, and if that makes it 1
+  the chunk is skipped as well, with a message: a benign error `no space in chunk cache` for tEXt,
+  zTXt and iTXt, but for sPLT a plain `png_warning` ("No space in chunk cache for sPLT"), which
+  stays a warning with `png_set_benign_errors(0)`. `PngStruct.userChunkCacheMax` is kept and not
+  changed here, and the oracle never skips a chunk for it. The default is
+  `PNG_USER_CHUNK_CACHE_MAX` 1000 (`scripts/pnglibconf.h.prebuilt:221`, `Config.chunkCacheMax`), so
+  a file with enough of these chunks would be skipped by libpng and not by the oracle.
 * iCCP, zTXt and iTXt inflate their data on the stream `zstream` (`png_inflate_claim`,
   `pngrutil.c:426`; `png_decompress_chunk`, `pngrutil.c:687`), which changes `zowner` and the
   state of the stream; `png_inflate_claim` resets it again for the IDAT data.

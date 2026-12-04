@@ -4,8 +4,9 @@
    A stream is an external object holding a z_stream. libpng drives zlib's inflate with an input
    window, an output window and the return code (png_process_IDAT_data, pngpread.c:515-598), so
    the shim makes the same call and keeps what libpng reads after it: the return code, the input
-   consumed (`avail_in`, from which `used` follows), the bytes written (`avail_out`, from which
-   the output follows) and `msg`.
+   consumed (`avail_in`, from which `used` follows) and the bytes written (`avail_out`, from
+   which the output follows), and `msg`, which the handlers of the iCCP, zTXt and iTXt chunks
+   report (pngrutil.c:1507-1534, 2559, 2675).
 
    The Lean interfaces are pure: a state may be used again after a call made from it, and then
    gives the same results. The call is made in place on the z_stream when the object is not

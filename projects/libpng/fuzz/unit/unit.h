@@ -107,7 +107,8 @@ static inline uint32_t unit_word(lean_object *a, size_t i)
 /* Whether the ByteArray `a` holds exactly the `size` bytes of `data`. */
 static inline int unit_equal(lean_object *a, const void *data, size_t size)
 {
-    return lean_sarray_size(a) == size && (size == 0 || memcmp(lean_sarray_cptr(a), data, size) == 0);
+    return lean_sarray_size(a) == size &&
+           (size == 0 || memcmp(lean_sarray_cptr(a), data, size) == 0);
 }
 
 /* Reads the fuzz input front to back; past its end every byte is 0, so any input is valid. */

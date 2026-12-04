@@ -4,8 +4,9 @@
 
    1. The C reference application (ffi/libpng_app.h), on the 2x2 grey image of docs/PLAN.md: the
       25 bytes checks/spec/outcome.lean shows; on the 21 quirk witnesses of
-      checks/spec/quirks.lean: the libpng outcomes of checks/spec/decode.lean (the tables below
-      are copied from those two files); and on images this program builds, with every colour
+      checks/spec/quirks.lean and on `unusedInFinalIdat`: the libpng outcomes of
+      checks/spec/decode.lean (the tables below are copied from those two files by a script,
+      not typed); and on images this program builds, with every colour
       type, bit depth, interlace method and a few sizes, against the samples they were built
       from, so that the placement of the pixels of every Adam7 pass is checked against the
       standard's own 8x8 pattern (png-3.md §8.1), and not against the application's tables.
@@ -13,8 +14,10 @@
    3. zlib behind the two abstract interfaces: Png.Ffi.Zlib.real and Png.Ffi.Zlib.inflate (their
       Lean side, Png.Ffi.Smoke, runs a schedule of calls on them) against zlib called directly
       from this program with the same schedule, on a compressed stream and on its re-encoding in
-      stored blocks, and on streams that zlib rejects; and the stored-block references
-      (Png.Oracle.Zlib.stored, Png.Decoder.Zlib.stored) against zlib on the stored ones. A
+      stored blocks, and on streams that zlib rejects (each is first run through zlib once, and
+      must end with the return code and the message it is named for); and the stored-block
+      references (Png.Oracle.Zlib.stored, Png.Decoder.Zlib.stored) against zlib on the stored
+      ones. A
       schedule is a list of calls, each with the length of the input window offered and the room
       for output (Png/Ffi/Smoke.lean says how a run goes and what a record holds). Also reset, and
       two continuations of one state (the interfaces are pure).
@@ -506,7 +509,8 @@ static const uint8_t PASS_OF[8][8] = {
 };
 
 /* One scanline: the filter type 0, then the samples of the pixels `xs[0..n)` of row `y`, packed
-   (png-3.md §7.2: from the most significant bit of each byte, the last byte padded with zeros). */
+   (png-3.md §7.2: the leftmost sample in the high-order bits of a byte; the unused low-order bits
+   of the last byte are not specified, and this encoder writes zeros). */
 static void emit_row(buf *raw, int y, const int *xs, int n, int depth, int ctype,
                      unsigned entries)
 {
@@ -1034,7 +1038,7 @@ static void stored_stream(buf *z, const uint8_t *payload, size_t n, const size_t
 struct stream_case {
     const char *name;
     const buf *z;
-    int stored; /* a stream of stored blocks, or one that Png.Oracle.Zlib.stored rejects as zlib does */
+    int stored; /* stored blocks, or what Png.Oracle.Zlib.stored rejects as zlib does */
     int ret;
     const char *msg;
     const uint8_t *payload;

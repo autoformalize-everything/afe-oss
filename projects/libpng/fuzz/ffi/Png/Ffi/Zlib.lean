@@ -17,7 +17,7 @@ calls the abstract interfaces need are:
 
 * `init`: `inflateInit2(strm, 0)`, which is how libpng starts the stream (`pngrutil.c:482-501`,
   with `window_bits` 0: `pngrutil.c:462-475`);
-* `reset`: `inflateReset2(strm, 0)`, how libpng starts it again (`pngrutil.c:482-488`);
+* `reset`: `inflateReset2(strm, 0)`, how libpng starts it again (`pngrutil.c:482-489`);
 * `inflate`/`step`: one `inflate(strm, Z_SYNC_FLUSH)` call, as `png_process_IDAT_data` makes it
   (`pngpread.c:541`, through `PNG_INFLATE`, `pngpriv.h:1729`), with the input and the room for
   output it is given.
@@ -29,10 +29,12 @@ and on an `inflateCopy` of it when it is, so no call changes the state another r
 `init` is one object that every use shares (a constant of this module), so the first call from it
 copies a stream that has read nothing yet.
 
-What a call did is what libpng reads of the `z_stream` afterwards (`pngpread.c:541-598`): the
-return code, `avail_in` (the input used: the input window minus what is left), `avail_out` (the
-bytes written: the room minus what is left) and `msg`. The shim keeps the return code and the input
-used in the stream object, and gives the output as a `ByteArray`; `Stream.ret`, `Stream.used` and
+What a call did is what libpng reads of the `z_stream` afterwards: the return code, `avail_in`
+(the input used: the input window minus what is left) and `avail_out` (the bytes written: the room
+minus what is left), as the IDAT loop reads them (`pngpread.c:541-598`), and `msg`, which the
+iCCP, zTXt and iTXt handlers report (`pngrutil.c:1507-1534`, `2559`, `2675`), as does a failed
+`png_inflate_claim` (`pngrutil.c:4684-4685`). The shim keeps the return code and the input used in
+the stream object, and gives the output as a `ByteArray`; `Stream.ret`, `Stream.used` and
 `Stream.msg` read them back.
 
 ## The two interfaces
@@ -75,7 +77,7 @@ it makes the export a function of the shim, which is called once for `init`. -/
 @[extern "png_zlib_init"]
 opaque Stream.new (_ : Unit) : Stream
 
-/-- `inflateReset2(strm, 0)` on the stream (`pngrutil.c:482-488`): in place if the object is not
+/-- `inflateReset2(strm, 0)` on the stream (`pngrutil.c:482-489`): in place if the object is not
 shared, on a copy otherwise. -/
 @[extern "png_zlib_reset"]
 opaque Stream.reset (s : Stream) : Stream

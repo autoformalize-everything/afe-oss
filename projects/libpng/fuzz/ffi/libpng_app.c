@@ -75,7 +75,8 @@ typedef struct {
     uint8_t trns[256]; /* an alpha value per palette entry, or the 2 or 6 bytes of a colour */
 } app_state;
 
-/* The columns of pass `pass`: the pixels of a row of it (png_read_start_row, pngrutil.c:4423-4442). */
+/* The columns of pass `pass`: the pixels of a row of it (png_read_start_row,
+   pngrutil.c:4423-4442). */
 static png_uint_32 pass_cols(const app_state *a, int pass)
 {
     if (a->interlace_type == PNG_INTERLACE_NONE)
@@ -259,7 +260,8 @@ static unsigned sample_of(const uint8_t *row, size_t k, int bit_depth)
 static uint8_t *build_image(const app_state *a, size_t *size)
 {
     uint64_t samples = (uint64_t)a->width * a->height * a->channels;
-    size_t head = 1 + 4 + 4 + 3 + 4 + 3 * (size_t)a->num_palette + (a->has_trns ? 5 + a->trns_size : 1);
+    size_t head = 1 + 4 + 4 + 3 + 4 + 3 * (size_t)a->num_palette +
+                  (a->has_trns ? 5 + a->trns_size : 1);
     size_t total;
     uint8_t *out, *p, *dst;
     const uint8_t *src = a->rows;
@@ -402,8 +404,8 @@ int libpng_app_skip(const uint8_t *data, size_t size)
             case PNG_COLOR_TYPE_RGB_ALPHA: channels = 4; break;
             default: return 0;
             }
-            /* width * height * channels > 2^24, without overflow: height * channels is below
-               2^34, and width * (height * channels) > L exactly when width > L / (height * channels). */
+            /* width * height * channels > L (L = 2^24) without overflow: h = height * channels
+               is below 2^34, and width * h > L exactly when width > L / h (integer division). */
             h = (uint64_t)get32(data + pos + 12) * channels;
             return h != 0 && get32(data + pos + 8) > LIBPNG_APP_MAX_SAMPLES / h;
         }

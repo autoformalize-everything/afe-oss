@@ -22,8 +22,8 @@ cc=${CC:-clang}
 sanitizers='-fsanitize=address,undefined,fuzzer-no-link'
 
 # libpng, without SIMD: pngpriv.h turns each optimisation on from the compiler's target
-# (PNG_ARM_NEON_OPT: pngpriv.h:118-146, and the others up to PNG_LOONGARCH_LSX_OPT) and the
-# Intel one only when PNG_INTEL_SSE is defined (pngpriv.h:211-226); none is wanted, and the
+# (PNG_ARM_NEON_OPT and the five others, pngpriv.h:118-209) and the Intel one only when
+# PNG_INTEL_SSE is defined (pngpriv.h:211-227); none is wanted, and the
 # directories that hold their code (arm/, intel/, ...) are not built, so each is switched off.
 # The library is the sources of the top-level directory, less the test program and the example.
 simd='-DPNG_ARM_NEON_OPT=0 -DPNG_MIPS_MSA_OPT=0 -DPNG_MIPS_MMI_OPT=0 -DPNG_POWERPC_VSX_OPT=0'

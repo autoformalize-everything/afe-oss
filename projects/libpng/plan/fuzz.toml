@@ -37,7 +37,7 @@ projects/libpng/upstream) and the oracle (Png.Oracle.App.decodeAll) give differe
 for the oracle: read the lines that decide this input and cite them (file.c:LINE). Fix the oracle so that it
 agrees, then add input.bin to the golden vectors with libpng's outcome, as projects/libpng/tests/vectors/README.md
 describes (re-encode a compressed input as stored blocks first), so `lake test` keeps it fixed.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 [[campaign]]
@@ -63,7 +63,7 @@ projects/libpng/upstream) and the oracle (Png.Oracle.App.decodeAll) give differe
 for the oracle: read the lines that decide this input and cite them (file.c:LINE). Fix the oracle so that it
 agrees, then add input.bin to the golden vectors with libpng's outcome, as projects/libpng/tests/vectors/README.md
 describes (re-encode a compressed input as stored blocks first), so `lake test` keeps it fixed.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 # decoder_diff: the decoder (Quirks.libpng) against the oracle; libpng arbitrates in the log.
@@ -95,7 +95,7 @@ specification decides (the proofs of libpng/proofs/decode must keep holding: run
 departs from the standard in a way no field of Png.Spec.Quirks describes, that is a new deviation: do not
 invent a field (its witness belongs in checks/, which no task may change); write the input, the libpng
 lines and what each side does in your result's `debug` and `followups`, and make no change.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 [[campaign]]
@@ -125,7 +125,7 @@ specification decides (the proofs of libpng/proofs/decode must keep holding: run
 departs from the standard in a way no field of Png.Spec.Quirks describes, that is a new deviation: do not
 invent a field (its witness belongs in checks/, which no task may change); write the input, the libpng
 lines and what each side does in your result's `debug` and `followups`, and make no change.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 # push_vm_diff: any chunking and configuration (docs/PLAN.md, "The VM"). The inputs are short: one-byte feeds are slow.
@@ -153,7 +153,7 @@ The harness found a program and a datastream on which libpng's progressive reade
 that decide the first differing event and cite them. Fix the oracle so that the traces agree, then add input.bin
 (a harness input: length byte, program, datastream; stored zlib blocks only) to the golden vectors with libpng's
 trace, as projects/libpng/tests/vectors/README.md describes.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 [[campaign]]
@@ -179,7 +179,7 @@ The harness found a program and a datastream on which libpng's progressive reade
 that decide the first differing event and cite them. Fix the oracle so that the traces agree, then add input.bin
 (a harness input: length byte, program, datastream; stored zlib blocks only) to the golden vectors with libpng's
 trace, as projects/libpng/tests/vectors/README.md describes.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 # Unit harnesses: one C function against the oracle's mirror of it; no datastream stands between them.
@@ -203,7 +203,7 @@ fix = """
 The unit harness found an input on which png_read_filter_row and Png.Oracle.Filter.readFilterRow give different rows. libpng is the reference: read the lines that decide it and cite
 them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleFilter*.lean as a `#guard` with libpng's
 result, so that `lake build` keeps it fixed.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 [[campaign]]
@@ -226,7 +226,7 @@ fix = """
 The unit harness found an input on which libpng's row geometry (png_read_start_row, png_read_push_finish_row, png_do_read_interlace) and the oracle's differ. libpng is the reference: read the lines that decide it and cite
 them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleRows*.lean or OracleInterlace*.lean as a `#guard` with libpng's
 result, so that `lake build` keeps it fixed.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
 
 [[campaign]]
@@ -247,5 +247,5 @@ fix = """
 The unit harness found an input on which png_check_IHDR and Png.Oracle.Ihdr.checkIHDR give different verdicts or warnings. libpng is the reference: read the lines that decide it and cite
 them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleIhdr*.lean as a `#guard` with libpng's
 result, so that `lake build` keeps it fixed.
-Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+Where libpng itself is what is wrong (a sanitizer report or a leak in libpng's code, or behaviour that contradicts its own
 documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""

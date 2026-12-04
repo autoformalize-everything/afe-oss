@@ -15,6 +15,13 @@ libpng. This task writes the libpng half and the harness:
   `png_set_chunk_cache_max`, `png_set_chunk_malloc_max`; `RESUME` lets the program go on feeding after an error,
   as `longjmp` returns to the `setjmp`), and returns the trace in the format of the PLAN with the unmirrored-chunk
   warnings dropped. `fuzz/vm/vmprog.py` writes programs (for the seeds and for tests).
+  The read struct is made with `png_create_read_struct_2` and the harness's own `malloc` and `free` functions (the types
+  `png_malloc_ptr` and `png_free_ptr`, `png.h:885-888`; `PNG_USER_MEM_SUPPORTED` is defined, `pnglibconf.h.prebuilt:131`),
+  which keep a table of the live blocks. `vm_run` ends with `png_destroy_read_struct` on every path, after an error
+  recovered by `longjmp` and after `RESUME` as well, and a block still live after it is a leak: `unit_fail("push-vm: libpng
+  leaked memory")`; a `free` of a pointer that is not in the table is `unit_fail("push-vm: libpng freed a pointer it did not
+  allocate")`. No allocation is made to fail (the oracle does not model memory exhaustion). These two checks judge libpng
+  alone, so a finding of either kind is an upstream bug (`docs/upstream-bugs/`), not a change to the oracle.
 - `fuzz/unit/push_vm_diff.c` and `fuzz/ffi/Png/Ffi/Unit/PushVm.lean` (`Png.Ffi.Unit.PushVm`: an `@[export]` over
   `Png.Oracle.Vm.run` with `Png.Ffi.Zlib.real`, `filterWarnings` and `encodeTrace`): the harness. Its input is one
   byte `n`, then `n` bytes of program, then the datastream; the program is what `decodeProgram` reads of those
@@ -46,6 +53,7 @@ failure: `check_fuzz.py --build` runs every harness on the 191 PNG files of `fuz
 ## Done when
 
 - `vm_run` produces, for the programs in `checks/oracle/vm.lean`'s traces, the same bytes the check's `#guard`s show (the summary compares them), and `build/push_vm_diff` aborts on a deliberately corrupted oracle trace.
+- The leak check works: a throwaway build of `vm_run` that skips `png_destroy_read_struct` (outside the repository) makes the harness print `push-vm: libpng leaked memory`; the summary says so.
 - `python3 projects/libpng/tools/check_fuzz.py --build` passes: `build.sh` builds `build/push_vm_diff` and it runs on every file of `fuzz/corpus/seed` (`-runs=0`).
 - `projects/libpng/fuzz/run.sh push_vm 60` has run for a minute; the result's summary quotes libFuzzer's final `stat::` lines and either "no finding" or the `AFE-FUZZ:` lines it printed (a disagreement it finds is a finding for the standing campaign, `plan/fuzz.toml`: do not fix other tasks' files, and list it under `followups`).
 - `projects/libpng/tools/verify.sh` passes.

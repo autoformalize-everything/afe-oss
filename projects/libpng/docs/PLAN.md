@@ -108,7 +108,9 @@ are in `checks/oracle/idat.lean` and `checks/oracle/vm.lean`):
 - a wrong Adler-32 in the zlib stream: fed whole, the last row is lost (the inflate call that finds the error does not hand
   the row it produced on, so the application sees too few rows: an error); fed a byte at a time the row survives and
   libpng warns "Truncated compressed data in IDAT" (the image is delivered);
-- a late IDAT (departure 9) calls the info callback a second time;
+- a late IDAT (departure 9) calls the info callback a second time, and "Extra compression data in IDAT" is warned once for each
+  call of `png_process_IDAT_data` that sees bytes after the end of the zlib stream, so the number of those warnings is the number
+  of pieces the bytes arrive in (one warning for a four-byte chunk fed whole, four fed byte by byte).
 
 This is why the model has two entry points, one for the whole input (`decodeAll`; what `proofs/decode` and `read-diff` are about)
 and one for any chunking (`Png.Oracle.Vm.run`; `push-vm`). The spec does not model chunking: a wrong Adler-32 is an error
@@ -195,6 +197,15 @@ does not contain; the fuzzers' seeds contain such files, so a later version can 
 | 23 | palette indexes beyond the palette | Quirks field | `allowIndexBeyondPalette` |
 | 24 | ancillary CRC errors are warnings | Quirks field | `ignoreAncillaryCrc` |
 
+**Bugs.** The third class of the brief, "a bug: a finding, not a quirk", comes out as two things here. A departure that looks
+unintended is still a `Quirks` field, because `Quirks.libpng` has to reproduce libpng for the decoder to be compared with the
+oracle; its ledger entry is classified `suspected_bug`, so that a person can report it upstream: `skipTypeCheckAfterIdat` (2),
+`allowUnknownBeforeIhdr` (6) and `keepUnmaskedTrns` (`format.md` section 3.5). A bug with no effect on the outcome (the unreachable
+"invalid length" message of departure 3) is classed *agrees*: there is nothing to model. What the fuzzers find (a sanitizer report or
+undefined behaviour in libpng's own code, behaviour that contradicts libpng's documentation, an input on which the oracle and libpng
+differ) is a *finding*: it is filed as a task, the oracle is made faithful to libpng, and when libpng is what is wrong it is also
+written to `docs/upstream-bugs/<hash>.md` (`plan/fuzz.toml`'s `upstream_bugs`); it becomes a `Quirks` field only when a person adds one.
+
 Two fields come from other sections of `format.md`: `allowDuplicateAncillary` (section 2.3: a repeated chunk that
 may not repeat is skipped) and `ignoreInvalidTrns`, `keepUnmaskedTrns` (section 3.5, tRNS). 19 fields in all.
 The ledger and the witnesses are `libpng/spec/quirks`'s; a departure found later by `decoder-diff` and not on this list
@@ -254,7 +265,7 @@ never edit a shared file (this repository's `tools/check_plan.py` forbids two ta
 |---|---|---|
 | `read_diff` | libpng's reference application and `Png.Oracle.App.decodeAll`, on canonical bytes | `fuzz/read-diff` |
 | `decoder_diff` | `Png.Decoder` with `Quirks.libpng` and the oracle (and libpng, to say who is odd) | `fuzz/decoder-diff` |
-| `push_vm_diff` | libpng's trace and the oracle's, for a byte-coded program | `fuzz/push-vm` |
+| `push_vm_diff` | libpng's trace and the oracle's, for a byte-coded program; and libpng's allocator, which must end with no block live | `fuzz/push-vm` |
 | `mutator_diff` | the mutator's CRCs and zlib streams against the oracle's CRC and real zlib | `fuzz/mutator` |
 | `filter_diff` | `png_read_filter_row` and `Png.Oracle.Filter.readFilterRow` | `fuzz/unit-filter` |
 | `rows_diff` | `png_read_start_row`, `png_read_push_finish_row`, `png_do_read_interlace` and the oracle's | `fuzz/unit-rows` |
@@ -371,7 +382,8 @@ graph LR
 
 The spec tasks and the oracle tasks do not depend on each other; the decoder tasks depend on the spec only through
 `spec/quirks` (the decoder imports `Png.Spec.Quirks` and nothing else of the spec), and `proofs/*` is where the two
-meet. The oracle's wave count is its longest chain (`oracle/state` to `oracle/app`); the fuzz tasks wait for it.
+meet. The oracle's wave count is its longest chain (`oracle/zlib`, `state`, `buffer`, `chunk`, `ihdr`, `plte-trns`, `dispatch`, `push`,
+`vm`, `app`: ten tasks); the fuzz tasks wait for it.
 
 ## 10. Risks, and what this plan does not decide
 

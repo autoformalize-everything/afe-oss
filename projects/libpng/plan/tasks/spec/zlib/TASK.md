@@ -22,8 +22,10 @@ zlib, so the abstract inflate is fed call by call, as zlib is. Define, in
   header checks of `png-3.md §10.1` (compression method 8, window at most 32 KiB, no preset dictionary,
   header check bits), then reads the block header, `LEN`/`NLEN` and the Adler-32 trailer. Its call
   stops when the input runs out or when the next byte to copy has no room. Headers and the trailer are
-  read without room, as zlib reads them. Anything with a compressed block is `dataError`, and the module
-  doc says so in so many words.
+  read without room, byte by byte as they arrive, as zlib reads them. After the end of the stream a call
+  consumes nothing and is `streamEnd` again, and after an error it is `dataError` again (zlib's `DONE` and
+  `BAD` modes). Anything with a compressed block is `dataError`, and the module doc says so in so many
+  words.
 - `inductive After | streamEnd | trailing | extra | error | needMore`: what libpng's reading met after
   the last row.
 - `readImage (i : Inflate) (rows : List Nat) (full : Nat) (idat : List (List UInt8)) :
@@ -35,7 +37,8 @@ zlib, so the abstract inflate is fed call by call, as zlib is. Define, in
   - Before the last row is written, a call that fails or makes no progress is `none`, and so is the
     stream ending. The error test comes before the row is processed (`pngpread.c:544-567`), so the call
     that would fill the last row and also meets an error loses that row.
-  - Once the last row is written, the reading goes on with room `full` per call, until one of these:
+  - Once the last row is written, the reading goes on with room `full` per call (unless the call that
+    wrote it already ended the stream), until one of these:
     - an error is `.error` ("Truncated compressed data in IDAT", `pngpread.c:553-555`);
     - output is `.extra` ("Extra compressed data in IDAT", `pngpread.c:576-588`);
     - the end of the stream is `.streamEnd`, or `.trailing` when bytes are left in that IDAT or a later
@@ -55,17 +58,22 @@ zlib, so the abstract inflate is fed call by call, as zlib is. Define, in
 width (`pngpread.c:865-868` computes pass 6's), and its room is `PNG_ROWBYTES(pixel_depth, iwidth) + 1`
 (`pngpread.c:528-529`).
 
-These are the corners. A wrong Adler-32, or any other error, in the call that fills the last row loses
-that row, so every `Quirks` rejects it. In a later call it is `ignoreZlibErrorAfterImage`. A stream
-without its trailer, or one whose last row's call leaves the decoder holding bytes for which there was no
-room, and with no IDAT data after it, is libpng's "Not enough compressed data". zlib holds a decoded
-literal or back-reference when the room runs out, so such a stream is rejected under every `Quirks`.
-Which of the two a datastream is depends on where its IDAT boundaries fall. That is why `readImage` takes
-the payloads, not their concatenation.
+These are the corners:
+
+- A wrong Adler-32, or any other error, met by the call that fills the last row loses that row, so every
+  `Quirks` rejects it. Met by a later call, it is `ignoreZlibErrorAfterImage`.
+- When the IDAT data ends before the stream does, libpng says "Not enough compressed data", and every
+  `Quirks` rejects it. That is a stream without its trailer, and also a stream with more data than the
+  image when the last row's call used up the input. zlib holds a decoded literal or back-reference it has
+  no room for, so that call consumes the extra data without writing it.
+- The same stream with one more IDAT byte after it is `.extra`.
+
+So the outcome depends on where the IDAT boundaries fall, and `readImage` takes the payloads, not their
+concatenation.
 
 The module doc says what real zlib guarantees that `Inflate` does not state: the output does not depend
 on how the input and the room are split into calls, and a call with input and room makes progress. The
-proofs assume only `libpng/proofs/decode`'s hypotheses; see there.
+proofs assume nothing of the inflate: `libpng/proofs/decode` is stated for every `Inflate`.
 
 ## Done when
 

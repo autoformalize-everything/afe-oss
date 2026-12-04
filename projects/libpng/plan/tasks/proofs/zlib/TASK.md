@@ -19,8 +19,8 @@ own copies of a type, the module defines the structure-preserving map (`toSpec`)
 through it. (The decoder's `Header`, `Chunk`, `Zlib.Inflate`... are not the spec's: the decoder imports no
 spec module but `Png.Spec.Quirks`.)
 
-The proofs are by induction on the decoder's loops against the spec's definitions. The spec's
-`readImage` runs on fuel, so a proof needs a lemma that the fuel never runs out, or one that relates both
+The proofs are by induction on the decoder's loops against the spec's definitions. If the spec's
+`readImage` runs on fuel, a proof needs a lemma that the fuel never runs out, or one that relates both
 sides at every fuel large enough. If the decoder's definition is awkward to reason about, say so in
 `debug` and ask for the decoder task to be reopened rather than weakening the statement.
 

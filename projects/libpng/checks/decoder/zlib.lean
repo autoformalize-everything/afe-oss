@@ -3,8 +3,9 @@ import Png.Spec.Quirks
 
 /-!
 What task `libpng/decoder/zlib` provides: the decoder's copy of `Png.Spec.Zlib` (`libpng/spec/zlib`
-says what each definition means), under the same names. The examples are a subset of
-`checks/spec/zlib.lean`'s, with the same values.
+says what each definition means), under the same names. The examples follow `checks/spec/zlib.lean`'s
+(the same datastreams, and the same values where both have one), with each quirk also switched on alone
+from `Quirks.strict`.
 -/
 
 open Png.Spec Png.Decoder.Zlib

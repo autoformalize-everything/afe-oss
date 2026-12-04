@@ -256,7 +256,8 @@ static unsigned sample_of(const uint8_t *row, size_t k, int bit_depth)
 }
 
 /* The canonical outcome of a complete run, malloc'd (NULL when out of memory). All the rows
-   have arrived, so the image is no bigger than what the input held. */
+   have arrived, so the header's claim has been paid for: the output holds 2 bytes per sample,
+   and the rows kept at least 1 bit per sample, so it is at most 16 times the rows. */
 static uint8_t *build_image(const app_state *a, size_t *size)
 {
     uint64_t samples = (uint64_t)a->width * a->height * a->channels;

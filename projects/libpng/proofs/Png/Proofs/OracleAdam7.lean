@@ -8,10 +8,11 @@ import Png.Proofs.OracleAdam7.Steps
 /-!
 # Proofs: libpng's pass stepping is the spec's Adam7
 
-The progressive reader steps through an interlaced image with `png_read_start_row` for pass 0
-(`pngrutil.c:4423-4441`) and `png_read_push_finish_row` after each row (`pngpread.c:838-881`),
-without interlace handling: `PNG_INTERLACE` is not in `transformations`, so each pass is a
-separate image of `num_rows` rows and `iwidth` pixels, which libpng delivers row by row, and
+The progressive reader (`png_process_data`) steps through an interlaced image, in the default
+`pnglibconf.h` configuration, where `PNG_READ_INTERLACING_SUPPORTED` is on (`pngpread.c:845`), with
+`png_read_start_row` for pass 0 (`pngrutil.c:4423-4441`) and `png_read_push_finish_row` after each
+row (`pngpread.c:838-881`), without interlace handling: `PNG_INTERLACE` is not in
+`transformations`, so each pass is a separate image of `num_rows` rows and `iwidth` pixels and
 `pass` goes from 0 to 7. This module proves that the oracle's `readStartRow` and
 `readPushFinishRow` (`Png.Oracle.Rows`) visit exactly the rows of the non-empty passes of
 `png-3.md §8.1`, in order, and then leave `pass` at 7.
@@ -21,7 +22,8 @@ separate image of `num_rows` rows and `iwidth` pixels, which libpng delivers row
 * `stepsFrom fuel st`: the `(pass, row_number)` pairs that `readPushFinishRow` is called at, from
   the state `st` on, until `pass` is 7, at most `fuel` of them (`stepsFrom_zero`, `stepsFrom_succ`).
 * `visited w h`: `readStartRow` on `headerState w h`, then `stepsFrom` with `2 * h + 7` calls
-  (`visited_def`): more than the rows of the image, as `Passes.length_rowsFrom_zero_le` shows.
+  (`visited_def`). The passes have at most that many rows in all
+  (`Passes.length_rowsFrom_zero_le`), so that the fuel does not run out before `pass` is 7.
 * `visited_eq_spec`: for `0 < w < 2 ^ 31` and `0 < h < 2 ^ 31`, `visited w h` is, for each pass
   `p` from 0 to 6 with `Png.Spec.Adam7.passWidth w p ≠ 0` and `Png.Spec.Adam7.passHeight h p ≠ 0`,
   the rows `(p, 0)` to `(p, passHeight h p - 1)`, pass after pass. The passes that are empty
@@ -33,12 +35,13 @@ separate image of `num_rows` rows and `iwidth` pixels, which libpng delivers row
 
 The proof follows the state of the reader. `Steps.AtRow w h p r s` says that `s` is in row `r`
 of pass `p`, a pass that is not skipped, with the `num_rows` of `passHeight h p`. Each call of
-`readPushFinishRow` takes `AtRow w h p r s` to `AtRow w h p (r + 1) s` (`Steps.finishRow_within`),
-or, after the last row of the pass, to the first pass after it that is not skipped, row 0 of it,
-or to `pass = 7` (`Steps.finishRow_next`: the work is in the loop of `pngpread.c:851-878`, which
-`Steps.finishRow_end` runs with an invariant). `Steps.startRow_spec` is the start, in row 0 of
-pass 0, which has the pixel `(0, 0)` and is never skipped. `Todo` ties the state to the list of
-rows still to come (`Passes.rowsAfter`), and `stepsFrom_eq` is the induction on the fuel.
+`readPushFinishRow` takes a state with `AtRow w h p r s` to one with `AtRow w h p (r + 1) s'`
+(`Steps.finishRow_within`), or, after the last row of the pass, to row 0 of the first pass after it
+that is not skipped, or to `pass = 7` (`Steps.finishRow_next`: the work is in the loop of
+`pngpread.c:851-878`, which `Steps.finishRow_end` runs with an invariant). `Steps.startRow_spec`
+is the start, in row 0 of pass 0, which has the pixel `(0, 0)` and is never skipped. `Todo` ties
+the state to the list of rows still to come (`Passes.rowsAfter`), and `stepsFrom_eq` is the
+induction on the fuel.
 
 The proofs about the oracle's code are about `Wp.Runs`, a predicate for what a function of the
 oracle's monad does that `simp only` evaluates; the project does not use `mvcgen`, which Lean 4.36
@@ -46,19 +49,21 @@ deprecates, and a deprecation warning fails the `style` stage of `verify.sh`.
 
 ## Edge cases and choices
 
-* The oracle's `readStartRow` does not look for a pass with rows: it takes pass 0, as libpng's
-  `png_read_start_row` does. That is why `visited_eq_spec` needs `0 < w` and `0 < h`: a pass 0
-  with no pixel, which is never the case in a valid image, would be visited as is.
+* The oracle's `readStartRow` takes pass 0 as it is, as libpng's `png_read_start_row` does: it
+  does not look for a pass that has rows, as `readPushFinishRow` does for the next ones. That is
+  why `visited_eq_spec` needs `0 < w` and `0 < h`, as IHDR does (`png-3.md §11.2.1`): an image
+  with no pixel would be visited from `(0, 0)` all the same.
 * The bounds `0 < w < 2 ^ 31` and `0 < h < 2 ^ 31` are those of the size of an image: width and
   height are four-byte unsigned integers (`png-3.md §11.2.1`), limited to 0 to 2³¹-1
   (`png-3.md §7.1`), and zero is invalid (`png-3.md §11.2.1`). The bound keeps
   `width + inc - 1 - start` within the 32 bits of libpng's `unsigned int` arithmetic
   (`Tables.uint32_formula`).
-* `headerState` has no transformation set, and `visited_eq_spec` is about the stepping of the
-  reference application, which does not call `png_set_interlace_handling`.
-* The lemmas of `Steps` and `Wp` hold for every zlib `Png.Oracle.Zlib.Impl`: the stepping of the
-  passes does not read the zlib stream. The statements here are for `Png.Oracle.Zlib.stored`, as
-  fixed by `checks/proofs/oracle-adam7.lean`.
+* `headerState` sets no transformation, `PNG_INTERLACE` in particular: this is the stepping
+  without interlace handling.
+* The lemmas of `Steps` and `Wp` hold for every zlib `Png.Oracle.Zlib.Impl`: `readStartRow`
+  claims the zlib stream, and no pass or row depends on what `Impl.init` makes of it. The
+  statements here are for `Png.Oracle.Zlib.stored`, as fixed by
+  `checks/proofs/oracle-adam7.lean`.
 -/
 
 namespace Png.Proofs.OracleAdam7
@@ -86,8 +91,8 @@ def stepsFrom : Nat → PngStruct stored → List (Nat × Nat)
     else (st.pass.toNat, st.rowNumber.toNat) :: stepsFrom n (run readPushFinishRow st).2
 
 /-- The `(pass, row_number)` pairs of the progressive reader on a `w` x `h` image: after
-`readStartRow` on `headerState w h`, `2 * h + 7` calls of `readPushFinishRow` at most, which is
-more than the rows of the image. -/
+`readStartRow` on `headerState w h`, `2 * h + 7` calls of `readPushFinishRow` at most, as many as
+the image's passes have rows at the most (`Passes.length_rowsFrom_zero_le`). -/
 def visited (w h : Nat) : List (Nat × Nat) :=
   stepsFrom (2 * h + 7) (run readStartRow (headerState w h)).2
 

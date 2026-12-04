@@ -20,7 +20,7 @@ others). The spec's `Png.Spec.Adam7.passWidth` and `passHeight` do it on `Nat`s,
 * `iwidth_toNat`, `numRows_toNat`: the oracle's `iwidth` and `num_rows` of pass `q` (0 to 6) are
   `passWidth w q` and `passHeight h q`.
 * `nonempty_iff`: the loop condition of libpng, `iwidth == 0 || num_rows == 0`
-  (`pngpread.c:878`), is the spec's `Skipped w h q`.
+  (`pngpread.c:878`), is the spec's `Skipped w h q`: the loop goes on exactly then.
 -/
 
 namespace Png.Proofs.OracleAdam7.Tables
@@ -84,7 +84,8 @@ theorem numRows_toNat (h : Nat) (q : UInt8) (hh : h < 2 ^ 31) (hq : q.toNat < 7)
   rw [toUInt32_getD _ _ h4, toUInt32_getD _ _ h2, uint32_formula h _ _ hh b4 b5 b6]
   simp only [passHeight, hq, ite_true]
 
-/-- libpng's `iwidth == 0 || num_rows == 0` (`pngpread.c:878`) is the spec's `Skipped`. -/
+/-- libpng's loop ends when not `iwidth == 0 || num_rows == 0` (`pngpread.c:878`): that is, when
+the pass is not the spec's `Skipped`. -/
 theorem nonempty_iff (w h : Nat) (x : UInt8) (hw : w < 2 ^ 31) (hh : h < 2 ^ 31)
     (hq : x.toNat < 7) :
     (¬ ((w.toUInt32 + passIncAt x - 1 - (passStart.getD x.toNat 0).toUInt32) / passIncAt x) = 0 ∧

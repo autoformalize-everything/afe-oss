@@ -4,9 +4,9 @@ import Png.Spec.Adam7
 # Proofs: the rows of the non-empty Adam7 passes, as a list
 
 What `Png.Proofs.OracleAdam7.visited_eq_spec` says libpng visits, as a list of `(pass, row)`
-pairs, and the facts about that list that the proof uses. Nothing here mentions libpng: it is the
-spec's `Png.Spec.Adam7.passWidth` and `passHeight` (`png-3.md §8.1`), which number the passes 0
-to 6 as libpng does.
+pairs, and the facts about that list that the proof uses. Nothing here is about the oracle: it is
+the spec's `Png.Spec.Adam7.passWidth` and `passHeight` (`png-3.md §8.1`), which number the passes
+0 to 6 as libpng does.
 
 * `Skipped w h p`: pass `p` of a `w` x `h` image is empty, so that it has no scanline and no
   filter type byte (`png-3.md §8.1`, `png-3.md §9.1`): it has no column or no row.

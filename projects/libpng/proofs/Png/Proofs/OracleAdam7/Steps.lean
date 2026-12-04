@@ -17,8 +17,8 @@ correctly.
 * `finishRow_next`: `readPushFinishRow` on the last row of pass `p` ends in the first row of the
   next pass `q` that is not skipped (`AtRow w h q 0 s'`) after the passes in between, all
   skipped, or, when there is none, in `AtEnd w h s'`: `pass` is 7.
-* `startRow_spec`: `readStartRow` on the header state, the state before pass 0, makes
-  `AtRow w h 0 0 s'`.
+* `startRow_spec`: `readStartRow` on a state that has the header fields of a `w` x `h` image,
+  before pass 0, makes `AtRow w h 0 0 s'`.
 
 The loop of `readPushFinishRow` (`pngpread.c:851-878`) is the main work: `finishRow_end` proves it
 with the invariant `LoopInv` (the passes counted so far are all skipped) and the postcondition
@@ -40,8 +40,9 @@ is interlaced, and that no transformation is set (`PNG_INTERLACE` in particular)
 def Consts (w h : Nat) (s : PngStruct I) : Prop :=
   s.width = w.toUInt32 ∧ s.height = h.toUInt32 ∧ s.interlaced = 1 ∧ s.transformations = 0
 
-/-- The reader is in row `r` of pass `p` of a `w` x `h` image: a pass that has rows
-(`¬ Skipped w h p`), of which `num_rows` counts `passHeight h p`. -/
+/-- The reader is in row `r` of pass `p` of a `w` x `h` image: `pass` is `p` and `row_number` is
+`r`, a row of a pass that has rows (`¬ Skipped w h p`), of which `num_rows` counts `passHeight h p`.
+-/
 def AtRow (w h p r : Nat) (s : PngStruct I) : Prop :=
   Consts w h s ∧ s.pass.toNat = p ∧ p < 7 ∧ ¬ Skipped w h p ∧
     s.numRows.toNat = passHeight h p ∧ s.rowNumber.toNat = r ∧ r < passHeight h p
@@ -77,8 +78,8 @@ theorem extend_skipped {w h p c : Nat} (hemp : ∀ j, p < j → j ≤ c → Skip
     subst this
     exact he
 
-/-- libpng's skip conditions (`pngpread.c:854-857`) are the passes that are empty: pass 1 of an
-image less than 5 columns wide, pass 3 of one less than 3 and pass 5 of one less than 2
+/-- libpng's skip conditions (`pngpread.c:854-857`) skip passes that are empty: pass 1 of an image
+less than 5 columns wide, pass 3 of one less than 3 and pass 5 of one less than 2
 (`png-3.md §8.1`). -/
 theorem skip_skipped (w h c : Nat)
     (hs : (c + 1 = 1 ∧ w < 5) ∨ (c + 1 = 3 ∧ w < 3) ∨ (c + 1 = 5 ∧ w < 2)) :
@@ -229,9 +230,10 @@ theorem finishRow_next (w h p r : Nat) (hw : w < 2 ^ 31) (hh : h < 2 ^ 31) (s : 
     omega
   exact ⟨hc', hpass, hq7', hns', hnr', by rw [hrow']; rfl, hpos⟩
 
-/-- `png_read_start_row` (`pngrutil.c:4423-4441`, then `pngrutil.c:4684-4687`) on the header state
-of a `w` x `h` image, with no transformation, before its first row: the state is in row 0 of pass 0
-and `num_rows` is the height of pass 0. -/
+/-- `png_read_start_row` on the header state of a `w` x `h` image, with no transformation, before
+its first row: the state is in row 0 of pass 0 and `num_rows` is the height of pass 0
+(`pngrutil.c:4423-4441`); the rest of the function, to the claim of the zstream
+(`pngrutil.c:4684-4687`), changes none of what `AtRow` says. -/
 theorem startRow_spec (w h : Nat) (hw0 : 0 < w) (hw : w < 2 ^ 31) (hh0 : 0 < h)
     (hh : h < 2 ^ 31) (s : PngStruct I) (hc : Consts w h s) (hp : s.pass = 0)
     (hrow : s.rowNumber = 0) (hz : s.zowner = 0) (hrb : s.rowbytes = w.toUInt64) :

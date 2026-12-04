@@ -10,8 +10,13 @@ small application (`docs/PLAN.md`, section 3, "The reference application"). This
 application's half of the oracle: what it makes of the events of a run (`Png.Oracle.Vm.run`: the
 calls of its callbacks and of its error and warning functions), and the two entry points that run
 the progressive reader (`png_process_data`, `pngpread.c:49-62`) and then the application: `decode`
-for any program of the VM, `decodeAll` for the whole input in one call. The result is an
-`Option Png.Oracle.Outcome.Image`, whose `encode` is what the spec, the decoder and the C
+for any program of the VM, `decodeAll` for the whole input in one call. The reader is the
+progressive one of libpng 1.6.59 in its default `pnglibconf.h` configuration, with the read struct
+as left by `png_create_read_struct_2` (`pngread.c:61-70`): a benign error is a warning
+(`png_benign_error`, `pngerror.c:308-319`), but an application error is an error
+(`png_app_error`, `pngerror.c:351-356`), since only `png_set_benign_errors` sets
+`PNG_FLAG_APP_ERRORS_WARN` (`pngset.c:1936-1938`) and the application does not call it. The result
+is an `Option Png.Oracle.Outcome.Image`, whose `encode` is what the spec, the decoder and the C
 application print, so that all of them are compared by `==` on bytes (`docs/PLAN.md`, "How the
 decoder and the oracle meet").
 
@@ -37,10 +42,11 @@ application is called through and reads from:
 
 1. The info callback, the first time it is called, keeps the header that `png_get_IHDR` gives and
    calls `png_start_read_image` (`pngread.c:202-217`; `Png.Oracle.Rows.pushHaveInfo` makes the
-   call). A second call of `png_start_read_image` is an application error, so a later call of the
-   info callback, which a late IDAT provokes (departure 9, `docs/PLAN.md`, section 6), is
-   ignored: `infoFn` keeps the first header only. The application calls no `png_set_*` of a read
-   transform, so the rows arrive as stored, pass by pass for an interlaced image.
+   call). A second call of `png_start_read_image` is an application error (`pngread.c:212-215`), so
+   a later call of the info callback, which a late IDAT provokes (departure 9, `docs/PLAN.md`,
+   section 6), is ignored: `infoFn` keeps the first header only. The application calls no
+   `png_set_*` of a read transform, so the rows arrive as stored, pass by pass for an interlaced
+   image.
 2. The row callback ignores a `NULL` row (`new_row`; libpng gives one, `pngpread.c:678`, only after
    `png_set_interlace_handling`) and keeps the others, with their row number and pass.
 3. The end callback keeps the palette and the tRNS data of the info struct.

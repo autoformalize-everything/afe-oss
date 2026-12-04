@@ -6,7 +6,9 @@ geometry against the macros of `png.h` (`png.h:2684-2719`) and against the 8 by 
 `png-3.md §8.1`, the samples of a row's bytes (`png-3.md §7.2`), `assemble` on events written by
 hand (the callbacks of `docs/PLAN.md`, "The reference application"), and files that a small
 encoder writes for every colour type and bit depth, interlaced or not, with one stored zlib block:
-`decodeAll` must give back the image the encoder started from. -/
+`decodeAll` must give back the image the encoder started from. What the comments say of libpng is
+the behaviour of its progressive reader (`png_process_data`) in the default `pnglibconf.h`
+configuration of libpng 1.6.59, as in the module doc of `Png.Oracle.App`. -/
 
 namespace Png.Test.OracleApp
 
@@ -167,8 +169,9 @@ def greyImage : Image :=
 #guard assemble (Event.warning "w" :: grey ++ [Event.warning "x"]) == some greyImage
 #guard assemble (grey.take 2 ++ [Event.warning "w"] ++ grey.drop 2) == some greyImage
 
-/- Every row of the image must arrive, no more and no less: one row of two is an error, so are three
-rows of two, and a row twice with another missing. -/
+/- Every row of the image must arrive, no more and no less: one row of two is an error, and so are
+three rows of two. The rows are counted, not checked off, so two rows that are both row 0 are the
+right number: the image has the later one, and its row 1 is 0. -/
 #guard assemble [Event.info 2 2 8 0 0, Event.row 0 0 (some #[16, 32]), Event.finish #[] none] ==
   none
 #guard assemble (grey.take 3 ++ [Event.row 1 0 (some #[1, 2])] ++ grey.drop 3) == none
@@ -440,8 +443,30 @@ def noIendFile : ByteArray :=
   [Event.info 2 2 8 0 0, Event.row 0 0 (some #[1, 2]), Event.row 1 0 (some #[3, 4])]
 #guard decodeAll stored noIendFile == none
 
-/- An error of libpng's after the rows have arrived is still an error: a filter type of 9. -/
+/- A filter type of 9 is an error of libpng's before its row is given: "bad adaptive filter value"
+(`png_push_process_row`, `pngpread.c:621-627`) comes before the row callback, so no row arrives. -/
+#guard run stored [Op.feedAll] ⟨(png 1 1 8 0 0 [9, 5]).toArray⟩ ==
+  [Event.info 1 1 8 0 0, Event.error "bad adaptive filter value"]
 #guard decodeAll stored ⟨(png 1 1 8 0 0 [9, 5]).toArray⟩ == none
+
+/-- The file of the 2 by 2 image of `noIendFile` with a chunk of the type `name`, without data,
+between its image data and its IEND chunk. -/
+def chunkBeforeIendFile (name : String) : ByteArray :=
+  let f := png 2 2 8 0 0 [0, 1, 2, 0, 3, 4]
+  ⟨(f.take (f.length - 12) ++ chunk name [] ++ chunk "IEND" []).toArray⟩
+
+/- An error of libpng's after all the rows have arrived is still an error: a chunk of an unknown
+critical type is "unhandled critical chunk" (`png_handle_unknown`, `pngrutil.c:2964-2966`; the name
+of the chunk comes first, `png_chunk_error`, `pngerror.c:425-438`), a fatal condition for the
+standard too (`png-3.md §13.1`). Both rows arrive and there is no end callback. -/
+#guard run stored [Op.feedAll] (chunkBeforeIendFile "ABCD") ==
+  [Event.info 2 2 8 0 0, Event.row 0 0 (some #[1, 2]), Event.row 1 0 (some #[3, 4]),
+   Event.error "ABCD: unhandled critical chunk"]
+#guard decodeAll stored (chunkBeforeIendFile "ABCD") == none
+/- The same chunk with a lower-case first letter is ancillary, and an unknown ancillary chunk is not
+an error (`pngrutil.c:2965-2966`: only a critical one is; `png-3.md §13.1`): the image comes out. -/
+#guard decodeAll stored (chunkBeforeIendFile "abCD") ==
+  some { greyImage with samples := [1, 2, 3, 4] }
 
 /- Image data beyond the image is a warning and the image stays (`allowExtraImageData`, with the
 warning "Extra compressed data in IDAT"). -/

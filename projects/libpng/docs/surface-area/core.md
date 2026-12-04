@@ -360,6 +360,11 @@ rest). For the critical chunks IHDR and PLTE the return value is ignored (`pngru
 `pngrutil.c:1049`), so `PNG_CRC_WARN_USE` there does use the data.
 
 `png_calculate_crc` computes in `uInt`-sized pieces (`png.c:178-195`), updating `png_ptr->crc`.
+`png_calculate_crc` decides by the chunk name alone (`PNG_CHUNK_ANCILLARY(png_ptr->chunk_name)`,
+`png.c:156`) and knows nothing of `handle_as_ancillary`, whereas `png_crc_error` also honours it
+(`pngrutil.c:271`). So with `PNG_CRC_QUIET_USE` set for ancillary chunks but not for critical ones, a
+PLTE chunk in a non-palette image has its CRC accumulated (the critical branch, `png.c:163-167`, skips
+it only under `PNG_FLAG_CRC_CRITICAL_IGNORE`) but not compared (`pngrutil.c:271-275`).
 No function here changes the checks for IDAT beyond the above.
 
 
@@ -391,8 +396,8 @@ int png_sig_cmp(png_const_bytep sig, size_t start, size_t num_to_check);
 
 public API; declared `png.h:934`. Guard: `PNG_READ_SUPPORTED`.
 
-- Compares `sig[0 .. num_to_check)` against the PNG signature bytes `137 80 78 71 13 10 26 10` starting at signature offset `start`. `sig` is indexed from the *start of the signature* (it is `&sig[start]` that is compared, so `sig` must hold at least `start + num_to_check` bytes). `num_to_check` is clamped to 8; the count is cut to `8 - start`.
-- Returns `memcmp` of the compared range: 0 = match, any other value = mismatch (sign unnormalised); returns -1 if `num_to_check < 1` (after the clamp) or `start > 7`. No state, no errors, `png_ptr`-free (`png.c:79-97`).
+- Compares `sig[start .. start+n)` with PNG signature bytes `start .. start+n)` (`137 80 78 71 13 10 26 10`), where n = min(`num_to_check`, 8, 8 - `start`): `num_to_check` is first clamped to 8, then the count is cut to `8 - start` when `start + num_to_check > 8` (`png.c:83-94`). The call is `memcmp(&sig[start], &png_signature[start], n)` (`png.c:96`), so `sig` is indexed from the *start of the signature* and must hold at least `start + n` bytes; `sig[0 .. start)` is never read.
+- Returns `memcmp` of the compared range: 0 = match, any other value = mismatch (sign unnormalised); returns -1, without reading `sig`, if `num_to_check == 0` or `start > 7` (`png.c:86-91`). No state, no errors, `png_ptr`-free (`png.c:79-97`).
 
 
 #### `png_zalloc` (`png.c:103-127`)

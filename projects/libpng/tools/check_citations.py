@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Checks references into the vendored C sources: `decompress.c:283`, `bzlib.c:825-847`.
+"""Checks references into the vendored C sources, `pngrutil.c:908`, `pngread.c:288-310`, and into
+the vendored PNG standard, `png-3.md §11.2.1` (standard/README.md).
 
 A wrong citation was the commonest review finding, and it is mechanical to catch part of it:
 
@@ -11,6 +12,9 @@ A wrong citation was the commonest review finding, and it is mechanical to catch
    global, a typedef), then one of those citations must overlap the name's definition in the
    cited file, or lie within 5 lines of a line of that file that mentions the name. A name
    defined at file scope nowhere in upstream/ (a local variable, a Lean name) is not checked.
+
+3. A section of the standard, `png-3.md §11.2.1` or `png-3.md §D` (an annex), must be the
+   number of a heading of standard/png-3.md.
 
 Whether the lines say what is claimed is still for the author to re-read and the reviewer to
 spot-check.
@@ -28,6 +32,14 @@ import sys
 from pathlib import Path
 
 SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz", "docs")
+STANDARD = Path("standard/png-3.md")
+SECTION = re.compile(r"(?<![\w/.-])(?:standard/)?png-3\.md\s*§\s*((?:[A-Z]|\d+)(?:\.\d+)*)")
+
+
+def standard_sections() -> set[str]:
+    """The section numbers png-3.md's headings give: `11.2.1`, `4`, `D`."""
+    text = STANDARD.read_text(encoding="utf-8") if STANDARD.exists() else ""
+    return set(re.findall(r"^#+ ((?:[A-Z]|\d+)(?:\.\d+)*)\.? ", text, flags=re.M))
 CITE_BODY = r"(?:upstream/)?([A-Za-z0-9_][A-Za-z0-9_-]*\.[ch]):(\d+)(?:\s*[-–]\s*(\d+))?"
 CITE = re.compile(r"(?<![\w/.-])" + CITE_BODY)
 NAME = r"`([A-Za-z_][A-Za-z0-9_]*)`"
@@ -297,6 +309,7 @@ def check_continued(up: Upstream, text: str) -> list[tuple[int, str]]:
 
 def main() -> int:
     up = Upstream(Path("upstream"))
+    sections = standard_sections()
     files = [f for d in SRC_DIRS for f in Path(d).rglob("*") if f.suffix in (".lean", ".md") and f.is_file()]
     bad = total = against = 0
     for f in sorted(files):
@@ -310,6 +323,12 @@ def main() -> int:
         for at, p in check_continued(up, text):
             if f"`{p.split('`')[1]}`" not in text:  # a full citation is check_line's
                 print(f"{f}:{text.count(chr(10), 0, at) + 1}: {p}")
+                bad += 1
+        for m in SECTION.finditer(text):
+            total += 1
+            if m.group(1) not in sections:
+                print(f"{f}:{text.count(chr(10), 0, m.start()) + 1}: png-3.md has no section {m.group(1)}"
+                      f" (cite a number one of its headings gives)")
                 bad += 1
         k, problems = check_named(up, text)
         against += k

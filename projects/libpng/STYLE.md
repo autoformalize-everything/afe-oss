@@ -22,10 +22,15 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 
 ## Claims about the C code
 
-- The vendored source (`upstream/`) is the only authority. Cite it as `` `pngrutil.c:908` `` or
-  `` `pngread.c:288-310` ``: exactly that form, so the citation can be checked. [sources: the
-  file exists and has those lines; a C function, macro or global named in backticks right
-  before its citations, as in
+- The PNG standard (`standard/png-3.md`, the W3C Third Edition: `standard/README.md`) says what
+  a PNG datastream is and means; the vendored source (`upstream/`) says what libpng does with
+  it. The normative spec follows the standard, and where libpng departs from it, that is a
+  quirk (`Png.Spec.Quirks`, with its entry in `docs/DEVIATIONS.md`). Cite the standard by
+  section, as its headings number them: `` `png-3.md §11.2.1` ``, `` `png-3.md §D` ``.
+  [sources: the section exists] Cite no other copy or edition of it.
+- Cite the C source as `` `pngrutil.c:908` `` or `` `pngread.c:288-310` ``: exactly that form,
+  so the citation can be checked. [sources: the file exists and has those lines; a C function,
+  macro or global named in backticks right before its citations, as in
   `` `png_read_filter_row_paeth_1byte_pixel` (`pngrutil.c:4023-4072`) ``, is within 5 lines of
   them, or they lie inside its definition] Only the top-level `.c` and `.h` files can be cited
   (`tools/check_citations.py` reads no subdirectory): not the SIMD filters under `arm/`,

@@ -16,6 +16,8 @@ Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png
 ## Layout
 
 - `upstream/`: the vendored source.
+- `standard/`: the PNG standard, W3C Third Edition, vendored (`standard/README.md`): `png-3.md`
+  is what tasks read and cite (`png-3.md §11.2.1`).
 - `spec/`, `oracle/`, `proofs/`, `tests/`: the Lean formalization; `tools/verify.sh` checks it.
 - `checks/`: each task's acceptance check (`tools/check-task.sh <task>`).
 - `docs/`: `surface-area.json` (generated: `tools/ingest_oss_fuzz.py surface libpng`) and what the tasks write.
@@ -35,8 +37,9 @@ package rooted here (`lakefile.toml`; Lean 4.36.0, Mathlib v4.36.0).
 | `tests/` | Unit tests (`#guard`) and golden vectors, run by `lake test` | `PngUnitTests` (`Png.Test.*`) |
 | `fuzz/` | libFuzzer harnesses comparing the C library and the oracle | |
 
-Behaviour is the vendored source's (`upstream/`), and where any description disagrees with it,
-the source wins. `docs/surface-area.md` is the cited inventory of that source.
+What a PNG is and means is the standard's (`standard/png-3.md`); what libpng does with it is
+the vendored source's (`upstream/`), and where any description of libpng disagrees with the
+source, the source wins. Where libpng departs from the standard, that is a quirk. `docs/surface-area.md` is the cited inventory of that source.
 
 The rules are in [STYLE.md](STYLE.md): one module per part in the namespace named after it, no
 shared files between tasks (Lake builds every module by glob, and the root modules are never

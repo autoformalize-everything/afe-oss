@@ -27,8 +27,9 @@ multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image a
 - **PLTE after tRNS or bKGD** in a colour type 2 or 6 image. Positions are judged by chunk name, so
   `Quirks.strict` rejects it whatever the tRNS or bKGD holds. Under `allowMisplacedAncillary` the PLTE is
   dropped only when libpng's handler *accepted* the tRNS or bKGD before it. `png_has_chunk`
-  (`pngrutil.c:1022-1024`) reads the set that `png_handle_chunk` adds a chunk to only for `handled_saved`
-  and `handled_ok` (`pngrutil.c:3219-3222`), and the handlers return `handled_error` for a bad CRC, a tRNS
+  (`pngrutil.c:1022-1024`) reads the set that `png_handle_chunk` adds a chunk to only when
+  `handled >= handled_saved` (`pngrutil.c:3219-3222`; the order is `pngpriv.h:1788-1791`: error, discarded,
+  saved, ok), and the handlers return `handled_error` for a bad CRC, a tRNS
   of the wrong length (`pngrutil.c:1722-1726`), any tRNS in colour type 6 (`pngrutil.c:1761-1762`), a bKGD
   of the wrong length (`pngrutil.c:1807-1812`) and a bKGD sample above the bit depth
   (`pngrutil.c:1849-1874`). So, after the CRC rule:

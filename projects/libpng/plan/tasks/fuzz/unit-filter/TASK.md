@@ -27,7 +27,7 @@ failure: `check_fuzz.py --build` runs every harness on the 191 PNG files of `fuz
 
 ## Done when
 
-- `filter_diff` calls `png_read_filter_row` on rows of every filter type and `pixel_depth` and compares the row and the warning with the oracle's.
+- `filter_diff` calls `png_read_filter_row` on rows of every filter type and `pixel_depth` and compares the row with the oracle's.
 - `python3 projects/libpng/tools/check_fuzz.py --build` passes: `build.sh` builds `build/filter_diff` and it runs on every file of `fuzz/corpus/seed` (`-runs=0`).
 - `projects/libpng/fuzz/run.sh filter 60` has run for a minute; the result's summary quotes libFuzzer's final `stat::` lines and either "no finding" or the `AFE-FUZZ:` lines it printed (a disagreement it finds is a finding for the standing campaign, `plan/fuzz.toml`: do not fix other tasks' files, and list it under `followups`).
 - `projects/libpng/tools/verify.sh` passes.

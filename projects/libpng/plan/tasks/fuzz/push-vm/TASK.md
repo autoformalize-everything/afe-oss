@@ -34,12 +34,15 @@ libpng. This task writes the libpng half and the harness:
   `1 + n` is skipped. The harness aborts unless the two traces are equal; the stable words: `push-vm: the traces
   differ in an info event` (and `a row event`, `a finish event`, `a warning`, `an error`, and `the oracle's trace
   ends early`, `libpng's trace ends early`). With `AFE_FUZZ_DUMP=PATH` it writes libpng's trace to PATH. It skips
-  inputs whose header claims more than 2^24 samples; inputs are at most 4 kB (`-max_len=4096`; the
-  one-byte chunkings make long inputs slow).
-- `fuzz/seeds/push_vm/` (the directory `fuzz/run.sh push_vm` seeds from): 20 or so seeds, each a program and a datastream: whole input in one piece, in one-byte
-  pieces, in pieces that split a chunk header, a bad Adler-32 in pieces and whole (`docs/PLAN.md` explains why the
-  results differ), an interlaced image with and without `SETINTERLACE`, a late IDAT, `SETCRC` with each action, a
-  tiny `SETLIMITS`, `SETCHUNKCACHE 1`, `SETCHUNKMALLOC` below a chunk's size, `RESUME` after an error.
+  inputs whose header claims more than 2^24 samples. Inputs are short, because what the harness explores is the
+  program (at most 255 bytes) and not the size of the image: `plan/fuzz.toml` runs it with `-max_len=2048` (campaign
+  `push-vm`) and with `-max_len=16384` (`push-vm-large`).
+- `fuzz/seeds/push_vm/` (the directory `fuzz/run.sh push_vm` seeds from): 20 or so seeds, each a program and a
+  datastream and at most 2 kB (the smaller `-max_len`, so that the small campaign keeps them whole): whole input in
+  one piece, in one-byte pieces, in pieces that split a chunk header, a bad Adler-32 in pieces and whole
+  (`docs/PLAN.md` explains why the results differ), an interlaced image with and without `SETINTERLACE`, a late
+  IDAT, `SETCRC` with each action, a tiny `SETLIMITS`, `SETCHUNKCACHE 1`, `SETCHUNKMALLOC` below a chunk's size,
+  `RESUME` after an error.
 
 The first minute of fuzzing is the acceptance test of the oracle's VM: the traces of `checks/oracle/vm.lean` must
 come out in both. Report the disagreements it finds under `followups`; the oracle's files are other tasks' (the

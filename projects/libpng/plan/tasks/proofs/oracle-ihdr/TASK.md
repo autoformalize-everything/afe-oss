@@ -2,7 +2,7 @@
 
 Prove, in `projects/libpng/proofs/Png/Proofs/OracleIhdr.lean` (module `Png.Proofs.OracleIhdr`), that libpng's
 IHDR validation as mirrored (`png_check_IHDR`, `png.c:1960-2122`, the default configuration with the MNG filter
-branch, the progressive reader) accepts exactly the headers of `png-3.md §11.2.2` within the user limits:
+branch, the progressive reader) accepts exactly the headers of `png-3.md §11.2.1` within the user limits:
 `check_ihdr_ok_iff_spec`: for every `w h : UInt32` and `bd ct il cm fm : UInt8`, running `checkIHDR w h bd ct il
 cm fm` from a fresh read struct returns without an error iff `Png.Spec.Header.parse (ihdrBytes w h bd ct cm fm
 il)` is `some` and `w ≤ 1000000` and `h ≤ 1000000`. `ihdrBytes` writes the 13 data bytes of the chunk (the

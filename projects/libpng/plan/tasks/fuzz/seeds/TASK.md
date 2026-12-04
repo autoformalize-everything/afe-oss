@@ -8,7 +8,7 @@ is what the `read` and `decoder` campaigns start from (`plan/fuzz.toml`). The sc
 (`--check` regenerates in memory and fails if a committed file differs, or is missing, or is extra: that is the
 task's `verify`), and each seed is named after what it is, `kind-detail.png`, at most 4 kB:
 
-- every valid combination of colour type and bit depth (`png-3.md §11.2.2` Table 8: 0 with 1, 2, 4, 8, 16; 2 with
+- every valid combination of colour type and bit depth (`png-3.md §11.2.1`, Table 12: 0 with 1, 2, 4, 8, 16; 2 with
   8, 16; 3 with 1, 2, 4, 8; 4 and 6 with 8, 16), non-interlaced and interlaced, at sizes 1x1, 3x5 and 17x9 (widths
   and heights for which some Adam7 passes are empty), zlib-compressed (levels 0, 1, 9; strategies
   `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`, `Z_RLE`, `Z_FIXED`), with every filter type 0 to 4 in some row;
@@ -22,7 +22,7 @@ task's `verify`), and each seed is named after what it is, `kind-detail.png`, at
   bytes from `checks/spec/quirks.lean`: `def w<Name> : List UInt8 :=` followed by a list literal);
 - broken ones: every prefix of a small valid file at each chunk boundary and inside the IHDR, a wrong signature,
   a wrong CRC in IHDR, PLTE, IDAT and an ancillary chunk, an IHDR with each field invalid in turn
-  (`png-3.md §11.2.2`) and with a width or height of 0, 1,000,001 and 2^31 - 1, a first chunk that is not IHDR, a
+  (`png-3.md §11.2.1`) and with a width or height of 0, 1,000,001 and 2^31 - 1, a first chunk that is not IHDR, a
   duplicate IHDR, an IDAT before PLTE, a wrong zlib header, a wrong Adler-32, a stored block with a wrong `NLEN`,
   more image data than the image holds, and less.
 

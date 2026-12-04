@@ -1,10 +1,14 @@
 import Png.Oracle.Idat
+import Png.Oracle.Ihdr
 
 /-!
 What task `libpng/oracle/idat` provides: reading the IDAT chunks of the progressive reader: `png_push_read_IDAT`
 (the chunk loop) and `png_process_IDAT_data` (the inflate loop), with their messages. The traces in the
 `#guard`s were measured on libpng 1.6.59: a bad Adler-32 loses the last row when the whole stream arrives in one
 call and keeps it, with a different warning, when the stream arrives one byte at a time.
+
+`ready` reaches the state after an IHDR chunk with `handleIHDR`, the work of `libpng/oracle/ihdr` (a dependency
+of this task). This file imports that module itself, so `Png.Oracle.Idat` has no need to.
 -/
 
 open Png.Oracle.Zlib (stored)

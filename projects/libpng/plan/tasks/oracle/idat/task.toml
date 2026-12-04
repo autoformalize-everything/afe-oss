@@ -1,4 +1,4 @@
 priority = 87
-deps = ["libpng/oracle/state", "libpng/oracle/buffer", "libpng/oracle/chunk", "libpng/oracle/rows"]
+deps = ["libpng/oracle/state", "libpng/oracle/buffer", "libpng/oracle/chunk", "libpng/oracle/ihdr", "libpng/oracle/rows"]
 paths = ["projects/libpng/oracle/Png/Oracle/Idat.lean", "projects/libpng/oracle/Png/Oracle/Idat/*", "projects/libpng/tests/Png/Test/OracleIdat*.lean"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh oracle/idat"]

@@ -1,10 +1,17 @@
 import Png.Oracle.Rows
+import Png.Oracle.Buffer
+import Png.Oracle.Chunk
+import Png.Oracle.Ihdr
 
 /-!
 What task `libpng/oracle/rows` provides: setting up the row machinery when the application starts reading
 the image (`png_read_start_row`, `png_inflate_claim`), the row loop's bookkeeping (`png_read_push_finish_row`),
 what happens to a decoded row (`png_push_process_row`: unfilter, remember, optionally expand, call back) and the
 callbacks of the reference application (`png_push_have_info`, `_have_row`, `_have_end`).
+
+The examples start from the state after an IHDR chunk, which `afterIhdr` reaches with `restoreBuffer`,
+`readChunkHeader` and `handleIHDR`, the work of `libpng/oracle/buffer`, `chunk` and `ihdr` (dependencies of this
+task). This file imports those modules itself, so `Png.Oracle.Rows` has no need to.
 -/
 
 open Png.Oracle.Zlib (stored)

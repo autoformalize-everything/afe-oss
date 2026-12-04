@@ -346,8 +346,8 @@ for that reason, as `fix_crcs` is in bzip2's.
 | `oracle/ihdr` | oracle | `oracle/state`, `oracle/chunk` | `Png.Oracle.Ihdr`: `png_handle_IHDR`, `png_check_IHDR`, `png_set_IHDR` |
 | `oracle/plte-trns` | oracle | `oracle/state`, `oracle/chunk`, `oracle/ihdr` | `Png.Oracle.PlteTrns`: `png_handle_PLTE`, `png_handle_tRNS`, `png_handle_bKGD`, `png_set_PLTE`, `png_set_tRNS` |
 | `oracle/dispatch` | oracle | `oracle/state`, `oracle/chunk`, `oracle/ihdr`, `oracle/plte-trns` | `Png.Oracle.Dispatch`: the chunk table, `png_handle_chunk`, IEND, unknown and skipped chunks |
-| `oracle/rows` | oracle | `oracle/state`, `oracle/filter`, `oracle/interlace` | `Png.Oracle.Rows`: `png_read_start_row`, `png_read_push_finish_row`, `png_push_process_row`, callbacks |
-| `oracle/idat` | oracle | `oracle/state`, `oracle/buffer`, `oracle/chunk`, `oracle/rows` | `Png.Oracle.Idat`: `png_push_read_IDAT` and `png_process_IDAT_data` |
+| `oracle/rows` | oracle | `oracle/state`, `oracle/filter`, `oracle/interlace`, `oracle/buffer`, `oracle/chunk`, `oracle/ihdr` | `Png.Oracle.Rows`: `png_read_start_row`, `png_read_push_finish_row`, `png_push_process_row`, callbacks |
+| `oracle/idat` | oracle | `oracle/state`, `oracle/buffer`, `oracle/chunk`, `oracle/ihdr`, `oracle/rows` | `Png.Oracle.Idat`: `png_push_read_IDAT` and `png_process_IDAT_data` |
 | `oracle/push` | oracle | `oracle/state`, `oracle/buffer`, `oracle/chunk`, `oracle/dispatch`, `oracle/idat` | `Png.Oracle.Push`: `png_process_data`, `png_process_some_data`, `png_push_read_sig`, `png_push_read_chunk` |
 | `oracle/vm` | oracle | `oracle/push` | `Png.Oracle.Vm`: the bytecode programs, their execution on the oracle, and the trace encoding |
 | `oracle/app` | oracle | `oracle/vm`, `oracle/outcome` | `Png.Oracle.App`: the image the reference application builds from a run's events, `decode` |
@@ -380,10 +380,10 @@ task sits at the end of (a task is in wave n if its longest dependency chain has
 - wave 1: `decoder/crc`, `decoder/filter`, `fuzz/seeds`, `oracle/outcome`, `oracle/zlib`, `spec/adam7`, `spec/crc`, `spec/filter`, `spec/header`, `spec/outcome`, `spec/quirks`
 - wave 2: `decoder/chunk`, `decoder/header`, `decoder/zlib`, `oracle/state`, `proofs/filter`, `spec/chunk`, `spec/palette`, `spec/scanline`, `spec/zlib`
 - wave 3: `decoder/adam7`, `decoder/sequence`, `fuzz/ffi`, `oracle/buffer`, `oracle/filter`, `oracle/interlace`, `proofs/header`, `proofs/zlib`, `spec/sequence`
-- wave 4: `decoder/decode`, `fuzz/unit-filter`, `oracle/chunk`, `oracle/rows`, `proofs/adam7`, `proofs/oracle-filter`, `spec/decode`
-- wave 5: `fuzz/mutator`, `fuzz/unit-rows`, `oracle/idat`, `oracle/ihdr`, `proofs/crc`, `proofs/oracle-adam7`, `proofs/witnesses`
-- wave 6: `fuzz/unit-ihdr`, `oracle/plte-trns`, `proofs/chunk`, `proofs/oracle-ihdr`
-- wave 7: `oracle/dispatch`, `proofs/sequence`
+- wave 4: `decoder/decode`, `fuzz/unit-filter`, `oracle/chunk`, `proofs/adam7`, `proofs/oracle-filter`, `spec/decode`
+- wave 5: `fuzz/mutator`, `oracle/ihdr`, `proofs/crc`, `proofs/witnesses`
+- wave 6: `fuzz/unit-ihdr`, `oracle/plte-trns`, `oracle/rows`, `proofs/chunk`, `proofs/oracle-ihdr`
+- wave 7: `fuzz/unit-rows`, `oracle/dispatch`, `oracle/idat`, `proofs/oracle-adam7`, `proofs/sequence`
 - wave 8: `oracle/push`, `proofs/decode`
 - wave 9: `oracle/vm`
 - wave 10: `fuzz/push-vm`, `oracle/app`
@@ -414,8 +414,11 @@ graph LR
 
 The spec tasks and the oracle tasks do not depend on each other; the decoder tasks depend on the spec only through
 `spec/quirks` (the decoder imports `Png.Spec.Quirks` and nothing else of the spec), and `proofs/*` is where the two
-meet. The oracle's wave count is its longest chain (`oracle/zlib`, `state`, `buffer`, `chunk`, `ihdr`, `plte-trns`, `dispatch`, `push`,
-`vm`, `app`: ten tasks); the fuzz tasks wait for it.
+meet. The oracle's wave count is its longest chain: `oracle/zlib`, `state`, `buffer`, `chunk`, `ihdr`, then `plte-trns` and
+`dispatch` or `rows` and `idat`, then `push`, `vm`, `app`: ten tasks; the fuzz tasks wait for it. `oracle/rows` (on `buffer`,
+`chunk` and `ihdr`), `oracle/idat` and `oracle/plte-trns` (on `ihdr`) have a dependency that the C functions they mirror do not
+need: their checks (`checks/oracle/rows.lean`, `idat.lean`, `plte-trns.lean`) start from the state after an IHDR chunk, built with
+`restoreBuffer`, `readChunkHeader` and `handleIHDR`, and import those modules themselves.
 
 ## 10. Risks, and what this plan does not decide
 

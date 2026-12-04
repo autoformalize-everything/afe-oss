@@ -1,9 +1,13 @@
 import Png.Oracle.PlteTrns
+import Png.Oracle.Ihdr
 
 /-!
 What task `libpng/oracle/plte-trns` provides: the chunks whose handlers look at the palette and at each other:
 `PLTE`, `tRNS` and `bKGD` (`png_handle_PLTE` sees whether `tRNS` or `bKGD` came first), with the info-struct
 setters they call. The warnings and errors are libpng 1.6.59's, measured with a reference application.
+
+`go` reads an IHDR chunk first, with `handleIHDR`, the work of `libpng/oracle/ihdr` (a dependency of this task).
+This file imports that module itself, so `Png.Oracle.PlteTrns` has no need to.
 -/
 
 open Png.Oracle.Zlib (stored)

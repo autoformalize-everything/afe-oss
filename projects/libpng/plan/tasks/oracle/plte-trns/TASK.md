@@ -21,6 +21,11 @@ handlers that depend on the palette, with the setters they call:
 All three return `HandleResult` (`error`, `discarded`, `saved`, `ok`: `pngpriv.h:1788-1791`); a chunk whose
 handler returns below `saved` is not marked seen by `png_handle_chunk` (`libpng/oracle/dispatch`).
 
+`checks/oracle/plte-trns.lean` reads an IHDR chunk with `handleIHDR` (`libpng/oracle/ihdr`) before the chunks it tests:
+that is why `libpng/oracle/ihdr` is a dependency, and the check imports the module itself. None of the handlers
+above calls it; they read the `bit_depth` and `color_type` it stored in the read struct (set at `pngrutil.c:935`
+and `pngrutil.c:937`).
+
 ## Done when
 
 - `Png.Oracle.PlteTrns` has the definitions of `checks/oracle/plte-trns.lean`; every `#guard` of it holds.

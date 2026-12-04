@@ -16,7 +16,8 @@ the image data of the progressive reader, with their control flow and messages a
   `crcFinish` at the end of the chunk (`pngpread.c:486-493`).
 
 `checks/oracle/idat.lean` has measured traces for bad checksums and trailing data; the chunk loop is exercised
-through `libpng/oracle/push`.
+through `libpng/oracle/push`. Its starting state is the one after an IHDR chunk and `startReadImage`, which it reaches
+with `handleIHDR` (`libpng/oracle/ihdr`, a dependency for that reason; the check imports the module itself).
 
 ## Done when
 

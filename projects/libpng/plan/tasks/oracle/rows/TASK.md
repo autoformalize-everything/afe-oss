@@ -26,6 +26,12 @@ Write, in `projects/libpng/oracle/Png/Oracle/Rows.lean` (module `Png.Oracle.Rows
   is the width the row has at that point (`iwidth`, or `iwidth * png_pass_inc[pass]` after
   `doReadInterlace`); `pushHaveEnd` appends `Event.finish` with the palette and the tRNS the info struct holds.
 
+The starting state of `checks/oracle/rows.lean` is the one after an IHDR chunk, which it reaches with `restoreBuffer`,
+`readChunkHeader` and `handleIHDR` (`libpng/oracle/buffer`, `chunk`, `ihdr`): that is why those three tasks are
+dependencies, and the check imports their modules itself. The row machinery calls none of them: `png_read_start_row`
+reads what `png_handle_IHDR` stored in the read struct (the fields `width`, `height`, `bit_depth`, `color_type`,
+`interlaced`, `pixel_depth` and `rowbytes`, set at `pngrutil.c:933-967`).
+
 ## Done when
 
 - `Png.Oracle.Rows` has the definitions of `checks/oracle/rows.lean`; every `#guard` of it holds.

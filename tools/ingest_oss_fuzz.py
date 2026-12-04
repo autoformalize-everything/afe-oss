@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -421,6 +422,8 @@ def vendor(args) -> int:
         + (f"\n```sh\n{build_sh.strip()}\n```\n" if build_sh else ""))
 
     deps = [(u, d) for u, d in clones if u.rstrip("/").removesuffix(".git") != url.rstrip("/").removesuffix(".git")]
+    # the image's packages beyond the template's: OSS-Fuzz's, less its autotools (`surface` uses CMake)
+    extra = sorted(set(pkgs) - {"make", "autoconf", "automake", "libtool"} | {"cmake"})
     (proj / "README.md").write_text(
         f"# {name}\n\n"
         f"| | |\n|---|---|\n"
@@ -429,8 +432,9 @@ def vendor(args) -> int:
         f"| Release | `{args.ref}` |\n"
         f"| License | {license_line(up)} |\n"
         f"| OSS-Fuzz | `projects/{name}` at oss-fuzz {ofz_rev}; build script {build_where} |\n"
-        f"| Dependencies | {', '.join(f'{d} ({u})' for u, d in deps) or 'none'}: outside the formalization,"
-        f" from the image's packages ({', '.join(f'`{p}`' for p in pkgs) or 'none'}) |\n\n"
+        f"| Dependencies | {', '.join(f'{d} ({u})' for u, d in deps) or 'none'}: outside the formalization;"
+        f" the image adds {', '.join(f'`{p}`' for p in extra)} to the template's packages"
+        f" (OSS-Fuzz's Dockerfile installs {', '.join(f'`{p}`' for p in pkgs) or 'none'}) |\n\n"
         f"`upstream/` is `git archive` of that commit, unmodified. Do not edit it: changes to {name}"
         f" itself go upstream. To move the pin, replace the directory with a newer `git archive` and"
         f" update this file in the same commit.\n\n"
@@ -461,8 +465,12 @@ def vendor(args) -> int:
     img.mkdir(parents=True, exist_ok=True)
     docker = (REPO / "images" / f"{args.template}-lean" / "Dockerfile").read_text()
     docker = docker_substitute(docker, args.template, name, ns)
-    extra = sorted(set(pkgs) - {"make", "autoconf", "automake", "libtool"} | {"cmake"})
-    docker = docker.replace("python3 xz-utils zstd", f"python3 xz-utils zstd {' '.join(extra)}", 1)
+    apt_tail = "python3 xz-utils zstd"  # the end of the template's package list
+    if docker.count(apt_tail) != 1:
+        print(f"ingest: the template's Dockerfile no longer lists `{apt_tail}` once: add {' '.join(extra)} by hand",
+              file=sys.stderr)
+        return 1
+    docker = docker.replace(apt_tail, f"{apt_tail} {' '.join(extra)}")
     (img / "Dockerfile").write_text(docker)
 
     print(f"ingest: projects/{name}: {len(copied)} template files, {len(seeds)} seeds; "
@@ -481,7 +489,7 @@ def surface(args) -> int:
     subprocess.run(["cmake", "-S", str(proj / "upstream"), "-B", str(build), "-DCMAKE_C_COMPILER=clang",
                     "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *args.cmake_flag], check=True, stdout=subprocess.DEVNULL)
     # generated headers (configuration) before the AST dump reads them
-    subprocess.run(["cmake", "--build", str(build), "-j8"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["cmake", "--build", str(build), f"-j{os.cpu_count() or 1}"], check=True, stdout=subprocess.DEVNULL)
     cmd = [sys.executable, str(proj / "tools/extract_surface.py"), "--root", "upstream",
            "--compile-commands", str(build / "compile_commands.json"), "--out", "docs/surface-area.json"]
     for h in args.header:

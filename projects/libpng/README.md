@@ -7,11 +7,11 @@
 | Release | `v1.6.59` |
 | License | `upstream/LICENSE` (COPYRIGHT NOTICE, DISCLAIMER, and LICENSE) |
 | OSS-Fuzz | `projects/libpng` at oss-fuzz fcbc4f497 2025-12-10; build script `upstream/contrib/oss-fuzz/build.sh` |
-| Dependencies | zlib (https://github.com/madler/zlib.git): outside the formalization, from the image's packages (`make`, `autoconf`, `automake`, `libtool`, `zlib1g-dev`) |
+| Dependencies | zlib (https://github.com/madler/zlib.git): outside the formalization; the image adds `cmake`, `zlib1g-dev` to the template's packages (OSS-Fuzz's Dockerfile installs `make`, `autoconf`, `automake`, `libtool`, `zlib1g-dev`) |
 
 `upstream/` is `git archive` of that commit, unmodified. Do not edit it: changes to libpng itself go upstream. To move the pin, replace the directory with a newer `git archive` and update this file in the same commit.
 
-Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png` from the `bzip2` project: `tools/`, `STYLE.md` and `AGENTS.md` are its copies with the names replaced (`STYLE.md`'s and `AGENTS.md`'s examples then rewritten for libpng by hand), and this project owns them. Lean namespace: `Png` (`Png.Spec`, `Png.Oracle`, `Png.Proofs`, `Png.Test`).
+Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png` from the `bzip2` project: `tools/`, `STYLE.md` and `AGENTS.md` are its copies with the names replaced (the examples in `STYLE.md`, `AGENTS.md` and the tools' comments then rewritten for libpng by hand), and this project owns them. Lean namespace: `Png` (`Png.Spec`, `Png.Oracle`, `Png.Proofs`, `Png.Test`).
 
 ## Layout
 
@@ -39,7 +39,8 @@ package rooted here (`lakefile.toml`; Lean 4.36.0, Mathlib v4.36.0).
 
 What a PNG is and means is the standard's (`standard/png-3.md`); what libpng does with it is
 the vendored source's (`upstream/`), and where any description of libpng disagrees with the
-source, the source wins. Where libpng departs from the standard, that is a quirk. `docs/surface-area.md` is the cited inventory of that source.
+source, the source wins. Where libpng departs from the standard, that is a quirk.
+`docs/surface-area.md` is the cited inventory of that source.
 
 The rules are in [STYLE.md](STYLE.md): one module per part in the namespace named after it, no
 shared files between tasks (Lake builds every module by glob, and the root modules are never

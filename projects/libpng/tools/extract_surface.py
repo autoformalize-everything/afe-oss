@@ -9,7 +9,7 @@ its errors, pre- and postconditions) is still written by hand against this skele
                 parameters, return type, static or not, where defined and declared, whether a
                 public header declares it (`public`) and whether the objects export it
                 (`exported`, from nm), and what it calls: `calls` (direct), `indirect_calls`
-                (through a pointer: `->bzalloc`, or `*` when not through a field), `refs`
+                (through a pointer: `->malloc_fn`, or `*` when not through a field), `refs`
                 (functions whose address it takes)
     data        file-scope variables: type, static or not, exported
     types       structs and unions (fields with type, and their layout: offsets and sizes in
@@ -22,9 +22,9 @@ Each translation unit is read with `clang -Xclang -ast-dump=json`; macros with `
 layouts with `-Xclang -fdump-record-layouts` on a probe that takes the size of every record;
 exports with `nm` on objects built with the same flags. Locations are relative to --root.
 
-    tools/extract_surface.py --root upstream --header bzlib.h --private-header bzlib_private.h \\
-        --source blocksort.c ... [--cflags '-I upstream'] [--out surface.json]
-    tools/extract_surface.py --compile-commands build/compile_commands.json --root src --header png.h
+    tools/extract_surface.py --root upstream --header png.h --private-header pngpriv.h \\
+        --source png.c ... [--cflags '-I upstream'] [--out surface.json]
+    tools/extract_surface.py --compile-commands build/compile_commands.json --root upstream --header png.h
     tools/extract_surface.py ... --compare docs/surface-area.json   # against a curated surface
 
 With --compare, prints every difference in names, `public` and signatures from the curated file

@@ -90,9 +90,12 @@ def check_entry(field: str, body: str, check_text: str, problems: list[str]) -> 
 
 
 def main() -> int:
-    if not QUIRKS.exists():  # a new project, before its spec/quirks task
-        print(f"check_deviations: ok (no {QUIRKS.relative_to(PROJECT)} yet)")
+    if not QUIRKS.exists() and not LEDGER.exists():  # a new project, before its spec/quirks task
+        print(f"check_deviations: ok (no {QUIRKS.relative_to(PROJECT)} or {LEDGER.relative_to(PROJECT)} yet)")
         return 0
+    if not QUIRKS.exists():
+        print(f"check_deviations: {LEDGER.relative_to(PROJECT)} exists but {QUIRKS.relative_to(PROJECT)} does not")
+        return 1
     problems: list[str] = []
     quirks_text = QUIRKS.read_text()
     fields = quirk_fields(quirks_text)

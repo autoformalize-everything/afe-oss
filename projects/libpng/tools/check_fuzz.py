@@ -40,7 +40,7 @@ UNIT_GLOB = "fuzz/unit/*_diff.c"
 
 
 def unit_harnesses() -> set[str]:
-    """The unit harnesses' names, `huffman_diff` for fuzz/unit/huffman_diff.c."""
+    """The unit harnesses' names, `filter_diff` for fuzz/unit/filter_diff.c."""
     return {p.stem for p in (FUZZ / "unit").glob("*_diff.c")}
 
 
@@ -97,7 +97,7 @@ def check_readme(problems: list[str], linked: set[str]) -> None:
     for target in sorted(set(re.findall(r"run\.sh\s+([a-z0-9_]+)\s+\d", text))):
         if f"{target}_diff" not in linked and target not in linked:
             problems.append(f"fuzz/README.md runs `run.sh {target}`, but build.sh links no {target}_diff or {target}")
-    # files named in the layout block and in prose: `ffi/libpng_oracle.h`, `decompress_diff.c`
+    # files named in the layout block and in prose: `ffi/libpng_oracle.h`, `read_diff.c`
     # (`NAME` is a placeholder, and `*` makes a glob)
     for name in sorted(set(re.findall(r"(?<![\w/.*-])((?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:c|h|py|sh))\b", text))):
         if "NAME" in name:
@@ -159,9 +159,16 @@ def check_build(problems: list[str], linked: set[str]) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
-    if not (FUZZ / "build.sh").exists():  # a new project, before its fuzz/ task
-        print("check_fuzz: ok (no fuzz/build.sh yet)")
+    setup = [p for p in ("build.sh", "README.md", "unit") if (FUZZ / p).exists()] + [p.name for p in FUZZ.glob("*.c")]
+    if not setup:  # a new project, before its fuzz/ task: nothing to check, unless asked to build or run it
+        if "--build" in args or "--fuzz-toml" in args:
+            print("check_fuzz: no fuzz/build.sh, harnesses or README.md: nothing to build or run")
+            return 1
+        print("check_fuzz: ok (no fuzz setup yet)")
         return 0
+    if not (FUZZ / "build.sh").exists():
+        print(f"check_fuzz: fuzz/ has {', '.join(sorted(setup))} but no build.sh")
+        return 1
     problems: list[str] = []
     linked = check_sources(problems)
     check_units(problems, linked)

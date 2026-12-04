@@ -6,8 +6,9 @@ A wrong citation was the commonest review finding, and it is mechanical to catch
 
 1. The cited file must exist in upstream/ and the line or range must lie inside it.
 2. A citation that names what it cites must cite where that is. When a C name in backticks is
-   followed by citations, as in `BZ2_hbAssignCodes` (`huffman.c:152-165`), `perm`, in
-   `bzlib.c:30`, or `BZ_X` at `bzlib.h:40`, or follows one, as in `huffman.c:152` (`foo`),
+   followed by citations, as in `png_handle_IHDR` (`pngrutil.c:906-980`), `interlace_type`, in
+   `pngrutil.c:930`, or `PNG_UINT_31_MAX` at `png.h:647`, or follows one, as in
+   `pngrutil.c:908` (`foo`),
    and the name is defined at file scope somewhere in upstream/ (a function, a macro, a
    global, a typedef), then one of those citations must overlap the name's definition in the
    cited file, or lie within 5 lines of a line of that file that mentions the name. A name
@@ -35,11 +36,6 @@ SRC_DIRS = ("spec", "oracle", "proofs", "tests", "fuzz", "docs")
 STANDARD = Path("standard/png-3.md")
 SECTION = re.compile(r"(?<![\w/.-])(?:standard/)?png-3\.md\s*§\s*((?:[A-Z]|\d+)(?:\.\d+)*)")
 
-
-def standard_sections() -> set[str]:
-    """The section numbers png-3.md's headings give: `11.2.1`, `4`, `D`."""
-    text = STANDARD.read_text(encoding="utf-8") if STANDARD.exists() else ""
-    return set(re.findall(r"^#+ ((?:[A-Z]|\d+)(?:\.\d+)*)\.? ", text, flags=re.M))
 CITE_BODY = r"(?:upstream/)?([A-Za-z0-9_][A-Za-z0-9_-]*\.[ch]):(\d+)(?:\s*[-–]\s*(\d+))?"
 CITE = re.compile(r"(?<![\w/.-])" + CITE_BODY)
 NAME = r"`([A-Za-z_][A-Za-z0-9_]*)`"
@@ -53,6 +49,12 @@ NAMED_ONE = re.compile(NAME + r",?" + _S1 + r"(?:at|in)" + _S1 + r"`?" + CITE_BO
 NAME_AFTER = re.compile(r"(?<![\w/.-])" + CITE_BODY + r"`?" + _S + r"\(" + NAME + r"\)")
 MAX_RANGE = 400
 SLACK = 5
+
+
+def standard_sections() -> set[str]:
+    """The section numbers png-3.md's headings give: `11.2.1`, `4`, `D`."""
+    text = STANDARD.read_text(encoding="utf-8") if STANDARD.exists() else ""
+    return set(re.findall(r"^#+ ((?:[A-Z]|\d+)(?:\.\d+)*)\.? ", text, flags=re.M))
 
 
 def blank_comments_and_strings(text: str) -> str:

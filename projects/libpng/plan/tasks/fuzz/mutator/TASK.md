@@ -1,8 +1,8 @@
 # Fuzz: a structure-aware mutator for PNG datastreams
 
 A byte-level mutation of a PNG nearly always breaks a CRC (libpng ends on the first critical chunk with a wrong one: `png_crc_finish_critical`,
-`pngrutil.c:311-357`, raises `png_chunk_error(png_ptr, "CRC error")` unless the CRC action says to use the data) or the zlib stream's Adler-32 (a wrong one loses the image, `docs/PLAN.md`,
-"The reference application"), and then both sides only say "error" and the fuzzer learns nothing about
+`pngrutil.c:311-357`, raises `png_chunk_error(png_ptr, "CRC error")` unless the CRC action says to use the data) or the zlib stream's Adler-32 (a wrong one loses the image when it is in the IDAT chunk that completes the image, as it
+usually is: `docs/PLAN.md`, "The reference application"), and then both sides only say "error" and the fuzzer learns nothing about
 filters, Adam7 or palettes. Write the mutator the `read` and `decoder` harnesses use
 (`libpng/fuzz/read-diff`, `libpng/fuzz/decoder-diff`), in `fuzz/ffi/png_mutator.c` and `.h` (compiled into
 every program by `build.sh`'s glob over `fuzz/ffi/*.c`):

@@ -38,9 +38,10 @@ each): bits 0-3 set, bits 4-7 clear. -/
 #guard (doReadInterlace (gray 2 1 1) ⟨#[0x03, 0x10]⟩ 4 Transformation.packswap).2.toList ==
   [0x0F, 0x10]
 
-/- Eight-byte pixels (64 bits) and 16-bit grey. -/
+/-- A row of two 16-bit RGBA pixels, eight bytes each. -/
 def rgba16 : RowInfo :=
   { width := 2, rowbytes := 16, colorType := 6, bitDepth := 16, channels := 4, pixelDepth := 64 }
+/- Eight-byte pixels (64 bits) and 16-bit grey. -/
 #guard (doReadInterlace rgba16 ⟨(#[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] ++
     Array.replicate 16 0 : Array UInt8)⟩ 4 0).2.toList ==
   [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
@@ -60,9 +61,10 @@ def rgba16 : RowInfo :=
 #guard (doReadInterlace (gray 1 9 2) ⟨#[0x80, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0]⟩ 0 0).1.rowbytes ==
   9
 
-/- `png_set_interlace_handling` leaves the other transformations alone. -/
+/-- An interlaced image whose reader has `PNG_PACKSWAP` set. -/
 def other : PngStruct stored :=
   { PngStruct.init stored {} with interlaced := 1, transformations := Transformation.packswap }
+/- `png_set_interlace_handling` leaves the other transformations alone. -/
 #guard (run setInterlaceHandling other).2.transformations ==
   (Transformation.packswap ||| Transformation.interlace)
 #guard (run setInterlaceHandling other).2.events.size == 0

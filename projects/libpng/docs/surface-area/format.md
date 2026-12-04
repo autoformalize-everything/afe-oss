@@ -100,18 +100,33 @@ therefore only by [seq] and [simple].
 - On a mismatch: fatal "Not a PNG file" if fewer than 4 bytes had been checked before and the
   first 4 bytes (those still unchecked among them) differ from the signature
   (`pngrutil.c:137-141`), else fatal "PNG file corrupted by ASCII conversion". Both are
-  `png_error`, with no chunk prefix. The two sizes are `size_t`: `num_to_check - 4` wraps when
-  fewer than 4 bytes are being checked, which makes `png_sig_cmp` compare more bytes than were
-  supplied; the result is still an error, only possibly the other message (uncertain: not run).
+  `png_error`, with no chunk prefix. The choice of message is exact here: the second
+  `png_sig_cmp` is reached only when `num_checked < 4`, and then `num_to_check = 8 - num_checked
+  >= 5` (`pngrutil.c:124-125`), so `num_to_check - 4` is `4 - num_checked >= 1`, does not wrap, and
+  the call compares bytes `num_checked..3` (`pngrutil.c:137-138`).
 - `PNG_HAVE_PNG_SIGNATURE` (0x1000) is set only when `sig_bytes` was below 3 on entry, that is
-  when libpng itself read at least the first 6 bytes (`pngrutil.c:143-144`). It matters only for
-  MNG filter method 64 (section 3.1).
+  when libpng itself read at least 6 of the 8 bytes, bytes `sig_bytes..7`
+  (`pngrutil.c:143-144`). With `png_set_sig_bytes` of 3 or more (the manual's own example does
+  this, `libpng-manual.txt:455`, `libpng-manual.txt:2830`) the flag stays clear. It matters only
+  for MNG filter method 64 (section 3.1).
 
 `png_push_read_sig` (`pngpread.c:148-181`) does the same on whatever the application has
 supplied so far (it takes what is buffered, `pngpread.c:153-156`, so the signature may arrive in
 pieces), with the same two messages (`pngpread.c:165-169`). It switches to chunk mode when 8
 bytes have been seen (`pngpread.c:172-176`). **[prog] never sets `PNG_HAVE_PNG_SIGNATURE`**
-(grep: the only assignment is `pngrutil.c:144`).
+(grep: the only assignment on a read struct is `pngrutil.c:144`).
+
+Unlike `png_read_sig`, the message choice in `png_push_read_sig` is **not exact**, because
+`num_to_check` is cut to `buffer_size` (`pngpread.c:153-156`) and so can be smaller than
+`8 - num_checked`. When the first `png_sig_cmp` fails and `num_checked < 4` the second compare
+counts `n - 4` bytes from `num_checked` (`n` = bytes supplied, `size_t`; `pngpread.c:165-167`):
+for `n > 4` it covers only bytes `num_checked..num_checked+n-5` (so a mismatch in the bytes after
+these but before byte 4 is reported as "PNG file corrupted by ASCII conversion"); for `n == 4`
+the count is 0 and `png_sig_cmp` returns -1 (`png.c:87-88`), so the message is always "Not a PNG
+file"; for `n < 4` the subtraction wraps, `png_sig_cmp` clamps the count to `8 - start`
+(`png.c:84-95`) and also compares signature bytes that have not arrived, which are 0 in a fresh
+info struct (`png.c:385`), so again "Not a PNG file". The outcome (an error) is the same; only the
+message can differ from [seq]'s. Uncertain: derived by reading, not run.
 
 ### 1.2 The chunk header: `png_read_chunk_header`
 
@@ -380,9 +395,13 @@ row transform that undoes it, `png_do_read_intrapixel` (`pngread.c:226-290`), is
 `png_read_row` (`pngread.c:468-472`), and **only the sequential reader applies it**
 (the comment at `pngread.c:222-224` says so): [prog] accepts filter method 64 in IHDR but never
 applies the transform (no call in `pngpread.c`). It is unreachable in a default run: the
-application must opt in, and a datastream with a PNG signature (which every conforming PNG has)
-is refused for [seq]. For [prog], which never sets `PNG_HAVE_PNG_SIGNATURE`, an opted-in
-application accepts it (departure 4).
+application must opt in. [seq] refuses it only when libpng read the signature itself with
+`sig_bytes < 3` (`pngrutil.c:121-122`, `pngrutil.c:143-144`), since only then is
+`PNG_HAVE_PNG_SIGNATURE` set. If the application called `png_set_sig_bytes` with 3 or more and
+permitted `PNG_FLAG_MNG_FILTER_64`, [seq] accepts filter method 64 in IHDR (`png.c:2093-2110`)
+and `png_read_row` undoes the intrapixel differencing (`pngread.c:468-472`). [prog], which never
+sets `PNG_HAVE_PNG_SIGNATURE`, accepts it for an opted-in application whatever the signature
+handling, and never undoes it (departure 4).
 
 ### 3.2 PLTE: `png_handle_PLTE` (`pngrutil.c:988-1080`)
 
@@ -487,7 +506,10 @@ Adam7 tables (`pngrutil.c:26-35`, copied in `pngpread.c:34-43`): per pass 0..6,
 `(height + yinc - 1 - ystart) / yinc` (`pngrutil.c:4392-4395`, `pngrutil.c:4426-4427`). This is
 the 8x8 pattern of `png-3.md §8.1`. **A pass with zero width or zero rows has no data and no
 filter bytes**, and is skipped: `png_read_finish_row` loops while `num_rows == 0 || iwidth == 0`
-(`pngrutil.c:4401`); [prog] does the same and also skips passes 1, 3, 5 outright for widths below
+(`pngrutil.c:4401`) when `png_set_interlace_handling` has not been called (`PNG_INTERLACE`
+clear, `pngrutil.c:4389-4394`); when it has, that loop breaks at once because libpng
+deinterlacing "sees every row" (`pngrutil.c:4398-4399`) and the per-pass tests in `png_read_row`
+do the skipping (`pngread.c:361-436`); [prog] does the same and also skips passes 1, 3, 5 outright for widths below
 5, 3, 2 (`pngpread.c:854-857`), the same set (`png-3.md §9.1`: "No filter type bytes are present
 in an empty pass"). The previous row is reset to all zero at the start of each pass
 (`pngrutil.c:4376`, `pngpread.c:849`; `pngrutil.c:4656` for the first), as the standard requires
@@ -672,7 +694,7 @@ chunks are an error) are not checked: departure 12.
   0..2^31-1 (`png-3.md §7.1`), so the rejection enforces the standard and is not a departure.
 - **cHRM**, `png_handle_cHRM` (`pngrutil.c:1234-1285`): 32 bytes, eight values; each is read by
   `png_get_int_32_checked` (`pngrutil.c:1216-1232`) as a **signed** two's-complement integer; the
-  only value rejected is 0x80000000 (benign "invalid", `pngrutil.c:1255-1258`); everything else
+  only value rejected is 0x80000000 (benign "invalid", `pngrutil.c:1256-1259`); everything else
   is stored (`png_set_cHRM_fixed`, `pngset.c:39-62`: no range check), values with the top bit set
   becoming negative. The standard (`png-3.md §11.3.2.1`): PNG four-byte unsigned integers, so limited to 0..2^31-1
   (`png-3.md §7.1`), x 100000; libpng accepts the forbidden values: departure 15. They also set `png_ptr->chromaticities` for RGB-to-grey unless an mDCV was seen
@@ -837,10 +859,19 @@ These seed `Png.Spec.Quirks`. Where the standard only *recommends*, the entry sa
    (`pngrutil.c:46`); the standard also forbids it (`png-3.md §5.3`): same rule, listed because
    the message the code means ("bad header (invalid length)", `pngrutil.c:211`) is unreachable.
    Sure.
-4. **MNG filter method 64** is accepted in IHDR by [prog] when the application has permitted
-   it, because [prog] never sets `PNG_HAVE_PNG_SIGNATURE`, and then never undone (`png.c:2086-2110`,
-   `pngpread.c:148-181`, `pngread.c:468-472`). The standard defines only filter method 0
-   (`png-3.md §11.2.1`). [prog]; opt-in only. Sure.
+4. **MNG filter method 64** is accepted in IHDR, but only if the application has called
+   `png_permit_mng_features` with `PNG_FLAG_MNG_FILTER_64` and the colour type is 2 or 6
+   (`png.c:2093-2110`). [prog] accepts it always under that opt-in, because `png_push_read_sig`
+   (`pngpread.c:148-181`) never sets the signature flag, and **never undoes the intrapixel
+   differencing** (no call in `pngpread.c`), so it decodes the samples differently. [seq]
+   accepts it under the same opt-in only when the application called `png_set_sig_bytes`
+   with 3 or more, so that libpng did not set `PNG_HAVE_PNG_SIGNATURE` (`pngrutil.c:121-122`,
+   `pngrutil.c:143-144`); they then undo it with `png_do_read_intrapixel` (`pngread.c:468-472`).
+   When libpng reads the signature itself, [seq] refuses it ("Unknown filter method in IHDR" /
+   "Invalid filter method in IHDR", `png.c:2105-2110`). The standard defines only filter method 0
+   (`png-3.md §11.2.1`). [seq] [prog]; opt-in only. Sure. ([simple] never calls
+   `png_permit_mng_features` or `png_set_sig_bytes`: no occurrence in `pngread.c` outside the
+   `png_read_row` test at `pngread.c:467`, so the opt-in cannot happen there.)
 5. **Dimensions are limited to 1,000,000 by default.** The standard allows up to 2^31-1
    (`png-3.md §11.2.1`). libpng: fatal "Invalid IHDR data" after "Image width exceeds user limit
    in IHDR" (`png.c:2010-2015`, `png.c:2034-2040`, `png.c:276-277`). Rejects what the standard

@@ -53,8 +53,10 @@ the stream object, and gives the output as a `ByteArray`; `Stream.ret`, `Stream.
   The shim allocates the room it is given, so the callers ask for no more than the image needs.
 * A return code that `inflate` does not give (it never gives `Z_ERRNO` or `Z_VERSION_ERROR`) is
   `Code.streamError` in `codeOfInt`; it cannot happen.
-* An allocation failure inside zlib (`Z_MEM_ERROR` from `inflateInit2` or `inflateCopy`) ends the
-  process (`lean_internal_panic_out_of_memory`): the interfaces have no way to report it.
+* An allocation failure (of the stream object, or `Z_MEM_ERROR` from `inflateInit2` or
+  `inflateCopy`) ends the process (`lean_internal_panic_out_of_memory`, and `lean_internal_panic`
+  for `inflateInit2`), and so does a failure of `inflateReset2`, which cannot happen on a stream
+  that was initialized: the interfaces have no way to report either.
 -/
 
 namespace Png.Ffi.Zlib

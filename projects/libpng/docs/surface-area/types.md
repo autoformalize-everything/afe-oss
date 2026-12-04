@@ -197,6 +197,9 @@ png-3.md §11.3.2.4, png-3.md §11.3.1.1 and png-3.md §11.3.4.1; the PLTE chunk
 
 Defined only with `PNG_TEXT_SUPPORTED` (`png.h:542-580`; default build: set).
 
+Pointer typedefs: `png_textp` is `png_text *`, `png_const_textp` is `const png_text *`, and `png_textpp` is
+`png_text **` (`png.h:577-579`). `png_get_text` takes a `png_textp *`, `png_set_text` a `png_const_textp` (`png.h:2340`, `png.h:2353`).
+
 | Field | Type | Meaning |
 |---|---|---|
 | `compression` | `int` | `PNG_TEXT_COMPRESSION_NONE` (-1) tEXt, `PNG_TEXT_COMPRESSION_zTXt` (0) zTXt, `PNG_ITXT_COMPRESSION_NONE` (1) iTXt uncompressed, `PNG_ITXT_COMPRESSION_zTXt` (2) iTXt compressed (`png.h:560-566`, `png.h:584-590`). It is the *libpng* value, not the chunk's compression flag (0/1) or method (0) |
@@ -753,25 +756,25 @@ user width/height limits do this on 64-bit; on a 32-bit `size_t` a 16-bit RGBA r
 These control how declarations in `png.h` are spelled. All default as shown unless the compiler or
 build predefines them; none changes run-time behaviour except calling convention.
 
-- **`PNGARG(arglist)`** (`pngconf.h:93`): `arglist`. Pre-1.6 prototype protector, deprecated; no effect.
+- **`PNGARG`**`(arglist)` (`pngconf.h:93`): `arglist`. Pre-1.6 prototype protector, deprecated; no effect.
 - **`PNG_CONST`** (`pngconf.h:63`): `const`, "backward compatibility only"; `PNG_NO_CONST` is no longer honoured.
 - **`PNGCAPI`, `PNGCBAPI`, `PNGAPI`** (`pngconf.h:241-249`): calling conventions for C-library-style functions,
   callbacks and API functions. Each defaults to empty (`PNGCAPI`), `PNGCAPI` (`PNGCBAPI`) and `PNGCAPI`
   (`PNGAPI`), so on a normal Unix build all three are empty. On Windows/x86 and OS/2 the
   compiler-specific block (`pngconf.h:186-235`) sets `__cdecl`/`__stdcall`/`_System` depending on `PNG_API_RULE`;
   the default build's `PNG_API_RULE` is 0 (`scripts/pnglibconf.h.prebuilt:206`).
-- **`PNG_FUNCTION(type, name, args, attributes)`** (`pngconf.h:274`): `attributes type name args`.
+- **`PNG_FUNCTION`**`(type, name, args, attributes)` (`pngconf.h:274`): `attributes type name args`.
   Used for definitions such as `png_create_read_struct` (`pngread.c:24`).
-- **`PNG_EXPORT_TYPE(type)`** (`pngconf.h:278`): `PNG_IMPEXP type`.
-- **`PNG_EXPORTA(ordinal, type, name, args, attributes)`** (`pngconf.h:287-289`):
+- **`PNG_EXPORT_TYPE`**`(type)` (`pngconf.h:278`): `PNG_IMPEXP type`.
+- **`PNG_EXPORTA`**`(ordinal, type, name, args, attributes)` (`pngconf.h:287-289`):
   `PNG_FUNCTION(PNG_EXPORT_TYPE(type), (PNGAPI name), args, PNG_LINKAGE_API attributes)`. The ordinal is discarded
   by the compiler and used only by the `scripts/*.dfn` symbol-list generators.
-- **`PNG_EXPORT(ordinal, type, name, args)`** (`pngconf.h:297-298`): `PNG_EXPORTA(..., PNG_EMPTY)`.
+- **`PNG_EXPORT`**`(ordinal, type, name, args)` (`pngconf.h:297-298`): `PNG_EXPORTA(..., PNG_EMPTY)`.
   Every public function in `png.h` is declared this way, so the ordinals (1 to 259) identify exported symbols.
 - **`PNG_EMPTY`** (`pngconf.h:295`): an empty comment, a non-empty macro argument for C90.
-- **`PNG_REMOVED(ordinal, type, name, args, attributes)`** (`pngconf.h:302`): expands to nothing; marks
+- **`PNG_REMOVED`**`(ordinal, type, name, args, attributes)` (`pngconf.h:302`): expands to nothing; marks
   removed API in `png.h` while retaining the ordinal.
-- **`PNG_CALLBACK(type, name, args)`** (`pngconf.h:306`): `type (PNGCBAPI name) args`; the form of every
+- **`PNG_CALLBACK`**`(type, name, args)` (`pngconf.h:306`): `type (PNGCBAPI name) args`; the form of every
   callback typedef in section 2.
 - **`PNG_FP_EXPORT(ordinal, type, name, args)`** (`pngconf.h:437-438`): `PNG_EXPORT(...);` with
   `PNG_FLOATING_POINT_SUPPORTED` (default set), else nothing (`pngconf.h:440`). **`PNG_FIXED_EXPORT`**
@@ -792,3 +795,244 @@ build predefines them; none changes run-time behaviour except calling convention
   the macros.
 - **`PNG_READ_16_TO_8_SUPPORTED`** (`png.h:1372`): alias for `PNG_READ_STRIP_16_TO_8_SUPPORTED`, defined inside
   that `#ifdef` (name before 1.5.4); default build: set.
+
+## 7. `pnglibconf.h`: configuration macros
+
+`pnglibconf.h` is generated from `scripts/pnglibconf.dfa` (or copied from
+`scripts/pnglibconf.h.prebuilt`, see section 0) and lists one `#define PNG_<name>_SUPPORTED` per
+enabled option, then a block of `settings`. A disabled option appears in the file as
+`/*#undef PNG_<name>_SUPPORTED*/` and the macro is simply not defined. The file is not part of
+`upstream/`; the line numbers below into `scripts/pnglibconf.h.prebuilt` and `scripts/pnglibconf.dfa` are
+those of the vendored copies. The **default build** (section 0) defines every option below
+except those marked **unset**: `PNG_ARM_NEON_API_SUPPORTED`, `PNG_ARM_NEON_CHECK_SUPPORTED`,
+`PNG_BENIGN_WRITE_ERRORS_SUPPORTED`, `PNG_DISABLE_ADLER32_CHECK_SUPPORTED`, `PNG_ERROR_NUMBERS_SUPPORTED`,
+`PNG_MIPS_MMI_API_SUPPORTED`, `PNG_MIPS_MMI_CHECK_SUPPORTED`, `PNG_MIPS_MSA_API_SUPPORTED`,
+`PNG_MIPS_MSA_CHECK_SUPPORTED`, `PNG_POWERPC_VSX_API_SUPPORTED`, `PNG_POWERPC_VSX_CHECK_SUPPORTED`.
+(With `-DPNG_HARDWARE_OPTIMIZATIONS=OFF` the architecture-specific ones stay unset; on x86 the
+Intel SSE options are *not* in `pnglibconf.h` at all in 1.6.59 beyond what the dfa lists
+*(uncertain: not checked against a full x86 CMake configure)*.)
+
+### 7.1 Settings (`scripts/pnglibconf.h.prebuilt:205-231`)
+
+Values in the default build. All are plain `#define`s with a value; each can be overridden at build time
+(the dfa's `setting` mechanism).
+
+| Macro | Value | Meaning and use |
+|---|---|---|
+| `PNG_API_RULE` | 0 | Calling-convention rule (the values are documented at `pngconf.h:115-122`; see section 6.12 for `PNGAPI` and `PNGCBAPI`); 0 = C convention throughout |
+| `PNG_DEFAULT_READ_MACROS` | 1 | If non-zero, `png.h` defines `PNG_USE_READ_MACROS` unless the application defines `PNG_NO_USE_READ_MACROS` (`pngconf.h:74-77`) |
+| `PNG_GAMMA_THRESHOLD_FIXED` | 5000 | A gamma within 5000/100000 of 1.0 (that is, 0.95..1.05) is treated as "no gamma" (`png.c:2923-2924`); `png.h:1392` derives `PNG_GAMMA_THRESHOLD` from it |
+| `PNG_IDAT_READ_SIZE` | `PNG_ZBUF_SIZE` (8192) | Initial `png_struct::IDAT_read_size` on a read struct (`pngread.c:58`); also the value `png_get_compression_buffer_size` returns without `PNG_SEQUENTIAL_READ_SUPPORTED` (`pngget.c:1301`) |
+| `PNG_INFLATE_BUF_SIZE` | 1024 | Size of the stack buffers used to skip or inflate chunk data (`pngrutil.c:321`, `pngrutil.c:595`, `pngrutil.c:1386`, `pngrutil.c:4194`) |
+| `PNG_LINKAGE_API`, `PNG_LINKAGE_CALLBACK`, `PNG_LINKAGE_DATA`, `PNG_LINKAGE_FUNCTION` | `extern` | Linkage keywords: API functions (`pngconf.h:289`), internal callbacks (`pngpriv.h:395`), internal data (`pngpriv.h:385`), internal functions (`pngpriv.h:390`) |
+| `PNG_MAX_GAMMA_8` | 11 | Number of significant bits kept in an 8-bit output when gamma correcting, so the shift is at least `16 - 11` (`png.c:3722-3727`) |
+| `PNG_QUANTIZE_RED_BITS`, `PNG_QUANTIZE_GREEN_BITS`, `PNG_QUANTIZE_BLUE_BITS` | 5 each | Bits per channel of the colour cube `png_set_quantize` indexes (`pngrtran.c:832-849`) |
+| `PNG_TEXT_Z_DEFAULT_COMPRESSION` | `(-1)` | zlib level for text chunks if the app does not set one (`pngwrite.c:585`) |
+| `PNG_TEXT_Z_DEFAULT_STRATEGY` | 0 | zlib strategy (`Z_DEFAULT_STRATEGY`) for text chunks (`pngwrite.c:584`) |
+| `PNG_USER_CHUNK_CACHE_MAX` | 1000 | Default `png_struct::user_chunk_cache_max` (`png.c:279-280`); 0 would mean unlimited |
+| `PNG_USER_CHUNK_MALLOC_MAX` | 8000000 | Default `user_chunk_malloc_max`: bytes `libpng` will allocate for one ancillary chunk (`png.c:283-284`); `png_chunk_max` (`pngpriv.h:1128-1129`) |
+| `PNG_USER_WIDTH_MAX`, `PNG_USER_HEIGHT_MAX` | 1000000 each | Default width/height limits (`png.c:276-277`); `png_check_IHDR` compares with the constant directly if `PNG_SET_USER_LIMITS_SUPPORTED` is unset (`png.c:2011-2015`) |
+| `PNG_ZBUF_SIZE` | 8192 | Size of the write struct's zlib output buffer (`pngwrite.c:571`) and the IDAT chunk size the writer produces |
+| `PNG_ZLIB_VERNUM` | 0 (prebuilt) | Value of `ZLIB_VERNUM` when `pnglibconf.h` was generated; 0 means "unknown, do not check". `pngpriv.h:1026` is `#error` if it is non-zero and differs from the `zlib.h` being compiled against; so a generated header ties the build to one zlib |
+| `PNG_Z_DEFAULT_COMPRESSION` | `(-1)` | zlib level for IDAT if not set (`pngwrite.c:578`) |
+| `PNG_Z_DEFAULT_STRATEGY` | 1 | `Z_FILTERED`, used for IDAT when row filtering is on (`pngwutil.c:357`, `pngwrite.c:577`) |
+| `PNG_Z_DEFAULT_NOFILTER_STRATEGY` | 0 | `Z_DEFAULT_STRATEGY`, used for IDAT when filter is `PNG_FILTER_NONE` (`pngwutil.c:360`) |
+| `PNG_sCAL_PRECISION` | 5 | Significant digits `png_set_sCAL` (floating) formats with (`pngset.c:694-696`); `PNG_sCAL_MAX_DIGITS` is derived (`pngpriv.h:2066`) |
+| `PNG_sRGB_PROFILE_CHECKS` | 2 | The dfa documents levels -1..2 for the sRGB ICC profile check (`pnglibconf.dfa:716-752`); **no `.c` or `.h` file in `upstream/` references the macro** (grep), so changing it has no effect in 1.6.59 *(uncertain: it may be used by build scripts)* |
+
+### 7.2 Options: `PNG_*_SUPPORTED`
+
+Column "dfa" is the line in `scripts/pnglibconf.dfa` that defines the option and its dependencies
+("requires" = it is only set if those are set; "enables" = setting it sets those). Column "What unsetting
+it removes" lists the API in `png.h` or code guarded by it, as found by reading the `#ifdef` guards;
+rows marked *(uncertain)* were not traced. The dfa also cascades: unsetting an option that another
+requires unsets that too, which this table does not expand. "Default" is the default build.
+
+| Macro | Default | dfa | What unsetting it removes |
+|---|---|---|---|
+| `PNG_16BIT_SUPPORTED` | set | `pnglibconf.dfa:556`, `pnglibconf.dfa:629` | derived: enabled by `READ_16BIT` and `WRITE_16BIT`; internal, no API |
+| `PNG_ALIGNED_MEMORY_SUPPORTED` | set | `pnglibconf.dfa:764`  | internal alignment code (`pngrutil.c:4623`, `pngpriv.h:139`); no API |
+| `PNG_ARM_NEON_API_SUPPORTED` | **unset** | `pnglibconf.dfa:235` disabled requires ALIGNED_MEMORY enables SET_OPTION, sets ARM_NEON_OPT 1 | (not set) |
+| `PNG_ARM_NEON_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:237` disabled requires ALIGNED_MEMORY, sets ARM_NEON_OPT 1 | (not set) |
+| `PNG_BENIGN_ERRORS_SUPPORTED` | set | `pnglibconf.dfa:411`  | `png_benign_error`, `png_chunk_benign_error`, `png_set_benign_errors` |
+| `PNG_BENIGN_READ_ERRORS_SUPPORTED` | set | `pnglibconf.dfa:413` requires BENIGN_ERRORS | the read struct no longer sets `PNG_FLAG_BENIGN_ERRORS_WARN` in `png_create_read_struct_2` (`pngread.c:61-69`), so benign read errors become errors |
+| `PNG_BENIGN_WRITE_ERRORS_SUPPORTED` | **unset** | `pnglibconf.dfa:412` requires BENIGN_ERRORS disabled | (not set) when set the write struct would treat benign errors as warnings; unset: they are errors |
+| `PNG_bKGD_SUPPORTED` | set | `chunk bKGD` (`pnglibconf.dfa:849`) | umbrella for `READ_bKGD` and `WRITE_bKGD`: also `png_get_bKGD`, `png_set_bKGD` and the `bKGD` fields of `png_info` |
+| `PNG_BUILD_GRAYSCALE_PALETTE_SUPPORTED` | set | `pnglibconf.dfa:621`  | `png_build_grayscale_palette` |
+| `PNG_CHECK_FOR_INVALID_INDEX_SUPPORTED` | set | `pnglibconf.dfa:975` enables READ_CHECK_FOR_INVALID_INDEX | `png_set_check_for_invalid_index`, `png_get_palette_max` and the `num_palette_max` tracking |
+| `PNG_cHRM_SUPPORTED` | set | `chunk cHRM` (`pnglibconf.dfa:850`) | umbrella for `READ_cHRM` and `WRITE_cHRM`: also `png_get_cHRM`, `png_get_cHRM_XYZ`, `png_get_cHRM_XYZ_fixed`, `png_get_cHRM_fixed`, `png_set_cHRM`, `png_set_cHRM_XYZ`, `png_set_cHRM_XYZ_fixed`, `png_set_cHRM_fixed` and the `cHRM` fields of `png_info` |
+| `PNG_cICP_SUPPORTED` | set | `chunk cICP` (`pnglibconf.dfa:851`) | umbrella for `READ_cICP` and `WRITE_cICP`: also `png_get_cICP`, `png_set_cICP` and the `cICP` fields of `png_info` |
+| `PNG_cLLI_SUPPORTED` | set | `chunk cLLI` (`pnglibconf.dfa:852`) | umbrella for `READ_cLLI` and `WRITE_cLLI`: also `png_get_cLLI`, `png_get_cLLI_fixed`, `png_set_cLLI`, `png_set_cLLI_fixed` and the `cLLI` fields of `png_info` |
+| `PNG_COLORSPACE_SUPPORTED` | set | `pnglibconf.dfa:714` disabled | derived (`pnglibconf.dfa:714`): set because of `READ_RGB_TO_GRAY` etc.; internal colour-space handling of the gAMA/cHRM/sRGB/iCCP/cICP/mDCV chunks |
+| `PNG_CONSOLE_IO_SUPPORTED` | set | `pnglibconf.dfa:470` requires STDIO | the default error and warning handlers stop printing to `stderr` (`pngerror.c:661-665`) |
+| `PNG_CONVERT_tIME_SUPPORTED` | set | `pnglibconf.dfa:934` requires WRITE_ANCILLARY_CHUNKS | `png_convert_from_struct_tm`, `png_convert_from_time_t` |
+| `PNG_DISABLE_ADLER32_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:435` requires READ enables SET_OPTION disabled | (not set) `PNG_IGNORE_ADLER32` |
+| `PNG_EASY_ACCESS_SUPPORTED` | set | `pnglibconf.dfa:486`  | the "easy access" getters `png_get_image_width`, `png_get_image_height`, `png_get_bit_depth`, `png_get_color_type`, `png_get_filter_type`, `png_get_interlace_type`, `png_get_compression_type`, the pixels-per-meter and offset getters (so applications cannot read `png_info` header fields except via `png_get_IHDR`) |
+| `PNG_ERROR_NUMBERS_SUPPORTED` | **unset** | `pnglibconf.dfa:409` disabled | (not set) `png_set_strip_error_numbers` |
+| `PNG_ERROR_TEXT_SUPPORTED` | set | `pnglibconf.dfa:408`  | the text of every `png_error`/`png_chunk_error`: `png_err` replaces `png_error` and the handlers receive an empty string (`pngerror.c:39-67`) |
+| `PNG_eXIf_SUPPORTED` | set | `chunk eXIf` (`pnglibconf.dfa:853`) | umbrella for `READ_eXIf` and `WRITE_eXIf`: also `png_get_eXIf`, `png_get_eXIf_1`, `png_set_eXIf`, `png_set_eXIf_1` and the `eXIf` fields of `png_info` |
+| `PNG_FIXED_POINT_SUPPORTED` | set | `pnglibconf.dfa:458`  | `png_get_x_offset_inches_fixed`, `png_get_y_offset_inches_fixed` and every `PNG_FIXED_EXPORT` API (`png_set_gAMA_fixed`, `png_set_cHRM_fixed`, ...; `pngconf.h:445-446`) |
+| `PNG_FLOATING_ARITHMETIC_SUPPORTED` | set | `pnglibconf.dfa:456`  | the big switch that chooses floating-point internals over fixed-point ones; removes no API |
+| `PNG_FLOATING_POINT_SUPPORTED` | set | `pnglibconf.dfa:457`  | every `PNG_FP_EXPORT` API (`png_set_gAMA`, `png_get_cHRM`, `png_set_rgb_to_gray`, `png_set_alpha_mode`, ...; `pngconf.h:437-438`) and the types `png_doublep`, `png_const_doublep` (`pngconf.h:584-585`) and `png_doublepp` (`pngconf.h:598`) |
+| `PNG_FORMAT_AFIRST_SUPPORTED` | set | `pnglibconf.dfa:1029` disabled | `PNG_FORMAT_FLAG_AFIRST` and the `ARGB`/`ABGR`/`AG` formats (`png.h:3034-3036`) |
+| `PNG_FORMAT_BGR_SUPPORTED` | set | `pnglibconf.dfa:1030` disabled | `PNG_FORMAT_FLAG_BGR` and the `BGR*` formats (`png.h:3030-3032`) |
+| `PNG_gAMA_SUPPORTED` | set | `chunk gAMA` (`pnglibconf.dfa:854`) | umbrella for `READ_gAMA` and `WRITE_gAMA`: also `png_get_gAMA`, `png_get_gAMA_fixed`, `png_set_gAMA`, `png_set_gAMA_fixed` and the `gAMA` fields of `png_info` |
+| `PNG_GAMMA_SUPPORTED` | set | `pnglibconf.dfa:713` disabled | derived (`pnglibconf.dfa:713`): set because of `READ_GAMMA`; internal gamma-chunk handling |
+| `PNG_GET_PALETTE_MAX_SUPPORTED` | set | `pnglibconf.dfa:981` enables READ_GET_PALETTE_MAX WRITE_GET_PALETTE_MAX | `png_get_palette_max` (only with `CHECK_FOR_INVALID_INDEX`) |
+| `PNG_HANDLE_AS_UNKNOWN_SUPPORTED` | set | `pnglibconf.dfa:927` requires SET_UNKNOWN_CHUNKS | `png_set_keep_unknown_chunks` |
+| `PNG_hIST_SUPPORTED` | set | `chunk hIST` (`pnglibconf.dfa:855`) | umbrella for `READ_hIST` and `WRITE_hIST`: also `png_get_hIST`, `png_set_hIST` and the `hIST` fields of `png_info` |
+| `PNG_iCCP_SUPPORTED` | set | `chunk iCCP` (`pnglibconf.dfa:856`) | umbrella for `READ_iCCP` and `WRITE_iCCP`: also `png_get_iCCP`, `png_set_iCCP` and the `iCCP` fields of `png_info` |
+| `PNG_INCH_CONVERSIONS_SUPPORTED` | set | `pnglibconf.dfa:615`  | `png_get_pHYs_dpi`, `png_get_pixels_per_inch`, `png_get_x_pixels_per_inch`, `png_get_y_pixels_per_inch`, `png_get_x_offset_inches[_fixed]`, `png_get_y_offset_inches[_fixed]` |
+| `PNG_INFO_IMAGE_SUPPORTED` | set | `pnglibconf.dfa:969`  | `png_get_rows`, `png_set_rows`, `png_read_png`, `png_write_png` and `png_info::row_pointers` (`pnginfo.h:244-248`) |
+| `PNG_IO_STATE_SUPPORTED` | set | `pnglibconf.dfa:494`  | `png_get_io_state`, `png_get_io_chunk_type`, `png_struct::io_state`, the `PNG_IO_*` macros |
+| `PNG_iTXt_SUPPORTED` | set | `chunk iTXt` (`pnglibconf.dfa:857`) | umbrella for `READ_iTXt` and `WRITE_iTXt` and the `iTXt` fields of `png_info` |
+| `PNG_mDCV_SUPPORTED` | set | `chunk mDCV` (`pnglibconf.dfa:858`) | umbrella for `READ_mDCV` and `WRITE_mDCV`: also `png_get_mDCV`, `png_get_mDCV_fixed`, `png_set_mDCV`, `png_set_mDCV_fixed` and the `mDCV` fields of `png_info` |
+| `PNG_MIPS_MMI_API_SUPPORTED` | **unset** | `pnglibconf.dfa:330` disabled requires ALIGNED_MEMORY enables SET_OPTION, sets MIPS_MMI_OPT 1 | (not set) |
+| `PNG_MIPS_MMI_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:332` disabled requires ALIGNED_MEMORY, sets MIPS_MMI_OPT 1 | (not set) |
+| `PNG_MIPS_MSA_API_SUPPORTED` | **unset** | `pnglibconf.dfa:298` disabled requires ALIGNED_MEMORY enables SET_OPTION, sets MIPS_MSA_OPT 1 | (not set) |
+| `PNG_MIPS_MSA_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:300` disabled requires ALIGNED_MEMORY, sets MIPS_MSA_OPT 1 | (not set) |
+| `PNG_MNG_FEATURES_SUPPORTED` | set | `pnglibconf.dfa:446`  | `png_permit_mng_features`, `png_struct::mng_features_permitted`, `png_struct::filter_type`, the MNG branch of `png_check_IHDR` |
+| `PNG_oFFs_SUPPORTED` | set | `chunk oFFs` (`pnglibconf.dfa:859`) | umbrella for `READ_oFFs` and `WRITE_oFFs`: also `png_get_oFFs`, `png_set_oFFs` and the `oFFs` fields of `png_info` |
+| `PNG_pCAL_SUPPORTED` | set | `chunk pCAL` (`pnglibconf.dfa:860`) | umbrella for `READ_pCAL` and `WRITE_pCAL`: also `png_get_pCAL`, `png_set_pCAL` and the `pCAL` fields of `png_info` |
+| `PNG_pHYs_SUPPORTED` | set | `chunk pHYs` (`pnglibconf.dfa:861`) | umbrella for `READ_pHYs` and `WRITE_pHYs`: also `png_get_pHYs`, `png_get_pHYs_dpi`, `png_set_pHYs` and the `pHYs` fields of `png_info` |
+| `PNG_POINTER_INDEXING_SUPPORTED` | set | `pnglibconf.dfa:771`  | nothing in the C sources: no `.c` or `.h` file under `upstream/` mentions it (grep); no effect in 1.6.59 |
+| `PNG_POWERPC_VSX_API_SUPPORTED` | **unset** | `pnglibconf.dfa:266` disabled enables SET_OPTION, sets POWERPC_VSX_OPT 1 | (not set) |
+| `PNG_POWERPC_VSX_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:268` disabled, sets POWERPC_VSX_OPT 1 | (not set) |
+| `PNG_PROGRESSIVE_READ_SUPPORTED` | set | `pnglibconf.dfa:600` requires READ | `png_process_data`, `png_process_data_pause`, `png_process_data_skip`, `png_progressive_combine_row`, `png_get_progressive_ptr`, `png_set_progressive_read_fn`, the three `png_progressive_*_ptr` typedefs and the push-reader fields of `png_struct` |
+| `PNG_READ_16BIT_SUPPORTED` | set | `pnglibconf.dfa:556` requires READ enables 16BIT | 16-bit read support (enables `16BIT`) |
+| `PNG_READ_ALPHA_MODE_SUPPORTED` | set | `pnglibconf.dfa:580` requires READ_TRANSFORMS, READ_GAMMA | `png_set_alpha_mode`, `png_set_alpha_mode_fixed`, `PNG_ALPHA_*` |
+| `PNG_READ_ANCILLARY_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:677` requires READ | umbrella: reading of all ancillary chunks |
+| `PNG_READ_BACKGROUND_SUPPORTED` | set | `pnglibconf.dfa:581` requires READ_TRANSFORMS, READ_STRIP_ALPHA, READ_GAMMA | `png_set_background`, `png_set_background_fixed`, `PNG_BACKGROUND_GAMMA_*` |
+| `PNG_READ_BGR_SUPPORTED` | set | `pnglibconf.dfa:582` requires READ_TRANSFORMS | `png_set_bgr` (with `WRITE_BGR`) |
+| `PNG_READ_bKGD_SUPPORTED` | set | `chunk bKGD` (`pnglibconf.dfa:849`) | the reader's handler `png_handle_bKGD` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_CHECK_FOR_INVALID_INDEX_SUPPORTED` | set | `pnglibconf.dfa:977` requires READ, CHECK_FOR_INVALID_INDEX | the reader's palette-index check (`png_do_check_palette_indexes`) |
+| `PNG_READ_cHRM_SUPPORTED` | set | `chunk cHRM` (`pnglibconf.dfa:850`) | the reader's handler `png_handle_cHRM` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_cICP_SUPPORTED` | set | `chunk cICP` (`pnglibconf.dfa:851`) | the reader's handler `png_handle_cICP` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_cLLI_SUPPORTED` | set | `chunk cLLI` (`pnglibconf.dfa:852`) | the reader's handler `png_handle_cLLI` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_COMPOSITE_NODIV_SUPPORTED` | set | `pnglibconf.dfa:610` requires READ | selects the division-free `png_composite`/`png_composite_16` (`png.h:2736-2768`) instead of the division forms (`png.h:2771-2782`) |
+| `PNG_READ_COMPRESSED_TEXT_SUPPORTED` | set | `pnglibconf.dfa:952` disabled | (derived) enabled by `READ_iCCP`, `READ_iTXt`, `READ_zTXt`: `png_decompress_chunk` |
+| `PNG_READ_eXIf_SUPPORTED` | set | `chunk eXIf` (`pnglibconf.dfa:853`) | the reader's handler `png_handle_eXIf` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_EXPAND_16_SUPPORTED` | set | `pnglibconf.dfa:583` requires READ_TRANSFORMS, READ_16BIT, READ_EXPAND | `png_set_expand_16` |
+| `PNG_READ_EXPAND_SUPPORTED` | set | `pnglibconf.dfa:584` requires READ_TRANSFORMS | `png_set_expand`, `png_set_palette_to_rgb`, `png_set_expand_gray_1_2_4_to_8`, `png_set_tRNS_to_alpha` |
+| `PNG_READ_FILLER_SUPPORTED` | set | `pnglibconf.dfa:585` requires READ_TRANSFORMS | `png_set_filler`, `png_set_add_alpha` on read |
+| `PNG_READ_gAMA_SUPPORTED` | set | `chunk gAMA` (`pnglibconf.dfa:854`) | the reader's handler `png_handle_gAMA` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_GAMMA_SUPPORTED` | set | `pnglibconf.dfa:578` requires READ_TRANSFORMS, READ_gAMA, READ_sRGB | `png_set_gamma`, `png_set_gamma_fixed`, `PNG_GAMMA_THRESHOLD` |
+| `PNG_READ_GET_PALETTE_MAX_SUPPORTED` | set | `pnglibconf.dfa:982` requires READ_CHECK_FOR_INVALID_INDEX disabled | reader: `png_get_palette_max` |
+| `PNG_READ_GRAY_TO_RGB_SUPPORTED` | set | `pnglibconf.dfa:586` requires READ_TRANSFORMS | `png_set_gray_to_rgb` |
+| `PNG_READ_hIST_SUPPORTED` | set | `chunk hIST` (`pnglibconf.dfa:855`) | the reader's handler `png_handle_hIST` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_iCCP_SUPPORTED` | set | `pnglibconf.dfa:953` enables READ_COMPRESSED_TEXT | the reader's handler `png_handle_iCCP` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_INT_FUNCTIONS_SUPPORTED` | set | `pnglibconf.dfa:379` requires READ | `png_get_uint_32`, `png_get_uint_16`, `png_get_int_32` as functions; `PNG_USE_READ_MACROS` is then forced on (`pngconf.h:71-73`) |
+| `PNG_READ_INTERLACING_SUPPORTED` | set | enabled by `READ` (`pnglibconf.dfa:547`; its own `option` line at `pnglibconf.dfa:608` is commented out) | `png_set_interlace_handling` on read and the interlace expansion code (`png_do_read_interlace`) |
+| `PNG_READ_INVERT_ALPHA_SUPPORTED` | set | `pnglibconf.dfa:587` requires READ_TRANSFORMS | `png_set_invert_alpha` on read |
+| `PNG_READ_INVERT_SUPPORTED` | set | `pnglibconf.dfa:588` requires READ_TRANSFORMS | `png_set_invert_mono` on read |
+| `PNG_READ_iTXt_SUPPORTED` | set | `pnglibconf.dfa:954` enables READ_COMPRESSED_TEXT | the reader's handler `png_handle_iTXt` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_mDCV_SUPPORTED` | set | `chunk mDCV` (`pnglibconf.dfa:858`) | the reader's handler `png_handle_mDCV` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_oFFs_SUPPORTED` | set | `chunk oFFs` (`pnglibconf.dfa:859`) | the reader's handler `png_handle_oFFs` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_OPT_PLTE_SUPPORTED` | set | `pnglibconf.dfa:875` requires READ_ANCILLARY_CHUNKS | nothing in the C sources: no `.c` or `.h` file under `upstream/` mentions it (grep). `pnglibconf.dfa:870-875` documents it as affecting only the optional PLTE chunk in RGB/RGBA images; treat as a no-op in 1.6.59 |
+| `PNG_READ_PACK_SUPPORTED` | set | `pnglibconf.dfa:589` requires READ_TRANSFORMS | `png_set_packing` on read |
+| `PNG_READ_PACKSWAP_SUPPORTED` | set | `pnglibconf.dfa:590` requires READ_TRANSFORMS | `png_set_packswap` on read |
+| `PNG_READ_pCAL_SUPPORTED` | set | `chunk pCAL` (`pnglibconf.dfa:860`) | the reader's handler `png_handle_pCAL` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_pHYs_SUPPORTED` | set | `chunk pHYs` (`pnglibconf.dfa:861`) | the reader's handler `png_handle_pHYs` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_QUANTIZE_SUPPORTED` | set | `pnglibconf.dfa:558` requires READ | `png_set_quantize` |
+| `PNG_READ_RGB_TO_GRAY_SUPPORTED` | set | `pnglibconf.dfa:591` requires READ_TRANSFORMS, READ_GAMMA enables COLORSPACE | `png_set_rgb_to_gray`, `png_set_rgb_to_gray_fixed`, `png_get_rgb_to_gray_status`, `PNG_ERROR_ACTION_*` |
+| `PNG_READ_sBIT_SUPPORTED` | set | `chunk sBIT` (`pnglibconf.dfa:862`) | the reader's handler `png_handle_sBIT` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_sCAL_SUPPORTED` | set | `chunk sCAL` (`pnglibconf.dfa:863`) | the reader's handler `png_handle_sCAL` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_SCALE_16_TO_8_SUPPORTED` | set | `pnglibconf.dfa:592` requires READ_TRANSFORMS | `png_set_scale_16` |
+| `PNG_READ_SHIFT_SUPPORTED` | set | `pnglibconf.dfa:593` requires READ_TRANSFORMS | `png_set_shift` on read |
+| `PNG_READ_sPLT_SUPPORTED` | set | `chunk sPLT` (`pnglibconf.dfa:864`) | the reader's handler `png_handle_sPLT` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_sRGB_SUPPORTED` | set | `chunk sRGB` (`pnglibconf.dfa:865`) | the reader's handler `png_handle_sRGB` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_STRIP_16_TO_8_SUPPORTED` | set | `pnglibconf.dfa:594` requires READ_TRANSFORMS | `png_set_strip_16`; also the name `PNG_READ_16_TO_8_SUPPORTED`, defined from it (`png.h:1372`) |
+| `PNG_READ_STRIP_ALPHA_SUPPORTED` | set | `pnglibconf.dfa:595` requires READ_TRANSFORMS | `png_set_strip_alpha` |
+| `PNG_READ_SUPPORTED` | set | `pnglibconf.dfa:547` enables READ_INTERLACING SET_OPTION | the entire read side: every `png_read_*`, `png_create_read_struct[_2]`, `png_destroy_read_struct`, `png_get_signature`, `png_reset_zstream`, the reader handlers and `png_struct`'s read fields; enables `READ_INTERLACING` and `SET_OPTION` |
+| `PNG_READ_SWAP_ALPHA_SUPPORTED` | set | `pnglibconf.dfa:596` requires READ_TRANSFORMS | `png_set_swap_alpha` on read |
+| `PNG_READ_SWAP_SUPPORTED` | set | `pnglibconf.dfa:597` requires READ_TRANSFORMS, READ_16BIT | `png_set_swap` on read |
+| `PNG_READ_TEXT_SUPPORTED` | set | `pnglibconf.dfa:688` requires READ_ANCILLARY_CHUNKS enables TEXT | *(uncertain: not described)* |
+| `PNG_READ_tEXt_SUPPORTED` | set | `chunk tEXt` (`pnglibconf.dfa:866`) | the reader's handler `png_handle_tEXt` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_tIME_SUPPORTED` | set | `chunk tIME` (`pnglibconf.dfa:867`) | the reader's handler `png_handle_tIME` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_TRANSFORMS_SUPPORTED` | set | `pnglibconf.dfa:560` requires READ | umbrella: all `png_set_*` read transformations and `png_do_read_transformations` |
+| `PNG_READ_tRNS_SUPPORTED` | set | `chunk tRNS` (`pnglibconf.dfa:868`) | the reader's handler `png_handle_tRNS` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_READ_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:931` requires UNKNOWN_CHUNKS disabled | reading of unknown chunks in `png_handle_unknown` |
+| `PNG_READ_USER_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:910` requires READ, UNKNOWN_CHUNKS | `png_set_read_user_chunk_fn` |
+| `PNG_READ_USER_TRANSFORM_SUPPORTED` | set | `pnglibconf.dfa:598` requires READ_TRANSFORMS | `png_set_read_user_transform_fn` |
+| `PNG_READ_zTXt_SUPPORTED` | set | `pnglibconf.dfa:955` enables READ_COMPRESSED_TEXT | the reader's handler `png_handle_zTXt` has no table entry, so the chunk is treated as unknown by the dispatcher (`pngrutil.c:3132-3136`) |
+| `PNG_SAVE_INT_32_SUPPORTED` | set | `pnglibconf.dfa:943` disabled | `png_save_int_32` |
+| `PNG_SAVE_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:894` requires READ requires SET_UNKNOWN_CHUNKS | keeping unknown chunks in the `png_info` on read |
+| `PNG_sBIT_SUPPORTED` | set | `chunk sBIT` (`pnglibconf.dfa:862`) | umbrella for `READ_sBIT` and `WRITE_sBIT`: also `png_get_sBIT`, `png_set_sBIT` and the `sBIT` fields of `png_info` |
+| `PNG_sCAL_SUPPORTED` | set | `chunk sCAL` (`pnglibconf.dfa:863`) | umbrella for `READ_sCAL` and `WRITE_sCAL`: also `png_get_sCAL`, `png_get_sCAL_fixed`, `png_get_sCAL_s`, `png_set_sCAL`, `png_set_sCAL_fixed`, `png_set_sCAL_s` and the `sCAL` fields of `png_info` |
+| `PNG_SEQUENTIAL_READ_SUPPORTED` | set | `pnglibconf.dfa:601` requires READ | `png_read_info`, `png_read_row`, `png_read_rows`, `png_read_image`, `png_read_end` and `png_struct::IDAT_read_size` |
+| `PNG_SET_OPTION_SUPPORTED` | set | `pnglibconf.dfa:203` disabled | `png_set_option`, `png_struct::options`, `PNG_OPTION_*` return codes |
+| `PNG_SET_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:926` requires UNKNOWN_CHUNKS | `png_set_keep_unknown_chunks`, `png_handle_as_unknown`, `png_struct::unknown_default`/`chunk_list` |
+| `PNG_SET_USER_LIMITS_SUPPORTED` | set | `pnglibconf.dfa:524` requires USER_LIMITS | `png_set_user_limits`, `png_set_chunk_cache_max`, `png_set_chunk_malloc_max`, `png_get_user_width_max`, `png_get_user_height_max`, `png_get_chunk_cache_max`, `png_get_chunk_malloc_max`; `png_check_IHDR` then uses the fixed `PNG_USER_WIDTH_MAX`/`PNG_USER_HEIGHT_MAX` (`png.c:2011-2016`) |
+| `PNG_SETJMP_SUPPORTED` | set | `pnglibconf.dfa:479`  | `png_set_longjmp_fn`, the `png_longjmp_ptr` type and the `jmp_buf` members of `png_struct`; `png_jmpbuf` becomes the undefined identifier `LIBPNG_WAS_COMPILED_WITH__PNG_NO_SETJMP` (`png.h:975-977`) |
+| `PNG_SIMPLIFIED_READ_AFIRST_SUPPORTED` | set | `pnglibconf.dfa:1008` enables FORMAT_AFIRST, requires SIMPLIFIED_READ READ_SWAP_ALPHA | (`SIMPLIFIED_READ_AFIRST enables FORMAT_AFIRST`) reading into alpha-first formats |
+| `PNG_SIMPLIFIED_READ_BGR_SUPPORTED` | set | `pnglibconf.dfa:1011` enables FORMAT_BGR, requires SIMPLIFIED_READ READ_BGR | reading into BGR formats |
+| `PNG_SIMPLIFIED_READ_SUPPORTED` | set | `pnglibconf.dfa:995` , requires SEQUENTIAL_READ, READ_TRANSFORMS, SETJMP, BENIGN_ERRORS, READ_EXPAND, READ_16BIT, READ_EXPAND_16, READ_SCALE_16_TO_8, READ_RGB_TO_GRAY, READ_ALPHA_MODE, READ_BACKGROUND, READ_STRIP_ALPHA, READ_FILLER, READ_SWAP, READ_PACK, READ_GRAY_TO_RGB, READ_GAMMA, READ_tRNS, READ_bKGD, READ_gAMA, READ_cHRM, READ_sRGB, READ_mDCV, READ_cICP, READ_sBIT | `png_image_begin_read_from_file`, `png_image_begin_read_from_stdio`, `png_image_begin_read_from_memory`, `png_image_finish_read`, `png_image_free`, `png_image`/`png_control` (with `SIMPLIFIED_WRITE`) |
+| `PNG_SIMPLIFIED_WRITE_AFIRST_SUPPORTED` | set | `pnglibconf.dfa:1022` enables FORMAT_AFIRST, requires SIMPLIFIED_WRITE WRITE_SWAP_ALPHA | writing from alpha-first formats |
+| `PNG_SIMPLIFIED_WRITE_BGR_SUPPORTED` | set | `pnglibconf.dfa:1025` enables FORMAT_BGR, requires SIMPLIFIED_WRITE WRITE_BGR | writing from BGR formats |
+| `PNG_SIMPLIFIED_WRITE_STDIO_SUPPORTED` | set | `pnglibconf.dfa:1020` requires SIMPLIFIED_WRITE STDIO | `png_image_write_to_file`, `png_image_write_to_stdio` |
+| `PNG_SIMPLIFIED_WRITE_SUPPORTED` | set | `pnglibconf.dfa:1015` , requires WRITE, SETJMP, WRITE_SWAP, WRITE_PACK, WRITE_tRNS, WRITE_gAMA, WRITE_sRGB, WRITE_cHRM | `png_image_write_to_file`, `png_image_write_to_stdio`, `png_image_write_to_memory`, `png_image_write_get_memory_size` |
+| `PNG_sPLT_SUPPORTED` | set | `chunk sPLT` (`pnglibconf.dfa:864`) | umbrella for `READ_sPLT` and `WRITE_sPLT`: also `png_get_sPLT`, `png_set_sPLT` and the `sPLT` fields of `png_info` |
+| `PNG_sRGB_SUPPORTED` | set | `chunk sRGB` (`pnglibconf.dfa:865`) | umbrella for `READ_sRGB` and `WRITE_sRGB`: also `png_get_sRGB`, `png_set_sRGB`, `png_set_sRGB_gAMA_and_cHRM` and the `sRGB` fields of `png_info` |
+| `PNG_STDIO_SUPPORTED` | set | `pnglibconf.dfa:469`  | `png_init_io`, `png_image_begin_read_from_file`/`_stdio`, `png_image_write_to_file`/`_stdio`, `png_FILE_p`, the default `fread`/`fwrite` I/O functions |
+| `PNG_STORE_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:932` requires UNKNOWN_CHUNKS disabled | `png_get_unknown_chunks`, `png_set_unknown_chunks`, `png_set_unknown_chunk_location`, `PNG_FREE_UNKN`, `png_info::unknown_chunks` |
+| `PNG_TEXT_SUPPORTED` | set | `pnglibconf.dfa:687` disabled | `png_get_text`, `png_set_text`, `png_text`, `png_info::text` |
+| `PNG_tEXt_SUPPORTED` | set | `chunk tEXt` (`pnglibconf.dfa:866`) | umbrella for `READ_tEXt` and `WRITE_tEXt` and the `tEXt` fields of `png_info` |
+| `PNG_TIME_RFC1123_SUPPORTED` | set | `pnglibconf.dfa:475`  | `png_convert_to_rfc1123`, `png_convert_to_rfc1123_buffer` |
+| `PNG_tIME_SUPPORTED` | set | `chunk tIME` (`pnglibconf.dfa:867`) | umbrella for `READ_tIME` and `WRITE_tIME`: also `png_get_tIME`, `png_set_tIME` and the `tIME` fields of `png_info` |
+| `PNG_tRNS_SUPPORTED` | set | `chunk tRNS` (`pnglibconf.dfa:868`) | umbrella for `READ_tRNS` and `WRITE_tRNS`: also `png_get_tRNS`, `png_set_tRNS` and the `tRNS` fields of `png_info` |
+| `PNG_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:881`  | umbrella for the unknown-chunk options (`pnglibconf.dfa:881`) |
+| `PNG_USER_CHUNKS_SUPPORTED` | set | enabled by `READ_USER_CHUNKS` (`pnglibconf.dfa:911`) | `png_get_user_chunk_ptr`, `png_user_chunk_ptr` |
+| `PNG_USER_LIMITS_SUPPORTED` | set | `pnglibconf.dfa:500` requires READ | `png_struct::user_width_max`, `user_height_max`, `user_chunk_cache_max`, `user_chunk_malloc_max` (`pngstruct.h:417-430`); `pnglibconf.dfa:500` says that without it "all the limit checking code will be disabled" |
+| `PNG_USER_MEM_SUPPORTED` | set | `pnglibconf.dfa:490`  | `png_create_read_struct_2`, `png_create_write_struct_2`, `png_set_mem_fn`, `png_get_mem_ptr`, `png_malloc_default`, `png_free_default`, `png_malloc_ptr`, `png_free_ptr`, `png_struct::malloc_fn`/`free_fn`/`mem_ptr` |
+| `PNG_USER_TRANSFORM_INFO_SUPPORTED` | set | `pnglibconf.dfa:658` if READ_USER_TRANSFORM, WRITE_USER_TRANSFORM | `png_get_current_row_number`, `png_get_current_pass_number` |
+| `PNG_USER_TRANSFORM_PTR_SUPPORTED` | set | `pnglibconf.dfa:657` if READ_USER_TRANSFORM, WRITE_USER_TRANSFORM | `png_set_user_transform_info`, `png_get_user_transform_ptr`, `png_struct::user_transform_ptr` |
+| `PNG_WARNINGS_SUPPORTED` | set | `pnglibconf.dfa:407`  | `png_warning`, `png_chunk_warning`, `warning_fn`; `png_safe_warning` becomes `0` |
+| `PNG_WRITE_16BIT_SUPPORTED` | set | `pnglibconf.dfa:629` requires WRITE enables 16BIT | 16-bit write support (enables `16BIT`) |
+| `PNG_WRITE_ANCILLARY_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:681` requires WRITE | umbrella: writing of all ancillary chunks |
+| `PNG_WRITE_BGR_SUPPORTED` | set | `pnglibconf.dfa:636` requires WRITE_TRANSFORMS | `png_set_bgr` (with `READ_BGR`) |
+| `PNG_WRITE_bKGD_SUPPORTED` | set | `chunk bKGD` (`pnglibconf.dfa:849`) | the writer's `png_write_bKGD` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_CHECK_FOR_INVALID_INDEX_SUPPORTED` | set | `pnglibconf.dfa:978` requires WRITE, CHECK_FOR_INVALID_INDEX | the writer's palette-index check |
+| `PNG_WRITE_cHRM_SUPPORTED` | set | `pnglibconf.dfa:959` enables SAVE_INT_32 | the writer's `png_write_cHRM` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_cICP_SUPPORTED` | set | `chunk cICP` (`pnglibconf.dfa:851`) | the writer's `png_write_cICP` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_cLLI_SUPPORTED` | set | `chunk cLLI` (`pnglibconf.dfa:852`) | the writer's `png_write_cLLI` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_COMPRESSED_TEXT_SUPPORTED` | set | `pnglibconf.dfa:961` disabled | (derived) enabled by `WRITE_iCCP`, `WRITE_iTXt`, `WRITE_zTXt` |
+| `PNG_WRITE_CUSTOMIZE_COMPRESSION_SUPPORTED` | set | `pnglibconf.dfa:664` requires WRITE | `png_set_compression_level`/`_mem_level`/`_strategy`/`_window_bits`/`_method` |
+| `PNG_WRITE_CUSTOMIZE_ZTXT_COMPRESSION_SUPPORTED` | set | `pnglibconf.dfa:663` requires WRITE | `png_set_text_compression_level`/`_mem_level`/`_strategy`/`_window_bits`/`_method` |
+| `PNG_WRITE_eXIf_SUPPORTED` | set | `chunk eXIf` (`pnglibconf.dfa:853`) | the writer's `png_write_eXIf` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_FILLER_SUPPORTED` | set | `pnglibconf.dfa:640` requires WRITE_TRANSFORMS | `png_set_filler` on write |
+| `PNG_WRITE_FILTER_SUPPORTED` | set | `pnglibconf.dfa:941` requires WRITE | the writer's adaptive filtering buffers `png_struct::try_row`/`tst_row` (`pngstruct.h:215-218`) |
+| `PNG_WRITE_FLUSH_SUPPORTED` | set | `pnglibconf.dfa:653` requires WRITE | `png_set_flush`, `png_write_flush`, `png_struct::output_flush_fn` |
+| `PNG_WRITE_gAMA_SUPPORTED` | set | `chunk gAMA` (`pnglibconf.dfa:854`) | the writer's `png_write_gAMA` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_GET_PALETTE_MAX_SUPPORTED` | set | `pnglibconf.dfa:983` requires WRITE_CHECK_FOR_INVALID_INDEX disabled | writer: `png_get_palette_max` |
+| `PNG_WRITE_hIST_SUPPORTED` | set | `chunk hIST` (`pnglibconf.dfa:855`) | the writer's `png_write_hIST` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_iCCP_SUPPORTED` | set | `pnglibconf.dfa:962` enables WRITE_COMPRESSED_TEXT | the writer's `png_write_iCCP` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_INT_FUNCTIONS_SUPPORTED` | set | `pnglibconf.dfa:386` disabled | `png_save_uint_16`, `png_save_uint_32` |
+| `PNG_WRITE_INTERLACING_SUPPORTED` | set | `pnglibconf.dfa:648` requires WRITE | `png_set_interlace_handling` on write |
+| `PNG_WRITE_INVERT_ALPHA_SUPPORTED` | set | `pnglibconf.dfa:642` requires WRITE_TRANSFORMS | `png_set_invert_alpha` on write |
+| `PNG_WRITE_INVERT_SUPPORTED` | set | `pnglibconf.dfa:639` requires WRITE_TRANSFORMS | `png_set_invert_mono` on write |
+| `PNG_WRITE_iTXt_SUPPORTED` | set | `pnglibconf.dfa:963` enables WRITE_COMPRESSED_TEXT | the writer's `png_write_iTXt` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_mDCV_SUPPORTED` | set | `chunk mDCV` (`pnglibconf.dfa:858`) | the writer's `png_write_mDCV` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_oFFs_SUPPORTED` | set | `pnglibconf.dfa:957` enables SAVE_INT_32 | the writer's `png_write_oFFs` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_OPTIMIZE_CMF_SUPPORTED` | set | `pnglibconf.dfa:950` requires WRITE | writer code that shrinks the zlib window bits in the CMF byte (`pngwutil.c:259`, `pngwutil.c:636`, `pngwutil.c:1000`, `pngwutil.c:1047`) |
+| `PNG_WRITE_PACK_SUPPORTED` | set | `pnglibconf.dfa:635` requires WRITE_TRANSFORMS | `png_set_packing` on write |
+| `PNG_WRITE_PACKSWAP_SUPPORTED` | set | `pnglibconf.dfa:638` requires WRITE_TRANSFORMS | `png_set_packswap` on write |
+| `PNG_WRITE_pCAL_SUPPORTED` | set | `pnglibconf.dfa:958` enables SAVE_INT_32 | the writer's `png_write_pCAL` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_pHYs_SUPPORTED` | set | `chunk pHYs` (`pnglibconf.dfa:861`) | the writer's `png_write_pHYs` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_sBIT_SUPPORTED` | set | `chunk sBIT` (`pnglibconf.dfa:862`) | the writer's `png_write_sBIT` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_sCAL_SUPPORTED` | set | `chunk sCAL` (`pnglibconf.dfa:863`) | the writer's `png_write_sCAL` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_SHIFT_SUPPORTED` | set | `pnglibconf.dfa:634` requires WRITE_TRANSFORMS | `png_set_shift` on write |
+| `PNG_WRITE_sPLT_SUPPORTED` | set | `chunk sPLT` (`pnglibconf.dfa:864`) | the writer's `png_write_sPLT` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_sRGB_SUPPORTED` | set | `chunk sRGB` (`pnglibconf.dfa:865`) | the writer's `png_write_sRGB` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_SUPPORTED` | set | `pnglibconf.dfa:625` enables WRITE_INT_FUNCTIONS | the entire write side: every `png_write_*`, `png_create_write_struct[_2]`, `png_destroy_write_struct`, `png_set_filter`, the compression setters, `png_write_png`; enables `WRITE_INT_FUNCTIONS` |
+| `PNG_WRITE_SWAP_ALPHA_SUPPORTED` | set | `pnglibconf.dfa:641` requires WRITE_TRANSFORMS | `png_set_swap_alpha` on write |
+| `PNG_WRITE_SWAP_SUPPORTED` | set | `pnglibconf.dfa:637` requires WRITE_TRANSFORMS, WRITE_16BIT | `png_set_swap` on write |
+| `PNG_WRITE_TEXT_SUPPORTED` | set | `pnglibconf.dfa:689` requires WRITE_ANCILLARY_CHUNKS enables TEXT | *(uncertain: not described)* |
+| `PNG_WRITE_tEXt_SUPPORTED` | set | `chunk tEXt` (`pnglibconf.dfa:866`) | the writer's `png_write_tEXt` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_tIME_SUPPORTED` | set | `chunk tIME` (`pnglibconf.dfa:867`) | the writer's `png_write_tIME` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_TRANSFORMS_SUPPORTED` | set | `pnglibconf.dfa:631` requires WRITE | umbrella: all write transformations |
+| `PNG_WRITE_tRNS_SUPPORTED` | set | `chunk tRNS` (`pnglibconf.dfa:868`) | the writer's `png_write_tRNS` and its call in `png_write_info`/`png_write_end` |
+| `PNG_WRITE_UNKNOWN_CHUNKS_SUPPORTED` | set | `pnglibconf.dfa:888` requires WRITE requires UNKNOWN_CHUNKS | writing of stored unknown chunks |
+| `PNG_WRITE_USER_TRANSFORM_SUPPORTED` | set | `pnglibconf.dfa:643` requires WRITE_TRANSFORMS | `png_set_write_user_transform_fn` |
+| `PNG_WRITE_WEIGHTED_FILTER_SUPPORTED` | set | `pnglibconf.dfa:651` requires WRITE | `png_set_filter_heuristics`, `png_set_filter_heuristics_fixed` (deprecated) |
+| `PNG_WRITE_zTXt_SUPPORTED` | set | `pnglibconf.dfa:964` enables WRITE_COMPRESSED_TEXT | the writer's `png_write_zTXt` and its call in `png_write_info`/`png_write_end` |
+| `PNG_zTXt_SUPPORTED` | set | `chunk zTXt` (`pnglibconf.dfa:869`) | umbrella for `READ_zTXt` and `WRITE_zTXt` and the `zTXt` fields of `png_info` |

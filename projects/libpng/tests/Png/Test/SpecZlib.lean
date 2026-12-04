@@ -6,8 +6,6 @@ zlib 1.2.13's, as `checks/oracle/zlib.lean` has them), and `readImage` and `deco
 corner of the module doc, with a toy inflate that holds a byte when it has no room.
 -/
 
-namespace Png.Test.SpecZlib
-
 open Png.Spec Png.Spec.Zlib
 
 -- The check values of RFC 1950: the empty string, a byte, and the example of Wikipedia.
@@ -269,5 +267,3 @@ trailing byte in an earlier one is `allowTrailingIdatData`'s alone. -/
 #guard decompress .strict stored rows 3 [zMore] == none
 #guard decompress .strict stored [3, 3, 1] 3 [zMore] == none
 #guard decompress .strict stored rows 3 [z7] == none
-
-end Png.Test.SpecZlib

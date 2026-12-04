@@ -6,8 +6,8 @@ import Png.Decoder.Crc
 
 The framing of a datastream as a decoder reads it: the eight-byte signature (`png-3.md §5.2`), then
 chunks, each a four-byte length, a four-byte type, the data and a four-byte CRC (`png-3.md §5.3`),
-up to and including the first `IEND` chunk (`png-3.md §11.2.4`). `Chunk`, `signature` and `parse` have
-the names and types of `Png.Spec.Chunk`, and `libpng/proofs/chunk` proves `parse` agrees with
+up to and including the first `IEND` chunk (`png-3.md §11.2.4`). `Chunk`, `signature` and `parse`
+have the names and types of `Png.Spec.Chunk`, and `libpng/proofs/chunk` proves `parse` agrees with
 `Png.Spec.Chunk.parse` for every `Quirks`; nothing is proved here. The CRC of a chunk is
 `Png.Decoder.Crc.chunkCrc` (`png-3.md §5.3`, `png-3.md §5.5`), and it is recorded in `crcOk`, not
 judged: what a wrong one means is for the module that reads the chunks in order.
@@ -62,7 +62,8 @@ structure Chunk where
 return, a line feed, a substitute character and a line feed. -/
 def signature : List UInt8 := [137, 80, 78, 71, 13, 10, 26, 10]
 
-/-- The type of the chunk that ends a datastream: `IEND` (`png-3.md §11.2.4`, `png-3.md §15.3.1`). -/
+/-- The type of the chunk that ends a datastream: `IEND` (`png-3.md §11.2.4`,
+`png-3.md §15.3.1`). -/
 def iendType : List UInt8 := [73, 69, 78, 68]
 
 /-- The type of an image data chunk: `IDAT` (`png-3.md §11.2.3`). -/

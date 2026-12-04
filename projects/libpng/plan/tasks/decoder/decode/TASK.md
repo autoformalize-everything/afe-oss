@@ -9,11 +9,14 @@ because the decoder imports no spec module but `Png.Spec.Quirks`), and in
   `Png.Spec.Decode.decode` (`libpng/spec/decode`) over the decoder's parts. The IDAT payloads go to
   `Png.Decoder.Zlib.decompress` one by one, with the row sizes of `Png.Spec.Scanline.rowSizes` and room
   `1 + rowBytes width` after the last row, as in the spec;
-- `structure Limits` (`maxWidth maxHeight : Nat`) and `Limits.libpng` (1,000,000 each, libpng's default
-  `png_set_user_limits`, `png.c:2010-2040`), and `decodeWith (limits : Limits) ...`: the same decode, rejecting an
+- `structure Limits` (`maxWidth maxHeight : Nat`) and `Limits.libpng` (1,000,000 each: libpng's default user
+  limits, set at `png.c:276-277` and tested by `png_check_IHDR` at `png.c:2010-2040`), and
+  `decodeWith (limits : Limits) ...`: the same decode, rejecting an
   IHDR that exceeds the limits; `decode` is `decodeWith Limits.libpng` (the comparison with the oracle
   runs libpng in its default configuration); the spec has no such limit, which is why
-  `libpng/proofs/decode` states the agreement with the limits at `maxWidth = maxHeight = 2^31 - 1`.
+  `libpng/proofs/decode` states the agreement with the limits at `maxWidth = maxHeight = 2^31 - 1`;
+- `Decodes (inflate : Inflate) (q : Quirks) (input : List UInt8) (img : Image) : Prop := decode inflate q input =
+  some img`, as the spec has it (`checks/decoder/decode.lean` shows the two are the same by `Iff.rfl`).
 
 Memory: nothing proportional to the image's size (width times height) is allocated before the IDAT
 data that fills it has been decompressed. The list of row sizes (one number per row) is allowed. A

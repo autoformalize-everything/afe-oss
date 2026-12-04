@@ -481,3 +481,11 @@ So that a reviewer knows which numbers to trust (scratch work, outside the repos
   (a simulated tree); the toml check of `tools/check_fuzz.py` accepts `plan/fuzz.toml` against a simulated `fuzz/` tree;
   `tools/lint_style.py` passes. `tools/check_citations.py` does not read `plan/` or `checks/`: a copy of it pointed there
   accepted every citation of the task texts and checks.
+- **After review.** The task graph was recomputed from the `task.toml` files by a script: the table of section 9, the waves,
+  the edges of the layer diagram, each task's `## Files` against its `paths`, and, for every `checks/<id>.lean`, the modules
+  it imports, opens or names against its task's own modules and transitive `deps`. That is how `oracle/rows` and `oracle/idat`
+  were found to lack dependencies (section 9 has them now). The three checks that start from the state after an IHDR (`rows`,
+  `idat`, `plte-trns`) were elaborated against scratch stub modules that import only what the C functions need: the earlier
+  versions stop at `unknown namespace`, the ones with their `import` lines resolve. Every `§` citation of `plan/`, `checks/`
+  and this file was read against the section it names (three that sent IHDR to the PLTE section were corrected); and the
+  copy of `check_citations.py` over `plan/` and `checks/` still accepts every citation.

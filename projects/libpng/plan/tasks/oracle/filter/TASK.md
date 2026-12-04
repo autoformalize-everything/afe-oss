@@ -8,6 +8,9 @@ Write, in `projects/libpng/oracle/Png/Oracle/Filter.lean` (module `Png.Oracle.Fi
 (`4125-4160`: Paeth by `(pixel_depth + 7) >> 3` equal to one or not; the SIMD overrides, `PNG_FILTER_OPTIMIZATIONS`,
 are not mirrored and the fuzzers build libpng without them).
 
+The Lean names are those of `checks/oracle/filter.lean`: `readFilterRowSub`, `readFilterRowUp`, `readFilterRowAvg`,
+`readFilterRowPaeth1byte`, `readFilterRowPaethMultibyte` and `readFilterRow`.
+
 `RowInfo` (`png_row_info`: `width`, `rowbytes`, `color_type`, `bit_depth`, `channels`, `pixel_depth`) is
 declared in `Png.Oracle.State` (`libpng/oracle/state`). The routines take the row and the previous row without
 the filter byte and return the new row as a `ByteArray` (the C works in place: say so in the doc comment; the

@@ -152,11 +152,16 @@ when the CRC fails.
 Two exceptions, where a critical chunk is "handled as ancillary" (warning only): PLTE in an image
 that is not colour type 3, and IEND (`pngrutil.c:1049-1051`, `pngrutil.c:1076`,
 `pngrutil.c:1101`). For PLTE the return value is ignored, so **the palette is stored even though
-its CRC was wrong** (`pngrutil.c:1049-1063`). Manual discrepancy: `libpng-manual.txt:485` says the
-default for ancillary chunks is "error/quit"; the code warns and discards (comment
-(comment. The manual also says `png_set_crc_action` governs
-the Adler-32 (`libpng-manual.txt:471-473`); no code does (the only Adler-32 switch is
-`pngrutil.c:503-506`, compiled out here).
+its CRC was wrong** (`pngrutil.c:1049-1063`). Manual discrepancy: `libpng-manual.txt:485` says
+the default for ancillary chunks is "error/quit"; the code warns and discards: with neither
+ancillary flag set, the condition at `pngrutil.c:345-347` selects `png_chunk_warning`
+(`PNG_FLAG_CRC_ANCILLARY_NOWARN` is clear) and `png_crc_finish` returns 1. The comment inside
+`png_crc_error` contradicts itself on this (`pngrutil.c:251-256`: "The default setting
+where neither are set does the same thing [as NOWARN: png_chunk_error]", but lines 252-253 say
+"else: png_chunk_warning on error ... This is the default"); the code at `pngrutil.c:345-352` is
+what decides, and it warns. The manual also says `png_set_crc_action` governs the Adler-32
+(`libpng-manual.txt:471-473`); no code does (the only Adler-32 switch is the one at
+`pngrutil.c:503-506`, which tests `png_ptr->options`, not the CRC flags, and is compiled out here).
 
 ### 1.3 The I/O contract
 
@@ -170,7 +175,8 @@ data is used up (`pngpread.c:58-59`); a truncated stream produces no error, and 
 ## 2. Chunk ordering and the per-chunk rules
 
 Standard: `png-3.md §5.6`, Table 7. (`png-3.md` has lost Table 7 in the conversion, the file
-shows `[TABLE]`; the rows below are taken from the table in `standard/png-3.html`. See Followups.)
+shows `[TABLE]`; the rows below are taken from the table in `standard/png-3.html`; the loss is reported in the
+task result, not here.)
 
 ### 2.1 How the readers dispatch a chunk
 
@@ -196,10 +202,18 @@ palette index exceeding num_palette" as benign if an index at or above `num_pale
 (`pngread.c:696-699`); then loops, reading headers, **until IEND has been handled**
 (`pngread.c:756`). For every non-IDAT chunk it sets `PNG_HAVE_CHUNK_AFTER_IDAT | PNG_AFTER_IDAT`
 (`pngread.c:709-713`); `IEND` and `IHDR` go to `png_handle_chunk` (`pngread.c:715-719`); with
-`info_ptr == NULL` every other chunk is only CRC-checked and skipped (`pngread.c:721-722`); an IDAT
-here is benign "..Too many IDATs found" if it has data and the zlib stream has not ended, or if
-here is skipped; it is benign "..Too many IDATs found" only if it has data while the zlib stream
-`png_handle_chunk`.
+`info_ptr == NULL` every other chunk, IDAT included, is only CRC-checked and skipped, with no
+message (`pngread.c:721-722`). With `info_ptr != NULL`: a chunk type for which
+`png_set_keep_unknown_chunks` set a non-default handling goes to `png_handle_unknown`
+(`pngread.c:725-736`; an IDAT of that kind first gets the same test as below but with the message
+".Too many IDATs found", one dot, `pngread.c:728-731`); an IDAT is never decoded here: it is
+**benign** "..Too many IDATs found" (two dots; `png_benign_error`, so no chunk prefix) iff
+`(length > 0 && !PNG_FLAG_ZSTREAM_ENDED) || PNG_HAVE_CHUNK_AFTER_IDAT` is set, and in every case its
+data is then skipped by `png_crc_finish` (`pngread.c:738-751`). So an extra IDAT that follows
+the ended stream with no non-IDAT chunk in between (`PNG_HAVE_CHUNK_AFTER_IDAT` clear, because the
+flag is set at `pngread.c:709-713` only for non-IDAT chunks) is skipped **silently**, whatever its
+length; one that has data while the zlib stream has not ended, or that follows a non-IDAT chunk, is
+reported. Every other chunk goes to `png_handle_chunk` (`pngread.c:754`).
 
 **[prog] `png_push_read_chunk`** (`pngpread.c:181-278`): waits for 8 bytes
 (`pngpread.c:194-198`), reads the header with `png_read_chunk_header`, then:
@@ -446,10 +460,11 @@ A CRC error sets `num_trans = 0` and drops the chunk (`pngrutil.c:1765-1769`). S
 for bit_depth", `pngset.c:1242-1256`) when a grey or RGB sample value does not fit the bit depth
 and keeps the value as read. Standard (`png-3.md §11.3.1.1`): the same lengths; palette entries
 at most the palette count; for depth below 16 decoders must mask the unused high bits:
-`png_do_expand` masks the value to the depth for grey below 8 bits (`pngrtran.c:4543`,
-(`pngrtran.c:4544`, and for 8-bit samples (`pngrtran.c:4632`), RGB 8-bit
-(`pngrtran.c:4686-4688`), so no departure when the application asks for expansion (uncertain:
-other transform paths, such as `png_set_background`, compare the stored value
+`png_do_expand` masks the value to the depth: grey 1, 2 and 4 bits
+(`pngrtran.c:4544`, `pngrtran.c:4572`, `pngrtran.c:4597`), grey 8 bits (`pngrtran.c:4632`) and
+each of red, green, blue at 8 bits (`pngrtran.c:4686-4688`); 16-bit values are compared whole
+(`pngrtran.c:4706-4711`). So there is no departure when the application asks for expansion
+(uncertain: other transform paths, such as `png_set_background`, compare the stored value
 (`pngrtran.c:3374-3722`) and were not checked for masking).
 
 ## 4. The image data
@@ -572,8 +587,12 @@ skipped and its CRC checked (`pngrutil.c:4349-4358`).
 **Trailing zlib data**: bytes after the stream's end in the same IDAT chunk: benign "Extra
 compressed data" (`pngrutil.c:4285`), the standard says a decoder should ignore them
 (`png-3.md §11.2.3`); the chunk's remaining data is skipped by `png_read_finish_IDAT`
-(`pngrutil.c:4357`). **More IDAT chunks after the stream's end** are met only by `png_read_end`:
-(`pngrutil.c:4357`). **More IDAT chunks after the stream's end** are met only by `png_read_end`:
+(`pngrutil.c:4357`). **More IDAT chunks after the stream's end** are met only by `png_read_end` (the reader never
+looks at them before; [simple] never at all): such an IDAT is skipped, **silently** if no non-IDAT
+chunk came between it and the last IDAT, and with benign "..Too many IDATs found" if one did
+(`pngread.c:744-751`, section 2.1). The zero-length IDAT is never reported in the first case, and
+the rule is the same whatever the length, because the stream has ended
+(`PNG_FLAG_ZSTREAM_ENDED`, set at `pngrutil.c:4281` or `pngrutil.c:4337-4341`).
 
 **Adler-32 mismatch**: `Z_DATA_ERROR` "incorrect data check": fatal if zlib reports it while
 `png_read_IDAT_data` wants output (a stream whose trailer sits in the same input buffer as the
@@ -734,8 +753,8 @@ chunks are an error) are not checked: departure 12.
   invalid, though the chunk counts as seen; the ranges are `png-3.md §11.3.5.1`'s. The handler
   sets `PNG_AFTER_IDAT` if an IDAT has been seen (`pngrutil.c:2358-2359`).
 - **oFFs** (`pngrutil.c:2122-2141`): two signed 32-bit offsets and a unit byte, stored as read;
-  **pCAL** (`pngrutil.c:2149-2270`): at least 13 bytes after the purpose string
-  (`endptr - buf <= 12` is benign "invalid", `pngrutil.c:2190-2194`), parameter count matching the
+  **pCAL** (`pngrutil.c:2149-2270`): at least 13 bytes counting the purpose
+  string's terminating 0 (`endptr - buf <= 12`, `buf` on that 0, is benign "invalid", `pngrutil.c:2190-2194`), parameter count matching the
   equation type for the four known types (benign "invalid parameter count",
   `pngrutil.c:2208-2213`), types above the known ones benign "unrecognized equation type"
   (`pngrutil.c:2217-2219`) but then *continues*, strings must fit (benign "invalid data");
@@ -836,13 +855,41 @@ These seed `Png.Spec.Quirks`. Where the standard only *recommends*, the entry sa
    (`png-3.md §5.6`). Accepts, and the order decides which chunk survives. (d) PLTE with a bad CRC
    in a colour type 2/6 image is **used** after a warning (`pngrutil.c:1049-1063`). Accepts. All.
    Sure.
-9. **IDAT chunks that are not consecutive.** The standard requires consecutive IDATs
-   (`png-3.md §11.2.3`). [seq]: a non-IDAT chunk between IDATs while rows are still missing is
-   fatal "Not enough image data" (`pngrutil.c:4201-4210`); once the zlib stream has ended, a later
-   IDAT is only skipped, with a benign "..Too many IDATs found" in `png_read_end`
-   (`pngread.c:744-751`), so such a file decodes (the extra IDAT ignored). [prog]: the same split
-   (`pngpread.c:420-426`, `pngpread.c:227-229`). [simple]: never reads after the image, so it
-   IDAT is skipped, and `png_read_end` warns ("..Too many IDATs found") only if a non-IDAT
+9. **IDAT chunks that are not consecutive.** The standard requires the IDAT chunks to be
+   consecutive (`png-3.md §11.2.3`). What each reader does with a non-IDAT chunk between IDATs
+   (call the chunks after it "late IDATs"):
+   - [seq] and [simple], rows still missing: fatal "Not enough image data" at the `png_read_row`
+     that needs more input (`pngrutil.c:4201-4210`), whatever the intervening chunk is.
+   - [seq], all rows read, then `png_read_end`: the intervening chunk, and the late
+     IDAT, are met by `png_read_end` (after `png_read_finish_IDAT` has set
+     `PNG_FLAG_ZSTREAM_ENDED`, `pngread.c:690-692`, `pngrutil.c:4337-4341`, unless the
+     application set IDAT's handling to unknown, `pngread.c:690-691`). The intervening chunk sets
+     `PNG_HAVE_CHUNK_AFTER_IDAT` (`pngread.c:709-713`); the late IDAT is then **benign** "..Too many
+     IDATs found" (`pngread.c:744-749`, the flag is set) and its data is skipped
+     (`pngread.c:751`). So with the default benign-as-warning the file decodes, the late IDAT
+     being ignored. A **consecutive extra IDAT** (no chunk between it and the last IDAT, stream
+     ended) is skipped with **no message at all** (`length > 0 && !ZSTREAM_ENDED` is false and
+     the flag is clear). An IDAT with data that meets a stream that has **not** ended is reported
+     ("..Too many IDATs found") only if `png_read_finish_IDAT` did not run, that is when the
+     application gave IDAT a non-default handling (`pngread.c:690-691`); that branch uses the
+     one-dot message ".Too many IDATs found" (`pngread.c:725-731`).
+   - [prog]: a consecutive extra IDAT never reaches `png_push_read_chunk`: `png_push_read_IDAT`
+     reads the next header itself and keeps going in IDAT mode when it is an IDAT
+     (`pngpread.c:408-431`), so its data goes to `png_process_IDAT_data`; with the stream ended
+     the loop does not run and the whole chunk gives warning "Extra compression data in IDAT"
+     (`pngpread.c:603-605`). No benign error. A **late IDAT after a non-IDAT chunk** does reach
+     `png_push_read_chunk` (`pngpread.c:181-278`), since the non-IDAT header was handed over
+     (`pngpread.c:420-428`): it sets `PNG_HAVE_CHUNK_AFTER_IDAT` since `PNG_AFTER_IDAT` is set (`pngpread.c:205-206`), so it
+     is not skipped even when empty (`pngpread.c:221-224`), and `PNG_AFTER_IDAT` makes it
+     **benign** "Too many IDATs found" (`pngpread.c:227-229`: unconditional in this case, one
+     dot less than [seq]'s message, no `..`). It then re-enters IDAT mode, **calls the info
+     callback a second time** (`pngpread.c:273`; `png_push_have_info` has no once-only guard,
+     `pngpread.c:884-888`) and resets `zstream.avail_out`/`next_out` (`pngpread.c:274-277`); its
+     data is then dropped with "Extra compression data in IDAT" (the stream has ended,
+     `pngpread.c:603-605`). Uncertain: not run.
+   - [simple]: never reads after the last row (`pngread.c:3125`), so late IDATs are never seen.
+   Rejects what the standard forbids in the missing-rows case, accepts (and ignores) the late
+   IDAT otherwise. Sure about the conditions, which are read from the code; not run.
 10. **IEND with data and IEND CRC.** IEND with a non-empty data field is a benign error (accepted,
     `pngrutil.c:1098-1099`); `png-3.md §11.2.4` says the field is empty. A bad IEND CRC is a warning
     only (`pngrutil.c:1101`); the standard allows a fatal error (`png-3.md §13.1`). Accepts. All

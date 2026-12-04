@@ -239,7 +239,8 @@ more than its input. `readImage` cuts each call to its input and room. -/
 def liar : Inflate where
   State := Unit
   init := ()
-  step := fun s _ room => ({ out := List.replicate (room + 5) 7, used := 1000, status := .needMore }, s)
+  step := fun s _ room =>
+    ({ out := List.replicate (room + 5) 7, used := 1000, status := .needMore }, s)
 
 #guard readImage liar [2] 3 [[1], [2]] == some ([7, 7], .extra)
 #guard readImage liar [2, 3] 3 [[1], [2, 3]] == some ([7, 7, 7, 7, 7], .needMore)

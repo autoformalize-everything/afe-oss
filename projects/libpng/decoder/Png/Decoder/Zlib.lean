@@ -49,8 +49,9 @@ an `Array` and returns it as a list.
 ## `readImage`
 
 It follows libpng's progressive reader, `png_process_IDAT_data` (`pngpread.c:496-606`), with the
-whole datastream given in one `png_process_data` call (`docs/PLAN.md`, section 3): it is where the
-three quirks of this module come from. `rows` is each row's size in bytes, filter byte included,
+whole datastream given in one `png_process_data` call (`docs/PLAN.md`, section 3), in the default
+configuration that `Quirks.libpng` describes: it is where the three quirks of this module come
+from. The sequential reader (`png_read_row`) is not modelled. `rows` is each row's size in bytes, filter byte included,
 in order, and `full` the room of a call once every row is written. The loop runs over the payloads
 and the rows that remain:
 
@@ -63,9 +64,11 @@ and the rows that remain:
   (zlib's `Z_BUF_ERROR`): libpng's test is any return other than `Z_OK` and `Z_STREAM_END`
   (`pngpread.c:544-567`);
 * before the last row is written, a failing call is `none` (the row it would fill is lost: the
-  test comes before the row is processed), and so is the end of the stream or of the IDAT data;
+  test comes before the row is processed), and so is the end of the stream or of the IDAT data:
+  rows are missing, an error by the reference application's rule (`docs/PLAN.md`, section 3);
 * after it, a failing call is `.error` ("Truncated compressed data in IDAT",
-  `pngpread.c:553-555`), output is `.extra` (`pngpread.c:576-588`), the IDAT data running out is
+  `pngpread.c:553-555`), output is `.extra` ("Extra compressed data in IDAT",
+  `pngpread.c:576-588`), the IDAT data running out is
   `.needMore` ("Not enough compressed data", `pngpread.c:420-425`), and the end of the stream is
   `.streamEnd` when every byte was used, `.unused` when the bytes left all lie in the last payload
   (`png-3.md §11.2.3`) and `.trailing` when some lie in a payload that another follows; libpng

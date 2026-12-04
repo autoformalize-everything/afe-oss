@@ -21,7 +21,9 @@
       schedule is a list of calls, each with the length of the input window offered and the room
       for output (Png/Ffi/Smoke.lean says how a run goes and what a record holds). Also reset, and
       two continuations of one state (the interfaces are pure).
-   4. The words of Png.Ffi.Unit.Bytes against the C helpers of unit/unit.h. */
+   4. The same comparisons on 300 pseudo-random streams (a fixed seed), damaged or not, with
+      random schedules.
+   5. The words of Png.Ffi.Unit.Bytes against the C helpers of unit/unit.h. */
 
 #include <lean/lean.h>
 #include <png.h>
@@ -1175,6 +1177,99 @@ static void check_zlib(void)
     free(dict.p);
 }
 
+/* A fixed-seed pseudo-random run (xorshift64): streams made of random stored blocks, or by zlib
+   from random data, each left whole or damaged in one way, and schedules of random windows and
+   room, through the same comparisons. The stored references are compared on the stored streams
+   whose damage leaves them stored from the first block on: a cut, one of the two header bytes
+   replaced, a changed byte of the trailer. */
+static uint64_t prng_state = 0x243f6a8885a308d3ull;
+
+static uint32_t prng_below(uint32_t n)
+{
+    prng_state ^= prng_state << 13;
+    prng_state ^= prng_state >> 7;
+    prng_state ^= prng_state << 17;
+    return n != 0 ? (uint32_t)(prng_state >> 11) % n : 0;
+}
+
+static void check_random(void)
+{
+    static const uint32_t windows[] = {0, 1, 2, 3, 4, 5, 7, 13, 64, 100, 1000, 65536};
+    static const uint32_t rooms[] = {0, 1, 2, 3, 5, 7, 16, 100, 1000, 65536};
+    const int streams = 300;
+    int before = failures, with_stored = 0, damaged = 0;
+
+    for (int it = 0; it < streams; it++) {
+        size_t n = prng_below(4) == 0 ? prng_below(10) : prng_below(3000);
+        uint8_t *payload = malloc(n + 1);
+        unsigned shape = prng_below(3);
+        int is_stored = prng_below(2) == 0;
+        int damage = (int)prng_below(6);
+        int stored_ok = is_stored && damage != 1 && damage != 5;
+        buf z = {0};
+        struct segment segs[7];
+        size_t nsegs = 1 + prng_below(5);
+        char name[64];
+
+        if (payload == NULL)
+            die("out of memory");
+        for (size_t i = 0; i < n; i++)
+            payload[i] = shape == 0 ? (uint8_t)prng_below(256)
+                         : shape == 1 ? (uint8_t)"abcab"[i % 5] : (uint8_t)(i / 7);
+        if (is_stored) {
+            size_t blocks[64], nblocks = 0, left = n;
+            while (nblocks < 63 && left > 0 && prng_below(5) != 0) {
+                size_t len = prng_below(4) == 0 ? 0 : prng_below((uint32_t)left + 1);
+                blocks[nblocks++] = len;
+                left -= len;
+            }
+            blocks[nblocks++] = left;
+            stored_stream(&z, payload, n, blocks, nblocks);
+        } else {
+            uLongf size = compressBound((uLong)n);
+            int level = (int)prng_below(10);
+
+            z.p = malloc(size);
+            z.cap = size;
+            if (z.p == NULL || compress2(z.p, &size, payload, (uLong)n, level) != Z_OK)
+                die("compress2 failed");
+            z.n = size;
+        }
+        /* 0: whole; 1: a bit of a random byte flipped; 2: cut; 3: a header byte replaced; 4: a
+           byte of the trailer changed; 5: a random byte after the header replaced */
+        if (damage == 1)
+            z.p[prng_below((uint32_t)z.n)] ^= (uint8_t)(1u << prng_below(8));
+        else if (damage == 2)
+            z.n = prng_below((uint32_t)z.n);
+        else if (damage == 3)
+            z.p[prng_below(2)] = (uint8_t)prng_below(256);
+        else if (damage == 4)
+            z.p[z.n - 1 - prng_below(4)] ^= (uint8_t)(1 + prng_below(255));
+        else if (damage == 5)
+            z.p[2 + prng_below((uint32_t)z.n - 2)] = (uint8_t)prng_below(256);
+        damaged += damage != 0;
+        with_stored += stored_ok;
+
+        /* The last segment gives every stream a chance to end. */
+        for (size_t k = 0; k < nsegs; k++) {
+            segs[k].window = windows[prng_below(sizeof windows / sizeof windows[0])];
+            segs[k].room = rooms[prng_below(sizeof rooms / sizeof rooms[0])];
+            segs[k].count = 1 + prng_below(is_stored ? 60 : 200);
+        }
+        segs[nsegs] = (struct segment){65536, 65536, 3};
+        snprintf(name, sizeof name, "random %s stream %d, damage %d",
+                 is_stored ? "stored" : "compressed", it, damage);
+        check_stream(name, &z, "random schedule", segs, nsegs + 1, stored_ok);
+        if (it % 5 == 0)
+            check_branches(name, &z);
+        free(z.p);
+        free(payload);
+    }
+    printf("ffi_smoke: zlib: %d random streams (%d damaged, %d also against the stored "
+           "references), fixed seed: %s\n",
+           streams, damaged, with_stored, failures == before ? "all equal" : "NOT all equal");
+}
+
 /* ---- 4. The wire format of the unit harnesses -------------------------------------------- */
 
 static void check_format(void)
@@ -1230,6 +1325,7 @@ int main(void)
 
     check_apps();
     check_zlib();
+    check_random();
     check_format();
 
     lean_finalize_task_manager();

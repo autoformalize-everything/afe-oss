@@ -204,6 +204,8 @@ prints a line `ffi_smoke: FAILED: ...` and the exit status is 1. It checks:
   first calls and continue from one state do not see each other;
 - `Png.Oracle.Zlib.stored` and `Png.Decoder.Zlib.stored` against the same records, on the streams
   of stored blocks and on those they reject as zlib does;
+- the same comparisons on 300 pseudo-random streams (a fixed seed): random stored blocks or
+  zlib's output for random data, whole, cut, or with a byte changed, with random windows and room;
 - the words of `Png.Ffi.Unit.Bytes` against `unit/unit.h`.
 
 `Png.Ffi.Smoke` (the Lean half) says how a schedule is run and what a record holds.

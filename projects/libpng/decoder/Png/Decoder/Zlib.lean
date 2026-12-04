@@ -51,9 +51,9 @@ an `Array` and returns it as a list.
 It follows libpng's progressive reader, `png_process_IDAT_data` (`pngpread.c:496-606`), with the
 whole datastream given in one `png_process_data` call (`docs/PLAN.md`, section 3), in the default
 configuration that `Quirks.libpng` describes: it is where the three quirks of this module come
-from. The sequential reader (`png_read_row`) is not modelled. `rows` is each row's size in bytes, filter byte included,
-in order, and `full` the room of a call once every row is written. The loop runs over the payloads
-and the rows that remain:
+from. The sequential reader (`png_read_row`) is not modelled. `rows` is each row's size in bytes,
+filter byte included, in order, and `full` the room of a call once every row is written. The loop
+runs over the payloads and the rows that remain:
 
 * each non-empty payload is fed in calls while it has bytes left and the stream has not ended
   (`pngpread.c:515-516`); a call's room is what is left of the current row, renewed only once the

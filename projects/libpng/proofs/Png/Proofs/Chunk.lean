@@ -9,7 +9,7 @@ import Png.Proofs.Crc
 `Quirks`: the eight-byte signature (`png-3.md §5.2`), then chunks, each a four-byte length (most
 significant byte first, `png-3.md §7.1`, at most `2 ^ 31 - 1`), a four-byte type made of letters
 (`png-3.md §5.3`, `png-3.md §5.4`), the data and a four-byte CRC over the type and the data
-(`png-3.md §5.5`), up to and including the first IEND chunk.
+(`png-3.md §5.3`, `png-3.md §5.5`), up to and including the first IEND chunk.
 
 * `toSpec` reads a decoder chunk as a spec chunk. The two structures have the same three fields
   (the type, the data, and whether the stored CRC is the chunk's), so `toSpec` copies them: there
@@ -54,16 +54,20 @@ the quirks, which both sides read from the same `Quirks`.
 
 ## How the decoder's loop is unfolded
 
-Lean gives no usable equation for `Png.Decoder.Chunk.chunks`: generating `chunks.eq_def`, which
-`simp [chunks]` needs too, does not finish (a run of `#check @chunks.eq_def` was stopped at 10 GB
-of memory), nor does checking a step by `rfl`. As far as the scratch runs showed, the cause is
-reducing `uint32 l0 l1 l2 l3` on unknown bytes, a sum of products with literals such as
-`16777216`. So `decoder_chunks_succ_cons` takes a step apart by hand: it unfolds `chunks` into
-the `Nat.brecOn` that structural recursion compiles it to (`decoder_chunks_succ`), names the
-recursive call (`decoder_brecOn_go_fst`), replaces `uint32` and the CRC function by variables,
-and only then compares the body with the stated step by `rfl`, which then has no arithmetic to do.
-The spec's `readChunk` is taken apart the same way (`spec_readChunk_cons`), with `getUint32` and
-the CRC function replaced by variables.
+Lean gives no usable equation for `Png.Decoder.Chunk.chunks`: generating its equations,
+`chunks.eq_def` or the ones `simp [chunks]` rewrites with, does not finish
+(`#check @chunks.eq_def` alone was past 6 GB of memory after half a minute), nor does checking
+one step by `rfl`. The cause is the literals of `uint32`,
+`a.toNat * 16777216 + b.toNat * 65536 + ...`, unfolded on unknown bytes. In a scratch copy of
+`chunks` with `uint32` written `((a.toNat * 256 + b.toNat) * 256 + c.toNat) * 256 + d.toNat`,
+`eq_def` took two seconds and a step held by `rfl`; with `uint32` opaque, `eq_def` took two
+seconds too; with it marked `@[irreducible]`, `eq_def` still did not finish. So
+`decoder_chunks_succ_cons` takes a step apart by hand: it unfolds `chunks` into the `Nat.brecOn`
+that structural recursion compiles it to (`decoder_chunks_succ`), names the recursive call
+(`decoder_brecOn_go_fst`), replaces `uint32` and the CRC function by variables, and only then
+compares the body with the stated step by `rfl`, which then has no arithmetic to do. The spec's
+`readChunk` is taken apart the same way (`spec_readChunk_cons`), with `getUint32` and the CRC
+function replaced by variables.
 -/
 
 namespace Png.Proofs.Chunk

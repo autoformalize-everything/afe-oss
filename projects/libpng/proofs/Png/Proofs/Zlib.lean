@@ -55,8 +55,9 @@ The decoder's `readLoop` and the spec's `readFrom` are the same loop over the pa
 that remain, with these differences, each of which the proof settles:
 
 * the decoder carries the length of the current input (`len`) where the spec takes `input.length`:
-  `Read.readLoop_eq` assumes `len = input.length`, which holds at the start (the empty input) and
-  after each call (`len - used` is the length of the rest, `used` being cut to the length);
+  `Read.readLoop_eq` assumes `len = input.length`, which holds at the start (the empty input), at
+  each next payload (`p.length`) and after each call (`len - used` is the length of the rest,
+  `used` being cut to the length);
 * the decoder cuts a call's `used` and `out` itself (`min r.1.used len`, `take room`), where the
   spec's `Inflate.call` does (`Read.call_toSpec`);
 * the output so far is an `Array` on the decoder's side and a list on the spec's, `(acc ++ out)`
@@ -65,16 +66,20 @@ that remain, with these differences, each of which the proof settles:
   other (`Read.failed_iff`), and no rows left is `rows.isEmpty` on one and `rows = []` on the other;
 * `After` and `Status` are renamed (`Read.afterToSpec_ofEnd`, `Read.status_eq_iff`).
 
-The two recursions end for different reasons, but the equality does not depend on that: the proof
-is by the decoder's own induction principle (`Decoder.Zlib.readLoop.induct`), with the spec's
-equation lemmas, in eleven cases for the ways the loop can go: the payload is used up (the last
-one, with rows left or none, or another follows); a call failed (with no rows left, or some); no
-rows are left and the call wrote something, or ended the stream, or neither (and the loop goes
-on); rows are left and the call ended the stream (with the last row written, or not), or did not
-(and the loop goes on). `decoder_decompress_eq_spec` follows: both start with `run` on the
-concatenated payloads with room for one byte more than the rows (the same on both sides, `toSpec`
-only renaming the status) and, failing that test, go by what `readImage` met (`readImage_eq`) and
-by the three quirks that accept what comes after the image.
+Neither loop runs on fuel: each is a well-founded recursion on a measure of the same shape (the
+payloads that remain, the length of the current one, what remains to write of the rows), the
+decoder's with its carried `len` where the spec has `input.length`. So no lemma about fuel or
+termination is needed: the proof is by the decoder's own induction principle
+(`Decoder.Zlib.readLoop.induct`), with the spec's equation lemmas, in eleven cases for the ways the
+loop can go: the payload is used up (the last one, with rows left or none, or another follows); a
+call failed (with no rows left, or some); no rows are left and the call wrote something, or ended
+the stream, or neither (and the loop goes on); rows are left and the call ended the stream (with
+the last row written, or not), or did not (and the loop goes on).
+
+`decoder_decompress_eq_spec` follows: both start with `run` on the concatenated payloads with room
+for one byte more than the rows (the same on both sides, `toSpec` only renaming the status) and,
+failing that test, go by what `readImage` met (`readImage_eq`) and by the three quirks that accept
+what comes after the image.
 
 Nothing is assumed of the arguments: the abstract inflate is any one, the rows and the payloads
 are any lists (empty ones, and rows of size 0, included), and the quirks are any.
@@ -467,11 +472,6 @@ def nextCopy (d : Decoder.Zlib.Stored.State) (x : UInt8) : Decoder.Zlib.Stored.S
   let b := (d.b + a) % 65521
   if d.length ≤ 1 then { d with mode := d.afterBlock, length := 0, a, b }
   else { d with length := d.length - 1, a, b }
-
-/-- The decoder's next state after a stored byte is the same state as the spec's. -/
-theorem related_next_copy {d : Decoder.Zlib.Stored.State} {s : Spec.Zlib.Stored.State}
-    (h : Related d s) (hm : d.mode = .copy) (x : UInt8) :
-    Related (nextCopy d x) (s.take x).1 := related_copy h hm x
 
 /-- The spec's reference in `copy` mode: a stored byte is read when there is room for it. -/
 theorem spec_go_copy {s : Spec.Zlib.Stored.State} (hsm : s.mode = .copy) (x : UInt8)

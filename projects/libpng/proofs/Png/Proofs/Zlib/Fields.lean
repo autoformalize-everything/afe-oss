@@ -8,8 +8,10 @@ The stored-blocks reference reads each field of a zlib stream (the two header by
 byte, `LEN` and `NLEN`, the four bytes of a dictionary identifier or of the Adler-32 check value)
 from the bytes that arrive one at a time. The decoder's (`Png.Decoder.Zlib.Stored`) shifts them into
 one `UInt32` and tests it with shifts and masks; the spec's (`Png.Spec.Zlib.Stored`) keeps them in a
-list and tests them with `Nat` arithmetic, as `png-3.md §10.1` states the rules: `be`, `headerOk`,
-`% 2`, `/ 2 % 4`, `l0 + 256 * l1`. The lemmas here say that the two readings of a field agree, one
+list and tests them with `Nat` arithmetic: `be` for a number and `headerOk` for the header, whose
+rules are `png-3.md §10.1`'s; `% 2` and `/ 2 % 4` for the `BFINAL` and `BTYPE` bits of a block
+header and `l0 + 256 * l1` for `LEN`, which are the stored blocks' of RFC 1951 (section 3.2.4, as
+`Png.Spec.Zlib.stored` cites it). The lemmas here say that the two readings of a field agree, one
 lemma per test the decoder makes, in the form the decoder's source has, so that a proof about the
 decoder can use them as they stand:
 

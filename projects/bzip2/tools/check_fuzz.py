@@ -159,6 +159,16 @@ def check_build(problems: list[str], linked: set[str]) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
+    setup = [p for p in ("build.sh", "README.md", "unit") if (FUZZ / p).exists()] + [p.name for p in FUZZ.glob("*.c")]
+    if not setup:  # a new project, before its fuzz/ task: nothing to check, unless asked to build or run it
+        if "--build" in args or "--fuzz-toml" in args:
+            print("check_fuzz: no fuzz/build.sh, harnesses or README.md: nothing to build or run")
+            return 1
+        print("check_fuzz: ok (no fuzz setup yet)")
+        return 0
+    if not (FUZZ / "build.sh").exists():
+        print(f"check_fuzz: fuzz/ has {', '.join(sorted(setup))} but no build.sh")
+        return 1
     problems: list[str] = []
     linked = check_sources(problems)
     check_units(problems, linked)

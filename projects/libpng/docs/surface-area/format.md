@@ -215,7 +215,7 @@ flag is set at `pngread.c:709-713` only for non-IDAT chunks) is skipped **silent
 length; one that has data while the zlib stream has not ended, or that follows a non-IDAT chunk, is
 reported. Every other chunk goes to `png_handle_chunk` (`pngread.c:754`).
 
-**[prog] `png_push_read_chunk`** (`pngpread.c:181-278`): waits for 8 bytes
+**[prog] `png_push_read_chunk`** (`pngpread.c:181-288`): waits for 8 bytes
 (`pngpread.c:194-198`), reads the header with `png_read_chunk_header`, then:
 
 - `IDAT`: sets `PNG_HAVE_CHUNK_AFTER_IDAT` if `PNG_AFTER_IDAT` is set (`pngpread.c:205-206`);
@@ -317,8 +317,9 @@ Notes on the table.
   (`pngstruct.h:114-120`). "Known" is not "supported": `acTL`, `fcTL` and `fdAT` have indices and
   table rows, but their handlers are `NULL`, so their rows are never consulted.
 - `Limit`/`NoCheck` apply only after the minimum; "too long" is for chunks with a fixed
-  maximum. IHDR, PLTE, IDAT and IEND skip the length check for ancillary-style benign handling:
-  the critical ones are fatal.
+  maximum. PLTE, IDAT and IEND have no length limit in the table (`NoCheck`, minimum 0); IHDR must
+  be exactly 13 (`pngrutil.c:3050`). A failing check on a critical chunk is fatal
+  (`pngrutil.c:3209-3210`).
 - sBIT and the others "after IHDR" are enforced by step 2 of section 2.2 (the `pos_after` of IHDR
   also makes a second IHDR "out of place": its `pos_before` is `PNG_HAVE_IHDR`).
 - The standard says iCCP and sRGB should not both be present (`png-3.md §11.3.2.3`,
@@ -362,7 +363,7 @@ fatal "Invalid IHDR data" (`png.c:2121`). The tests, with the standard's rule (`
 | combination | type 3 needs depth <= 8; types 2, 4, 6 need depth >= 8; type 0: all depths | Table 12: 0: 1,2,4,8,16; 2: 8,16; 3: 1,2,4,8; 4: 8,16; 6: 8,16 | "Invalid color type/bit depth combination in IHDR" | `png.c:2057-2064` |
 | interlace | 0 or 1 (`>= PNG_INTERLACE_LAST` is 2, `png.h:687`, rejected) | 0 or 1 | "Unknown interlace method in IHDR" | `png.c:2067-2070` |
 | compression | 0 | 0 | "Unknown compression method in IHDR" | `png.c:2073-2076` |
-| filter method | 0 | 0 | "Unknown filter method in IHDR" | `png.c:2113-2118` (without MNG) |
+| filter method | 0 (default build; see MNG filter method 64 below) | 0 | "Unknown filter method in IHDR", and also "Invalid filter method in IHDR" when `PNG_HAVE_PNG_SIGNATURE` is set (a second warning for the same field) | `png.c:2093-2110` (the `PNG_MNG_FEATURES_SUPPORTED` branch, compiled in by default; the `#else` branch at `png.c:2113-2118` is not built) |
 
 On a 64-bit host the architecture test (`png.c:1985-2008`) never fires for a 31-bit width; on a
 32-bit host it limits the width to about 536870905. The two **user limits** are libpng
@@ -665,15 +666,16 @@ chunks are an error) are not checked: departure 12.
 ### 5.1 Colour-space and display chunks
 
 - **gAMA**, `png_handle_gAMA` (`pngrutil.c:1109-1140`): 4 bytes; benign "invalid" if the value
-  exceeds 2^31-1 (`pngrutil.c:1123-1127`); stored as `png_fixed_point` and, if no chunk of higher
+  exceeds 2^31-1 (`pngrutil.c:1123-1127`; the chunk is dropped); stored as `png_fixed_point` and, if no chunk of higher
   precedence has set `chunk_gamma`, used as the decoder gamma (`pngrutil.c:1135-1136`). The
-  standard (`png-3.md §11.3.2.2`): any unsigned 4-byte value, gamma x 100000: departure 15.
+  standard (`png-3.md §11.3.2.2`) encodes it as a PNG four-byte unsigned integer, limited to
+  0..2^31-1 (`png-3.md §7.1`), so the rejection enforces the standard and is not a departure.
 - **cHRM**, `png_handle_cHRM` (`pngrutil.c:1234-1285`): 32 bytes, eight values; each is read by
   `png_get_int_32_checked` (`pngrutil.c:1216-1232`) as a **signed** two's-complement integer; the
   only value rejected is 0x80000000 (benign "invalid", `pngrutil.c:1255-1258`); everything else
   is stored (`png_set_cHRM_fixed`, `pngset.c:39-62`: no range check), values with the top bit set
-  becoming negative. The standard (`png-3.md §11.3.2.1`): unsigned 4-byte values, x 100000:
-  departure 16. They also set `png_ptr->chromaticities` for RGB-to-grey unless an mDCV was seen
+  becoming negative. The standard (`png-3.md §11.3.2.1`): PNG four-byte unsigned integers, so limited to 0..2^31-1
+  (`png-3.md §7.1`), x 100000; libpng accepts the forbidden values: departure 15. They also set `png_ptr->chromaticities` for RGB-to-grey unless an mDCV was seen
   (`pngrutil.c:1269-1273`).
 - **sRGB**, `png_handle_sRGB` (`pngrutil.c:1289-1331`): 1 byte; benign "invalid" if above 3
   (`pngrutil.c:1305-1309`), which is the range of the standard's table
@@ -683,7 +685,7 @@ chunks are an error) are not checked: departure 12.
   the keyword (`pngrutil.c:1360-1365`, table minimum 14); the keyword is the bytes up to the first
   0, at most 79, at least 1 (`pngrutil.c:1368-1372`, benign "bad keyword", `pngrutil.c:1542`);
   its characters are not checked (the standard requires printable Latin-1 without leading,
-  trailing or doubled spaces, `png-3.md §11.3.2.3`: departure 18). The compression byte must
+  trailing or doubled spaces, `png-3.md §11.3.2.3`: departure 17). The compression byte must
   be 0 ("bad compression method", `pngrutil.c:1379`, `pngrutil.c:1538`). The profile is inflated
   in stages: the 132-byte header, checked by `png_icc_check_length`/`png_icc_check_header`
   (`png.c:1594-1612`, `png.c:1614-1795`: length at least 132 and at most `png_chunk_max`; stated
@@ -714,12 +716,15 @@ chunks are an error) are not checked: departure 12.
   0.00001), then two 32-bit luminances (maximum, minimum, units 0.0001 cd/m2). `png_set_mDCV_fixed`
   (`pngset.c:225-286`) rejects, with a warning only (a `png_chunk_report`, section 0.2), a
   luminance above 0x7FFFFFFF (`pngset.c:261-271`); the chromaticity range check
-  (`png_ITU_fixed_16`, `pngset.c:206-222`) cannot fail for 16-bit inputs. The standard allows any
-  unsigned 4-byte value: departure 17. Rejected values leave the info invalid but the chunk
-  counts as seen.
+  (`png_ITU_fixed_16`, `pngset.c:206-222`) cannot fail for 16-bit inputs. The standard
+  encodes them as PNG four-byte unsigned integers, limited to 0..2^31-1 (`png-3.md §11.3.2.7`,
+  `png-3.md §7.1`), so this rejection enforces the standard and is not a departure. A rejected
+  chunk leaves the info invalid but still counts as seen (a libpng detail).
 - **cLLI**, `png_handle_cLLI` (`pngrutil.c:1931-1951`): 8 bytes, MaxCLL and MaxFALL, units
   0.0001 cd/m2; `png_set_cLLI_fixed` (`pngset.c:162-190`) rejects either above 0x7FFFFFFF with a
-  warning (`pngset.c:174-189`), departure 17. `png-3.md §11.3.2.8`.
+  warning (`pngset.c:174-189`); the standard's values are PNG four-byte unsigned integers,
+  limited to 0..2^31-1 (`png-3.md §11.3.2.8`, `png-3.md §7.1`), so this is not a departure; the
+  chunk counts as seen all the same.
 
 ### 5.2 Image-related chunks
 
@@ -734,7 +739,9 @@ chunks are an error) are not checked: departure 12.
   palette size, `num == num_palette`, else benign "invalid" (`pngrutil.c:2063-2072`);
   `png-3.md §11.3.4.2`.
 - **pHYs**, `png_handle_pHYs` (`pngrutil.c:2096-2115`): two unsigned 32-bit values and a unit
-  byte, stored as read, the unit byte unchecked (the standard: 0 or 1, `png-3.md §11.3.4.3`).
+  byte, stored as read by `png_set_pHYs` (`pngset.c:734-746`), with no 2^31-1 check on the values and the
+  unit byte unchecked. The standard (`png-3.md §11.3.4.3`) makes the values PNG four-byte unsigned
+  integers (0..2^31-1, `png-3.md §7.1`) and defines only units 0 and 1: departure 16.
 - **sPLT**, `png_handle_sPLT` (`pngrutil.c:1560-1690`): the name is read up to the first 0
   (no length or character check; none of the standard's rules for the name,
   `png-3.md §11.3.4.4`, are enforced); fewer than 2 bytes remaining after the name, "malformed
@@ -773,7 +780,7 @@ which the handler reports benign "out of memory" (`pngrutil.c:2441-2443`).
   bytes up to the first 0 or to the end of the chunk, with **no length or character check**
   (`pngrutil.c:2429-2433`); the text is the rest, cut at the first 0 by `strlen`
   (`pngrutil.c:2441`). `png-3.md §11.3.3.2` and `§11.3.3.1` require a keyword of 1 to 79 Latin-1
-  characters: departure 18. A chunk with no 0 byte has an empty text.
+  characters: departure 17. A chunk with no 0 byte has an empty text.
 - **zTXt**, `png_handle_zTXt` (`pngrutil.c:2456-2565`): keyword length 1 to 79 else benign "bad
   keyword" (`pngrutil.c:2506-2507`); at least keyword + 0 + method + one more byte else "truncated"
   (`pngrutil.c:2513-2514`); the method byte must be 0 ("unknown compression type",
@@ -793,7 +800,7 @@ which the handler reports benign "out of memory" (`pngrutil.c:2441-2443`).
 ### 5.4 Limits on ancillary chunks
 
 All of these are dropped (a benign error or a warning), and none of them is in the standard
-(departure 19):
+(departure 18):
 
 - Chunk data above `png_chunk_max` (8,000,000 by default): for the `Limit` rows (eXIf, zTXt,
   sCAL, fdAT) "length exceeds libpng limit" (`pngrutil.c:3178-3187`); for the buffered `NoCheck`
@@ -878,7 +885,7 @@ These seed `Png.Spec.Quirks`. Where the standard only *recommends*, the entry sa
      (`pngpread.c:408-431`), so its data goes to `png_process_IDAT_data`; with the stream ended
      the loop does not run and the whole chunk gives warning "Extra compression data in IDAT"
      (`pngpread.c:603-605`). No benign error. A **late IDAT after a non-IDAT chunk** does reach
-     `png_push_read_chunk` (`pngpread.c:181-278`), since the non-IDAT header was handed over
+     `png_push_read_chunk` (`pngpread.c:181-288`), since the non-IDAT header was handed over
      (`pngpread.c:420-428`): it sets `PNG_HAVE_CHUNK_AFTER_IDAT` since `PNG_AFTER_IDAT` is set (`pngpread.c:205-206`), so it
      is not skipped even when empty (`pngpread.c:221-224`), and `PNG_AFTER_IDAT` makes it
      **benign** "Too many IDATs found" (`pngpread.c:227-229`: unconditional in this case, one
@@ -911,53 +918,54 @@ These seed `Png.Spec.Quirks`. Where the standard only *recommends*, the entry sa
     mask them (`png-3.md §11.3.4.1`). libpng: benign "invalid gray level" or "invalid color"
     for depth 8 or less (`pngrutil.c:1849-1872`); the chunk is dropped. Rejects what the standard
     allows. All. Sure.
-15. **gAMA above 2^31-1 is rejected** (`pngrutil.c:1123-1127`); `png-3.md §11.3.2.2` allows any
-    four-byte unsigned value. Rejects. All. Sure.
-16. **cHRM is read as signed**: a value with the top bit set is stored as a negative number,
-    except 0x80000000, which is rejected (`pngrutil.c:1216-1232`, `pngrutil.c:1247-1258`). The
-    standard says unsigned (`png-3.md §11.3.2.1`). Decodes differently. All. Sure.
-17. **cLLI and mDCV luminances above 0x7FFFFFFF are rejected** with a warning, the chunk still
-    counting as seen (`pngset.c:174-189`, `pngset.c:261-271`); the standard: four-byte unsigned
-    (`png-3.md §11.3.2.7`, `png-3.md §11.3.2.8`). Also cICP with a non-zero matrix coefficient is
-    not stored (`pngset.c:150-153`), which the standard forbids anyway (`png-3.md §11.3.2.6`).
-    Rejects. All. Sure.
-18. **Keywords and names are not validated.** tEXt keywords have no length or character check
+15. **cHRM values above 2^31-1 are accepted.** cHRM values are PNG four-byte unsigned integers
+    (`png-3.md §11.3.2.1`), limited to 0..2^31-1 (`png-3.md §7.1`). libpng reads each with
+    `png_get_int_32_checked`, which accepts every top-bit-set value but 0x80000000
+    (`pngrutil.c:1216-1232`, `pngrutil.c:1256-1259`), and `png_set_cHRM_fixed` stores them as
+    negative `png_fixed_point`s with no range check (`pngset.c:39-62`). Accepts what the standard
+    forbids; valid values are decoded as the standard says. All readers. Sure.
+16. **pHYs values and unit are not checked.** `png_handle_pHYs` stores `res_x` and `res_y` from
+    `png_get_uint_32` with no 2^31-1 check and any unit byte (`pngrutil.c:2096-2115`,
+    `pngset.c:734-746`). `png-3.md §11.3.4.3` makes the values PNG four-byte unsigned integers
+    (0..2^31-1, `png-3.md §7.1`) and defines only units 0 and 1. Accepts what the standard
+    forbids. All readers. Sure.
+17. **Keywords and names are not validated.** tEXt keywords have no length or character check
     (`pngrutil.c:2429-2433`); zTXt, iTXt, iCCP keywords are checked only for length 1-79
     (`pngrutil.c:2506`, `pngrutil.c:2619`, `pngrutil.c:1368-1372`); sPLT names, language tags and
     translated keywords not at all (`pngrutil.c:1612-1618`, `pngrutil.c:2637-2660`). The standard:
     printable Latin-1 and single inner spaces, 1-79 bytes, sPLT names unique, sPLT sample depth 8
     or 16, BCP 47 tags (`png-3.md §11.3.3.1`, `png-3.md §11.3.4.4`, `png-3.md §11.3.3.4`). Accepts.
     All. Sure. (Writing does check keywords, `pngwutil.c:1151`; out of scope.)
-19. **Memory limits that the standard does not have**: ancillary chunk data over 8,000,000 bytes
+18. **Memory limits that the standard does not have**: ancillary chunk data over 8,000,000 bytes
     and decompressed text or profiles over that, and more than 998 text and sPLT chunks, are
     dropped (section 5.4). Rejects what the standard allows. All. Sure for the default numbers
     (`pnglibconf.h.prebuilt`, uncitable subdirectory); the values change with
     `png_set_chunk_malloc_max` and `png_set_chunk_cache_max`.
-20. **zTXt/iCCP etc. trailing data**: `png-3.md §10.3` says compressed text streams are not split
+19. **zTXt/iCCP etc. trailing data**: `png-3.md §10.3` says compressed text streams are not split
     across chunks; libpng accepts extra bytes after the zlib stream as a warning (benign) and
     stores the text (`pngrutil.c:795`): Accepts. Sure.
-21. **Image data too long or too short.** Too much compressed or decompressed data after the last
+20. **Image data too long or too short.** Too much compressed or decompressed data after the last
     row is benign / a warning, the image is kept ("Extra compressed data", "Too much image data",
     `pngrutil.c:4285`, `pngrutil.c:4311-4313`; [prog] `pngpread.c:570-581`). Too little: fatal
     in [seq] "Not enough image data" (`pngrutil.c:4210`, `pngrutil.c:4310`) but **silent in
     [prog]** when the zlib stream ends early (section 4.5): the standard calls missing data an
     error (`png-3.md §13.1`, "unexpected end-of-stream"). [prog]: accepts; [seq]: consistent.
     Sure about the code; the [prog] case not run.
-22. **zlib trailer and truncated streams.** A zlib stream without its end marker and Adler-32:
+21. **zlib trailer and truncated streams.** A zlib stream without its end marker and Adler-32:
     [seq] error only if no input is left (`pngrutil.c:4207-4210`), otherwise accepted; [prog]
     fatal "Not enough compressed data" if the next chunk is not IDAT (`pngpread.c:422-426`), or
     accepted if the application stops there. `png-3.md §10.1` requires the check value. Accepts.
     Uncertain: depends on zlib's consumption; not run.
-23. **[prog] turns invalid deflate data into a benign "ADLER32 mismatch" and stops silently**
+22. **[prog] turns invalid deflate data into a benign "ADLER32 mismatch" and stops silently**
     (`pngpread.c:559-560`), while [seq] is fatal (`pngrutil.c:4294`). Accepts the corrupt image
     in [prog]. Sure.
-24. **Out-of-range palette indexes** are not altered; libpng counts and reports them only at
+23. **Out-of-range palette indexes** are not altered; libpng counts and reports them only at
     `png_read_end` ([seq], benign; `pngread.c:696-699`), never in [prog] or [simple].
     `png-3.md §11.2.2` calls it an error and `png-3.md §13.1` requires opaque black. The
     expansion code reads a zero-filled table, which is black (`pngset.c:813-818`), so the
     displayed result is as required when the application asks for expansion. Uncertain (see
     section 3.2).
-25. **Ancillary CRC errors are warnings by default** and the chunk is dropped
+24. **Ancillary CRC errors are warnings by default** and the chunk is dropped
     (`pngrutil.c:345-348`); the standard allows a decoder to treat a CRC mismatch as fatal or not
     (`png-3.md §13.1`): consistent. Listed because the manual states the opposite
     (`libpng-manual.txt:485`).

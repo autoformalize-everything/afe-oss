@@ -318,7 +318,9 @@ has merged (its `fix` texts refer to `tests/vectors/README.md`), and check it wi
 the decoder or in the quirks is a person's (a new quirk needs a witness in `checks/`).
 
 Without a structure-aware mutator a PNG fuzzer stops at the first CRC and the zlib Adler-32; `fuzz/mutator` is part of the plan
-for that reason, as `fix_crcs` is in bzip2's.
+for that reason, as `fix_crcs` is in bzip2's. `mutator_diff` is the one harness with no standing campaign: it tests the
+mutator, a tool of the other campaigns, and not libpng or the oracle, so its task runs it once for a minute and
+`check_fuzz.py --build` runs it over the seed corpus.
 
 ## 9. Tasks
 
@@ -451,8 +453,8 @@ need: their checks (`checks/oracle/rows.lean`, `idat.lean`, `plte-trns.lean`) st
   unit-harness scaffolding and a smoke test); the shim and the reference application are files of their own and the natural
   pieces. The mark is `[agent] effort = "max"` in the task's `task.toml`, as the plan task asks. afe-fleet's README
   ("Models and effort") defines that table: it applies to a task's attempts and to their reviews, and an optional
-  `[agent.work]` sub-table would limit it to the attempts, as afe-tasks' bzip2 tasks (`tasks/bzip2/proofs/crc/task.toml`)
-  have it: a person copying this tree may prefer that.
+  `[agent.work]` sub-table would limit it to the attempts, as the bzip2 tasks of afe-tasks that set an effort (9 of its 29,
+  for example `tasks/bzip2/proofs/crc/task.toml`) have it: a person copying this tree may prefer that.
 
 ## 11. What was checked while planning
 
@@ -495,11 +497,47 @@ So that a reviewer knows which numbers to trust (scratch work, outside the repos
   (a simulated tree); the toml check of `tools/check_fuzz.py` accepts `plan/fuzz.toml` against a simulated `fuzz/` tree;
   `tools/lint_style.py` passes. `tools/check_citations.py` does not read `plan/` or `checks/`: a copy of it pointed there
   accepted every citation of the task texts and checks.
-- **After review.** The task graph was recomputed from the `task.toml` files by a script: the table of section 9, the waves,
-  the edges of the layer diagram, each task's `## Files` against its `paths`, and, for every `checks/<id>.lean`, the modules
-  it imports, opens or names against its task's own modules and transitive `deps`. That is how `oracle/rows` and `oracle/idat`
-  were found to lack dependencies (section 9 has them now). The three checks that start from the state after an IHDR (`rows`,
-  `idat`, `plte-trns`) were elaborated against scratch stub modules that import only what the C functions need: the earlier
-  versions stop at `unknown namespace`, the ones with their `import` lines resolve. Every `§` citation of `plan/`, `checks/`
-  and this file was read against the section it names (three that sent IHDR to the PLTE section were corrected); and the
-  copy of `check_citations.py` over `plan/` and `checks/` still accepts every citation.
+- **After an earlier review.** The task graph was recomputed from the `task.toml` files by a script: the table of section 9,
+  the waves, the edges of the layer diagram, each task's `## Files` against its `paths`, and, for every `checks/<id>.lean`,
+  the modules it imports, opens or names against its task's own modules and transitive `deps`. That is how `oracle/rows` and
+  `oracle/idat` were found to lack dependencies (section 9 has them now). The three checks that start from the state after an
+  IHDR (`rows`, `idat`, `plte-trns`) were elaborated against scratch stub modules that import only what the C functions need:
+  the earlier versions stop at `unknown namespace`, the ones with their `import` lines resolve. Every `§` citation of
+  `plan/`, `checks/` and this file was read against the section it names (three that sent IHDR to the PLTE section were
+  corrected); and the copy of `check_citations.py` over `plan/` and `checks/` still accepts every citation.
+- **After the third review.** Three things were changed, and each was checked as far as it can be without an implementation:
+  - *Unused bytes in the IDAT data (`png-3.md §11.2.3`).* Ten layouts of the 17-byte zlib stream `z` of the 2x2 grey image
+    (`[z]`, `[z, []]`, `[z ++ [0]]`, `[z.take 13, z.drop 13 ++ [0, 0, 0]]`, `[z, [0]]`, `[z, [], [0]]`, `[z ++ [0], [0]]`,
+    `[z ++ [0], []]`, `[z, [0], [0]]`, `[z, [0], []]`: the IDAT payloads) went through libpng 1.6.59 and the reference
+    application whole, byte by byte and in pieces of three bytes. Each is an image at all three; the number of "Extra
+    compression data in IDAT" warnings depends on the pieces, the outcome does not. That is what "libpng does the same"
+    in section 3 rests on. The new witness is `[z ++ [0], [0]]` (88 bytes, CRC-32 `0xDBF827B1`); the old one, `[z ++ [0]]`
+    (75 bytes, `0xB8F1972F`), is now `unusedInFinalIdat`, in `checks/spec/decode.lean`, `checks/decoder/decode.lean` and
+    `checks/oracle/app.lean`.
+  - *The zlib rule.* Lean prototypes of `Png.Spec.Zlib` and `Png.Decoder.Zlib` with `After.unused` and this `decompress` pass
+    `checks/spec/zlib.lean` (54 `#guard`s) and `checks/decoder/zlib.lean` (33). The earlier `checks/spec/zlib.lean` fails
+    on the spec prototype at exactly the three `#guard`s that gave the old reading, and two false `#guard`s added to a copy
+    of the new one are reported. The IDAT payloads of `wAllowTrailingIdatData` (18 and 1 bytes), `wAllowExtraImageData`,
+    `wIgnoreZlibErrorAfterImage` and `unusedInFinalIdat`, split out of the byte strings by a small chunk reader, give
+    through the spec prototype's `decompress` the image under `Quirks.libpng`, and `none` with the witness's own field off
+    (`wAllowTrailingIdatData` also under `Quirks.strict`); `unusedInFinalIdat` gives the image under `Quirks.strict`. The
+    other changed checks (`spec/quirks`, `spec/decode`, `decoder/decode`, `oracle/app`, `oracle/ihdr`, `proofs/witnesses`)
+    were parsed by Lean with their `import` lines removed, which reports no syntax error, and not run against an
+    implementation. A script read the 21 witnesses of `checks/spec/quirks.lean` and compared them with the three other
+    files that carry them (the same bytes), the three `unusedInFinalIdat`s with one another (the same), the 21 pins of
+    `checks/proofs/witnesses.lean` (lengths and CRC-32s) with the witnesses (they match), and libpng's outcome on each
+    witness with the `onEnc` the file pins (the same).
+  - *The IHDR by type.* libpng on a chunk in front of the IHDR, measured: an unknown ancillary one (`teSt`) is skipped and the
+    image decodes; an unknown critical one (`TeSt`) is "unhandled critical chunk" (`pngrutil.c:2964-2965`); a known one
+    (`gAMA`) is "missing IHDR" (`pngrutil.c:3142-3144`); an IDAT is "Missing IHDR before IDAT" (`pngpread.c:212-213`). The
+    unknown-chunk branch comes before the IHDR test (`pngrutil.c:3132-3144`). The three new IHDR strings of
+    `checks/oracle/ihdr.lean` (a width, a height, and 2^31 - 1 as width) have the right CRC-32s, and libpng gives the messages
+    their `#guard`s state; `png_get_uint_31` (`pngrutil.c:41-48`) and its two calls (`pngrutil.c:924-925`) were read.
+  - *`[agent]`.* afe-fleet's README ("Models and effort") has `model` and `effort` in an `[agent]` table with optional
+    `[agent.work]` and `[agent.review]` sub-tables, the sub-table before `[agent]`; the 9 bzip2 tasks of afe-tasks that set an
+    effort use `[agent.work]` and none uses a plain `[agent]` (section 10). The 57 `task.toml` files of the tree parse; 18
+    have `agent == {"effort": "max"}` (the 12 proofs and `spec/quirks`, `spec/decode`, `decoder/decode`, `oracle/app`,
+    `fuzz/ffi`, `fuzz/push-vm`) and 39 have no `[agent]`.
+  - *The tools.* The copy of `check_citations.py` over `plan/`, `checks/` and `docs/` accepts every citation (5,323, of which
+    2,304 against the name they cite). `check_citations.py` itself (it does not read `plan/` or `checks/`), `check_plan.py
+    --only-plan` and `lint_style.py` pass on the tree with this change.

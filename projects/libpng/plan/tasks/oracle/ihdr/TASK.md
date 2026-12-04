@@ -11,7 +11,9 @@ Write, in `projects/libpng/oracle/Png/Oracle/Ihdr.lean` (module `Png.Oracle.Ihdr
 - `setIHDR` (`png_set_IHDR`, `pngset.c:434-472`): `checkIHDR`, then the info struct's header fields and the
   channels, pixel depth and row bytes `png_set_IHDR` computes (these are what the info callback reports);
 - `handleIHDR` (`png_handle_IHDR`, `pngrutil.c:907-980`): sets `PNG_HAVE_IHDR`, reads the 13 bytes with
-  `crcRead`, `crcFinish 0`, stores the header fields in the `png_struct` (`width`, `height`, `bit_depth`,
+  `crcRead`, `crcFinish 0`, reads the width and the height with `getUint31` (`pngrutil.c:924-925`: a value above
+  2^31 - 1 is the error `PNG unsigned integer out of range` there, before any test of `png_check_IHDR`),
+  stores the header fields in the `png_struct` (`width`, `height`, `bit_depth`,
   `interlaced`, `color_type`, `compression_type`, `filter_type`, `channels`, `pixel_depth`, `rowbytes`) and calls
   `setIHDR`; it returns `HandleResult.ok`. The length (13) is checked by its caller, `png_push_read_chunk`
   (`pngpread.c:240-243`, `libpng/oracle/push`).

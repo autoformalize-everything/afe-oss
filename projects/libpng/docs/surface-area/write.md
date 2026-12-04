@@ -7,8 +7,8 @@ Maintained by the task `libpng/surface-area/write`. It documents everything defi
 ("Discrepancy"). Citations are `file.c:LINE` of `upstream/`; `png-3.md` section citations (as in `png-3.md §11.2.1`) are into
 `standard/png-3.md`. Anything not read or not run is marked **uncertain**.
 
-The names of this part are in the inventory `docs/surface-area.json`: 75 functions, of which 47
-are public (declared in `png.h`) and 28 are *exported internals* (non-`static`, declared in
+The names of this part are in the inventory `docs/surface-area.json`: 75 functions, of which 40
+are public (declared in `png.h`) and 35 are *exported internals* (non-`static`, declared in
 `pngpriv.h`, not part of the public API, not callable from a program linked against a shared
 libpng; they are documented because the Lean mirror of the writer follows their structure).
 `static` functions are documented in "Static helpers" where they matter.
@@ -163,7 +163,7 @@ valid next call is `png_destroy_write_struct`.
 `png_write_info_before_PLTE` (`pngwrite.c:82-220`), then `png_write_info` (`pngwrite.c:222-384`),
 then IDAT chunks as rows are written, then `png_write_end` (`pngwrite.c:391-504`). The chunk order
 of a datastream written with everything set (run against a build of this tree, a palette image
-with all of these in `info_ptr`; `iCCP` is added from the code, not from the run):
+with these in `info_ptr`; `iCCP` and the part after IDAT are from the code, not from the run):
 
 ```
 signature
@@ -424,8 +424,9 @@ void png_write_info_before_PLTE(png_structrp png_ptr, png_const_inforp info_ptr)
 * Precondition: write callbacks set; `info_ptr` filled by `png_set_IHDR` (the IHDR values are *not*
   validated here beyond bit depth / colour type; `png_set_IHDR` is what rejects zero or too large
   dimensions and interlace types, `core.md`).
-* Postcondition: `mode` as in 1.4. It is legal (and the only way) to write PLTE yourself between
-  this and the next call by using `png_write_chunk`; `png_write_info` normally does it all.
+* Postcondition: `mode` as in 1.4. An application may call it directly, add chunks of its own
+  with `png_write_chunk`, and then call `png_write_info`, which skips what was done
+  (`pngwrite.c:90`) and continues with PLTE.
 
 ### `png_write_info`
 
@@ -632,9 +633,8 @@ void png_write_flush(png_structrp png_ptr);
 (all rows of the *current pass* written; `pngwrite.c:976-977`) it returns without doing anything.
 Otherwise `png_compress_IDAT(png_ptr, NULL, 0, Z_SYNC_FLUSH)` (forces out whatever zlib holds as
 IDAT chunks), `flush_rows = 0`, `png_flush(png_ptr)` (`pngwrite.c:979-981`). Errors are those of
-`png_compress_IDAT`. It writes IDAT chunks, so it must not be called before the first
-`png_write_row` (`row_number == num_rows == 0` returns early only if both are 0; before
-`png_write_info` the `zstream` is not initialised: **uncertain**, not run).
+`png_compress_IDAT`. Before the first `png_write_row`, `num_rows` is still 0 (it is set by `png_write_start_row`), so
+`row_number >= num_rows` holds and the call does nothing.
 
 ### `png_set_write_status_fn`
 
@@ -846,12 +846,13 @@ makes it not thread-safe.
 void png_write_sig(png_structrp png_ptr);
 ```
 
-`pngwutil.c:67-83`. Public (declared in `png.h`). Writes `sig_bytes`-th to 7th bytes of the eight
-byte signature `137 80 78 71 13 10 26 10` (`png-3.md §5.2`): `png_write_data(&signature[sig_bytes],
+`pngwutil.c:67-83`. Public (declared in `png.h`). Writes bytes `sig_bytes` to 7 of the eight-byte
+signature `137 80 78 71 13 10 26 10` (`png-3.md §5.2`): `png_write_data(&signature[sig_bytes],
 8 - sig_bytes)` (`pngwutil.c:78-79`), setting `io_state = PNG_IO_WRITING | PNG_IO_SIGNATURE` first
 (`PNG_IO_STATE_SUPPORTED`), and `mode |= PNG_HAVE_PNG_SIGNATURE` if `sig_bytes < 3`
-(`pngwutil.c:81-82`). `sig_bytes` is set with `png_set_sig_bytes` (`png.c:53`: it is clamped to
-0..8 with a warning there); with `sig_bytes == 8` the call writes nothing (a zero-length
+(`pngwutil.c:81-82`). `sig_bytes` is set with `png_set_sig_bytes` (`png.c:52-65`, core; it is
+compiled only under `PNG_READ_SUPPORTED`, `png.c:50`, so a write-only build cannot set it; a
+negative value becomes 0 and more than 8 is `png_error("Too many bytes for PNG signature")`); with `sig_bytes == 8` the call writes nothing (a zero-length
 `write_data_fn` call). `png_ptr` is not checked for NULL. Errors: only the callback's.
 Normally called by `png_write_info_before_PLTE`; call it yourself only if you write the chunks
 with `png_write_chunk`.
@@ -953,9 +954,9 @@ the definition `convert_to_8bit`.) Writes the PNG into `memory`, or only measure
   When the buffer was too small (`memory != NULL && output_bytes > *memory_bytes`) it returns **0
   without setting `warning_or_error` or `message`**, but `*memory_bytes` is updated to the needed
   size (`pngwrite.c:2312-2322`; verified by running: `r=0`, size updated, `warning_or_error == 0`).
-  A partial PNG may be in `memory` (only the leading chunks that fit are copied, the rest are
-  not, since a copy is skipped once it no longer fits; the buffer content on failure must be
-  considered garbage).
+  The buffer content after a failure must be considered garbage: `image_memory_write` copies each
+  callback write only if it still fits (`pngwrite.c:2244-2245`), so a small later write (a CRC)
+  can be copied after a larger earlier one (IDAT data) was skipped.
 * Pre/postconditions: none on the state; `image->opaque` should be NULL on entry (it is
   overwritten; a previous `png_image` from a read would leak) and is NULL on return.
 
@@ -1014,7 +1015,10 @@ Steps (each failure is a `png_error`, so it ends in the image's error state):
    If `width > 0x7fffffff / channels`: `"image row stride too large"`. Else `png_row_stride =
    width * channels`; `row_stride == 0` is replaced by it; `abs(row_stride) < png_row_stride`:
    `"supplied row stride too small"`; `height > 0xffffffff / png_row_stride`:
-   `"memory image too large"`.
+   `"memory image too large"`. **`width == 0` divides by zero** here: `png_row_stride` is 0 and
+   `0xffffffffU/png_row_stride` is evaluated (`pngwrite.c:2044`); running
+   `png_image_write_to_memory` with `width = 0` (otherwise valid arguments) killed the process with
+   SIGFPE (verified by running). The simplified API has no earlier check of the dimensions.
 3. Colormapped (`PNG_FORMAT_FLAG_COLORMAP`): requires `colormap != NULL && colormap_entries > 0`
    else `"no color-map for color-mapped image"`; `png_set_IHDR` with depth 8 if
    `entries > 16`, 4 if `> 4`, 2 if `> 2`, else 1, colour type `PNG_COLOR_TYPE_PALETTE`, no
@@ -1395,8 +1399,9 @@ void png_write_tIME(png_structrp png_ptr, png_const_timep mod_time);
 `pngwutil.c:1901-1924`, `PNG_WRITE_tIME_SUPPORTED`, flag `PNG_INFO_tIME` (`mod_time`). Layout: 7
 bytes: year u16, month, day, hour, minute, second (`png-3.md §11.3.5.1`). If `month > 12 || month <
 1 || day > 31 || day < 1 || hour > 23 || second > 60`: `png_warning("Invalid time specified for
-tIME chunk")`, nothing written (`pngwutil.c:1908-1914`). Not checked: `minute` (the standard says
-0..59) and `year`. Written by `png_write_info` (sets `PNG_WROTE_tIME`) or, if not yet, by
+tIME chunk")`, nothing written (`pngwutil.c:1908-1914`). Not checked here: `minute` (the standard says
+0..59) and `year`; `png_set_tIME` rejects `minute > 59` with `"Ignoring invalid time value"`
+(`pngset.c:1165-1170`), so the gap is open only for a caller that bypasses it. Written by `png_write_info` (sets `PNG_WROTE_tIME`) or, if not yet, by
 `png_write_end`.
 
 ### 8.23 oFFs: `png_write_oFFs`

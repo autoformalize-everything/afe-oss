@@ -12,3 +12,9 @@ __pycache__/
 /projects/bzip2/fuzz/corpus/*/
 !/projects/bzip2/fuzz/corpus/seed/
 !/projects/bzip2/fuzz/corpus/stream_vm-seed/
+# libpng: Lake's build, the surface build, fuzzer builds and corpora
+/projects/libpng/.lake/
+/projects/libpng/build/
+/projects/libpng/fuzz/build/
+/projects/libpng/fuzz/corpus/*/
+!/projects/libpng/fuzz/corpus/seed/

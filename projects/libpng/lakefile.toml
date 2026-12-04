@@ -1,0 +1,66 @@
+name = "libpng"
+version = "0.1.0"
+defaultTargets = ["PngSpec", "PngOracle", "PngProofs", "PngUnitTests"]
+testDriver = "libpng_tests"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+# Mathlib's style linters, where Mathlib is imported (spec, proofs); `weak.`: ignored elsewhere.
+# tools/verify.sh fails on any warning they, or Lean's own linters, report (STYLE.md).
+weak.linter.style.longLine = true
+weak.linter.style.cdot = true
+weak.linter.style.lambdaSyntax = true
+weak.linter.style.dollarSyntax = true
+weak.linter.style.multiGoal = true
+weak.linter.style.refine = true
+weak.linter.style.cases = true
+weak.linter.style.induction = true
+weak.linter.style.missingEnd = true
+weak.linter.style.setOption = true
+weak.linter.style.openClassical = true
+weak.linter.oldObtain = true
+weak.linter.flexible = true
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+# Every library builds all the modules under its root by glob: a part is added by adding its
+# file, and no shared file lists the parts (lists like that conflict between parallel changes).
+
+# The specification. Imports Mathlib only.
+[[lean_lib]]
+name = "PngSpec"
+srcDir = "spec"
+roots = ["Png.Spec"]
+globs = ["Png.Spec.*"]
+
+# The oracle: the executable Lean implementation. Must not import Png.Spec or Png.Proofs.
+[[lean_lib]]
+name = "PngOracle"
+srcDir = "oracle"
+roots = ["Png.Oracle"]
+globs = ["Png.Oracle.*"]
+
+# Proofs that the oracle meets the specification.
+[[lean_lib]]
+name = "PngProofs"
+srcDir = "proofs"
+roots = ["Png.Proofs"]
+globs = ["Png.Proofs.*"]
+
+# Unit tests: one module per part, tests/Png/Test/<Part>.lean, made of `#guard` and `example`,
+# so building them runs them.
+[[lean_lib]]
+name = "PngUnitTests"
+srcDir = "tests"
+roots = ["Png.Test"]
+globs = ["Png.Test.+"]
+
+# `lake test`: the golden vectors (task libpng/tests/golden replaces tests/Png/Tests.lean).
+[[lean_exe]]
+name = "libpng_tests"
+srcDir = "tests"
+root = "Png.Tests"

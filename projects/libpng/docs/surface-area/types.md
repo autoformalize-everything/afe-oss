@@ -325,11 +325,11 @@ so. "Dec" is the decimal value.
 | `PNG_LIBPNG_VER_STRING` | `"1.6.59"` (`png.h:277`) | must match `png_libpng_ver` (`png.c`'s `png_libpng_ver`, `png.h:372`) |
 | `PNG_HEADER_VERSION_STRING` | `" libpng version 1.6.59\n"` (`png.h:278`) | |
 | `PNG_LIBPNG_VER_SHAREDLIB` | 16 (`png.h:281`) | shared-library number; `PNG_LIBPNG_VER_SONUM` and `PNG_LIBPNG_VER_DLLNUM` alias it, deprecated (`png.h:282-283`) |
-| `PNG_LIBPNG_VER_MAJOR`, `_MINOR`, `_RELEASE` | 1, 6, 59 (`png.h:286-288`) | the three components of the string |
+| `PNG_LIBPNG_VER_MAJOR`, `PNG_LIBPNG_VER_MINOR`, `PNG_LIBPNG_VER_RELEASE` | 1, 6, 59 (`png.h:286-288`) | the three components of the string |
 | `PNG_LIBPNG_VER_BUILD` | 0 (`png.h:293`) | zero for a public release |
 | `PNG_LIBPNG_VER` | 10659 (`png.h:319`) | `XXYYZZ` with XX major, YY minor, ZZ release, no leading zeros; the version the application passes as `user_png_ver` is compared with `PNG_LIBPNG_VER_STRING` character by character up to and including the second `.` (so major and minor must match, the release number may differ); a mismatch (or a NULL `user_png_ver`) sets `PNG_FLAG_LIBRARY_MISMATCH` on the *temporary* structure, warns `Application built with libpng-<user> but running with 1.6.59` through the user's `warn_fn`, and `png_create_*_struct` then returns NULL (`png.c:206-246`, `png.c:329`) |
-| `PNG_LIBPNG_BUILD_ALPHA`, `_BETA`, `_RC`, `_STABLE` | 1, 2, 3, 4 (`png.h:296-299`) | release status; `PNG_LIBPNG_BUILD_RELEASE_STATUS_MASK` = 7 (`png.h:300`) |
-| `PNG_LIBPNG_BUILD_PATCH`, `_PRIVATE`, `_SPECIAL` | 8, 16, 32 (`png.h:303-307`) | flags; PATCH only with STABLE, PRIVATE and SPECIAL exclusive |
+| `PNG_LIBPNG_BUILD_ALPHA`, `PNG_LIBPNG_BUILD_BETA`, `PNG_LIBPNG_BUILD_RC`, `PNG_LIBPNG_BUILD_STABLE` | 1, 2, 3, 4 (`png.h:296-299`) | release status; `PNG_LIBPNG_BUILD_RELEASE_STATUS_MASK` = 7 (`png.h:300`) |
+| `PNG_LIBPNG_BUILD_PATCH`, `PNG_LIBPNG_BUILD_PRIVATE`, `PNG_LIBPNG_BUILD_SPECIAL` | 8, 16, 32 (`png.h:303-307`) | flags; PATCH only with STABLE, PRIVATE and SPECIAL exclusive |
 | `PNG_LIBPNG_BUILD_BASE_TYPE` | `PNG_LIBPNG_BUILD_STABLE` (`png.h:310`) | |
 | `PNG_LIBPNG_BUILD_TYPE` | `PNG_LIBPNG_BUILD_BASE_TYPE`, or `| PRIVATE` under `PNG_USER_PRIVATEBUILD`, or `| SPECIAL` under `PNG_LIBPNG_SPECIALBUILD` (`png.h:350-359`) | default build: `PNG_LIBPNG_BUILD_STABLE` (4) |
 | `png_libpng_ver` | `png_get_header_ver(NULL)` (`png.h:372`) | the library's version string, as a macro |
@@ -410,10 +410,10 @@ holds image data (`png_set_rows` with non-NULL rows, `pngset.c:1790-1792`; `png_
 | Family | Members (value) | Used by |
 |---|---|---|
 | oFFs unit (`png.h:690-692`) | `PNG_OFFSET_PIXEL` 0, `PNG_OFFSET_MICROMETER` 1, `PNG_OFFSET_LAST` 2 (not valid) | `png_info::offset_unit_type`. oFFs is not in png-3.md (PNG extensions) |
-| pCAL equation (`png.h:695-699`) | `PNG_EQUATION_LINEAR` 0, `_BASE_E` 1, `_ARBITRARY` 2, `_HYPERBOLIC` 3, `_LAST` 4 (not valid) | `png_info::pcal_type`. Not in png-3.md |
-| sCAL unit (`png.h:702-705`) | `PNG_SCALE_UNKNOWN` 0, `_METER` 1, `_RADIAN` 2, `_LAST` 3 (not valid) | `png_info::scal_unit`. Not in png-3.md |
-| pHYs unit (`png.h:708-710`) | `PNG_RESOLUTION_UNKNOWN` 0, `_METER` 1, `_LAST` 2 (not valid) | `png_info::phys_unit_type`; the chunk's unit specifier values are 0 and 1 (png-3.md §11.3.4.3) |
-| sRGB rendering intent (`png.h:713-717`) | `PNG_sRGB_INTENT_PERCEPTUAL` 0, `_RELATIVE` 1, `_SATURATION` 2, `_ABSOLUTE` 3, `_LAST` 4 (not valid) | `png_info::rendering_intent`; values 0-3 are the standard's (png-3.md §11.3.2.5) |
+| pCAL equation (`png.h:695-699`) | `PNG_EQUATION_LINEAR` 0, `PNG_EQUATION_BASE_E` 1, `PNG_EQUATION_ARBITRARY` 2, `PNG_EQUATION_HYPERBOLIC` 3, `PNG_EQUATION_LAST` 4 (not valid) | `png_info::pcal_type`. Not in png-3.md |
+| sCAL unit (`png.h:702-705`) | `PNG_SCALE_UNKNOWN` 0, `PNG_SCALE_METER` 1, `PNG_SCALE_RADIAN` 2, `PNG_SCALE_LAST` 3 (not valid) | `png_info::scal_unit`. Not in png-3.md |
+| pHYs unit (`png.h:708-710`) | `PNG_RESOLUTION_UNKNOWN` 0, `PNG_RESOLUTION_METER` 1, `PNG_RESOLUTION_LAST` 2 (not valid) | `png_info::phys_unit_type`; the chunk's unit specifier values are 0 and 1 (png-3.md §11.3.4.3) |
+| sRGB rendering intent (`png.h:713-717`) | `PNG_sRGB_INTENT_PERCEPTUAL` 0, `PNG_sRGB_INTENT_RELATIVE` 1, `PNG_sRGB_INTENT_SATURATION` 2, `PNG_sRGB_INTENT_ABSOLUTE` 3, `PNG_sRGB_INTENT_LAST` 4 (not valid) | `png_info::rendering_intent`; values 0-3 are the standard's (png-3.md §11.3.2.5) |
 | text compression (`png.h:584-590`) | `PNG_TEXT_COMPRESSION_NONE_WR` -3, `_zTXt_WR` -2, `PNG_TEXT_COMPRESSION_NONE` -1, `_zTXt` 0, `PNG_ITXT_COMPRESSION_NONE` 1, `_zTXt` 2, `PNG_TEXT_COMPRESSION_LAST` 3 (not valid) | `png_text::compression` (section 4.3). `PNG_ITXT_COMPRESSION_NONE` is 1 and `PNG_ITXT_COMPRESSION_zTXt` is 2 |
 | unknown-chunk location (`png.h:641-644`) | `PNG_HAVE_IHDR` 0x01, `PNG_HAVE_PLTE` 0x02, `PNG_AFTER_IDAT` 0x08 | `png_unknown_chunk::location` and bits of `png_struct::mode` (section 8.2) |
 
@@ -439,7 +439,7 @@ transform's support (`PNG_READ_*_SUPPORTED` / `PNG_WRITE_*_SUPPORTED`) has been 
 | `PNG_TRANSFORM_SWAP_ALPHA` | 0x0100 | `png_set_swap_alpha` | `png_set_swap_alpha` |
 | `PNG_TRANSFORM_SWAP_ENDIAN` | 0x0200 | `png_set_swap` | `png_set_swap` |
 | `PNG_TRANSFORM_INVERT_ALPHA` | 0x0400 | `png_set_invert_alpha` | `png_set_invert_alpha` |
-| `PNG_TRANSFORM_STRIP_FILLER` | 0x0800 | ignored ("we don't handle adding filler bytes") | `PNG_TRANSFORM_STRIP_FILLER_BEFORE`: `png_set_filler(png_ptr, 0, PNG_FILLER_BEFORE)` |
+| `PNG_TRANSFORM_STRIP_FILLER` | 0x0800 | ignored ("we don't handle adding filler bytes") | STRIP_FILLER (as `PNG_TRANSFORM_STRIP_FILLER_BEFORE`): `png_set_filler(png_ptr, 0, PNG_FILLER_BEFORE)` |
 | `PNG_TRANSFORM_STRIP_FILLER_BEFORE` | = `PNG_TRANSFORM_STRIP_FILLER` | | alias (`png.h:864`) |
 | `PNG_TRANSFORM_STRIP_FILLER_AFTER` | 0x1000 | ignored | `png_set_filler(png_ptr, 0, PNG_FILLER_AFTER)`; both BEFORE and AFTER: `png_app_error` `PNG_TRANSFORM_STRIP_FILLER: BEFORE+AFTER not supported` (`pngwrite.c:1465-1482`) |
 | `PNG_TRANSFORM_GRAY_TO_RGB` | 0x2000 | `png_set_gray_to_rgb` | not used |
@@ -491,21 +491,21 @@ constants), so they wrap modulo 2^32 and **cannot be used safely on untrusted di
 
 | Macro | Exact expansion (`png.h`) | Value / overflow |
 |---|---|---|
-| `PNG_IMAGE_SAMPLE_CHANNELS(fmt)` (3093) | `(((fmt)&(PNG_FORMAT_FLAG_COLOR|PNG_FORMAT_FLAG_ALPHA))+1)` | 1..4; ignores `COLORMAP` |
-| `PNG_IMAGE_SAMPLE_COMPONENT_SIZE(fmt)` (3097) | `((((fmt) & PNG_FORMAT_FLAG_LINEAR) >> 2)+1)` | 1 or 2 bytes |
-| `PNG_IMAGE_SAMPLE_SIZE(fmt)` (3103) | `(PNG_IMAGE_SAMPLE_CHANNELS(fmt) * PNG_IMAGE_SAMPLE_COMPONENT_SIZE(fmt))` | 1..8 bytes: one pixel, or one colour-map entry |
-| `PNG_IMAGE_MAXIMUM_COLORMAP_COMPONENTS(fmt)` (3110) | `(PNG_IMAGE_SAMPLE_CHANNELS(fmt) * 256)` | components of a full colour map |
-| `PNG_IMAGE_PIXEL_(test,fmt)` (3126) | `(((fmt)&PNG_FORMAT_FLAG_COLORMAP)?1:test(fmt))` | helper: 1 for colour-mapped formats |
-| `PNG_IMAGE_PIXEL_CHANNELS(fmt)` (3129), `PNG_IMAGE_PIXEL_COMPONENT_SIZE(fmt)` (3135), `PNG_IMAGE_PIXEL_SIZE(fmt)` (3141) | `PNG_IMAGE_PIXEL_(PNG_IMAGE_SAMPLE_CHANNELS,fmt)`, `...(PNG_IMAGE_SAMPLE_COMPONENT_SIZE,fmt)`, `...(PNG_IMAGE_SAMPLE_SIZE,fmt)` | 1 for colour-mapped |
-| `PNG_IMAGE_ROW_STRIDE(image)` (3145) | `(PNG_IMAGE_PIXEL_CHANNELS((image).format) * (image).width)` | components per row; **wraps mod 2^32**: for `PNG_FORMAT_RGBA` and `width = 0x40000000` it is 0 (checked by compiling it). libpng refuses such images: `png_image_finish_read` requires `width <= 0x7fffffff / channels` (`pngread.c:4107`) else `row_stride too large` (`pngread.c:4196`); the write side errors `image row stride too large` (`pngwrite.c:2024-2053`) |
-| `PNG_IMAGE_BUFFER_SIZE(image, row_stride)` (3157) | `(PNG_IMAGE_PIXEL_COMPONENT_SIZE((image).format)*(image).height*(row_stride))` | bytes; wraps mod 2^32; `png_image_finish_read` guards with `height <= 0xffffffff / component_size / |row_stride|` else `image too large` (`pngread.c:4144`, `pngread.c:4186`); the write side `memory image too large` (`pngwrite.c:2045`) |
-| `PNG_IMAGE_SIZE(image)` (3166) | `PNG_IMAGE_BUFFER_SIZE(image, PNG_IMAGE_ROW_STRIDE(image))` | bytes of the minimal-stride image |
-| `PNG_IMAGE_COLORMAP_SIZE(image)` (3172) | `(PNG_IMAGE_SAMPLE_SIZE((image).format) * (image).colormap_entries)` | bytes of the colour map; for a non-colour-map format "a size for 256 entries" only if `colormap_entries` is 256 (the comment at `png.h:3174-3178` is looser than the expansion) |
-| `PNG_IMAGE_DATA_SIZE(image)` (3383) | `(PNG_IMAGE_SIZE(image)+(image).height)` | uncompressed PNG bytes (one filter byte per row); wraps; may overflow before `PNG_IMAGE_SIZE` does when the image approaches 2^30 in a dimension (`png.h:3387-3393`) |
-| `PNG_ZLIB_MAX_SIZE(b)` (3394), defined only `#ifndef PNG_ZLIB_MAX_SIZE` | `((b)+(((b)+7U)>>3)+(((b)+63U)>>6)+11U)` | upper bound on deflate output for `b` bytes (`deflateBound`) |
-| `PNG_IMAGE_COMPRESSED_SIZE_MAX(image)` (3403) | `PNG_ZLIB_MAX_SIZE((png_alloc_size_t)PNG_IMAGE_DATA_SIZE(image))` | the cast is after `PNG_IMAGE_DATA_SIZE` has wrapped |
-| `PNG_IMAGE_PNG_SIZE_MAX_(image, image_size)` (3407) | `((8U+25U+16U+44U+12U+(((image).format&PNG_FORMAT_FLAG_COLORMAP)?12U+3U*(image).colormap_entries+(((image).format&PNG_FORMAT_FLAG_ALPHA)?12U+(image).colormap_entries:0U):0U)+12U)+(12U*((image_size)/PNG_ZBUF_SIZE))+(image_size))` | signature 8 + IHDR 25 + gAMA 16 + cHRM 44 + IEND 12 + (PLTE/tRNS) + 12 + IDAT headers `12 * (image_size / PNG_ZBUF_SIZE)` + data; `PNG_ZBUF_SIZE` is 8192 in the default `pnglibconf.h` |
-| `PNG_IMAGE_PNG_SIZE_MAX(image)` (3420) | `PNG_IMAGE_PNG_SIZE_MAX_(image, PNG_IMAGE_COMPRESSED_SIZE_MAX(image))` | upper bound on the whole PNG stream |
+| `PNG_IMAGE_SAMPLE_CHANNELS` `(fmt)` (3093) | `(((fmt)&(PNG_FORMAT_FLAG_COLOR|PNG_FORMAT_FLAG_ALPHA))+1)` | 1..4; ignores `COLORMAP` |
+| `PNG_IMAGE_SAMPLE_COMPONENT_SIZE` `(fmt)` (3097) | `((((fmt) & PNG_FORMAT_FLAG_LINEAR) >> 2)+1)` | 1 or 2 bytes |
+| `PNG_IMAGE_SAMPLE_SIZE` `(fmt)` (3103) | `(PNG_IMAGE_SAMPLE_CHANNELS(fmt) * PNG_IMAGE_SAMPLE_COMPONENT_SIZE(fmt))` | 1..8 bytes: one pixel, or one colour-map entry |
+| `PNG_IMAGE_MAXIMUM_COLORMAP_COMPONENTS` `(fmt)` (3110) | `(PNG_IMAGE_SAMPLE_CHANNELS(fmt) * 256)` | components of a full colour map |
+| `PNG_IMAGE_PIXEL_` `(test,fmt)` (3126) | `(((fmt)&PNG_FORMAT_FLAG_COLORMAP)?1:test(fmt))` | helper: 1 for colour-mapped formats |
+| `PNG_IMAGE_PIXEL_CHANNELS` `(fmt)` (3129), `PNG_IMAGE_PIXEL_COMPONENT_SIZE(fmt)` (3135), `PNG_IMAGE_PIXEL_SIZE(fmt)` (3141) | `PNG_IMAGE_PIXEL_(PNG_IMAGE_SAMPLE_CHANNELS,fmt)`, `...(PNG_IMAGE_SAMPLE_COMPONENT_SIZE,fmt)`, `...(PNG_IMAGE_SAMPLE_SIZE,fmt)` | 1 for colour-mapped |
+| `PNG_IMAGE_ROW_STRIDE` `(image)` (3145) | `(PNG_IMAGE_PIXEL_CHANNELS((image).format) * (image).width)` | components per row; **wraps mod 2^32**: for `PNG_FORMAT_RGBA` and `width = 0x40000000` it is 0 (checked by compiling it). libpng refuses such images: `png_image_finish_read` requires `width <= 0x7fffffff / channels` (`pngread.c:4107`) else `row_stride too large` (`pngread.c:4196`); the write side errors `image row stride too large` (`pngwrite.c:2024-2053`) |
+| `PNG_IMAGE_BUFFER_SIZE` `(image, row_stride)` (3157) | `(PNG_IMAGE_PIXEL_COMPONENT_SIZE((image).format)*(image).height*(row_stride))` | bytes; wraps mod 2^32; `png_image_finish_read` guards with `height <= 0xffffffff / component_size / |row_stride|` else `image too large` (`pngread.c:4144`, `pngread.c:4186`); the write side `memory image too large` (`pngwrite.c:2045`) |
+| `PNG_IMAGE_SIZE` `(image)` (3166) | `PNG_IMAGE_BUFFER_SIZE(image, PNG_IMAGE_ROW_STRIDE(image))` | bytes of the minimal-stride image |
+| `PNG_IMAGE_COLORMAP_SIZE` `(image)` (3172) | `(PNG_IMAGE_SAMPLE_SIZE((image).format) * (image).colormap_entries)` | bytes of the colour map; for a non-colour-map format "a size for 256 entries" only if `colormap_entries` is 256 (the comment at `png.h:3174-3178` is looser than the expansion) |
+| `PNG_IMAGE_DATA_SIZE` `(image)` (3383) | `(PNG_IMAGE_SIZE(image)+(image).height)` | uncompressed PNG bytes (one filter byte per row); wraps; may overflow before `PNG_IMAGE_SIZE` does when the image approaches 2^30 in a dimension (`png.h:3387-3393`) |
+| `PNG_ZLIB_MAX_SIZE` `(b)` (3394), defined only `#ifndef PNG_ZLIB_MAX_SIZE` | `((b)+(((b)+7U)>>3)+(((b)+63U)>>6)+11U)` | upper bound on deflate output for `b` bytes (`deflateBound`) |
+| `PNG_IMAGE_COMPRESSED_SIZE_MAX` `(image)` (3403) | `PNG_ZLIB_MAX_SIZE((png_alloc_size_t)PNG_IMAGE_DATA_SIZE(image))` | the cast is after `PNG_IMAGE_DATA_SIZE` has wrapped |
+| `PNG_IMAGE_PNG_SIZE_MAX_` `(image, image_size)` (3407) | `((8U+25U+16U+44U+12U+(((image).format&PNG_FORMAT_FLAG_COLORMAP)?12U+3U*(image).colormap_entries+(((image).format&PNG_FORMAT_FLAG_ALPHA)?12U+(image).colormap_entries:0U):0U)+12U)+(12U*((image_size)/PNG_ZBUF_SIZE))+(image_size))` | signature 8 + IHDR 25 + gAMA 16 + cHRM 44 + IEND 12 + (PLTE/tRNS) + 12 + IDAT headers `12 * (image_size / PNG_ZBUF_SIZE)` + data; `PNG_ZBUF_SIZE` is 8192 in the default `pnglibconf.h` |
+| `PNG_IMAGE_PNG_SIZE_MAX` `(image)` (3420) | `PNG_IMAGE_PNG_SIZE_MAX_(image, PNG_IMAGE_COMPRESSED_SIZE_MAX(image))` | upper bound on the whole PNG stream |
 
 The size macros evaluate `image` and `fmt` more than once. `fmt` must not have side effects.
 
@@ -554,7 +554,7 @@ filter-type byte that begins each scanline (png-3.md §9.2): `PNG_FILTER_VALUE_N
 reader tests `row_buf[0]` against `PNG_FILTER_VALUE_NONE` and `PNG_FILTER_VALUE_LAST`
 (`pngread.c:450-456`, `pngpread.c:621-627`) and an out-of-range value gives
 `png_error` `bad adaptive filter value`. Filter heuristics (deprecated, "no longer used",
-`png.h:1562-1566`): `PNG_FILTER_HEURISTIC_DEFAULT` 0, `_UNWEIGHTED` 1, `_WEIGHTED` 2, `_LAST` 3 (not
+`png.h:1562-1566`): `PNG_FILTER_HEURISTIC_DEFAULT` 0, `PNG_FILTER_HEURISTIC_UNWEIGHTED` 1, `PNG_FILTER_HEURISTIC_WEIGHTED` 2, `PNG_FILTER_HEURISTIC_LAST` 3 (not
 valid).
 
 **`png_set_rgb_to_gray` error actions** (`PNG_READ_RGB_TO_GRAY_SUPPORTED`; `png.h:1116-1119`):
@@ -585,7 +585,7 @@ encoded; kept only for broken workflows). `png_set_alpha_mode_fixed` maps them t
 `PNG_COMPOSE`, `PNG_ENCODE_ALPHA`, `PNG_FLAG_OPTIMIZE_ALPHA` bits (`pngrtran.c:401-432`).
 
 **Background gamma codes** (`png.h:1359-1362`, `PNG_READ_BACKGROUND_SUPPORTED`):
-`PNG_BACKGROUND_GAMMA_UNKNOWN` 0, `_SCREEN` 1, `_FILE` 2, `_UNIQUE` 3, the `background_gamma_code`
+`PNG_BACKGROUND_GAMMA_UNKNOWN` 0, `PNG_BACKGROUND_GAMMA_SCREEN` 1, `PNG_BACKGROUND_GAMMA_FILE` 2, `PNG_BACKGROUND_GAMMA_UNIQUE` 3, the `background_gamma_code`
 of `png_set_background`. `UNKNOWN` makes `png_set_background_fixed` warn `Application must supply a
 known background gamma` and return without doing anything (`pngrtran.c:151-155`).
 
@@ -615,19 +615,19 @@ png-3.md §4.6.1); arguments are evaluated several times, and the arithmetic is 
 
 | Macro (exact expansion) | Meaning |
 |---|---|
-| `PNG_PASS_START_ROW(pass)` = `(((1&~(pass))<<(3-((pass)>>1)))&7)` | first row (0-7) of the 8x8 tile in this pass |
-| `PNG_PASS_START_COL(pass)` = `(((1& (pass))<<(3-(((pass)+1)>>1)))&7)` | first column |
-| `PNG_PASS_ROW_OFFSET(pass)` = `((pass)>2?(8>>(((pass)-1)>>1)):8)` | distance between rows of the pass |
-| `PNG_PASS_COL_OFFSET(pass)` = `(1<<((7-(pass))>>1))` | distance between columns |
-| `PNG_PASS_ROW_SHIFT(pass)` = `((pass)>2?(8-(pass))>>1:3)` | log2 of `ROW_OFFSET` |
-| `PNG_PASS_COL_SHIFT(pass)` = `((pass)>1?(7-(pass))>>1:3)` | log2 of `COL_OFFSET` |
-| `PNG_PASS_ROWS(height, pass)` = `(((height)+(((1<<PNG_PASS_ROW_SHIFT(pass))-1)-PNG_PASS_START_ROW(pass)))>>PNG_PASS_ROW_SHIFT(pass))` | rows of the pass's reduced image; may be non-zero while the other dimension is zero, so the sub-image can still be empty |
-| `PNG_PASS_COLS(width, pass)` = the same with `COL` | columns of the reduced image |
-| `PNG_ROW_FROM_PASS_ROW(y_in, pass)` = `(((y_in)<<PNG_PASS_ROW_SHIFT(pass))+PNG_PASS_START_ROW(pass))` | row in the full image |
-| `PNG_COL_FROM_PASS_COL(x_in, pass)` = `(((x_in)<<PNG_PASS_COL_SHIFT(pass))+PNG_PASS_START_COL(pass))` | column in the full image |
-| `PNG_PASS_MASK(pass,off)` = `( ((0x110145AF>>(((7-(off))-(pass))<<2)) & 0xF) | ((0x01145AF0>>(((7-(off))-(pass))<<2)) & 0xF0))` | bit mask, bit `i` set when row (`off` = 0) or column (`off` = 1) `i` of the 8x8 tile is in the pass |
-| `PNG_ROW_IN_INTERLACE_PASS(y, pass)` = `((PNG_PASS_MASK(pass,0) >> ((y)&7)) & 1)` | 0/1 |
-| `PNG_COL_IN_INTERLACE_PASS(x, pass)` = `((PNG_PASS_MASK(pass,1) >> ((x)&7)) & 1)` | 0/1 |
+| `PNG_PASS_START_ROW` `(pass)` = `(((1&~(pass))<<(3-((pass)>>1)))&7)` | first row (0-7) of the 8x8 tile in this pass |
+| `PNG_PASS_START_COL` `(pass)` = `(((1& (pass))<<(3-(((pass)+1)>>1)))&7)` | first column |
+| `PNG_PASS_ROW_OFFSET` `(pass)` = `((pass)>2?(8>>(((pass)-1)>>1)):8)` | distance between rows of the pass |
+| `PNG_PASS_COL_OFFSET` `(pass)` = `(1<<((7-(pass))>>1))` | distance between columns |
+| `PNG_PASS_ROW_SHIFT` `(pass)` = `((pass)>2?(8-(pass))>>1:3)` | log2 of `ROW_OFFSET` |
+| `PNG_PASS_COL_SHIFT` `(pass)` = `((pass)>1?(7-(pass))>>1:3)` | log2 of `COL_OFFSET` |
+| `PNG_PASS_ROWS` `(height, pass)` = `(((height)+(((1<<PNG_PASS_ROW_SHIFT(pass))-1)-PNG_PASS_START_ROW(pass)))>>PNG_PASS_ROW_SHIFT(pass))` | rows of the pass's reduced image; may be non-zero while the other dimension is zero, so the sub-image can still be empty |
+| `PNG_PASS_COLS` `(width, pass)` = the same with `COL` | columns of the reduced image |
+| `PNG_ROW_FROM_PASS_ROW` `(y_in, pass)` = `(((y_in)<<PNG_PASS_ROW_SHIFT(pass))+PNG_PASS_START_ROW(pass))` | row in the full image |
+| `PNG_COL_FROM_PASS_COL` `(x_in, pass)` = `(((x_in)<<PNG_PASS_COL_SHIFT(pass))+PNG_PASS_START_COL(pass))` | column in the full image |
+| `PNG_PASS_MASK` `(pass,off)` = `( ((0x110145AF>>(((7-(off))-(pass))<<2)) & 0xF) | ((0x01145AF0>>(((7-(off))-(pass))<<2)) & 0xF0))` | bit mask, bit `i` set when row (`off` = 0) or column (`off` = 1) `i` of the 8x8 tile is in the pass |
+| `PNG_ROW_IN_INTERLACE_PASS` `(y, pass)` = `((PNG_PASS_MASK(pass,0) >> ((y)&7)) & 1)` | 0/1 |
+| `PNG_COL_IN_INTERLACE_PASS` `(x, pass)` = `((PNG_PASS_MASK(pass,1) >> ((x)&7)) & 1)` | 0/1 |
 
 Values for pass 0-6 (computed by compiling the macros and compared with the 8x8 pattern of
 png-3.md §8.1):
@@ -668,3 +668,127 @@ nothing in the C sources reads or writes `png_struct::free_me`; `png_data_freer`
 stores `PNG_IO_READING | <location>` in `png_struct::io_state` immediately before each `png_read_data`
 for the signature (`pngrutil.c:128`), chunk header (`pngrutil.c:189`), chunk data (`pngrutil.c:218`)
 and CRC (`pngrutil.c:285`), so a read callback can ask where it is.
+
+### 6.11 Function-like macros of `png.h`
+
+All are evaluated in the caller's translation unit. None checks overflow; arithmetic is done in the
+types named below and wraps (unsigned) or is implementation-defined (signed narrowing).
+
+**`PNG_get_uint_32(buf)`, `PNG_get_uint_16(buf)`, `PNG_get_int_32(buf)`** (`png.h:2822-2839`). These
+exist only if `PNG_USE_READ_MACROS` is defined (`png.h:2817`; section 6.12 says when). `buf` is a
+pointer to `png_byte`-like data; it is **evaluated several times** (4, 2 and 5 times respectively), so
+it must not have side effects.
+- `PNG_get_uint_32`: `((png_uint_32)buf[0]<<24) + ((png_uint_32)buf[1]<<16) + ((png_uint_32)buf[2]<<8) + (png_uint_32)buf[3]`,
+  big-endian, result `png_uint_32`, never overflows (every byte contributes disjoint bits).
+  `buf` elements are read through `*(buf)` without a cast, so a pointer to a *signed* `char` would
+  sign-extend; libpng's own callers pass `png_bytep`/`png_const_bytep`.
+- `PNG_get_uint_16`: `(png_uint_16)(((unsigned int)buf[0] << 8) + (unsigned int)buf[1])`, result `png_uint_16`.
+  Versions 1.4.0 to 1.4.4 returned `png_uint_32` (comment at `png.h:2827-2829`).
+- `PNG_get_int_32`: `((png_int_32)((*(buf) & 0x80) ? -((png_int_32)(((png_get_uint_32(buf)^0xffffffffU)+1U)&0x7fffffffU)) : (png_int_32)png_get_uint_32(buf)))`.
+  If the top bit of `buf[0]` is clear the result is the unsigned value cast to `png_int_32` (0..2^31-1).
+  If it is set the result is minus the two's-complement magnitude masked to 31 bits, so the value
+  `0x80000000` (INT32_MIN) gives magnitude `0x80000000 & 0x7fffffff` = 0, i.e. **0**, not -2^31
+  (compiled and run in this session; the function in `pngrutil.c` gives the same, section 9).
+  The macro refers to the lowercase `png_get_uint_32`, which is itself the macro unless `PNG_PREFIX`
+  is defined.
+
+**`png_get_uint_32`, `png_get_uint_16`, `png_get_int_32`** (`png.h:2845-2847`): when `PNG_USE_READ_MACROS`
+is defined and `PNG_PREFIX` is not, these are `#define`d to the upper-case macros, so the same name is
+a macro in the application but a function (exported by the library, `PNG_READ_INT_FUNCTIONS_SUPPORTED`)
+elsewhere. With `PNG_PREFIX` and without `PNG_USE_READ_MACROS`, `PNG_get_*` are defined as the
+parenthesised function name (`png.h:2852-2854`). Without `PNG_PREFIX` and without `PNG_USE_READ_MACROS`
+the upper-case names are not defined at all.
+
+**`png_composite(composite, fg, alpha, bg)`** and **`png_composite_16(composite, fg, alpha, bg)`**
+(`png.h:2736-2782`). Defined unconditionally; the form is selected by `PNG_READ_COMPOSITE_NODIV_SUPPORTED` (default: **set**,
+`scripts/pnglibconf.h.prebuilt:60`). Blends `fg` over `bg` with opacity `alpha` (0..255, or 0..65535 for
+`_16`) and stores into the lvalue `composite`.
+- No-division form (default build): `png_composite` is a *braced block* (`png.h:2751-2758`) that computes
+  `png_uint_16 temp = fg*alpha + bg*(255-alpha) + 128` (all operands cast to `png_uint_16`) and stores
+  `(png_byte)(((temp + (temp>>8)) >> 8) & 0xff)`. `png_composite_16` (`png.h:2760-2766`) does the same in
+  `png_uint_32` with 65535, rounding constant 32768 and shift 16, storing `(png_uint_16)(0xffff & ...)`.
+  Because it is a `{ ... }` block, `png_composite(a,b,c,d);` followed by `else` is a syntax error
+  (the extra `;` ends the `if`).
+- Division form (`PNG_NO_READ_COMPOSITE_NODIV` / unset): a single expression
+  `(composite) = (png_byte)(0xff & ((fg*alpha + bg*(255-alpha) + 127) / 255))` (`png.h:2771-2775`), and
+  the 16-bit one with 65535 and 32767 (`png.h:2777-2781`). This is an expression statement, usable
+  without braces.
+- Overflow: for in-range inputs (`fg`, `bg`, `alpha` in 0..255 resp. 0..65535) the sum is at most
+  `255*255 + 128` = 65153 < 65536, and at most `65535*65535 + 32768` < 2^32, so neither form overflows.
+  Out-of-range arguments are cast to `png_uint_16`/`png_uint_32` and wrap (the 8-bit result is then
+  not a meaningful blend). The arguments are evaluated more than once.
+- Both forms differ slightly in rounding: the divide form uses 127, the no-divide 128 plus the
+  `(temp + (temp>>8))>>8` approximation of `/255`; they can differ by 1 for some inputs *(uncertain: not
+  exhaustively compared)*.
+
+**`png_check_sig(sig, n)`** (`png.h:940`): `(png_sig_cmp((sig), 0, (n)) == 0)`; 1 if the first `n` bytes
+of `sig` equal the PNG signature, so `png_check_sig` is *true* for a valid signature while `png_sig_cmp`
+returns 0. Marked DEPRECATED in a comment only. `sig` and `n` are evaluated once each.
+
+**`png_jmpbuf(png_ptr)`** (`png.h:973-977`). With `PNG_SETJMP_SUPPORTED` (default: set,
+`scripts/pnglibconf.h.prebuilt:113`) it expands to `(*png_set_longjmp_fn((png_ptr), longjmp, (sizeof (jmp_buf))))`,
+an lvalue of type `jmp_buf`: the one built into the struct, or a `png_malloc_warn` allocation when the
+application's `jmp_buf` is larger than the library's. `png_set_longjmp_fn` returns NULL, so the
+dereference crashes, on an out-of-memory failure (`pngerror.c:571-573`) or if a `jmp_buf` was already
+set up with a different size (`pngerror.c:598-601`, warning "Application jmp_buf size changed"). Without `PNG_SETJMP_SUPPORTED` it expands to the
+undeclared identifier `LIBPNG_WAS_COMPILED_WITH__PNG_NO_SETJMP`, deliberately a compile error.
+`png_ptr` is evaluated once, and `<setjmp.h>` must be included first.
+
+**`png_image_write_get_memory_size(image, size, convert_to_8_bit, buffer, row_stride, colormap)`**
+(`png.h:3364-3367`): `png_image_write_to_memory(&(image), 0, &(size), convert_to_8_bit, buffer, row_stride, colormap)`,
+that is, a write to a NULL `memory` pointer to learn the size. `image` and `size` must be lvalues
+(their address is taken); `size` need not be initialized (comment `png.h:3368-3373`). Declared
+only with `PNG_SIMPLIFIED_WRITE_SUPPORTED` (`png.h:3285`); unlike `png_image_write_to_file` it does not
+need `PNG_SIMPLIFIED_WRITE_STDIO_SUPPORTED`.
+
+**`PNG_ROWBYTES(pixel_bits, width)`** (private, `pngpriv.h:754-757`):
+`(pixel_bits) >= 8 ? (size_t)width * ((size_t)pixel_bits >> 3) : (((size_t)width * (size_t)pixel_bits) + 7) >> 3`.
+Computed in `size_t`; wraps on overflow, so callers must bound `width` first (`PNG_UINT_31_MAX` and the
+user width/height limits do this on 64-bit; on a 32-bit `size_t` a 16-bit RGBA row of width 2^29 wraps
+*(uncertain: depends on caller checks I did not trace)*). Evaluates `width` once on each branch but
+`pixel_bits` up to twice.
+
+### 6.12 Linkage, calling-convention and attribute macros (`pngconf.h`)
+
+These control how declarations in `png.h` are spelled. All default as shown unless the compiler or
+build predefines them; none changes run-time behaviour except calling convention.
+
+- **`PNGARG(arglist)`** (`pngconf.h:93`): `arglist`. Pre-1.6 prototype protector, deprecated; no effect.
+- **`PNG_CONST`** (`pngconf.h:63`): `const`, "backward compatibility only"; `PNG_NO_CONST` is no longer honoured.
+- **`PNGCAPI`, `PNGCBAPI`, `PNGAPI`** (`pngconf.h:241-249`): calling conventions for C-library-style functions,
+  callbacks and API functions. Each defaults to empty (`PNGCAPI`), `PNGCAPI` (`PNGCBAPI`) and `PNGCAPI`
+  (`PNGAPI`), so on a normal Unix build all three are empty. On Windows/x86 and OS/2 the
+  compiler-specific block (`pngconf.h:186-235`) sets `__cdecl`/`__stdcall`/`_System` depending on `PNG_API_RULE`;
+  the default build's `PNG_API_RULE` is 0 (`scripts/pnglibconf.h.prebuilt:206`).
+- **`PNG_FUNCTION(type, name, args, attributes)`** (`pngconf.h:274`): `attributes type name args`.
+  Used for definitions such as `png_create_read_struct` (`pngread.c:24`).
+- **`PNG_EXPORT_TYPE(type)`** (`pngconf.h:278`): `PNG_IMPEXP type`.
+- **`PNG_EXPORTA(ordinal, type, name, args, attributes)`** (`pngconf.h:287-289`):
+  `PNG_FUNCTION(PNG_EXPORT_TYPE(type), (PNGAPI name), args, PNG_LINKAGE_API attributes)`. The ordinal is discarded
+  by the compiler and used only by the `scripts/*.dfn` symbol-list generators.
+- **`PNG_EXPORT(ordinal, type, name, args)`** (`pngconf.h:297-298`): `PNG_EXPORTA(..., PNG_EMPTY)`.
+  Every public function in `png.h` is declared this way, so the ordinals (1 to 259) identify exported symbols.
+- **`PNG_EMPTY`** (`pngconf.h:295`): an empty comment, a non-empty macro argument for C90.
+- **`PNG_REMOVED(ordinal, type, name, args, attributes)`** (`pngconf.h:302`): expands to nothing; marks
+  removed API in `png.h` while retaining the ordinal.
+- **`PNG_CALLBACK(type, name, args)`** (`pngconf.h:306`): `type (PNGCBAPI name) args`; the form of every
+  callback typedef in section 2.
+- **`PNG_FP_EXPORT(ordinal, type, name, args)`** (`pngconf.h:437-438`): `PNG_EXPORT(...);` with
+  `PNG_FLOATING_POINT_SUPPORTED` (default set), else nothing (`pngconf.h:440`). **`PNG_FIXED_EXPORT`**
+  (`pngconf.h:445-446`): the same for `PNG_FIXED_POINT_SUPPORTED` (default set).
+- **`PNG_PEDANTIC_WARNINGS_SUPPORTED`** (`pngconf.h:318`): defined unless `PNG_NO_PEDANTIC_WARNINGS`;
+  enables the compiler-attribute macros below.
+- **`PNG_USE_RESULT`**, **`PNG_NORETURN`**, **`PNG_ALLOCATED`**, **`PNG_DEPRECATED`**, **`PNG_PRIVATE`**,
+  **`PNG_RESTRICT`**: with GCC (>= 3 for the last three) or clang they are `__attribute__((__warn_unused_result__))`,
+  `__noreturn__`, `__malloc__`, `__deprecated__`, an `unavailable`/`deprecated` message, and `__restrict`
+  (`pngconf.h:330-352` for clang, `pngconf.h:355-381` for GCC); with MSVC >= 13.0 `__declspec(noreturn)`, `__declspec(restrict)` (>= 14.0),
+  `__declspec(deprecated)`, `__restrict`, and `PNG_USE_RESULT` empty (`pngconf.h:384-411`); otherwise (or without `PNG_PEDANTIC_WARNINGS_SUPPORTED`) they
+  are empty (`pngconf.h:417-432`). They only affect diagnostics and optimisation. `png_error`/`png_chunk_error`
+  carry `PNG_NORETURN`, so code after them is dead.
+- **`PNG_USE_READ_MACROS`** (`pngconf.h:70-77`): selects the inline `PNG_get_*` macros (section 6.11) over library calls.
+  Defined if the library lacks `PNG_READ_INT_FUNCTIONS_SUPPORTED` (default build: has it), or, unless the application
+  defines `PNG_NO_USE_READ_MACROS`, if `PNG_DEFAULT_READ_MACROS` is non-zero (default build: **1**,
+  `scripts/pnglibconf.h.prebuilt:207`). So in the default build an application that includes `png.h` gets
+  the macros.
+- **`PNG_READ_16_TO_8_SUPPORTED`** (`png.h:1372`): alias for `PNG_READ_STRIP_16_TO_8_SUPPORTED`, defined inside
+  that `#ifdef` (name before 1.5.4); default build: set.

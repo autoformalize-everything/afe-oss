@@ -47,12 +47,13 @@ application is called through and reads from:
 4. The outcome is an image only if there was no error, the info callback ran, the end callback ran
    and every row of the image arrived: `Recorded.image`. The last rule is the application's and
    not libpng's, which can finish without error having delivered fewer rows (`docs/PLAN.md`,
-   section 3; `docs/surface-area/format.md`, section 4.5): image data that stops early is the
-   unexpected end of a corrupted datastream, which the standard allows a decoder to treat as fatal
-   (`png-3.md §13.1`), and the rule is what lets the spec say that every `Quirks` rejects too
-   little image data. The rows of the image are counted: the height for an image that is not
-   interlaced, and for an interlaced one the sum over the passes (`png-3.md §8.1`) of the rows of
-   each pass that has pixels.
+   section 3; `docs/surface-area/format.md`, section 4.5): libpng does not check that all the rows
+   came, since after the image data a chunk that is not IDAT is an error only while the zlib
+   stream has not ended (`pngpread.c:420-427`). An image whose data stops early is an unexpected
+   end of the stream, which `png-3.md §13.1` says "may be regarded as a fatal error", and the rule
+   is what lets the spec say that every `Quirks` rejects too little image data. The rows of the
+   image are counted: the height for an image that is not interlaced, and for an interlaced one
+   the sum over the passes (`png-3.md §8.1`) of the rows of each pass that has pixels.
 
 ## Where a pixel goes
 
@@ -67,6 +68,18 @@ the pixels and the rows, are the tables `png_pass_start`, `png_pass_inc`, `png_p
 `png_pass_yinc` that the reader uses (`pngpread.c:38-44`, `Png.Oracle.Interlace`):
 `tests/Png/Test/OracleApp.lean` checks that on every pass. A pass without pixels does not arrive
 (`png_read_push_finish_row` skips it, `pngpread.c:853-878`).
+
+## The two entry points
+
+`decodeAll` is the application of the plan: the whole input in one `png_process_data` call, the
+column `Quirks.libpng` describes. `decode` takes any program of the VM (`Png.Oracle.Vm.chunked` is
+the input in pieces of one size), and the outcome can depend on the chunking (`docs/PLAN.md`,
+section 3, "Chunking"): a wrong Adler-32 in the IDAT that completes the image makes the call that
+fills the last row fail before the row is processed (`pngpread.c:544-567`, the row is processed at
+`pngpread.c:591-592`), so the last row is lost and the file is an error when it arrives whole; a
+byte at a time, the call that fills the last row has not reached the Adler-32, the row is
+delivered, and the error afterwards is a warning, "Truncated compressed data in IDAT"
+(`pngpread.c:553-555`), so the same file is an image (`checks/oracle/app.lean`).
 
 ## Choices
 

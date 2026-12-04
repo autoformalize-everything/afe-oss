@@ -1,0 +1,3 @@
+priority = 94
+paths = ["projects/libpng/oracle/Png/Oracle/Zlib.lean", "projects/libpng/oracle/Png/Oracle/Zlib/*", "projects/libpng/tests/Png/Test/OracleZlib*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh oracle/zlib"]

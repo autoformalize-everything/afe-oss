@@ -1,0 +1,3 @@
+priority = 85
+paths = ["projects/libpng/decoder/Png/Decoder/Filter.lean", "projects/libpng/decoder/Png/Decoder/Filter/*", "projects/libpng/tests/Png/Test/DecoderFilter*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh decoder/filter"]

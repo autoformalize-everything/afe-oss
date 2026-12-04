@@ -1,0 +1,4 @@
+priority = 70
+deps = ["libpng/fuzz/ffi", "libpng/oracle/chunk"]
+paths = ["projects/libpng/fuzz/ffi/png_mutator.c", "projects/libpng/fuzz/ffi/png_mutator.h", "projects/libpng/fuzz/unit/mutator_diff.c", "projects/libpng/fuzz/ffi/Png/Ffi/Unit/Mutator.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && python3 projects/libpng/tools/check_fuzz.py --build && projects/libpng/fuzz/run.sh mutator 60 -runs=0"]

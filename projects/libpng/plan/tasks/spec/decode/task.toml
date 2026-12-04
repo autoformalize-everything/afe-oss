@@ -1,0 +1,7 @@
+priority = 90
+deps = ["libpng/spec/quirks", "libpng/spec/outcome", "libpng/spec/header", "libpng/spec/palette", "libpng/spec/zlib", "libpng/spec/chunk", "libpng/spec/sequence", "libpng/spec/filter", "libpng/spec/adam7", "libpng/spec/scanline"]
+paths = ["projects/libpng/spec/Png/Spec/Decode.lean", "projects/libpng/spec/Png/Spec/Decode/*", "projects/libpng/tests/Png/Test/SpecDecode*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/decode"]
+
+[agent.work]
+effort = "max"

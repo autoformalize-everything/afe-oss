@@ -1,0 +1,4 @@
+priority = 55
+deps = ["libpng/fuzz/ffi", "libpng/oracle/filter"]
+paths = ["projects/libpng/fuzz/unit/filter_diff.c", "projects/libpng/fuzz/ffi/Png/Ffi/Unit/Filter.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && python3 projects/libpng/tools/check_fuzz.py --build && projects/libpng/fuzz/run.sh filter 60 -runs=0"]

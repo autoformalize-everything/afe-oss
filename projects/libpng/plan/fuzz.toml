@@ -1,0 +1,251 @@
+# Standing fuzz campaigns for libpng, run by `afe-fleet fuzz run autoformalize-everything/afe-tasks` with
+# no model (afe-fleet's src/afe_fleet/fuzz.py), as for bzip2. Each round builds the harness on master in the
+# project's image, reruns the open findings, fuzzes, and commits every new kind of failure to
+# tasks/libpng/fuzz-findings/<campaign>/<hash>/ (input.bin, finding.json). At most `max_open` of them are
+# tasks at a time; the rest wait there, in the order found.
+#
+# This file is outside every task's directory: editing it changes no task's spec. It is valid once the harness
+# tasks (libpng/fuzz/*) and libpng/tests/golden have merged: copy it to tasks/libpng/fuzz.toml then, and check it
+# with `python3 projects/libpng/tools/check_fuzz.py --fuzz-toml tasks/libpng/fuzz.toml` (docs/PLAN.md, section 8).
+#
+# Tiers: one harness, two campaigns in one `group` (afe-fleet fuzz.py, "Groups"). The small tier runs often on
+# small inputs; the large one rarely, on inputs of up to 64 kB, which reach multi-chunk IDAT data and bigger images.
+# The group shares findings, so a disagreement both tiers find is filed once.
+
+# read_diff: libpng's reference application against the oracle, on whole datastreams.
+
+[[campaign]]
+name = "read"
+group = "read"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/read_diff"
+seeds = ["projects/libpng/fuzz/corpus/seed", "projects/libpng/fuzz/seeds/png"]
+flags = ["-timeout=60", "-max_len=4096"]
+every = "30m"
+minutes = 10
+jobs = 8
+max_open = 3
+priority = 70
+paths = ["projects/libpng/oracle/Png/Oracle/*", "projects/libpng/tests/vectors/*",
+         "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found an input on which libpng's reference application (fuzz/ffi/libpng_app.c, over
+projects/libpng/upstream) and the oracle (Png.Oracle.App.decodeAll) give different outcomes. libpng is the reference
+for the oracle: read the lines that decide this input and cite them (file.c:LINE). Fix the oracle so that it
+agrees, then add input.bin to the golden vectors with libpng's outcome, as projects/libpng/tests/vectors/README.md
+describes (re-encode a compressed input as stored blocks first), so `lake test` keeps it fixed.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+[[campaign]]
+name = "read-large"
+group = "read"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/read_diff"
+seeds = ["projects/libpng/fuzz/corpus/seed", "projects/libpng/fuzz/seeds/png"]
+flags = ["-timeout=60", "-max_len=65536"]
+every = "2h"
+minutes = 15
+jobs = 8
+max_open = 3
+priority = 70
+paths = ["projects/libpng/oracle/Png/Oracle/*", "projects/libpng/tests/vectors/*",
+         "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found an input on which libpng's reference application (fuzz/ffi/libpng_app.c, over
+projects/libpng/upstream) and the oracle (Png.Oracle.App.decodeAll) give different outcomes. libpng is the reference
+for the oracle: read the lines that decide this input and cite them (file.c:LINE). Fix the oracle so that it
+agrees, then add input.bin to the golden vectors with libpng's outcome, as projects/libpng/tests/vectors/README.md
+describes (re-encode a compressed input as stored blocks first), so `lake test` keeps it fixed.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+# decoder_diff: the decoder (Quirks.libpng) against the oracle; libpng arbitrates in the log.
+
+[[campaign]]
+name = "decoder"
+group = "decoder"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/decoder_diff"
+seeds = ["projects/libpng/fuzz/corpus/seed", "projects/libpng/fuzz/seeds/png"]
+flags = ["-timeout=60", "-max_len=4096"]
+every = "1h"
+minutes = 10
+jobs = 8
+max_open = 3
+priority = 68
+paths = ["projects/libpng/decoder/Png/Decoder/*", "projects/libpng/oracle/Png/Oracle/*",
+         "projects/libpng/tests/vectors/*", "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found an input on which Png.Decoder (with Quirks.libpng) and Png.Oracle give different outcomes;
+the log says whether libpng's reference application sides with one of them. Read the lines of libpng
+(projects/libpng/upstream) that decide this input and cite them. If the oracle is the odd one out, fix the oracle (it
+mirrors libpng) and add input.bin to the golden vectors (projects/libpng/tests/vectors/README.md). If the decoder is, and
+libpng does what the standard says, fix the decoder without changing what it computes on any input the
+specification decides (the proofs of libpng/proofs/decode must keep holding: run projects/libpng/tools/verify.sh). If libpng
+departs from the standard in a way no field of Png.Spec.Quirks describes, that is a new deviation: do not
+invent a field (its witness belongs in checks/, which no task may change); write the input, the libpng
+lines and what each side does in your result's `debug` and `followups`, and make no change.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+[[campaign]]
+name = "decoder-large"
+group = "decoder"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/decoder_diff"
+seeds = ["projects/libpng/fuzz/corpus/seed", "projects/libpng/fuzz/seeds/png"]
+flags = ["-timeout=60", "-max_len=65536"]
+every = "4h"
+minutes = 15
+jobs = 8
+max_open = 3
+priority = 68
+paths = ["projects/libpng/decoder/Png/Decoder/*", "projects/libpng/oracle/Png/Oracle/*",
+         "projects/libpng/tests/vectors/*", "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found an input on which Png.Decoder (with Quirks.libpng) and Png.Oracle give different outcomes;
+the log says whether libpng's reference application sides with one of them. Read the lines of libpng
+(projects/libpng/upstream) that decide this input and cite them. If the oracle is the odd one out, fix the oracle (it
+mirrors libpng) and add input.bin to the golden vectors (projects/libpng/tests/vectors/README.md). If the decoder is, and
+libpng does what the standard says, fix the decoder without changing what it computes on any input the
+specification decides (the proofs of libpng/proofs/decode must keep holding: run projects/libpng/tools/verify.sh). If libpng
+departs from the standard in a way no field of Png.Spec.Quirks describes, that is a new deviation: do not
+invent a field (its witness belongs in checks/, which no task may change); write the input, the libpng
+lines and what each side does in your result's `debug` and `followups`, and make no change.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+# push_vm_diff: any chunking and configuration (docs/PLAN.md, "The VM"). The inputs are short: one-byte feeds are slow.
+
+[[campaign]]
+name = "push-vm"
+group = "push-vm"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/push_vm_diff"
+seeds = ["projects/libpng/fuzz/seeds/vm"]
+flags = ["-timeout=60", "-max_len=2048"]
+every = "1h"
+minutes = 10
+jobs = 8
+max_open = 3
+priority = 66
+paths = ["projects/libpng/oracle/Png/Oracle/*", "projects/libpng/tests/vectors/*",
+         "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found a program and a datastream on which libpng's progressive reader and the oracle
+(Png.Oracle.Vm.run) write different traces (docs/PLAN.md, "The VM"). libpng is the reference: read the lines
+that decide the first differing event and cite them. Fix the oracle so that the traces agree, then add input.bin
+(a harness input: length byte, program, datastream; stored zlib blocks only) to the golden vectors with libpng's
+trace, as projects/libpng/tests/vectors/README.md describes.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+[[campaign]]
+name = "push-vm-large"
+group = "push-vm"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/push_vm_diff"
+seeds = ["projects/libpng/fuzz/seeds/vm"]
+flags = ["-timeout=60", "-max_len=16384"]
+every = "4h"
+minutes = 15
+jobs = 8
+max_open = 3
+priority = 66
+paths = ["projects/libpng/oracle/Png/Oracle/*", "projects/libpng/tests/vectors/*",
+         "projects/libpng/tests/Png/Test/*"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The harness found a program and a datastream on which libpng's progressive reader and the oracle
+(Png.Oracle.Vm.run) write different traces (docs/PLAN.md, "The VM"). libpng is the reference: read the lines
+that decide the first differing event and cite them. Fix the oracle so that the traces agree, then add input.bin
+(a harness input: length byte, program, datastream; stored zlib blocks only) to the golden vectors with libpng's
+trace, as projects/libpng/tests/vectors/README.md describes.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+# Unit harnesses: one C function against the oracle's mirror of it; no datastream stands between them.
+
+[[campaign]]
+name = "filter"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/filter_diff"
+flags = ["-timeout=60", "-max_len=4200"]
+every = "2h"
+minutes = 5
+jobs = 4
+max_open = 2
+priority = 50
+paths = ["projects/libpng/oracle/Png/Oracle/Filter.lean",
+         "projects/libpng/tests/Png/Test/OracleFilter*.lean"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The unit harness found an input on which png_read_filter_row and Png.Oracle.Filter.readFilterRow give different rows. libpng is the reference: read the lines that decide it and cite
+them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleFilter*.lean as a `#guard` with libpng's
+result, so that `lake build` keeps it fixed.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+[[campaign]]
+name = "rows"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/rows_diff"
+flags = ["-timeout=60", "-max_len=1024"]
+every = "2h"
+minutes = 5
+jobs = 4
+max_open = 2
+priority = 50
+paths = ["projects/libpng/oracle/Png/Oracle/Rows.lean", "projects/libpng/oracle/Png/Oracle/Interlace.lean",
+         "projects/libpng/tests/Png/Test/OracleRows*.lean",
+         "projects/libpng/tests/Png/Test/OracleInterlace*.lean"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The unit harness found an input on which libpng's row geometry (png_read_start_row, png_read_push_finish_row, png_do_read_interlace) and the oracle's differ. libpng is the reference: read the lines that decide it and cite
+them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleRows*.lean or OracleInterlace*.lean as a `#guard` with libpng's
+result, so that `lake build` keeps it fixed.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""
+
+[[campaign]]
+name = "ihdr"
+build = ["sh", "projects/libpng/fuzz/build.sh"]
+target = "projects/libpng/fuzz/build/ihdr_diff"
+flags = ["-timeout=60", "-max_len=16"]
+every = "2h"
+minutes = 5
+jobs = 4
+max_open = 2
+priority = 50
+paths = ["projects/libpng/oracle/Png/Oracle/Ihdr.lean", "projects/libpng/tests/Png/Test/OracleIhdr*.lean"]
+# A finding's task may also write projects/libpng/docs/upstream-bugs/<hash>.md (added to its paths by the
+# runner); once that is on master, the signature is not filed again (afe-fleet fuzz.py).
+upstream_bugs = "projects/libpng/docs/upstream-bugs"
+fix = """
+The unit harness found an input on which png_check_IHDR and Png.Oracle.Ihdr.checkIHDR give different verdicts or warnings. libpng is the reference: read the lines that decide it and cite
+them. Fix the oracle's mirror so that it agrees, and add the input to projects/libpng/tests/Png/Test/OracleIhdr*.lean as a `#guard` with libpng's
+result, so that `lake build` keeps it fixed.
+Where libpng itself is what is wrong (a sanitizer report in libpng's code, or behaviour that contradicts its own
+documentation), the oracle stays faithful to libpng and the finding is also an upstream bug (below)."""

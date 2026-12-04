@@ -1,0 +1,4 @@
+priority = 70
+deps = ["libpng/fuzz/ffi", "libpng/fuzz/mutator", "libpng/decoder/decode", "libpng/oracle/app"]
+paths = ["projects/libpng/fuzz/unit/decoder_diff.c", "projects/libpng/fuzz/ffi/Png/Ffi/Unit/Decoder.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && python3 projects/libpng/tools/check_fuzz.py --build && projects/libpng/fuzz/run.sh decoder 60 -runs=0"]

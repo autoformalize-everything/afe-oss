@@ -1,0 +1,7 @@
+priority = 77
+deps = ["libpng/spec/sequence", "libpng/decoder/sequence", "libpng/proofs/chunk", "libpng/proofs/header"]
+paths = ["projects/libpng/proofs/Png/Proofs/Sequence.lean", "projects/libpng/proofs/Png/Proofs/Sequence/*"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/sequence"]
+
+[agent.work]
+effort = "max"

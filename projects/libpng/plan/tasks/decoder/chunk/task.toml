@@ -1,0 +1,4 @@
+priority = 84
+deps = ["libpng/spec/quirks", "libpng/decoder/crc"]
+paths = ["projects/libpng/decoder/Png/Decoder/Chunk.lean", "projects/libpng/decoder/Png/Decoder/Chunk/*", "projects/libpng/tests/Png/Test/DecoderChunk*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh decoder/chunk"]

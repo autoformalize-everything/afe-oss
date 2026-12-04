@@ -1,0 +1,4 @@
+priority = 92
+deps = ["libpng/oracle/state"]
+paths = ["projects/libpng/oracle/Png/Oracle/Buffer.lean", "projects/libpng/oracle/Png/Oracle/Buffer/*", "projects/libpng/tests/Png/Test/OracleBuffer*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh oracle/buffer"]

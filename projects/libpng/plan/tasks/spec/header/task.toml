@@ -1,0 +1,4 @@
+priority = 94
+deps = ["libpng/surface-area/format"]
+paths = ["projects/libpng/spec/Png/Spec/Header.lean", "projects/libpng/spec/Png/Spec/Header/*", "projects/libpng/tests/Png/Test/SpecHeader*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/header"]

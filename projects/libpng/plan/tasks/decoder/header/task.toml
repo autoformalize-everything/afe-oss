@@ -1,0 +1,4 @@
+priority = 85
+deps = ["libpng/spec/quirks"]
+paths = ["projects/libpng/decoder/Png/Decoder/Header.lean", "projects/libpng/decoder/Png/Decoder/Header/*", "projects/libpng/decoder/Png/Decoder/Palette.lean", "projects/libpng/decoder/Png/Decoder/Palette/*", "projects/libpng/tests/Png/Test/DecoderHeader*.lean", "projects/libpng/tests/Png/Test/DecoderPalette*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh decoder/header"]

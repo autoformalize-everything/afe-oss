@@ -1,0 +1,7 @@
+priority = 78
+deps = ["libpng/oracle/zlib", "libpng/decoder/zlib"]
+paths = ["projects/libpng/fuzz/build.sh", "projects/libpng/fuzz/run.sh", "projects/libpng/fuzz/README.md", "projects/libpng/fuzz/ffi_smoke.c", "projects/libpng/fuzz/unit/unit.h", "projects/libpng/fuzz/ffi/libpng_ffi.h", "projects/libpng/fuzz/ffi/libpng_app.c", "projects/libpng/fuzz/ffi/libpng_app.h", "projects/libpng/fuzz/ffi/zlib_shim.c", "projects/libpng/fuzz/ffi/zlib_shim.h", "projects/libpng/fuzz/ffi/Png/Ffi/Zlib.lean", "projects/libpng/fuzz/ffi/Png/Ffi/Smoke.lean", "projects/libpng/fuzz/ffi/Png/Ffi/Unit/Bytes.lean", "projects/libpng/lakefile.toml"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/fuzz/build.sh && projects/libpng/fuzz/build/ffi_smoke"]
+
+[agent.work]
+effort = "max"

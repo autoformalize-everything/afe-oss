@@ -1,0 +1,4 @@
+priority = 62
+deps = ["libpng/fuzz/read-diff", "libpng/fuzz/push-vm", "libpng/decoder/decode"]
+paths = ["projects/libpng/tests/Png/Tests.lean", "projects/libpng/tests/Png/Tests/*", "projects/libpng/tests/vectors/*", "projects/libpng/tests/tools/*"]
+verify = ["sh", "projects/libpng/tools/verify.sh"]

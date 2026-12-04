@@ -1,0 +1,4 @@
+priority = 92
+deps = ["libpng/spec/quirks", "libpng/spec/header"]
+paths = ["projects/libpng/spec/Png/Spec/Palette.lean", "projects/libpng/spec/Png/Spec/Palette/*", "projects/libpng/tests/Png/Test/SpecPalette*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/palette"]

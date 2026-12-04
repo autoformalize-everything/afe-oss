@@ -1,0 +1,3 @@
+priority = 60
+paths = ["projects/libpng/fuzz/make_seeds.py", "projects/libpng/fuzz/seeds/png/*"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && python3 projects/libpng/fuzz/make_seeds.py --check"]

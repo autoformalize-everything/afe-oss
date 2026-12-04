@@ -782,7 +782,7 @@ build predefines them; none changes run-time behaviour except calling convention
 - **`PNG_PEDANTIC_WARNINGS_SUPPORTED`** (`pngconf.h:318`): defined unless `PNG_NO_PEDANTIC_WARNINGS`;
   enables the compiler-attribute macros below.
 - **`PNG_USE_RESULT`**, **`PNG_NORETURN`**, **`PNG_ALLOCATED`**, **`PNG_DEPRECATED`**, **`PNG_PRIVATE`**,
-  **`PNG_RESTRICT`**: with GCC (>= 3 for the last three) or clang they are `__attribute__((__warn_unused_result__))`,
+  **`PNG_RESTRICT`**: with clang, or GCC (`PNG_ALLOCATED`, `PNG_DEPRECATED` and `PNG_PRIVATE` need GCC >= 3, `PNG_RESTRICT` GCC >= 3.1) they are `__attribute__((__warn_unused_result__))`,
   `__noreturn__`, `__malloc__`, `__deprecated__`, an `unavailable`/`deprecated` message, and `__restrict`
   (`pngconf.h:330-352` for clang, `pngconf.h:355-381` for GCC); with MSVC >= 13.0 `__declspec(noreturn)`, `__declspec(restrict)` (>= 14.0),
   `__declspec(deprecated)`, `__restrict`, and `PNG_USE_RESULT` empty (`pngconf.h:384-411`); otherwise (or without `PNG_PEDANTIC_WARNINGS_SUPPORTED`) they
@@ -832,7 +832,7 @@ Values in the default build. All are plain `#define`s with a value; each can be 
 | `PNG_USER_CHUNK_CACHE_MAX` | 1000 | Default `png_struct::user_chunk_cache_max` (`png.c:279-280`); 0 would mean unlimited |
 | `PNG_USER_CHUNK_MALLOC_MAX` | 8000000 | Default `user_chunk_malloc_max`: bytes `libpng` will allocate for one ancillary chunk (`png.c:283-284`); `png_chunk_max` (`pngpriv.h:1128-1129`) |
 | `PNG_USER_WIDTH_MAX`, `PNG_USER_HEIGHT_MAX` | 1000000 each | Default width/height limits (`png.c:276-277`); `png_check_IHDR` compares with the constant directly if `PNG_SET_USER_LIMITS_SUPPORTED` is unset (`png.c:2011-2015`) |
-| `PNG_ZBUF_SIZE` | 8192 | Size of the write struct's zlib output buffer (`pngwrite.c:571`) and the IDAT chunk size the writer produces |
+| `PNG_ZBUF_SIZE` | 8192 | Size of the write struct's zlib output buffer, `zbuffer_size` (`pngwrite.c:571`); it also bounds the IDAT chunks the writer emits *(uncertain: not traced in `pngwutil.c`)* |
 | `PNG_ZLIB_VERNUM` | 0 (prebuilt) | Value of `ZLIB_VERNUM` when `pnglibconf.h` was generated; 0 means "unknown, do not check". `pngpriv.h:1026` is `#error` if it is non-zero and differs from the `zlib.h` being compiled against; so a generated header ties the build to one zlib |
 | `PNG_Z_DEFAULT_COMPRESSION` | `(-1)` | zlib level for IDAT if not set (`pngwrite.c:578`) |
 | `PNG_Z_DEFAULT_STRATEGY` | 1 | `Z_FILTERED`, used for IDAT when row filtering is on (`pngwutil.c:357`, `pngwrite.c:577`) |

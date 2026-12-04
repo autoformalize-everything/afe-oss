@@ -186,7 +186,8 @@ corresponding `PNG_WRITE_<chunk>_SUPPORTED` is defined. Chunk order against the 
 `png-3.md §5.6` gives the ordering constraints as lattice diagrams (figures, not text; this
 document does not restate them). The writer puts `sBIT`, `cLLI`, `mDCV`, `cICP`, `iCCP`, `sRGB`,
 `gAMA`, `cHRM` before `PLTE`, the others after `PLTE` and before `IDAT`, and `tIME`, text, `eXIf`
-may follow `IDAT`. Note that `iCCP` and `sRGB` are both written if both are valid in `info_ptr`
+may follow `IDAT` (an `eXIf` after `IDAT` does not conform: the standard places it before `IDAT`,
+see 8.16). Note that `iCCP` and `sRGB` are both written if both are valid in `info_ptr`
 (the colour-space setters in `core.md`, not the writer, decide whether both can be valid); the
 comments call the order "priority 4..1" (`pngwrite.c:156-165`).
 
@@ -1051,9 +1052,13 @@ Steps (each failure is a `png_error`, so it ends in the image's error state):
 9. `png_write_end(png_ptr, info_ptr)` (`pngwrite.c:2226`); returns 1.
 
 The **un-premultiplication** (the API's linear alpha formats are premultiplied) is in the static
-`png_unpremultiply` (`pngwrite.c:1709-1752`): returns 255 if `component >= alpha` or `alpha < 128`;
-0 if `component == 0`; else `component * reciprocal` rounded, `>> 7`, converted with
-`PNG_sRGB_FROM_LINEAR`. `png_write_image_16bit` (`pngwrite.c:1595-1697`) un-premultiplies
+`png_unpremultiply` (`pngwrite.c:1709-1752`), with `reciprocal = UNP_RECIPROCAL(alpha)` =
+`(((0xffff*0xff)<<7) + (alpha>>1)) / alpha` (`pngwrite.c:1707`): returns 255 if
+`component >= alpha` or `alpha < 128`; 0 if `component == 0`; otherwise, if `alpha < 65407`,
+`component = (component * reciprocal + 64) >> 7`, and if `alpha >= 65407` (the first alpha that
+`PNG_DIV257` rounds to 255), `component = component * 255` instead (`pngwrite.c:1736-1745`); the
+result is converted with `PNG_sRGB_FROM_LINEAR` (`pngwrite.c:1747`). The two branches differ:
+`UNP_RECIPROCAL(65407)` is 32704, a factor of 255.5 after the `>> 7`, not 255. `png_write_image_16bit` (`pngwrite.c:1595-1697`) un-premultiplies
 (`reciprocal = ((0xffff<<15) + alpha/2) / alpha`, then `(component * reciprocal + 16384) >> 15`; 65535 if `component >= alpha`) and
 `png_write_image_8bit` (`pngwrite.c:1754-1849`) scales alpha with `PNG_DIV257`, un-premultiplies
 and sRGB-encodes colours (`PNG_sRGB_FROM_LINEAR(component * 255)` without alpha). Both raise
@@ -1318,7 +1323,12 @@ Layout: the `num_exif` raw bytes, one `write_data_fn` call (and one CRC update) 
 (`pngwutil.c:1525-1529`); chunk length `(png_uint_32)num_exif` (a negative `int` becomes a huge
 length; nothing is checked, including the "MM"/"II" byte-order mark; `png-3.md §11.3.4.5`).
 Written by `png_write_info` (after bKGD) and sets `PNG_WROTE_eXIf`; `png_write_end` writes it only
-if that bit is clear. The standard allows eXIf after IDAT too.
+if that bit is clear. `png-3.md §5.6` (Figures 11-12, the lattice diagrams; Table 7 did not survive
+the conversion to Markdown) places eXIf before IDAT, like sPLT, while tIME and the text chunks
+connect straight to IEND; the changelog notes the eXIf text was corrected to agree with the
+ordering section. When `PNG_INFO_eXIf` becomes valid only after `png_write_info`, `png_write_end`
+writes eXIf after IDAT (`pngwrite.c:477-479`): that datastream does not conform, and libpng departs
+from the standard here.
 
 ### 8.17 hIST: `png_write_hIST`
 

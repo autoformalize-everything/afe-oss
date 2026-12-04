@@ -368,7 +368,7 @@ graph LR
   oracle[oracle: 15 tasks]
   proofs[proofs: 12 tasks]
   fuzz[fuzz: 9 tasks]
-  tests[tests: 1 tasks]
+  tests[tests: 1 task]
   SA --> spec
   decoder --> fuzz
   decoder --> proofs

@@ -402,3 +402,27 @@ meet. The oracle's wave count is its longest chain (`oracle/zlib`, `state`, `buf
 - **Task sizes.** The largest tasks are marked `effort = "max"`: `spec/quirks`, `spec/decode`, `decoder/decode`, the Adam7, chunk,
   sequence, witnesses and oracle-filter/adam7 proofs, `proofs/decode`, `oracle/app`, `fuzz/ffi` and `fuzz/push-vm`. If one
   proves too big it should be split rather than left open: report it in `followups`.
+
+## 11. What was checked while planning
+
+So that a reviewer knows which numbers to trust (scratch work, outside the repository, not part of the change):
+
+- **What libpng does.** libpng 1.6.59 was built from `upstream/` (byte-identical sources, `pnglibconf.h.prebuilt`) against the
+  zlib of the project image, 1.2.13, and run through a small application that records its callbacks. Every example of
+  `checks/oracle/*.lean` that states a message, an event, a trace or an outcome was reproduced that way: the IHDR, chunk-header,
+  PLTE, tRNS and unknown-chunk messages, the IDAT traces whole and byte by byte, the row traces of an interlaced 3x3 image with
+  and without interlace handling, the signature errors, and the outcomes of all 19 witnesses (`checks/oracle/app.lean`). The
+  zlib numbers of `checks/oracle/zlib.lean` come from a C program calling `inflate`. The internal values (`HandleResult` codes,
+  `iwidth`, `num_rows`, the flag and mode constants, the chunk table) were read from the C source, not measured.
+- **The spec and the decoder.** The 12 files of `checks/spec/` and the 8 of `checks/decoder/` were run against a scratch
+  implementation written from `png-3.md` (the decoder copy imports only `Png.Spec.Quirks`): every `#guard` holds, with
+  `Quirks.libpng` and, for each witness, with its field off. The 19 witnesses are the same bytes in all four files that carry
+  them, and their libpng outcomes agree across spec, decoder and oracle checks.
+- **The oracle and the proofs.** The 15 files of `checks/oracle/` and the 12 of `checks/proofs/` were elaborated against stub
+  declarations of the names and types they import (`#guard` turned into `#check`): the names, fields, constructors and types
+  fit one another and the spec and decoder checks. That the oracle can be written to meet them, and that the proof statements
+  are true, is what the tasks are for.
+- **The tools.** `tools/check_deviations.py` accepts `checks/spec/quirks.lean` with a 19-entry ledger and the scratch `Quirks`
+  (a simulated tree); the toml check of `tools/check_fuzz.py` accepts `plan/fuzz.toml` against a simulated `fuzz/` tree;
+  `tools/lint_style.py` passes. `tools/check_citations.py` does not read `plan/` or `checks/`: a copy of it pointed there
+  accepted every citation of the task texts and checks.

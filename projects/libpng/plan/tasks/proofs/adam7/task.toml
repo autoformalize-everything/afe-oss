@@ -3,5 +3,5 @@ deps = ["libpng/spec/adam7", "libpng/spec/scanline", "libpng/decoder/adam7", "li
 paths = ["projects/libpng/proofs/Png/Proofs/Adam7.lean", "projects/libpng/proofs/Png/Proofs/Adam7/*"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/adam7"]
 
-[agent.work]
+[agent]
 effort = "max"

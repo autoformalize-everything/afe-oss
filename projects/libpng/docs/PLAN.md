@@ -446,8 +446,13 @@ need: their checks (`checks/oracle/rows.lean`, `idat.lean`, `plte-trns.lean`) st
   a finding for the task's `debug` and for a person, never to be weakened by the agent.
 - **Sequential reader, transforms, ancillary content, APNG, writing**: out of v1 (section 1), each a candidate for a later plan.
 - **Task sizes.** The largest tasks are marked `effort = "max"`: `spec/quirks`, `spec/decode`, `decoder/decode`, every proof
-  task, `oracle/app`, `fuzz/ffi` and `fuzz/push-vm`. If one
-  proves too big it should be split rather than left open: report it in `followups`.
+  task, `oracle/app`, `fuzz/ffi` and `fuzz/push-vm`. If one proves too big it should be split rather than left open: report it
+  in `followups`. `fuzz/ffi` is the likeliest to need it (the build scripts, the zlib shim, the C reference application, the
+  unit-harness scaffolding and a smoke test); the shim and the reference application are files of their own and the natural
+  pieces. The mark is `[agent] effort = "max"` in the task's `task.toml`, as the plan task asks. afe-fleet's README
+  ("Models and effort") defines that table: it applies to a task's attempts and to their reviews, and an optional
+  `[agent.work]` sub-table would limit it to the attempts, as afe-tasks' bzip2 tasks (`tasks/bzip2/proofs/crc/task.toml`)
+  have it: a person copying this tree may prefer that.
 
 ## 11. What was checked while planning
 

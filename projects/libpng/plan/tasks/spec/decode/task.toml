@@ -3,5 +3,5 @@ deps = ["libpng/spec/quirks", "libpng/spec/outcome", "libpng/spec/header", "libp
 paths = ["projects/libpng/spec/Png/Spec/Decode.lean", "projects/libpng/spec/Png/Spec/Decode/*", "projects/libpng/tests/Png/Test/SpecDecode*.lean"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/decode"]
 
-[agent.work]
+[agent]
 effort = "max"

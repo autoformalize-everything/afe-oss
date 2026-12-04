@@ -3,5 +3,5 @@ deps = ["libpng/surface-area/format"]
 paths = ["projects/libpng/spec/Png/Spec/Quirks.lean", "projects/libpng/docs/DEVIATIONS.md", "projects/libpng/tests/Png/Test/SpecQuirks*.lean"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/quirks"]
 
-[agent.work]
+[agent]
 effort = "max"

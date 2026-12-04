@@ -3,5 +3,5 @@ deps = ["libpng/spec/chunk", "libpng/decoder/chunk", "libpng/proofs/crc"]
 paths = ["projects/libpng/proofs/Png/Proofs/Chunk.lean", "projects/libpng/proofs/Png/Proofs/Chunk/*"]
 verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/chunk"]
 
-[agent.work]
+[agent]
 effort = "max"

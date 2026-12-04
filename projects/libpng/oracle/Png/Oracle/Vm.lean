@@ -14,10 +14,10 @@ has:
 * `Op`, `encodeProgram` and `decodeProgram`: the instructions and their byte format;
 * `run`: the program executed against an input, from `PngStruct.init` on;
 * the settings, each one mirroring the libpng function the application calls:
-  `setCrcAction` is `png_set_crc_action` (`pngrtran.c:41-105`), `setBenignErrors` is
-  `png_set_benign_errors` (`pngset.c:1926-1942`), `setUserLimits` is `png_set_user_limits`
-  (`pngset.c:1869-1882`), `setChunkCacheMax` is `png_set_chunk_cache_max` (`pngset.c:1887-1892`)
-  and `setChunkMallocMax` is `png_set_chunk_malloc_max` (`pngset.c:1897-1919`);
+  `setCrcAction` is `png_set_crc_action` (`pngrtran.c:41-106`), `setBenignErrors` is
+  `png_set_benign_errors` (`pngset.c:1926-1943`), `setUserLimits` is `png_set_user_limits`
+  (`pngset.c:1869-1883`), `setChunkCacheMax` is `png_set_chunk_cache_max` (`pngset.c:1887-1893`)
+  and `setChunkMallocMax` is `png_set_chunk_malloc_max` (`pngset.c:1897-1920`);
 * `encodeTrace` and `filterWarnings`: the trace format and the normalisation both sides apply;
 * `chunked`: the program that feeds an input of a given size in pieces of one size.
 
@@ -30,24 +30,24 @@ code of libpng's but of the harness, so there are no C lines for `run`, `encodeP
 * The operands of `Op` have the types of the byte format: `feed` has 16 bits, `setCrc` has one
   byte for each action (the `int` of `png_set_crc_action`, so 0 to 255, where 0 to 5 are the
   `PNG_CRC_*` of `png.h:1501-1506` and any other value acts as `PNG_CRC_DEFAULT`, the `default:`
-  of `pngrtran.c:68` and `pngrtran.c:102`), the limits and the two chunk limits have 32 bits.
+  of `pngrtran.c:72` and `pngrtran.c:102`), the limits and the two chunk limits have 32 bits.
   The three flags are `Bool`: any non-zero byte is `true`, as in C (`allowed != 0`,
-  `pngset.c:1934`), and `encodeProgram` writes 1.
+  `pngset.c:1936`), and `encodeProgram` writes 1.
 * `chunked n total` clamps `n` to the operand range (1 to 65535), so that the program always
   feeds the whole input: its length is `ceil(total / n)` for such an `n`.
-* `png_set_chunk_malloc_max` with 0 stores `PNG_SIZE_MAX` (`pngset.c:1908-1913`), the largest
+* `png_set_chunk_malloc_max` with 0 stores `PNG_SIZE_MAX` (`pngset.c:1909-1914`), the largest
   `UInt64` here; any other `n` is stored as it is.
 * The settings take effect between two `processData` calls, on the same struct, so they change
   the fields of `PngStruct` (flags and limits) and not `Config`, which `PngStruct.init` reads
   once. A setting may raise an event, as the C function may call `png_warning`: `setCrcAction`
-  with `PNG_CRC_WARN_DISCARD` for critical chunks (`pngrtran.c:63-64`) says "Can't discard
+  with `PNG_CRC_WARN_DISCARD` for critical chunks (`pngrtran.c:65-67`) says "Can't discard
   critical data on CRC error", which `run` puts in the log where the call is.
 * `setInterlace on` is the application's `png_set_interlace_handling` in its info callback
-  (`pngtrans.c:127-137`), which the progressive reader calls at the first IDAT, after the IHDR
+  (`pngtrans.c:127-138`), which the progressive reader calls at the first IDAT, after the IHDR
   has been read and before `png_start_read_image`. `pushHaveInfo` (`Png.Oracle.Rows`) cannot run
   it, so, as `Png.Oracle.Rows` says, the setting sets `PNG_INTERLACE` in `transformations`
   itself, which for an image that is not interlaced does nothing, as the C function does
-  (`pngtrans.c:129`, `png_ptr->interlaced != 0`). The callback has run once the info event is in
+  (`pngtrans.c:131`, `png_ptr->interlaced != 0`). The callback has run once the info event is in
   the log, and a later setting has no effect: the reference application calls
   `png_set_interlace_handling` and `png_start_read_image` in its first callback only.
 * `resume` is a flag of the run, not of the struct. After an error `png_process_data` has left
@@ -163,11 +163,11 @@ def chunked (n total : Nat) : List Op :=
 
 /-! ## The settings -/
 
-/-- `png_set_crc_action` (`pngrtran.c:41-105`): what to do about a bad CRC in a critical chunk
-(`pngrtran.c:49-72`) and in an ancillary chunk (`pngrtran.c:75-103`). The actions are the
+/-- `png_set_crc_action` (`pngrtran.c:41-106`): what to do about a bad CRC in a critical chunk
+(`pngrtran.c:49-75`) and in an ancillary chunk (`pngrtran.c:78-105`). The actions are the
 `PNG_CRC_*` of `png.h:1501-1506`: 5, `PNG_CRC_NO_CHANGE`, leaves the setting, and a value that is
 no action is `PNG_CRC_DEFAULT`. For critical chunks discarding is not valid and gives a warning
-(`pngrtran.c:63-64`). -/
+(`pngrtran.c:65-67`). -/
 def setCrcAction {I : Zlib.Impl} (critAction ancilAction : UInt8) : M I Unit := do
   if critAction == 5 then
     pure ()
@@ -197,23 +197,23 @@ def setCrcAction {I : Zlib.Impl} (critAction ancilAction : UInt8) : M I Unit := 
   else
     modify fun s => { s with flags := s.flags &&& ~~~Flag.crcAncillaryMask }
 
-/-- `png_set_benign_errors` (`pngset.c:1926-1942`): benign errors, application warnings and
-application errors are warnings (`allowed != 0`) or errors (`pngset.c:1934-1940`). -/
+/-- `png_set_benign_errors` (`pngset.c:1926-1943`): benign errors, application warnings and
+application errors are warnings (`allowed != 0`) or errors (`pngset.c:1936-1942`). -/
 def setBenignErrors {I : Zlib.Impl} (allowed : Bool) : M I Unit :=
   let bits := Flag.benignErrorsWarn ||| Flag.appWarningsWarn ||| Flag.appErrorsWarn
   modify fun s => { s with flags := if allowed then s.flags ||| bits else s.flags &&& ~~~bits }
 
-/-- `png_set_user_limits` (`pngset.c:1869-1882`): the largest width and height `png_set_IHDR`
-accepts (`pngset.c:1880-1881`). -/
+/-- `png_set_user_limits` (`pngset.c:1869-1883`): the largest width and height `png_set_IHDR`
+accepts (`pngset.c:1881-1882`). -/
 def setUserLimits {I : Zlib.Impl} (userWidthMax userHeightMax : UInt32) : M I Unit :=
   modify fun s => { s with userWidthMax := userWidthMax, userHeightMax := userHeightMax }
 
-/-- `png_set_chunk_cache_max` (`pngset.c:1887-1892`): the number of text and sPLT chunks kept. -/
+/-- `png_set_chunk_cache_max` (`pngset.c:1887-1893`): the number of text and sPLT chunks kept. -/
 def setChunkCacheMax {I : Zlib.Impl} (userChunkCacheMax : UInt32) : M I Unit :=
   modify fun s => { s with userChunkCacheMax := userChunkCacheMax }
 
-/-- `png_set_chunk_malloc_max` (`pngset.c:1897-1919`): the memory limit of a chunk; 0 is
-unlimited, which is stored as `PNG_SIZE_MAX` (`pngset.c:1908-1913`) so that nothing else checks
+/-- `png_set_chunk_malloc_max` (`pngset.c:1897-1920`): the memory limit of a chunk; 0 is
+unlimited, which is stored as `PNG_SIZE_MAX` (`pngset.c:1909-1914`) so that nothing else checks
 for 0. -/
 def setChunkMallocMax {I : Zlib.Impl} (userChunkMallocMax : UInt64) : M I Unit :=
   modify fun s => { s with
@@ -224,7 +224,7 @@ def setChunkMallocMax {I : Zlib.Impl} (userChunkMallocMax : UInt64) : M I Unit :
 def infoCallbackRan {I : Zlib.Impl} (s : PngStruct I) : Bool :=
   s.events.any fun | Event.info .. => true | _ => false
 
-/-- The application's `png_set_interlace_handling` call (`pngtrans.c:127-137`) of the info
+/-- The application's `png_set_interlace_handling` call (`pngtrans.c:127-138`) of the info
 callback, as the module doc says: `PNG_INTERLACE` is set or cleared in `transformations` until the
 callback has run. -/
 def setInterlaceHandling {I : Zlib.Impl} (on : Bool) : M I Unit :=

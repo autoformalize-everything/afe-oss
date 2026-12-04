@@ -1,8 +1,8 @@
 import Png.Oracle.Vm
 
 /-! Unit tests of `Png.Oracle.Vm`, beyond the examples of `checks/oracle/vm.lean`: the program
-format at its edges, the settings against the C functions they mirror (`pngrtran.c:41-105`,
-`pngset.c:1869-1942`), the errors and `RESUME`, and the trace format. The 2 by 2 grey image and
+format at its edges, the settings against the C functions they mirror (`pngrtran.c:41-106`,
+`pngset.c:1869-1943`), the errors and `RESUME`, and the trace format. The 2 by 2 grey image and
 the 3 by 3 interlaced image are those of the check, with zlib streams of stored blocks. -/
 
 namespace Png.Test.OracleVm
@@ -64,7 +64,7 @@ def start : UInt32 := (after (pure ())).1
 #guard decodeProgram ⟨#[0x02, 0x09]⟩ == [Op.feedAll]
 #guard decodeProgram ⟨#[0x0A, 0x02]⟩ == []
 
-/- A flag operand is true for any byte that is not zero (`pngset.c:1934`). -/
+/- A flag operand is true for any byte that is not zero (`pngset.c:1936`). -/
 #guard decodeProgram ⟨#[0x05, 7, 0x03, 0, 0x09, 2]⟩ ==
   [Op.setBenign true, Op.setInterlace false, Op.resume true]
 
@@ -79,7 +79,7 @@ def start : UInt32 := (after (pure ())).1
 #guard run stored [] base == [] && run stored [Op.feedAll] ByteArray.empty == []
 #guard run stored (chunked 7 74) base == done
 
-/- `png_set_crc_action` (`pngrtran.c:41-105`): the flags of each action. -/
+/- `png_set_crc_action` (`pngrtran.c:41-106`): the flags of each action. -/
 #guard (after (setCrcAction 3 3)).1 == Flag.crcCriticalUse ||| Flag.crcAncillaryUse |||
   Flag.benignErrorsWarn ||| Flag.appWarningsWarn
 #guard (after (setCrcAction 4 4)).1 ==
@@ -91,12 +91,13 @@ def start : UInt32 := (after (pure ())).1
 #guard (after (setCrcAction 4 4 *> setCrcAction 200 77)).1 == start
 #guard (after (setCrcAction 3 4 *> setCrcAction 4 3)).1 ==
   Flag.crcCriticalUse ||| Flag.crcCriticalIgnore ||| Flag.crcAncillaryUse ||| start
-/- Discarding critical data is not valid (`pngrtran.c:63-64`): a warning, then the default. -/
-#guard (after (setCrcAction 2 2)) == (start, [Event.warning "Can't discard critical data on CRC error"])
+/- Discarding critical data is not valid (`pngrtran.c:65-67`): a warning, then the default. -/
+#guard (after (setCrcAction 2 2)) ==
+  (start, [Event.warning "Can't discard critical data on CRC error"])
 #guard (after (setCrcAction 5 2)) == (start, [])
 
-/- `png_set_benign_errors` (`pngset.c:1926-1942`): the three flags together; `start` has the first
-two (`pngread.c:61-65`). -/
+/- `png_set_benign_errors` (`pngset.c:1926-1943`): the three flags together; `start` has the first
+two (`pngread.c:62`, `pngread.c:68`). -/
 #guard (after (setBenignErrors true)).1 ==
   Flag.benignErrorsWarn ||| Flag.appWarningsWarn ||| Flag.appErrorsWarn
 #guard (after (setBenignErrors false)).1 == 0
@@ -108,7 +109,9 @@ two (`pngread.c:61-65`). -/
   Flag.crcCriticalUse ||| Flag.crcAncillaryUse
 
 /- `png_set_user_limits`, `png_set_chunk_cache_max`, `png_set_chunk_malloc_max`
-(`pngset.c:1869-1919`): 0 is unlimited for the last one only. -/
+(`pngset.c:1869-1920`): 0 is unlimited for the last one only. -/
+/-- The four limits of a new read struct after the setting `m`: width, height, chunk cache, chunk
+malloc. -/
 def limitsOf (m : M stored Unit) : UInt32 × UInt32 × UInt32 × UInt64 :=
   let s := (Png.Oracle.State.run m (PngStruct.init stored {})).2
   (s.userWidthMax, s.userHeightMax, s.userChunkCacheMax, s.userChunkMallocMax)
@@ -132,6 +135,7 @@ limit that is enough is not seen; after the error `RESUME` goes on with what is 
    Event.warning "Image height exceeds user limit in IHDR", Event.error "Invalid IHDR data"]
 
 /- An error stops the run unless `RESUME` is set; the piece that failed is spent. -/
+/-- Eight bytes that are not a signature. -/
 def junk : ByteArray := ⟨#[104, 101, 108, 108, 111, 32, 119, 111]⟩
 #guard run stored [Op.feed 8, Op.feedAll] (junk ++ base) == [Event.error "Not a PNG file"]
 #guard run stored [Op.resume true, Op.feed 8, Op.feedAll] (junk ++ base) ==
@@ -143,6 +147,7 @@ def junk : ByteArray := ⟨#[104, 101, 108, 108, 111, 32, 119, 111]⟩
 
 /- The CRC of the IHDR is wrong: an error, or with `SETCRC` the data is used, with a warning for
 `PNG_CRC_WARN_USE` and without one for `PNG_CRC_QUIET_USE`. -/
+/-- The file with the CRC of its IHDR changed. -/
 def badCrc : ByteArray := base.set! 32 0
 #guard run stored [Op.feedAll] badCrc == [Event.error "IHDR: CRC error"]
 #guard run stored [Op.setCrc 4 0, Op.feedAll] badCrc == done
@@ -151,13 +156,14 @@ def badCrc : ByteArray := base.set! 32 0
   [Event.warning "Can't discard critical data on CRC error", Event.error "IHDR: CRC error"]
 #guard run stored [Op.setCrc 3 0, Op.setCrc 5 5, Op.feedAll] badCrc ==
   Event.warning "IHDR: CRC error" :: done
-#guard run stored [Op.setCrc 3 0, Op.setCrc 1 5, Op.feedAll] badCrc == [Event.error "IHDR: CRC error"]
+#guard run stored [Op.setCrc 3 0, Op.setCrc 1 5, Op.feedAll] badCrc ==
+  [Event.error "IHDR: CRC error"]
 
 /- `SETINTERLACE`: it takes effect until the info callback has run, the last setting counts, and an
 image that is not interlaced does not change. -/
 #guard run stored [Op.setInterlace true, Op.setInterlace false, Op.feedAll] interlaced == plain
 #guard run stored [Op.feed 41, Op.setInterlace true, Op.feedAll] interlaced == plain
-#guard run stored [Op.feed 40, Op.setInterlace true, Op.feedAll] interlaced !=  plain
+#guard run stored [Op.feed 40, Op.setInterlace true, Op.feedAll] interlaced != plain
 #guard run stored [Op.setInterlace true, Op.feedAll] base == done
 
 /- The trace: a row of no bytes, a message with its length, a finish with a palette and tRNS. -/

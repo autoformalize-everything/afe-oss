@@ -24,6 +24,8 @@ example : PngStruct stored := PngStruct.init stored {}
 #check (chunkWarning : String → M stored Unit)
 #check (benignError : String → M stored Unit)
 #check (chunkBenignError : String → M stored Unit)
+#check (appError : String → M stored Unit)
+#check (appWarning : String → M stored Unit)
 #check (chunkNameString : UInt32 → String)
 
 example (s : PngStruct stored) : UInt32 := s.mode
@@ -54,7 +56,7 @@ errors are warnings, in the state that expects the signature. -/
 #guard Flag.zstreamInitialized == 0x2 && Flag.zstreamEnded == 0x8 && Flag.rowInit == 0x40
 #guard Flag.crcAncillaryUse == 0x100 && Flag.crcAncillaryNowarn == 0x200
 #guard Flag.crcCriticalUse == 0x400 && Flag.crcCriticalIgnore == 0x800
-#guard Flag.benignErrorsWarn == 0x100000
+#guard Flag.benignErrorsWarn == 0x100000 && Flag.appWarningsWarn == 0x200000 && Flag.appErrorsWarn == 0x400000
 #guard Transformation.interlace == 0x2 && Transformation.packswap == 0x10000
 #guard HandleResult.error.toNat == 0 && HandleResult.discarded.toNat == 1
 #guard HandleResult.saved.toNat == 2 && HandleResult.ok.toNat == 3
@@ -76,6 +78,22 @@ with the flag off it is an error. -/
 #guard match run (chunkBenignError "x" : M stored Unit) { inIhdr with flags := inIhdr.flags &&& ~~~Flag.benignErrorsWarn } with
   | (.error f, s) => f.msg == "IHDR: x" && s.events == #[Event.error "IHDR: x"]
   | _ => false
+
+/- `png_set_benign_errors` (`pngset.c:1925-1943`) sets or clears three flags together. A new read struct has the first
+(`pngread.c:61-62`) and, as this is a stable build, the second (`pngread.c:64-69`, `PNG_RELEASE_BUILD`,
+`pngpriv.h:446-448`), not the third: so an application error (`png_app_error`, `pngerror.c:350-361`) is an error until the
+application has called `png_set_benign_errors(1)`, and an application warning (`pngerror.c:337-348`) is a warning. -/
+#guard (PngStruct.init stored {}).flags &&& Flag.appWarningsWarn != 0
+#guard (PngStruct.init stored {}).flags &&& Flag.appErrorsWarn == 0
+#guard (PngStruct.init stored { benignErrors := some true }).flags &&& Flag.appErrorsWarn != 0
+#guard (PngStruct.init stored { benignErrors := some false }).flags &&&
+    (Flag.benignErrorsWarn ||| Flag.appWarningsWarn ||| Flag.appErrorsWarn) == 0
+#guard (run (appError "x" : M stored Unit) (PngStruct.init stored {})).2.events == #[Event.error "x"]
+#guard (run (appError "x" : M stored Unit) (PngStruct.init stored { benignErrors := some true })).2.events ==
+  #[Event.warning "x"]
+#guard (run (appWarning "x" : M stored Unit) (PngStruct.init stored {})).2.events == #[Event.warning "x"]
+#guard (run (appWarning "x" : M stored Unit) (PngStruct.init stored { benignErrors := some false })).2.events ==
+  #[Event.error "x"]
 
 /- An error is an exception that the callback has seen first; the state at that time stays. -/
 #guard match run (do warning "w"; error "Not a PNG file" : M stored Unit) (PngStruct.init stored {}) with

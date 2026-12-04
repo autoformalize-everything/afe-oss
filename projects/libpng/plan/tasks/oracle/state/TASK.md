@@ -24,17 +24,21 @@ bits (`chunks_seen`). Cite the C struct in the module doc and say which fields a
   `trans_color` words for the others, as `fuzz/ffi/libpng_app.c` prints them); `deriving BEq, Repr`;
 - `structure Config`: what the application chose before the first call (`libpng/oracle/vm` sets it from its
   program): `interlaceHandling : Bool` (it calls `png_set_interlace_handling`, `pngtrans.c:126-138`, in the
-  info callback), `crcCritical`, `crcAncillary` (`png_set_crc_action`: the `PNG_FLAG_CRC_*` bits), `benignErrors`
-  (`png_set_benign_errors`, `pngset.c:1924-1941`), `maxWidth`, `maxHeight` (`png_set_user_limits`),
+  info callback), `crcCritical`, `crcAncillary` (`png_set_crc_action`: the `PNG_FLAG_CRC_*` bits), `benignErrors : Option Bool`
+  (`png_set_benign_errors`, `pngset.c:1925-1943`: `some true` sets `PNG_FLAG_BENIGN_ERRORS_WARN`,
+  `PNG_FLAG_APP_WARNINGS_WARN` and `PNG_FLAG_APP_ERRORS_WARN`, `some false` clears the three, `none` is no call: a new
+  read struct has the first and, as this is a stable build, the second, `pngread.c:61-69`), `maxWidth`, `maxHeight` (`png_set_user_limits`),
   `chunkCacheMax`, `chunkMallocMax`; the defaults are the library's (`pnglibconf.h`: 1,000,000, 1,000,000,
   1000, 8,000,000; benign errors are warnings in a read struct, `pngread.c:61-62`);
 - `PngStruct (I : Zlib.Impl)`, `PngStruct.init (I) (cfg : Config) : PngStruct I` (`png_create_read_struct_2`,
   `pngread.c:40-80`, then `png_set_progressive_read_fn`, `pngpread.c:922-935`), `abbrev M (I) :=
   ExceptT Failure (StateM (PngStruct I))` (the state survives an error, as the C struct does after a
-  `longjmp`) and `run (m : M I a) (s : PngStruct I) : Except Failure a x PngStruct I`;
-- `error`, `warning`, `chunkError`, `chunkWarning`, `benignError`, `chunkBenignError` for `png_error`,
-  `png_warning`, `png_chunk_error`, `png_chunk_warning`, `png_benign_error`, `png_chunk_benign_error`
-  (`pngerror.c:36-52`, `176-185`, `307-335`, `422-472`): each appends its event, and the errors then throw.
+  `longjmp`) and `run (m : M I a) (s : PngStruct I) : Except Failure a × PngStruct I`;
+- `error`, `warning`, `chunkError`, `chunkWarning`, `benignError`, `chunkBenignError`, `appError`, `appWarning` for
+  `png_error`, `png_warning`, `png_chunk_error`, `png_chunk_warning`, `png_benign_error`, `png_chunk_benign_error`,
+  `png_app_error`, `png_app_warning` (`pngerror.c:36-52`, `176-185`, `307-335`, `337-361`, `422-472`): each appends its
+  event, and the errors then throw. An application error or warning is the plain event when its flag is set and an
+  error otherwise;
   `chunkNameString` is `png_format_buffer`'s name part (`pngerror.c:379-420`), and a message is cut at 195
   characters there;
 - `structure RowInfo` (`png_row_info`: `width : UInt32`, `rowbytes : UInt64`, `colorType bitDepth channels pixelDepth

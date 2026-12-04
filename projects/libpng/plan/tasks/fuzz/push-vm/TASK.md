@@ -16,7 +16,7 @@ libpng. This task writes the libpng half and the harness:
   as `longjmp` returns to the `setjmp`), and returns the trace in the format of the PLAN with the unmirrored-chunk
   warnings dropped. `fuzz/vm/vmprog.py` writes programs (for the seeds and for tests).
   The read struct is made with `png_create_read_struct_2` and the harness's own `malloc` and `free` functions (the types
-  `png_malloc_ptr` and `png_free_ptr`, `png.h:885-888`; `PNG_USER_MEM_SUPPORTED` is defined, `pnglibconf.h.prebuilt:131`),
+  `png_malloc_ptr` and `png_free_ptr`, `png.h:885-888`; `PNG_USER_MEM_SUPPORTED` is defined, `scripts/pnglibconf.h.prebuilt:131`),
   which keep a table of the live blocks. `vm_run` ends with `png_destroy_read_struct` on every path, after an error
   recovered by `longjmp` and after `RESUME` as well. A block still live after it is a leak: `unit_fail("push-vm: libpng
   leaked memory")`; a `free` of a pointer that is not in the table is `unit_fail("push-vm: libpng freed a pointer it did not

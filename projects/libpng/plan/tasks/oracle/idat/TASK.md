@@ -10,8 +10,9 @@ the image data of the progressive reader, with their control flow and messages a
   return that skips the row produced by the failing call), data after the last row (`Extra compressed data in IDAT`),
   a complete row (`pushProcessRow`), and bytes left after the end of the stream (`Extra compression data in IDAT`);
 - `pushReadIDAT` (`png_push_read_IDAT`, `pngpread.c:403-494`): the chunk header of the next chunk read without
-  `readChunkHeader` (`pngpread.c:412-418`: no name check, `png_get_uint_31`, `Not enough compressed data` if the
-  zlib stream has not ended), then the data from the saved bytes and from the current buffer in two passes
+  `readChunkHeader` (`pngpread.c:412-418`: no name check, `png_get_uint_31`; a name other than `IDAT` goes back to
+  chunk mode, and is the error `Not enough compressed data` if the zlib stream has not ended, `pngpread.c:420-428`),
+  then the data from the saved bytes and from the current buffer in two passes
   (`idat_size` against what is there), with `calculateCrc` over what is given to `processIDATData`, and
   `crcFinish` at the end of the chunk (`pngpread.c:486-493`).
 

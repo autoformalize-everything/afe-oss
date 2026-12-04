@@ -71,18 +71,22 @@ Huffman codes), and a block of dynamic codes. -/
   { out := [], used := 3, status := .dataError }
 #guard (stored.run [120, 1, 5, 0] 100).status == .dataError
 
+/-- A stored block with these contents, final or not. -/
+def storedBlock (final : Bool) (b : List UInt8) : List UInt8 :=
+  let n := b.length
+  [(if final then 1 else 0 : UInt8), n.toUInt8, (n / 256).toUInt8, (65535 - n).toUInt8,
+    ((65535 - n) / 256).toUInt8] ++ b
+
+/-- Stored blocks with these contents, the last one final. -/
+def storedBlocks : List (List UInt8) → List UInt8
+  | [] => []
+  | [b] => storedBlock true b
+  | b :: bs => storedBlock false b ++ storedBlocks bs
+
 /-- A zlib stream of stored blocks with these contents, the last one final. -/
 def storedStream (blocks : List (List UInt8)) : List UInt8 :=
-  let block (final : Bool) (b : List UInt8) : List UInt8 :=
-    let n := b.length
-    [(if final then 1 else 0 : UInt8), n.toUInt8, (n / 256).toUInt8, (65535 - n).toUInt8,
-      ((65535 - n) / 256).toUInt8] ++ b
-  let rec go : List (List UInt8) → List UInt8
-    | [] => []
-    | [b] => block true b
-    | b :: bs => block false b ++ go bs
   let check := adler32 blocks.flatten
-  ([120, 1] : List UInt8) ++ go blocks ++
+  ([120, 1] : List UInt8) ++ storedBlocks blocks ++
     [(check >>> 24).toUInt8, (check >>> 16).toUInt8, (check >>> 8).toUInt8, check.toUInt8]
 
 /-- 5120 bytes of data. -/

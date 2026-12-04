@@ -6,7 +6,9 @@ because the decoder imports no spec module but `Png.Spec.Quirks`), and in
 `projects/libpng/decoder/Png/Decoder/Decode.lean` (module `Png.Decoder.Decode`):
 
 - `decode (inflate : Inflate) (q : Quirks) (input : List UInt8) : Option Image`, the pipeline of
-  `Png.Spec.Decode.decode` (`libpng/spec/decode`) over the decoder's parts. The IDAT payloads go to
+  `Png.Spec.Decode.decode` (`libpng/spec/decode`) over the decoder's parts. The IHDR chunk is found in
+  `Png.Decoder.Sequence.effective`'s list by its type, not as its head: with `allowUnknownBeforeIhdr` the
+  list keeps an unknown ancillary chunk in front of it (`wAllowUnknownBeforeIhdr`). The IDAT payloads go to
   `Png.Decoder.Zlib.decompress` one by one, with the row sizes of `Png.Spec.Scanline.rowSizes` and room
   `1 + rowBytes width` after the last row, as in the spec;
 - `structure Limits` (`maxWidth maxHeight : Nat`) and `Limits.libpng` (1,000,000 each: libpng's default user

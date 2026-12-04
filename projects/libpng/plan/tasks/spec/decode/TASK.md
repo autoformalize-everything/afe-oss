@@ -20,6 +20,10 @@ decodes to, from the parts:
 
 `Image.palette` is the kept PLTE entries (also for colour types 2 and 6), `Image.trns` the kept tRNS data
 (`Palette.trns`'s result), `Image.interlaced` the interlace method. Other ancillary chunks are not
+The IHDR chunk is taken from `Sequence.effective`'s list by its type, not as its head: with
+`allowUnknownBeforeIhdr` that list keeps an unknown ancillary chunk in front of it (`wAllowUnknownBeforeIhdr`),
+so the IHDR is the first chunk of the type `IHDR`, and its data is what `Header.parse` reads.
+
 interpreted (`docs/PLAN.md`, scope of v1).
 
 `checks/spec/decode.lean` fixes what the quirk witnesses decode to, for `Quirks.libpng` and with each

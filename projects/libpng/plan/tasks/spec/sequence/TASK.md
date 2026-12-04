@@ -5,9 +5,12 @@ to the *list* of chunks `Png.Spec.Chunk.parse` returns:
 
 `effective (q : Quirks) (cs : List Chunk.Chunk) : Option (List Chunk.Chunk)`: the chunks that take part in
 decoding, in order (a chunk the rules drop is absent, and `none` is a rejected datastream), such that
-the result starts with IHDR and ends with IEND, has its IDAT chunks consecutive and at least one of
-them, has at most one PLTE before the first IDAT (and one for every indexed image), and every kept
-chunk is a position the standard allows. The rules, from `png-3.md §5.6` (Table 7: for each chunk type,
+the result ends with IEND and has an IHDR, the first chunk that is not an unknown ancillary one (under
+`Quirks.strict` there is none before it, so the result starts with IHDR; under `allowUnknownBeforeIhdr`
+unknown ancillary chunks stay where they were, in front of it), has its IDAT chunks consecutive and at
+least one of them, has at most one PLTE before the first IDAT (and one for every indexed image), and every
+kept chunk is in a position the standard allows (the unknown ancillary chunks before IHDR are the
+exception, under `allowUnknownBeforeIhdr`). The rules, from `png-3.md §5.6` (Table 7: for each chunk type,
 before or after PLTE and IDAT, once or many; the markdown shows `[TABLE]` there, the rows are in `standard/png-3.html`, `id="table53"`,
 and as libpng reads them in `docs/surface-area/format.md` section 2.3), `png-3.md §11.2.1`-`§11.2.4` and `png-3.md §13.1` (a wrong CRC,
 multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image are errors):
@@ -16,7 +19,12 @@ multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image a
   (`ignoreAncillaryCrc`), IEND is kept (`ignoreIendCrc`), a PLTE in a colour type 2 or 6 image is kept
   (`useBadCrcPlteInRgb`); a wrong CRC in IHDR, IDAT or the PLTE of an indexed image is always rejected;
 - **IHDR** first (`png-3.md §5.6`); with `allowUnknownBeforeIhdr` an unknown *ancillary* chunk before it is
-  dropped, anything else before it is rejected (libpng: `png_handle_chunk`, `pngrutil.c:3132-3144`);
+  *kept*, in place (`effective .libpng [teSt, ihdr, idat, iend]` is that list, as `checks/spec/sequence.lean`
+  has it: libpng's `png_handle_chunk` skips such a chunk before it tests for the IHDR, `pngrutil.c:3132-3144`),
+  anything else before it is rejected: a known chunk ("missing IHDR", `pngrutil.c:3142-3144`; an IDAT has its
+  own, "Missing IHDR before IDAT", `pngpread.c:212-213`) and a critical unknown one (`png_handle_unknown`,
+  "unhandled critical chunk", `pngrutil.c:2964-2965`). So the IHDR is not always the head of the result, and
+  `libpng/spec/decode` and `libpng/decoder/decode` find it by its type;
 - **position and multiplicity** of every chunk of Table 7: out of place or repeated is rejected, or the
   later chunk dropped with `allowMisplacedAncillary` / `allowDuplicateAncillary` (ancillary chunks only: PLTE
   and IDAT misplaced or repeated are rejected in every mode, `pngrutil.c:3205-3216`; PLTE is critical by name,

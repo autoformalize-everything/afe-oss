@@ -13,17 +13,19 @@ decodes to, from the parts:
   `Scanline.passSizes h`: `Filter.unfilter` (with `Filter.bytesPerPixel h.bitsPerPixel`),
   `Scanline.unpackRow` of every row (`width * channels` samples), and `Adam7.deinterlace` (or the single pass)
   into `Image.samples`; an indexed image whose sample exceeds the palette is rejected unless
-  `q.allowIndexBeyondPalette` (`png-3.md §11.2.2`; libpng's progressive reader never checks, and
-  the sequential reader only reports it, `pngread.c:695-700`), in which case the sample stays as it is;
+  `q.allowIndexBeyondPalette` (`png-3.md §11.2.2` calls it an error; `png-3.md §13.1` has a viewer show the
+  pixel as opaque black, which an outcome of indexes does not show; libpng's progressive reader never
+  checks, and the sequential reader only reports it, `pngread.c:695-700`), in which case the sample stays
+  as it is;
   an indexed image without a PLTE chunk is rejected (`png-3.md §11.2.2`; `Sequence.effective` guarantees one);
 - `Decodes (inflate) (q) (input) (img) : Prop := decode inflate q input = some img`.
 
-`Image.palette` is the kept PLTE entries (also for colour types 2 and 6), `Image.trns` the kept tRNS data
-(`Palette.trns`'s result), `Image.interlaced` the interlace method. Other ancillary chunks are not
 The IHDR chunk is taken from `Sequence.effective`'s list by its type, not as its head: with
 `allowUnknownBeforeIhdr` that list keeps an unknown ancillary chunk in front of it (`wAllowUnknownBeforeIhdr`),
 so the IHDR is the first chunk of the type `IHDR`, and its data is what `Header.parse` reads.
 
+`Image.palette` is the kept PLTE entries (also for colour types 2 and 6), `Image.trns` the kept tRNS data
+(`Palette.trns`'s result), `Image.interlaced` the interlace method. Other ancillary chunks are not
 interpreted (`docs/PLAN.md`, scope of v1).
 
 `checks/spec/decode.lean` fixes what the quirk witnesses decode to, for `Quirks.libpng` and with each

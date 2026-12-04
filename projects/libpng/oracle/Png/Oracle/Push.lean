@@ -48,8 +48,12 @@ The functions it calls are mirrored elsewhere: the buffers in `Png.Oracle.Buffer
 
 * `info_ptr->signature` is not a field of `PngStruct`: `pushReadSig` keeps the eight bytes in a
   local array, with the bytes that arrived put at `sig_bytes` as the C does
-  (`pngpread.c:158-159`). `png_sig_cmp` reads only the bytes it is asked for, those just put
-  there (`png.c:79-97`), so the bytes of earlier calls are never read and the local array loses
+  (`pngpread.c:158-159`). `png_sig_cmp` reads only from `start` = `num_checked` on
+  (`png.c:79-97`), so the bytes of earlier calls are never read. In the wrapped comparison
+  (`num_to_check - 4` for fewer than four bytes is clamped to 8, then to `8 - start`,
+  `png.c:84-94`) it also reads the bytes not yet arrived, which are 0 both here and in the C
+  (`png_create_info_struct` clears the info struct, `png.c:385`), and that range already starts
+  with the mismatching new bytes, so the result does not depend on them. The local array loses
   nothing.
 * The C loop of `processData` is a `while`; here it is a tail-recursive function that is
   `partial`: how many rounds it takes is not bounded by the size of the input.

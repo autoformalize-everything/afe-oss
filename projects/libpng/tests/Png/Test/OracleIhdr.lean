@@ -115,7 +115,7 @@ def read (bytes : List UInt8) :=
       let n ← readChunkHeader
       handleIHDR n) start
 
--- 5 x 7, 8 bits, RGB, Adam7, CRC from Python's `zlib.crc32`.
+/-- A 5 x 7 image, 8 bits, RGB, Adam7, the CRC from Python's `zlib.crc32`. -/
 def rgb57 : List UInt8 :=
   chunk [0, 0, 0, 5, 0, 0, 0, 7, 8, 2, 0, 0, 1] [0x38, 0xc2, 0x20, 0x2f]
 
@@ -131,8 +131,8 @@ def rgb57 : List UInt8 :=
 #guard (read rgb57).2.infoWidth == 5 && (read rgb57).2.infoChannels == 3
 #guard (read rgb57).2.infoRowbytes == 15
 
--- An invalid header: the fields are stored in the `png_struct` (`pngrutil.c:933-967`) before
--- `png_set_IHDR` finds the error, with the channels of the default case (`pngrutil.c:945`).
+/-- An invalid colour type: the fields are stored in the struct (`pngrutil.c:933-967`) before
+`png_set_IHDR` finds the error, with the channels of the default case (`pngrutil.c:945`). -/
 def badColor : List UInt8 :=
   chunk [0, 0, 0, 5, 0, 0, 0, 7, 8, 9, 0, 0, 0] [152, 196, 151, 184]
 
@@ -143,6 +143,7 @@ def badColor : List UInt8 :=
 #guard (read badColor).2.channels == 1 && (read badColor).2.rowbytes == 5
 #guard (read badColor).2.infoColorType == 9 && (read badColor).2.infoChannels == 0
 
+/-- An invalid bit depth for RGB. -/
 def badDepth : List UInt8 :=
   chunk [0, 0, 0, 5, 0, 0, 0, 7, 3, 2, 0, 0, 0] [56, 21, 33, 168]
 
@@ -150,14 +151,14 @@ def badDepth : List UInt8 :=
   invalid ["Invalid bit depth in IHDR", "Invalid color type/bit depth combination in IHDR"]
 #guard (read badDepth).2.pixelDepth == 9 && (read badDepth).2.rowbytes == 5
 
--- A width above 2^31 - 1: the error of `png_get_uint_31` (`pngrutil.c:924`), nothing stored.
+/-- A width above 2^31 - 1: the error of `png_get_uint_31` (`pngrutil.c:924`), nothing stored. -/
 def bigWidth : List UInt8 :=
   chunk [0x80, 0, 0, 0, 0, 0, 0, 7, 8, 2, 0, 0, 0] [9, 134, 254, 234]
 
 #guard (read bigWidth).2.events == #[Event.error "PNG unsigned integer out of range"]
 #guard (read bigWidth).2.width == 0 && (read bigWidth).2.mode &&& Mode.haveIhdr != 0
 
--- A wrong CRC of a critical chunk is an error before any field is read (`pngrutil.c:922`).
+/-- A wrong CRC of a critical chunk is an error before any field is read (`pngrutil.c:922`). -/
 def badCrc : List UInt8 := chunk [0, 0, 0, 5, 0, 0, 0, 7, 8, 2, 0, 0, 0] [0, 0, 0, 0]
 
 #guard (read badCrc).2.events == #[Event.error "IHDR: CRC error"]

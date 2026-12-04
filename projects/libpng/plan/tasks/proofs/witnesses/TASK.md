@@ -37,7 +37,7 @@ This task may add and change only (`*` crosses directories):
 
 Read "The Lean formalization" in `projects/libpng/README.md` and all of
 `projects/libpng/STYLE.md` first; reviewers hold the change to exactly those rules and this
-task. Proofs import all three layers (`Png.Spec`, `Png.Decoder`, `Png.Oracle`), and Mathlib where useful. The statements are fixed by `checks/` and `docs/PLAN.md`; prove them as stated, for every `Quirks` where they say so. No `sorry`, no `native_decide`, no new axiom (verify.sh's `axioms` stage). A statement that turns out to be false is a finding: say so in your result's `debug` with the counterexample, and do not weaken the statement without the reviewer. Cite the standard as `png-3.md §N` and C code as `file.c:LINE`, after reading them.
+task. Proofs import all three layers (`Png.Spec`, `Png.Decoder`, `Png.Oracle`), and Mathlib where useful. The statements are fixed by `checks/` and `docs/PLAN.md`; prove them as stated, for every `Quirks` where they say so. No `sorry`, no `native_decide`, no new axiom (verify.sh's `axioms` stage). A statement that turns out to be false is a finding: say so in your result's `debug` with the counterexample, and do not weaken the statement without the reviewer. Cite the standard as `png-3.md §<number>` and C code as `file.c:LINE`, after reading them.
 
 Change only the files listed under "Files" above: add your own modules, import what you need
 directly, and leave everything else alone, in particular `projects/libpng/upstream`,

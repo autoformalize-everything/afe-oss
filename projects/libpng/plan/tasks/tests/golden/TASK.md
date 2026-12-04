@@ -50,7 +50,7 @@ This task may add and change only (`*` crosses directories):
 
 Read "The Lean formalization" in `projects/libpng/README.md` and all of
 `projects/libpng/STYLE.md` first; reviewers hold the change to exactly those rules and this
-task. Unit tests are `#guard`s in `tests/Png/Test/<Part>.lean`; the golden vectors run in `lake test` (`tests/Png/Tests.lean`). Cite the standard as `png-3.md §N` and C code as `file.c:LINE`, after reading them.
+task. Unit tests are `#guard`s in `tests/Png/Test/<Part>.lean`; the golden vectors run in `lake test` (`tests/Png/Tests.lean`). Cite the standard as `png-3.md §<number>` and C code as `file.c:LINE`, after reading them.
 
 Change only the files listed under "Files" above: add your own modules, import what you need
 directly, and leave everything else alone, in particular `projects/libpng/upstream`,

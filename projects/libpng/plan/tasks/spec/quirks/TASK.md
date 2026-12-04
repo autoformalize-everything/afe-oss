@@ -14,7 +14,7 @@ module and the decoder take as an argument:
 
 And write `projects/libpng/docs/DEVIATIONS.md`: `## Ledger`, and under it one `### \`field\`` entry per field
 (and no other `###` there) with the parts `tools/check_deviations.py` requires: `**C:**` with at least one
-`file.c:LINE` citation, `**Rule:**` (the standard's rule, `png-3.md §N`), `**C behaviour:**`,
+`file.c:LINE` citation, `**Rule:**` (the standard's rule, `png-3.md §<number>`), `**C behaviour:**`,
 `**Classification:**` (exactly one of `benign_extension`, `spec_ambiguity`, `suspected_bug`) and `**Witness:**`
 starting with the witness's name `wName`. The witnesses are fixed: `checks/spec/quirks.lean` defines them (a
 datastream per field, checked against libpng 1.6.59 by the plan's author) and `checks/spec/decode.lean`
@@ -71,7 +71,7 @@ This task may add and change only (`*` crosses directories):
 
 Read "The Lean formalization" in `projects/libpng/README.md` and all of
 `projects/libpng/STYLE.md` first; reviewers hold the change to exactly those rules and this
-task. What a PNG is and means is the standard's: `projects/libpng/standard/png-3.md` (W3C Third Edition, `projects/libpng/standard/README.md`); cite it as `png-3.md §N` after reading the section. Where libpng departs from it, that is a quirk (`Png.Spec.Quirks`), never a change to the spec for `Quirks.strict`. What libpng does is the vendored source's: the C sources in `projects/libpng/upstream` (libpng 1.6.59), documented in `projects/libpng/docs/surface-area/*.md`; cite them as `file.c:LINE` or `file.c:FROM-TO`, and read the lines before you cite them. This module imports Mathlib and other `Png.Spec` modules only (`Spec/Quirks.lean` imports nothing).
+task. What a PNG is and means is the standard's: `projects/libpng/standard/png-3.md` (W3C Third Edition, `projects/libpng/standard/README.md`); cite it as `png-3.md §<number>` after reading the section. Where libpng departs from it, that is a quirk (`Png.Spec.Quirks`), never a change to the spec for `Quirks.strict`. What libpng does is the vendored source's: the C sources in `projects/libpng/upstream` (libpng 1.6.59), documented in `projects/libpng/docs/surface-area/*.md`; cite them as `file.c:LINE` or `file.c:FROM-TO`, and read the lines before you cite them. This module imports Mathlib and other `Png.Spec` modules only (`Spec/Quirks.lean` imports nothing).
 
 Change only the files listed under "Files" above: add your own modules, import what you need
 directly, and leave everything else alone, in particular `projects/libpng/upstream`,

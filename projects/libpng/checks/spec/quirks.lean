@@ -43,25 +43,27 @@ example : Quirks :=
 #check (Quirks.strict : Quirks)
 #check (Quirks.libpng : Quirks)
 example : Quirks.strict ≠ Quirks.libpng := by decide
-example : Quirks.libpng = { Quirks.strict with rejectReservedBit := true,
-    skipTypeCheckAfterIdat := true,
-    allowUnknownBeforeIhdr := true,
-    ignoreTrailingData := true,
-    ignoreIendData := true,
-    ignoreIendCrc := true,
-    ignoreAncillaryCrc := true,
-    allowMisplacedAncillary := true,
-    allowDuplicateAncillary := true,
-    ignoreLateIdat := true,
-    truncatePalette := true,
-    ignorePlteInGrey := true,
-    ignoreInvalidPlteInRgb := true,
-    useBadCrcPlteInRgb := true,
-    ignoreInvalidTrns := true,
-    keepUnmaskedTrns := true,
-    allowExtraImageData := true,
-    allowTrailingIdatData := true,
-    allowIndexBeyondPalette := true } := by decide
+example : Quirks.libpng =
+    { Quirks.strict with
+      rejectReservedBit := true,
+      skipTypeCheckAfterIdat := true,
+      allowUnknownBeforeIhdr := true,
+      ignoreTrailingData := true,
+      ignoreIendData := true,
+      ignoreIendCrc := true,
+      ignoreAncillaryCrc := true,
+      allowMisplacedAncillary := true,
+      allowDuplicateAncillary := true,
+      ignoreLateIdat := true,
+      truncatePalette := true,
+      ignorePlteInGrey := true,
+      ignoreInvalidPlteInRgb := true,
+      useBadCrcPlteInRgb := true,
+      ignoreInvalidTrns := true,
+      keepUnmaskedTrns := true,
+      allowExtraImageData := true,
+      allowTrailingIdatData := true,
+      allowIndexBeyondPalette := true } := by decide
 
 #guard Quirks.libpng.rejectReservedBit && !Quirks.strict.rejectReservedBit
 #guard Quirks.libpng.skipTypeCheckAfterIdat && !Quirks.strict.skipTypeCheckAfterIdat

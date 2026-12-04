@@ -109,7 +109,6 @@ are in `checks/oracle/idat.lean` and `checks/oracle/vm.lean`):
   the row it produced on, so the application sees too few rows: an error); fed a byte at a time the row survives and
   libpng warns "Truncated compressed data in IDAT" (the image is delivered);
 - a late IDAT (departure 9) calls the info callback a second time;
-- the first error ends the run, but `png_process_data` may already have called callbacks for earlier bytes of the same call.
 
 This is why the model has two entry points, one for the whole input (`decodeAll`; what `proofs/decode` and `read-diff` are about)
 and one for any chunking (`Png.Oracle.Vm.run`; `push-vm`). The spec does not model chunking: a wrong Adler-32 is an error
@@ -155,8 +154,9 @@ The **sequential reader follows**, not in v1: it shares `png_read_filter_row`, t
 handlers and the zlib interface (the oracle modules `filter`, `rows`, `interlace`, `ihdr`, `plte-trns` are written so that a
 sequential driver can call them), and differs in how the datastream is *fed* and in some flags: for instance
 `PNG_HAVE_PNG_SIGNATURE` is set only by the sequential `png_read_sig` (`pngrutil.c:144`), so a filter-method warning of `png_check_IHDR`
-appears in one reader and not the other (`png.c:2089-2110`), and the sequential reader raises the benign errors of
-`png_read_end` where the progressive reader stops silently. The `Quirks` fields are the progressive reader's:
+appears in one reader and not the other (`png.c:2089-2110`), the sequential reader is fatal on invalid deflate data
+(departure 22) and reports out-of-range palette indexes at `png_read_end` (departure 23) where the progressive reader says
+nothing. The `Quirks` fields are the progressive reader's:
 a sequential column would be a second `Quirks` value (`Quirks.libpngSequential`), not a second spec.
 
 ## 6. The 24 departures of `docs/surface-area/format.md` section 6
@@ -187,7 +187,7 @@ does not contain; the fuzzers' seeds contain such files, so a later version can 
 | 15 | cHRM values above 2^31-1 accepted | not modelled | |
 | 16 | pHYs values and unit unchecked | not modelled | |
 | 17 | keywords and names not validated | not modelled | |
-| 18 | memory limits: ancillary data over 8,000,000 bytes, 998 text chunks | libpng configuration | VM `SETCHUNKMALLOC`, `SETCHUNKCACHE`; the oracle's `Config`; the effect is only on chunks the outcome does not contain |
+| 18 | memory limits: ancillary data over 8,000,000 bytes, text and sPLT chunks beyond the first 998 | libpng configuration | VM `SETCHUNKMALLOC`, `SETCHUNKCACHE`; the oracle's `Config`; the effect is only on chunks the outcome does not contain |
 | 19 | trailing data after the zlib stream of zTXt, iCCP... | not modelled | |
 | 20 | too much image data tolerated; too little | Quirks fields (`allowExtraImageData`, `allowTrailingIdatData`); too little: application rule | |
 | 21 | a zlib stream without its end marker | application rule (no end callback, or too few rows) | chunking-dependent: section 3 |

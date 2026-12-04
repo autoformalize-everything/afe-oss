@@ -8,7 +8,6 @@ every unclear detail; `tools/` and `checks/` are not edited by tasks.
 - `tools/verify.sh` runs the checks in named stages; rerun one with `tools/verify.sh build style`.
   `tools/check-task.sh <task>` runs a task's acceptance check (`checks/<task>.lean`).
 - `lean --run`, `#eval` and `#guard` are interpreted and slow: small inputs only. For large
-  blocks or timing, use the compiled `libpng-oracle` (`lake build libpng-oracle`) or `lake test`.
-  See "Running Lean code" in `STYLE.md`.
+  images or timing, use compiled code (`lake test`). See "Running Lean code" in `STYLE.md`.
 - Keep each scratch check to about a minute, outside the repository; shrink it rather than
   raising its timeout.

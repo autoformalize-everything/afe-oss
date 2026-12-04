@@ -11,7 +11,7 @@
 
 `upstream/` is `git archive` of that commit, unmodified. Do not edit it: changes to libpng itself go upstream. To move the pin, replace the directory with a newer `git archive` and update this file in the same commit.
 
-Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png` from the `bzip2` project: `tools/`, `STYLE.md` and `AGENTS.md` are its copies with the names replaced, and this project owns them. Lean namespace: `Png` (`Png.Spec`, `Png.Oracle`, `Png.Proofs`, `Png.Test`).
+Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png` from the `bzip2` project: `tools/`, `STYLE.md` and `AGENTS.md` are its copies with the names replaced (`STYLE.md`'s and `AGENTS.md`'s examples then rewritten for libpng by hand), and this project owns them. Lean namespace: `Png` (`Png.Spec`, `Png.Oracle`, `Png.Proofs`, `Png.Test`).
 
 ## Layout
 

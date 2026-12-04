@@ -6,16 +6,15 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 ## Files and names
 
 - One module per part. A module's declarations live in the namespace named after it:
-  `spec/Png/Spec/Bwt.lean` declares in `Png.Spec.Bwt`. The exceptions are the oracle's API
-  modules (`Oracle/Error.lean`, `Oracle/Decompress.lean`, `Oracle/Compress.lean`), which declare
-  in `Png.Oracle`, and `Spec/Quirks.lean`, which declares `Png.Spec.Quirks`. [style]
+  `spec/Png/Spec/Filter.lean` declares in `Png.Spec.Filter`. The exception is
+  `Spec/Quirks.lean`, which declares `Png.Spec.Quirks`. [style]
 - Add your own files; do not edit a file another task owns, and never the root modules
   `Png/Spec.lean`, `Png/Oracle.lean`, `Png/Proofs.lean`. [sources] Import the modules you
   need directly.
 - Names follow Mathlib: `lowerCamelCase` for definitions and functions, `UpperCamelCase` for
   types, structures and `Prop`-valued definitions, `snake_case` for theorems, with the
-  conclusion first (`decode_encode`, `crc32_eq_spec`). Name things after the C code where one
-  exists (`origPtr`, `nInUse`), so the two can be read side by side.
+  conclusion first (`unfilter_filter`, `crc32_eq_spec`). Name things after the C code where one
+  exists (`rowbytes`, `bit_depth`), so the two can be read side by side.
 - Every module starts with a module doc (`/-! ... -/`): what it defines, which part of the C
   source it follows, and the edge cases it settles. [style]
 - Every definition, structure and inductive has a doc string saying what it is, not how it is
@@ -23,17 +22,21 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 
 ## Claims about the C code
 
-- The vendored source (`upstream/`) is the only authority. Cite it as `` `decompress.c:283` `` or
-  `` `bzlib.c:825-847` ``: exactly that form, so the citation can be checked. [sources: the file
-  exists and has those lines; a C function, macro or global named in backticks right before
-  its citations, as in `` `BZ2_hbAssignCodes` (`huffman.c:152-165`) ``, is within 5 lines of
-  them, or they lie inside its definition]
+- The vendored source (`upstream/`) is the only authority. Cite it as `` `pngrutil.c:908` `` or
+  `` `pngread.c:288-310` ``: exactly that form, so the citation can be checked. [sources: the
+  file exists and has those lines; a C function, macro or global named in backticks right
+  before its citations, as in
+  `` `png_read_filter_row_paeth_1byte_pixel` (`pngrutil.c:4023-4072`) ``, is within 5 lines of
+  them, or they lie inside its definition] Only the top-level `.c` and `.h` files can be cited
+  (`tools/check_citations.py` reads no subdirectory): not the SIMD filters under `arm/`,
+  `intel/` and the like.
 - Before you write a citation, read those lines. A citation says "this is where the code does
   it", not "somewhere around here". Cite the place a value is computed or a check is made, not
   where it is merely read or stored.
-- Say which behaviour is whose: `BZ2_bzDecompress`'s (the library's), `BZ2_bzBuffToBuffDecompress`'s
-  (a wrapper's) or `libpng`'s (the program's). They differ, for instance on input that ends
-  early.
+- Say which reader's behaviour it is: the progressive reader's (`png_process_data`), the
+  sequential reader's (`png_read_info`, `png_read_row`) or the simplified API's
+  (`png_image_finish_read`), and under which build configuration (`pnglibconf.h`). They differ,
+  for instance on input that ends early.
 - Where the task leaves a choice (a type, a representation), make it, and say in the module doc
   what you chose and why.
 
@@ -63,9 +66,8 @@ How to check things while you work; reviewers do not hold changes to this sectio
 - `lean --run`, `#eval` and `#guard` run the interpreter, which is around 50 to 100 times
   slower than compiled code. Keep what you run that way small: inputs of a few kilobytes, a
   few hundred cases, seconds in all. A `#guard` also runs in every build.
-- For large blocks (libpng allows 900 kB) or timing, run compiled code: `lake build
-  libpng-oracle`, then `.lake/build/bin/libpng-oracle -z < input` (or `-d`), and the golden
-  vectors with `lake test`. Do not time anything under the interpreter.
+- For large images or timing, run compiled code: the golden vectors with `lake test`, and
+  the oracle's executable once a task adds one. Do not time anything under the interpreter.
 - A scratch check (outside the repository, e.g. `/tmp/scratch/`) should finish in about a
   minute. If it does not, shrink it; do not rerun it with a longer timeout.
 - Randomized cross-checks against a naive reference: a few hundred small cases, and keep the

@@ -10,8 +10,6 @@ holds a byte when it has no room and two inflates that misbehave.
 
 open Png.Spec Png.Decoder.Zlib
 
-namespace Png.Test.DecoderZlib
-
 -- The check values of zlib's `adler32`: the empty string, a byte, Wikipedia's example, and two
 -- strings long enough for the sums to wrap modulo 65521.
 #guard adler32 [] == 1
@@ -263,5 +261,3 @@ def stall : Inflate where
 #guard readImage stall [] 1 [[], []] == some ([], .needMore)
 #guard decompress { Quirks.strict with ignoreZlibErrorAfterImage := true } stall [] 1 [[5]] ==
   some []
-
-end Png.Test.DecoderZlib

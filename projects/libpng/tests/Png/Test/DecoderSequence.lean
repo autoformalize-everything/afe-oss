@@ -43,13 +43,12 @@ def accepts (q : Quirks) (cs : List Chunk) : Bool := effective q cs == some cs
   effective .libpng [rgb, mk t, mk t, dat, end_] == some [rgb, mk t, dat, end_] &&
   effective .libpng [rgb, dat, mk t, end_] == some [rgb, dat, end_]
 -- the rows that come before IDAT only
-#guard ["acTL", "eXIf", "pHYs", "sPLT"].all fun t =>
+#guard ["eXIf", "pHYs", "sPLT"].all fun t =>
   accepts .strict [rgb, mk t, dat, end_] && accepts .strict [rgb, plt, mk t, dat, end_] &&
   rejects .strict [rgb, dat, mk t, end_]
 -- sPLT may be repeated, the others not
 #guard accepts .strict [rgb, mk "sPLT", mk "sPLT", dat, end_]
 #guard rejects .strict [rgb, mk "pHYs", mk "pHYs", dat, end_]
-#guard rejects .strict [rgb, mk "acTL", mk "acTL", dat, end_]
 -- libpng reads an eXIf after the IDAT chunks, and drops a pHYs there (`pngrutil.c:3066`)
 #guard accepts .libpng [rgb, dat, mk "eXIf", end_]
 #guard effective .libpng [rgb, dat, mk "pHYs", end_] == some [rgb, dat, end_]
@@ -59,11 +58,19 @@ def accepts (q : Quirks) (cs : List Chunk) : Bool := effective q cs == some cs
 #guard ["tIME", "iTXt", "tEXt", "zTXt"].all fun t =>
   accepts .strict [rgb, mk t, dat, mk t, end_] == (t != "tIME") &&
   accepts .strict [rgb, dat, mk t, end_] && accepts .strict [rgb, mk t, plt, dat, end_]
--- fcTL: one before the IDAT chunks, any number after them; fdAT only after
+-- the APNG chunks are unknown to libpng (`pngrutil.c:2980-2982`): kept anywhere, any number of
+-- times, whatever Table 7 says of them, under both quirk sets
+#guard ["acTL", "fcTL", "fdAT"].all fun t =>
+  [Quirks.strict, Quirks.libpng].all fun q =>
+    accepts q [rgb, mk t, dat, end_] && accepts q [rgb, dat, mk t, end_] &&
+    accepts q [rgb, mk t, mk t, dat, mk t, mk t, end_] && accepts q [rgb, mk t, plt, dat, end_] &&
+    accepts q [rgb, plt, mk t, dat, end_] && accepts q [pal, mk t, plt, dat, end_]
 #guard accepts .strict [rgb, mk "fcTL", dat, mk "fcTL", mk "fdAT", mk "fcTL", mk "fdAT", end_]
-#guard rejects .strict [rgb, mk "fcTL", mk "fcTL", dat, end_]
-#guard accepts .strict [rgb, dat, mk "fcTL", mk "fdAT", end_]
-#guard rejects .strict [rgb, mk "fdAT", dat, end_]
+#guard effective .libpng [rgb, mk "fdAT", dat, mk "acTL", end_] ==
+  some [rgb, mk "fdAT", dat, mk "acTL", end_]
+#guard effective .libpng [mk "acTL" [] false, rgb, mk "fcTL" [] false, dat, end_] ==
+  some [rgb, dat, end_]
+#guard rejects .strict [rgb, mk "fcTL" [] false, dat, end_]
 -- hIST needs a PLTE before it (`png-3.md §11.3.4.2`), and comes before the IDAT chunks
 #guard accepts .strict [rgb, plt, mk "hIST" [0, 1], dat, end_]
 #guard rejects .strict [rgb, mk "hIST" [0, 1], dat, end_]

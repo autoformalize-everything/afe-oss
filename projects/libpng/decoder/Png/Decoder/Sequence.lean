@@ -40,7 +40,8 @@ quirk of `q`. What a kept chunk says (its fields, its length) is for the modules
 * **IEND** (`png-3.md §11.2.4`) comes last and once, after an IDAT, with no data, or with
   `q.ignoreIendData` with data (`png_handle_IEND`, `pngrutil.c:1091-1105`). A wrong CRC is an
   error, or with `q.ignoreIendCrc` it is not (`pngrutil.c:1101`).
-* **Ancillary chunks** are placed by Table 7 of `png-3.md §5.6`, `placement` below. A chunk
+* **Ancillary chunks** other than the APNG ones are placed by Table 7 of `png-3.md §5.6`,
+  `placement` below. A chunk
   against its row is an error, or with `q.allowMisplacedAncillary` dropped (`png_handle_chunk`,
   `pngrutil.c:3147-3152`, `pngrutil.c:3207-3216`), but for an eXIf after the IDAT chunks, which
   libpng reads (`pngrutil.c:3066`: its row has no `pos_before`). A repeat of one that may occur
@@ -50,7 +51,12 @@ quirk of `q`. What a kept chunk says (its fields, its length) is for the modules
   is misplaced too (`pngrutil.c:1738-1743`, `pngrutil.c:1791-1796`); in the other colour types
   they have no PLTE to follow unless one comes later.
 * **Unknown chunks.** An unknown ancillary chunk is never an error (`png-3.md §13.1`), and is
-  kept; an unknown critical one is (`png-3.md §13.1`).
+  kept, at any place and any number of times; an unknown critical one is an error
+  (`png-3.md §13.1`). The APNG chunks acTL, fcTL and fdAT are unknown chunks to libpng, which has
+  no reader for them (`pngrutil.c:2980-2982`), and `png_handle_chunk` sends a chunk without one to
+  `png_handle_unknown` before any placement or repeat check (`pngrutil.c:3132-3136`): so they are
+  kept anywhere, as `Png.Spec.Sequence.effective` keeps them, and their rows of Table 7 are not
+  consulted.
 * **The CRC** of an ancillary chunk: a wrong one is an error, or with `q.ignoreAncillaryCrc` the
   chunk is dropped as if absent (`png_crc_finish_critical`, `pngrutil.c:311-357`), and then a
   later copy is no repeat and a PLTE after it is in place. The PLTE of a truecolour image with a
@@ -114,7 +120,8 @@ private def row (s : String) (multiple : Multiple := .no)
   { type := s.toUTF8.toList, multiple, beforePlte, beforeIdat, afterPlte, needsPlte, afterIdat }
 
 /-- Table 7 of `png-3.md §5.6`, the ancillary chunks (`id="table53"` in `standard/png-3.html`),
-in the order of the table. -/
+in the order of the table. The rows of the APNG chunks acTL, fcTL and fdAT are there for fidelity
+to the table, but `step` never consults them: libpng treats those chunks as unknown (`isApng`). -/
 def placement : Array Placement := #[
   row "acTL" (beforeIdat := true),
   row "cHRM" (beforePlte := true) (beforeIdat := true),
@@ -145,8 +152,9 @@ def placementRow (type : List UInt8) : Option (Nat × Placement) :=
   | some i => placement[i]?.map (i, ·)
   | none => none
 
-/-- Whether libpng has no reader for the type, so that it is an unknown chunk to it: acTL, fcTL
-and fdAT, the APNG chunks (`pngrutil.c:2980-2982`). -/
+/-- Whether libpng has no reader for the type, so that it is an unknown chunk to it, with no
+placement or multiplicity check: acTL, fcTL and fdAT, the APNG chunks (`pngrutil.c:2980-2982`,
+`pngrutil.c:3132-3136`). They are not placed by `placement` in `step`. -/
 def isApng (type : List UInt8) : Bool :=
   type == [97, 99, 84, 76] || type == [102, 99, 84, 76] || type == [102, 100, 65, 84]
 
@@ -293,6 +301,9 @@ def step (q : Quirks) (st : State) (c : Chunk) : Step :=
       | some h =>
         if c.type == idatType then readIdat q st c
         else if c.type == plteType then readPlte q st h c
+        -- acTL, fcTL and fdAT have no reader in libpng: unknown, kept at any place
+        -- (`pngrutil.c:2980-2982`, `pngrutil.c:3132-3136`)
+        else if isApng c.type then readUnknown q st c
         else match placementRow c.type with
           | some (i, p) => readAncillary q st h c i p
           | none => if isCritical c.type then none else readUnknown q st c

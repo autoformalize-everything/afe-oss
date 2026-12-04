@@ -64,3 +64,29 @@ def ihdr2 : Chunk := mk "IHDR" [0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0]
 #guard effective .strict [ihdr2, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE" [1, 2, 3], idat, iend] == none
 #guard effective .libpng [ihdr2, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE" [1, 2, 3], idat, iend] ==
   some [ihdr2, mk "tRNS" [0, 1, 0, 2, 0, 3], idat, iend]
+-- a PLTE after a tRNS or bKGD of a truecolour image is dropped only when libpng's handler accepted that
+-- chunk (`pngrutil.c:1022-1024`, `pngrutil.c:3219-3222`); the cases were run through libpng 1.6.59
+def ihdr6 : Chunk := mk "IHDR" [0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]
+#guard effective .libpng [ihdr2, mk "bKGD" [0, 5, 0, 0, 0, 0], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "bKGD" [0, 5, 0, 0, 0, 0], idat, iend]
+#guard effective .libpng [ihdr2, mk "bKGD" [0, 5], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "PLTE" [1, 2, 3], idat, iend]
+#guard effective .strict [ihdr2, mk "bKGD" [0, 5], mk "PLTE" [1, 2, 3], idat, iend] == none
+#guard effective .libpng [ihdr2, mk "bKGD" [1, 5, 0, 0, 0, 0], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "PLTE" [1, 2, 3], idat, iend]
+#guard effective { Quirks.libpng with ignoreUnmaskedBkgd := false }
+    [ihdr2, mk "bKGD" [1, 5, 0, 0, 0, 0], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "bKGD" [1, 5, 0, 0, 0, 0], idat, iend]
+#guard effective .libpng [ihdr2, mk "bKGD" [0, 5, 0, 0, 0, 0] false, mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "PLTE" [1, 2, 3], idat, iend]
+#guard effective .libpng [ihdr2, mk "tRNS" [0, 1], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "tRNS" [0, 1], mk "PLTE" [1, 2, 3], idat, iend]
+#guard effective .libpng [ihdr2, mk "tRNS" [1, 1, 0, 2, 0, 3], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr2, mk "tRNS" [1, 1, 0, 2, 0, 3], idat, iend]
+#guard effective .libpng [ihdr6, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE" [1, 2, 3], idat, iend] ==
+  some [ihdr6, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE" [1, 2, 3], idat, iend]
+-- a bKGD in its place is kept; one that `bkgd` does not keep is dropped
+#guard effective .strict [ihdr2, mk "PLTE" [1, 2, 3], mk "bKGD" [0, 5, 0, 0, 0, 0], idat, iend] ==
+  some [ihdr2, mk "PLTE" [1, 2, 3], mk "bKGD" [0, 5, 0, 0, 0, 0], idat, iend]
+#guard effective .strict [ihdr2, mk "PLTE" [1, 2, 3], mk "bKGD" [0, 5], idat, iend] ==
+  some [ihdr2, mk "PLTE" [1, 2, 3], idat, iend]

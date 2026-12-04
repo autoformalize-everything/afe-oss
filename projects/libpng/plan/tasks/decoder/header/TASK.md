@@ -1,12 +1,13 @@
-# Decoder: the image header, PLTE and tRNS
+# Decoder: the image header, PLTE, tRNS and bKGD
 
 Write, in `projects/libpng/decoder/Png/Decoder/Header.lean` (module `Png.Decoder.Header`) and
 `projects/libpng/decoder/Png/Decoder/Palette.lean` (module `Png.Decoder.Palette`), the image header and the
-palette and transparency chunks as a decoder reads them, from `png-3.md §11.2.1`, `§11.2.2` and `§11.3.1.1`:
-`Header`, `parse`, `Header.channels`, `bitsPerPixel`, `rowBytes`, and `Rgb`, `Disposition`, `plte`, `trns`,
-with the types, the cases and the quirks of `Png.Spec.Header` and `Png.Spec.Palette` (`libpng/spec/header`,
+palette, transparency and background chunks as a decoder reads them, from `png-3.md §11.2.1`, `§11.2.2`,
+`§11.3.1.1` and `§11.3.4.1`: `Header`, `parse`, `Header.channels`, `bitsPerPixel`, `rowBytes`, and `Rgb` (an
+`abbrev` for `UInt8 × UInt8 × UInt8`, as the spec's), `Disposition`, `plte`, `trns`, `bkgd`, with the types,
+the cases and the quirks of `Png.Spec.Header` and `Png.Spec.Palette` (`libpng/spec/header`,
 `libpng/spec/palette`: `truncatePalette`, `ignorePlteInGrey`, `ignoreInvalidPlteInRgb`, `ignoreInvalidTrns`,
-`keepUnmaskedTrns`). The header limits of libpng's configuration (1,000,000 columns and rows) are not
+`keepUnmaskedTrns`, `ignoreUnmaskedBkgd`). The header limits of libpng's configuration (1,000,000 columns and rows) are not
 here: they are `Png.Decoder.Decode.Limits`, `libpng/decoder/decode`'s.
 
 ## Done when

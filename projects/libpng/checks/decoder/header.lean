@@ -33,6 +33,8 @@ open Png.Spec Png.Decoder.Header Png.Decoder.Palette
 #check @Disposition
 #check (plte : Quirks → Header → List UInt8 → Disposition (List Rgb))
 #check (trns : Quirks → Header → List Rgb → List UInt8 → Disposition (List UInt8))
+#check (bkgd : Quirks → Header → List UInt8 → Bool)
+example : Rgb = (UInt8 × UInt8 × UInt8) := rfl
 
 /-- Colour type 3, one bit per pixel. -/
 def pal1 : Header :=
@@ -65,3 +67,10 @@ def rgb8 : Header := { pal1 with bitDepth := 8, colorType := 2 }
 #guard trns .strict pal1 [(1, 2, 3), (4, 5, 6)] [128, 7, 9] == .reject
 #guard trns .libpng pal1 [(1, 2, 3), (4, 5, 6)] [128, 7, 9] == .drop
 #guard trns .libpng pal1 [(1, 2, 3), (4, 5, 6)] [] == .drop
+
+#guard bkgd .strict rgb8 [1, 5, 0, 0, 0, 0]
+#guard !bkgd .libpng rgb8 [1, 5, 0, 0, 0, 0]
+#guard bkgd .libpng rgb8 [0, 5, 0, 0, 0, 0]
+#guard !bkgd .libpng rgb8 [0, 5]
+#guard !bkgd .libpng { grey8 with bitDepth := 4 } [0, 16]
+#guard bkgd .strict { grey8 with bitDepth := 4 } [0, 16]

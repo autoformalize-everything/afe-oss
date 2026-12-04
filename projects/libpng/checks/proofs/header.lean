@@ -1,6 +1,6 @@
 import Png.Proofs.Header
 
-/-! What task `libpng/proofs/header` proves: header, PLTE and tRNS handling are the spec's. -/
+/-! What task `libpng/proofs/header` proves: header, PLTE, tRNS and bKGD handling are the spec's. -/
 
 open Png.Proofs.Header
 
@@ -18,5 +18,18 @@ example (h : Png.Decoder.Header.Header) : h.bitsPerPixel = (toSpec h).bitsPerPix
 example (h : Png.Decoder.Header.Header) (n : Nat) : h.rowBytes n = (toSpec h).rowBytes n :=
   decoder_row_bytes_eq_spec h n
 
-#check @decoder_plte_eq_spec
-#check @decoder_trns_eq_spec
+#check (dispositionToSpec :
+  {α : Type} → Png.Decoder.Palette.Disposition α → Png.Spec.Palette.Disposition α)
+
+example (q : Png.Spec.Quirks) (h : Png.Decoder.Header.Header) (d : List UInt8) :
+    dispositionToSpec (Png.Decoder.Palette.plte q h d) = Png.Spec.Palette.plte q (toSpec h) d :=
+  decoder_plte_eq_spec q h d
+
+example (q : Png.Spec.Quirks) (h : Png.Decoder.Header.Header) (p : List Png.Spec.Palette.Rgb)
+    (d : List UInt8) :
+    dispositionToSpec (Png.Decoder.Palette.trns q h p d) = Png.Spec.Palette.trns q (toSpec h) p d :=
+  decoder_trns_eq_spec q h p d
+
+example (q : Png.Spec.Quirks) (h : Png.Decoder.Header.Header) (d : List UInt8) :
+    Png.Decoder.Palette.bkgd q h d = Png.Spec.Palette.bkgd q (toSpec h) d :=
+  decoder_bkgd_eq_spec q h d

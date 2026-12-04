@@ -1,11 +1,12 @@
-# Proofs: the decoder's header, PLTE and tRNS are the spec's
+# Proofs: the decoder's header, PLTE, tRNS and bKGD are the spec's
 
 Prove, in `projects/libpng/proofs/Png/Proofs/Header.lean` (module `Png.Proofs.Header`), that the decoder's image
-header and palette handling are the spec's (`png-3.md §11.2.1`, `§11.2.2`, `§11.3.1.1`): define
-`toSpec : Png.Decoder.Header.Header -> Png.Spec.Header.Header` (field by field, and the same for `Rgb` and
-`Disposition`) and prove `decoder_parse_eq_spec` (`parse`), `decoder_channels_eq_spec`,
-`decoder_bits_per_pixel_eq_spec`, `decoder_row_bytes_eq_spec`, and, for every `Quirks`, `decoder_plte_eq_spec` and
-`decoder_trns_eq_spec` (the dispositions and the palette and transparency data they keep or drop).
+header and palette handling are the spec's (`png-3.md §11.2.1`, `§11.2.2`, `§11.3.1.1`, `§11.3.4.1`): define
+`toSpec : Png.Decoder.Header.Header -> Png.Spec.Header.Header` (field by field) and `dispositionToSpec` (the same
+for `Disposition`; `Rgb` is the same type on both sides) and prove `decoder_parse_eq_spec` (`parse`),
+`decoder_channels_eq_spec`, `decoder_bits_per_pixel_eq_spec`, `decoder_row_bytes_eq_spec`, and, for every
+`Quirks`, `decoder_plte_eq_spec`, `decoder_trns_eq_spec` (the dispositions and the palette and transparency
+data they keep or drop) and `decoder_bkgd_eq_spec`.
 Every later proof about a header goes through `toSpec`, so keep it a plain structure map.
 
 State each theorem as in `checks/proofs/header.lean`, under the names there. Where the two sides have their own

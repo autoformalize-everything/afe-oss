@@ -6,7 +6,9 @@ chunk list with a small state (seen IHDR / PLTE / IDAT run / after IDAT, and the
 `effective (q : Quirks) (cs : List Chunk) : Option (List Chunk)` with the result and the quirks of
 `Png.Spec.Sequence.effective` (`libpng/spec/sequence`: `ignoreAncillaryCrc`, `ignoreIendCrc`,
 `useBadCrcPlteInRgb`, `allowUnknownBeforeIhdr`, `allowMisplacedAncillary`, `allowDuplicateAncillary`,
-`ignoreLateIdat`, `ignoreIendData`). The placement table is data here too (a `match` on the type bytes or an
+`ignoreLateIdat`, `ignoreIendData`). This includes the PLTE after a tRNS or bKGD of a truecolour image: it is
+dropped only after one that libpng accepted, judged with `Png.Decoder.Palette.trns` and
+`Png.Decoder.Palette.bkgd` (`ignoreUnmaskedBkgd`), and a bKGD that `bkgd` does not keep is dropped. The placement table is data here too (a `match` on the type bytes or an
 `Array`), written from the standard's Table 7 (`standard/png-3.html`, `id="table53"`: the markdown shows `[TABLE]`), *not* copied from the spec
 task's module.
 

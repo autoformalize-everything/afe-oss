@@ -23,8 +23,21 @@ multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image a
   but libpng treats it as ancillary where the image does not need it, so a PLTE after IDAT or repeated
   in an image that is *not* indexed is dropped under `allowMisplacedAncillary` / `allowDuplicateAncillary`
   and fatal in an indexed one: `png_handle_PLTE`, `pngrutil.c:999-1003` and `pngrutil.c:1068-1077`); a tRNS
-  before PLTE in an indexed image counts as misplaced; a PLTE after tRNS or bKGD in a colour type 2 or 6
-  image is dropped under `allowMisplacedAncillary` (`pngrutil.c:1022-1024`);
+  before PLTE in an indexed image counts as misplaced;
+- **PLTE after tRNS or bKGD** in a colour type 2 or 6 image. Positions are judged by chunk name, so
+  `Quirks.strict` rejects it whatever the tRNS or bKGD holds. Under `allowMisplacedAncillary` the PLTE is
+  dropped only when libpng's handler *accepted* the tRNS or bKGD before it. `png_has_chunk`
+  (`pngrutil.c:1022-1024`) reads the set that `png_handle_chunk` adds a chunk to only for `handled_saved`
+  and `handled_ok` (`pngrutil.c:3219-3222`), and the handlers return `handled_error` for a bad CRC, a tRNS
+  of the wrong length (`pngrutil.c:1722-1726`), any tRNS in colour type 6 (`pngrutil.c:1761-1762`), a bKGD
+  of the wrong length (`pngrutil.c:1807-1812`) and a bKGD sample above the bit depth
+  (`pngrutil.c:1849-1874`). So, after the CRC rule:
+  - a tRNS counts when `Palette.trns q h [] data` is `keep` (the palette argument does not matter in
+    colour types 2 and 6). A tRNS that does not count stays in the list, and `libpng/spec/decode` drops
+    or rejects it;
+  - a bKGD counts when `Palette.bkgd q h data` is `true` (`ignoreUnmaskedBkgd` decides the unmasked
+    samples). A bKGD that does not count is dropped, here and wherever it is: its colour is not in v1's
+    outcome;
 - **IDAT**: a run of consecutive chunks; an IDAT after another chunk that came after the run is rejected, or
   dropped (with the chunk's data) under `ignoreLateIdat` (`pngpread.c:205-229`); an IDAT chunk with no data
   *between* two others is part of the run;
@@ -32,15 +45,16 @@ multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image a
 
 Unknown chunks (a name Table 7 does not list, and in v1 the APNG chunks `acTL`, `fcTL`, `fdAT`: `docs/PLAN.md`)
 are kept if ancillary at any position, and reject the datastream if critical (the first letter upper
-case, `png-3.md §13.5`). The content of the known ancillary chunks other than tRNS is not interpreted in
-v1: only their names, position, multiplicity and CRC.
+case, `png-3.md §13.5`). The content of the known ancillary chunks other than tRNS and bKGD is not
+interpreted in v1: only their names, position, multiplicity and CRC. `h` above is `Header.parse` of the IHDR
+data.
 
 Define the placement table as data, one row per chunk type, with the section that gives it.
 
 ## Done when
 
 - `Png.Spec.Sequence.effective` exists as in `checks/spec/sequence.lean`, with the placement table as data.
-- `#guard`s show each rule in both directions on the chunk lists of the check (late IDAT, duplicate gAMA, gAMA after IDAT, bad CRCs by chunk kind, unknown chunks before IHDR, IEND with data, tRNS before PLTE).
+- `#guard`s show each rule in both directions on the chunk lists of the check (late IDAT, duplicate gAMA, gAMA after IDAT, bad CRCs by chunk kind, unknown chunks before IHDR, IEND with data, tRNS before PLTE, and a PLTE after a tRNS or bKGD that libpng accepted and after one it did not).
 - `projects/libpng/tools/check-task.sh spec/sequence` passes.
 
 ## Files

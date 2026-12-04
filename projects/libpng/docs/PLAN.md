@@ -34,7 +34,7 @@ ancillary chunks to libpng and to v1); DEFLATE itself (section 4); big-endian an
 | fuzz | `fuzz/` (C, libFuzzer) | links libpng, zlib and the Lean libraries | libpng against oracle, oracle against decoder |
 | tests | `tests/` | | `#guard` unit tests per module, golden vectors in `lake test` |
 
-`Png.Spec.Quirks` is a structure of 19 `Bool` fields, one per departure, in `namespace Png.Spec` (`STYLE.md`'s one exception
+`Png.Spec.Quirks` is a structure of 21 `Bool` fields, one per departure, in `namespace Png.Spec` (`STYLE.md`'s one exception
 to "a module declares in its own namespace"). `Quirks.strict` has every field false: the standard as a validating decoder
 reads it. `Quirks.libpng` has every field true: the progressive reader. The spec and the decoder take a `Quirks`; the
 oracle has no parameter for it, because it *is* the `libpng` column. Three claims tie the layers together, and each has its
@@ -47,7 +47,7 @@ own checker:
 | decoder with `Quirks.libpng` = oracle | fuzzed: `decoder-diff`; and each quirk has a witness, decoded both ways by `libpng/proofs/witnesses` |
 
 Because the proof is for every `Quirks`, `Quirks.strict` is *the* standard-conforming decoder, not a test fixture: the
-spec's strict decode is what a standards lawyer would accept, and the 19 witnesses are the datastreams on which the strict
+spec's strict decode is what a standards lawyer would accept, and the 21 witnesses are the datastreams on which the strict
 and the libpng decoders differ one rule at a time.
 
 ### How the decoder and the oracle meet
@@ -101,20 +101,42 @@ The last rule is the application's, not libpng's: libpng's progressive reader ca
 rows (`docs/surface-area/format.md` §4.5 and departures 20-22) and the standard calls missing data an error (`png-3.md §13.1`).
 Making it the application's rule is what lets the spec say "every `Quirks` rejects too little image data".
 
-**Chunking.** The reference column is the whole input in one call. libpng's progressive reader is not independent of how the
-input is cut, and the corners found by running it (measured on libpng 1.6.59 with the zlib of the project image; the numbers
-are in `checks/oracle/idat.lean` and `checks/oracle/vm.lean`):
+**The IDAT data, fed whole.** Even with the whole input in one call, what libpng makes of the zlib stream depends on where
+the IDAT chunks end and on how zlib reads. `png_process_IDAT_data` (`pngpread.c:496-606`) calls `inflate` with room for what is
+left of the current row, and once the last row is out it stops checking the stream. Measured on libpng 1.6.59 with the zlib
+of the project image (1.2.13):
 
-- a wrong Adler-32 in the zlib stream: fed whole, the last row is lost (the inflate call that finds the error does not hand
-  the row it produced on, so the application sees too few rows: an error); fed a byte at a time the row survives and
-  libpng warns "Truncated compressed data in IDAT" (the image is delivered);
+- the call that fills the last row and also meets an error (a wrong Adler-32 in the same IDAT, an invalid code) loses that
+  row, because the error test comes first (`pngpread.c:544-567`): the application sees too few rows, an error;
+- after the last row, an error is only the warning "Truncated compressed data in IDAT" (`pngpread.c:553-555`), more output
+  is "Extra compressed data in IDAT" (`pngpread.c:576-588`), and IDAT bytes after the end of the stream are "Extra
+  compression data in IDAT" (`pngpread.c:600-605`). Each time the image is delivered, so a wrong Adler-32 alone in a later
+  IDAT, or a block of type 3 after the image's data, is an image;
+- if the IDAT data runs out first, the next chunk is "Not enough compressed data" (`pngpread.c:420-425`), an error. zlib
+  holds a literal or a back-reference it has decoded but has no room for. So a compressed stream with one literal too many
+  and nothing after it is an error, and the same stream with one more IDAT byte after it is an image ("Extra compressed
+  data"). A stored block's extra byte is not consumed, so libpng reads it on, and the image is kept.
+
+The spec models this reading. `Png.Spec.Zlib.readImage` feeds the IDAT payloads to the abstract inflate call by call, as
+libpng does with the whole input, and says what came after the last row; `decompress` keeps the image then only under
+`allowTrailingIdatData`, `allowExtraImageData` or `ignoreZlibErrorAfterImage` (section 6, departures 20-22).
+`Quirks.strict` is the standard: one zlib stream, exactly the image data, nothing after it (`png-3.md §10.1`,
+`png-3.md §10.2`). So the spec and the decoder take the IDAT payloads, not their concatenation. Section 11 says how the rule
+was tested against libpng.
+
+**Chunking.** Fed in pieces, libpng depends on the pieces too (the numbers are in `checks/oracle/idat.lean` and
+`checks/oracle/vm.lean`):
+
+- a wrong Adler-32 in the IDAT that completes the image: fed whole, the last row is lost; fed a byte at a time, the call
+  that fills the last row has not reached the Adler-32 yet, the row is delivered, and the error comes after it as
+  "Truncated compressed data in IDAT" (the image is delivered);
 - a late IDAT (departure 9) calls the info callback a second time, and "Extra compression data in IDAT" is warned once for each
   call of `png_process_IDAT_data` that sees bytes after the end of the zlib stream, so the number of those warnings is the number
   of pieces the bytes arrive in (one warning for a four-byte chunk fed whole, four fed byte by byte).
 
-This is why the model has two entry points, one for the whole input (`decodeAll`; what `proofs/decode` and `read-diff` are about)
-and one for any chunking (`Png.Oracle.Vm.run`; `push-vm`). The spec does not model chunking: a wrong Adler-32 is an error
-in it, as the standard says (`png-3.md §10.1`), and under no `Quirks` field is it anything else.
+This is why the oracle has two entry points, one for the whole input (`decodeAll`, the column `Quirks.libpng` describes; what
+`read-diff` and `decoder-diff` compare) and one for any chunking (`Png.Oracle.Vm.run`; `push-vm`). The spec models the whole
+input only.
 
 ## 4. zlib
 
@@ -126,19 +148,26 @@ DEFLATE is outside v1. The decision, with the options weighed:
 | (b) **abstract inflate** (chosen) | the theorems say "for every `Inflate`", and nothing about real zlib; tests use stored blocks; the fuzzers link the system zlib, which this repository does not vendor | the whole PNG layer (framing, filters, Adam7, palettes, quirks, libpng's state machine) formalized, proved and fuzzed in about a third of the work |
 | (c) translate zlib's C | a second oracle the size of the first | none that (b) lacks for v1 |
 
-How (b) shows in the code. The spec and the decoder take `Inflate := List UInt8 → Inflated` (whole buffer: `out`, `used`,
-`status` of `streamEnd`, `needMore` or `dataError`); `Png.Spec.Zlib.stored` and `Png.Decoder.Zlib.stored` are computable
-references for zlib streams made of stored blocks only (anything else is `dataError`). The oracle takes
-`Png.Oracle.Zlib.Impl`, an incremental interface (`State`, `init`, `reset`, `inflate : State → ByteArray → Nat → Step × State`,
-one `inflate(strm, Z_SYNC_FLUSH)` call with the input window and the output room), because libpng drives zlib that way
-(`pngpread.c:496-606`); `Png.Oracle.Zlib.stored` is its stored-blocks reference, which behaves as zlib does call by call.
-Real zlib comes in only through `fuzz/ffi` (`Png.Ffi.Zlib.real` and `inflateAll`, over a C shim), so no executable that
+How (b) shows in the code. The spec and the decoder take `Inflate`, a state and one call
+(`step : State → List UInt8 → Nat → Inflated × State`: one `inflate(strm, Z_SYNC_FLUSH)` call with this input and this much
+room, giving `out`, `used` and a `status` of `streamEnd`, `needMore` or `dataError`). They need the calls because what libpng
+makes of the IDAT data depends on them (section 3): `readImage` makes libpng's calls (`pngpread.c:496-606`), and `decompress`
+is the standard's one call on the whole stream or, under the three after-image quirks, libpng's reading.
+`Png.Spec.Zlib.stored` and `Png.Decoder.Zlib.stored` are computable references for zlib streams made of stored blocks only
+(anything else is `dataError`), with zlib's limits call by call: a stored byte is read only when there is room for it, and
+headers and the trailer need none. The oracle takes `Png.Oracle.Zlib.Impl`, the same shape with `ByteArray`s, zlib's return
+codes and messages, and a `reset` (`State`, `init`, `reset`, `inflate : State → ByteArray → Nat → Step × State`);
+`Png.Oracle.Zlib.stored` is its stored-blocks reference. Real zlib comes in only through `fuzz/ffi` (`Png.Ffi.Zlib.real` for the
+oracle and `Png.Ffi.Zlib.inflate` for the spec's and the decoder's `Inflate`, over one C shim), so no executable that
 `lake test` runs needs it: the golden vectors are stored-block re-encodings of real PNG files.
 
 The costs the reviewer should know: (1) the proofs assume nothing about zlib, so "decoder = spec" holds whatever the inflate;
-(2) the fuzzers' value is bounded by the shim: the real zlib in the project image is 1.2.13, unvendored, and zlib's error
-*messages* (`incorrect data check`, `invalid stored block lengths`...) appear in the warning and error events that
-`push-vm` compares, so a different zlib release can make a harness fail on text alone (the messages are stable across 1.2.x);
+(2) the fuzzers' value is bounded by the shim. The real zlib in the project image is 1.2.13, unvendored, and its call-by-call
+behaviour (how much input a call takes, what it holds back when the room runs out) decides the corners of section 3, so a zlib
+that buffered differently could move a datastream between "Extra compressed data" and "Not enough compressed data". Its error
+*messages* do not reach the compared events: the IDAT path warns and fails with libpng's own fixed texts
+(`pngpread.c:555-562`). zlib's text reaches only the warnings of the iCCP, zTXt and iTXt handlers, which the normalisation of
+section 7 drops, and the error of a failed `png_inflate_claim` (`pngrutil.c:4684-4685`), which takes an allocation failure;
 (3) DEFLATE can be added later as option (a) behind the same two interfaces, replacing the shim, without touching any
 task of this plan.
 
@@ -179,35 +208,36 @@ does not contain; the fuzzers' seeds contain such files, so a later version can 
 | 5 | dimensions limited to 1,000,000 | libpng configuration | `Limits`/`decodeWith` (decoder), `Config` (oracle), VM `SETLIMITS` |
 | 6 | an unknown ancillary chunk before IHDR is accepted | Quirks field | `allowUnknownBeforeIhdr` |
 | 7 | PLTE entries beyond `2^bit_depth` dropped | Quirks field | `truncatePalette` |
-| 8 | (a) empty PLTE fatal; (b) PLTE in a grey image ignored; (c) tRNS/bKGD before PLTE, then PLTE dropped; (d) bad-CRC PLTE in RGB used; (and an odd-length PLTE in RGB ignored) | (a) agrees (reject in every mode); (b) Quirks; (c) Quirks; (d) Quirks | (b) `ignorePlteInGrey`; (c) `allowMisplacedAncillary`; (d) `useBadCrcPlteInRgb`; odd length `ignoreInvalidPlteInRgb` |
+| 8 | (a) empty PLTE fatal; (b) PLTE in a grey image ignored; (c) tRNS/bKGD before PLTE in a truecolour image, then the PLTE dropped, but only after a tRNS or bKGD that libpng accepted (`pngrutil.c:1022-1024`, `pngrutil.c:3219-3222`); (d) bad-CRC PLTE in RGB used; (and an odd-length PLTE in RGB ignored) | (a) agrees (reject in every mode); (b) Quirks; (c) Quirks; (d) Quirks | (b) `ignorePlteInGrey`; (c) `allowMisplacedAncillary`, with `Palette.trns` and `Palette.bkgd` saying what was accepted; (d) `useBadCrcPlteInRgb`; odd length `ignoreInvalidPlteInRgb` |
 | 9 | IDAT chunks that are not consecutive | Quirks field (and the second info callback: chunking, section 3) | `ignoreLateIdat` |
 | 10 | IEND with data; a wrong IEND CRC | Quirks fields | `ignoreIendData`, `ignoreIendCrc` |
 | 11 | data after IEND; a missing IEND | Quirks field; application rule | `ignoreTrailingData`; no end callback is an error |
 | 12 | APNG chunks are unknown chunks | not modelled | v1 keeps them as unknown ancillary chunks; the seeds contain an APNG |
 | 13 | eXIf may follow the IDATs | Quirks field (same outcome) | `allowMisplacedAncillary` |
-| 14 | bKGD with unused high bits is rejected, not masked | not modelled (the content is not in the outcome) | |
+| 14 | bKGD with unused high bits is rejected, not masked | Quirks field: the colour is not in the outcome, but whether libpng accepted the bKGD decides whether a later PLTE is dropped (row 8c), and the palette is | `ignoreUnmaskedBkgd` |
 | 15 | cHRM values above 2^31-1 accepted | not modelled | |
 | 16 | pHYs values and unit unchecked | not modelled | |
 | 17 | keywords and names not validated | not modelled | |
 | 18 | memory limits: ancillary data over 8,000,000 bytes, text and sPLT chunks beyond the first 998 | libpng configuration | VM `SETCHUNKMALLOC`, `SETCHUNKCACHE`; the oracle's `Config`; the effect is only on chunks the outcome does not contain |
 | 19 | trailing data after the zlib stream of zTXt, iCCP... | not modelled | |
-| 20 | too much image data tolerated; too little | Quirks fields (`allowExtraImageData`, `allowTrailingIdatData`); too little: application rule | |
-| 21 | a zlib stream without its end marker | application rule (no end callback, or too few rows) | chunking-dependent: section 3 |
-| 22 | invalid deflate data is a benign "ADLER32 mismatch" | application rule; chunking | `checks/oracle/idat.lean`, `push-vm` |
+| 20 | too much image data tolerated; too little | Quirks fields (`allowExtraImageData`, `allowTrailingIdatData`), as `readImage` reads the IDAT data (section 3); too little: application rule | |
+| 21 | a zlib stream without its end marker | agrees: cut before the last row, it is too little data (application rule); cut after it with no more IDAT data, it is libpng's fatal "Not enough compressed data" (`pngpread.c:420-425`), `readImage`'s `needMore`, rejected under every `Quirks`. IDAT data after the last row is read on: an error there is `ignoreZlibErrorAfterImage`, more output `allowExtraImageData` | section 3, `readImage` |
+| 22 | invalid deflate data is a benign "ADLER32 mismatch" | before the last row: the row is lost, application rule; after it: "Truncated compressed data in IDAT" and the image is kept, Quirks field; which of the two depends on where the IDAT chunks end, and on the chunking | `ignoreZlibErrorAfterImage`; chunking: `checks/oracle/idat.lean`, `push-vm` |
 | 23 | palette indexes beyond the palette | Quirks field | `allowIndexBeyondPalette` |
 | 24 | ancillary CRC errors are warnings | Quirks field | `ignoreAncillaryCrc` |
 
 **Bugs.** The third class of the brief, "a bug: a finding, not a quirk", comes out as two things here. A departure that looks
 unintended is still a `Quirks` field, because `Quirks.libpng` has to reproduce libpng for the decoder to be compared with the
 oracle; its ledger entry is classified `suspected_bug`, so that a person can report it upstream: `skipTypeCheckAfterIdat` (2),
-`allowUnknownBeforeIhdr` (6) and `keepUnmaskedTrns` (`format.md` section 3.5). A bug with no effect on the outcome (the unreachable
+`allowUnknownBeforeIhdr` (6), `ignoreUnmaskedBkgd` (14: the standard says decoders must mask) and `keepUnmaskedTrns`
+(`format.md` section 3.5). A bug with no effect on the outcome (the unreachable
 "invalid length" message of departure 3) is classed *agrees*: there is nothing to model. What the fuzzers find (a sanitizer report or
 undefined behaviour in libpng's own code, behaviour that contradicts libpng's documentation, an input on which the oracle and libpng
 differ) is a *finding*: it is filed as a task, the oracle is made faithful to libpng, and when libpng is what is wrong it is also
 written to `docs/upstream-bugs/<hash>.md` (`plan/fuzz.toml`'s `upstream_bugs`); it becomes a `Quirks` field only when a person adds one.
 
-Two fields come from other sections of `format.md`: `allowDuplicateAncillary` (section 2.3: a repeated chunk that
-may not repeat is skipped) and `ignoreInvalidTrns`, `keepUnmaskedTrns` (section 3.5, tRNS). 19 fields in all.
+Three fields come from other sections of `format.md`: `allowDuplicateAncillary` (section 2.3: a repeated chunk that
+may not repeat is skipped), and `ignoreInvalidTrns` and `keepUnmaskedTrns` (section 3.5, tRNS). 21 fields in all.
 The ledger and the witnesses are `libpng/spec/quirks`'s; a departure found later by `decoder-diff` and not on this list
 is a new field, added by a person (the witness lives in `checks/`, which no task may change).
 
@@ -250,10 +280,12 @@ A row's bytes are the first `ROWBYTES(pixel_depth, w)` bytes of the row buffer, 
 interlace expansion (`pass < 6`). The palette and tRNS bytes of a finish event are as in the canonical encoding.
 
 **Normalisation.** libpng and the oracle both drop, before comparing, the *warning* events whose text starts with the name of a
-known chunk the oracle does not interpret, then `: `. The oracle mirrors IHDR, PLTE, IDAT, IEND, tRNS and bKGD; the 22 others
-(acTL, cHRM, cICP, cLLI, eXIf, fcTL, fdAT, gAMA, hIST, iCCP, iTXt, mDCV, oFFs, pCAL, pHYs, sBIT, sCAL, sPLT, sRGB, tEXt, tIME,
-zTXt) are skipped by `handleSkipped`, which reads, checks the CRC of and drops them. If a handler of one of them can raise an
-*error*, or an event the outcome contains, `push-vm` will show it; then that chunk's check is mirrored.
+known chunk the oracle does not interpret, then `: `. The oracle mirrors IHDR, PLTE, IDAT, IEND, tRNS and bKGD; the 19 others
+with a handler (cHRM, cICP, cLLI, eXIf, gAMA, hIST, iCCP, iTXt, mDCV, oFFs, pCAL, pHYs, sBIT, sCAL, sPLT, sRGB, tEXt, tIME,
+zTXt) are skipped by `handleSkipped`, which reads, checks the CRC of and drops them. acTL, fcTL and fdAT have no handler
+(`pngrutil.c:2980-2982`), so `png_handle_chunk` gives them to `png_handle_unknown` (`pngrutil.c:3132-3136`) as it does unknown
+chunks, and so does the oracle (`handleUnknown`). If a handler of one of the 19 can raise an *error*, or an event the outcome
+contains, `push-vm` will show it; then that chunk's check is mirrored.
 
 ## 8. The fuzzing layer
 
@@ -284,24 +316,24 @@ for that reason, as `fix_crcs` is in bzip2's.
 
 | id | layer | deps | what |
 |---|---|---|---|
-| `spec/quirks` | spec | `surface-area/format` | `Png.Spec.Quirks` (19 Bool fields, `strict`, `libpng`) and `docs/DEVIATIONS.md`, one ledger entry per field |
+| `spec/quirks` | spec | `surface-area/format` | `Png.Spec.Quirks` (21 Bool fields, `strict`, `libpng`) and `docs/DEVIATIONS.md`, one ledger entry per field |
 | `spec/crc` | spec | `surface-area/format` | `Png.Spec.Crc.crc32`, the bitwise CRC-32 of `png-3.md §5.5` |
 | `spec/outcome` | spec | - | `Png.Spec.Outcome`: the `Image` a datastream decodes to, `encode` (the shared canonical byte encoding) |
 | `spec/adam7` | spec | - | `Png.Spec.Adam7`: pass geometry and de-interlacing (`png-3.md §8.1`) |
 | `spec/filter` | spec | - | `Png.Spec.Filter`: reconstruction of scanlines by filter type 0-4 (`png-3.md §9`) |
 | `spec/header` | spec | `surface-area/format` | `Png.Spec.Header`: IHDR validity (colour type and bit depth, Table 12 of `§11.2.1`), channels, row bytes |
 | `spec/chunk` | spec | `spec/quirks`, `spec/crc` | `Png.Spec.Chunk`: the datastream as a list of chunks (`png-3.md §5.2-5.5`), for every `Quirks` |
-| `spec/zlib` | spec | `spec/quirks` | `Png.Spec.Zlib`: the abstract inflate (`Inflated`, `Inflate`), a stored-blocks reference, and what a datastream's compressed data must be |
-| `spec/palette` | spec | `spec/quirks`, `spec/header` | `Png.Spec.Palette`: what a PLTE or tRNS chunk's data means for the image, and when it is dropped or rejected |
-| `spec/scanline` | spec | `spec/header`, `spec/adam7` | `Png.Spec.Scanline`: the size of the filtered data, the layout of its passes, and unpacking a scanline into samples |
-| `spec/sequence` | spec | `spec/quirks`, `spec/chunk`, `spec/header` | `Png.Spec.Sequence`: which chunks of a framed datastream take part in decoding (`png-3.md §5.6`, `§11.2`, `§13.1`) |
+| `spec/zlib` | spec | `spec/quirks` | `Png.Spec.Zlib`: the abstract inflate fed call by call (`Inflated`, `Inflate`), a stored-blocks reference, libpng's reading of the IDAT payloads (`readImage`), and what a datastream's compressed data must be |
+| `spec/palette` | spec | `spec/quirks`, `spec/header` | `Png.Spec.Palette`: what a PLTE or tRNS chunk's data means for the image, when it is dropped or rejected, and whether a bKGD is kept |
+| `spec/scanline` | spec | `spec/header`, `spec/adam7` | `Png.Spec.Scanline`: the sizes of the filtered rows and data, the layout of its passes, and unpacking a scanline into samples |
+| `spec/sequence` | spec | `spec/quirks`, `spec/chunk`, `spec/header`, `spec/palette` | `Png.Spec.Sequence`: which chunks of a framed datastream take part in decoding (`png-3.md §5.6`, `§11.2`, `§13.1`) |
 | `spec/decode` | spec | `spec/quirks`, `spec/outcome`, `spec/header`, `spec/palette`, `spec/zlib`, `spec/chunk`, `spec/sequence`, `spec/filter`, `spec/adam7`, `spec/scanline` | `Png.Spec.Decode.decode`: the whole standard for every `Quirks`, over an abstract inflate |
 | `decoder/crc` | decoder | - | `Png.Decoder.Crc.crc32`, the fast CRC-32 (a 256-entry table) |
 | `decoder/filter` | decoder | - | `Png.Decoder.Filter`: scanline reconstruction in tail-recursive form |
-| `decoder/header` | decoder | `spec/quirks` | `Png.Decoder.Header`, `Png.Decoder.Palette`: IHDR validity, PLTE and tRNS dispositions |
+| `decoder/header` | decoder | `spec/quirks` | `Png.Decoder.Header`, `Png.Decoder.Palette`: IHDR validity, PLTE and tRNS dispositions, bKGD kept or not |
 | `decoder/adam7` | decoder | `decoder/header` | `Png.Decoder.Adam7`, `Png.Decoder.Scanline`: pass geometry, data sizes, de-interlacing, sample unpacking |
 | `decoder/chunk` | decoder | `spec/quirks`, `decoder/crc` | `Png.Decoder.Chunk.parse`: the datastream as a list of chunks, for every `Quirks` |
-| `decoder/zlib` | decoder | `spec/quirks` | `Png.Decoder.Zlib`: the abstract inflate, the stored-blocks reference and `decompress` |
+| `decoder/zlib` | decoder | `spec/quirks` | `Png.Decoder.Zlib`: the abstract inflate, the stored-blocks reference, `readImage` and `decompress` |
 | `decoder/sequence` | decoder | `spec/quirks`, `decoder/chunk`, `decoder/header` | `Png.Decoder.Sequence.effective`: the chunks that take part in decoding |
 | `decoder/decode` | decoder | `spec/quirks`, `decoder/crc`, `decoder/chunk`, `decoder/header`, `decoder/zlib`, `decoder/filter`, `decoder/adam7`, `decoder/sequence` | `Png.Decoder.Decode.decode` and `Png.Decoder.Outcome`: the executable decoder for every `Quirks` |
 | `oracle/outcome` | oracle | - | `Png.Oracle.Outcome`: the oracle's `Image` and `encode`, a copy of the spec's |
@@ -326,7 +358,7 @@ for that reason, as `fix_crcs` is in bzip2's.
 | `proofs/zlib` | proofs | `spec/zlib`, `decoder/zlib` | `Png.Proofs.Zlib`: `Png.Decoder.Zlib` = `Png.Spec.Zlib` through `toSpec` |
 | `proofs/adam7` | proofs | `spec/adam7`, `spec/scanline`, `decoder/adam7`, `proofs/header` | `Png.Proofs.Adam7`: `Png.Decoder.Adam7`, `Png.Decoder.Scanline` = the spec's |
 | `proofs/sequence` | proofs | `spec/sequence`, `decoder/sequence`, `proofs/chunk`, `proofs/header` | `Png.Proofs.Sequence`: `Png.Decoder.Sequence.effective` = `Png.Spec.Sequence.effective` |
-| `proofs/witnesses` | proofs | `spec/quirks`, `spec/decode`, `decoder/decode` | `Png.Proofs.Witnesses`: the 19 quirk witnesses decode as `checks/spec/decode.lean` says, and differ |
+| `proofs/witnesses` | proofs | `spec/quirks`, `spec/decode`, `decoder/decode` | `Png.Proofs.Witnesses`: the 21 quirk witnesses decode as `checks/spec/decode.lean` says, and differ |
 | `proofs/oracle-adam7` | proofs | `spec/adam7`, `oracle/rows` | `Png.Proofs.OracleAdam7`: `readPushFinishRow` visits the rows `Png.Spec.Adam7` says, in order |
 | `proofs/oracle-filter` | proofs | `spec/filter`, `oracle/filter` | `Png.Proofs.OracleFilter`: `Png.Oracle.Filter.readFilterRow` reconstructs rows as `Png.Spec.Filter` does |
 | `proofs/decode` | proofs | `spec/decode`, `decoder/decode`, `proofs/chunk`, `proofs/sequence`, `proofs/header`, `proofs/zlib`, `proofs/filter`, `proofs/adam7` | `Png.Proofs.Decode`: `Png.Decoder.Decode.decodeWith` = `Png.Spec.Decode.decode` on every input |
@@ -389,18 +421,21 @@ meet. The oracle's wave count is its longest chain (`oracle/zlib`, `state`, `buf
 
 - **Unvendored zlib** (section 4): the fuzzers and `fuzz/ffi` depend on the image's zlib. Vendoring a copy under `fuzz/` would
   make the messages reproducible; it needs a person's decision (licence, size) and `upstream/` is read-only.
-- **Chunking.** The model's reference column is the whole input. The 1-byte-push behaviour (bad Adler-32 keeps the last row) is in
-  the oracle and the VM, not in the spec; if a reviewer wants the spec to say what libpng does under chunking, that is a
-  new parameter of `decode`, not a quirk.
-- **Unmirrored chunk handlers.** The oracle skips 22 known chunks' content. If one raises a fatal error on some input, `push-vm`
+- **Chunking and zlib's buffering.** The spec follows libpng's reading of the whole input, IDAT payload by payload and call by
+  call (`readImage`, section 3). Other chunkings (the bad Adler-32 that keeps the last row when fed a byte at a time) are in the
+  oracle and the VM only; if a reviewer wants the spec to say what libpng does under chunking, that is a new parameter of
+  `decode`, not a quirk. `readImage` follows whatever `Inflate` it is given, so the decoder and the oracle agree when they are
+  given the same zlib; that the rule is libpng's was measured with zlib 1.2.13 (section 11), and a zlib that holds back
+  output differently could change which datastreams are images.
+- **Unmirrored chunk handlers.** The oracle skips 19 known chunks' content. If one raises a fatal error on some input, `push-vm`
   finds it as a missing `error` event; the fix is a mirror of that handler's checks.
 - **Resource limits.** The decoder's behaviour on a header that claims 10^6 x 10^6 pixels is tested, not proved; the harnesses
   skip headers that claim more than 2^24 samples (neither side's memory is what they test).
 - **Proof statements not yet run.** The statements of `checks/proofs/*.lean` are the plan's; a statement that turns out false is
   a finding for the task's `debug` and for a person, never to be weakened by the agent.
 - **Sequential reader, transforms, ancillary content, APNG, writing**: out of v1 (section 1), each a candidate for a later plan.
-- **Task sizes.** The largest tasks are marked `effort = "max"`: `spec/quirks`, `spec/decode`, `decoder/decode`, the Adam7, chunk,
-  sequence, witnesses and oracle-filter/adam7 proofs, `proofs/decode`, `oracle/app`, `fuzz/ffi` and `fuzz/push-vm`. If one
+- **Task sizes.** The largest tasks are marked `effort = "max"`: `spec/quirks`, `spec/decode`, `decoder/decode`, every proof
+  task, `oracle/app`, `fuzz/ffi` and `fuzz/push-vm`. If one
   proves too big it should be split rather than left open: report it in `followups`.
 
 ## 11. What was checked while planning
@@ -411,18 +446,35 @@ So that a reviewer knows which numbers to trust (scratch work, outside the repos
   zlib of the project image, 1.2.13, and run through a small application that records its callbacks. Every example of
   `checks/oracle/*.lean` that states a message, an event, a trace or an outcome was reproduced that way: the IHDR, chunk-header,
   PLTE, tRNS and unknown-chunk messages, the IDAT traces whole and byte by byte, the row traces of an interlaced 3x3 image with
-  and without interlace handling, the signature errors, and the outcomes of all 19 witnesses (`checks/oracle/app.lean`). The
+  and without interlace handling, the signature errors, and the outcomes of all 21 witnesses (`checks/oracle/app.lean`). The
   zlib numbers of `checks/oracle/zlib.lean` come from a C program calling `inflate`. The internal values (`HandleResult` codes,
   `iwidth`, `num_rows`, the flag and mode constants, the chunk table) were read from the C source, not measured.
-- **The spec and the decoder.** The 12 files of `checks/spec/` and the 8 of `checks/decoder/` were run against a scratch
-  implementation written from `png-3.md` (the decoder copy imports only `Png.Spec.Quirks`): every `#guard` holds, with
-  `Quirks.libpng` and, for each witness, with its field off. The 19 witnesses are the same bytes in all four files that carry
-  them, and their libpng outcomes agree across spec, decoder and oracle checks.
+- **The zlib reading after the last row.** `readImage`'s rule was written in C over real zlib, calling it as
+  `png_process_IDAT_data` does, and compared with libpng's outcome through the reference application on 35,000 random
+  datastreams: grey, truecolour and RGBA images of every depth, interlaced or not, compressed stored, fixed, Huffman-only,
+  RLE or default, in one block or several; then cut short, given trailing bytes, extra image data, a broken Adler-32 or
+  flipped bits; and split into IDAT chunks at random, up to one per byte. They disagreed on none. Every `After` and the
+  three quirks occurred among them. A Lean prototype of the new `Png.Spec.Zlib` passes `checks/spec/zlib.lean` (a false
+  `#guard` added to it is reported), and `decompress .libpng stored` agreed with libpng on 799 of 800 random datastreams
+  of stored blocks. The one it did not agree on had a fixed-Huffman block, made by a flipped bit, which `stored` rejects
+  by design.
+- **The spec and the decoder.** The first revision's 12 files of `checks/spec/` and 8 of `checks/decoder/` were run against a
+  scratch implementation written from `png-3.md` (the decoder copy imports only `Png.Spec.Quirks`): every `#guard` held,
+  with `Quirks.libpng` and, for each witness, with its field off. This revision changed eleven of those files.
+  - Run against prototypes: the zlib checks of the spec and the decoder (above), the `bkgd` guards of `spec/palette` and
+    `decoder/header`, the 21-field `checks/spec/quirks.lean` and the encodings of `checks/spec/outcome.lean`.
+  - Worked out by hand: the `rowSizes` values of `spec/scanline`.
+  - Not run against an implementation: the new guards of `spec/sequence` and `decoder/sequence`, and the two new
+    witnesses' lines in `spec/decode` and `decoder/decode`. Their libpng values were measured. Their standard values follow
+    from the parts' guards (`wIgnoreUnmaskedBkgd`'s is libpng's outcome on the same file with the bKGD sample masked).
+  - The 21 witnesses are the same bytes in all four files that carry them, and `checks/proofs/witnesses.lean` pins their
+    lengths and CRC-32s.
 - **The oracle and the proofs.** The 15 files of `checks/oracle/` and the 12 of `checks/proofs/` were elaborated against stub
   declarations of the names and types they import (`#guard` turned into `#check`): the names, fields, constructors and types
   fit one another and the spec and decoder checks. That the oracle can be written to meet them, and that the proof statements
-  are true, is what the tasks are for.
-- **The tools.** `tools/check_deviations.py` accepts `checks/spec/quirks.lean` with a 19-entry ledger and the scratch `Quirks`
+  are true, is what the tasks are for. This revision's `checks/proofs/zlib.lean`, `header.lean`, `witnesses.lean` (its
+  `#guard`s on a scratch `all`) and `oracle-adam7.lean` were elaborated the same way.
+- **The tools.** `tools/check_deviations.py` accepts `checks/spec/quirks.lean` with a 21-entry ledger and the scratch `Quirks`
   (a simulated tree); the toml check of `tools/check_fuzz.py` accepts `plan/fuzz.toml` against a simulated `fuzz/` tree;
   `tools/lint_style.py` passes. `tools/check_citations.py` does not read `plan/` or `checks/`: a copy of it pointed there
   accepted every citation of the task texts and checks.

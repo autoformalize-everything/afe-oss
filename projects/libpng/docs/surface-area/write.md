@@ -1054,7 +1054,7 @@ The **un-premultiplication** (the API's linear alpha formats are premultiplied) 
 `png_unpremultiply` (`pngwrite.c:1709-1752`): returns 255 if `component >= alpha` or `alpha < 128`;
 0 if `component == 0`; else `component * reciprocal` rounded, `>> 7`, converted with
 `PNG_sRGB_FROM_LINEAR`. `png_write_image_16bit` (`pngwrite.c:1595-1697`) un-premultiplies
-(`(component * (0xffff<<15 + alpha/2)/alpha + 16384) >> 15`, 65535 if `component >= alpha`) and
+(`reciprocal = ((0xffff<<15) + alpha/2) / alpha`, then `(component * reciprocal + 16384) >> 15`; 65535 if `component >= alpha`) and
 `png_write_image_8bit` (`pngwrite.c:1754-1849`) scales alpha with `PNG_DIV257`, un-premultiplies
 and sRGB-encodes colours (`PNG_sRGB_FROM_LINEAR(component * 255)` without alpha). Both raise
 `"png_write_image: internal call error"` (16-bit only) if called without an alpha flag.

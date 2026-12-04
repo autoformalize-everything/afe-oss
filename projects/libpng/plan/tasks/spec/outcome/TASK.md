@@ -25,7 +25,7 @@ fields and the same encoding (`libpng/decoder/decode`, `libpng/oracle/outcome`: 
 ## Done when
 
 - `Png.Spec.Outcome.Image` and `Png.Spec.Outcome.encode` exist as in `checks/spec/outcome.lean`.
-- `#guard`s show the encoding of an error, of a 2x2 grey image and of a palette image with a tRNS chunk, byte for byte.
+- `#guard`s show the encoding of an error, of a 2x2 grey image with and without a tRNS chunk, and of a palette image with and without one, byte for byte.
 - `projects/libpng/tools/check-task.sh spec/outcome` passes.
 
 ## Files

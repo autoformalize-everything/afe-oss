@@ -6,9 +6,12 @@ progressive reader's stepping through an interlaced image (`png_read_start_row` 
 handling) visits exactly the rows of the non-empty Adam7 passes of `png-3.md §8.1`, in order, and then reaches
 pass 7:
 
-- `visited (w h : Nat) : List (Nat × Nat)`: the `(pass, row_number)` pairs the oracle reports for a `w` x `h`
-  image, defined by running the oracle's `readStartRow` and `readPushFinishRow` from the header state of such an
-  image until `pass` is 7 (define the initial state in the module);
+- `headerState (w h : Nat)`: a new read struct with the header fields `png_handle_IHDR` sets for a `w` x `h`
+  eight-bit grey interlaced image; `stepsFrom (fuel : Nat) (st : PngStruct stored)`: the `(pass, row_number)`
+  pairs before each `readPushFinishRow` from `st` until `pass` is 7; and `visited (w h : Nat) : List (Nat × Nat)`,
+  `stepsFrom` with `2 * h + 7` calls after the oracle's `readStartRow` on `headerState w h`. The theorems
+  `headerState_def`, `stepsFrom_zero`, `stepsFrom_succ` and `visited_def` of `checks/proofs/oracle-adam7.lean`
+  pin the three to the oracle, so that `visited_eq_spec` is about the oracle's code;
 - `visited_eq_spec`: for `0 < w < 2^31` and `0 < h < 2^31`, `visited w h` is the list over the passes `p` of
   `Png.Spec.Adam7.passHeight h p` rows numbered from 0, for the passes with `passWidth w p ≠ 0` and
   `passHeight h p ≠ 0` (libpng's skip conditions `pass == 1 && width < 5` and the others,

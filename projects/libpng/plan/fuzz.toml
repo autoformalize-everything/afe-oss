@@ -135,7 +135,7 @@ name = "push-vm"
 group = "push-vm"
 build = ["sh", "projects/libpng/fuzz/build.sh"]
 target = "projects/libpng/fuzz/build/push_vm_diff"
-seeds = ["projects/libpng/fuzz/seeds/vm"]
+seeds = ["projects/libpng/fuzz/seeds/push_vm"]
 flags = ["-timeout=60", "-max_len=2048"]
 every = "1h"
 minutes = 10
@@ -161,7 +161,7 @@ name = "push-vm-large"
 group = "push-vm"
 build = ["sh", "projects/libpng/fuzz/build.sh"]
 target = "projects/libpng/fuzz/build/push_vm_diff"
-seeds = ["projects/libpng/fuzz/seeds/vm"]
+seeds = ["projects/libpng/fuzz/seeds/push_vm"]
 flags = ["-timeout=60", "-max_len=16384"]
 every = "4h"
 minutes = 15

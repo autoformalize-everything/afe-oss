@@ -25,3 +25,10 @@ def grey2 : Image :=
     { width := 2, height := 1, bitDepth := 1, colorType := 3, interlaced := false,
       palette := [(255, 0, 0), (0, 255, 0)], trns := none, samples := [0, 1] }) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 2, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 1]
+
+/- The same palette image with a tRNS chunk: one alpha byte, for index 0. -/
+#guard encode (some
+    { width := 2, height := 1, bitDepth := 1, colorType := 3, interlaced := false,
+      palette := [(255, 0, 0), (0, 255, 0)], trns := some [128], samples := [0, 1] }) ==
+  [1, 0, 0, 0, 2, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 2, 255, 0, 0, 0, 255, 0, 1, 0, 0, 0, 1, 128, 0, 0,
+   0, 1]

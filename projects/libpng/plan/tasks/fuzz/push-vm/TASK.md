@@ -18,10 +18,15 @@ libpng. This task writes the libpng half and the harness:
   The read struct is made with `png_create_read_struct_2` and the harness's own `malloc` and `free` functions (the types
   `png_malloc_ptr` and `png_free_ptr`, `png.h:885-888`; `PNG_USER_MEM_SUPPORTED` is defined, `pnglibconf.h.prebuilt:131`),
   which keep a table of the live blocks. `vm_run` ends with `png_destroy_read_struct` on every path, after an error
-  recovered by `longjmp` and after `RESUME` as well, and a block still live after it is a leak: `unit_fail("push-vm: libpng
+  recovered by `longjmp` and after `RESUME` as well. A block still live after it is a leak: `unit_fail("push-vm: libpng
   leaked memory")`; a `free` of a pointer that is not in the table is `unit_fail("push-vm: libpng freed a pointer it did not
   allocate")`. No allocation is made to fail (the oracle does not model memory exhaustion). These two checks judge libpng
-  alone, so a finding of either kind is an upstream bug (`docs/upstream-bugs/`), not a change to the oracle.
+  alone, so on a run without `RESUME` a finding of either kind is an upstream bug (`docs/upstream-bugs/`), not a change
+  to the oracle. After `RESUME` it is not. libpng's errors do not return to their caller
+  (`libpng-manual.txt:4258-4264`), and the manual's answer to one is `png_destroy_read_struct`
+  (`libpng-manual.txt:419-421`), so feeding the struct again is the harness using libpng outside its contract. On such
+  a run, the harness frees the blocks still in its table after `png_destroy_read_struct` and reports nothing about
+  memory. The traces are still compared, because the oracle mirrors libpng's code there too.
 - `fuzz/unit/push_vm_diff.c` and `fuzz/ffi/Png/Ffi/Unit/PushVm.lean` (`Png.Ffi.Unit.PushVm`: an `@[export]` over
   `Png.Oracle.Vm.run` with `Png.Ffi.Zlib.real`, `filterWarnings` and `encodeTrace`): the harness. Its input is one
   byte `n`, then `n` bytes of program, then the datastream; the program is what `decodeProgram` reads of those
@@ -31,7 +36,7 @@ libpng. This task writes the libpng half and the harness:
   ends early`, `libpng's trace ends early`). With `AFE_FUZZ_DUMP=PATH` it writes libpng's trace to PATH. It skips
   inputs whose header claims more than 2^24 samples; inputs are at most 4 kB (`-max_len=4096`; the
   one-byte chunkings make long inputs slow).
-- `fuzz/seeds/vm/`: 20 or so seeds, each a program and a datastream: whole input in one piece, in one-byte
+- `fuzz/seeds/push_vm/` (the directory `fuzz/run.sh push_vm` seeds from): 20 or so seeds, each a program and a datastream: whole input in one piece, in one-byte
   pieces, in pieces that split a chunk header, a bad Adler-32 in pieces and whole (`docs/PLAN.md` explains why the
   results differ), an interlaced image with and without `SETINTERLACE`, a late IDAT, `SETCRC` with each action, a
   tiny `SETLIMITS`, `SETCHUNKCACHE 1`, `SETCHUNKMALLOC` below a chunk's size, `RESUME` after an error.
@@ -65,7 +70,7 @@ This task may add and change only (`*` crosses directories):
 - `projects/libpng/fuzz/vm/*`
 - `projects/libpng/fuzz/unit/push_vm_diff.c`
 - `projects/libpng/fuzz/ffi/Png/Ffi/Unit/PushVm.lean`
-- `projects/libpng/fuzz/seeds/vm/*`
+- `projects/libpng/fuzz/seeds/push_vm/*`
 
 ## Ground rules
 

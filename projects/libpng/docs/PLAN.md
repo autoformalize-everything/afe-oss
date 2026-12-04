@@ -289,7 +289,7 @@ for that reason, as `fix_crcs` is in bzip2's.
 | `spec/outcome` | spec | - | `Png.Spec.Outcome`: the `Image` a datastream decodes to, `encode` (the shared canonical byte encoding) |
 | `spec/adam7` | spec | - | `Png.Spec.Adam7`: pass geometry and de-interlacing (`png-3.md §8.1`) |
 | `spec/filter` | spec | - | `Png.Spec.Filter`: reconstruction of scanlines by filter type 0-4 (`png-3.md §9`) |
-| `spec/header` | spec | `surface-area/format` | `Png.Spec.Header`: IHDR validity (colour type and bit depth, Table 7 of `§11.2.1`), channels, row bytes |
+| `spec/header` | spec | `surface-area/format` | `Png.Spec.Header`: IHDR validity (colour type and bit depth, Table 12 of `§11.2.1`), channels, row bytes |
 | `spec/chunk` | spec | `spec/quirks`, `spec/crc` | `Png.Spec.Chunk`: the datastream as a list of chunks (`png-3.md §5.2-5.5`), for every `Quirks` |
 | `spec/zlib` | spec | `spec/quirks` | `Png.Spec.Zlib`: the abstract inflate (`Inflated`, `Inflate`), a stored-blocks reference, and what a datastream's compressed data must be |
 | `spec/palette` | spec | `spec/quirks`, `spec/header` | `Png.Spec.Palette`: what a PLTE or tRNS chunk's data means for the image, and when it is dropped or rejected |

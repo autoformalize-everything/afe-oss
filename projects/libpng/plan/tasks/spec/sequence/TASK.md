@@ -8,7 +8,8 @@ decoding, in order (a chunk the rules drop is absent, and `none` is a rejected d
 the result starts with IHDR and ends with IEND, has its IDAT chunks consecutive and at least one of
 them, has at most one PLTE before the first IDAT (and one for every indexed image), and every kept
 chunk is a position the standard allows. The rules, from `png-3.md §5.6` (Table 7: for each chunk type,
-before or after PLTE and IDAT, once or many), `png-3.md §11.2.1`-`§11.2.4` and `png-3.md §13.1` (a wrong CRC,
+before or after PLTE and IDAT, once or many; the markdown shows `[TABLE]` there, the rows are in `standard/png-3.html`, `id="table53"`,
+and as libpng reads them in `docs/surface-area/format.md` section 2.3), `png-3.md §11.2.1`-`§11.2.4` and `png-3.md §13.1` (a wrong CRC,
 multiple gAMA chunks, a missing PLTE before the first IDAT of an indexed image are errors):
 
 - **CRC**: a chunk with `crcOk = false` is rejected, except under the quirks: an ancillary chunk is dropped

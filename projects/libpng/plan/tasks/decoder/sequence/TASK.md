@@ -7,7 +7,8 @@ chunk list with a small state (seen IHDR / PLTE / IDAT run / after IDAT, and the
 `Png.Spec.Sequence.effective` (`libpng/spec/sequence`: `ignoreAncillaryCrc`, `ignoreIendCrc`,
 `useBadCrcPlteInRgb`, `allowUnknownBeforeIhdr`, `allowMisplacedAncillary`, `allowDuplicateAncillary`,
 `ignoreLateIdat`, `ignoreIendData`). The placement table is data here too (a `match` on the type bytes or an
-`Array`), written from the standard's Table 7, *not* copied from the spec task's module.
+`Array`), written from the standard's Table 7 (`standard/png-3.html`, `id="table53"`: the markdown shows `[TABLE]`), *not* copied from the spec
+task's module.
 
 ## Done when
 

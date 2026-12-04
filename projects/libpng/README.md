@@ -20,7 +20,9 @@ Created by `tools/ingest_oss_fuzz.py vendor libpng --ref v1.6.59 --namespace Png
   is what tasks read and cite (`png-3.md §11.2.1`).
 - `spec/`, `oracle/`, `proofs/`, `tests/`: the Lean formalization; `tools/verify.sh` checks it.
 - `checks/`: each task's acceptance check (`tools/check-task.sh <task>`).
-- `docs/`: `surface-area.json` (generated: `tools/ingest_oss_fuzz.py surface libpng`) and what the tasks write.
+- `docs/`: `surface-area.json` (generated: `tools/ingest_oss_fuzz.py surface libpng`), its documentation in
+  `surface-area/{read,write,core,types,format}.md` (`tools/check_surface_doc.py PART` checks each
+  names its part of the inventory), and what the other tasks write.
 - `fuzz/`: `oss-fuzz.md` (what OSS-Fuzz fuzzes) and `corpus/seed/`; the harnesses come with the fuzz tasks.
 
 ## The Lean formalization

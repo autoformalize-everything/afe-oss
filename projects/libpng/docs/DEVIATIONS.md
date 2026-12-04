@@ -63,14 +63,20 @@ apart; the classes ask what the standard says about this very case.
   version of the PNG specification could define a meaning for this bit". An unknown ancillary chunk
   "is never an error" (`png-3.md §13.1`), an unknown critical one is.
 - **C behaviour:** a chunk whose type has the reserved bit set (a lower-case third letter) is fatal
-  wherever its header goes through `png_read_chunk_header`: the reader stops with "bad header
-  (invalid type)" and there is no image, whether the chunk is ancillary or not. With the bit clear
-  the same name is an unknown chunk: skipped when ancillary, an error ("unhandled critical chunk")
-  when critical.
-- **Classification:** `suspected_bug`. The strictness is deliberate (the reserved byte is kept out
-  of the case folding on purpose), but the standard is not ambiguous: item 7 of `png-3.md §15.3.3`
-  is a conformance condition, and `png-3.md §13.5` gives the reason. A decoder that rejects the
-  chunk does not conform; a person may want to report it.
+  wherever its header goes through `png_read_chunk_header`, that is everywhere but right after the
+  IDAT chunks (`skipTypeCheckAfterIdat`): the reader stops with "bad header (invalid type)" and
+  there is no image, whether the chunk is ancillary or not, and before IHDR too (the header is read
+  before `allowUnknownBeforeIhdr`'s test). With the bit clear the same name is an unknown chunk:
+  skipped when ancillary, an error ("unhandled critical chunk") when critical.
+- **Classification:** `suspected_bug`. The strictness is deliberate: the reserved byte is kept out
+  of the case folding on purpose (`pngrutil.c:157-161`). And a datastream with the bit set does not
+  conform: Table 6 of `png-3.md §5.4` says "If the reserved bit is 1, the datastream does not
+  conform to this version of PNG" (the Markdown has `[TABLE]` there; `standard/png-3.html` has the
+  table). But the standard does not leave the decoder a choice about such a datastream: item 7 of
+  `png-3.md §15.3.3` is a conformance condition of decoders, and the "however" of `png-3.md §13.5`
+  answers the objection that the datastream does not conform. libpng breaks a requirement on
+  decoders, as with the "must mask" of `keepUnmaskedTrns` and `ignoreUnmaskedBkgd`; a person may
+  want to report it.
 - **Witness:** `wRejectReservedBit`: a 2x2 greyscale (8 bits) image with the ancillary chunk `tEst`
   (one data byte, reserved bit set) between IHDR and IDAT. libpng prints "tEst: bad header (invalid
   type)" and gives no image. With the field off the chunk is unknown, ancillary, and skipped, and
@@ -93,9 +99,11 @@ apart; the classes ask what the standard says about this very case.
 - **C behaviour:** the type of the first chunk after the IDAT chunks is not checked: four bytes that
   are not letters (a digit, a control byte), or with the reserved bit set, pass. The chunk is then
   handled by its type like any other: an unknown ancillary chunk is skipped without a message, an
-  unknown critical one is the error "unhandled critical chunk" (`pngrutil.c:2964-2966`). Every
-  later chunk, and every chunk before the first IDAT, is checked. The sequential reader checks this
-  chunk too (`png_read_chunk_header` at `pngread.c:704`).
+  unknown critical one is the error "unhandled critical chunk" (`pngrutil.c:2964-2966`). The chunk
+  after a late IDAT chunk is not checked either: the late IDAT puts the reader back in IDAT mode
+  (`ignoreLateIdat`, `pngpread.c:269-279`), and `png_push_read_IDAT` reads the next header. Every
+  other chunk is checked. The sequential reader checks these chunks too (`png_read_chunk_header` at
+  `pngread.c:704`).
 - **Classification:** `suspected_bug`. The check is meant for every chunk: the code says "Check to
   see if chunk name is valid" (`pngrutil.c:213`), the sequential reader applies it here, and
   `png_push_read_IDAT` is a copy of the header code of `png_push_read_chunk` that the comment above
@@ -119,7 +127,9 @@ apart; the classes ask what the standard says about this very case.
 - **C behaviour:** an unknown ancillary chunk before IHDR is skipped without a message, and the
   datastream is read as if it were not there. So are the APNG chunks `acTL`, `fcTL` and `fdAT`,
   which have no handler (`pngrutil.c:2980-2982`). An unknown critical chunk before IHDR is the
-  error "unhandled critical chunk", and a known chunk (gAMA, say) is the error "missing IHDR".
+  error "unhandled critical chunk", and a known chunk (gAMA, say) is the error "missing IHDR". A
+  type with the reserved bit set is rejected before any of this, when its header is read
+  (`rejectReservedBit`).
 - **Classification:** `suspected_bug`. The IHDR test is meant to be the first thing a chunk meets
   (`pngrutil.c:3139-3141`) and the unknown-chunk branch in front of it lets some chunks past it; the
   standard says "shall be the first chunk".
@@ -157,7 +167,8 @@ apart; the classes ask what the standard says about this very case.
   kept.
 - **Classification:** `spec_ambiguity` (`png-3.md §13.1`). An IEND chunk with data is an invalid
   IEND chunk, which the standard says most decoders can ignore, and the code accepts it on purpose
-  (`pngrutil.c:3057`). It is the same sentence as for `ignoreIendCrc`.
+  (`pngrutil.c:3057`). The same sentence of `png-3.md §13.1` lets a viewer ignore an invalid PLTE
+  chunk in a truecolour image (`ignoreInvalidPlteInRgb`), and `ignoreIendCrc` rests on it too.
 - **Witness:** `wIgnoreIendData`: IEND with one data byte. libpng prints "IEND: invalid" and gives
   the image; with the field off the datastream is rejected.
 
@@ -204,23 +215,27 @@ apart; the classes ask what the standard says about this very case.
 - **C:** `png_handle_chunk` (`pngrutil.c:3147-3152`): each known chunk has a `pos_before` and a
   `pos_after` state in `read_chunks` (`pngrutil.c:3014-3015`, `pngrutil.c:3050-3087`), and a chunk
   that arrives after a `pos_before` state was reached (tRNS, bKGD, pHYs after the IDAT; gAMA, cHRM,
-  sRGB... after the PLTE or the IDAT) or before its `pos_after` state is "out of place". For an
-  ancillary chunk that is a benign error and its data is skipped (`pngrutil.c:3207-3216`); for a
-  critical one it is `png_chunk_error` (`pngrutil.c:3209-3210`). tRNS and bKGD of an indexed image
-  look for the PLTE in their own handlers (`pngrutil.c:1738-1743`, `pngrutil.c:1791-1796`). A PLTE
-  in an image that is not indexed is out of place when the IDAT chunks came first, or when libpng
-  kept a tRNS or bKGD (`pngrutil.c:1002-1003`, `pngrutil.c:1022-1024`), and as it is optional there
+  sRGB... after a PLTE that libpng kept, or after the IDAT) or before its `pos_after` state is "out
+  of place". For an ancillary chunk that is a benign error and its data is skipped
+  (`pngrutil.c:3207-3216`); for a critical one it is `png_chunk_error` (`pngrutil.c:3209-3210`).
+  tRNS and bKGD of an indexed image look for the PLTE in their own handlers
+  (`pngrutil.c:1738-1743`, `pngrutil.c:1791-1796`). A PLTE in an image that is not indexed is out
+  of place when the IDAT chunks came first (`pngrutil.c:1002-1003`), or, in a truecolour image,
+  when libpng kept a tRNS or bKGD (`pngrutil.c:1022-1024`; in a greyscale image the PLTE is
+  "ignored in grayscale PNG" before that test, `ignorePlteInGrey`), and as it is optional there
   that too is a benign error (`pngrutil.c:1074-1077`).
 - **Rule:** `png-3.md §5.6` (Table 7): gAMA, cHRM, sBIT, sRGB, iCCP... "before PLTE and IDAT"; tRNS,
   bKGD, hIST "after PLTE; before IDAT"; pHYs, sPLT, eXIf "before IDAT"; PLTE "before first IDAT";
   `png-3.md §15.3.1` (item 5): the chunks obey the ordering relationship.
 - **C behaviour:** a misplaced ancillary chunk is the warning "<chunk>: out of place" and is
-  skipped, and the image is kept; so is a PLTE after the IDAT chunks, or after a tRNS or bKGD that
-  libpng kept, in an image that is not indexed. In an indexed image a PLTE out of place is fatal.
-  The row for eXIf has no `pos_before` (`pngrutil.c:3066`), so an eXIf chunk after the IDAT chunks
-  is not out of place at all: libpng reads it, without a message.
+  skipped, and the image is kept; so is a PLTE after the IDAT chunks in an image that is not
+  indexed, and a PLTE after a tRNS or bKGD that libpng kept in a truecolour image: there the chunk
+  that came too early stays and the PLTE goes. In an indexed image a PLTE after the IDAT chunks is
+  fatal, as a second PLTE ("duplicate"). The row for eXIf has no `pos_before` (`pngrutil.c:3066`),
+  so an eXIf chunk after the IDAT chunks is not out of place at all: libpng reads it, without a
+  message.
 - **Classification:** `benign_extension`: a chunk in the wrong place is dropped, the image is
-  unharmed, and the standard says nothing about a decoder that carries on.
+  unharmed, and the standard names no misplaced chunk as one a decoder can ignore.
 - **Witness:** `wAllowMisplacedAncillary`: a gAMA chunk after the IDAT, before IEND. libpng prints
   "gAMA: out of place" and gives the image; with the field off the datastream is rejected.
 
@@ -229,29 +244,37 @@ apart; the classes ask what the standard says about this very case.
 - **C:** `png_handle_chunk` (`pngrutil.c:3157-3161`): a chunk whose `multiple` bit is 0
   (`pngrutil.c:3019`) and that `png_file_has_chunk` says was seen is "duplicate"; for an ancillary
   chunk that is a benign error and the data is skipped (`pngrutil.c:3207-3216`), the first copy
-  staying, since a chunk is counted as seen only if libpng kept it (`pngrutil.c:3204-3223`). A
-  second PLTE is "duplicate" in `png_handle_PLTE` (`pngrutil.c:999-1000`): fatal in an indexed
-  image, a benign error in the others (`pngrutil.c:1068-1078`). A repeated IHDR is fatal ("out of
-  place").
+  staying, since a chunk is counted as seen only if libpng kept it (`pngrutil.c:3204-3223`). A PLTE
+  after one that libpng kept is "duplicate" in `png_handle_PLTE` (`pngrutil.c:999-1000`): fatal in
+  an indexed image, a benign error in a truecolour one (`pngrutil.c:1068-1078`). In a greyscale
+  image no PLTE is kept, and each is "ignored in grayscale PNG" (`ignorePlteInGrey`). A repeated
+  IHDR is fatal ("out of place").
 - **Rule:** `png-3.md §5.6` (Table 7): "Multiple allowed: No" for gAMA, cHRM, iCCP, sBIT, sRGB,
   bKGD, hIST, tRNS, pHYs, tIME... and for PLTE ("There shall not be more than one PLTE chunk",
   `png-3.md §11.2.2`); `png-3.md §13.1` lists "the presence of multiple gAMA chunks" among the
   syntax errors.
 - **C behaviour:** the second copy of an ancillary chunk that may occur once is the warning
   "<chunk>: duplicate" and is skipped; the image is kept. The first copy stays.
-- **Classification:** `benign_extension`: the repeat is dropped and the image is unharmed.
+- **Classification:** `benign_extension`: the repeat is dropped and the image is unharmed. The
+  standard names multiple gAMA chunks (the witness's case) only as a syntax error, and says that a
+  program that extracts the alpha channel "may consider the presence of two tRNS chunks to be a
+  fatal error" (`png-3.md §13.1`); it names no repeated chunk as one a decoder can ignore, and
+  keeping the first copy is libpng's own recovery.
 - **Witness:** `wAllowDuplicateAncillary`: two gAMA chunks before the IDAT. libpng prints "gAMA:
   duplicate" and gives the image; with the field off the datastream is rejected.
 
 ### `ignoreLateIdat`
 
-- **C:** `png_push_read_chunk` (`pngpread.c:205-229`): `PNG_AFTER_IDAT` is set when a chunk that is
-  not IDAT follows IDAT data (`pngpread.c:232-238`), and an IDAT chunk that arrives then is the
-  benign error "Too many IDATs found" (`pngpread.c:228-229`). It is then read as if it were the
-  first: `png_push_have_info` runs the application's info callback again (`pngpread.c:269-279`),
-  and the IDAT data goes to `png_process_IDAT_data`, which drops it because the zlib stream has
-  ended (it must have: `png_push_read_IDAT` made "Not enough compressed data" an error otherwise,
-  `pngpread.c:420-425`): "Extra compression data in IDAT" (`pngpread.c:600-605`).
+- **C:** `png_push_read_chunk` (`pngpread.c:205-229`): an IDAT chunk reaches it only when it is the
+  first or follows a chunk of another type, since `png_push_read_IDAT` reads the IDAT chunks that
+  follow an IDAT itself (`pngpread.c:412-431`). `PNG_AFTER_IDAT` is set once an IDAT chunk has been
+  read (`pngpread.c:486-493`, and again for the chunk after it, `pngpread.c:232-238`), so an IDAT
+  chunk that comes after a chunk of another type is the benign error "Too many IDATs found"
+  (`pngpread.c:228-229`). It is then read as if it were the first: `png_push_have_info` runs the
+  application's info callback again (`pngpread.c:269-279`), and the IDAT data goes to
+  `png_process_IDAT_data`, which drops it because the zlib stream has ended (it must have:
+  `png_push_read_IDAT` made "Not enough compressed data" an error otherwise, `pngpread.c:420-425`):
+  "Extra compression data in IDAT" (`pngpread.c:600-605`).
 - **Rule:** `png-3.md §11.2.3`: "There may be multiple IDAT chunks; if so, they shall appear
   consecutively with no other intervening chunks"; `png-3.md §5.6` (Table 7): "Multiple IDAT chunks
   shall be consecutive".
@@ -289,8 +312,9 @@ apart; the classes ask what the standard says about this very case.
   indexed, `pngrutil.c:1074-1077` makes that a benign error after reading the chunk's data past
   (with `png_crc_finish_critical`).
 - **Rule:** `png-3.md §11.2.2`: the PLTE chunk "shall not appear for color types 0 and 4".
-- **C behaviour:** a PLTE chunk in a greyscale or greyscale-with-alpha image is the warning "PLTE:
-  ignored in grayscale PNG"; it is skipped and the image is kept.
+- **C behaviour:** a PLTE chunk in a greyscale or greyscale-with-alpha image, of any length (an
+  empty one too), is the warning "PLTE: ignored in grayscale PNG"; it is skipped and the image is
+  kept. A second one is the same warning again: the first was not kept, so it is no duplicate.
 - **Classification:** `benign_extension`: the chunk has no meaning in such an image, and dropping it
   changes nothing in it.
 - **Witness:** `wIgnorePlteInGrey`: a 2x2 greyscale image with a PLTE of three bytes. libpng prints
@@ -308,8 +332,10 @@ apart; the classes ask what the standard says about this very case.
   indexed image but it can ignore an invalid PLTE chunk in a truecolor image".
 - **C behaviour:** a PLTE chunk of a truecolour (or truecolour-with-alpha) image whose length is not
   a multiple of 3 or is above 768 is the warning "PLTE: invalid", skipped, and the image is kept.
-  (An empty PLTE is the fatal "Invalid palette" in `png_set_PLTE` (`pngset.c:777-785`), whatever the
-  colour type: an error under both readings.)
+  An empty PLTE passes that test, and in a truecolour image, as in an indexed one, it is the fatal
+  "Invalid palette" of `png_set_PLTE` (`pngset.c:777-785`): an error under both readings, and no
+  departure. (In a greyscale image an empty PLTE is "ignored in grayscale PNG", as any PLTE is:
+  `ignorePlteInGrey`.)
 - **Classification:** `spec_ambiguity` (`png-3.md §13.1`): the standard names this case, an invalid
   PLTE chunk in a truecolour image, as one a decoder can ignore.
 - **Witness:** `wIgnoreInvalidPlteInRgb`: a 2x1 truecolour image (8 bits) with a PLTE of four bytes.
@@ -346,16 +372,17 @@ apart; the classes ask what the standard says about this very case.
   `pngrutil.c:3189-3194`).
 - **Rule:** `png-3.md §11.3.1.1`: two bytes per sample for colour types 0 and 2 (six for the RGB
   triple), "The tRNS chunk shall not contain more alpha values than there are palette entries",
-  "A tRNS chunk shall not appear for color types 4 and 6"; `png-3.md §15.3.3` (item 4): unexpected
-  values in fields of known chunks "are treated as errors".
+  "A tRNS chunk shall not appear for color types 4 and 6"; `png-3.md §13.2`: for "known-length
+  chunks", "decoders should treat an unexpected chunk length as an error".
 - **C behaviour:** a tRNS chunk of the wrong length for its colour type, or in a
   greyscale-with-alpha or truecolour-with-alpha image, is the warning "tRNS: invalid" (or "tRNS:
-  invalid with alpha channel"), the chunk is dropped, and the image is kept without that
-  transparency.
-- **Classification:** `benign_extension`: libpng recovers by ignoring the chunk, as `png-3.md §13.2`
-  says an ancillary chunk with an unexpected value can be handled, and `Quirks.strict` stays on the
-  side of "treated as errors"; no sentence of the standard names a tRNS of the wrong length as a
-  case a decoder can accept.
+  invalid with alpha channel", or "tRNS: too long" above 256 bytes), the chunk is dropped, and the
+  image is kept without that transparency.
+- **Classification:** `benign_extension`: each case is a length, or a chunk where the standard says
+  it shall not appear, not an unexpected value in a field. `png-3.md §13.2` lets a decoder ignore a
+  whole ancillary chunk for "an unexpected value", but of a length it says only that it is an error,
+  and no sentence names a tRNS of the wrong length, or one in an image with an alpha channel, as a
+  case a decoder may survive. libpng drops the chunk and the image is unharmed.
 - **Witness:** `wIgnoreInvalidTrns`: a 2x2 greyscale image (8 bits) with a tRNS of one byte (two are
   needed). libpng prints "tRNS: invalid" and gives the image; with the field off the datastream is
   rejected.
@@ -371,9 +398,12 @@ apart; the classes ask what the standard says about this very case.
   before the value is used."
 - **C behaviour:** a tRNS grey or RGB sample with a bit set above the bit depth is the warning "tRNS
   chunk has out-of-range samples for bit_depth", and the chunk is kept with the sample unmasked
-  (0x0105 stays 0x0105 in an eight-bit image).
+  (0x0105 stays 0x0105 in an eight-bit image): that is the value `png_get_tRNS` gives the
+  application, and the one the outcome holds. libpng's own expansion to an alpha channel compares
+  only the low bits (`png_do_expand`, `pngrtran.c:4544`, `pngrtran.c:4632`, `pngrtran.c:4686-4688`),
+  but nothing masks the stored value.
 - **Classification:** `suspected_bug`: the standard says decoders "must mask", and libpng names the
-  condition in a warning and does not mask.
+  condition in a warning and does not mask the value it keeps.
 - **Witness:** `wKeepUnmaskedTrns`: a 2x2 greyscale image (8 bits) with a tRNS grey sample 0x0105.
   libpng prints "tRNS chunk has out-of-range samples for bit_depth" and gives the image with the
   sample 0x0105 (261); with the field off the sample is masked to 0x0005. Both decode.
@@ -406,8 +436,10 @@ apart; the classes ask what the standard says about this very case.
 - **C:** `png_process_IDAT_data` (`pngpread.c:576-588`): when inflate has produced data and every
   row has been read already (`row_number >= num_rows` or `pass > 6`), the data is the warning "Extra
   compressed data in IDAT"; the stream is marked ended and the reader returns, dropping the data.
-- **Rule:** `png-3.md §10.2`: the compressed sequence "of filtered scanlines" is the zlib datastream
-  of the IDAT chunks, which "decompresses to filtered image data"; `png-3.md §11.2.3`.
+- **Rule:** `png-3.md §10.2`: "The concatenation of the contents of all the IDAT chunks makes up a
+  zlib datastream. This datastream decompresses to filtered image data", and "The complete filtered
+  PNG image is represented by a single zlib datastream"; output beyond the image's filtered rows is
+  no part of it. `png-3.md §11.2.3` says the same of the IDAT chunks.
 - **C behaviour:** a zlib stream that decompresses to more than the filtered rows is the warning
   "Extra compressed data in IDAT", the surplus is dropped, and the image is kept.
 - **Classification:** `benign_extension`: the surplus is dropped and the image is complete.
@@ -424,8 +456,10 @@ apart; the classes ask what the standard says about this very case.
 - **Rule:** `png-3.md §10.2`: the concatenation of all the IDAT data is the zlib datastream;
   `png-3.md §11.2.3`: "Some images have unused trailing bytes at the end of the final IDAT chunk ...
   A decoder should ignore these trailing bytes." That excuses the final IDAT chunk only, and
-  `Quirks.strict` ignores those bytes (they are no departure of libpng: it ignores them too, with
-  the same warning); the unused bytes of an IDAT chunk that another IDAT follows are not covered.
+  `Quirks.strict` ignores those bytes, also when the stream ends where the final chunk begins
+  (`docs/PLAN.md` section 3: the chunk boundaries are arbitrary). They are no departure of libpng,
+  which ignores them too, with the same warning. The unused bytes of an IDAT chunk that another
+  IDAT follows, even an empty one, are not covered.
 - **C behaviour:** bytes after the end of the zlib stream are the warning "Extra compression data in
   IDAT" and are dropped, in any IDAT chunk; the image is kept.
 - **Classification:** `benign_extension` (`png-3.md §10.2`): the standard excuses the unused bytes
@@ -447,8 +481,12 @@ apart; the classes ask what the standard says about this very case.
   stream whose check value is wrong, or whose blocks are bad, is not a valid one.
 - **C behaviour:** a zlib error that comes after the last row (a wrong Adler-32 in a later IDAT, a
   bad block after the image's data) is the warning "Truncated compressed data in IDAT"; the image is
-  kept and the end callback runs. Before the last row the row is lost, and the image with it (that
-  case is a rejection under both readings).
+  kept and the end callback runs. An error met by the inflate call that would deliver the last row
+  (a wrong Adler-32 right after the image data in the same IDAT chunk) loses that row, since the
+  error test comes first (`pngpread.c:544-567`): libpng prints "IDAT: IDAT: ADLER32 checksum
+  mismatch" (`png_benign_error` warns through `png_chunk_warning`, which puts the chunk name in
+  front, `pngerror.c:313-315`), the application sees too few rows, and that is a rejection under
+  both readings.
 - **Classification:** `benign_extension`: the whole image has arrived when the error comes.
 - **Witness:** `wIgnoreZlibErrorAfterImage`: IDAT 1 holds the image's stored zlib block, IDAT 2 only
   four bytes (`01 02 03 04`) where the Adler-32 belongs. libpng prints "Truncated compressed data in
@@ -484,6 +522,7 @@ apart; the classes ask what the standard says about this very case.
 Where libpng and the standard agree, or where the departure is the application's choice, there is no
 entry: the module doc of `spec/Png/Spec/Quirks.lean` lists them (`png_set_user_limits`,
 `png_set_crc_action`, `png_permit_mng_features` and `png_set_benign_errors` are settings; an empty
-PLTE, a wrong CRC in IHDR or IDAT, a length above 2^31-1 and the unused trailing bytes of the final
-IDAT chunk are handled alike), and `docs/PLAN.md` section 6 says where each departure of
+PLTE in an indexed or truecolour image, a wrong CRC in IHDR or IDAT, a length above 2^31-1, a wrong
+Adler-32 right after the image data in the same IDAT chunk and the unused trailing bytes of the
+final IDAT chunk are handled alike), and `docs/PLAN.md` section 6 says where each departure of
 `docs/surface-area/format.md` went.

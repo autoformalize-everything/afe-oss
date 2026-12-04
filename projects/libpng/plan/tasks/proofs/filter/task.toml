@@ -1,0 +1,7 @@
+priority = 80
+deps = ["libpng/spec/filter", "libpng/decoder/filter"]
+paths = ["projects/libpng/proofs/Png/Proofs/Filter.lean", "projects/libpng/proofs/Png/Proofs/Filter/*"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/filter"]
+
+[agent]
+effort = "max"

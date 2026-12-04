@@ -1,0 +1,3 @@
+priority = 94
+paths = ["projects/libpng/spec/Png/Spec/Filter.lean", "projects/libpng/spec/Png/Spec/Filter/*", "projects/libpng/tests/Png/Test/SpecFilter*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/filter"]

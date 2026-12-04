@@ -1,0 +1,7 @@
+priority = 84
+deps = ["libpng/oracle/vm", "libpng/oracle/outcome"]
+paths = ["projects/libpng/oracle/Png/Oracle/App.lean", "projects/libpng/oracle/Png/Oracle/App/*", "projects/libpng/tests/Png/Test/OracleApp*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh oracle/app"]
+
+[agent]
+effort = "max"

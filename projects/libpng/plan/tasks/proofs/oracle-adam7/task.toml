@@ -1,0 +1,7 @@
+priority = 75
+deps = ["libpng/spec/adam7", "libpng/oracle/rows"]
+paths = ["projects/libpng/proofs/Png/Proofs/OracleAdam7.lean", "projects/libpng/proofs/Png/Proofs/OracleAdam7/*"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/oracle-adam7"]
+
+[agent]
+effort = "max"

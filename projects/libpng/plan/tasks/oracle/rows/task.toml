@@ -1,0 +1,4 @@
+priority = 88
+deps = ["libpng/oracle/state", "libpng/oracle/filter", "libpng/oracle/interlace", "libpng/oracle/buffer", "libpng/oracle/chunk", "libpng/oracle/ihdr"]
+paths = ["projects/libpng/oracle/Png/Oracle/Rows.lean", "projects/libpng/oracle/Png/Oracle/Rows/*", "projects/libpng/tests/Png/Test/OracleRows*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh oracle/rows"]

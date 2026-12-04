@@ -1,0 +1,4 @@
+priority = 93
+deps = ["libpng/spec/quirks"]
+paths = ["projects/libpng/spec/Png/Spec/Zlib.lean", "projects/libpng/spec/Png/Spec/Zlib/*", "projects/libpng/tests/Png/Test/SpecZlib*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/zlib"]

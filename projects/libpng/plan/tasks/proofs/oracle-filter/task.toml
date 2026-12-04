@@ -1,0 +1,7 @@
+priority = 75
+deps = ["libpng/spec/filter", "libpng/oracle/filter"]
+paths = ["projects/libpng/proofs/Png/Proofs/OracleFilter.lean", "projects/libpng/proofs/Png/Proofs/OracleFilter/*"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh proofs/oracle-filter"]
+
+[agent]
+effort = "max"

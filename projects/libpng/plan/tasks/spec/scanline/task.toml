@@ -1,0 +1,4 @@
+priority = 92
+deps = ["libpng/spec/header", "libpng/spec/adam7"]
+paths = ["projects/libpng/spec/Png/Spec/Scanline.lean", "projects/libpng/spec/Png/Spec/Scanline/*", "projects/libpng/tests/Png/Test/SpecScanline*.lean"]
+verify = ["sh", "-c", "projects/libpng/tools/verify.sh && projects/libpng/tools/check-task.sh spec/scanline"]

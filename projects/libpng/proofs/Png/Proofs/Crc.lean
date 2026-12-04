@@ -8,76 +8,84 @@ import Png.Oracle.Chunk
 The three CRC-32 implementations compute the function of `png-3.md §5.5` (`Png.Spec.Crc.crc32`,
 the bitwise definition), for every argument:
 
-* `decoder_crc32_eq_spec`: the decoder's table-driven `Png.Decoder.Crc.crc32` on every list of
+* `decoder_crc32_eq_spec`: the decoder's table-driven `Png.Decoder.Crc.crc32`, on every list of
   bytes, and `decoder_chunk_crc_eq_spec`: its `chunkCrc`, the CRC over the chunk type field and
   the chunk data field (`png-3.md §5.3`);
-* `oracle_crc32_eq_spec`: the oracle's mirror of zlib's `crc32`, `Png.Oracle.Chunk.crc32 0`, on
-  every `ByteArray`;
-* `oracle_crc32_append`: two calls of the oracle's `crc32`, the second continuing from the
-  first, are one call on the bytes joined. libpng computes a chunk's CRC piece by piece:
-  `png_reset_crc` (`png.c:139-144`) starts it at `crc32(0, Z_NULL, 0)`, and every
-  `png_calculate_crc` (`png.c:151-200`) continues it over the next piece
-  (`crc = crc32(crc, ptr, safe_length)`, `png.c:186`). The sequential reader's pieces are the
-  chunk type (`png_read_chunk_header`, `pngrutil.c:200-202`), each `png_crc_read`
-  (`pngrutil.c:225-233`) and the skip loop of `png_crc_finish_critical` (`pngrutil.c:318-329`);
-  the progressive reader's IDAT data comes in as many pieces as the application's buffers cut
-  it into (`png_push_read_IDAT`, `pngpread.c:450` and `pngpread.c:476`). The general form,
-  from any starting CRC, is `oracle_crc32_crc32`.
+* `oracle_crc32_eq_spec`: `Png.Oracle.Chunk.crc32 0`, the oracle's mirror of zlib's `crc32`
+  started from 0, on every `ByteArray`;
+* `oracle_crc32_append`: two calls of the oracle's `crc32`, the second continuing from the CRC
+  the first gives, are one call on the bytes joined; `oracle_crc32_crc32` is the same from any
+  starting CRC.
 
-The three modules share their types (`UInt8`, `UInt32`, `List UInt8`, and `ByteArray` on the
-oracle's side, which the spec reads through `ByteArray.toList`): there is no copy of a type on
-either side, so no `toSpec` map is needed and the theorems are plain equalities.
+The last is what libpng relies on, since it computes a chunk's CRC piece by piece:
+`png_reset_crc` (`png.c:139-144`) starts it at `crc32(0, Z_NULL, 0)`, and `png_calculate_crc`
+(`png.c:151-200`) continues it over the next piece (`png.c:186`), unless the flags say that the
+CRC of a chunk of this class is not used (`png.c:154-167`). In both readers the first piece is
+the chunk type (`png_read_chunk_header`, `pngrutil.c:200-202`) and the next ones are what
+`png_crc_read` (`pngrutil.c:225-233`) reads: a chunk handler's reads, the skip loop of
+`png_crc_finish_critical` (`pngrutil.c:318-329`, at most 1024 bytes at a time in the default
+`pnglibconf.h`) and the sequential reader's IDAT data (`png_read_IDAT_data`,
+`pngrutil.c:4213-4233`). The progressive reader reads the header of an IDAT chunk after the
+first itself (`pngpread.c:412-418`) and runs the CRC over the IDAT data in as many pieces as the
+application's buffers cut it into (`png_push_read_IDAT`, `pngpread.c:450` and `pngpread.c:476`).
+
+The three modules share their types (`UInt8`, `UInt32`, `List UInt8`, and on the oracle's side
+`ByteArray`, which the spec's side reads through `ByteArray.toList`): there is no copy of a type
+on either side, so no `toSpec` map is needed and the theorems are plain equalities.
 
 ## The argument
 
-The tables of the decoder and the oracle are the table of `png-3.md §D`, and their byte step is
+The decoder's and the oracle's byte step is the table lookup of `png-3.md §D`,
 `c = crc_table[(c ^ byte) & 0xff] ^ (c >> 8)`; the spec's byte step is eight bit steps from the
 register with the byte xored in (`Png.Spec.Crc.crcByte`). They agree by the standard argument:
 
 * A bit step is linear over GF(2): `crcBit (x ^^^ y) = crcBit x ^^^ crcBit y` (`crcBit_xor`),
-  since the shift is, and the polynomial is xored in exactly when the bit shifted out is 1,
-  which is the xor of the two bits shifted out. So `k` bit steps are linear (`crcBits_xor`).
+  since the shift is, and the polynomial is xored in exactly when the bit shifted out is 1, and
+  the bit shifted out of `x ^^^ y` is the xor of those of `x` and `y`. So `k` bit steps are
+  linear (`crcBits_xor`).
 * `k` bit steps from a register whose low `k` bits are 0 never shift out a 1, so they are a
   shift right by `k` (`toNat_crcBits_of_mod`).
-* Split the register into its low byte and the rest: eight bit steps from it are the eight
-  steps from its low byte, a table entry, xor the rest shifted right by eight
-  (`crcBits_eight`). With the byte xored in, the rest is that of `c`, since a byte has no bits
-  above the low eight (`crcBits_eight_xor`): one table step is eight bit steps.
-* Each table entry is the bitwise recurrence run eight times from its index: the decoder's
+* Split the register into its low byte and the rest: the eight bit steps from it are the eight
+  steps from its low byte, a table entry, xor those from the rest, which are the register
+  shifted right by eight (`crcBits_eight`). With a byte xored into `c`, that shift is `c`'s,
+  since a byte has no bits above the low eight: one table step is eight bit steps
+  (`crcBits_eight_xor`).
+* Each table entry is the bitwise recurrence run eight times from its index. The decoder's
   `crcTable` is built with its own copy of `crcBits`, which is the spec's
-  (`decoder_crcBits_eq_spec`, `decoder_crcTable_getD`), and the oracle's `crcTable` runs the
-  loop body of `make_crc_table` eight times, which is the spec's `crcBit` with the test
-  written `c &&& 1 != 0` (`oracle_crcTable_getElem`). So the two tables are the same table, by
-  the same lemma, `crcBits_eight` (`oracle_crcTable_toArray`).
+  (`decoder_crcBits_eq_spec`, `decoder_crcTable_getD`); the oracle's runs the loop body of
+  `make_crc_table` eight times, which is the spec's `crcBit` with the test written
+  `c &&& 1 != 0` (`oracle_crcTable_getElem`). So the two tables are the same table
+  (`oracle_crcTable_toArray_eq_decoder`), and both byte steps are the spec's by the same lemma,
+  `crcBits_eight_xor` (`decoder_crcByte_eq_spec`, `oracle_crcByte_eq_spec`).
 
 The loops are then folds of equal byte steps over the same bytes:
 
 * The decoder's `crcUpdate` is `List.foldl` of its `crcByte`, like the spec's; the proof is an
   induction on the list (`decoder_crcUpdate_eq_spec`), and `crc32` and `chunkCrc` are the same
   compositions on both sides.
-* The oracle's `crc32` is a `for` loop over the `ByteArray`, with the complement before and
-  after it inside. `ByteArray.forIn`, the definition the kernel sees, runs its `loop` by
-  structural recursion on the number of bytes left; by induction on it, a loop that always
-  yields is `List.foldl` over the bytes of `data` (`forIn_eq_foldl`). The spec reads the bytes
-  through `ByteArray.toList`, a loop by well-founded recursion, which gives the same list
-  (`toList_eq_data_toList`, by its functional induction). So `crc32 crc buf` is the spec's
-  `crcUpdate` from `~~~crc`, complemented (`oracle_crc32_eq_crcUpdate`), from which both the
-  equality with the spec (start from 0, whose complement is all ones) and the chaining (the
-  complements in the middle cancel, and `Png.Spec.Crc.crcUpdate_append`) follow.
+* The oracle's `crc32` is a `for` loop over the `ByteArray`, between two complements.
+  `ByteArray.forIn`, the definition the kernel sees, runs its `loop` by structural recursion on
+  the number of bytes left; by induction on it, a loop whose body always yields is `List.foldl`
+  over the bytes of `data` (`byteArray_forIn_eq_foldl`). The spec's side reads the bytes through
+  `ByteArray.toList`, a loop by well-founded recursion, which gives the same list
+  (`byteArray_toList_eq_data_toList`, by its functional induction). So `crc32 crc buf` is the
+  spec's `crcUpdate` from `~~~crc`, complemented (`oracle_crc32_eq_crcUpdate`). From 0 that is
+  the spec's `crc32`, the complement of 0 being all ones; and of two calls in a row the
+  complements in the middle cancel, which leaves `Png.Spec.Crc.crcUpdate_append`.
 
 ## Edge cases
 
-Nothing is assumed of the arguments. The empty list and the empty `ByteArray` are covered (the
-CRC is 0, `Png.Spec.Crc.crc32_nil`, and `crc32 crc` of no bytes is `crc`, `oracle_crc32_empty`,
-so `png_reset_crc`'s `crc32(0, Z_NULL, 0)` is 0). The decoder's lookup `getD` falls back on its
-default only for an index of 256 or more, and its index is the low byte, below 256; the oracle's
-index is a `UInt8`, below 256 by its type.
+Nothing is assumed of the arguments. The empty list and the empty `ByteArray` are covered: the
+CRC-32 of no bytes is 0 (`Png.Spec.Crc.crc32_nil`), and the oracle's `crc32 crc` of no bytes is
+`crc` (`oracle_crc32_empty`), so `png_reset_crc`'s `crc32(0, Z_NULL, 0)` is 0. The decoder's
+lookup `getD` falls back on its default only at an index of 256 or more, and its index is a low
+byte; the oracle's index is a `UInt8`, below 256 by its type.
 
-What is proved is the Lean definitions: in compiled code `ByteArray.forIn` is replaced by
-`ByteArray.forInUnsafe` (`@[implemented_by]`), which Lean's runtime trusts to compute the same,
-and the oracle's `crc32` follows zlib's function, not its code (`Png.Oracle.Chunk`). No other C
-behaviour is claimed here: which chunks libpng runs the CRC over, and what it does on a
-mismatch, are the oracle's (`Png.Oracle.Chunk`).
+What is proved is about the Lean definitions. In compiled code `ByteArray.forIn` is replaced by
+`ByteArray.forInUnsafe` (`@[implemented_by]`), which Lean trusts to compute the same; and the
+oracle's `crc32` computes zlib's function, not zlib's code (`Png.Oracle.Chunk` says how). Which
+chunks libpng runs the CRC over, and what it does on a mismatch, are the oracle's to mirror
+(`Png.Oracle.Chunk`), not claims of this module.
 -/
 
 namespace Png.Proofs.Crc
@@ -245,7 +253,7 @@ theorem oracle_table_step_eq_crcBit (c : UInt32) :
     simp [Png.Spec.Crc.crcBit, Png.Spec.Crc.polynomial, h]
 
 /-- Folding the bit step over a list, whatever its elements, is that many bit steps. -/
-theorem foldl_crcBit (l : List Nat) (c : UInt32) :
+theorem foldl_crcBit {α : Type} (l : List α) (c : UInt32) :
     l.foldl (fun c _ => Png.Spec.Crc.crcBit c) c = Png.Spec.Crc.crcBits l.length c := by
   induction l generalizing c with
   | nil => rfl
@@ -260,7 +268,8 @@ theorem oracle_crcTable_getElem (n : Nat) (h : n < 256) :
   rfl
 
 /-- The oracle's table and the decoder's are the same table. -/
-theorem oracle_crcTable_toArray : Png.Oracle.Chunk.crcTable.toArray = Png.Decoder.Crc.crcTable := by
+theorem oracle_crcTable_toArray_eq_decoder :
+    Png.Oracle.Chunk.crcTable.toArray = Png.Decoder.Crc.crcTable := by
   apply Array.ext
   · simp [Png.Decoder.Crc.crcTable]
   · intro n h1 _
@@ -288,7 +297,7 @@ theorem oracle_crcByte_eq_spec (c : UInt32) (b : UInt8) :
 
 /-- `ByteArray.forIn`'s loop, `i` bytes from the end, with a body that always yields, is the
 fold of the body over the last `i` bytes. -/
-theorem forIn_loop_eq_foldl {β : Type} (as : ByteArray) (g : β → UInt8 → β) (i : Nat)
+theorem byteArray_forIn_loop_eq_foldl {β : Type} (as : ByteArray) (g : β → UInt8 → β) (i : Nat)
     (h : i ≤ as.size) (s : β) :
     ByteArray.forIn.loop (m := Id) as (fun b s => pure (ForInStep.yield (g s b))) i h s =
       pure ((as.data.toList.drop (as.size - i)).foldl g s) := by
@@ -306,13 +315,14 @@ theorem forIn_loop_eq_foldl {β : Type} (as : ByteArray) (g : β → UInt8 → �
 
 /-- A `for` loop over a `ByteArray` whose body always yields is the fold of the body over its
 bytes. -/
-theorem forIn_eq_foldl {β : Type} (as : ByteArray) (g : β → UInt8 → β) (s : β) :
+theorem byteArray_forIn_eq_foldl {β : Type} (as : ByteArray) (g : β → UInt8 → β) (s : β) :
     forIn (m := Id) as s (fun b s => pure (ForInStep.yield (g s b))) =
       pure (as.data.toList.foldl g s) := by
-  simp only [forIn, ByteArray.forIn, forIn_loop_eq_foldl, Nat.sub_self, List.drop_zero]
+  simp only [forIn, ByteArray.forIn, byteArray_forIn_loop_eq_foldl, Nat.sub_self,
+    List.drop_zero]
 
 /-- `ByteArray.get!` at an index in range is the byte there. -/
-theorem get!_eq_getElem (bs : ByteArray) (i : Nat) (h : i < bs.data.toList.length) :
+theorem byteArray_get!_eq_getElem (bs : ByteArray) (i : Nat) (h : i < bs.data.toList.length) :
     bs.get! i = bs.data.toList[i] := by
   rcases bs with ⟨data⟩
   simp only [ByteArray.get!, Array.getElem_toList]
@@ -320,14 +330,14 @@ theorem get!_eq_getElem (bs : ByteArray) (i : Nat) (h : i < bs.data.toList.lengt
 
 /-- `ByteArray.toList`'s loop from index `i`, with the bytes `r` collected so far (newest
 first), is those bytes in order followed by the bytes from `i`. -/
-theorem toList_loop_eq (bs : ByteArray) (i : Nat) (r : List UInt8) :
+theorem byteArray_toList_loop_eq (bs : ByteArray) (i : Nat) (r : List UInt8) :
     ByteArray.toList.loop bs i r = r.reverse ++ bs.data.toList.drop i := by
   induction i, r using ByteArray.toList.loop.induct bs with
   | case1 i r hi ih =>
     have hlt : i < bs.data.toList.length := by simpa using hi
     rw [ByteArray.toList.loop]
     simp only [hi, ↓reduceIte]
-    rw [ih, List.drop_eq_getElem_cons hlt, get!_eq_getElem bs i hlt]
+    rw [ih, List.drop_eq_getElem_cons hlt, byteArray_get!_eq_getElem bs i hlt]
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
   | case2 i r hi =>
     have hle : bs.data.toList.length ≤ i := by
@@ -337,8 +347,8 @@ theorem toList_loop_eq (bs : ByteArray) (i : Nat) (r : List UInt8) :
     simp only [hi, ↓reduceIte, List.drop_eq_nil_of_le hle, List.append_nil]
 
 /-- The bytes of a `ByteArray`, as the spec reads them, are those of its `data`. -/
-theorem toList_eq_data_toList (bs : ByteArray) : bs.toList = bs.data.toList := by
-  simp [ByteArray.toList, toList_loop_eq]
+theorem byteArray_toList_eq_data_toList (bs : ByteArray) : bs.toList = bs.data.toList := by
+  simp [ByteArray.toList, byteArray_toList_loop_eq]
 
 /-! ## The oracle's CRC-32 -/
 
@@ -346,8 +356,8 @@ theorem toList_eq_data_toList (bs : ByteArray) : bs.toList = bs.data.toList := b
 complement of `crc`, complemented. -/
 theorem oracle_crc32_eq_crcUpdate (crc : UInt32) (buf : ByteArray) :
     Png.Oracle.Chunk.crc32 crc buf = ~~~Png.Spec.Crc.crcUpdate (~~~crc) buf.toList := by
-  simp only [Png.Oracle.Chunk.crc32, forIn_eq_foldl, pure_bind, oracle_crcByte_eq_spec,
-    toList_eq_data_toList]
+  simp only [Png.Oracle.Chunk.crc32, byteArray_forIn_eq_foldl, pure_bind,
+    oracle_crcByte_eq_spec, byteArray_toList_eq_data_toList]
   rfl
 
 /-- The oracle's CRC-32 of a `ByteArray`, from 0, is the spec's CRC-32 of its bytes
@@ -360,7 +370,7 @@ theorem oracle_crc32_eq_spec (b : ByteArray) :
 /-- The oracle's `crc32` of no bytes leaves the CRC as it is: `png_reset_crc`'s
 `crc32(0, Z_NULL, 0)` is 0. -/
 theorem oracle_crc32_empty (crc : UInt32) : Png.Oracle.Chunk.crc32 crc ByteArray.empty = crc := by
-  rw [oracle_crc32_eq_crcUpdate, toList_eq_data_toList]
+  rw [oracle_crc32_eq_crcUpdate, byteArray_toList_eq_data_toList]
   simp
 
 /-- Calls of the oracle's `crc32` chain: continuing from the CRC of `a` over `b` is the CRC of
@@ -368,11 +378,11 @@ theorem oracle_crc32_empty (crc : UInt32) : Png.Oracle.Chunk.crc32 crc ByteArray
 theorem oracle_crc32_crc32 (crc : UInt32) (a b : ByteArray) :
     Png.Oracle.Chunk.crc32 (Png.Oracle.Chunk.crc32 crc a) b =
       Png.Oracle.Chunk.crc32 crc (a ++ b) := by
-  simp only [oracle_crc32_eq_crcUpdate, UInt32.not_not, toList_eq_data_toList,
+  simp only [oracle_crc32_eq_crcUpdate, UInt32.not_not, byteArray_toList_eq_data_toList,
     ByteArray.toList_data_append, Png.Spec.Crc.crcUpdate_append]
 
-/-- The oracle's CRC-32 computed piece by piece, as `png_calculate_crc` does
-(`png.c:151-200`), is the CRC-32 of the pieces joined. -/
+/-- The oracle's CRC-32 of `a`, continued over `b` as `png_calculate_crc` continues a chunk's CRC
+over its next piece (`png.c:151-200`), is the CRC-32 of `a ++ b`. -/
 theorem oracle_crc32_append (a b : ByteArray) :
     Png.Oracle.Chunk.crc32 (Png.Oracle.Chunk.crc32 0 a) b = Png.Oracle.Chunk.crc32 0 (a ++ b) :=
   oracle_crc32_crc32 0 a b

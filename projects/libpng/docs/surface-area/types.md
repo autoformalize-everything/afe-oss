@@ -868,7 +868,7 @@ requires unsets that too, which this table does not expand. "Default" is the def
 | `PNG_CONVERT_tIME_SUPPORTED` | set | `pnglibconf.dfa:934` requires WRITE_ANCILLARY_CHUNKS | `png_convert_from_struct_tm`, `png_convert_from_time_t` |
 | `PNG_DISABLE_ADLER32_CHECK_SUPPORTED` | **unset** | `pnglibconf.dfa:435` requires READ enables SET_OPTION disabled | (not set) `PNG_IGNORE_ADLER32` |
 | `PNG_EASY_ACCESS_SUPPORTED` | set | `pnglibconf.dfa:486`  | the "easy access" getters `png_get_image_width`, `png_get_image_height`, `png_get_bit_depth`, `png_get_color_type`, `png_get_filter_type`, `png_get_interlace_type`, `png_get_compression_type`, the pixels-per-meter and offset getters (so applications cannot read `png_info` header fields except via `png_get_IHDR`) |
-| `PNG_ERROR_NUMBERS_SUPPORTED` | **unset** | `pnglibconf.dfa:409` disabled | (not set) `png_set_strip_error_numbers` |
+| `PNG_ERROR_NUMBERS_SUPPORTED` | **unset** | `pnglibconf.dfa:409` disabled | (not set) the body of `png_set_strip_error_numbers`, which is an empty function even when the macro is set (`pngerror.c:748-753`) |
 | `PNG_ERROR_TEXT_SUPPORTED` | set | `pnglibconf.dfa:408`  | the text of every `png_error`/`png_chunk_error`: `png_err` replaces `png_error` and the handlers receive an empty string (`pngerror.c:39-67`) |
 | `PNG_eXIf_SUPPORTED` | set | `chunk eXIf` (`pnglibconf.dfa:853`) | umbrella for `READ_eXIf` and `WRITE_eXIf`: also `png_get_eXIf`, `png_get_eXIf_1`, `png_set_eXIf`, `png_set_eXIf_1` and the `eXIf` fields of `png_info` |
 | `PNG_FIXED_POINT_SUPPORTED` | set | `pnglibconf.dfa:458`  | `png_get_x_offset_inches_fixed`, `png_get_y_offset_inches_fixed` and every `PNG_FIXED_EXPORT` API (`png_set_gAMA_fixed`, `png_set_cHRM_fixed`, ...; `pngconf.h:445-446`) |
@@ -1036,3 +1036,456 @@ requires unsets that too, which this table does not expand. "Default" is the def
 | `PNG_WRITE_WEIGHTED_FILTER_SUPPORTED` | set | `pnglibconf.dfa:651` requires WRITE | `png_set_filter_heuristics`, `png_set_filter_heuristics_fixed` (deprecated) |
 | `PNG_WRITE_zTXt_SUPPORTED` | set | `pnglibconf.dfa:964` enables WRITE_COMPRESSED_TEXT | the writer's `png_write_zTXt` and its call in `png_write_info`/`png_write_end` |
 | `PNG_zTXt_SUPPORTED` | set | `chunk zTXt` (`pnglibconf.dfa:869`) | umbrella for `READ_zTXt` and `WRITE_zTXt` and the `zTXt` fields of `png_info` |
+
+## 8. The private `png_struct` and `png_info` (`pngstruct.h`, `pnginfo.h`)
+
+Applications see only the opaque `typedef struct png_struct_def png_struct` and
+`typedef struct png_info_def png_info` (`png.h:437`, `png.h:451`); the definitions are
+`struct png_struct_def` (`pngstruct.h:122`) and `struct png_info_def` (`pnginfo.h:31`). A read `png_struct` is
+built on the stack as `create_struct` by `png_create_png_struct`, zeroed, given the compile-time limits
+(`png.c:273-291`), the memory and error functions (`png.c:299`, `png.c:311`), and then copied whole into the
+allocation with `*png_ptr = create_struct` (`png.c:350`); every field not named in "Set by" below is therefore 0/NULL
+until some function sets it. The reader then adds its own defaults in `png_create_read_struct_2`
+(`pngread.c:52-69`).
+
+**How the tables were built, and what they do not show.** "Set by" and "Read by" were produced by a text scan of the
+reader-side sources (`png.c`, `pngerror.c`, `pngget.c`, `pngmem.c`, `pngpread.c`, `pngread.c`, `pngrio.c`,
+`pngrtran.c`, `pngrutil.c`, `pngset.c`, `pngtrans.c`) for `png_ptr->field` (or `info_ptr->field`). Each entry is
+`function` (`file:line of the first hit in that function`); at most the first few functions are listed and the rest are
+counted ("and N more"). A line counts as "set" if it applies `=`, `|=`, `&=`, `+=`, `++` or `--` to the field, so
+clearing a bit with `&= ~` counts as a set, and storing NULL counts as a set. The scan does not see: access through
+macros (hand-corrected for `chunks`), whole-struct writes (`memset`, `*png_ptr = create_struct`), accesses through
+differently named pointers, or the write-side files. "Writer" says whether any of `pngwio.c`, `pngwrite.c`, `pngwtran.c`,
+`pngwutil.c` mentions the field at all; it is not analysed further. A field that shows "-" for both set and read
+is not referenced by the reader-side code in this build *(uncertain only for the macro-access cases above)*.
+Every field is conditional on the build options shown in the "Comment" of the header, which this table does not repeat;
+for the default build (section 0) all the fields shown exist unless noted.
+
+### 8.1 `png_struct` fields (`pngstruct.h:122-460`)
+
+| Field | Type | Comment in `pngstruct.h` | Set by | Read by | Writer |
+|---|---|---|---|---|---|
+| `jmp_buf_local` | `jmp_buf` (`pngstruct.h:125`) | New name in 1.6.0 for jmp_buf in png_struct | - | `png_set_longjmp_fn` (`pngerror.c:564`), `png_free_jmpbuf` (`pngerror.c:629`) | no |
+| `longjmp_fn` | `png_longjmp_ptr` (`pngstruct.h:126`) | setjmp non-local goto function. | `png_set_longjmp_fn` (`pngerror.c:608`), `png_free_jmpbuf` (`pngerror.c:638`) | `png_longjmp` (`pngerror.c:676`) | no |
+| `jmp_buf_ptr` | `jmp_buf *` (`pngstruct.h:127`) | passed to longjmp_fn | `png_set_longjmp_fn` (`pngerror.c:565`), `png_free_jmpbuf` (`pngerror.c:636`) | `png_set_longjmp_fn` (`pngerror.c:560`), `png_free_jmpbuf` (`pngerror.c:617`), `png_longjmp` (`pngerror.c:677`) | no |
+| `jmp_buf_size` | `size_t` (`pngstruct.h:128`) | size of the above, if allocated | `png_set_longjmp_fn` (`pngerror.c:562`), `png_free_jmpbuf` (`pngerror.c:637`) | `png_set_longjmp_fn` (`pngerror.c:581`), `png_free_jmpbuf` (`pngerror.c:622`) | no |
+| `error_fn` | `png_error_ptr` (`pngstruct.h:130`) | function for printing errors and aborting | `png_set_error_fn` (`pngerror.c:725`) | `png_error` (`pngerror.c:42`), `png_err` (`pngerror.c:60`) | no |
+| `warning_fn` | `png_error_ptr` (`pngstruct.h:132`) | function for printing warnings | `png_set_error_fn` (`pngerror.c:727`) | `png_warning` (`pngerror.c:180`) | no |
+| `error_ptr` | `png_voidp` (`pngstruct.h:134`) | user supplied struct for error functions | `png_set_error_fn` (`pngerror.c:724`) | `png_get_error_ptr` (`pngerror.c:744`), `png_safe_error` (`pngerror.c:768`), `png_safe_warning` (`pngerror.c:803`) | no |
+| `write_data_fn` | `png_rw_ptr` (`pngstruct.h:135`) | function for writing output data | `png_set_read_fn` (`pngrio.c:108`) | `png_set_read_fn` (`pngrio.c:106`) | yes |
+| `read_data_fn` | `png_rw_ptr` (`pngstruct.h:136`) | function for reading input data | `png_image_memory_read` (`pngread.c:1453`), `png_set_read_fn` (`pngrio.c:96`) | `png_read_data` (`pngrio.c:35`) | yes |
+| `io_ptr` | `png_voidp` (`pngstruct.h:137`) | ptr to application struct for I/O functions | `png_init_io` (`png.c:715`), `png_image_free_function` (`png.c:3981`), `png_image_begin_read_from_stdio` (`pngread.c:1351`), `png_image_begin_read_from_file` (`pngread.c:1381`), and 2 more | `png_get_io_ptr` (`png.c:696`), `png_image_free_function` (`png.c:3975`), `png_get_progressive_ptr` (`pngpread.c:943`), `png_image_memory_read` (`pngread.c:1412`), and 1 more | yes |
+| `read_user_transform_fn` | `png_user_transform_ptr` (`pngstruct.h:140`) | user read transform | `png_set_read_user_transform_fn` (`pngrtran.c:1140`) | `png_do_read_transformations` (`pngrtran.c:5153`) | no |
+| `write_user_transform_fn` | `png_user_transform_ptr` (`pngstruct.h:144`) | user write transform | - | - | yes |
+| `user_transform_ptr` | `png_voidp` (`pngstruct.h:151`) | user supplied struct for user transform | `png_set_user_transform_info` (`pngtrans.c:851`) | `png_get_user_transform_ptr` (`pngtrans.c:869`) | no |
+| `user_transform_depth` | `png_byte` (`pngstruct.h:152`) | bit depth of user transformed pixels | `png_set_user_transform_info` (`pngtrans.c:852`) | `png_read_transform_info` (`pngrtran.c:2258`), `png_do_read_transformations` (`pngrtran.c:5165`), `png_read_start_row` (`pngrutil.c:4579`) | no |
+| `user_transform_channels` | `png_byte` (`pngstruct.h:153`) | channels in user transformed pixels | `png_set_user_transform_info` (`pngtrans.c:853`) | `png_read_transform_info` (`pngrtran.c:2261`), `png_do_read_transformations` (`pngrtran.c:5168`), `png_read_start_row` (`pngrutil.c:4580`) | no |
+| `mode` | `png_uint_32` (`pngstruct.h:157`) | tells us where we are in the PNG file | `png_push_read_chunk` (`pngpread.c:198`), `png_push_read_IDAT` (`pngpread.c:418`), `png_create_read_struct_2` (`pngread.c:52`), `png_read_info` (`pngread.c:127`), and 9 more | `png_check_IHDR` (`png.c:2089`), `png_benign_error` (`pngerror.c:313`), `png_chunk_report` (`pngerror.c:487`), `png_get_compression_buffer_size` (`pngget.c:1295`), and 20 more | yes |
+| `flags` | `png_uint_32` (`pngstruct.h:158`) | flags indicating various things to libpng | `png_user_version_check` (`png.c:222`), `png_process_IDAT_data` (`pngpread.c:547`), `png_create_read_struct_2` (`pngread.c:62`), `png_set_crc_action` (`pngrtran.c:55`), and 12 more | `png_calculate_crc` (`png.c:158`), `png_user_version_check` (`png.c:232`), `png_benign_error` (`pngerror.c:310`), `png_app_warning` (`pngerror.c:340`), and 21 more | yes |
+| `transformations` | `png_uint_32` (`pngstruct.h:159`) | which transformations to perform | `png_set_background_fixed` (`pngrtran.c:157`), `png_set_scale_16` (`pngrtran.c:195`), `png_set_strip_16` (`pngrtran.c:209`), `png_set_strip_alpha` (`pngrtran.c:222`), and 26 more | `png_build_gamma_table` (`png.c:3668`), `png_push_process_row` (`pngpread.c:638`), `png_read_push_finish_row` (`pngpread.c:870`), `png_read_row` (`pngread.c:317`), and 13 more | yes |
+| `zowner` | `png_uint_32` (`pngstruct.h:161`) | ID (chunk type) of zstream owner, 0 if none | `png_push_read_IDAT` (`pngpread.c:492`), `png_process_IDAT_data` (`pngpread.c:548`), `png_inflate_claim` (`pngrutil.c:440`), `png_decompress_chunk` (`pngrutil.c:819`), and 2 more | `png_inflate_claim` (`pngrutil.c:428`), `png_inflate` (`pngrutil.c:566`), `png_inflate_read` (`pngrutil.c:847`), `png_read_finish_IDAT` (`pngrutil.c:4347`), and 1 more | yes |
+| `zstream` | `z_stream` (`pngstruct.h:162`) | decompression structure | - | `png_reset_zstream` (`png.c:985`), `png_zstream_error` (`png.c:1009`), `png_push_read_chunk` (`pngpread.c:274`), `png_process_IDAT_data` (`pngpread.c:508`), and 13 more | yes |
+| `zbuffer_list` | `png_compression_bufferp` (`pngstruct.h:165`) | Created on demand during write | - | `png_set_compression_buffer_size` (`pngset.c:1851`) | yes |
+| `zbuffer_size` | `uInt` (`pngstruct.h:166`) | size of the actual buffer | `png_set_compression_buffer_size` (`pngset.c:1852`) | `png_get_compression_buffer_size` (`pngget.c:1307`), `png_set_compression_buffer_size` (`pngset.c:1849`) | yes |
+| `zlib_level` | `int` (`pngstruct.h:168`) | holds zlib compression level | - | - | yes |
+| `zlib_method` | `int` (`pngstruct.h:169`) | holds zlib compression method | - | - | yes |
+| `zlib_window_bits` | `int` (`pngstruct.h:170`) | holds zlib compression window bits | - | - | yes |
+| `zlib_mem_level` | `int` (`pngstruct.h:171`) | holds zlib compression memory level | - | - | yes |
+| `zlib_strategy` | `int` (`pngstruct.h:172`) | holds zlib compression strategy | - | - | yes |
+| `zlib_text_level` | `int` (`pngstruct.h:176`) | holds zlib compression level | - | - | yes |
+| `zlib_text_method` | `int` (`pngstruct.h:177`) | holds zlib compression method | - | - | yes |
+| `zlib_text_window_bits` | `int` (`pngstruct.h:178`) | holds zlib compression window bits | - | - | yes |
+| `zlib_text_mem_level` | `int` (`pngstruct.h:179`) | holds zlib compression memory level | - | - | yes |
+| `zlib_text_strategy` | `int` (`pngstruct.h:180`) | holds zlib compression strategy | - | - | yes |
+| `zlib_set_level` | `int` (`pngstruct.h:185`) | Actual values set into the zstream on write | - | - | yes |
+| `zlib_set_method` | `int` (`pngstruct.h:186`) | - | - | - | yes |
+| `zlib_set_window_bits` | `int` (`pngstruct.h:187`) | - | - | - | yes |
+| `zlib_set_mem_level` | `int` (`pngstruct.h:188`) | - | - | - | yes |
+| `zlib_set_strategy` | `int` (`pngstruct.h:189`) | - | - | - | yes |
+| `chunks` | `png_uint_32` (`pngstruct.h:192`) | one bit per known chunk seen (`PNG_CF_`; the write side is "NYI") | `png_file_add_chunk` in `png_handle_chunk` (`pngrutil.c:3222`; macro `pngstruct.h:118-119`) | `png_file_has_chunk` in `png_handle_chunk` (`pngrutil.c:3158`), and `png_has_chunk` (`pngstruct.h:193`) in colour-space code: `png.c:1865`, `png.c:1871`, `png.c:1876`, `pngread.c:1262`, `pngrutil.c:1023`, `pngrutil.c:1274`, `pngrutil.c:1321`, `pngrutil.c:1907` | no |
+| `width` | `png_uint_32` (`pngstruct.h:197`) | width of image in pixels | `png_handle_IHDR` (`pngrutil.c:933`) | `png_read_push_finish_row` (`pngpread.c:854`), `png_read_row` (`pngread.c:377`), `png_image_read_header` (`pngread.c:1290`), `png_handle_IHDR` (`pngrutil.c:967`), and 3 more | yes |
+| `height` | `png_uint_32` (`pngstruct.h:198`) | height of image in pixels | `png_handle_IHDR` (`pngrutil.c:934`) | `png_push_process_row` (`pngpread.c:683`), `png_read_push_finish_row` (`pngpread.c:873`), `png_read_image` (`pngread.c:638`), `png_image_read_header` (`pngread.c:1291`), and 2 more | yes |
+| `num_rows` | `png_uint_32` (`pngstruct.h:199`) | number of rows in current pass | `png_read_push_finish_row` (`pngpread.c:873`), `png_read_image` (`pngread.c:638`), `png_read_finish_row` (`pngrutil.c:4392`), `png_read_start_row` (`pngrutil.c:4426`) | `png_process_IDAT_data` (`pngpread.c:553`), `png_read_push_finish_row` (`pngpread.c:842`), `png_read_finish_row` (`pngrutil.c:4366`), `png_read_start_row` (`pngrutil.c:4661`) | yes |
+| `usr_width` | `png_uint_32` (`pngstruct.h:200`) | width of row at start of write | - | - | yes |
+| `rowbytes` | `size_t` (`pngstruct.h:201`) | size of row in bytes | `png_handle_IHDR` (`pngrutil.c:967`) | `png_read_push_finish_row` (`pngpread.c:849`), `png_handle_IHDR` (`pngrutil.c:970`), `png_read_finish_row` (`pngrutil.c:4376`), `png_read_start_row` (`pngrutil.c:4649`) | yes |
+| `iwidth` | `png_uint_32` (`pngstruct.h:202`) | width of current interlaced row in pixels | `png_read_push_finish_row` (`pngpread.c:865`), `png_read_finish_row` (`pngrutil.c:4385`), `png_read_start_row` (`pngrutil.c:4432`) | `png_push_read_chunk` (`pngpread.c:276`), `png_process_IDAT_data` (`pngpread.c:529`), `png_push_process_row` (`pngpread.c:614`), `png_read_push_finish_row` (`pngpread.c:878`), and 3 more | no |
+| `row_number` | `png_uint_32` (`pngstruct.h:203`) | current row in interlace pass | `png_read_push_finish_row` (`pngpread.c:841`), `png_read_finish_row` (`pngrutil.c:4365`) | `png_process_IDAT_data` (`pngpread.c:553`), `png_read_push_finish_row` (`pngpread.c:842`), `png_push_have_row` (`pngpread.c:901`), `png_read_row` (`pngread.c:296`), and 2 more | yes |
+| `chunk_name` | `png_uint_32` (`pngstruct.h:204`) | PNG_CHUNK() id of current chunk | `png_push_read_IDAT` (`pngpread.c:417`), `png_read_chunk_header` (`pngrutil.c:198`) | `png_calculate_crc` (`png.c:156`), `png_benign_error` (`pngerror.c:314`), `png_format_buffer` (`pngerror.c:383`), `png_get_text` (`pngget.c:1174`), and 15 more | yes |
+| `prev_row` | `png_bytep` (`pngstruct.h:205`) | buffer to save previous (unfiltered) row. | `png_read_start_row` (`pngrutil.c:4638`) | `png_push_process_row` (`pngpread.c:625`), `png_read_push_finish_row` (`pngpread.c:849`), `png_read_row` (`pngread.c:454`), `png_read_finish_row` (`pngrutil.c:4376`), and 1 more | yes |
+| `row_buf` | `png_bytep` (`pngstruct.h:210`) | buffer to save current (unfiltered) row. | `png_read_start_row` (`pngrutil.c:4634`) | `png_push_read_chunk` (`pngpread.c:277`), `png_process_IDAT_data` (`pngpread.c:531`), `png_push_process_row` (`pngpread.c:621`), `png_read_row` (`pngread.c:447`), and 3 more | yes |
+| `try_row` | `png_bytep` (`pngstruct.h:216`) | buffer to save trial row when filtering | - | - | yes |
+| `tst_row` | `png_bytep` (`pngstruct.h:217`) | buffer to save best trial row when filtering | - | - | yes |
+| `info_rowbytes` | `size_t` (`pngstruct.h:219`) | Added in 1.5.4: cache of updated row bytes | `png_read_transform_info` (`pngrtran.c:2277`) | `png_combine_row` (`pngrutil.c:3258`) | no |
+| `idat_size` | `png_uint_32` (`pngstruct.h:221`) | current IDAT size for read | `png_push_read_chunk` (`pngpread.c:271`), `png_push_read_IDAT` (`pngpread.c:430`), `png_read_info` (`pngread.c:152`), `png_read_IDAT_data` (`pngrutil.c:4205`) | `png_push_read_IDAT` (`pngpread.c:433`), `png_read_IDAT_data` (`pngrutil.c:4201`), `png_read_finish_IDAT` (`pngrutil.c:4357`) | no |
+| `crc` | `png_uint_32` (`pngstruct.h:222`) | current chunk CRC value | `png_reset_crc` (`png.c:143`), `png_calculate_crc` (`png.c:198`) | `png_calculate_crc` (`png.c:176`), `png_crc_error` (`pngrutil.c:294`) | yes |
+| `palette` | `png_colorp` (`pngstruct.h:223`) | palette from the input file | `png_read_destroy` (`pngread.c:788`), `png_set_quantize` (`pngrtran.c:821`), `png_set_PLTE` (`pngset.c:814`) | `png_read_destroy` (`pngread.c:787`), `png_image_read_colormap` (`pngread.c:2681`), `png_set_quantize` (`pngrtran.c:816`), `png_init_palette_transformations` (`pngrtran.c:1238`), and 5 more | yes |
+| `num_palette` | `png_uint_16` (`pngstruct.h:224`) | number of color entries in palette | `png_set_quantize` (`pngrtran.c:826`), `png_set_PLTE` (`pngset.c:819`) | `png_read_end` (`pngread.c:698`), `png_image_read_header` (`pngread.c:1320`), `png_image_read_colormap` (`pngread.c:2692`), `png_init_read_transformations` (`pngrtran.c:1707`), and 3 more | yes |
+| `num_palette_max` | `int` (`pngstruct.h:228`) | maximum palette index found in IDAT | `png_set_check_for_invalid_index` (`pngset.c:1961`), `png_do_check_palette_indexes` (`pngtrans.c:754`) | `png_get_palette_max` (`pngget.c:1362`), `png_read_row` (`pngread.c:478`), `png_read_end` (`pngread.c:698`), `png_do_read_transformations` (`pngrtran.c:5118`), and 1 more | yes |
+| `num_trans` | `png_uint_16` (`pngstruct.h:231`) | number of transparency values | `png_init_read_transformations` (`pngrtran.c:1510`), `png_handle_tRNS` (`pngrutil.c:1714`) | `png_get_valid` (`pngget.c:29`), `png_image_format` (`pngread.c:1194`), `png_image_read_colormap` (`pngread.c:1992`), `png_init_palette_transformations` (`pngrtran.c:1190`), and 6 more | yes |
+| `compression` | `png_byte` (`pngstruct.h:232`) | file compression type (always 0) | - | - | no |
+| `filter` | `png_byte` (`pngstruct.h:233`) | file filter type (always 0) | - | - | no |
+| `interlaced` | `png_byte` (`pngstruct.h:234`) | PNG_INTERLACE_NONE, PNG_INTERLACE_ADAM7 | `png_handle_IHDR` (`pngrutil.c:936`) | `png_push_process_row` (`pngpread.c:656`), `png_read_push_finish_row` (`pngpread.c:846`), `png_read_row` (`pngread.c:361`), `png_read_image` (`pngread.c:628`), and 9 more | yes |
+| `pass` | `png_byte` (`pngstruct.h:235`) | current interlace pass (0 - 6) | `png_read_push_finish_row` (`pngpread.c:853`), `png_read_finish_row` (`pngrutil.c:4380`) | `png_process_IDAT_data` (`pngpread.c:554`), `png_push_process_row` (`pngpread.c:659`), `png_read_push_finish_row` (`pngpread.c:854`), `png_push_have_row` (`pngpread.c:902`), and 5 more | yes |
+| `do_filter` | `png_byte` (`pngstruct.h:236`) | row filter flags (see PNG_FILTER_ in png.h ) | - | - | yes |
+| `color_type` | `png_byte` (`pngstruct.h:237`) | color type of file | `png_handle_IHDR` (`pngrutil.c:937`) | `png_build_gamma_table` (`png.c:3682`), `png_push_read_chunk` (`pngpread.c:215`), `png_push_process_row` (`pngpread.c:615`), `png_read_info` (`pngread.c:120`), and 18 more | yes |
+| `bit_depth` | `png_byte` (`pngstruct.h:238`) | bit depth of file | `png_handle_IHDR` (`pngrutil.c:935`) | `png_gamma_correct` (`png.c:3359`), `png_push_process_row` (`pngpread.c:616`), `png_read_row` (`pngread.c:307`), `png_image_format` (`pngread.c:1197`), and 16 more | yes |
+| `usr_bit_depth` | `png_byte` (`pngstruct.h:239`) | bit depth of users row: write only | `png_set_packing` (`pngtrans.c:60`) | - | yes |
+| `pixel_depth` | `png_byte` (`pngstruct.h:240`) | number of bits per pixel | `png_handle_IHDR` (`pngrutil.c:966`) | `png_push_read_chunk` (`pngpread.c:275`), `png_process_IDAT_data` (`pngpread.c:528`), `png_push_process_row` (`pngpread.c:618`), `png_read_row` (`pngread.c:309`), and 3 more | yes |
+| `channels` | `png_byte` (`pngstruct.h:241`) | number of channels in file | `png_handle_IHDR` (`pngrutil.c:949`) | `png_push_process_row` (`pngpread.c:617`), `png_read_row` (`pngread.c:308`), `png_handle_IHDR` (`pngrutil.c:966`), `png_handle_sBIT` (`pngrutil.c:1164`) | yes |
+| `usr_channels` | `png_byte` (`pngstruct.h:243`) | channels at start of write: write only | `png_set_filler` (`pngtrans.c:186`) | - | yes |
+| `sig_bytes` | `png_byte` (`pngstruct.h:245`) | magic bytes read/written from start of file | `png_set_sig_bytes` (`png.c:68`), `png_push_read_sig` (`pngpread.c:160`), `png_read_sig` (`pngrutil.c:133`) | `png_push_read_sig` (`pngpread.c:150`), `png_read_sig` (`pngrutil.c:121`) | yes |
+| `maximum_pixel_depth` | `png_byte` (`pngstruct.h:246`) | - | `png_read_start_row` (`pngrutil.c:4590`) | `png_push_process_row` (`pngpread.c:646`), `png_read_row` (`pngread.c:488`) | yes |
+| `transformed_pixel_depth` | `png_byte` (`pngstruct.h:248`) | - | `png_push_process_row` (`pngpread.c:645`), `png_read_row` (`pngread.c:487`), `png_read_start_row` (`pngrutil.c:4591`) | `png_push_process_row` (`pngpread.c:643`), `png_read_row` (`pngread.c:485`), `png_combine_row` (`pngrutil.c:3238`) | yes |
+| `zstream_start` | `png_byte` (`pngstruct.h:251`) | at start of an input zlib stream | `png_inflate_claim` (`pngrutil.c:469`), `png_zlib_inflate` (`pngrutil.c:541`) | `png_zlib_inflate` (`pngrutil.c:533`) | no |
+| `filler` | `png_uint_16` (`pngstruct.h:254`) | filler bytes for pixel expansion | `png_set_filler` (`pngtrans.c:169`) | `png_do_read_transformations` (`pngrtran.c:5135`) | no |
+| `background_gamma_type` | `png_byte` (`pngstruct.h:259`) | - | `png_set_background_fixed` (`pngrtran.c:163`), `png_set_alpha_mode_fixed` (`pngrtran.c:448`), `png_init_read_transformations` (`pngrtran.c:1941`) | `png_init_read_transformations` (`pngrtran.c:1679`) | no |
+| `background_gamma` | `png_fixed_point` (`pngstruct.h:260`) | - | `png_set_background_fixed` (`pngrtran.c:162`), `png_set_alpha_mode_fixed` (`pngrtran.c:447`) | `png_init_read_transformations` (`pngrtran.c:1680`) | no |
+| `background` | `png_color_16` (`pngstruct.h:261`) | background color in screen gamma space | `png_set_background_fixed` (`pngrtran.c:161`) | `png_set_alpha_mode_fixed` (`pngrtran.c:446`), `png_init_palette_transformations` (`pngrtran.c:1237`), `png_init_rgb_transformations` (`pngrtran.c:1307`), `png_init_read_transformations` (`pngrtran.c:1568`), and 2 more | yes |
+| `background_1` | `png_color_16` (`pngstruct.h:263`) | background normalized to gamma 1.0 | `png_init_read_transformations` (`pngrtran.c:1655`) | `png_init_read_transformations` (`pngrtran.c:1893`), `png_do_compose` (`pngrtran.c:3769`) | no |
+| `output_flush_fn` | `png_flush_ptr` (`pngstruct.h:268`) | Function for flushing output | `png_set_read_fn` (`pngrio.c:116`) | - | yes |
+| `flush_dist` | `png_uint_32` (`pngstruct.h:269`) | how many rows apart to flush, 0 - no flush | - | - | yes |
+| `flush_rows` | `png_uint_32` (`pngstruct.h:270`) | number of rows written since last flush | - | - | yes |
+| `chromaticities` | `png_xy` (`pngstruct.h:274`) | From mDVC, cICP, [iCCP], sRGB or cHRM | `png_handle_cHRM` (`pngrutil.c:1276`), `png_handle_mDCV` (`pngrutil.c:1996`) | `png_set_rgb_coefficients` (`png.c:1898`), `png_image_is_not_sRGB` (`pngread.c:1263`) | no |
+| `gamma_shift` | `int` (`pngstruct.h:278`) | number of "insignificant" bits in 16-bit gamma | `png_build_gamma_table` (`png.c:3733`) | `png_destroy_gamma_table` (`png.c:3554`), `png_do_rgb_to_gray` (`pngrtran.c:3254`), `png_do_compose` (`pngrtran.c:3350`), `png_do_gamma` (`pngrtran.c:4089`), and 1 more | no |
+| `screen_gamma` | `png_fixed_point` (`pngstruct.h:279`) | screen gamma value (display exponent) | `png_set_alpha_mode_fixed` (`pngrtran.c:438`), `png_set_gamma_fixed` (`pngrtran.c:930`), `png_init_gamma_values` (`pngrtran.c:1418`) | `png_build_gamma_table` (`png.c:3643`), `png_image_read_colormapped` (`pngread.c:3048`), `png_resolve_file_gamma` (`pngrtran.c:1381`), `png_init_gamma_values` (`pngrtran.c:1400`), and 1 more | no |
+| `file_gamma` | `png_fixed_point` (`pngstruct.h:280`) | file gamma value (encoding exponent) | `png_set_gamma_fixed` (`pngrtran.c:929`), `png_init_gamma_values` (`pngrtran.c:1417`) | `png_build_gamma_table` (`png.c:3642`), `png_resolve_file_gamma` (`pngrtran.c:1365`), `png_init_read_transformations` (`pngrtran.c:1673`), `png_read_transform_info` (`pngrtran.c:2140`) | no |
+| `chunk_gamma` | `png_fixed_point` (`pngstruct.h:281`) | from cICP, iCCP, sRGB or gAMA | `png_handle_gAMA` (`pngrutil.c:1136`), `png_handle_sRGB` (`pngrutil.c:1322`) | `png_resolve_file_gamma` (`pngrtran.c:1369`), `png_handle_gAMA` (`pngrutil.c:1135`), `png_handle_sRGB` (`pngrutil.c:1321`) | no |
+| `default_gamma` | `png_fixed_point` (`pngstruct.h:282`) | from png_set_alpha_mode | `png_image_read_colormap` (`pngread.c:2036`), `png_set_alpha_mode_fixed` (`pngrtran.c:385`) | `png_set_alpha_mode_fixed` (`pngrtran.c:381`), `png_resolve_file_gamma` (`pngrtran.c:1373`) | no |
+| `gamma_table` | `png_bytep` (`pngstruct.h:284`) | gamma table for 8-bit depth files | `png_destroy_gamma_table` (`png.c:3548`) | `png_destroy_gamma_table` (`png.c:3547`), `png_build_gamma_table` (`png.c:3632`), `png_init_read_transformations` (`pngrtran.c:1712`), `png_do_rgb_to_gray` (`pngrtran.c:3191`), and 2 more | no |
+| `gamma_16_table` | `png_uint_16pp` (`pngstruct.h:285`) | gamma table for 16-bit depth files | `png_destroy_gamma_table` (`png.c:3560`) | `png_destroy_gamma_table` (`png.c:3551`), `png_build_gamma_table` (`png.c:3632`), `png_do_rgb_to_gray` (`pngrtran.c:3252`), `png_do_compose` (`pngrtran.c:3347`), and 1 more | no |
+| `gamma_from_1` | `png_bytep` (`pngstruct.h:289`) | converts from 1.0 to screen | `png_destroy_gamma_table` (`png.c:3568`) | `png_destroy_gamma_table` (`png.c:3567`), `png_build_gamma_table` (`png.c:3672`), `png_init_read_transformations` (`pngrtran.c:1804`), `png_do_rgb_to_gray` (`pngrtran.c:3163`), and 2 more | no |
+| `gamma_to_1` | `png_bytep` (`pngstruct.h:290`) | converts from file to 1.0 | `png_destroy_gamma_table` (`png.c:3570`) | `png_destroy_gamma_table` (`png.c:3569`), `png_build_gamma_table` (`png.c:3670`), `png_init_read_transformations` (`pngrtran.c:1716`), `png_do_rgb_to_gray` (`pngrtran.c:3163`), and 1 more | no |
+| `gamma_16_from_1` | `png_uint_16pp` (`pngstruct.h:291`) | converts from 1.0 to screen | `png_destroy_gamma_table` (`png.c:3582`) | `png_destroy_gamma_table` (`png.c:3573`), `png_build_gamma_table` (`png.c:3757`), `png_do_rgb_to_gray` (`pngrtran.c:3235`), `png_do_compose` (`pngrtran.c:3348`), and 1 more | no |
+| `gamma_16_to_1` | `png_uint_16pp` (`pngstruct.h:292`) | converts from file to 1.0 | `png_destroy_gamma_table` (`png.c:3593`) | `png_destroy_gamma_table` (`png.c:3584`), `png_build_gamma_table` (`png.c:3750`), `png_do_rgb_to_gray` (`pngrtran.c:3235`), `png_do_compose` (`pngrtran.c:3349`) | no |
+| `sig_bit` | `png_color_8` (`pngstruct.h:297`) | significant bits in each available channel | - | `png_build_gamma_table` (`png.c:3684`), `png_init_read_transformations` (`pngrtran.c:2025`), `png_handle_sBIT` (`pngrutil.c:1192`) | yes |
+| `shift` | `png_color_8` (`pngstruct.h:301`) | shift for significant bit transformation | `png_set_shift` (`pngtrans.c:120`) | `png_do_read_transformations` (`pngrtran.c:5107`) | yes |
+| `trans_alpha` | `png_bytep` (`pngstruct.h:306`) | alpha values for paletted files | `png_read_destroy` (`pngread.c:796`), `png_set_tRNS` (`pngset.c:1227`) | `png_read_destroy` (`pngread.c:795`), `png_image_read_colormap` (`pngread.c:2680`), `png_init_palette_transformations` (`pngrtran.c:1197`), `png_init_read_transformations` (`pngrtran.c:1786`), and 2 more | yes |
+| `trans_color` | `png_color_16` (`pngstruct.h:307`) | transparent color for non-paletted files | - | `png_image_read_colormap` (`pngread.c:2068`), `png_init_rgb_transformations` (`pngrtran.c:1308`), `png_do_compose` (`pngrtran.c:3374`), `png_do_read_transformations` (`pngrtran.c:4936`), and 1 more | yes |
+| `read_row_fn` | `png_read_status_ptr` (`pngstruct.h:310`) | called after each row is decoded | `png_set_read_status_fn` (`pngread.c:863`) | `png_read_row` (`pngread.c:522`) | no |
+| `write_row_fn` | `png_write_status_ptr` (`pngstruct.h:311`) | called after each row is encoded | - | - | yes |
+| `info_fn` | `png_progressive_info_ptr` (`pngstruct.h:313`) | called after header data fully read | `png_set_progressive_read_fn` (`pngpread.c:930`) | `png_push_have_info` (`pngpread.c:886`) | no |
+| `row_fn` | `png_progressive_row_ptr` (`pngstruct.h:314`) | called after a prog. row is decoded | `png_set_progressive_read_fn` (`pngpread.c:931`) | `png_push_have_row` (`pngpread.c:900`) | no |
+| `end_fn` | `png_progressive_end_ptr` (`pngstruct.h:315`) | called after image is complete | `png_set_progressive_read_fn` (`pngpread.c:932`) | `png_push_have_end` (`pngpread.c:893`) | no |
+| `save_buffer_ptr` | `png_bytep` (`pngstruct.h:316`) | current location in save_buffer | `png_push_fill_buffer` (`pngpread.c:314`), `png_push_save_buffer` (`pngpread.c:389`), `png_push_read_IDAT` (`pngpread.c:457`) | `png_push_fill_buffer` (`pngpread.c:309`), `png_push_save_buffer` (`pngpread.c:338`), `png_push_read_IDAT` (`pngpread.c:450`) | no |
+| `save_buffer` | `png_bytep` (`pngstruct.h:317`) | buffer for previously read data | `png_push_save_buffer` (`pngpread.c:366`), `png_read_destroy` (`pngread.c:803`) | `png_push_save_buffer` (`pngpread.c:338`), `png_read_destroy` (`pngread.c:802`) | no |
+| `current_buffer_ptr` | `png_bytep` (`pngstruct.h:318`) | current location in current_buffer | `png_push_fill_buffer` (`pngpread.c:329`), `png_push_restore_buffer` (`pngpread.c:400`), `png_push_read_IDAT` (`pngpread.c:483`) | `png_push_fill_buffer` (`pngpread.c:326`), `png_push_save_buffer` (`pngpread.c:385`), `png_push_read_IDAT` (`pngpread.c:476`) | no |
+| `current_buffer` | `png_bytep` (`pngstruct.h:319`) | buffer for recently used data | `png_push_restore_buffer` (`pngpread.c:397`) | `png_push_restore_buffer` (`pngpread.c:400`) | no |
+| `push_length` | `png_uint_32` (`pngstruct.h:320`) | size of current input chunk | `png_push_read_chunk` (`pngpread.c:197`), `png_push_read_IDAT` (`pngpread.c:414`) | macro `PNG_PUSH_SAVE_BUFFER_IF_FULL` (`pngpread.c:27`), `png_push_read_chunk` (`pngpread.c:223`), `png_push_read_IDAT` (`pngpread.c:430`) | no |
+| `skip_length` | `png_uint_32` (`pngstruct.h:321`) | bytes to skip in input data | - | - | no |
+| `save_buffer_size` | `size_t` (`pngstruct.h:322`) | amount of data now in save_buffer | `png_push_fill_buffer` (`pngpread.c:313`), `png_push_save_buffer` (`pngpread.c:386`), `png_push_read_IDAT` (`pngpread.c:456`) | `png_process_data_pause` (`pngpread.c:83`), `png_push_fill_buffer` (`pngpread.c:299`), `png_push_save_buffer` (`pngpread.c:336`), `png_push_restore_buffer` (`pngpread.c:399`), and 1 more | no |
+| `save_buffer_max` | `size_t` (`pngstruct.h:323`) | total size of save_buffer | `png_push_save_buffer` (`pngpread.c:380`) | `png_push_save_buffer` (`pngpread.c:353`) | no |
+| `buffer_size` | `size_t` (`pngstruct.h:324`) | total amount of available input data | `png_process_data_pause` (`pngpread.c:78`), `png_process_some_data` (`pngpread.c:135`), `png_push_fill_buffer` (`pngpread.c:312`), `png_push_save_buffer` (`pngpread.c:390`), and 2 more | macro `PNG_PUSH_SAVE_BUFFER_IF_FULL` (`pngpread.c:27`), `png_process_data` (`pngpread.c:58`), `png_process_data_pause` (`pngpread.c:77`), `png_push_read_sig` (`pngpread.c:153`) | no |
+| `current_buffer_size` | `size_t` (`pngstruct.h:325`) | amount of data now in current_buffer | `png_push_fill_buffer` (`pngpread.c:328`), `png_push_save_buffer` (`pngpread.c:387`), `png_push_restore_buffer` (`pngpread.c:398`), `png_push_read_IDAT` (`pngpread.c:482`) | `png_push_fill_buffer` (`pngpread.c:316`), `png_push_save_buffer` (`pngpread.c:352`), `png_push_read_IDAT` (`pngpread.c:460`) | no |
+| `process_mode` | `int` (`pngstruct.h:326`) | what push library is currently doing | `png_push_read_sig` (`pngpread.c:175`), `png_push_read_chunk` (`pngpread.c:219`), `png_push_read_IDAT` (`pngpread.c:422`) | `png_process_some_data` (`pngpread.c:113`) | no |
+| `cur_palette` | `int` (`pngstruct.h:327`) | current push library palette index | - | - | no |
+| `palette_lookup` | `png_bytep` (`pngstruct.h:331`) | lookup table for quantizing | `png_read_destroy` (`pngread.c:779`), `png_set_quantize` (`pngrtran.c:839`) | `png_read_destroy` (`pngread.c:778`), `png_set_quantize` (`pngrtran.c:879`), `png_read_transform_info` (`pngrtran.c:2198`), `png_do_read_transformations` (`pngrtran.c:5074`) | no |
+| `quantize_index` | `png_bytep` (`pngstruct.h:332`) | index translation for palette files | `png_read_destroy` (`pngread.c:781`), `png_set_quantize` (`pngrtran.c:517`) | `png_read_destroy` (`pngread.c:780`), `png_set_quantize` (`pngrtran.c:516`), `png_do_read_transformations` (`pngrtran.c:5074`) | no |
+| `options` | `png_uint_32` (`pngstruct.h:337`) | On/off state (up to 16 options) | `png_set_option` (`png.c:3778`) | `png_set_option` (`png.c:3776`), `png_inflate_claim` (`pngrutil.c:465`) | no |
+| `time_buffer` | `char[29]` (`pngstruct.h:343`) | String to hold RFC 1123 time text | - | `png_convert_to_rfc1123` (`png.c:801`) | no |
+| `free_me` | `png_uint_32` (`pngstruct.h:349`) | flags items libpng is responsible for freeing | - | - | no |
+| `user_chunk_ptr` | `png_voidp` (`pngstruct.h:352`) | - | `png_set_read_user_chunk_fn` (`pngset.c:1771`) | `png_get_user_chunk_ptr` (`pngget.c:1284`) | no |
+| `read_user_chunk_fn` | `png_user_chunk_ptr` (`pngstruct.h:354`) | user read chunk handler | `png_set_read_user_chunk_fn` (`pngset.c:1770`) | `png_handle_unknown` (`pngrutil.c:2803`) | no |
+| `unknown_default` | `int` (`pngstruct.h:359`) | As PNG_HANDLE_* | `png_set_keep_unknown_chunks` (`pngset.c:1618`) | `png_handle_unknown` (`pngrutil.c:2839`) | yes |
+| `num_chunk_list` | `unsigned int` (`pngstruct.h:360`) | Number of entries in the list | `png_set_keep_unknown_chunks` (`pngset.c:1748`) | `png_handle_as_unknown` (`png.c:936`), `png_set_keep_unknown_chunks` (`pngset.c:1673`) | no |
+| `chunk_list` | `png_bytep` (`pngstruct.h:361`) | List of png_byte[5]; the textual chunk name | `png_read_destroy` (`pngread.c:814`), `png_set_keep_unknown_chunks` (`pngset.c:1755`) | `png_handle_as_unknown` (`png.c:939`), `png_read_destroy` (`pngread.c:813`), `png_set_keep_unknown_chunks` (`pngset.c:1674`) | yes |
+| `rgb_to_gray_status` | `png_byte` (`pngstruct.h:367`) | - | `png_do_read_transformations` (`pngrtran.c:4962`) | `png_get_rgb_to_gray_status` (`pngget.c:1276`) | no |
+| `rgb_to_gray_coefficients_set` | `png_byte` (`pngstruct.h:369`) | - | `png_set_rgb_to_gray_fixed` (`pngrtran.c:1104`) | `png_set_rgb_coefficients` (`png.c:1892`) | no |
+| `rgb_to_gray_red_coeff` | `png_uint_16` (`pngstruct.h:371`) | - | `png_set_rgb_coefficients` (`png.c:1943`), `png_set_rgb_to_gray_fixed` (`pngrtran.c:1102`) | `png_do_rgb_to_gray` (`pngrtran.c:3149`) | no |
+| `rgb_to_gray_green_coeff` | `png_uint_16` (`pngstruct.h:372`) | - | `png_set_rgb_coefficients` (`png.c:1944`), `png_set_rgb_to_gray_fixed` (`pngrtran.c:1103`) | `png_do_rgb_to_gray` (`pngrtran.c:3150`) | no |
+| `riffled_palette` | `png_bytep` (`pngstruct.h:380`) | buffer for accelerated palette expansion | `png_read_destroy` (`pngread.c:821`) | `png_read_destroy` (`pngread.c:820`), `png_do_expand_palette` (`pngrtran.c:4458`), `png_do_read_transformations` (`pngrtran.c:4918`) | no |
+| `mng_features_permitted` | `png_uint_32` (`pngstruct.h:386`) | - | `png_permit_mng_features` (`pngset.c:1564`) | `png_check_IHDR` (`png.c:2090`), `png_read_row` (`pngread.c:467`), `png_set_PLTE` (`pngset.c:780`), `png_permit_mng_features` (`pngset.c:1566`) | yes |
+| `filter_type` | `png_byte` (`pngstruct.h:391`) | - | `png_handle_IHDR` (`pngrutil.c:939`) | `png_read_row` (`pngread.c:468`) | yes |
+| `mem_ptr` | `png_voidp` (`pngstruct.h:398`) | user supplied struct for mem functions | `png_set_mem_fn` (`pngmem.c:268`) | `png_get_mem_ptr` (`pngmem.c:284`) | no |
+| `malloc_fn` | `png_malloc_ptr` (`pngstruct.h:399`) | function for allocating memory | `png_set_mem_fn` (`pngmem.c:269`) | `png_malloc_base` (`pngmem.c:91`) | no |
+| `free_fn` | `png_free_ptr` (`pngstruct.h:400`) | function for freeing memory | `png_set_mem_fn` (`pngmem.c:270`) | `png_free` (`pngmem.c:240`) | no |
+| `big_row_buf` | `png_bytep` (`pngstruct.h:404`) | buffer to save current (unfiltered) row | `png_read_destroy` (`pngread.c:771`), `png_read_start_row` (`pngrutil.c:4612`) | `png_read_destroy` (`pngread.c:770`), `png_read_start_row` (`pngrutil.c:4610`) | no |
+| `index_to_palette` | `png_bytep` (`pngstruct.h:408`) | where the original index currently is | `png_set_quantize` (`pngrtran.c:666`) | `png_set_quantize` (`pngrtran.c:674`) | no |
+| `palette_to_index` | `png_bytep` (`pngstruct.h:410`) | which original index points to this | `png_set_quantize` (`pngrtran.c:668`) | `png_set_quantize` (`pngrtran.c:675`) | no |
+| `compression_type` | `png_byte` (`pngstruct.h:415`) | - | `png_handle_IHDR` (`pngrutil.c:941`) | - | yes |
+| `user_width_max` | `png_uint_32` (`pngstruct.h:418`) | - | `png_set_user_limits` (`pngset.c:1881`) | `png_check_IHDR` (`png.c:2012`), `png_get_user_width_max` (`pngget.c:1317`) | no |
+| `user_height_max` | `png_uint_32` (`pngstruct.h:419`) | - | `png_set_user_limits` (`pngset.c:1882`) | `png_check_IHDR` (`png.c:2034`), `png_get_user_height_max` (`pngget.c:1323`) | no |
+| `user_chunk_cache_max` | `png_uint_32` (`pngstruct.h:424`) | - | `png_handle_sPLT` (`pngrutil.c:1584`), `png_handle_tEXt` (`pngrutil.c:2403`), `png_handle_zTXt` (`pngrutil.c:2473`), `png_handle_iTXt` (`pngrutil.c:2589`), and 2 more | `png_get_chunk_cache_max` (`pngget.c:1330`), `png_handle_sPLT` (`pngrutil.c:1576`), `png_handle_tEXt` (`pngrutil.c:2395`), `png_handle_zTXt` (`pngrutil.c:2465`), and 2 more | no |
+| `user_chunk_malloc_max` | `png_alloc_size_t` (`pngstruct.h:429`) | - | `png_set_chunk_malloc_max` (`pngset.c:1912`) | `png_get_chunk_malloc_max` (`pngget.c:1337`) | no |
+| `unknown_chunk` | `png_unknown_chunk` (`pngstruct.h:437`) | - | - | `png_read_destroy` (`pngread.c:808`), `png_cache_unknown_chunk` (`pngrutil.c:2725`), `png_handle_unknown` (`pngrutil.c:2809`) | no |
+| `old_big_row_buf_size` | `size_t` (`pngstruct.h:441`) | - | `png_read_start_row` (`pngrutil.c:4645`) | `png_read_start_row` (`pngrutil.c:4608`) | no |
+| `read_buffer` | `png_bytep` (`pngstruct.h:445`) | buffer for reading chunk data | `png_read_destroy` (`pngread.c:775`), `png_read_buffer` (`pngrutil.c:384`), `png_decompress_chunk` (`pngrutil.c:764`), `png_handle_iCCP` (`pngrutil.c:1485`), and 1 more | `png_read_destroy` (`pngread.c:774`), `png_read_buffer` (`pngrutil.c:378`), `png_decompress_chunk` (`pngrutil.c:748`), `png_handle_zTXt` (`pngrutil.c:2532`), and 2 more | no |
+| `read_buffer_size` | `png_alloc_size_t` (`pngstruct.h:446`) | current size of the buffer | `png_read_buffer` (`pngrutil.c:385`), `png_decompress_chunk` (`pngrutil.c:765`), `png_read_start_row` (`pngrutil.c:4674`) | `png_read_buffer` (`pngrutil.c:382`) | no |
+| `IDAT_read_size` | `uInt` (`pngstruct.h:449`) | limit on read buffer size for IDAT | `png_create_read_struct_2` (`pngread.c:58`), `png_set_compression_buffer_size` (`pngset.c:1810`) | `png_get_compression_buffer_size` (`pngget.c:1299`), `png_read_IDAT_data` (`pngrutil.c:4213`) | no |
+| `io_state` | `png_uint_32` (`pngstruct.h:454`) | - | `png_read_sig` (`pngrutil.c:128`), `png_read_chunk_header` (`pngrutil.c:189`), `png_crc_error` (`pngrutil.c:285`) | `png_get_io_state` (`pngget.c:1346`) | yes |
+| `big_prev_row` | `png_bytep` (`pngstruct.h:458`) | - | `png_read_destroy` (`pngread.c:773`), `png_read_start_row` (`pngrutil.c:4612`) | `png_read_destroy` (`pngread.c:772`), `png_read_start_row` (`pngrutil.c:4611`) | no |
+
+### 8.2 `png_struct::mode`: where the reader is in the file
+
+`mode` is a `png_uint_32` (`pngstruct.h:157`); a read struct starts with `mode = PNG_IS_READ_STRUCT`
+(assignment, `pngread.c:52`). Bits `0x01`, `0x02`, `0x08` are defined in `png.h:642-644` because applications need them for the
+`location` of unknown chunks (section 4.5); the rest in `pngpriv.h:640-655`. Values 0x20, 0x40, 0x80 are unused, as are
+bits above 0x8000.
+
+| Bit | Value | Set by (reader) | Tested by (reader) | Meaning |
+|---|---|---|---|---|
+| `PNG_HAVE_IHDR` | 0x01 | `png_handle_IHDR` (`pngrutil.c:919`) | `png_read_info` (`pngread.c:117`), `png_push_read_chunk` (`pngpread.c:212`), `png_handle_chunk` (`pngrutil.c:3143`), `png_rtran_ok` (`pngrtran.c:123`) | IHDR has been read and accepted |
+| `PNG_HAVE_PLTE` | 0x02 | `png_handle_PLTE` (`pngrutil.c:1061`); also set after PLTE was passed to `png_handle_unknown` instead (`pngread.c:148`, `pngread.c:735`, `pngpread.c:265`) | `png_handle_PLTE` (`pngrutil.c:999`), `png_handle_tRNS` (`pngrutil.c:1738`), `png_handle_bKGD` (`pngrutil.c:1791`), `png_read_info` (`pngread.c:121`), `png_push_read_chunk` (`pngpread.c:216`) | a valid PLTE has been read (so a second PLTE is "duplicate", `pngrutil.c:999-1000`) |
+| `PNG_HAVE_IDAT` | 0x04 | `png_read_info` (`pngread.c:127`), `png_push_read_chunk` (`pngpread.c:226`) | `png_handle_PLTE` (`pngrutil.c:1002`, "out of place"), `png_handle_tIME` (`pngrutil.c:2358`), `png_read_row` (`pngread.c:443`), `png_push_read_chunk` (`pngpread.c:221`) | the first IDAT chunk header has been seen (not that its data has been read) |
+| `PNG_AFTER_IDAT` | 0x08 | in `png_read_info`, when a non-IDAT chunk follows IDAT (`pngread.c:133`) and in `png_push_read_chunk` (`pngpread.c:237`); `png_read_IDAT_data` and `png_read_finish_IDAT` when the zlib stream ends (`pngrutil.c:4281`, `pngrutil.c:4339`); `png_push_read_IDAT` (`pngpread.c:491`); `png_handle_IEND` (`pngrutil.c:1096`); `png_handle_tIME` (`pngrutil.c:2359`, only after IDAT); `png_read_end` (`pngread.c:712`) | `png_read_info` (`pngread.c:124`), `png_push_read_chunk` (`pngpread.c:205`), `png_set_unknown_chunk_location` (`pngset.c:1538`) | the image data is complete; used as the `pos_after` bit `aIDAT` in the chunk table |
+| `PNG_HAVE_IEND` | 0x10 | `png_handle_IEND` (`pngrutil.c:1096`) | `png_read_end` loop condition (`pngread.c:756`) | IEND reached, so `png_read_end` stops |
+| `PNG_HAVE_CHUNK_HEADER` | 0x100 | `png_push_read_chunk` (`pngpread.c:198`), `png_push_read_IDAT` (`pngpread.c:418`); cleared at `pngpread.c:287` and `pngpread.c:490` | `png_push_read_chunk` (`pngpread.c:194`), `png_push_read_IDAT` (`pngpread.c:406`) | progressive reader only: a chunk header has been consumed and its data is awaited |
+| `PNG_WROTE_tIME` | 0x200 | writer (`pngwrite.c:313`) | writer and `png_set_tIME` (`pngset.c:1162`) | tIME has been written; a later `png_set_tIME` is ignored |
+| `PNG_WROTE_INFO_BEFORE_PLTE` | 0x400 | writer (`pngwrite.c:218`) | writer (`pngwrite.c:90`, `pngwrite.c:761`) | write side only |
+| `PNG_BACKGROUND_IS_GRAY` | 0x800 | `png_init_read_transformations` (`pngrtran.c:1556`, `pngrtran.c:1571`) | `png_do_read_transformations` (`pngrtran.c:5010`, `pngrtran.c:5090`) | the background colour has equal R, G, B so the cheaper gray compose paths can be taken |
+| `PNG_HAVE_PNG_SIGNATURE` | 0x1000 | `png_read_sig` (`pngrutil.c:144`) | `png_check_IHDR` (`png.c:2089`, `png.c:2097`, `png.c:2105`) | the 8-byte signature was verified; gates the MNG filter-method check in `png_check_IHDR` (section 6.3) |
+| `PNG_HAVE_CHUNK_AFTER_IDAT` | 0x2000 | `png_read_info` (`pngread.c:132`), `png_push_read_chunk` (`pngpread.c:206`, `pngpread.c:237`), `png_read_end` (`pngread.c:712`) | `png_read_end` (`pngread.c:730`, `pngread.c:748`), `png_push_read_chunk` (`pngpread.c:222`) | a non-IDAT chunk was seen after IDAT; another IDAT then is a "Too many IDATs" benign error |
+| `PNG_WROTE_eXIf` | 0x4000 | writer (`pngwrite.c:275`) | writer and `png_set_eXIf_1` (`pngset.c:336`) | eXIf has been written |
+| `PNG_IS_READ_STRUCT` | 0x8000 | `png_create_read_struct_2` (`pngread.c:52`) | `png_benign_error` (`pngerror.c:313`), `png_chunk_report` (`pngerror.c:487`), `png_get_compression_buffer_size` (`pngget.c:1295`), `png_set_unknown_chunks` (`pngset.c:1440`), `png_set_compression_buffer_size` (`pngset.c:1808`), `png_set_filler` (`pngtrans.c:158`), `check_location` (`pngset.c:1393`) | else it is a write struct |
+
+Notes.
+- On the write side `png_write_IHDR` *assigns* `mode = PNG_HAVE_IHDR` (`pngwutil.c:851`), discarding any earlier bits
+  including `PNG_HAVE_PNG_SIGNATURE` (`pngwutil.c:82`) and `PNG_IS_READ_STRUCT` (which is clear on a write struct anyway).
+- **The chunk table.** `read_chunks[]` (`pngrutil.c:3022`; declared as a struct at `pngrutil.c:2995`) gives every known chunk
+  a `pos_before` and a `pos_after` mask of `mode` bits. `png_handle_chunk` (`pngrutil.c:3116`) treats a chunk as "out of place" if
+  `(mode & pos_before) != 0` or `(mode & pos_after) != pos_after` (`pngrutil.c:3147-3151`). The values used are
+  `hIHDR` = `PNG_HAVE_IHDR`, `hPLTE`, `hIDAT`, `hCOL` = `PNG_HAVE_PLTE|PNG_HAVE_IDAT` ("must precede" PLTE or IDAT), and `aIDAT` =
+  `PNG_AFTER_IDAT` (`pngrutil.c:3035-3046`). Examples: `CDIHDR` is `before = hIHDR, after = 0` so a second IHDR is out of place;
+  `CDIDAT` is `before = aIDAT, after = hIHDR` (`pngrutil.c:3050-3055`); gAMA, cHRM, sRGB and similar are `before = hCOL`, so they must come
+  before both PLTE and IDAT (the comment at `pngrutil.c:3038-3043` says `tRNS` and `bKGD` need PLTE first but use `hIDAT` and
+  `hCOL` with the real check in their handlers). A violated position is a *benign error* (a warning on read) for an ancillary
+  chunk and a full `png_chunk_error` for a critical one (`pngrutil.c:3204-3216`).
+- **Duplicates** use a different field: `png_struct::chunks` (one bit per known chunk, set after a chunk is handled,
+  `pngrutil.c:3219-3222`; consulted at `pngrutil.c:3158`), not `mode`.
+- **Unknown chunk `location`.** `png_handle_unknown`/`png_cache_unknown_chunk` store the low byte of `mode` as the location
+  (`pngrutil.c:2737`); a value like `PNG_HAVE_IHDR|PNG_HAVE_PLTE` can therefore appear before `check_location` (`pngset.c:1385`)
+  reduces it to the top-most of IHDR, PLTE, AFTER_IDAT (section 4.5).
+
+### 8.3 `png_struct::flags` (`pngpriv.h:694-725`)
+
+`flags` is a `png_uint_32` (`pngstruct.h:158`), zeroed at creation. Bits not listed are unused: 0x0004, 0x0010, 0x0020, 0x1000
+(`PNG_FLAG_ASSUME_sRGB`, commented out), 0x8000 and 0x10000 (the commented-out `PNG_FLAG_KEEP_*_CHUNKS`), 0x40000, and everything from
+0x800000 up. Masks: `PNG_FLAG_CRC_ANCILLARY_MASK` (0x0300), `PNG_FLAG_CRC_CRITICAL_MASK` (0x0c00), `PNG_FLAG_CRC_MASK` (0x0f00)
+(`pngpriv.h:727-735`). "Set by" includes clears.
+
+| Flag | Value | Set by (reader) | Read by (reader) |
+|---|---|---|---|
+| `PNG_FLAG_ZLIB_CUSTOM_STRATEGY` | 0x0001 | writer only: `png_set_compression_strategy` (`pngwrite.c:1247`) | writer only (`pngwutil.c:353`) |
+| `PNG_FLAG_ZSTREAM_INITIALIZED` | 0x0002 | `png_inflate_claim` (`pngrutil.c:500`) | `png_inflate_claim` (`pngrutil.c:482`) |
+| `PNG_FLAG_ZSTREAM_ENDED` | 0x0008 | `png_process_IDAT_data` (`pngpread.c:547`), `png_read_IDAT_data` (`pngrutil.c:4282`), `png_read_finish_IDAT` (`pngrutil.c:4340`) | `png_push_read_IDAT` (`pngpread.c:424`), `png_process_IDAT_data` (`pngpread.c:516`), `png_read_end` (`pngread.c:729`), `png_read_finish_IDAT` (`pngrutil.c:4325`) |
+| `PNG_FLAG_ROW_INIT` | 0x0040 | `png_read_start_row` (`pngrutil.c:4687`) | `png_read_update_info` (`pngread.c:178`), `png_start_read_image` (`pngread.c:209`), `png_read_row` (`pngread.c:301`), `png_read_image` (`pngread.c:620`), `png_rtran_ok` (`pngrtran.c:119`), and 2 more |
+| `PNG_FLAG_FILLER_AFTER` | 0x0080 | `png_set_filler` (`pngtrans.c:225`) | `png_image_read_direct` (`pngread.c:3985`), `png_do_read_filler` (`pngrtran.c:2832`) |
+| `PNG_FLAG_CRC_ANCILLARY_USE` | 0x0100 | `png_set_crc_action` (`pngrtran.c:85`, `pngrtran.c:90`; cleared with the mask at `pngrtran.c:84`, `pngrtran.c:89`, `pngrtran.c:95`, `pngrtran.c:103`) | `png_calculate_crc` (`png.c:159`), `png_crc_error` (`pngrutil.c:274`) |
+| `PNG_FLAG_CRC_ANCILLARY_NOWARN` | 0x0200 | `png_set_crc_action` (`pngrtran.c:90-91`, `pngrtran.c:96`) | `png_calculate_crc` (`png.c:159`), `png_crc_error` (`pngrutil.c:274`), `png_crc_finish_critical` (`pngrutil.c:346`) |
+| `PNG_FLAG_CRC_CRITICAL_USE` | 0x0400 | `png_set_crc_action` (`pngrtran.c:56`, `pngrtran.c:61`; cleared with the mask at `pngrtran.c:55`, `pngrtran.c:60`, `pngrtran.c:73`) | `png_crc_finish_critical` (`pngrutil.c:347`) |
+| `PNG_FLAG_CRC_CRITICAL_IGNORE` | 0x0800 | `png_set_crc_action` (`pngrtran.c:61-62`) | `png_calculate_crc` (`png.c:165`), `png_crc_error` (`pngrutil.c:280`), `png_crc_finish_critical` (`pngrutil.c:337`) |
+| `PNG_FLAG_OPTIMIZE_ALPHA` | 0x2000 | `png_set_background_fixed` (`pngrtran.c:159`), `png_set_alpha_mode_fixed` (`pngrtran.c:409`), `png_init_palette_transformations` (`pngrtran.c:1218`), `png_init_rgb_transformations` (`pngrtran.c:1284`), `png_init_read_transformations` (`pngrtran.c:1501`) | `png_image_read_composite` (`pngread.c:3219`), `png_init_read_transformations` (`pngrtran.c:1794`), `png_do_compose` (`pngrtran.c:3351`) |
+| `PNG_FLAG_DETECT_UNINITIALIZED` | 0x4000 | `png_rtran_ok` (`pngrtran.c:129`) | `png_do_read_transformations` (`pngrtran.c:4900`) |
+| `PNG_FLAG_LIBRARY_MISMATCH` | 0x20000 | `png_user_version_check` (`png.c:222`) | `png_user_version_check` (`png.c:232`) |
+| `PNG_FLAG_STRIP_ERROR_TEXT` | 0x80000 | nothing in the C sources | nothing in the C sources (`png_set_strip_error_numbers` is a no-op, `pngerror.c:748-753`, and compiled only with `PNG_ERROR_NUMBERS_SUPPORTED`, unset) |
+| `PNG_FLAG_BENIGN_ERRORS_WARN` | 0x100000 | `png_create_read_struct_2` (`pngread.c:62`), `png_set_benign_errors` (`pngset.c:1937`) | `png_benign_error` (`pngerror.c:310`), `png_chunk_benign_error` (`pngerror.c:463`), `png_handle_iCCP` (`pngrutil.c:1451`) |
+| `PNG_FLAG_APP_WARNINGS_WARN` | 0x200000 | `png_create_read_struct_2` (`pngread.c:68`, only when `PNG_RELEASE_BUILD`), `png_set_benign_errors` (`pngset.c:1937-1938`) | `png_app_warning` (`pngerror.c:340`) |
+| `PNG_FLAG_APP_ERRORS_WARN` | 0x400000 | `png_set_benign_errors` (`pngset.c:1937-1938`) | `png_app_error` (`pngerror.c:353`) |
+
+### 8.4 `png_struct::transformations` (`pngpriv.h:657-685`)
+
+`transformations` is a `png_uint_32` (`pngstruct.h:159`), zero at creation. Each bit is a pending read transformation
+requested by a `png_set_*` call (the "Set by" column shows which) and consumed by `png_init_read_transformations`,
+`png_read_transform_info` and `png_do_read_transformations`. "Set by" includes clears (`&= ~`); for example
+`png_set_background_fixed` clears `PNG_ENCODE_ALPHA` and the init code clears `PNG_SHIFT` (`pngrtran.c:158`, `pngrtran.c:2027`) and
+`png_read_start_row` clears `PNG_EXPAND_16` (`pngrutil.c:4507`), and `png_init_read_transformations` clears
+`PNG_BACKGROUND_EXPAND`, `PNG_ENCODE_ALPHA` and `PNG_EXPAND_tRNS` (`pngrtran.c:1499`). Bits 0x8000000 to 0x40000000
+are unused. `PNG_RGB_TO_GRAY` (0x600000) is the two bits `PNG_RGB_TO_GRAY_ERR | PNG_RGB_TO_GRAY_WARN` together. The
+bits are only meaningful with `PNG_READ_TRANSFORMS_SUPPORTED` (default: set), and each is further tied to the option of the same
+name (section 7).
+
+| Bit | Value | Set by | Read by |
+|---|---|---|---|
+| `PNG_BGR` | 0x0001 | `png_set_bgr` (`pngtrans.c:27`) | `png_read_row` (`pngread.c:343`), `png_image_read_direct` (`pngread.c:3972`), `png_do_read_transformations` (`pngrtran.c:5123`) |
+| `PNG_INTERLACE` | 0x0002 | `png_set_interlace_handling` (`pngtrans.c:133`) | `png_push_process_row` (`pngpread.c:657`), `png_read_push_finish_row` (`pngpread.c:870`), `png_read_row` (`pngread.c:362`), `png_read_image` (`pngread.c:629`), `png_combine_row` (`pngrutil.c:3295`), and 2 more |
+| `PNG_PACK` | 0x0004 | `png_set_packing` (`pngtrans.c:58`) | `png_read_row` (`pngread.c:333`), `png_read_transform_info` (`pngrtran.c:2215`), `png_do_read_transformations` (`pngrtran.c:5111`), `png_read_start_row` (`pngrutil.c:4457`) |
+| `PNG_SHIFT` | 0x0008 | `png_init_read_transformations` (`pngrtran.c:2027`), `png_set_shift` (`pngtrans.c:119`) | `png_read_row` (`pngread.c:338`), `png_init_read_transformations` (`pngrtran.c:2019`), `png_do_read_transformations` (`pngrtran.c:5105`) |
+| `PNG_SWAP_BYTES` | 0x0010 | `png_set_swap` (`pngtrans.c:42`) | `png_read_row` (`pngread.c:348`), `png_do_read_transformations` (`pngrtran.c:5145`) |
+| `PNG_INVERT_MONO` | 0x0020 | `png_set_invert_mono` (`pngtrans.c:285`) | `png_read_row` (`pngread.c:317`), `png_do_read_transformations` (`pngrtran.c:5095`) |
+| `PNG_QUANTIZE` | 0x0040 | `png_set_quantize` (`pngrtran.c:501`) | `png_read_transform_info` (`pngrtran.c:2194`), `png_do_read_transformations` (`pngrtran.c:5072`) |
+| `PNG_COMPOSE` | 0x0080 | `png_set_background_fixed` (`pngrtran.c:157`), `png_set_alpha_mode_fixed` (`pngrtran.c:455`), `png_init_palette_transformations` (`pngrtran.c:1221`), `png_init_rgb_transformations` (`pngrtran.c:1288`), `png_init_read_transformations` (`pngrtran.c:1855`) | `png_build_gamma_table` (`png.c:3668`), `png_image_read_background` (`pngread.c:3362`), `png_set_alpha_mode_fixed` (`pngrtran.c:451`), `png_init_read_transformations` (`pngrtran.c:1492`), `png_read_transform_info` (`pngrtran.c:2126`), and 1 more |
+| `PNG_BACKGROUND_EXPAND` | 0x0100 | `png_set_background_fixed` (`pngrtran.c:165`), `png_set_alpha_mode_fixed` (`pngrtran.c:449`), `png_init_palette_transformations` (`pngrtran.c:1221`), `png_init_rgb_transformations` (`pngrtran.c:1288`), `png_init_read_transformations` (`pngrtran.c:1499`) | `png_init_palette_transformations` (`pngrtran.c:1233`), `png_init_rgb_transformations` (`pngrtran.c:1300`), `png_init_read_transformations` (`pngrtran.c:1550`) |
+| `PNG_EXPAND_16` | 0x0200 | `png_set_expand_16` (`pngrtran.c:1026`), `png_read_start_row` (`pngrutil.c:4507`) | `png_init_read_transformations` (`pngrtran.c:1598`), `png_read_transform_info` (`pngrtran.c:2206`), `png_do_read_transformations` (`pngrtran.c:5083`), `png_read_start_row` (`pngrutil.c:4494`) |
+| `PNG_16_TO_8` | 0x0400 | `png_set_strip_16` (`pngrtran.c:209`), `png_read_transform_info` (`pngrtran.c:2166`) | `png_build_gamma_table` (`png.c:3720`), `png_init_read_transformations` (`pngrtran.c:1625`), `png_read_transform_info` (`pngrtran.c:2152`), `png_do_read_transformations` (`pngrtran.c:5067`) |
+| `PNG_RGBA` | 0x0800 | - | - |
+| `PNG_EXPAND` | 0x1000 | `png_set_expand` (`pngrtran.c:956`), `png_set_palette_to_rgb` (`pngrtran.c:986`), `png_set_expand_gray_1_2_4_to_8` (`pngrtran.c:998`), `png_set_tRNS_to_alpha` (`pngrtran.c:1010`), `png_set_expand_16` (`pngrtran.c:1026`), and 1 more | `png_init_palette_transformations` (`pngrtran.c:1234`), `png_init_rgb_transformations` (`pngrtran.c:1301`), `png_init_read_transformations` (`pngrtran.c:1951`), `png_read_transform_info` (`pngrtran.c:2086`), `png_do_read_transformations` (`pngrtran.c:4911`), and 1 more |
+| `PNG_GAMMA` | 0x2000 | `png_init_read_transformations` (`pngrtran.c:1455`) | `png_init_read_transformations` (`pngrtran.c:1671`), `png_do_read_transformations` (`pngrtran.c:5021`) |
+| `PNG_GRAY_TO_RGB` | 0x4000 | `png_set_gray_to_rgb` (`pngrtran.c:1041`) | `png_init_read_transformations` (`pngrtran.c:1566`), `png_read_transform_info` (`pngrtran.c:2182`), `png_do_read_transformations` (`pngrtran.c:5009`), `png_read_start_row` (`pngrutil.c:4536`) |
+| `PNG_FILLER` | 0x8000 | `png_set_filler` (`pngtrans.c:222`) | `png_read_row` (`pngread.c:322`), `png_read_transform_info` (`pngrtran.c:2243`), `png_do_read_transformations` (`pngrtran.c:5133`), `png_read_start_row` (`pngrutil.c:4512`), `png_set_add_alpha` (`pngtrans.c:242`) |
+| `PNG_PACKSWAP` | 0x10000 | `png_set_packswap` (`pngtrans.c:77`) | `png_read_row` (`pngread.c:328`), `png_do_read_transformations` (`pngrtran.c:5128`), `png_combine_row` (`pngrutil.c:3277`), `png_do_read_interlace` (`pngrutil.c:3745`) |
+| `PNG_SWAP_ALPHA` | 0x20000 | `png_set_swap_alpha` (`pngtrans.c:258`) | `png_image_read_direct` (`pngread.c:3983`), `png_do_read_transformations` (`pngrtran.c:5139`) |
+| `PNG_STRIP_ALPHA` | 0x40000 | `png_set_background_fixed` (`pngrtran.c:157`), `png_set_strip_alpha` (`pngrtran.c:222`) | `png_init_read_transformations` (`pngrtran.c:1491`), `png_read_transform_info` (`pngrtran.c:2230`), `png_do_read_transformations` (`pngrtran.c:4945`) |
+| `PNG_INVERT_ALPHA` | 0x80000 | `png_set_invert_alpha` (`pngtrans.c:272`) | `png_init_palette_transformations` (`pngrtran.c:1245`), `png_do_read_transformations` (`pngrtran.c:5100`) |
+| `PNG_USER_TRANSFORM` | 0x100000 | `png_set_read_user_transform_fn` (`pngrtran.c:1139`) | `png_read_transform_info` (`pngrtran.c:2256`), `png_do_read_transformations` (`pngrtran.c:5151`), `png_read_start_row` (`pngrutil.c:4577`) |
+| `PNG_RGB_TO_GRAY_ERR` | 0x200000 | `png_set_rgb_to_gray_fixed` (`pngrtran.c:1068`) | `png_do_read_transformations` (`pngrtran.c:4968`) |
+| `PNG_RGB_TO_GRAY_WARN` | 0x400000 | `png_set_rgb_to_gray_fixed` (`pngrtran.c:1064`) | `png_do_read_transformations` (`pngrtran.c:4964`) |
+| `PNG_RGB_TO_GRAY` | 0x600000 | `png_set_rgb_to_gray_fixed` (`pngrtran.c:1060`) | `png_build_gamma_table` (`png.c:3668`), `png_image_read_background` (`pngread.c:3359`), `png_init_read_transformations` (`pngrtran.c:1529`), `png_read_transform_info` (`pngrtran.c:2188`), `png_do_read_transformations` (`pngrtran.c:4954`) |
+| `PNG_ENCODE_ALPHA` | 0x800000 | `png_set_background_fixed` (`pngrtran.c:158`), `png_set_alpha_mode_fixed` (`pngrtran.c:408`), `png_init_palette_transformations` (`pngrtran.c:1217`), `png_init_rgb_transformations` (`pngrtran.c:1283`), `png_init_read_transformations` (`pngrtran.c:1499`) | `png_init_read_transformations` (`pngrtran.c:1682`), `png_do_read_transformations` (`pngrtran.c:5052`) |
+| `PNG_ADD_ALPHA` | 0x1000000 | `png_set_add_alpha` (`pngtrans.c:243`) | `png_image_read_direct` (`pngread.c:3984`), `png_read_transform_info` (`pngrtran.c:2249`) |
+| `PNG_EXPAND_tRNS` | 0x2000000 | `png_set_expand` (`pngrtran.c:956`), `png_set_palette_to_rgb` (`pngrtran.c:986`), `png_set_tRNS_to_alpha` (`pngrtran.c:1010`), `png_set_expand_16` (`pngrtran.c:1026`) | `png_init_palette_transformations` (`pngrtran.c:1247`), `png_init_rgb_transformations` (`pngrtran.c:1340`), `png_init_read_transformations` (`pngrtran.c:1500`), `png_read_transform_info` (`pngrtran.c:2110`), `png_do_read_transformations` (`pngrtran.c:4934`) |
+| `PNG_SCALE_16_TO_8` | 0x4000000 | `png_set_scale_16` (`pngrtran.c:195`), `png_read_transform_info` (`pngrtran.c:2171`) | `png_build_gamma_table` (`png.c:3720`), `png_init_read_transformations` (`pngrtran.c:1625`), `png_read_transform_info` (`pngrtran.c:2147`), `png_do_read_transformations` (`pngrtran.c:5058`) |
+
+`PNG_RGBA` (0x0800) is defined but no C source references it. `png_read_transform_info` sets `PNG_16_TO_8` or `PNG_SCALE_16_TO_8` itself
+(`pngrtran.c:2166`, `pngrtran.c:2171`) only in a build **without** `PNG_READ_16BIT_SUPPORTED` (not the default build), forcing 16-bit
+input down to 8 bits (strip by default). The `PNG_TRANSFORM_*` macros of
+section 6.6 are *not* these bits: `png_read_png` translates them into `png_set_*` calls.
+
+### 8.5 `png_info` fields (`pnginfo.h:31-247`)
+
+`png_info` holds the decoded ancillary data. The same scan as 8.1 was used, over `info_ptr->field`; "Set by" for most
+chunk fields is `png_set_<chunk>` (`pngset.c`), called both by the reader's chunk handlers and by applications, and "Read by"
+is `png_get_<chunk>` (`pngget.c`). "Guard" is the build option under which the field exists (section 7). The "Writer" column says whether
+the write side mentions the field. The `valid` bits are section 6.4; the allocation bits of `free_me` are section 6.10.
+
+| Field | Type | Comment in `pnginfo.h` | Guard | Set by | Read by | Writer |
+|---|---|---|---|---|---|---|
+| `width` | `png_uint_32` (`pnginfo.h:34`) | width of image in pixels (from IHDR) | - | `png_set_IHDR` (`pngset.c:445`) | `png_get_image_width` (`pngget.c:65`), `png_get_IHDR` (`pngget.c:974`), `png_read_transform_info` (`pngrtran.c:2269`), and 1 more | yes |
+| `height` | `png_uint_32` (`pnginfo.h:35`) | height of image in pixels (from IHDR) | - | `png_set_IHDR` (`pngset.c:446`) | `png_free_data` (`png.c:669`), `png_get_image_height` (`pngget.c:74`), `png_get_IHDR` (`pngget.c:974`), and 2 more | yes |
+| `valid` | `png_uint_32` (`pnginfo.h:36`) | valid chunk data (see PNG_INFO_ below) | - | `png_free_data` (`png.c:521`), `png_read_png` (`pngread.c:1065`), `png_handle_iCCP` (`pngrutil.c:1487`), and 22 more | `png_get_valid` (`pngget.c:33`), `png_get_x_pixels_per_meter` (`pngget.c:132`), `png_get_y_pixels_per_meter` (`pngget.c:153`), and 35 more | yes |
+| `rowbytes` | `size_t` (`pnginfo.h:37`) | bytes needed to hold an untransformed row | - | `png_read_transform_info` (`pngrtran.c:2269`), `png_set_IHDR` (`pngset.c:471`) | `png_get_rowbytes` (`pngget.c:43`), `png_read_png` (`pngread.c:1061`), `png_read_transform_info` (`pngrtran.c:2277`) | no |
+| `palette` | `png_colorp` (`pnginfo.h:38`) | array of color values (valid & PNG_INFO_PLTE) | - | `png_free_data` (`png.c:657`), `png_set_PLTE` (`pngset.c:817`) | `png_free_data` (`png.c:656`), `png_read_transform_info` (`pngrtran.c:2075`), `png_set_PLTE` (`pngset.c:823`) | yes |
+| `num_palette` | `png_uint_16` (`pnginfo.h:39`) | number of color entries in "palette" (PLTE) | - | `png_free_data` (`png.c:659`), `png_set_PLTE` (`pngset.c:819`) | `png_handle_bKGD` (`pngrutil.c:1828`), `png_set_hIST` (`pngset.c:396`) | yes |
+| `num_trans` | `png_uint_16` (`pnginfo.h:40`) | number of transparent palette color (tRNS) | - | `png_free_data` (`png.c:524`), `png_read_transform_info` (`pngrtran.c:2101`), `png_set_tRNS` (`pngset.c:1264`) | - | yes |
+| `bit_depth` | `png_byte` (`pnginfo.h:41`) | 1, 2, 4, 8, or 16 bits/channel (from IHDR) | - | `png_read_transform_info` (`pngrtran.c:2100`), `png_set_IHDR` (`pngset.c:447`) | `png_get_bit_depth` (`pngget.c:83`), `png_get_IHDR` (`pngget.c:975`), `png_image_read_colormapped` (`pngread.c:3035`), and 6 more | yes |
+| `color_type` | `png_byte` (`pnginfo.h:42`) | see PNG_COLOR_TYPE_ below (from IHDR) | - | `png_read_transform_info` (`pngrtran.c:2095`), `png_set_IHDR` (`pngset.c:448`) | `png_get_color_type` (`pngget.c:92`), `png_get_IHDR` (`pngget.c:975`), `png_get_tRNS` (`pngget.c:1222`), and 6 more | yes |
+| `compression_type` | `png_byte` (`pnginfo.h:44`) | must be PNG_COMPRESSION_TYPE_BASE (IHDR) | - | `png_set_IHDR` (`pngset.c:449`) | `png_get_compression_type` (`pngget.c:119`), `png_get_IHDR` (`pngget.c:976`), `png_set_IHDR` (`pngset.c:455`) | yes |
+| `filter_type` | `png_byte` (`pnginfo.h:45`) | must be PNG_FILTER_TYPE_BASE (from IHDR) | - | `png_set_IHDR` (`pngset.c:450`) | `png_get_filter_type` (`pngget.c:101`), `png_get_IHDR` (`pngget.c:976`), `png_set_IHDR` (`pngset.c:455`) | yes |
+| `interlace_type` | `png_byte` (`pnginfo.h:46`) | One of PNG_INTERLACE_NONE, PNG_INTERLACE_ADAM7 | - | `png_set_IHDR` (`pngset.c:451`) | `png_get_interlace_type` (`pngget.c:110`), `png_get_IHDR` (`pngget.c:975`), `png_set_IHDR` (`pngset.c:454`) | yes |
+| `channels` | `png_byte` (`pnginfo.h:51`) | number of data channels per pixel (1, 2, 3, 4) | - | `png_read_transform_info` (`pngrtran.c:2221`), `png_set_IHDR` (`pngset.c:458`) | `png_get_channels` (`pngget.c:484`), `png_read_transform_info` (`pngrtran.c:2266`), `png_set_IHDR` (`pngset.c:469`) | no |
+| `pixel_depth` | `png_byte` (`pnginfo.h:52`) | number of bits per pixel | - | `png_read_transform_info` (`pngrtran.c:2266`), `png_set_IHDR` (`pngset.c:469`) | `png_read_transform_info` (`pngrtran.c:2269`), `png_set_IHDR` (`pngset.c:471`) | no |
+| `spare_byte` | `png_byte` (`pnginfo.h:53`) | to align the data, and for future use | - | - | - | no |
+| `signature` | `png_byte[8]` (`pnginfo.h:57`) | magic bytes read by libpng from start of file | PNG_READ_SUPPORTED | - | `png_get_signature` (`pngget.c:494`), `png_push_read_sig` (`pngpread.c:158`), `png_read_sig` (`pngrutil.c:132`) | no |
+| `cicp_colour_primaries` | `png_byte` (`pnginfo.h:68`) | - | PNG_cICP_SUPPORTED | `png_set_cICP` (`pngset.c:145`) | - | yes |
+| `cicp_transfer_function` | `png_byte` (`pnginfo.h:69`) | - | PNG_cICP_SUPPORTED | `png_set_cICP` (`pngset.c:146`) | - | yes |
+| `cicp_matrix_coefficients` | `png_byte` (`pnginfo.h:70`) | - | PNG_cICP_SUPPORTED | `png_set_cICP` (`pngset.c:147`) | `png_set_cICP` (`pngset.c:150`) | yes |
+| `cicp_video_full_range_flag` | `png_byte` (`pnginfo.h:71`) | - | PNG_cICP_SUPPORTED | `png_set_cICP` (`pngset.c:148`) | - | yes |
+| `iccp_name` | `png_charp` (`pnginfo.h:76`) | profile name | PNG_iCCP_SUPPORTED | `png_free_data` (`png.c:569`), `png_handle_iCCP` (`pngrutil.c:1475`), `png_set_iCCP` (`pngset.c:934`) | `png_free_data` (`png.c:567`), `png_handle_iCCP` (`pngrutil.c:1478`) | yes |
+| `iccp_profile` | `png_bytep` (`pnginfo.h:77`) | International Color Consortium profile data | PNG_iCCP_SUPPORTED | `png_free_data` (`png.c:570`), `png_handle_iCCP` (`pngrutil.c:1484`), `png_set_iCCP` (`pngset.c:935`) | `png_free_data` (`png.c:568`) | yes |
+| `iccp_proflen` | `png_uint_32` (`pnginfo.h:78`) | ICC profile data length | PNG_iCCP_SUPPORTED | `png_set_iCCP` (`pngset.c:933`) | `png_handle_iCCP` (`pngrutil.c:1482`) | yes |
+| `maxCLL` | `png_uint_32` (`pnginfo.h:82`) | cd/m2 (nits) * 10,000 | PNG_cLLI_SUPPORTED | `png_set_cLLI_fixed` (`pngset.c:187`) | `png_get_cLLI_fixed` (`pngget.c:797`), `png_get_cLLI` (`pngget.c:816`) | yes |
+| `maxFALL` | `png_uint_32` (`pnginfo.h:83`) | - | PNG_cLLI_SUPPORTED | `png_set_cLLI_fixed` (`pngset.c:188`) | `png_get_cLLI_fixed` (`pngget.c:798`), `png_get_cLLI` (`pngget.c:817`) | yes |
+| `mastering_red_x` | `png_uint_16` (`pnginfo.h:87`) | CIE (xy) x * 50,000 | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:282`) | `png_get_mDCV_fixed` (`pngget.c:843`), `png_get_mDCV` (`pngget.c:872`) | yes |
+| `mastering_red_y` | `png_uint_16` (`pnginfo.h:88`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:283`) | `png_get_mDCV_fixed` (`pngget.c:844`), `png_get_mDCV` (`pngget.c:873`) | yes |
+| `mastering_green_x` | `png_uint_16` (`pnginfo.h:89`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:284`) | `png_get_mDCV_fixed` (`pngget.c:845`), `png_get_mDCV` (`pngget.c:874`) | yes |
+| `mastering_green_y` | `png_uint_16` (`pnginfo.h:90`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:285`) | `png_get_mDCV_fixed` (`pngget.c:846`), `png_get_mDCV` (`pngget.c:875`) | yes |
+| `mastering_blue_x` | `png_uint_16` (`pnginfo.h:91`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:286`) | `png_get_mDCV_fixed` (`pngget.c:847`), `png_get_mDCV` (`pngget.c:876`) | yes |
+| `mastering_blue_y` | `png_uint_16` (`pnginfo.h:92`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:287`) | `png_get_mDCV_fixed` (`pngget.c:848`), `png_get_mDCV` (`pngget.c:877`) | yes |
+| `mastering_white_x` | `png_uint_16` (`pnginfo.h:93`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:288`) | `png_get_mDCV_fixed` (`pngget.c:841`), `png_get_mDCV` (`pngget.c:870`) | yes |
+| `mastering_white_y` | `png_uint_16` (`pnginfo.h:94`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:289`) | `png_get_mDCV_fixed` (`pngget.c:842`), `png_get_mDCV` (`pngget.c:871`) | yes |
+| `mastering_maxDL` | `png_uint_32` (`pnginfo.h:95`) | cd/m2 (nits) * 10,000 | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:290`) | `png_get_mDCV_fixed` (`pngget.c:849`) | yes |
+| `mastering_minDL` | `png_uint_32` (`pnginfo.h:96`) | - | PNG_mDCV_SUPPORTED | `png_set_mDCV_fixed` (`pngset.c:291`) | `png_get_mDCV_fixed` (`pngget.c:850`) | yes |
+| `num_text` | `int` (`pnginfo.h:108`) | number of comments read or comments to write | PNG_TEXT_SUPPORTED | `png_free_data` (`png.c:511`), `png_set_text_2` (`pngset.c:1144`) | `png_free_data` (`png.c:506`), `png_get_text` (`pngget.c:1171`), `png_set_text_2` (`pngset.c:971`) | yes |
+| `max_text` | `int` (`pnginfo.h:109`) | current size of text array | PNG_TEXT_SUPPORTED | `png_free_data` (`png.c:512`), `png_set_text_2` (`pngset.c:1013`) | `png_set_text_2` (`pngset.c:971`) | no |
+| `text` | `png_textp` (`pnginfo.h:110`) | array of comments read or comments to write | PNG_TEXT_SUPPORTED | `png_free_data` (`png.c:510`), `png_set_text_2` (`pngset.c:1011`) | `png_free_data` (`png.c:493`), `png_set_text_2` (`pngset.c:994`) | yes |
+| `mod_time` | `png_time` (`pnginfo.h:117`) | - | PNG_tIME_SUPPORTED | `png_set_tIME` (`pngset.c:1175`) | - | yes |
+| `sig_bit` | `png_color_8` (`pnginfo.h:127`) | significant bits in color channels | PNG_sBIT_SUPPORTED | `png_set_sBIT` (`pngset.c:843`) | `png_read_png` (`pngread.c:976`) | yes |
+| `trans_alpha` | `png_bytep` (`pnginfo.h:141`) | alpha values for paletted image | defined(PNG_tRNS_SUPPORTED) // defined(PNG_READ_EXPAND_SUPPORTED) // \ | `png_free_data` (`png.c:523`), `png_set_tRNS` (`pngset.c:1211`) | `png_free_data` (`png.c:522`), `png_set_tRNS` (`pngset.c:1213`) | yes |
+| `trans_color` | `png_color_16` (`pnginfo.h:142`) | transparent color for non-palette image | defined(PNG_tRNS_SUPPORTED) // defined(PNG_READ_EXPAND_SUPPORTED) // \ | `png_set_tRNS` (`pngset.c:1258`) | - | yes |
+| `background` | `png_color_16` (`pnginfo.h:152`) | - | defined(PNG_bKGD_SUPPORTED) // defined(PNG_READ_BACKGROUND_SUPPORTED) | `png_read_transform_info` (`pngrtran.c:2127`), `png_set_bKGD` (`pngset.c:32`) | - | yes |
+| `x_offset` | `png_int_32` (`pnginfo.h:161`) | x offset on page | PNG_oFFs_SUPPORTED | `png_set_oFFs` (`pngset.c:484`) | `png_get_x_offset_microns` (`pngget.c:253`), `png_get_x_offset_pixels` (`pngget.c:293`) | yes |
+| `y_offset` | `png_int_32` (`pnginfo.h:162`) | y offset on page | PNG_oFFs_SUPPORTED | `png_set_oFFs` (`pngset.c:485`) | `png_get_y_offset_microns` (`pngget.c:273`), `png_get_y_offset_pixels` (`pngget.c:313`) | yes |
+| `offset_unit_type` | `png_byte` (`pnginfo.h:163`) | offset units type | PNG_oFFs_SUPPORTED | `png_set_oFFs` (`pngset.c:486`) | `png_get_x_offset_microns` (`pngget.c:252`), `png_get_y_offset_microns` (`pngget.c:272`), `png_get_x_offset_pixels` (`pngget.c:292`), and 1 more | yes |
+| `x_pixels_per_unit` | `png_uint_32` (`pnginfo.h:171`) | horizontal pixel density | PNG_pHYs_SUPPORTED | `png_set_pHYs` (`pngset.c:742`) | `png_get_x_pixels_per_meter` (`pngget.c:135`), `png_get_pixels_per_meter` (`pngget.c:176`), `png_get_pixel_aspect_ratio` (`pngget.c:198`), and 1 more | yes |
+| `y_pixels_per_unit` | `png_uint_32` (`pnginfo.h:172`) | vertical pixel density | PNG_pHYs_SUPPORTED | `png_set_pHYs` (`pngset.c:743`) | `png_get_y_pixels_per_meter` (`pngget.c:156`), `png_get_pixels_per_meter` (`pngget.c:176`), `png_get_pixel_aspect_ratio` (`pngget.c:199`), and 1 more | yes |
+| `phys_unit_type` | `png_byte` (`pnginfo.h:173`) | resolution type (see PNG_RESOLUTION_ below) | PNG_pHYs_SUPPORTED | `png_set_pHYs` (`pngset.c:744`) | `png_get_x_pixels_per_meter` (`pngget.c:134`), `png_get_y_pixels_per_meter` (`pngget.c:155`), `png_get_pixels_per_meter` (`pngget.c:175`) | yes |
+| `num_exif` | `png_uint_32` (`pnginfo.h:177`) | Added at libpng-1.6.31 | PNG_eXIf_SUPPORTED | `png_set_eXIf_1` (`pngset.c:352`) | - | yes |
+| `exif` | `png_bytep` (`pnginfo.h:178`) | - | PNG_eXIf_SUPPORTED | `png_free_data` (`png.c:637`), `png_set_eXIf_1` (`pngset.c:353`) | `png_free_data` (`png.c:634`) | yes |
+| `hist` | `png_uint_16p` (`pnginfo.h:188`) | - | PNG_hIST_SUPPORTED | `png_free_data` (`png.c:648`), `png_set_hIST` (`pngset.c:417`) | `png_free_data` (`png.c:647`), `png_set_hIST` (`pngset.c:420`) | yes |
+| `pcal_purpose` | `png_charp` (`pnginfo.h:203`) | pCAL chunk description string | PNG_pCAL_SUPPORTED | `png_free_data` (`png.c:546`), `png_set_pCAL` (`pngset.c:539`) | `png_free_data` (`png.c:544`), `png_set_pCAL` (`pngset.c:542`) | yes |
+| `pcal_X0` | `png_int_32` (`pnginfo.h:204`) | minimum value | PNG_pCAL_SUPPORTED | `png_set_pCAL` (`pngset.c:554`) | - | yes |
+| `pcal_X1` | `png_int_32` (`pnginfo.h:205`) | maximum value | PNG_pCAL_SUPPORTED | `png_set_pCAL` (`pngset.c:555`) | - | yes |
+| `pcal_units` | `png_charp` (`pnginfo.h:206`) | Latin-1 string giving physical units | PNG_pCAL_SUPPORTED | `png_free_data` (`png.c:547`), `png_set_pCAL` (`pngset.c:563`) | `png_free_data` (`png.c:545`), `png_set_pCAL` (`pngset.c:566`) | yes |
+| `pcal_params` | `png_charpp` (`pnginfo.h:207`) | ASCII strings containing parameter values | PNG_pCAL_SUPPORTED | `png_free_data` (`png.c:557`), `png_set_pCAL` (`pngset.c:574`) | `png_free_data` (`png.c:549`), `png_set_pCAL` (`pngset.c:577`) | yes |
+| `pcal_type` | `png_byte` (`pnginfo.h:208`) | equation type (see PNG_EQUATION_ below) | PNG_pCAL_SUPPORTED | `png_set_pCAL` (`pngset.c:556`) | - | yes |
+| `pcal_nparams` | `png_byte` (`pnginfo.h:209`) | number of parameters given in pcal_params | PNG_pCAL_SUPPORTED | `png_set_pCAL` (`pngset.c:557`) | `png_free_data` (`png.c:553`) | yes |
+| `free_me` | `png_uint_32` (`pnginfo.h:213`) | flags items libpng is responsible for freeing | - | `png_data_freer` (`png.c:473`), `png_free_data` (`png.c:682`), `png_read_png` (`pngread.c:1057`), and 11 more | `png_free_data` (`png.c:494`) | no |
+| `unknown_chunks` | `png_unknown_chunkp` (`pnginfo.h:217`) | - | PNG_STORE_UNKNOWN_CHUNKS_SUPPORTED | `png_free_data` (`png.c:624`), `png_set_unknown_chunks` (`pngset.c:1478`) | `png_free_data` (`png.c:607`), `png_set_unknown_chunks` (`pngset.c:1463`), `png_set_unknown_chunk_location` (`pngset.c:1549`) | yes |
+| `unknown_chunks_num` | `int` (`pnginfo.h:222`) | - | PNG_STORE_UNKNOWN_CHUNKS_SUPPORTED | `png_free_data` (`png.c:625`) | `png_free_data` (`png.c:620`), `png_get_unknown_chunks` (`pngget.c:1265`), `png_set_unknown_chunks` (`pngset.c:1463`), and 1 more | yes |
+| `splt_palettes` | `png_sPLT_tp` (`pnginfo.h:227`) | - | PNG_sPLT_SUPPORTED | `png_free_data` (`png.c:599`), `png_set_sPLT` (`pngset.c:1314`) | `png_free_data` (`png.c:577`), `png_set_sPLT` (`pngset.c:1299`) | yes |
+| `splt_palettes_num` | `int` (`pnginfo.h:228`) | Match type returned by png_get API | PNG_sPLT_SUPPORTED | `png_free_data` (`png.c:600`) | `png_free_data` (`png.c:592`), `png_get_sPLT` (`pngget.c:753`), `png_set_sPLT` (`pngset.c:1299`) | yes |
+| `scal_unit` | `png_byte` (`pnginfo.h:239`) | unit of physical scale | PNG_sCAL_SUPPORTED | `png_set_sCAL_s` (`pngset.c:633`) | - | yes |
+| `scal_s_width` | `png_charp` (`pnginfo.h:240`) | string containing height | PNG_sCAL_SUPPORTED | `png_free_data` (`png.c:534`), `png_set_sCAL_s` (`pngset.c:639`) | `png_free_data` (`png.c:532`), `png_set_sCAL_s` (`pngset.c:642`) | yes |
+| `scal_s_height` | `png_charp` (`pnginfo.h:241`) | string containing width | PNG_sCAL_SUPPORTED | `png_free_data` (`png.c:535`), `png_set_sCAL_s` (`pngset.c:655`) | `png_free_data` (`png.c:533`), `png_set_sCAL_s` (`pngset.c:658`) | yes |
+| `row_pointers` | `png_bytepp` (`pnginfo.h:248`) | the image bits | PNG_INFO_IMAGE_SUPPORTED | `png_free_data` (`png.c:673`), `png_read_png` (`pngread.c:1051`), `png_set_rows` (`pngset.c:1789`) | `png_free_data` (`png.c:666`), `png_get_rows` (`pngget.c:53`), `png_read_png` (`pngread.c:1047`), and 1 more | yes |
+| `cHRM` | `png_xy` (`pnginfo.h:252`) | - | PNG_cHRM_SUPPORTED | `png_set_cHRM_XYZ_fixed` (`pngset.c:89`) | `png_get_cHRM_XYZ` (`pngget.c:569`), `png_get_cHRM_XYZ_fixed` (`pngget.c:610`), `png_get_cHRM_fixed` (`pngget.c:639`), and 1 more | yes |
+| `gamma` | `png_fixed_point` (`pnginfo.h:256`) | - | PNG_gAMA_SUPPORTED | `png_read_transform_info` (`pngrtran.c:2140`), `png_set_gAMA_fixed` (`pngset.c:369`) | `png_get_gAMA_fixed` (`pngget.c:667`) | yes |
+| `rendering_intent` | `int` (`pnginfo.h:260`) | - | PNG_sRGB_SUPPORTED | `png_set_sRGB` (`pngset.c:857`) | - | yes |
+
+### 8.6 Other private definitions
+
+- **`PNG_STRUCT_PNG` (0x0001) and `PNG_STRUCT_INFO` (0x0002)** (`pngpriv.h:691-692`): documented as "flags for
+  `png_create_struct`"; no C source or header references either name, so they are dead definitions in 1.6.59.
+- **`png_xy` and `png_XYZ`** (`pngstruct.h:74-90`): `png_xy` holds red, green, blue and white x/y chromaticities, `png_XYZ` the nine
+  CIE XYZ values of the three primaries, all `png_fixed_point` (scaled by 100000). `png_struct::chromaticities` is a `png_xy`
+  (`pngstruct.h:274`); `png_XYZ_from_xy` converts (`pngpriv.h:2268-2269`).
+- **`png_index` and `PNG_KNOWN_CHUNKS`** (`pngpriv.h:967`, `pngstruct.h:95-100`): the enum of known-chunk indices
+  `PNG_INDEX_<name>`, with `PNG_INDEX_unknown` last (it is also the count). `png_chunk_flag_from_index` turns an index into
+  a single bit of `png_struct::chunks` (`pngstruct.h:108`); `png_file_has_chunk`/`png_file_add_chunk` test and set it
+  (`pngstruct.h:113-119`).
+- **`png_compression_buffer`** (`pngstruct.h:58`; write side only): linked list of zlib output buffers, with
+  `PNG_COMPRESSION_BUFFER_SIZE` (`pngstruct.h:64`) giving its size.
+- **`PNG_ROWBYTES`** (`pngpriv.h:754-757`): see section 6.11.
+- **`PNG_COLOR_DIST`** (`pngpriv.h:738-741`): sum of absolute differences of the R, G and B of two `png_color` values, used by
+  `png_set_quantize` (`pngrtran.c:627`, `pngrtran.c:632`, `pngrtran.c:703`).
+
+## 9. Discrepancies between the code and `png.h` or the manual
+
+Where they differ, this document follows the code.
+
+1. **`free_me` on `png_struct`.** `png.h:1837` says the `PNG_FREE_*` flags are for "`png_ptr->free_me` and
+   `info_ptr->free_me`". `png_struct::free_me` (`pngstruct.h:349`) is never read or written by the reader or writer
+   sources; `png_data_freer` changes only `info_ptr->free_me` (`png.c:463-478`). Section 6.10.
+2. **`PNG_FP_MIN`.** `PNG_FP_MIN` is `-PNG_FP_MAX`, that is -0x7fffffff, not the most negative `png_fixed_point`
+   (`png.h:656-657`).
+3. **`png_get_int_32` of 0x80000000.** The most negative 32-bit value, big-endian bytes `80 00 00 00`, yields **0**, both from the
+   function (`pngrutil.c:80-94`, the "no overflow" test at `pngrutil.c:87` fails and `return 0` follows) and from the
+   `PNG_get_int_32` macro (it masks the magnitude with `0x7fffffff`, `png.h:2836-2839`). Verified by compiling and running both
+   in this session. The code comment (`pngrutil.c:89-92`) says 0 is a deliberate "safe" value for invalid data.
+4. **`png_image` write init and `opaque`.** `png.h:3293` says `opaque` "must be initialized to NULL" before a write. The code never
+   reads the old value: `png_image_write_init` allocates a `png_control` and overwrites `image->opaque`
+   (`pngwrite.c:1541-1556`), so a stale non-NULL pointer is leaked, not rejected. The read side is stricter in effect:
+   `png_image_read_init` zeroes the whole `png_image` and then restores only `version` (`pngread.c:1140-1141`), so any field the
+   application set before the call (including `flags`) is lost.
+5. **Alpha in the simplified read API.** `png.h:2987-2989` says that when an alpha channel is present it is "returned as an
+   associated alpha channel: the color/gray channels are scaled (pre-multiplied)". The code premultiplies only for **linear** (16-bit)
+   formats, where it selects `PNG_ALPHA_STANDARD` (`pngread.c:3704-3710`); for 8-bit sRGB formats it uses `PNG_ALPHA_PNG`,
+   leaving the colour channels unassociated (`pngread.c:3713`, `pngread.c:3720`), unless the application added
+   `PNG_FORMAT_FLAG_ASSOCIATED_ALPHA` to the requested format, which switches to `PNG_ALPHA_OPTIMIZED` (`pngread.c:3724-3727`).
+   The `png_set_alpha_mode` discussion at `png.h:1143-1157` describes the modes themselves; the format comment above is the one
+   that is too general.
+6. **`PNG_IMAGE_COLORMAP_SIZE`.** The comment (`png.h:3174-3177`) says that for a non-color-map format it returns "a size sufficient for 256
+   entries". The macro is `PNG_IMAGE_SAMPLE_SIZE(format) * (image).colormap_entries` (`png.h:3172-3173`): it returns that only
+   if `colormap_entries` is 256. After `png_image_begin_read_from_*` it is the file's palette size capped at 256 (`pngread.c:1327-1331`), so
+   it can be smaller.
+7. **`PNG_SKIP_sRGB_CHECK_PROFILE` and `PNG_sRGB_PROFILE_CHECKS`.** `PNG_SKIP_sRGB_CHECK_PROFILE` is defined at `png.h:3465` (value 4, under the
+   comment "SOFTWARE: Check ICC profile for sRGB", next to the `png_set_option` option numbers) but no `.c` file tests it, and `PNG_sRGB_PROFILE_CHECKS` is referenced by no source (section 7.1); only the
+   dfa comment (`pnglibconf.dfa:716-752`) describes the levels.
+8. **`png_struct` members that the reader never uses**: `compression` (`pngstruct.h:232`), `filter` (`pngstruct.h:233`),
+   `free_me` (`pngstruct.h:349`), `skip_length` (`pngstruct.h:321`) and `cur_palette` (`pngstruct.h:327`); all of these show "-" in
+   both columns of section 8.1. (`time_buffer`, `pngstruct.h:343`, is read only by `png_convert_to_rfc1123`, `png.c:801`.)
+9. **`PNG_STRUCT_*`, `PNG_RGBA`, `PNG_FLAG_STRIP_ERROR_TEXT` and `png_set_strip_error_numbers`** exist in the headers but nothing uses them
+   (sections 8.3, 8.4, 8.6). `png_set_strip_error_numbers` is an empty function (`pngerror.c:748-753`) and needs the unset
+   `PNG_ERROR_NUMBERS_SUPPORTED`.
+10. **A comment that names a field that does not exist.** `png_handle_chunk` mentions "the chunks_seen fields in png_struct"
+    (`pngrutil.c:3130`); the field is `chunks` (`pngstruct.h:192`).
+11. **`PNG_TRANSFORM_STRIP_FILLER*`** are documented "write only" (`png.h:862-865`) and indeed nothing in `png_read_png` handles them
+    (`png_read_png` is in `pngread.c`; no occurrence of the macro there); this is consistent, not a discrepancy, but it means a
+    read-side `png_read_png(..., PNG_TRANSFORM_STRIP_FILLER, ...)` silently does nothing.
+
+## 10. Open or uncertain items
+
+- **Hardware options.** Only the default CMake configuration with `PNG_HARDWARE_OPTIMIZATIONS=OFF` was considered. What a
+  configure on x86, ARM or other targets adds to `pnglibconf.h` (the `*_OPT` settings, `PNG_INTEL_SSE_*`) was not generated here.
+- **`PNG_READ_OPT_PLTE_SUPPORTED` and `PNG_POINTER_INDEXING_SUPPORTED`** are defined in the default build but referenced by no C
+  source; the dfa says only that the first concerns an optional PLTE in RGB(A) images (`pnglibconf.dfa:870-875`). Treated as no-ops.
+- **`PNG_FORMAT_FLAG_ASSOCIATED_ALPHA`.** Where it is honoured in the simplified API is only partly traced: on read at
+  `pngread.c:3724-3727` (choosing `PNG_ALPHA_OPTIMIZED`) and `pngread.c:3964-3965`; its effect on the write path (`pngwrite.c`) was not
+  traced. *(uncertain)*
+- **`png_image_format` and the colormap flag.** For palette input `png_image_format` sets `PNG_FORMAT_FLAG_COLORMAP`
+  itself (`pngread.c:1200-1201`), so `image->format` after `png_image_begin_read_*` already says "color-mapped"; whether the
+  manual promises this was not checked. *(uncertain)*
+- **`png_composite` rounding.** The no-division and division forms are not exhaustively compared (section 6.11).
+- **`PNG_ROWBYTES` overflow** on a 32-bit `size_t` depends on caller-side bounds that were not traced (section 6.11).
+- **Scan limits.** The "Set by"/"Read by" tables (sections 8.1, 8.4, 8.5) are text scans, not data-flow analysis; see the caveat at the
+  start of section 8. A function listed as the setter may only set it conditionally.
+- **`PNG_*_SUPPORTED` "removes" column.** Derived by reading `#ifdef` guards in `png.h`/`pngpriv.h` and `pnglibconf.dfa`; rows marked
+  *(uncertain)* were not traced, and cascades (an option that another `requires`) are not expanded (section 7.2).

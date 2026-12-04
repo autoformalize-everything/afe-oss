@@ -24,7 +24,8 @@ The proofs follow the decoder's loops:
   scanline (`prior`) as the spec's `unfilterBytes` does, but collects the reconstructed bytes in
   reverse in an accumulator. By induction on the filtered bytes, `decoder_unfilter_loop_eq_spec`:
   the loop on a suffix of the row, started with these neighbours and the accumulator `acc`, is
-  `acc.reverse` followed by the spec's reconstruction of that suffix.
+  `acc.reverse` followed by the spec's reconstruction of that suffix. It holds for every `bpp`:
+  the spec's `unfilterBytes` passes its `bpp` only to itself, the windows carrying the width.
 * The decoder's `unfilterRows` collects the scanlines in reverse the same way. By induction on
   the number of rows, `decoder_unfilter_rows_eq_spec`: the loop with the accumulator `acc` is the
   spec's result with `acc.reverse` in front, and `none` exactly where the spec gives `none`.

@@ -1,0 +1,159 @@
+From c18014e08e69bb61b9c05d09174abdda13f23615 Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Thu, 10 Dec 2026 04:08:57 +0000
+Subject: [PATCH 2/4] SLLVM: bool, int and nat types and conversions, for Scf
+
+The Scf functor needs base-dialect types denoting Bool, Int and Nat (HasBool,
+HasInt, HasNat). Adds them with toBool (i1, UB on poison), toIndex/ofIndex
+(arith.index_cast), constIndex, addIndex and tripCount.
+---
+ SSA/Projects/SLLVM/Dialect/Basic.lean         | 44 +++++++++++++++++++
+ SSA/Projects/SLLVM/Dialect/Refinement.lean    |  3 ++
+ .../Dialect/Semantics/ArithSemantics.lean     | 14 ++++++
+ 3 files changed, 61 insertions(+)
+
+diff --git a/SSA/Projects/SLLVM/Dialect/Basic.lean b/SSA/Projects/SLLVM/Dialect/Basic.lean
+index dbf1fba1b..4145645c9 100644
+--- a/SSA/Projects/SLLVM/Dialect/Basic.lean
++++ b/SSA/Projects/SLLVM/Dialect/Basic.lean
+@@ -36,12 +36,29 @@ inductive SLLVMOp where
+   | alloca (w : Nat)
+   | loadPure (w : Nat)
+   | storePure (w : Nat)
++  /-- `i1` to `bool`, for a structured branch: UB if poison (LLVM: branching on poison is UB). -/
++  | toBool
++  /-- `iw` to `int`, signed (`arith.index_cast`): UB if poison. -/
++  | toIndex (w : Nat)
++  /-- `int` to `iw`, wrapping (`arith.index_cast` back). -/
++  | ofIndex (w : Nat)
++  /-- `tripCount lo hi` is `(hi - lo).toNat`: the trip count of `for (x = lo; x < hi; x++)`. -/
++  | tripCount
++  /-- An `int` constant (`arith.constant : index`). -/
++  | constIndex (i : Int)
++  /-- `int` addition (`arith.addi` on `index`; unbounded). -/
++  | addIndex
+   deriving DecidableEq, Lean.ToExpr
+ 
+ inductive SLLVMTy where
+   | arith (t : LLVM.Ty)
+   | ptr
+   | mem
++  /-- Mathematical booleans, integers and naturals: the `Scf` functor's condition, induction
++  variable and trip count types (`ScfFunctor.HasBool`, `HasInt`, `HasNat`). -/
++  | bool
++  | int
++  | nat
+   deriving DecidableEq, Lean.ToExpr
+ 
+ def SLLVM : Dialect where
+@@ -56,6 +73,9 @@ instance : TyDenote SLLVM.Ty where
+   | .arith t => ⟦t⟧
+   | .ptr => SLLVM.Ptr
+   | .mem => MemorySSAState
++  | .bool => Bool
++  | .int => Int
++  | .nat => Nat
+ 
+ instance : DecidableEq SLLVM.Op := by unfold SLLVM; infer_instance
+ instance : DecidableEq SLLVM.Ty := by unfold SLLVM; infer_instance
+@@ -81,6 +101,9 @@ open InstCombine.LLVM SLLVMOp
+ @[match_pattern] abbrev Ty.bitvec (w : Nat) : SLLVM.Ty := .arith (.bitvec w)
+ @[match_pattern] abbrev Ty.ptr : SLLVM.Ty := .ptr
+ @[match_pattern] abbrev Ty.mem : SLLVM.Ty := .mem
++@[match_pattern] abbrev Ty.bool : SLLVM.Ty := .bool
++@[match_pattern] abbrev Ty.int : SLLVM.Ty := .int
++@[match_pattern] abbrev Ty.nat : SLLVM.Ty := .nat
+ 
+ @[match_pattern] nonrec abbrev Op.arith : LLVM.Op → SLLVM.Op := .arith
+ 
+@@ -129,6 +152,12 @@ def_signature for SLLVM
+   | .store w         => (ptr, bitvec w) -[.impure]-> []
+   | .storePure w     => (mem, ptr, bitvec w) -> [mem]
+   | .alloca _w       => () -[.impure]-> ptr
++  | .toBool          => (bitvec 1) -[.impure]-> bool
++  | .toIndex w       => (bitvec w) -[.impure]-> int
++  | .ofIndex w       => (int) -> bitvec w
++  | .tripCount       => (int, int) -> nat
++  | .constIndex _    => () -> int
++  | .addIndex        => (int, int) -> int
+   -- LLVM operations with modified effect signature
+   | Op.urem w        => (bitvec w, bitvec w) -[.impure]-> bitvec w
+   | Op.srem w        => (bitvec w, bitvec w) -[.impure]-> bitvec w
+@@ -166,6 +195,12 @@ def_denote for SLLVM
+   | .store _  => fun p x => (fun _ => []ₕ) <$> SLLVM.store p x
+   | .storePure _ => fun m p x => [SLLVM.storePure m p x]ₕ
+   | .alloca w => ([·]ₕ) <$> SLLVM.alloca w
++  | .toBool   => fun x => ([·]ₕ) <$> SLLVM.toBool x
++  | .toIndex _w => fun x => ([·]ₕ) <$> SLLVM.toIndex x
++  | .ofIndex w => fun i => [LLVM.const? w i]ₕ
++  | .tripCount => fun lo hi => [(hi - lo).toNat]ₕ
++  | .constIndex i => [i]ₕ
++  | .addIndex => fun x y => [x + y]ₕ
+   -- LLVM operations with modified effect signature
+   | Op.udiv _w flag => fun x y => ([·]ₕ) <$> SLLVM.udiv x y flag
+   | Op.sdiv _w flag => fun x y => ([·]ₕ) <$> SLLVM.sdiv x y flag
+@@ -205,6 +240,12 @@ instance : DialectPrint SLLVM where
+     | .load _w    => "ptr.load"
+     | .ptradd     => "ptr.add"
+     | .alloca _w  => "ptr.alloca"
++    | .toBool     => "sllvm.to_bool"
++    | .toIndex _  => "arith.index_cast"
++    | .ofIndex _  => "arith.index_cast"
++    | .tripCount  => "sllvm.trip_count"
++    | .constIndex _ => "arith.constant"
++    | .addIndex   => "arith.addi"
+   printAttributes
+     | .arith llvmOp => printAttributes llvmOp
+     | .alloca w => s!"\{elem_type = i{w}}"
+@@ -213,6 +254,9 @@ instance : DialectPrint SLLVM where
+     | .arith llvmTy => printTy llvmTy
+     | .ptr => "!ptr"
+     | .mem => "!mem"
++    | .bool => "!bool"
++    | .int => "index"
++    | .nat => "!nat"
+   dialectName := "sllvm"
+   printReturn _ := "llvm.return"
+   printFunc _ := "^entry"
+diff --git a/SSA/Projects/SLLVM/Dialect/Refinement.lean b/SSA/Projects/SLLVM/Dialect/Refinement.lean
+index f23ec10e0..4cc7fff57 100644
+--- a/SSA/Projects/SLLVM/Dialect/Refinement.lean
++++ b/SSA/Projects/SLLVM/Dialect/Refinement.lean
+@@ -11,6 +11,9 @@ open SLLVM.Ty in
+ inductive Ty.IsRefinedBy : {t u : SLLVM.Ty} → ⟦t⟧ → ⟦u⟧ → Prop
+   | bitvec {w v} (x : LLVM.IntW w) (y : LLVM.IntW v) : x ⊑ y → @IsRefinedBy (bitvec _) (bitvec _) x y
+   | ptr (p q : SLLVM.Ptr) : p = q → @IsRefinedBy ptr ptr p q
++  | bool (x y : Bool) : x = y → @IsRefinedBy .bool .bool x y
++  | int (x y : Int) : x = y → @IsRefinedBy .int .int x y
++  | nat (x y : Nat) : x = y → @IsRefinedBy .nat .nat x y
+ 
+ @[simp, simp_denote]
+ instance instRefinement : DialectHRefinement SLLVM SLLVM where
+diff --git a/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean b/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
+index bdad6a7eb..512949f3a 100644
+--- a/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
++++ b/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
+@@ -47,6 +47,20 @@ def srem (x y : LLVM.IntW w) : EffectM (LLVM.IntW w) := do
+   else
+     pure <| LLVM.srem x y
+ 
++/-! ### index conversions (for structured control flow) -/
++
++/-- `x` as a `Bool`; UB if `x` is poison (branching on poison is UB in LLVM). -/
++@[simp_sllvm]
++def toBool (x : LLVM.IntW 1) : EffectM Bool := do
++  let b ← (x.getOrUB : EffectM _)
++  return b == 1#1
++
++/-- `x` as a signed integer; UB if `x` is poison. -/
++@[simp_sllvm]
++def toIndex (x : LLVM.IntW w) : EffectM Int := do
++  let b ← (x.getOrUB : EffectM _)
++  return b.toInt
++
+ /-! ### pointer arithmetic -/
+ 
+ def ptradd (p : SLLVM.Ptr) (x : LLVM.IntW 64) : SLLVM.Ptr := do
+-- 
+2.53.0
+

@@ -1,0 +1,35 @@
+From 8ed5d40c1cb28e79eb8de33fd176b3602026cd2a Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Thu, 10 Dec 2026 04:08:57 +0000
+Subject: [PATCH 1/4] SLLVM: store replaces the stored bits
+
+store or-ed the value into the block without clearing the old bits, and
+shifted it right by the offset where load reads at the offset (left), so a
+load after a store at a nonzero offset, or after two stores, did not return
+the stored value.
+---
+ SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean b/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
+index 92b0e0a12..a9beb18d5 100644
+--- a/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
++++ b/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
+@@ -73,7 +73,13 @@ def store (p : SLLVM.Ptr) (x : LLVM.IntW w) : MemorySSAM Unit := do
+   let x ← x.getOrUB
+   let block ← getLiveBlockOrUB p
+   throwUBIf <| p.offsetInBits + w > block.lengthInBits
+-  let bytes := block.bytes ||| (x.zeroExtend _ >>> p.offsetInBits)
++  -- Replace bits `[offsetInBits, offsetInBits + w)` of the block by `x`: clear them, then
++  -- or in `x` shifted *left* to its offset, matching `load`'s `extractLsb' p.offsetInBits w`.
++  -- (Upstream had `block.bytes ||| (x.zeroExtend _ >>> p.offsetInBits)`: it neither cleared
++  -- the old bits nor shifted in the right direction, so a load after a store at a nonzero
++  -- offset did not return the stored value.)
++  let mask : BitVec (8 * block.length) := (BitVec.allOnes w).zeroExtend _ <<< p.offsetInBits
++  let bytes := (block.bytes &&& ~~~mask) ||| (x.zeroExtend _ <<< p.offsetInBits)
+   modifyThe MemoryState fun m => { m with
+     mem := m.mem.insert p.id (.live { block with bytes })
+   }
+-- 
+2.53.0
+

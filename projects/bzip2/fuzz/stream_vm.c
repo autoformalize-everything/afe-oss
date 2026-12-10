@@ -44,7 +44,9 @@
  * the next call that has some (bzlib.c:730-731, 779-780). So a call may return BZ_DATA_ERROR from
  * d0 and BZ_OK from d1, with d1's bytes the superset. d1 then returns BZ_OK, consuming and
  * producing nothing, on every call with no room (bzlib.c:764, 838) while d0 is skipped
- * (skip:after-error), and BZ_DATA_ERROR on its first call with room.
+ * (skip:after-error), and BZ_DATA_ERROR on its first call with room. If d_end comes first, d1 never
+ * finds it: until the next d_init, d1 answers BZ_PARAM_ERROR (bzlib.c:814, 875) while d0 is still
+ * skipped with BZ_DATA_ERROR.
  *
  * Against the oracle. Built with -DSTREAM_VM_ORACLE (fuzz/build.sh does, unless told to build
  * without Lean), the program also hands its input to Bzip2.Oracle.StreamVM.trace through the
@@ -559,13 +561,16 @@ static void op_d_step(struct dec *dd)
            next call that has some (bzlib.c:633-634 against 715, 730-731, 764, 779-780): there
            fast mode says BZ_DATA_ERROR where small mode says BZ_OK. Both lanes really ran. Until
            small mode gets room it keeps saying BZ_OK, consuming and producing nothing (bzlib.c:764,
-           838), while fast mode is skipped with its BZ_DATA_ERROR. */
+           838), while fast mode is skipped with its BZ_DATA_ERROR. A d_end in that time ends small
+           mode before it has found it: from then on it says BZ_PARAM_ERROR (bzlib.c:814, 875),
+           until a d_init clears fast mode's error. */
         int early = ret[0] == BZ_DATA_ERROR && ret[1] == BZ_OK && !skipped;
-        int pending = vm.d1_pending && ret[0] == BZ_DATA_ERROR && ret[1] == BZ_OK && vm.d[0].failed
-                      && !vm.d[1].failed && in[1] == 0 && out[1] == 0;
+        int pending = vm.d1_pending && ret[0] == BZ_DATA_ERROR && vm.d[0].failed && !vm.d[1].failed
+                      && ret[1] == (vm.d[1].init ? BZ_OK : BZ_PARAM_ERROR) && in[1] == 0
+                      && out[1] == 0;
         if (ret[0] != ret[1] && !early && !pending) fail("lockstep small=0/1: statuses differ");
         if (early) vm.d1_pending = 1;
-        else if (ret[1] != BZ_OK) vm.d1_pending = 0;
+        else if (!pending) vm.d1_pending = 0;
         if (in[0] != in[1]) fail("lockstep small=0/1: consumed counts differ");
         /* fast mode does not report what it wrote in the call that finds the data corrupt */
         if (ret[0] == BZ_DATA_ERROR && !skipped ? out[0] > out[1] : out[0] != out[1])

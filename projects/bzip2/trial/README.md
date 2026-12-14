@@ -26,9 +26,27 @@ Specs:
 - **The Lean tracks** prove refinement of the Lean Oracle (`oracle/`) and, where an
   `Oracle ⊑ Spec` theorem exists, chain the two.
 - **The Rocq tracks** prove against a Rocq copy of the Oracle function. Each copy is checked
-  against the Lean Oracle by differential testing: both extracted, run on the same inputs. The
-  copy and its test count as effort, because a second spec language is part of these
-  approaches' cost.
+  against the Lean Oracle by a differential fuzzer (below). Writing the copy and its fuzz harness
+  counts as effort, because a second spec language is part of these approaches' cost.
+
+### The Rocq–Lean differential fuzzer
+
+For each function the Rocq tracks prove, one libFuzzer harness `trial/difffuzz/<function>.c`:
+- decodes the input into the function's arguments, within the preconditions the proofs assume;
+- calls the Lean Oracle function, compiled by Lean and called through an `@[export]` symbol, as
+  the existing harnesses in `fuzz/` do;
+- calls the Rocq copy, extracted to OCaml and linked in natively through OCaml's C interface;
+- aborts when the two results differ.
+
+One copy serves both Rocq tracks: VST and RefinedC prove against the same `.v` file, so the
+fuzzer checks it once. Each harness:
+- runs as an afe-fleet fuzz campaign (`fuzz.toml`), so its inputs per second and total inputs
+  are counted like the other campaigns';
+- turns a crash into a fuzz-findings task.
+
+A disagreement goes into `bugs.toml` as a bug in the copy, or in the Oracle when the C sides with
+the copy. A function's L2 counts only once its harness has run its quota without a finding:
+10 million inputs, or 24 hours of fuzzing for the slow ones, whichever comes first.
 
 ## Targets
 
@@ -55,7 +73,7 @@ For each function, a track records the highest level it reached:
 |---|---|
 | L0 ingested | The function is in the track's formal form (lifted, parsed, decompiled or annotated), pinned to the source's hash |
 | L1 safe | It has no undefined behaviour (no fault, for `prooflib`) and terminates, under stated preconditions |
-| L2 functional | It refines the Oracle function (for the Rocq tracks, the checked Rocq copy) |
+| L2 functional | It refines the Oracle function (for the Rocq tracks, the Rocq copy, once the differential fuzzer has run its quota) |
 | L3 modular | The proof uses its callees' proved specs, not their code, and meets their preconditions |
 | L4 end to end | Chained to `Spec` through an existing `Oracle ⊑ Spec` theorem |
 
@@ -77,7 +95,8 @@ Phase 0 is the baselines; phases 1 to 3 are each followed by a review with you:
    The gaps known from round 0 are:
    - `leanmlir` has no C importer: round 0's program was transcribed by hand.
    - `bridge`'s lifter covers a subset of the IR.
-   - The Rocq tracks need the differential test for their Oracle copies.
+   - The Rocq tracks need the differential fuzzer's base: OCaml extraction of the Rocq copies,
+     and a harness template that links the Lean Oracle and the extracted OCaml together.
 
    Building these counts as the track's setup effort.
 2. **Pilot: M1 on every track.** Calibrate the caps, prompts and checks. Stop and review the
@@ -99,7 +118,7 @@ There is one task per track and function, `bzip2/verify/<track>/<function>`, 320
     preconditions in the agreed form.
 
 **Caps.**
-- A task gets 3 work attempts. After that it is marked blocked, with the reason, and the
+- A task gets 7 work attempts. After that it is marked blocked, with the reason, and the
   blocker is a result.
 - If more than half of a milestone is blocked on a track, that track pauses until we review it.
 
@@ -139,7 +158,7 @@ There is one task per track and function, `bzip2/verify/<track>/<function>`, 320
   - in a track's toolchain (for example, SLLVM's `store`, below);
   - in our lifters and checks;
   - in the fleet.
-- Each entry records the track that found it, how (proof failure, review, differential test,
+- Each entry records the track that found it, how (proof failure, review, differential fuzzing,
   fuzzing), its severity, and a link.
 
 **Toolchain maturity** (`toolchains.md`), one scorecard per track:

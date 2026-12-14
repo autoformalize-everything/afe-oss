@@ -79,3 +79,12 @@ root = "Bzip2.Cli"
 name = "bzip2_tests"
 srcDir = "tests"
 root = "Bzip2.Tests"
+
+# The C bridge (WS6, R&D): C functions lifted through LLVM IR (bridge/tools/lift_llvm.py) and
+# proofs that they refine the oracle. Not a default target, so tools/verify.sh does not build it;
+# bridge/verify.sh does.
+[[lean_lib]]
+name = "Bzip2Bridge"
+srcDir = "bridge"
+roots = ["Bzip2.Bridge.Semantics"]
+globs = ["Bzip2.Bridge.+"]

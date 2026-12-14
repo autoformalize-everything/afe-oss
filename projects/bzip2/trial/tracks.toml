@@ -1,0 +1,44 @@
+# The five tracks as the fleet and tools/collect.py see them. One table per track:
+#
+# dir:      the track's directory under projects/bzip2/
+# image:    the fleet image its tasks run in (images/bzip2-<track>/Dockerfile, CONTRACT.md section 1)
+# prepare:  run in the worktree before the agent and before a measured check, or [] for none
+# fn_dir:   where a function's own files live, `{f}` standing for the function name
+# sources:  file suffixes counted as the function's proof, spec and annotation lines
+#
+# The track setups (trial/setup/<track>.md) fill in or correct these values.
+
+[track.bridge]
+dir = "bridge"
+image = "afe-bzip2-lean:dev"
+prepare = ["sh", "projects/bzip2/tools/use-image-packages.sh"]
+fn_dir = "bridge/fn/{f}"
+sources = [".lean"]
+
+[track.leanmlir]
+dir = "leanmlir"
+image = "afe-bzip2-leanmlir:dev"
+prepare = []
+fn_dir = "leanmlir/fn/{f}"
+sources = [".lean"]
+
+[track.prooflib]
+dir = "prooflib"
+image = "afe-bzip2-prooflib:dev"
+prepare = []
+fn_dir = "prooflib/fn/{f}"
+sources = [".lean"]
+
+[track.vst]
+dir = "vst"
+image = "afe-bzip2-vst:dev"
+prepare = []
+fn_dir = "vst/fn/{f}"
+sources = [".v"]
+
+[track.refinedc]
+dir = "refinedc"
+image = "afe-bzip2-refinedc:dev"
+prepare = []
+fn_dir = "refinedc/fn/{f}"
+sources = [".v", ".c", ".h"]

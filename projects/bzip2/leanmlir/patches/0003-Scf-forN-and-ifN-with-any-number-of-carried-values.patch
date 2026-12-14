@@ -1,0 +1,64 @@
+From 005dea87d9506fbc5f491c251f7166231b669e88 Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Thu, 10 Dec 2026 04:08:57 +0000
+Subject: [PATCH 3/4] Scf: forN and ifN with any number of carried values
+
+Regions are isolated from above and for/if carry one value, so a loop body
+cannot see the pointers and bounds it needs. forN/ifN pass a list of values
+(MLIR's iter_args), keeping for/if and their theorems unchanged.
+---
+ SSA/Projects/Scf/ScfFunctor.lean | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/SSA/Projects/Scf/ScfFunctor.lean b/SSA/Projects/Scf/ScfFunctor.lean
+index 6d9b1476a..7c8e28dec 100644
+--- a/SSA/Projects/Scf/ScfFunctor.lean
++++ b/SSA/Projects/Scf/ScfFunctor.lean
+@@ -33,6 +33,11 @@ inductive Scf.Op (Op' Ty' : Type) (m') [TyDenote Ty'] [DialectSignature ⟨Op',
+   | run (inputty : Ty')  -- f^k
+   | if (inputty retty' : Ty')  -- if cond then true_body else false_body
+   | for (ty : Ty')
++  /-- `for` with any number of loop-carried values (MLIR's `iter_args`). Regions are isolated
++  from above here, so this is also how a loop body reaches values defined outside it. -/
++  | forN (tys : List Ty')
++  /-- `if` with any number of values passed into, and returned from, its regions. -/
++  | ifN (tys tys' : List Ty')
+   deriving DecidableEq, Repr
+ 
+ -- TODO: this probably doesn't need `DialectDenote`
+@@ -77,6 +82,8 @@ instance [TyDenote d.Ty] [DialectSignature d] [DialectDenote d]
+     | .for t => ⟨[/-start-/I.ty, /-step-/I.ty, /-niters-/N.ty, t], [(⟨[I.ty, t]⟩, [t])], [t], .impure⟩
+     | .run t => ⟨[t], [(⟨[t]⟩, [t])], [t], .impure⟩
+     | .iterate _k => ⟨[I.ty], [(⟨[I.ty]⟩, [I.ty])], [I.ty], .impure⟩
++    | .forN ts => ⟨I.ty :: I.ty :: N.ty :: ts, [(⟨I.ty :: ts⟩, ts)], ts, .impure⟩
++    | .ifN ts ts' => ⟨B.ty :: ts, [(⟨ts⟩, ts'), (⟨ts⟩, ts')], ts', .impure⟩
+ 
+ 
+ /-- A loop body receives the current value of the loop induction variable, and
+@@ -254,6 +261,23 @@ instance [Monad d.m] : DialectDenote (Scf d) where
+         let x ← (loop_fn (istart, pure vstart)).2
+         return [x]ₕ
+ 
++    | .forN ts, (.cons istart (.cons istep (.cons niter vs))),
++        (.cons (f : _  → _) .nil) => do
++        let istart : ℤ := Z.denote_eq ▸ istart
++        let istep : ℤ := Z.denote_eq ▸ istep
++        let niter : ℕ := N.denote_eq ▸ niter
++        let f' : LoopBody (d.m (HVector toType ts)) := fun i v => do
++          let v ← v
++          let i := Z.denote_eq.symm ▸ i
++          f (Valuation.ofHVector (.cons i v))
++        let to_iterate := f'.counterDecorator (α := d.m (HVector toType ts)) (δ := istep)
++        let loop_fn := niter.iterate (op := to_iterate)
++        (loop_fn (istart, pure vs)).2
++
++    | .ifN _ts _ts', (.cons cond vs), (.cons (f : _ → _) (.cons (g : _ → _) .nil)) =>
++        let body := if B.denote_eq ▸ cond then f else g
++        body (Valuation.ofHVector vs)
++
+     | .iterate k, (.cons (x) .nil), (.cons (f : _ → _) .nil) => do
+       let x : ℤ := Z.denote_eq ▸ x
+       let coe : ℤ = toType Z.ty := Z.denote_eq.symm
+-- 
+2.53.0
+

@@ -1,0 +1,28 @@
+From 650f659ee947d442ccf91884369f144f0c52ac1e Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Thu, 10 Dec 2026 04:08:57 +0000
+Subject: [PATCH 4/4] build: the bzip2 experiment library (srcDir ../..)
+
+---
+ lakefile.toml | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/lakefile.toml b/lakefile.toml
+index 8da980187..ee2f01655 100644
+--- a/lakefile.toml
++++ b/lakefile.toml
+@@ -81,3 +81,11 @@ roots = ["SSA.Projects.ISL.ISL"]
+ name = "SailRV64"
+ git = "https://github.com/opencompl/riscv-lean.git"
+ rev = "main"
++
++# bzip2 experiment (afe-oss projects/bzip2/leanmlir): the library lives two directories up,
++# outside this clone, so the clone stays upstream plus patches.
++[[lean_lib]]
++name = "Bzip2LeanMLIR"
++srcDir = "../.."
++roots = ["Bzip2LeanMLIR"]
++globs = ["Bzip2LeanMLIR", "Bzip2LeanMLIR.+"]
+-- 
+2.53.0
+

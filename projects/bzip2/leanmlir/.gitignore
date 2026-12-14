@@ -1,0 +1,3 @@
+# the Lean-MLIR clone, its Lake packages and build products, and logs (verify.sh recreates them)
+/build/
+.lake/

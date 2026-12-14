@@ -1,0 +1,20 @@
+# The trial's bug ledger: one [[bug]] per bug found, wherever it is.
+#
+# where:    bzip2 | oracle | spec | toolchain | tooling (our lifters, checks, scripts) | fleet
+# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc)
+# found_by: proof | review | differential-test | fuzzing | reading
+# severity: wrong-result | crash | ub | spec-gap | minor
+# status:   open | fixed | reported | wontfix, with a link where there is one
+
+[[bug]]
+id = "sllvm-store-or"
+where = "toolchain"
+track = "leanmlir"
+round = 0
+found_by = "proof"
+severity = "wrong-result"
+summary = """Lean-MLIR's SLLVM `store` ORs the shifted value into the memory block without first \
+clearing the bytes it overwrites, so a store over non-zero bytes leaves a mix of old and new \
+bits. Introduced in lean-mlir c0d3985be (squash-merged as 25f1b695d, PR #1719)."""
+fix = "branch fix-sllvm-store on imlvts/lean-mlir (c40cd3e8c): mask the bytes, then OR; tests in SSA/Projects/SLLVM/Tests/Memory.lean"
+status = "fixed in our fork; upstream PR to be opened"

@@ -1,0 +1,65 @@
+milestone	function	source	lines	calls
+M1 Huffman	BZ2_hbAssignCodes	huffman.c:152-166	15	
+M1 Huffman	BZ2_hbCreateDecodeTables	huffman.c:170-200	31	
+M1 Huffman	BZ2_hbMakeCodeLengths	huffman.c:63-148	86	BZ2_bz__AssertH__fail
+M2 Small helpers	BZ2_bsInitWrite	compress.c:37-41	5	
+M2 Small helpers	bsW	compress.c:71-78	8	
+M2 Small helpers	bsPutUInt32	compress.c:82-89	8	bsW
+M2 Small helpers	bsPutUChar	compress.c:93-97	5	bsW
+M2 Small helpers	bsFinishWrite	compress.c:45-54	10	
+M2 Small helpers	makeMaps_e	compress.c:105-115	11	
+M2 Small helpers	makeMaps_d	decompress.c:26-36	11	
+M2 Small helpers	BZ2_indexIntoF	bzlib.c:687-698	12	
+M2 Small helpers	init_RL	bzlib.c:130-135	6	
+M2 Small helpers	isempty_RL	bzlib.c:138-144	7	
+M2 Small helpers	prepare_new_block	bzlib.c:116-126	11	
+M2 Small helpers	add_pair_to_block	bzlib.c:215-247	33	
+M2 Small helpers	flush_RL	bzlib.c:251-256	6	add_pair_to_block,init_RL
+M2 Small helpers	bz_config_ok	bzlib.c:90-97	8	
+M2 Small helpers	BZ2_bzlibVersion	bzlib.c:1369-1372	4	
+M3 Fallback sort	fallbackSimpleSort	blocksort.c:30-59	30	
+M3 Fallback sort	fallbackQSort3	blocksort.c:92-180	89	BZ2_bz__AssertH__fail,fallbackSimpleSort
+M3 Fallback sort	fallbackSort	blocksort.c:211-329	119	BZ2_bz__AssertH__fail,fallbackQSort3
+M4 Main sort	mainGtU	blocksort.c:345-469	125	
+M4 Main sort	mainSimpleSort	blocksort.c:484-555	72	mainGtU
+M4 Main sort	mmed3	blocksort.c:581-592	12	
+M4 Main sort	mainQSort3	blocksort.c:620-717	98	BZ2_bz__AssertH__fail,mainSimpleSort,mmed3
+M4 Main sort	mainSort	blocksort.c:750-1011	262	BZ2_bz__AssertH__fail,mainQSort3
+M4 Main sort	BZ2_blockSort	blocksort.c:1031-1089	59	BZ2_bz__AssertH__fail,fallbackSort,mainSort
+M5 Compress block	generateMTFValues	compress.c:119-231	113	makeMaps_e
+M5 Compress block	sendMTFValues	compress.c:238-598	361	BZ2_bz__AssertH__fail,BZ2_hbAssignCodes,BZ2_hbMakeCodeLengths,bsW
+M5 Compress block	BZ2_compressBlock	compress.c:602-667	66	BZ2_blockSort,BZ2_bsInitWrite,bsFinishWrite,bsPutUChar,bsPutUInt32,bsW,generateMTFValues,sendMTFValues
+M6 Decompress block	BZ2_decompress	decompress.c:106-647	542	BZ2_bz__AssertH__fail,BZ2_hbCreateDecodeTables,BZ2_indexIntoF,makeMaps_d
+M6 Decompress block	unRLE_obuf_to_output_FAST	bzlib.c:535-682	148	
+M6 Decompress block	unRLE_obuf_to_output_SMALL	bzlib.c:705-804	100	BZ2_indexIntoF
+M7 Stream API	default_bzalloc	bzlib.c:101-106	6	
+M7 Stream API	default_bzfree	bzlib.c:108-112	5	
+M7 Stream API	BZ2_bz__AssertH__fail	bzlib.c:41-85	45	BZ2_bzlibVersion
+M7 Stream API	copy_input_until_stop	bzlib.c:288-329	42	add_pair_to_block
+M7 Stream API	copy_output_until_stop	bzlib.c:333-356	24	
+M7 Stream API	handle_compress	bzlib.c:360-403	44	BZ2_compressBlock,copy_input_until_stop,copy_output_until_stop,flush_RL,isempty_RL,prepare_new_block
+M7 Stream API	BZ2_bzCompressInit	bzlib.c:148-211	64	bz_config_ok,init_RL,prepare_new_block
+M7 Stream API	BZ2_bzCompress	bzlib.c:407-464	58	handle_compress,isempty_RL
+M7 Stream API	BZ2_bzCompressEnd	bzlib.c:468-484	17	
+M7 Stream API	BZ2_bzDecompressInit	bzlib.c:492-528	37	bz_config_ok
+M7 Stream API	BZ2_bzDecompress	bzlib.c:808-858	51	BZ2_bz__AssertH__fail,BZ2_decompress,unRLE_obuf_to_output_FAST,unRLE_obuf_to_output_SMALL
+M7 Stream API	BZ2_bzDecompressEnd	bzlib.c:862-878	17	
+M7 Stream API	BZ2_bzBuffToBuffCompress	bzlib.c:1250-1298	49	BZ2_bzCompress,BZ2_bzCompressEnd,BZ2_bzCompressInit
+M7 Stream API	BZ2_bzBuffToBuffDecompress	bzlib.c:1302-1351	50	BZ2_bzDecompress,BZ2_bzDecompressEnd,BZ2_bzDecompressInit
+M8 stdio layer	myfeof	bzlib.c:906-912	7	
+M8 stdio layer	BZ2_bzWriteOpen	bzlib.c:916-959	44	BZ2_bzCompressInit
+M8 stdio layer	BZ2_bzWrite	bzlib.c:964-1005	42	BZ2_bzCompress
+M8 stdio layer	BZ2_bzWriteClose	bzlib.c:1009-1018	10	BZ2_bzWriteClose64
+M8 stdio layer	BZ2_bzWriteClose64	bzlib.c:1021-1086	66	BZ2_bzCompress,BZ2_bzCompressEnd
+M8 stdio layer	BZ2_bzReadOpen	bzlib.c:1090-1142	53	BZ2_bzDecompressInit
+M8 stdio layer	BZ2_bzReadClose	bzlib.c:1146-1160	15	BZ2_bzDecompressEnd
+M8 stdio layer	BZ2_bzRead	bzlib.c:1164-1220	57	BZ2_bzDecompress,myfeof
+M8 stdio layer	BZ2_bzReadGetUnused	bzlib.c:1224-1241	18	
+M8 stdio layer	bzopen_or_bzdopen	bzlib.c:1385-1454	70	BZ2_bzReadOpen,BZ2_bzWriteOpen
+M8 stdio layer	BZ2_bzopen	bzlib.c:1463-1468	6	bzopen_or_bzdopen
+M8 stdio layer	BZ2_bzdopen	bzlib.c:1472-1477	6	bzopen_or_bzdopen
+M8 stdio layer	BZ2_bzread	bzlib.c:1481-1491	11	BZ2_bzRead
+M8 stdio layer	BZ2_bzwrite	bzlib.c:1495-1505	11	BZ2_bzWrite
+M8 stdio layer	BZ2_bzflush	bzlib.c:1509-1513	5	
+M8 stdio layer	BZ2_bzclose	bzlib.c:1517-1535	19	BZ2_bzReadClose,BZ2_bzWriteClose
+M8 stdio layer	BZ2_bzerror	bzlib.c:1562-1569	8	

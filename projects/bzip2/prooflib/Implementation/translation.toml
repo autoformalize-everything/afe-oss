@@ -1,0 +1,16 @@
+# `rust-obj2lean` configuration: extract `BZ2_hbAssignCodes` from the clang-compiled
+# `huffman.o` (built by `build.sh`) as a standalone `AtomSep.ObjLink.CodeAtom`.
+
+obj_name = "bzip2_huffman"
+title = "`projects/bzip2/prooflib/Implementation`"
+namespace_prefix = "Bzip2ProofLib.Generated.HuffmanAtoms"
+hashed_inputs = ["build.sh", "../../upstream/huffman.c"]
+c_objects = ["build/huffman.o"]
+
+[atoms]
+atoms_file = "Bzip2ProofLib/Generated/HuffmanAtoms.lean"
+prefix = "huffman"
+exports = ["BZ2_hbAssignCodes"]
+bind_strong_exports = false
+inline_bytes_threshold = 4096
+cone_only = true

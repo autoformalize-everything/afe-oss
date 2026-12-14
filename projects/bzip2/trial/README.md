@@ -199,6 +199,7 @@ Nothing prunes either. For the trial:
 
 | File | What it is |
 |---|---|
+| `CONTRACT.md` | what each track provides the fleet: image, AGENTS.md, layout, results records, `check-task.sh` |
 | `targets.tsv` | the 64 functions: milestone, source lines, size, library callees |
 | `bugs.toml` | the bug ledger |
 | `interventions.toml` | effort spent outside the fleet |

@@ -1,0 +1,6 @@
+_build/
+src/proofs/*/generated*
+src/proofs/*/dune
+src/proofs/*/proof_files
+.lia.cache
+.nia.cache

@@ -191,7 +191,8 @@ The fleet keeps every attempt:
 - the event log, with per-turn tokens, under `.../events/`.
 
 Nothing prunes either. For the trial:
-- after each milestone, the trial's logs are copied to a dated archive outside the fleet's home;
+- after each milestone, `tools/archive-logs.sh` copies the trial's logs to a dated archive outside
+  the fleet's home (`/var/data/autoformalize-everything/trial-logs/<date>/`, with checksums);
 - `metrics.csv` names each row's log directories;
 - transcripts are around a megabyte each, so 320 tasks with retries fit easily in the free disk.
 
@@ -206,4 +207,5 @@ Nothing prunes either. For the trial:
 | `toolchains.md` | the maturity scorecards |
 | `tracks.toml` | per track: directory, fleet image, prepare command, where a function's files live |
 | `tools/collect.py` | builds `metrics.csv` and `summary.md`; `--measure` adds cold-check measurements to `measurements.jsonl` |
+| `tools/archive-logs.sh` | copies the trial's agent logs and events to a dated archive |
 | `metrics.csv`, `summary.md`, `measurements.jsonl` | generated, committed as snapshots at each milestone |

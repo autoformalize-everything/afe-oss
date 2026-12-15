@@ -39,6 +39,7 @@ namespace Bzip2.Bridge.Fn.BZ2_hbAssignCodes
 
 open Bzip2.Bridge
 open Bzip2.Proofs.Huffman.Codes (assignStep assignLoop assignCodes_eq_loop assignCodes_eq_spec)
+open Bzip2.Proofs.Huffman.DecodeTables (foldl_min_le le_foldl_max)
 open Bzip2.Oracle.Compress.Huffman (assignCodes)
 
 /-! ## `BitVec` facts, as `Nat` facts -/
@@ -134,6 +135,103 @@ theorem outerFold_eq_assignLoop (L : Array Nat) (mn mx : Nat) :
     outerFold L L.size mn (mx + 1 - mn) (Array.replicate L.size 0, 0) = assignLoop L mn mx := by
   unfold assignLoop outerFold innerFold
   rfl
+
+/-- An inner loop that finds no symbol of length `n` changes nothing. -/
+theorem innerFold_skip (L : Array Nat) (n : Nat) :
+    ∀ r j (b : Array Nat × Nat), (∀ i, j ≤ i → i < j + r → L[i]! ≠ n) →
+      innerFold L n j r b = b := by
+  intro r
+  induction r with
+  | zero => intro j b _; rfl
+  | succ r ih =>
+    intro j b h
+    simp only [innerFold, List.range'_succ, List.foldl_cons] at ih ⊢
+    rw [show assignStep L n b j = b by simp [assignStep, h j le_rfl (by omega)]]
+    exact ih _ _ (fun i h1 h2 => h i (by omega) (by omega))
+
+/-- The outer loop over `[n, n + s + t)` is the loop over `[n, n + s)`, then over
+`[n + s, n + s + t)`. -/
+theorem outerFold_append (L : Array Nat) (a n s t : Nat) (b : Array Nat × Nat) :
+    outerFold L a n (s + t) b = outerFold L a (n + s) t (outerFold L a n s b) := by
+  unfold outerFold
+  rw [← List.range'_append, List.foldl_append, Nat.one_mul]
+
+/-- No symbol has a length in `[n, n + s)`: the outer loop leaves the codes as they are. -/
+theorem outerFold_skip (L : Array Nat) (a : Nat) :
+    ∀ s n (c : Array Nat) (v : Nat), (∀ i < a, ¬ (n ≤ L[i]! ∧ L[i]! < n + s)) →
+      (outerFold L a n s (c, v)).1 = c ∧ (v = 0 → (outerFold L a n s (c, v)).2 = 0) := by
+  intro s
+  induction s with
+  | zero => intro n c v _; exact ⟨rfl, id⟩
+  | succ s ih =>
+    intro n c v h
+    have hi : innerFold L n 0 a (c, v) = (c, v) :=
+      innerFold_skip L n a 0 (c, v) (fun i _ h2 hl => h i (by omega) ⟨by omega, by omega⟩)
+    simp only [outerFold, List.range'_succ, List.foldl_cons] at ih ⊢
+    rw [hi]
+    obtain ⟨h1, h2⟩ := ih (n + 1) c (v <<< 1) (fun i hi' hl => h i hi' ⟨by omega, by omega⟩)
+    exact ⟨h1, fun hv => h2 (by subst hv; rfl)⟩
+
+/-- With every length in `[mn, mx]`, `assignCodes` from `mn` to `mx` is `assignCodes` from the
+least to the greatest length: the lengths outside find no symbol, and before the least one
+`vec` stays `0`. -/
+theorem assignCodes_of_range (L : Array Nat) (mn mx : Nat) (hmx : mx < 32)
+    (hrange : ∀ i < L.size, mn ≤ L[i]! ∧ L[i]! ≤ mx) :
+    assignCodes L mn mx = assignCodes L (L.foldl min 32) (L.foldl max 0) := by
+  rw [assignCodes_eq_loop, assignCodes_eq_loop, ← outerFold_eq_assignLoop,
+    ← outerFold_eq_assignLoop]
+  have hmem : ∀ i < L.size, L[i]! ∈ L.toList := by
+    intro i hi
+    rw [getElem!_pos L i hi]
+    exact Array.getElem_mem_toList hi
+  have hlo : ∀ i < L.size, L.foldl min 32 ≤ L[i]! := by
+    intro i hi
+    have := (foldl_min_le L.toList 32).2.1 _ (hmem i hi)
+    rwa [Array.foldl_toList] at this
+  have hhi : ∀ i < L.size, L[i]! ≤ L.foldl max 0 := by
+    intro i hi
+    have := (le_foldl_max L.toList 0).2.1 _ (hmem i hi)
+    rwa [Array.foldl_toList] at this
+  rcases Nat.eq_zero_or_pos L.size with h0 | hpos
+  · rw [(outerFold_skip L L.size _ mn _ 0 (by omega)).1,
+      (outerFold_skip L L.size _ (L.foldl min 32) _ 0 (by omega)).1]
+  · have h0 := hrange 0 hpos
+    set amin := L.foldl min 32 with hamin
+    set amax := L.foldl max 0 with hamax
+    have hmin_in : mn ≤ amin := by
+      rcases (foldl_min_le L.toList 32).2.2 with e | e
+      · rw [Array.foldl_toList] at e; omega
+      · rw [Array.foldl_toList] at e
+        obtain ⟨i, hi, hx⟩ := List.getElem_of_mem e
+        have hi' : i < L.size := by simpa using hi
+        have := (hrange i hi').1
+        rw [getElem!_pos L i hi'] at this
+        simp only [Array.getElem_toList] at hx
+        omega
+    have hmax_in : amax ≤ mx := by
+      rcases (le_foldl_max L.toList 0).2.2 with e | e
+      · rw [Array.foldl_toList] at e; omega
+      · rw [Array.foldl_toList] at e
+        obtain ⟨i, hi, hx⟩ := List.getElem_of_mem e
+        have hi' : i < L.size := by simpa using hi
+        have := (hrange i hi').2
+        rw [getElem!_pos L i hi'] at this
+        simp only [Array.getElem_toList] at hx
+        omega
+    have hle : amin ≤ amax := le_trans (hlo 0 hpos) (hhi 0 hpos)
+    -- the lengths below the least: nothing
+    rw [show mx + 1 - mn = (amin - mn) + (mx + 1 - amin) by omega, outerFold_append,
+      show mn + (amin - mn) = amin by omega]
+    have hlead := outerFold_skip L L.size (amin - mn) mn (Array.replicate L.size 0) 0
+      (fun i hi h => by have := hlo i hi; omega)
+    have hlead' : outerFold L L.size mn (amin - mn) (Array.replicate L.size 0, 0) =
+        (Array.replicate L.size 0, 0) := Prod.ext hlead.1 (hlead.2 rfl)
+    rw [hlead']
+    -- the lengths above the greatest: nothing
+    rw [show mx + 1 - amin = (amax + 1 - amin) + (mx - amax) by omega, outerFold_append,
+      show amin + (amax + 1 - amin) = amax + 1 by omega]
+    exact (outerFold_skip L L.size (mx - amax) (amax + 1) _ _
+      (fun i hi h => by have := hhi i hi; omega)).1
 
 /-! ## The slots written -/
 
@@ -543,6 +641,61 @@ theorem hbAssignCodes_refines (h : Hyps m cb co lb lo oc ol L mn mx) :
           (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx)) (fun i => (assignCodes L mn mx)[i]!)) }) := by
   obtain ⟨k, _, hk⟩ := run_bounded E h
   exact ⟨k, hk⟩
+
+/-- **`BZ2_hbAssignCodes` meets the spec (L4).** With the hypotheses of `hbAssignCodes_refines`,
+and every one of the `alphaSize` lengths in `[minLen, maxLen]`, as in `sendMTFValues`, which
+passes the least and the greatest length (`compress.c:482-491`): given enough fuel the lifted C
+returns without undefined behaviour, and the only change to memory is that slot `i` of the code
+array holds `Spec.Huffman.code L i`, the spec's canonical code of symbol `i`, for every
+`i < alphaSize`. It chains `hbAssignCodes_refines` with
+`Proofs.Huffman.Codes.assignCodes_eq_spec`, through `assignCodes_of_range`. -/
+theorem hbAssignCodes_correct (h : Hyps m cb co lb lo oc ol L mn mx)
+    (hrange : ∀ i < L.size, mn ≤ L[i]! ∧ L[i]! ≤ mx) :
+    ∃ k, ∀ fuel,
+      (lifted E (fuel + k) (.mem cb co) (.mem lb lo) (BitVec.ofNat 32 mn) (BitVec.ofNat 32 mx)
+          (BitVec.ofNat 32 L.size)).run m =
+        .ok ((), m.set! cb { oc with bytes := (putSlots oc.bytes co L.size (fun _ => true)
+          (Bzip2.Spec.Huffman.code L.toList)) }) := by
+  obtain ⟨k, hk⟩ := hbAssignCodes_refines E h
+  refine ⟨k, fun fuel => ?_⟩
+  rw [hk fuel]
+  have hp : putSlots oc.bytes co L.size (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx))
+      (fun i => (assignCodes L mn mx)[i]!) =
+      putSlots oc.bytes co L.size (fun _ => true) (Bzip2.Spec.Huffman.code L.toList) := by
+    apply putSlots_congr
+    · intro i hi
+      simp [hrange i hi]
+    · intro i hi _
+      rw [assignCodes_of_range L mn mx (by have := h.max_le; omega) hrange]
+      have e := congrArg (fun l => l[i]?) (assignCodes_eq_spec L)
+      simp only [Array.getElem?_toList, List.getElem?_map, List.getElem?_range hi,
+        Option.map_some] at e
+      rw [getElem!_def, e]
+  rw [hp]
+
+/-! ## What a caller may assume -/
+
+/-- `entry`, as `Env.call` runs it, with the arguments of a call that meets `Hyps` and at least
+`fuelBound` fuel: `hbAssignCodes_refines`'s result. -/
+theorem entry_run (h : Hyps m cb co lb lo oc ol L mn mx) (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
+    (entry E fuel (callArgs cb co lb lo L mn mx)).run m =
+      .ok (.void, m.set! cb { oc with bytes := (putSlots oc.bytes co L.size
+        (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx)) (fun i => (assignCodes L mn mx)[i]!)) }) := by
+  obtain ⟨k, hk, hkf⟩ := run_bounded E h
+  have e := hkf (fuel - k)
+  rw [show fuel - k + k = fuel by omega] at e
+  simp only [entry, callArgs, Val.asPtr, Val.asInt, ↓reduceDIte, pure_bind, run_bind, e, run_pure]
+
+/-- **`entry` meets `Spec`** (`Spec.lean`, what a caller may assume of
+`E.call "BZ2_hbAssignCodes"`), in any `Env`, given at least `fuelBound` fuel. -/
+theorem entry_spec (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec (entry E fuel) := by
+  rintro args m ⟨cb, co, lb, lo, oc, ol, L, mn, mx, rfl, h⟩
+  refine ⟨.void, _, entry_run E h fuel hfuel, ?_⟩
+  intro cb' co' lb' lo' oc' ol' L' mn' mx' hargs h'
+  refine ⟨rfl, ?_⟩
+  have e := entry_run E h' fuel hfuel
+  rw [← hargs, entry_run E h fuel hfuel] at e
+  simpa using e
 
 end
 

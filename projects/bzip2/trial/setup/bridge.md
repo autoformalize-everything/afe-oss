@@ -3,7 +3,7 @@
 Done directly by one agent (Claude Opus 5.5), in the worktree `afe-oss-t-bridge`, on branch
 `trial-setup-bridge`.
 - Start: 2026-12-14T23:35:34Z
-- End: 2026-12-15T00:22:13Z, about 55 minutes of wall time.
+- End: 2026-12-15T00:22:13Z, about 47 minutes of wall time.
 - Iterations, roughly:
   - 8 lifter runs over the whole library;
   - 14 Lean builds: 3 to get all 64 lifted files to build, 4 for `Ops.lean`, 3 for the round-0

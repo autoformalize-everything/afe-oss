@@ -1,0 +1,11 @@
+function = "BZ2_hbAssignCodes"
+level = "L0"
+theorems = [
+  "Bzip2LeanMLIR.HbAssignCodes.hbAssignCodes_refines",
+  "Bzip2LeanMLIR.HbAssignCodes.hbAssignCodes_assignCodes",
+]
+oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
+preconditions = []
+uses = []
+blocked = "L2 is proved for round 0's hand transcription, not for the imported program: no theorem yet connects Bzip2LeanMLIR.Fn.BZ2_hbAssignCodes.fn to RoundZero.HandProgram"
+notes = """Two programs. (1) fn/BZ2_hbAssignCodes/Program.lean is imported mechanically by tools/import_c.py from upstream/huffman.c, and check-task.sh regenerates it: this is the track's formal form, and it is at L0. (2) Round 0 (PR #105) proved L2 for fn/BZ2_hbAssignCodes/RoundZero/HandProgram.lean, an scf program transcribed by hand from clang 23's IR (ir/hb_assign_codes.O0.ll), raising its CFG to scf.for/scf.if: the theorems listed here (no UB; leaves code[i] = Oracle assignCodes for i < alphaSize under the hypotheses alphaSize <= 258, minLen <= maxLen <= 20, the arrays' sizes, length[i] in [minLen, maxLen]). check-task.sh builds them and checks their axioms, but nothing checks the hand transcription against the C: their statements are about HandProgram, not about the imported fn, so check-task.sh would reject them at L1 or above. The function reaches L2 on this track once a theorem connects the imported fn to HandProgram (or proves the refinement for fn directly); that is the M1 pilot's task. Bzip2LeanMLIR/ImportTests.lean runs the imported fn against the Oracle on 44 inputs (#guard)."""

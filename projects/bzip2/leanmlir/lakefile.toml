@@ -1,0 +1,87 @@
+# The leanmlir track's Lake package. Lean-MLIR (patched, built) is the dependency `SSA`, found at
+# .lean-mlir: tools/prepare.sh links it to the image's /opt/lean-mlir (or to build/lean-mlir,
+# which verify.sh builds outside the image), and links .lake/packages to its packages.
+name = "Bzip2LeanMLIR"
+defaultTargets = ["Bzip2LeanMLIR"]
+moreLeanArgs = ["--tstack=400000"]
+moreServerArgs = ["--tstack=400000"]
+
+[[require]]
+name = "SSA"
+path = ".lean-mlir"
+
+# The shared library: CFG semantics, the scf dialect glue, lemmas.
+[[lean_lib]]
+name = "Bzip2LeanMLIR"
+
+# One directory per function: fn/<f>/*.lean are the modules <f>.*.
+[[lean_lib]]
+name = "Fn"
+srcDir = "fn"
+roots = []
+globs = [
+  "BZ2_hbAssignCodes.+",
+  "BZ2_hbCreateDecodeTables.+",
+  "BZ2_hbMakeCodeLengths.+",
+  "BZ2_bsInitWrite.+",
+  "bsW.+",
+  "bsPutUInt32.+",
+  "bsPutUChar.+",
+  "bsFinishWrite.+",
+  "makeMaps_e.+",
+  "makeMaps_d.+",
+  "BZ2_indexIntoF.+",
+  "init_RL.+",
+  "isempty_RL.+",
+  "prepare_new_block.+",
+  "add_pair_to_block.+",
+  "flush_RL.+",
+  "bz_config_ok.+",
+  "BZ2_bzlibVersion.+",
+  "fallbackSimpleSort.+",
+  "fallbackQSort3.+",
+  "fallbackSort.+",
+  "mainGtU.+",
+  "mainSimpleSort.+",
+  "mmed3.+",
+  "mainQSort3.+",
+  "mainSort.+",
+  "BZ2_blockSort.+",
+  "generateMTFValues.+",
+  "sendMTFValues.+",
+  "BZ2_compressBlock.+",
+  "BZ2_decompress.+",
+  "unRLE_obuf_to_output_FAST.+",
+  "unRLE_obuf_to_output_SMALL.+",
+  "default_bzalloc.+",
+  "default_bzfree.+",
+  "BZ2_bz__AssertH__fail.+",
+  "copy_input_until_stop.+",
+  "copy_output_until_stop.+",
+  "handle_compress.+",
+  "BZ2_bzCompressInit.+",
+  "BZ2_bzCompress.+",
+  "BZ2_bzCompressEnd.+",
+  "BZ2_bzDecompressInit.+",
+  "BZ2_bzDecompress.+",
+  "BZ2_bzDecompressEnd.+",
+  "BZ2_bzBuffToBuffCompress.+",
+  "BZ2_bzBuffToBuffDecompress.+",
+  "myfeof.+",
+  "BZ2_bzWriteOpen.+",
+  "BZ2_bzWrite.+",
+  "BZ2_bzWriteClose.+",
+  "BZ2_bzWriteClose64.+",
+  "BZ2_bzReadOpen.+",
+  "BZ2_bzReadClose.+",
+  "BZ2_bzRead.+",
+  "BZ2_bzReadGetUnused.+",
+  "bzopen_or_bzdopen.+",
+  "BZ2_bzopen.+",
+  "BZ2_bzdopen.+",
+  "BZ2_bzread.+",
+  "BZ2_bzwrite.+",
+  "BZ2_bzflush.+",
+  "BZ2_bzclose.+",
+  "BZ2_bzerror.+",
+]

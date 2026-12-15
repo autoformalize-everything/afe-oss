@@ -1,0 +1,8 @@
+function = "BZ2_hbMakeCodeLengths"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_hbMakeCodeLengths/Program.lean, Bzip2LeanMLIR.Fn.BZ2_hbMakeCodeLengths.fn (and .sem), from upstream/huffman.c:63-148."

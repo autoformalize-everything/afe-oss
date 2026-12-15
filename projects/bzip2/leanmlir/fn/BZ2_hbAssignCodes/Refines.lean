@@ -72,7 +72,8 @@ theorem hbAssignCodes_refines (X : Env) (s : GlobalState) (code len : Pointer) (
     (ha : a ≤ 258) (hmn : mn < 2 ^ 31) (hmx : mx ≤ 20)
     (hrange : ∀ i < a, mn ≤ (bytes Lb len.offset.toNat a)[i]! ∧
       (bytes Lb len.offset.toNat a)[i]! ≤ mx) :
-    ∃ s', (sem X (args code len mn mx a) : StateT GlobalState PoisonOr _) s = .value (.nil, s') ∧
+    ∃ s', (sem X (args code len mn mx a) : StateT GlobalState PoisonOr _) s =
+        .value (.nil, s') ∧
       s'.alloc = s.alloc ∧ (∀ id, id ≠ code.id → s'.mem.mem[id]? = s.mem.mem[id]?) ∧
       ∃ B : BitVec (8 * ncb), s'.mem.mem[code.id]? = some (.live ⟨ncb, B⟩) ∧
         words B code.offset.toNat a =

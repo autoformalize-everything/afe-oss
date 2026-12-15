@@ -77,7 +77,8 @@ theorem add_one32 (x : Nat) : BitVec.ofNat 32 x + BitVec.ofInt 32 1 = BitVec.ofN
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_add]
 
-theorem shl_one32 (x : Nat) : BitVec.ofNat 32 x <<< BitVec.ofInt 32 1 = BitVec.ofNat 32 (x <<< 1) := by
+theorem shl_one32 (x : Nat) :
+    BitVec.ofNat 32 x <<< BitVec.ofInt 32 1 = BitVec.ofNat 32 (x <<< 1) := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
 
@@ -94,8 +95,8 @@ theorem zext_eq_ofNat (b : BitVec 8) (n : Nat) (hn : n < 2 ^ 32) :
   · intro h; apply BitVec.eq_of_toNat_eq; simp; omega
 
 theorem ptradd_value (p : Pointer) (x : BitVec 64) :
-    SLLVM.ptradd (PoisonOr.value p) (PoisonOr.value x) = PoisonOr.value { p with offset := p.offset + x } := rfl
-
+    SLLVM.ptradd (PoisonOr.value p) (PoisonOr.value x) =
+      PoisonOr.value { p with offset := p.offset + x } := rfl
 
 /-! ### `load` and `store` on a live block -/
 
@@ -108,7 +109,8 @@ theorem run_liftM {α : Type} (x : MemorySSAM α) (s : GlobalState) :
   rfl
 
 theorem load_live {s : GlobalState} {p : Pointer} {nb : Nat} {B : BitVec (8 * nb)}
-    (h : s.mem.mem[p.id]? = some (.live ⟨nb, B⟩)) (w : Nat) (hw : 8 * p.offset.toNat + w ≤ 8 * nb) :
+    (h : s.mem.mem[p.id]? = some (.live ⟨nb, B⟩)) (w : Nat)
+    (hw : 8 * p.offset.toNat + w ≤ 8 * nb) :
     (liftM (SLLVM.load (.value p) w) : EffectM (LLVM.IntW w)) s =
       .value (.value (B.extractLsb' (8 * p.offset.toNat) w), s) := by
   rw [run_liftM]
@@ -118,7 +120,8 @@ theorem load_live {s : GlobalState} {p : Pointer} {nb : Nat} {B : BitVec (8 * nb
     fun _ _ _ => rfl
   have hp : ∀ {α : Type} (a : α) (m : MemoryState),
       StateT.run (pure a : MemorySSAM α) m = .value (a, m) := fun _ _ => rfl
-  have hg : ∀ (m : MemoryState), StateT.run (getThe MemoryState : MemorySSAM _) m = .value (m, m) :=
+  have hg : ∀ (m : MemoryState),
+      StateT.run (getThe MemoryState : MemorySSAM _) m = .value (m, m) :=
     fun _ => rfl
   have hm : s.mem[p.id]? = some (.live ⟨nb, B⟩) := h
   have hu : ∀ (q : Prop) [Decidable q] (m : MemoryState), ¬ q →
@@ -141,7 +144,8 @@ theorem store_live {s : GlobalState} {p : Pointer} {nb : Nat} {B : BitVec (8 * n
     fun _ _ _ => rfl
   have hp : ∀ {α : Type} (a : α) (m : MemoryState),
       StateT.run (pure a : MemorySSAM α) m = .value (a, m) := fun _ _ => rfl
-  have hg : ∀ (m : MemoryState), StateT.run (getThe MemoryState : MemorySSAM _) m = .value (m, m) :=
+  have hg : ∀ (m : MemoryState),
+      StateT.run (getThe MemoryState : MemorySSAM _) m = .value (m, m) :=
     fun _ => rfl
   have hmod : ∀ (f : MemoryState → MemoryState) (m : MemoryState),
       StateT.run (modifyThe MemoryState f : MemorySSAM Unit) m = .value ((), f m) := fun _ _ => rfl
@@ -227,7 +231,8 @@ theorem offset_add_sext (o : BitVec 64) (i : Nat) (hi : i < 2 ^ 31) (h : o.toNat
     (o + BitVec.signExtend 64 (BitVec.ofNat 32 i)).toNat = o.toNat + i := by
   rw [BitVec.toNat_add, toNat_sext64 i hi, Nat.mod_eq_of_lt h]
 
-theorem offset_add_sext4 (o : BitVec 64) (i : Nat) (hi : i < 2 ^ 31) (h : o.toNat + 4 * i < 2 ^ 64) :
+theorem offset_add_sext4 (o : BitVec 64) (i : Nat) (hi : i < 2 ^ 31)
+    (h : o.toNat + 4 * i < 2 ^ 64) :
     (o + BitVec.signExtend 64 (BitVec.ofNat 32 i) * BitVec.ofInt 64 4).toNat = o.toNat + 4 * i := by
   have h4 : (BitVec.ofInt 64 4).toNat = 4 := by decide
   rw [BitVec.toNat_add, BitVec.toNat_mul, toNat_sext64 i hi, h4]
@@ -248,10 +253,12 @@ theorem step3_eq (st : St) (s : GlobalState) (i n : Nat) (len : Pointer) {nb : N
   simp only [pick_cons, pick_nil]
   rw [h8, h1, h5]
   simp only [node3, op]; hb_denote
-  have hl := load_live (s := s) (p := { len with offset := len.offset + BitVec.signExtend 64 (BitVec.ofNat 32 i) }) hm 8
+  have hl := load_live (s := s)
+    (p := { len with offset := (len.offset + BitVec.signExtend 64 (BitVec.ofNat 32 i)) }) hm 8
     (by rw [offset_add_sext _ _ hi h64]; omega)
   simp only [ptradd_value, hl, offset_add_sext _ _ hi h64]
-  have hz : BitVec.zeroExtend 32 (B.extractLsb' (8 * (len.offset.toNat + i)) 8) = BitVec.ofNat 32 n :=
+  have hz : BitVec.zeroExtend 32 (B.extractLsb' (8 * (len.offset.toNat + i)) 8) =
+      BitVec.ofNat 32 n :=
     (zext_eq_ofNat _ _ (by omega)).2 heq
   simp only [PoisonOr.value_bind, hz, ite_true, beq_self_eq_true, hvector_head_cons,
     hvector_tail_cons, getOrUB_value, write_cons, write_nil]
@@ -274,10 +281,12 @@ theorem step3_ne (st : St) (s : GlobalState) (i n v : Nat) (len : Pointer) {nb :
   simp only [pick_cons, pick_nil]
   rw [h8, h1, h5, h7]
   simp only [node3, op]; hb_denote
-  have hl := load_live (s := s) (p := { len with offset := len.offset + BitVec.signExtend 64 (BitVec.ofNat 32 i) }) hm 8
+  have hl := load_live (s := s)
+    (p := { len with offset := (len.offset + BitVec.signExtend 64 (BitVec.ofNat 32 i)) }) hm 8
     (by rw [offset_add_sext _ _ hi h64]; omega)
   simp only [ptradd_value, hl, offset_add_sext _ _ hi h64]
-  have hz : BitVec.zeroExtend 32 (B.extractLsb' (8 * (len.offset.toNat + i)) 8) ≠ BitVec.ofNat 32 n :=
+  have hz : BitVec.zeroExtend 32 (B.extractLsb' (8 * (len.offset.toNat + i)) 8) ≠
+      BitVec.ofNat 32 n :=
     fun h => hne ((zext_eq_ofNat _ _ (by omega)).1 h)
   have hzb : (BitVec.zeroExtend 32 (B.extractLsb' (8 * (len.offset.toNat + i)) 8) ==
       BitVec.ofNat 32 n) = false := by simpa using hz

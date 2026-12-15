@@ -252,8 +252,9 @@ theorem inner_loop (K : Call s0 code len ncb nlb C Lb a L) (n : Nat) (hn : n < 2
 /-- The outer loop: `t` lengths from `n` (node 1 back to node 1, with `n = maxLen + 1` at the
 end) are `outerFold`. The bound on `vec` is round 0's (PR #62's). -/
 theorem outer_loop (K : Call s0 code len ncb nlb C Lb a L) (hmx : mx ≤ 20) :
-    ∀ t n (c : Array Nat) (v : Nat) (s : GlobalState) (st : St), n + t = mx + 1 → a ≤ c.size →
-      (v + 2 * a) * 2 ^ t ≤ a * 2 ^ 22 → Inv s0 s code ncb C a c → Frame st code len mx a →
+    ∀ t n (c : Array Nat) (v : Nat) (s : GlobalState) (st : St), n + t = mx + 1 →
+      a ≤ c.size → (v + 2 * a) * 2 ^ t ≤ a * 2 ^ 22 → Inv s0 s code ncb C a c →
+      Frame st code len mx a →
       st 5 = (PoisonOr.value (BitVec.ofNat 32 n) : LLVM.IntW 32) →
       st 6 = (PoisonOr.value (BitVec.ofNat 32 v) : LLVM.IntW 32) →
       ∃ st' s', Reach env 1 st s 1 st' s' ∧

@@ -201,6 +201,7 @@ Nothing prunes either. For the trial:
 |---|---|
 | `CONTRACT.md` | what each track provides the fleet: image, AGENTS.md, layout, results records, `check-task.sh` |
 | `targets.tsv` | the 64 functions: milestone, source lines, size, library callees (including functions whose address is taken, `bzlib.c:165-166`, `505-506`) |
+| `oracle-map.tsv` | the Oracle function each C function is proved against at L2; empty means L1 is its highest level. One row per function, in `targets.tsv` order: `oracle` (the Lean name, the same for every track), `fit` (`exact`: same computation and granularity; `part`: the proof must bridge a different interface or scope, said in `notes`; `none`) and `notes` |
 | `bugs.toml` | the bug ledger |
 | `interventions.toml` | effort spent outside the fleet |
 | `toolchains.md` | the maturity scorecards |

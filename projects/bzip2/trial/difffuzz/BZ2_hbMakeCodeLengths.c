@@ -8,19 +8,21 @@
           BZ2_hbMakeCodeLengths.ml.
 
    Preconditions. The VST and RefinedC tracks have no theorem about BZ2_hbMakeCodeLengths yet
-   (vst/results and refinedc/results/BZ2_hbMakeCodeLengths.toml: L0 and none); these are the
-   ones trial/oracle-map.tsv gives the Oracle function, which the decoding keeps:
-     - 0 < alphaSize <= 258 (BZ_MAX_ALPHA_SIZE): alphaSize = 1 + u16 % 258, and `freq` and
-       `len` have exactly alphaSize entries;
+   (vst/results/BZ2_hbMakeCodeLengths.toml: L0; refinedc/results: not ingested), so these are
+   the ones trial/oracle-map.tsv gives its Oracle function, each with how the decoding keeps it:
+     - 0 < alphaSize <= 258 (BZ_MAX_ALPHA_SIZE): alphaSize = 1 + u16 % 258;
+     - freq has alphaSize entries (the C's freq and len at least alphaSize; the Oracle's
+       alphaSize is freq.size, and its result is the C's len[0 .. alphaSize - 1]): exactly
+       alphaSize frequencies are passed to each side;
      - 0 <= freq[i] < 2^23 for every i < alphaSize, so that freq[i] << 8 is an Int32
        (huffman.c:80): every frequency is drawn below 2^23;
      - AssertH 2001, nHeap < BZ_MAX_ALPHA_SIZE + 2 (huffman.c:98), and AssertH 2002,
        nNodes < BZ_MAX_ALPHA_SIZE * 2 (huffman.c:112): nHeap = alphaSize and
        nNodes = 2 * alphaSize - 1 there, so both follow from alphaSize <= 258;
-     - maxLen >= ceil(log2 alphaSize), and maxLen < 2^31 (an Int32): maxLen is drawn from
-       ceil(log2 alphaSize) up. Below it the C and the Oracle never return (no prefix code of
-       alphaSize words is that short, and once every weight is 1 or 2 << 8 rescaling changes
-       nothing), so there is no Oracle result to compare.
+     - ceil(log2 alphaSize) <= maxLen <= 2^31 - 1 (an Int32): maxLen is drawn in that range.
+       Below it the C and the Oracle never return (no prefix code of alphaSize words is that
+       short, and once every weight is 1 or 2 << 8 rescaling changes nothing), so there is no
+       Oracle result to compare.
    These are the inputs the C accepts, and the copy has to be the Oracle on all of them. A proof
    that the C computes make_code_lengths needs more: the frequencies, 0 counted as 1, adding up
    to less than 2^23, so that every weight stays below 2^31. From 2^23 up (and alphaSize >= 2),
@@ -40,7 +42,7 @@
                 6 (r % 2^23) >> (i % 24) for symbol i (skewed by position);
                 7 r % (2^23 / a) (the sum below 2^23, where the C returns);
               bits 3-5: how maxLen is drawn from its word, from s = ceil(log2 a) up:
-                0-3 s + r % 3 (so that rounds rescale); 4 17 (sendMTFValues, compress.c:449);
+                0-3 s + r % 3 (so that rounds rescale); 4 17 (sendMTFValues, compress.c:449-451);
                 5 s + r % 32; 6 s + r % 300; 7 s + r % (2^31 - s) (any Int32)
      4 bytes  maxLen's word r
      4 bytes  per symbol, a of them: its frequency's word r (little-endian)

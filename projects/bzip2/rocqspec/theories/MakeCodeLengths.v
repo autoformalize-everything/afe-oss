@@ -21,8 +21,11 @@
     weight (huffman.c:105) is [((w1 &&& 0xffffff00) + (w2 &&& 0xffffff00)) ||| (1 + max ...)] in
     unbounded integers, the masks dropping the bits of [w1] and [w2] from 2^32 up. The C does the
     same sum in [unsigned int] and stores it in an [Int32]: the two agree while the weights stay
-    below 2^31, i.e. while the frequencies, 0 counted as 1, add up to less than 2^23. Arrays are
-    lists: [mcl_get l i] is Lean's [l[i]!] (0 past the end) and [mcl_set l i x] its
+    below 2^31, i.e. while the frequencies, 0 counted as 1, add up to less than 2^23; from there
+    on (with two symbols or more) the C's root weight is negative, and its [UPHEAP] goes past the
+    sentinel and never stops (huffman.c:37-40).
+
+    Arrays are lists: [mcl_get l i] is Lean's [l[i]!] (0 past the end) and [mcl_set l i x] its
     [l.set! i x] (no change past the end); within the preconditions no index is past the end.
     The Oracle's [Nat] subtraction ([nHeap - 1], [i - 1]) is only done on values at least 1.
 
@@ -31,8 +34,8 @@
     a bound that is enough on every input the C accepts (each says why), checked by the fuzzer:
     - [UPHEAP] from [z], [Z.to_nat z] passes: [zz] halves each pass, and at [zz = 1] the loop
       stops at the sentinel ([weight[heap[0]] = weight[0] = 0], the weights being at least 0);
-    - [DOWNHEAP] from 1 in a heap of [nh] entries, [Z.to_nat nh] passes: [zz] doubles each pass
-      and stays at most [nh];
+    - [DOWNHEAP] from 1 in a heap of [nh] entries, [Z.to_nat nh] passes: [zz] at least doubles
+      each pass and stays at most [nh] (with [nh = 0], no pass is the loop's first [break]);
     - the merge loop from [nHeap] entries, [Z.to_nat nHeap] passes: each takes [nHeap] down by 1;
     - the walk to the root ([mcl_walk]), [length parent] steps: a node's parent is a node
       numbered higher, so the walk never visits a node twice;
@@ -46,8 +49,10 @@
       2 give, at least ⌈log2 alphaSize⌉: no caller passes one) they loop forever, and
       [make_code_lengths] returns the lengths of the 33rd round.
 
-    The file builds on Rocq 9.1.1 with std++ 1.12.0 (the VST track's versions, and the
-    extraction's); it uses nothing from std++ but the prelude's lists, and plain Ltac.
+    The file builds without a warning on Rocq 9.1.1 with std++ 1.12.0 (the VST track's versions,
+    and the extraction's). Like AssignCodes.v it is plain Ltac, uses std++'s prelude only, and
+    proves its list facts by induction rather than with std++'s [insert] lemmas; it has not been
+    compiled on Rocq 9.3.0 with std++ dev (the RefinedC image) yet.
 
     trial/difffuzz/BZ2_hbMakeCodeLengths.c checks [make_code_lengths] against the Lean Oracle,
     through its extraction to OCaml (extraction/MakeCodeLengths.v). *)
@@ -149,8 +154,8 @@ Fixpoint mcl_build (k : nat) (st : mcl_state) : mcl_state :=
   | S k => mcl_build_step (mcl_build k st) (k + 1)
   end.
 
-(** [ADDWEIGHTS(w1, w2)] (huffman.c:29-31; Huffman.lean:100): the weights in the bits from 8
-    up, added, and in bits 0-7 one more than the greater depth. *)
+(** [ADDWEIGHTS(w1, w2)] (huffman.c:29-31; Huffman.lean:99-100): the weights in the bits from
+    8 up, added, and in bits 0-7 one more than the greater depth. *)
 Definition mcl_addweights (w1 w2 : Z) : Z :=
   Z.lor (Z.land w1 0xffffff00 + Z.land w2 0xffffff00)
         (1 + Z.max (Z.land w1 0xff) (Z.land w2 0xff)).

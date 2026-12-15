@@ -9,7 +9,7 @@ fails on any difference. The IR it was made from is `ir.ll`, next to this file.
 * source: `upstream/huffman.c`, SHA-256 `bdeb45f3f535546a672811b68aa87cc58fd395b28ecebc34fa3566a656a4d1d1`
 * compiler: Debian clang version 19.1.7 (3+b1); Debian LLVM version 19.1.7 Optimized build.
 * pipeline: `clang-19 -O0 -Xclang -disable-O0-optnone -emit-llvm -S`, then `opt-19 -passes=mem2reg,instnamer,simplifycfg`
-* importer: `tools/import_c.py`, SHA-256 `cbb590b38f842e66894853869e0dbbdab1e56cade2bd83deb9a81948b186fb41`
+* importer: `tools/import_c.py`, SHA-256 `1ef2f7974cffa0aa6b4780658338ffb77be5ca5636a096a2ce0622e5188a7f27`
 * 21 basic blocks, 22 nodes, 19 slots
 -/
 

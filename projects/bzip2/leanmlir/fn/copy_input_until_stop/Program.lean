@@ -10,7 +10,7 @@ fails on any difference. The IR it was made from is `ir.ll`, next to this file.
 * source: `upstream/bzlib.c`, SHA-256 `5a4d0c55818359713036026373f28ecd0d51779942dd8fe64e7123026bbf9c23`
 * compiler: Debian clang version 19.1.7 (3+b1); Debian LLVM version 19.1.7 Optimized build.
 * pipeline: `clang-19 -O0 -Xclang -disable-O0-optnone -emit-llvm -S`, then `opt-19 -passes=mem2reg,instnamer,simplifycfg`
-* importer: `tools/import_c.py`, SHA-256 `cbb590b38f842e66894853869e0dbbdab1e56cade2bd83deb9a81948b186fb41`
+* importer: `tools/import_c.py`, SHA-256 `1ef2f7974cffa0aa6b4780658338ffb77be5ca5636a096a2ce0622e5188a7f27`
 * 31 basic blocks, 36 nodes, 8 slots
 * library callees (linked by `env`): `add_pair_to_block`
 * globals (`Env.global`): `BZ2_crc32Table`

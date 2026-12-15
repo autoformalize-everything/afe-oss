@@ -11,7 +11,7 @@ import BZ2_hbAssignCodes.Oracle
   ran on its hand transcription, and on 40 pseudo-random ones (alphaSize up to 40: the
   interpreted state is a chain of `Function.update`s, slow on long runs);
 * `bsW`, which reads and writes `EState` fields and stores through a pointer loaded from the
-  struct (patch 0005's encoding), on a sequence of writes whose bytes are known.
+  struct (patch 0004's encoding), on a sequence of writes whose bytes are known.
 
 They test the importer, the CFG semantics and the patched SLLVM together. They are not proofs.
 -/

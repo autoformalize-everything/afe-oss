@@ -22,8 +22,8 @@ SLLVM operations:
   variable index sign-extended to i64 and multiplied by its element size) and `ptr.add`;
   `inbounds` is dropped (SLLVM has none: an out-of-bounds access is UB at the load or store);
 * `load`/`store` of integers: `load w`/`store w`; of pointers: `load 64` + `intToPtr` and
-  `ptrToInt` + `store 64` (patch 0005's encoding); `alloca`: `alloca` of the type's bits;
-* pointer `icmp`/`select`: `icmpPtr`/`selectPtr`; `ptrtoint`/`inttoptr`: patch 0005's casts;
+  `ptrToInt` + `store 64` (patch 0004's encoding); `alloca`: `alloca` of the type's bits;
+* pointer `icmp`/`select`: `icmpPtr`/`selectPtr`; `ptrtoint`/`inttoptr`: patch 0004's casts;
 * `br`, `switch`: the next node's index computed with `icmp eq` and `select`; each successor's
   phis written to their slots, under the same conditions (so a slot keeps its value on the
   other edges); a phi's `undef` incoming value leaves the slot unchanged;

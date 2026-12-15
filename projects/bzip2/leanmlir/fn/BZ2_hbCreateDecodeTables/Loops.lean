@@ -135,7 +135,7 @@ variable {X : Env} {s0 : GlobalState} {limit base perm len : Pointer} {mn mx : N
 
 /-! ### The loop filling `perm` (`huffman.c:180-183`, nodes 1 to 6) -/
 
-theorem perm_store_sub (K : Call s0 limit base perm len mn mx L) (k : Nat)
+theorem perm_store_sub (k : Nat)
     (hk : k < nPerm L mn mx) :
     ∀ x, 8 * (perm.offset.toNat + 4 * k) ≤ x → x < 8 * (perm.offset.toNat + 4 * k) + 32 →
       Written limit base perm (nPerm L mn mx) perm.id x :=
@@ -183,9 +183,8 @@ theorem perm_inner (K : Call s0 limit base perm len mn mx L) (i : Nat) (hi : i <
       let st2 : St := Function.update st1 11 (v32 (acc.length + 1 : Nat))
       have e5 := step5 (env X) st2 s' j (by omega) (by simp [st2, st1, h10])
       let st3 : St := Function.update (Function.update st2 9 (st2 11)) 10 (v32 (j + 1 : Nat))
-      have hF' := hF.store hSt (perm_store_sub K acc.length (by omega))
-      have hB' := hB.keep hSt (K.dNP.mono (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega))
+      have hF' := hF.store hSt (perm_store_sub (perm := perm) acc.length (by omega))
+      have hB' := hB.keep hSt (K.dNP.mono (by omega) (by omega) (by omega) (by omega))
       have hS' := hS.push j hSt
       have hA3 : Args st3 limit base perm len mn mx L.size :=
         (((hA.update (by omega) _).update (by omega) _).update (by omega) _).update (by omega) _
@@ -309,11 +308,10 @@ theorem keep_base (K : Call s0 limit base perm len mn mx L) {s s' : GlobalState}
   have hP := permList_length L mn mx
   refine ⟨fun hF => hF.store hSt fun _ h1 h2 => Or.inr (Or.inl ⟨rfl, by omega, by omega⟩),
     fun hB => hB.keep hSt ?_, fun hS => hS.keep hSt ?_, fun v hW => hW.keep hSt ?_⟩
-  · exact Disj.mono K.dNB (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  · exact Disj.mono K.dNB (by omega) (by omega) (by omega) (by omega)
   · rw [hP]
-    exact Disj.mono (Disj.symm K.dBP) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega)
-  · exact Disj.mono K.dLB (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    exact Disj.mono (Disj.symm K.dBP) (by omega) (by omega) (by omega) (by omega)
+  · exact Disj.mono K.dLB (by omega) (by omega) (by omega) (by omega)
 
 /-- A store into `limit[k]`, `k < 23`, keeps the frame, `perm[0..nPerm)` and `base`. -/
 theorem keep_limit (K : Call s0 limit base perm len mn mx L) {s s' : GlobalState} {k : Nat}
@@ -327,10 +325,8 @@ theorem keep_limit (K : Call s0 limit base perm len mn mx L) {s s' : GlobalState
   refine ⟨fun hF => hF.store hSt fun _ h1 h2 => Or.inl ⟨rfl, by omega, by omega⟩,
     fun hS => hS.keep hSt ?_, fun v hW => hW.keep hSt ?_⟩
   · rw [hP]
-    exact Disj.mono (Disj.symm K.dLP) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega)
-  · exact Disj.mono (Disj.symm K.dLB) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega)
+    exact Disj.mono (Disj.symm K.dLP) (by omega) (by omega) (by omega) (by omega)
+  · exact Disj.mono (Disj.symm K.dLB) (by omega) (by omega) (by omega) (by omega)
 
 /-! ### `for (i = 0; i < BZ_MAX_CODE_LEN; i++) base[i] = 0` (`huffman.c:185`, nodes 7 and 8) -/
 
@@ -423,7 +419,7 @@ theorem sum_loop (K : Call s0 limit base perm len mn mx L) (st0 : St) (s1 : Glob
     rw [ite_of_false (by omega)] at hy
     have hxb := below_le L k
     have hxb0 := below_nonneg L k
-    have hyb := countLoop_bound L K.len21 (k + 1)
+    have hyb := countLoop_bound L (k + 1)
     obtain ⟨s', e12, hSt⟩ := step12 (env X) st1 s (k + 1) base (sumAt (countLoop L) k)[k]!
       (sumAt (countLoop L) k)[k + 1]! (by omega) (by omega) (by simp [st1, h14'])
       (by simp [st1, hA'.base]) (by have := K.base64; omega)

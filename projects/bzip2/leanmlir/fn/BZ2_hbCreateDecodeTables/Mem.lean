@@ -229,7 +229,7 @@ theorem Disj.symm {b b' : BlockId} {lo hi lo' hi' : Nat} (h : Disj b lo hi b' lo
 /-- Sub-ranges of disjoint ranges are disjoint. -/
 theorem Disj.mono {b b' : BlockId} {lo hi lo' hi' lo2 hi2 lo2' hi2' : Nat}
     (h : Disj b lo hi b' lo' hi') (h1 : lo ≤ lo2) (h2 : hi2 ≤ hi) (h3 : lo' ≤ lo2')
-    (h4 : hi2' ≤ hi') (h5 : lo2 ≤ hi2) (h6 : lo2' ≤ hi2') : Disj b lo2 hi2 b' lo2' hi2' := by
+    (h4 : hi2' ≤ hi') : Disj b lo2 hi2 b' lo2' hi2' := by
   rcases h with h | h | h
   · exact Or.inl h
   · exact Or.inr (Or.inl (by omega))
@@ -246,7 +246,7 @@ theorem Stored.keep {s s' : GlobalState} {b : BlockId} {off w : Nat} {v : BitVec
 theorem Frame.store {s0 s s' : GlobalState} {W : BlockId → Nat → Prop} (hF : Frame s0 s W)
     {b : BlockId} {off w : Nat} {v : BitVec w} (hS : Stored s s' b off w v)
     (hsub : ∀ k, off ≤ k → k < off + w → W b k) : Frame s0 s' W :=
-  hF.trans (hS.frame.mono fun b' k ⟨hb, h1, h2⟩ => hb ▸ hsub k h1 h2)
+  hF.trans (hS.frame.mono fun _ k ⟨hb, h1, h2⟩ => hb ▸ hsub k h1 h2)
 
 /-- `p` points at `m` bytes inside a live block of `s`. -/
 def Live (s : GlobalState) (p : Pointer) (m : Nat) : Prop :=
@@ -284,19 +284,19 @@ theorem Words.keep {s s' : GlobalState} {p : Pointer} {n : Nat} {v : Array Int} 
     {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
     (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + 4 * n)) b off (off + w)) :
     Words s' p n v :=
-  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl)
 
 theorem Bytes.keep {s s' : GlobalState} {p : Pointer} {L : Array UInt8} (h : Bytes s p L)
     {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
     (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + L.size)) b off (off + w)) :
     Bytes s' p L :=
-  fun j hj => hS.keep (h j hj) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+  fun j hj => hS.keep (h j hj) (hd.mono (by omega) (by omega) le_rfl le_rfl)
 
 theorem Syms.keep {s s' : GlobalState} {p : Pointer} {acc : List Nat} (h : Syms s p acc)
     {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
     (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + 4 * acc.length)) b off (off + w)) :
     Syms s' p acc :=
-  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl)
 
 /-- A store of word `k` sets entry `k`. -/
 theorem Words.set {s s' : GlobalState} {p : Pointer} {n : Nat} {v : Array Int} (h : Words s p n v)
@@ -307,9 +307,9 @@ theorem Words.set {s s' : GlobalState} {p : Pointer} {n : Nat} {v : Array Int} (
   rw [Bzip2.Proofs.Huffman.Loops.getElem!_set!]
   by_cases hkk : k = k'
   · subst hkk
-    rw [if_pos ⟨rfl, by omega⟩]
+    rw [Bzip2.Proofs.Huffman.Loops.ite_of_true ⟨rfl, by omega⟩]
     exact hS.same
-  · rw [if_neg (fun h => hkk h.1)]
+  · rw [Bzip2.Proofs.Huffman.Loops.ite_of_false (fun h => hkk h.1)]
     exact hS.keep (h k' hk') (by right; by_cases hlt : k' < k <;> [left; right] <;> omega)
 
 /-- A store of word `acc.length` appends to the list. -/

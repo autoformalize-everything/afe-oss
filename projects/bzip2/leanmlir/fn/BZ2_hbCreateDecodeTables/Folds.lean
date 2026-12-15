@@ -137,7 +137,7 @@ theorem sumAt_get (L : Array UInt8) (hL : ∀ j < L.size, L[j]!.toNat ≤ 21) (k
   exact ⟨h.1, h.2⟩
 
 /-- The count of one length, `base[n]` before the prefix sums: between 0 and `alphaSize`. -/
-theorem countLoop_bound (L : Array UInt8) (hL : ∀ j < L.size, L[j]!.toNat ≤ 21) (n : Nat) :
+theorem countLoop_bound (L : Array UInt8) (n : Nat) :
     0 ≤ (countLoop L)[n]! ∧ (countLoop L)[n]! ≤ L.size := by
   rw [← cntAt_full]
   exact cntAt_bound L L.size n

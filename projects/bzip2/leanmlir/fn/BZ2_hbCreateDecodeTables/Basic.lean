@@ -192,6 +192,6 @@ theorem not_false1 : (BitVec.ofBool false ^^^ BitVec.ofInt 1 1 = 1#1) = True :=
 
 theorem ofBool_decide_xor_one (p : Prop) [Decidable p] :
     (BitVec.ofBool (decide p) ^^^ BitVec.ofInt 1 1 = 1#1) = ¬ p := by
-  by_cases h : p <;> simp [h] <;> decide
+  by_cases h : p <;> simp [h]
 
 end Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables

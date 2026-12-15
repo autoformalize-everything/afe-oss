@@ -74,6 +74,8 @@ def load_record(f: str):
             fail(f, f"results/{f}.toml has no `{k}`")
         elif not isinstance(rec[k], t):
             fail(f, f"results/{f}.toml: `{k}` is not a {t.__name__}")
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fail(f, f"results/{f}.toml: `terminates` is not a bool")  # optional, trial/CONTRACT.md section 8
     if rec.get("function") != f:
         fail(f, f"results/{f}.toml: function = {rec.get('function')!r}, not {f!r}")
     if rec.get("level") not in LEVELS:

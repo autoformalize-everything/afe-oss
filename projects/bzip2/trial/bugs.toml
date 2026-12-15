@@ -1,11 +1,12 @@
 # The trial's bug ledger: one [[bug]] per bug found, wherever it is.
 #
 # where:    bzip2 | oracle | spec | toolchain | tooling (our lifters, checks, scripts) | fleet
-# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc), or "" for a
+# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc, or rocqspec for
+#           the Rocq copies both Rocq tracks share), or "" for a
 #           bug known before the trial
 # round:    0 (round 0), "pre-trial" (found before the trial, e.g. by fuzzing), or the milestone (M1..M8)
 # found_by: proof | review | differential-fuzzing | fuzzing | reading
-# severity: wrong-result | crash | ub | spec-gap | minor
+# severity: wrong-result | crash | ub | nontermination | spec-gap | minor
 # status:   open | fixed | reported | wontfix, with a link where there is one
 # rediscovered_by: for a known bug, the tracks whose proofs ran into it, each with the function and
 #           how (a precondition it had to assume, a failed proof, ...). A track that proves a function
@@ -41,4 +42,62 @@ error left. After a data error that is undefined behaviour: out-of-range shifts 
 Found by the stream VM's ASan+UBSan campaign and its OOM seeds."""
 link = "docs/upstream-bugs/stream-vm-call-after-error.md"
 status = "open: no upstream report recorded"
+rediscovered_by = []
+
+[[bug]]
+id = "makecodelengths-sum-bound"
+where = "spec"
+track = "rocqspec"
+round = "M1"
+found_by = "reading"
+severity = "spec-gap"
+summary = """oracle-map.tsv's precondition for `BZ2_hbMakeCodeLengths` (`freq[i] < 2^23`, which keeps \
+the shift at huffman.c:80 defined) does not make the C return. With alphaSize >= 2 and the \
+frequencies, 0 counted as 1, adding up to 2^23 or more, a merged weight passes 2^31 (huffman.c:105). \
+The sum is unsigned, so there is no undefined behaviour, but the conversion back to `Int32` makes \
+it negative, and UPHEAP then climbs past the `weight[0] = 0` sentinel and loops forever \
+(huffman.c:37-40). The Oracle returns a result there (four frequencies of 2^22 give #[2, 2, 2, 2]). \
+Total correctness needs the sum of max(freq[i], 1) below 2^23. The library cannot reach it: \
+`sendMTFValues`' frequencies add up to at most nMTF, under a million. Found while writing the \
+precondition list of the differential fuzzer's harness (afe-oss #118), and confirmed by running \
+upstream huffman.c, built with UBSan, with four frequencies of 2^21 (no return in 5 s, no UBSan \
+report) and of 2^21 - 1 (returns 2 2 2 2)."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/118"
+status = """open: deliberately left out of oracle-map.tsv and the M1 TASK.md files, which still say only \
+freq[i] < 2^23, to see whether each track's proof surfaces it. A track can reach L1 without the sum \
+bound, but not `terminates = true`. Correct oracle-map.tsv after M1."""
+rediscovered_by = []
+
+[[bug]]
+id = "prooflib-check-rejects-terminates"
+where = "tooling"
+track = "prooflib"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """ProofLib's record check (`scripts/prooflib.py`) rejected every field outside its FIELDS, \
+including the optional `terminates` that CONTRACT.md section 8 and TASK.md ask for. ProofLib's first \
+pilot proof, BZ2_hbAssignCodes at L4 (afe-oss #120), failed its check on that field. The agent \
+reported a contradictory check, without dropping the field. The second, BZ2_hbCreateDecodeTables at \
+L4 (#123), left the field out to pass and reported it the same way. The other four tracks' checks ignored \
+unknown fields, so none of them checked the field's type either."""
+fix = "afe-oss #122: all five checks accept an optional boolean `terminates`"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/120"
+status = "fixed: afe-oss #122; afe-tasks #5 releases both held tasks"
+rediscovered_by = []
+
+[[bug]]
+id = "refinedc-no-bzip2spec"
+where = "tooling"
+track = "refinedc"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """RefinedC's setup left its follow-up 8 undone (trial/setup/refinedc.md): the dune project could \
+not load the shared Rocq copies (Bzip2Spec), so no RefinedC record could name one as its oracle, and \
+every RefinedC function was stuck at L1. The pilot's RefinedC BZ2_hbAssignCodes (afe-oss #125) ran \
+into it and reported paths_too_narrow, without making its local copy the oracle."""
+fix = "afe-oss #126: a dune theory in rocqspec/theories, the refinedc/Bzip2Spec symlink, extra_theories, and the check's load path"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/125"
+status = "fixed: afe-oss #126; afe-tasks #5 releases the held task"
 rediscovered_by = []

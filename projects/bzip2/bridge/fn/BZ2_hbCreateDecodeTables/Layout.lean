@@ -11,9 +11,9 @@ first entries of `perm`'s array holding `ps`, `base`'s holding `bs` and `limit`'
 `DState`, or in several.
 
 `Lay` names the objects the pointers point into and states what the caller guarantees of them
-(`Proof.Pre` says it without naming them). This module proves, once, what each `gep`, `load`
-and `store` of the lifted code does to `mk`: the loop proofs rewrite with these lemmas, which
-carry no side condition about other objects.
+(`Regions` and `Pre`, in `Proof.lean`, say it without naming them). This module proves, once,
+what each `gep`, `load` and `store` of the lifted code does to `mk`: the loop proofs rewrite with
+these lemmas, which carry no side condition about other objects.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables

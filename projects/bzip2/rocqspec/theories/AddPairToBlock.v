@@ -39,7 +39,7 @@
       ([crc_lxor_range]). The [Nat] [len - 4] is taken only where [len > 3], where it is the [Z]
       one, and [(len - 4).toUInt8] is [(len - 4) mod 256].
     - Arrays are lists: [ByteArray.push b x] is [b ++ [x]], [a.set! i x] is [<[i := x]> a] (both
-      leave [a] as it is past its end), and [a[i]!] is [default 0 (a !! i)].
+      leave [a] as it is past its end), and [a[i]!] is [crc_get a i] (0 past the end).
     - Each [for _ in [0:n]] loop is a [Fixpoint] over its number of passes, [n].
     Within the C's preconditions (trial/difffuzz/add_pair_to_block.c: [rl_ch s = Some ch] with
     [0 <= ch < 256], [1 <= rl_len s <= 255], [rl_crc s] below [2 ^ 32], 256 entries in
@@ -48,15 +48,14 @@
     The file builds without warnings on Rocq 9.1.1 with std++ 1.12.0 (the VST track's versions,
     and the extraction's). For Rocq 9.3.0 with std++ dev (the RefinedC track's) it keeps to what
     AssignCodes.v builds with there (rocqspec/README.md, "Rocq versions"): plain Ltac, and of
-    std++ the tactic [done], the list operations by their definitions, and one lemma,
-    [length_insert]; the other lemmas are the Rocq stdlib's [Z] and list lemmas. It has not been
-    compiled on that image yet.
+    std++ [bool_decide], the tactic [done], the list operations by their definitions and one
+    lemma, [length_insert]; the other lemmas it uses are the Rocq stdlib's ([Z.shiftr_lxor],
+    [Z.div_small_iff], [in_map_iff], ...). It has not been compiled on that image yet.
 
     trial/difffuzz/add_pair_to_block.c checks [add_pair_to_block] and [crc_table] against the
     Lean Oracle, through their extraction to OCaml (extraction/AddPairToBlock.v). *)
 From stdpp Require Import prelude.
 Local Open Scope Z_scope.
-Local Coercion Z.of_nat : nat >-> Z.
 
 (** * The CRC (oracle/Bzip2/Oracle/Crc.lean) *)
 
@@ -82,11 +81,18 @@ Definition crc_entry (i : Z) : Z := crc_entry_loop 8 (Z.shiftl i 24 mod 2 ^ 32).
 (** [Crc.table] (Crc.lean:36): entry [i] is [crc_entry i], for [i] = 0 to 255. *)
 Definition crc_table : list Z := map (λ i, crc_entry (Z.of_nat i)) (seq 0 256).
 
+(** The Oracle's [a[i]!] on an [Array UInt32]: entry [i], or [default] = 0 past the end. *)
+Definition crc_get (l : list Z) (i : nat) : Z :=
+  match l !! i with
+  | Some x => x
+  | None => 0
+  end.
+
 (** [Crc.updateByte c b] (Crc.lean:45-46), the C's [BZ_UPDATE_CRC(c, b)]
     (bzlib_private.h:167-172): the CRC state [c] after the byte [b]. *)
 Definition crc_update_byte (c b : Z) : Z :=
   Z.lxor (Z.shiftl c 8 mod 2 ^ 32)
-    (default 0 (crc_table !! Z.to_nat (Z.land (Z.lxor (Z.shiftr c 24) b) 0xff))).
+    (crc_get crc_table (Z.to_nat (Z.land (Z.lxor (Z.shiftr c 24) b) 0xff))).
 
 (** * The state (oracle/Bzip2/Oracle/Compress/Blocks.lean:67-79) *)
 
@@ -187,11 +193,18 @@ Proof.
 Qed.
 
 (** Every entry of the table, and the [0] read past its end, is a [UInt32]. *)
-Lemma crc_table_range (i : nat) : 0 ≤ default 0 (crc_table !! i) < 2 ^ 32.
+Lemma crc_table_range (i : nat) : 0 ≤ crc_get crc_table i < 2 ^ 32.
 Proof.
-  destruct (crc_table !! i) as [x|] eqn:E; simpl; [|lia].
+  unfold crc_get. destruct (crc_table !! i) as [x|] eqn:E; [|lia].
   apply crc_lookup_In in E. unfold crc_table in E. apply in_map_iff in E.
   destruct E as [k [<- _]]. apply crc_entry_range.
+Qed.
+
+(** [crc_get] is the stdlib's [nth] with default 0, which VST's [Znth] unfolds to. *)
+Lemma crc_get_nth (l : list Z) (i : nat) : crc_get l i = nth i l 0.
+Proof.
+  unfold crc_get. revert i. induction l as [|y l IH]; intros [|i]; simpl;
+    [reflexivity|reflexivity|reflexivity|apply IH].
 Qed.
 
 (** [BZ_UPDATE_CRC] leaves a [UInt32], from any state. *)

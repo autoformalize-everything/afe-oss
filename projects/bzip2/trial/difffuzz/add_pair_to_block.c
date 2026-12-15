@@ -17,6 +17,8 @@
    (rl_block st = s->block[0 .. s->nblock-1], rl_crc st = s->blockCRC, rl_in_use st = s->inUse,
    rl_ch st = Some s->state_in_ch, rl_len st = s->state_in_len), each with how the decoding below
    keeps it:
+     - s points to an EState that the function may read and write: each side takes the state
+       as a value.
      - s->state_in_ch < 256, so rl_ch st = Some ch with 0 <= ch < 256: the callers test it
        (bzlib.c:254, 277), and the Oracle's None case is that test (s->inUse[256] would be past
        the array, bzlib.c:223). ch is a byte.
@@ -24,13 +26,13 @@
        s->inUse[-4] (bzlib.c:238), and ADD_CHAR_TO_BLOCK cuts a run at 255 (bzlib.c:276). len is
        drawn in 1..255.
      - s->blockCRC is any UInt32: 0 <= rl_crc st < 2^32. Any 4 bytes, or 0xffffffff.
-     - s->inUse is its 256 entries (bzlib_private.h:237), each True or False: rl_in_use st is 256
-       flags.
+     - s->inUse has 256 entries (bzlib_private.h:237), each True (1) or False (0)
+       (bzlib_private.h:49-50), and rl_in_use st is those 256 as bools: 256 flags.
      - s->nblock = length (rl_block st), every s->block[i] below it is a byte, and the array
-       s->block points to has room for 5 more bytes (the default case writes s->block[nblock ..
-       nblock+4], bzlib.c:239-244), with nblock + 5 <= 2^31 - 1 (nblock is an Int32): nblock is
-       0..4095, each byte any. Both sides' blocks grow as they are written, so the room needs no
-       decoding.
+       s->block points to has room for 5 more bytes (the most a run writes: the default case
+       writes s->block[nblock .. nblock+4], bzlib.c:239-244), with nblock + 5 <= 2^31 - 1 (nblock
+       is an Int32): nblock is 0..4095, each byte any. Both sides' blocks grow as they are
+       written, so the room needs no decoding.
      - s->block's array and *s do not overlap (it is arr2, bzlib.c:178, 198): here the block and
        inUse are separate arrays.
      - BZ2_crc32Table holds crc_table (crctable.c:31-99): check 0 compares crc_table with the
@@ -42,8 +44,8 @@
    (difffuzz.h), so every input gives full-size arguments:
      1 byte   mode: bits 0-1, how len is drawn from its byte b:
                 1  1 + b % 6: 1..6, the switch's cases 1, 2 and 3 and its default
-                   (bzlib.c:224-245), with the count bytes 0..2;
-                2  255 - b % 8: 248..255, up to the longest run;
+                   (bzlib.c:224-246), with the count bytes 0..2;
+                2  255 - b % 8: 248..255, up to the longest run (count bytes 244..251);
                 0, 3  1 + b % 255: any length;
               bit 2: if len >= 4, ch = len - 4, so that both inUse writes (bzlib.c:223, 238) are
               to one entry;
@@ -52,7 +54,7 @@
               bit 5: blockCRC = 0xffffffff (BZ_INITIALISE_CRC, as at the start of a block,
               bzlib.c:123) instead of its 4 bytes;
               bit 6: nblock = u16 % 4096 instead of u16 % 16
-     1 byte   ch (bit 2 replaces it)
+     1 byte   ch (bit 2 may replace it)
      1 byte   len's byte b
      4 bytes  blockCRC, little-endian (bit 5 replaces it)
      2 bytes  nblock's u16, little-endian

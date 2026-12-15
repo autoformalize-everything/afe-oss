@@ -1,6 +1,4 @@
 
-type __ = Obj.t
-
 type bool =
 | True
 | False
@@ -28,8 +26,6 @@ type comparison =
 | Gt
 
 val compOpp : comparison -> comparison
-
-val id : __ -> __
 
 type sumbool =
 | Left
@@ -187,8 +183,6 @@ val not_dec : decision -> decision
 
 val bool_decide : decision -> bool
 
-val from_option : ('a1 -> 'a2) -> 'a2 -> 'a1 option -> 'a2
-
 module Coq_Z :
  sig
   val eq_dec : (z, z) relDecision
@@ -209,6 +203,8 @@ val crc_entry_loop : nat -> z -> z
 val crc_entry : z -> z
 
 val crc_table : z list
+
+val crc_get : z list -> nat -> z
 
 val crc_update_byte : z -> z -> z
 

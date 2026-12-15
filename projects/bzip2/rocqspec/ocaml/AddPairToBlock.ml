@@ -1,6 +1,4 @@
 
-type __ = Obj.t
-
 type bool =
 | True
 | False
@@ -38,11 +36,6 @@ let compOpp = function
 | Eq -> Eq
 | Lt -> Gt
 | Gt -> Lt
-
-(** val id : __ -> __ **)
-
-let id x =
-  x
 
 type sumbool =
 | Left
@@ -666,12 +659,6 @@ let bool_decide = function
 | Left -> True
 | Right -> False
 
-(** val from_option : ('a1 -> 'a2) -> 'a2 -> 'a1 option -> 'a2 **)
-
-let from_option f y = function
-| Some x -> f x
-| None -> y
-
 module Coq_Z =
  struct
   (** val eq_dec : (z, z) relDecision **)
@@ -759,19 +746,23 @@ let crc_table =
       (S (S (S (S (S (S (S (S (S (S (S (S (S (S (S (S (S (S
       O)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
+(** val crc_get : z list -> nat -> z **)
+
+let crc_get l i =
+  match lookup0 list_lookup i l with
+  | Some x -> x
+  | None -> Z0
+
 (** val crc_update_byte : z -> z -> z **)
 
 let crc_update_byte c b =
   Z.coq_lxor
     (Z.modulo (Z.shiftl c (Zpos (XO (XO (XO XH)))))
       (Z.pow (Zpos (XO XH)) (Zpos (XO (XO (XO (XO (XO XH))))))))
-    (from_option (Obj.magic id) Z0
-      (lookup0 list_lookup
-        (Z.to_nat
-          (Z.coq_land
-            (Z.coq_lxor (Z.shiftr c (Zpos (XO (XO (XO (XI XH)))))) b) (Zpos
-            (XI (XI (XI (XI (XI (XI (XI XH))))))))))
-        crc_table))
+    (crc_get crc_table
+      (Z.to_nat
+        (Z.coq_land (Z.coq_lxor (Z.shiftr c (Zpos (XO (XO (XO (XI XH)))))) b)
+          (Zpos (XI (XI (XI (XI (XI (XI (XI XH)))))))))))
 
 type rl_state = { rl_block : z list; rl_crc : z; rl_in_use : bool list;
                   rl_ch : z option; rl_len : z }

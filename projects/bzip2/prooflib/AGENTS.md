@@ -23,7 +23,7 @@ in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f
 | `objects/<obj>.toml` | `rust-obj2lean` configuration of each object | setup |
 | `Bzip2ProofLib/Atoms/<Obj>.lean` (+ `.bin`) | generated: each function and data section of `<obj>.o` as an `AtomSep.ObjLink.CodeAtom`/`ObjDataAtom` (bytes and relocations), e.g. `Bzip2ProofLib.Atoms.Huffman.bZ2_hbAssignCodesAtom` | setup |
 | `fn/<f>/decompile.toml` | `arm64-decompile` configuration of `<f>`: atom, ABI, callee signatures, dead blocks | setup; you may edit it (below) |
-| `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`) | setup; regenerated from `decompile.toml` |
+| `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`); for `BZ2_decompress` split into `Decomp/Meta.lean` and eight `Decomp/Shard<i>.lean` that build in parallel (`shards = 8`) | setup; regenerated from `decompile.toml` |
 | `fn/<f>/*.lean` | your spec and proofs (modules `fn.<f>.<Name>`) | you |
 | `results/<f>.toml` | the record: level, theorems, oracle, preconditions, uses, blocked, notes (`../trial/CONTRACT.md` §4) | you |
 | `../oracle/` | the Lean Oracle, unchanged, built here with Lean 4.35 (`lean_lib Bzip2Oracle`): `import Bzip2.Oracle.Compress.Huffman` works | nobody (read only) |
@@ -48,6 +48,7 @@ llvm-objdump -d -r --no-show-raw-insn objects/build/<obj>.o --section=.text.<f> 
 arm64-decompile --inspect --atoms Bzip2ProofLib/Atoms/<Obj>.lean --atom <atom>   # ABI, callees
 python3 scripts/prooflib.py decomp <f>    # regenerate fn/<f>/Decomp.lean after editing decompile.toml
 python3 scripts/prooflib.py facts <f>     # size, blocks, relocations, callees, data, indirect calls
+./verify.sh -j 4                          # check-task for every record (setup and review use it)
 ```
 
 `check-task.sh <f>` deletes `<f>`'s build outputs and checks, in order: the record; the C
@@ -55,9 +56,9 @@ sources; that `<f>`'s object recompiles to the pinned bytes; that the atoms and 
 regenerate to what is committed; that every module under `fn/<f>/` builds; no `sorry`, `admit`
 or `axiom`; and that each theorem in `theorems` is declared under `fn/<f>/`, rests only on
 `propext`, `Classical.choice` and `Quot.sound`, mentions `<f>`'s code atom, has the form its
-level needs (below), involves `oracle` from L2, and that `uses` are at L2+ from L3. It takes a
-few seconds for small functions (most of it is `lake build`); `BZ2_decompress`'s blocks take
-minutes.
+level needs (below), involves `oracle` from L2, and that `uses` are at L2+ from L3. It takes
+15 to 30 s for most functions (most of it is `lake build`); `BZ2_decompress`'s blocks take
+about 90 s (eight shards in parallel).
 
 ## What each level states
 

@@ -15,7 +15,7 @@
 #      `uses` has a record at L2 or above.
 #
 # Each failure is printed on a line starting with `check-task: FAIL`. Run it in the
-# afe-bzip2-prooflib image (or anywhere with clang 23.1.7, the engine's tools and vendor/).
+# afe-bzip2-prooflib image (or anywhere with clang 22.1.8, the engine's tools and vendor/).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"
@@ -38,6 +38,11 @@ eval "$(grep -E '^(level|object|oracle|theorems|atom)=' "$tmpd/vars")"
 (cd ../upstream && sha256sum -c --quiet ../prooflib/objects/SOURCES.sha256) \
   || fail "upstream C sources differ from objects/SOURCES.sha256"
 
+# 3 and 4 hold a lock: checks running in parallel (verify.sh -j) share objects/build/.
+mkdir -p objects/build
+exec 9> objects/build/.lock
+flock 9
+
 # 3. The object.
 rm -f "objects/build/$object.o"
 objects/build.sh "$object" || fail "objects/build/$object.o does not match objects/SHA256SUMS"
@@ -46,6 +51,7 @@ objects/build.sh "$object" || fail "objects/build/$object.o does not match objec
 if [ -f "objects/build/$object.o" ]; then
   python3 scripts/prooflib.py regen-check "$f" || status=1
 fi
+flock -u 9
 if [ "$level" != none ] && [ ! -f "fn/$f/Decomp.lean" ]; then
   fail "level $level but no fn/$f/Decomp.lean (decompiled blocks)"
 fi

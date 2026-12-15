@@ -12,8 +12,9 @@
 # - clang 22.1.8, the official LLVM release build (SHA-256 checked), only the binaries the track
 #   uses: clang, llvm-objdump, llvm-nm, llvm-readelf, llvm-objcopy; plus Debian's AArch64 glibc
 #   headers (libc6-dev-arm64-cross). 22.1.8 reproduces round 0's huffman.o byte for byte; 23.1.7
-#   does not (it hoists the `alphaSize < 1` test out of BZ2_hbAssignCodes' outer loop). projects/bzip2/prooflib/objects/build.sh compiles the seven
-#   library objects with it, and their SHA-256s are pinned in objects/SHA256SUMS.
+#   does not (it hoists the `alphaSize < 1` test out of BZ2_hbAssignCodes' outer loop).
+#   projects/bzip2/prooflib/objects/build.sh compiles the seven library objects with it, and
+#   their SHA-256s are pinned in objects/SHA256SUMS.
 # - google-deepmind/code-verification at COMMIT in /opt/code-verification, read-only, with its Lean
 #   libraries built (Arm64, ProofLib and its VDec decompiler library, Lean 4.35 from lean-toolchain)
 #   and its Rust tools rust-obj2lean, arm64-decompile and bv-smt (rustc 1.98.1, the repo's pin)
@@ -26,8 +27,9 @@
 # projects/bzip2/prooflib/scripts/use-image-packages.sh (the fleet's `prepare`). No network is
 # needed afterwards.
 #
-# Rebuild when COMMIT, the LLVM release, the Rust pin or prooflib/lean-toolchain changes. Changing
-# the compiler changes the objects: the pinned hashes then fail and every proof needs review.
+# 7.5 GB; about 20 minutes from scratch. Rebuild when COMMIT, the LLVM release, the Rust pin or
+# prooflib/lean-toolchain changes. Changing the compiler changes the objects: the pinned hashes
+# then fail and every proof needs review.
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ARG COMMIT=72cffaefbd014bdc9dea1765251eb851cf02914a

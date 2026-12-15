@@ -22,6 +22,7 @@ middle of one. `Oracle.lean` proves that the Oracle is these folds started from 
 public section
 
 set_option autoImplicit false
+set_option linter.deprecated false
 
 namespace Bzip2ProofLib.Fn.BZ2_hbCreateDecodeTables
 
@@ -135,5 +136,63 @@ theorem baseFold_size (Lim : Array Int) :
   induction r with
   | zero => intro i b; rfl
   | succ r ih => intro i b; rw [baseFold_succ, ih, baseStep_size]
+
+
+/-- `limit` after `huffman.c:190-197`, from the counts `C` that `huffman.c:185-186` leave in
+`base`. -/
+@[expose] def limitOf (C : Array Int) (mn mx : Nat) : Array Int :=
+  (limitFold (prefixFold C) mn (mx + 1 - mn) (Array.replicate 23 0, 0)).1
+
+/-- `base` after `huffman.c:188-199`, from the counts `C`. -/
+@[expose] def baseOf (C : Array Int) (mn mx : Nat) : Array Int :=
+  baseFold (limitOf C mn mx) (mn + 1) (mx - mn) (prefixFold C)
+
+/-- What `prefixFold` leaves after the first `m` steps. -/
+theorem prefix_inv (C : Array Int) (hC : C.size = 23) : ∀ m, m ≤ 22 →
+    ((List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C).size = 23 ∧
+    ((List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C)[0]! = C[0]! ∧
+    (∀ j, m < j → j < 23 →
+      ((List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C)[j]! = C[j]!) ∧
+    (∀ j, 1 ≤ j → j ≤ m →
+      ((List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C)[j]! =
+        C[j]! + ((List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C)[j - 1]!) := by
+  intro m
+  induction m with
+  | zero => intro _; exact ⟨hC, rfl, fun _ _ _ => rfl, fun j h1 h2 => by omega⟩
+  | succ m ih =>
+    intro hm
+    obtain ⟨hs, h0, hhi, hlo⟩ := ih (by omega)
+    rw [List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    generalize (List.range' 1 m).foldl (fun b i => b.setIfInBounds i (b[i]! + b[i - 1]!)) C = b at hs h0 hhi hlo
+    have hidx : 1 + 1 * m = m + 1 := by omega
+    rw [hidx]
+    have get_set : ∀ j, j < 23 → (b.setIfInBounds (m + 1) (b[m + 1]! + b[m + 1 - 1]!))[j]! =
+        if m + 1 = j then b[m + 1]! + b[m + 1 - 1]! else b[j]! := by
+      intro j hj
+      rw [getElem!_pos _ j (by simp [hs]; omega)]
+      by_cases hjm : m + 1 = j
+      · subst hjm; simp [hs]
+      · rw [if_neg hjm, getElem!_pos b j (by omega)]
+        exact Array.getElem_setIfInBounds_ne (by omega) hjm
+    refine ⟨by simp [hs], ?_, ?_, ?_⟩
+    · rw [get_set 0 (by omega), if_neg (by omega), h0]
+    · intro j hj1 hj2
+      rw [get_set j hj2, if_neg (by omega), hhi j (by omega) hj2]
+    · intro j hj1 hj2
+      rw [get_set j (by omega), get_set (j - 1) (by omega)]
+      by_cases hjm : m + 1 = j
+      · subst hjm
+        rw [if_pos rfl, if_neg (by omega), hhi (m + 1) (by omega) (by omega)]
+      · rw [if_neg hjm, if_neg (by omega), hlo j hj1 (by omega)]
+
+theorem prefixFold_size (C : Array Int) (hC : C.size = 23) : (prefixFold C).size = 23 :=
+  (prefix_inv C hC 22 (by omega)).1
+
+theorem prefixFold_zero (C : Array Int) (hC : C.size = 23) : (prefixFold C)[0]! = C[0]! :=
+  (prefix_inv C hC 22 (by omega)).2.1
+
+theorem prefixFold_succ (C : Array Int) (hC : C.size = 23) (j : Nat) (hj1 : 1 ≤ j) (hj2 : j < 23) :
+    (prefixFold C)[j]! = C[j]! + (prefixFold C)[j - 1]! :=
+  (prefix_inv C hC 22 (by omega)).2.2.2 j hj1 (by omega)
 
 end Bzip2ProofLib.Fn.BZ2_hbCreateDecodeTables

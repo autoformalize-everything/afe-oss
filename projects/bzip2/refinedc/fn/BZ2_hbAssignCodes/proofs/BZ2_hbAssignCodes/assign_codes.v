@@ -1,130 +1,125 @@
-(** The functional spec of [BZ2_hbAssignCodes] (upstream/huffman.c:152-166), in Rocq: the same
-    loops as [Bzip2.Oracle.Compress.Huffman.assignCodes] (oracle/Bzip2/Oracle/Compress/Huffman.lean),
-    written once per loop so that RefinedC's loop invariants can name the state after [k] outer
-    and [j] inner iterations. The state is [(code, vec)]. *)
+(** The RefinedC side of the proof of [BZ2_hbAssignCodes] (upstream/huffman.c:152-166): the types
+    its spec and loop invariants (fn/BZ2_hbAssignCodes/BZ2_hbAssignCodes.c) give to [code]'s
+    cells, two typing rules for them, and the tactic for the side goals RefinedC leaves.
+
+    - [Bzip2Spec.AssignCodes] (projects/bzip2/rocqspec/theories/AssignCodes.v) has the Oracle
+      function [assign_codes]: the shared Rocq copy of [Bzip2.Oracle.Compress.Huffman.assignCodes]
+      that trial/difffuzz/BZ2_hbAssignCodes.c checks against the Lean Oracle. It is imported, not
+      copied, so the spec's [assign_codes] is [Bzip2Spec.AssignCodes.assign_codes] itself.
+    - [assign_codes_state.v] is the C's state at a loop head in terms of the Oracle's, and the
+      lemmas that take it one step.
+
+    The C never reads [code], and its caller passes uninitialised memory there (the first block's
+    [s->code], compress.c:490, in an [EState] that bzlib.c:168 allocates and nothing writes
+    before). So the spec takes [code] uninitialised, and a cell is an [Int32] once written. *)
 From refinedc.typing Require Import typing.
+From Bzip2Spec Require Export AssignCodes.
+From bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes Require Export assign_codes_state.
 
-(** One pass of the inner loop at index [i]: a symbol of length [n] gets the next code. *)
-Definition ac_step (L : list Z) (n : Z) (st : list Z * Z) (i : nat) : list Z * Z :=
-  match L !! i with
-  | Some x => if bool_decide (x = n) then (<[i := st.2]> st.1, st.2 + 1) else st
-  | None => st
-  end.
+Section cells.
+  Context `{!typeG Σ}.
 
-(** The first [j] passes of the inner loop, for length [n]. *)
-Fixpoint ac_inner (L : list Z) (n : Z) (j : nat) (st : list Z * Z) : list Z * Z :=
-  match j with
-  | O => st
-  | S j => ac_step L n (ac_inner L n j st) j
-  end.
+  (** A cell the C has written holds an [Int32]; the others are uninitialised. *)
+  Definition code_cell (o : option Z) : type :=
+    match o with Some x => (x @ int i32)%I | None => uninit i32 end.
 
-(** The first [k] passes of the outer loop over [a] symbols, from length [mn]: each runs the
-    inner loop for length [mn + k], then shifts [vec] left by one. *)
-Fixpoint ac_outer (L : list Z) (a : nat) (mn : Z) (k : nat) (st : list Z * Z) : list Z * Z :=
-  match k with
-  | O => st
-  | S k => let st' := ac_inner L (mn + k) a (ac_outer L a mn k st) in (st'.1, st'.2 ≪ 1)
-  end.
+  (** The postcondition's [code]: [cs !! i] where [mn ≤ Ls !! i ≤ mx], uninitialised elsewhere. *)
+  Definition code_cells (Ls : list Z) (mn mx : Z) (cs : list Z) : list type :=
+    zip_with (λ l x, if bool_decide (mn ≤ l ≤ mx) then (x @ int i32)%I else uninit i32) Ls cs.
 
-(** The state when the outer loop reaches length [n]: [n - mn] passes done. The loop invariants
-    use this form, so that RefinedC finds the state from the value of the C variable [n]. *)
-Definition ac_before (L : list Z) (a : nat) (mn n : Z) (st : list Z * Z) : list Z * Z :=
-  ac_outer L a mn (Z.to_nat (n - mn)) st.
+  Lemma code_cells_mn L a mn : code_cell <$> ac_code L a mn mn 0 = replicate a (uninit i32).
+  Proof. by rw ac_code_mn fmap_replicate. Qed.
 
-(** [assignCodes length minLen maxLen] of the Lean Oracle: start from zeros. *)
-Definition assign_codes (L : list Z) (mn mx : Z) : list Z :=
-  (ac_before L (length L) mn (mx + 1) (replicate (length L) 0, 0)).1.
+  Lemma code_cells_end L a mn mx :
+    (a ≤ length L)%nat →
+    code_cell <$> ac_code L a mn (mx + 1) 0 =
+      code_cells (take a L) mn mx (assign_codes (take a L) mn mx).
+  Proof.
+    move => ?. rw ac_code_end //. apply list_eq => i.
+    rw /code_cells list_lookup_fmap !lookup_zip_with.
+    destruct (take a L !! i), (assign_codes (take a L) mn mx !! i) => //=.
+    by case_bool_decide.
+  Qed.
 
-(** * Facts for the loop invariants *)
+  (** Not used by the proof, but what a caller gets from the postcondition: when every length is
+      in [[mn, mx]] (as in [sendMTFValues], which takes [minLen] and [maxLen] as their minimum and
+      maximum, compress.c:482-487), every cell holds the Oracle's code, as an [Int32]. *)
+  Lemma code_cells_in_range Ls mn mx :
+    Forall (λ l, mn ≤ l ≤ mx) Ls →
+    code_cells Ls mn mx (assign_codes Ls mn mx) = (assign_codes Ls mn mx `at_type` int i32)%I.
+  Proof.
+    move => HLs. apply list_eq => i.
+    rw /code_cells lookup_zip_with list_lookup_fmap.
+    destruct (Ls !! i) as [l|] eqn:Hl.
+    - destruct (assign_codes Ls mn mx !! i) => //=.
+      have ? : mn ≤ l ≤ mx by exact: (Forall_lookup_1 _ _ _ _ HLs Hl).
+      by case_bool_decide.
+    - rw (lookup_ge_None_2 (assign_codes Ls mn mx)) //.
+      rw assign_codes_length. by apply lookup_ge_None_1.
+  Qed.
 
-Lemma ac_step_length L n st i : length (ac_step L n st i).1 = length st.1.
-Proof. rw /ac_step. repeat case_match => //=. by rw length_insert. Qed.
+  (** A cell has the layout of [i32], written or not: [code[i] = vec] may overwrite it. *)
+  Lemma code_cell_has_op_type o : (code_cell o).(ty_has_op_type) (UntypedOp i32) MCNone.
+  Proof. by destruct o. Qed.
 
-Lemma ac_inner_length L n j st : length (ac_inner L n j st).1 = length st.1.
-Proof. induction j => //=. by rw ac_step_length. Qed.
+  (** A cell holding [x] is a written cell holding [x]. *)
+  Lemma subsume_int_code_cell A M l β (x : Z) (o : A → option Z) T :
+    (∃ y, ⌜o y = Some x⌝ ∗ T y)
+    ⊢ subsume (l ◁ₗ{β} x @ int i32) M (λ y : A, l ◁ₗ{β} code_cell (o y)) T.
+  Proof. iIntros "[%y [%Ho HT]] Hl !>". iExists y. rw Ho. iFrame. Qed.
+  Definition subsume_int_code_cell_inst := [instance subsume_int_code_cell].
+  Global Existing Instance subsume_int_code_cell_inst.
+End cells.
 
-Lemma ac_outer_length L a mn k st : length (ac_outer L a mn k st).1 = length st.1.
-Proof. induction k => //=. by rw ac_inner_length. Qed.
+Global Hint Extern 0 (TCDone (ty_has_op_type (code_cell _) _ _)) =>
+  (apply code_cell_has_op_type) : typeclass_instances.
 
-Lemma ac_before_length L a mn n st : length (ac_before L a mn n st).1 = length st.1.
-Proof. apply ac_outer_length. Qed.
-
-Lemma ac_inner_succ L n j st : ac_inner L n (j + 1) st = ac_step L n (ac_inner L n j st) j.
-Proof. by rw Nat.add_1_r. Qed.
-
-(** A symbol of the current length gets the current [vec] as its code. *)
-Lemma ac_inner_hit L n j st :
-  L !! j = Some n → (j < length st.1)%nat →
-  (ac_inner L n (j + 1) st).1 !!! j = (ac_inner L n j st).2.
-Proof.
-  move => Hj ?. rw ac_inner_succ /ac_step Hj bool_decide_true //=.
-  rw list_lookup_total_insert ac_inner_length decide_True //; lia.
-Qed.
-
-Lemma ac_before_mn L a mn st : ac_before L a mn mn st = st.
-Proof. by rw /ac_before Z.sub_diag. Qed.
-
-Lemma ac_before_succ L a mn n st :
-  mn ≤ n →
-  ac_before L a mn (n + 1) st =
-    ((ac_inner L n a (ac_before L a mn n st)).1, (ac_inner L n a (ac_before L a mn n st)).2 ≪ 1).
-Proof.
-  move => ?. rw /ac_before.
-  replace (Z.to_nat (n + 1 - mn)) with (S (Z.to_nat (n - mn))) by lia. simpl.
-  by replace (mn + Z.of_nat (Z.to_nat (n - mn))) with n by lia.
-Qed.
-
-Lemma ac_step_vec L n st i : st.2 ≤ (ac_step L n st i).2 ≤ st.2 + 1.
-Proof. rw /ac_step. repeat case_match => //=; lia. Qed.
-
-Lemma ac_inner_vec L n j st : st.2 ≤ (ac_inner L n j st).2 ≤ st.2 + j.
-Proof. induction j => /=; [lia|]. pose proof (ac_step_vec L n (ac_inner L n j st) j). lia. Qed.
-
-(** [vec] after [k] outer passes is at most [a * (2^(k+1) - 2)]: each pass adds at most [a],
-    then doubles. *)
-Lemma ac_outer_vec L a mn k c :
-  0 ≤ (ac_outer L a mn k (c, 0)).2 ≤ a * (2 ^ (k + 1) - 2).
-Proof.
-  induction k as [|k IH] => /=; [lia|].
-  pose proof (ac_inner_vec L (mn + k) a (ac_outer L a mn k (c, 0))) as H.
-  rw Z.shiftl_mul_pow2; [|lia].
-  replace (Z.of_nat (S k) + 1) with ((Z.of_nat k + 1) + 1) by lia.
-  rw Z.pow_succ_r; [|lia]. nia.
-Qed.
-
-(** In the inner loop ([mn ≤ n ≤ mx ≤ 20], [a ≤ 258]) [vec] stays below [258 * (2^21 - 1)],
-    so neither [vec++] nor [vec <<= 1] overflows an [Int32]. *)
-Lemma ac_vec_bound L a mn n j c :
-  0 ≤ mn → mn ≤ n → n ≤ 20 → (j ≤ a)%nat → (a ≤ 258)%nat →
-  0 ≤ (ac_inner L n j (ac_before L a mn n (c, 0))).2 ≤ 258 * (2 ^ 21 - 1).
-Proof.
-  move => ?????. rw /ac_before.
-  pose proof (ac_outer_vec L a mn (Z.to_nat (n - mn)) c) as Ho.
-  pose proof (ac_inner_vec L n j (ac_outer L a mn (Z.to_nat (n - mn)) (c, 0))) as Hi.
-  assert (2 ^ (Z.to_nat (n - mn) + 1) ≤ 2 ^ 21).
-  { apply Z.pow_le_mono_r; lia. }
-  nia.
-Qed.
-
-(** The side goals RefinedC leaves in [BZ2_hbAssignCodes]: at a loop's exit fix the counter
-    ([j = a], [n = mx + 1]); unfold one more pass; put the bounds and lengths in the context;
-    then RefinedC's own [solve_goal]. *)
+(** The side goals RefinedC leaves in [BZ2_hbAssignCodes]. Put [vec]'s bound in the context
+    (against overflow of [vec++] and [vec <<= 1]); turn "[length[j]] is [y], and [y ≠ n]" into
+    [L !! j ≠ Some n]; at a loop's exit fix its counter ([j = a], [n = mx + 1]); take one step of
+    the loop that the goal is about (the result at the outer loop's exit; [code[j] = vec] or
+    nothing at an inner pass; the end of an outer pass); then RefinedC's own [solve_goal]. *)
 Ltac ac_solve :=
   try match goal with
-  | |- context [ac_inner ?L ?n ?j (ac_before ?L ?a ?mn ?n (?c, 0))] =>
-      opose proof* (ac_vec_bound L a mn n j c); [lia..|]
+  | |- context [ac_state ?L ?a ?mn ?n ?j] =>
+      opose proof* (ac_state_vec L a mn n j); [lia..|]
+  end;
+  try match goal with
+  | H : ?L !! ?j = Some ?y, Hne : ?y ≠ ?n |- _ =>
+      assert (L !! j ≠ Some n) by (rw H; by intros [= ?])
   end;
   try match goal with j : nat, a : nat |- _ => assert (j = a) by lia; subst j end;
+  try match goal with nv : Z, mx : Z |- _ => assert (nv = mx + 1) by lia; subst nv end;
   try match goal with
-  | |- (ac_before ?L ?a ?mn ?x ?st).1 = (ac_before ?L ?a ?mn ?y ?st).1 => by replace x with y by lia
+  | |- _ = code_cells _ _ _ _ => rw code_cells_end; [|lia]
   end;
-  try (rw ac_inner_hit; [|done|rw ?ac_before_length /=; lia]);
-  rw ?ac_inner_succ ?ac_before_mn ?ac_inner_length ?ac_before_length;
-  try (rw ac_before_succ; [|lia]);
+  try match goal with
+  | H : ?L !! ?j = Some ?n |- ac_code ?L ?a ?mn ?n (?j + 1) !!! ?j = _ =>
+      rw (ac_code_hit_lookup L a mn n j H); [|lia]
+  end;
+  try match goal with
+  | H : ?L !! ?j = Some ?n |- context [ac_state ?L ?a ?mn ?n (?j + 1)] =>
+      rw (ac_state_hit L a mn n j H)
+  end;
+  try match goal with
+  | H : ?L !! ?j = Some ?n |- context [ac_code ?L ?a ?mn ?n (?j + 1)] =>
+      rw (ac_code_hit L a mn n j H); [|lia]
+  end;
+  try match goal with
+  | H : ?L !! ?j ≠ Some ?n |- context [ac_state ?L ?a ?mn ?n (?j + 1)] =>
+      rw (ac_state_miss L a mn n j H)
+  end;
+  try match goal with
+  | H : ?L !! ?j ≠ Some ?n |- context [ac_code ?L ?a ?mn ?n (?j + 1)] =>
+      rw (ac_code_miss L a mn n j H)
+  end;
+  try match goal with
+  | |- context [ac_state ?L ?a ?mn (?n + 1) 0] => rw (ac_state_next L a mn n); [|lia]
+  end;
+  try match goal with
+  | |- context [ac_code ?L ?a ?mn (?n + 1) 0] => rw (ac_code_next L a mn n); [|lia]
+  end;
+  rw ?ac_state_mn ?code_cells_mn ?length_insert ?ac_code_length ?list_fmap_insert;
   try match goal with |- _ ≪ 1 ≤ _ => rw Z.shiftl_mul_pow2; [|lia] end;
-  try rw /ac_step;
-  repeat match goal with H : ?L !! ?j = Some _ |- context [?L !! ?j] => rw H end;
-  try (rw bool_decide_true; [|done]);
   try (rw list_subequiv_insert_in_r; [|set_solver]);
-  try (rw list_lookup_total_insert; [|rw ?ac_inner_length ?ac_before_length /=; lia]);
   solve_goal.

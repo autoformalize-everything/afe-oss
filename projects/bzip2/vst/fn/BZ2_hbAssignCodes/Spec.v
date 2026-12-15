@@ -5,12 +5,12 @@
     The postcondition applies the Oracle function itself: [Bzip2Spec.AssignCodes.assign_codes]
     (rocqspec/theories/AssignCodes.v), the Rocq copy of
     [Bzip2.Oracle.Compress.Huffman.assignCodes], to the first [alphaSize] lengths, as the
-    Oracle's [length] ([alphaSize = length.size]). The Oracle starts [code] from zeros and gives
-    every symbol a code; the C writes [code[i]] only for a symbol whose length is in
-    [[minLen, maxLen]] (huffman.c:163) and leaves every other entry as it was, possibly
-    uninitialized. So the postcondition says, entry by entry: the Oracle's code where the C
-    writes, the old contents elsewhere. When every length is in [[minLen, maxLen]], as
-    sendMTFValues makes sure (compress.c:481-489), that is
+    Oracle's [length] ([alphaSize = length.size]). The Oracle starts [code] from zeros, the C
+    from whatever [code] holds (possibly uninitialized); both set [code[i]] only for a symbol
+    whose length is in [[minLen, maxLen]] (huffman.c:161-163), so every other entry is 0 in the
+    Oracle's result and unchanged in the C's. The postcondition says it entry by entry: the
+    Oracle's code where the C writes, the old contents elsewhere. When every length is in
+    [[minLen, maxLen]], as sendMTFValues makes sure (compress.c:482-489), that is
     [code[0..alphaSize) = assign_codes length[0..alphaSize) minLen maxLen]: Post.v. *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.huffman_env.

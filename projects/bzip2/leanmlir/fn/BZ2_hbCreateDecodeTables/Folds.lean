@@ -2,6 +2,7 @@ import Bzip2.Proofs.Huffman.DecodeTables
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Algebra.Order.Ring.Canonical
+import Mathlib.Algebra.Order.GroupWithZero.Basic
 
 /-!
 # `BZ2_hbCreateDecodeTables`: the Oracle's loops after `k` passes
@@ -241,5 +242,39 @@ theorem fixAt_get_ge (Lim B : Array Int) (mn k : Nat) (n : Nat) (hn : mn + 1 + k
   | zero => rfl
   | succ k ih =>
     rw [fixAt_succ, getElem!_set!, ite_of_false (by omega), ih (by omega)]
+
+/-- With at most 258 lengths, each at most 21, and `mn + k ≤ 21`: in pass `k` of the `limit`
+loop, `vec` and the count it adds (`base[i+1] - base[i]`) are non-negative and twice their sum is
+at most `2^22 * 258 < 2^31`. -/
+theorem limAt_bound (L : Array UInt8) (hL : ∀ j < L.size, L[j]!.toNat ≤ 21) (ha : L.size ≤ 258)
+    (mn k : Nat) (hk : mn + k ≤ 21) :
+    0 ≤ (limAt (sumLoop (countLoop L)) mn k).2 ∧
+    0 ≤ (sumLoop (countLoop L))[mn + k + 1]! - (sumLoop (countLoop L))[mn + k]! ∧
+    ((limAt (sumLoop (countLoop L)) mn k).2 +
+      ((sumLoop (countLoop L))[mn + k + 1]! - (sumLoop (countLoop L))[mn + k]!)) * 2 ≤
+      2 ^ 22 * 258 := by
+  have hB : ∀ n < 23, (sumLoop (countLoop L))[n]! = below L n :=
+    fun n hn => sumLoop_get' L hL n hn
+  have hmono : ∀ n m, n ≤ m → m < 23 →
+      (sumLoop (countLoop L))[n]! ≤ (sumLoop (countLoop L))[m]! := fun n m h hm => by
+    rw [hB n (by omega), hB m hm]; exact below_mono L h
+  have h1 := limAt_vec (sumLoop (countLoop L)) mn hmono (k + 1) (by omega)
+  rw [limAt_succ] at h1
+  have h0 := limAt_vec (sumLoop (countLoop L)) mn hmono k (by omega)
+  have hd := hmono (mn + k) (mn + k + 1) (by omega) (by omega)
+  have hm := hmono mn (mn + k + 1) (by omega) (by omega)
+  have hb1 : (sumLoop (countLoop L))[mn + k + 1]! ≤ 258 := by
+    rw [hB _ (by omega)]; have := below_le L (mn + k + 1); omega
+  have hb0 : 0 ≤ (sumLoop (countLoop L))[mn]! := by
+    rw [hB _ (by omega)]; exact below_nonneg L mn
+  have hp : (2 : Int) ^ (k + 1) ≤ 2 ^ 22 := pow_le_pow_right₀ (by norm_num) (by omega)
+  have hp0 : (1 : Int) ≤ 2 ^ (k + 1) := one_le_pow₀ (by norm_num)
+  refine ⟨h0.1, by omega, ?_⟩
+  have h2 := h1.2
+  rw [show mn + (k + 1) = mn + k + 1 by omega] at h2
+  have h3 : (2 : Int) ^ (k + 1) * ((sumLoop (countLoop L))[mn + k + 1]! -
+      (sumLoop (countLoop L))[mn]!) ≤ 2 ^ 22 * 258 := by
+    nlinarith
+  exact h2.trans h3
 
 end Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables

@@ -85,3 +85,19 @@ fix = "afe-oss #122: all five checks accept an optional boolean `terminates`"
 link = "https://github.com/autoformalize-everything/afe-oss/pull/120"
 status = "fixed: afe-oss #122 (pending merge); afe-tasks #5 releases both held tasks"
 rediscovered_by = []
+
+[[bug]]
+id = "refinedc-no-bzip2spec"
+where = "tooling"
+track = "refinedc"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """RefinedC's setup left its follow-up 8 undone (trial/setup/refinedc.md): the dune project could \
+not load the shared Rocq copies (Bzip2Spec), so no RefinedC record could name one as its oracle, and \
+every RefinedC function was stuck at L1. The pilot's RefinedC BZ2_hbAssignCodes (afe-oss #125) ran \
+into it and reported paths_too_narrow, without making its local copy the oracle."""
+fix = "afe-oss #126: a dune theory in rocqspec/theories, the refinedc/Bzip2Spec symlink, extra_theories, and the check's load path"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/125"
+status = "fixed: afe-oss #126 (pending merge); afe-tasks #5 releases the held task"
+rediscovered_by = []

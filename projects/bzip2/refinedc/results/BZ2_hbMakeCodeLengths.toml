@@ -1,0 +1,8 @@
+function = "BZ2_hbMakeCodeLengths"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: two block-scoped locals with the same name (RefinedC puts all locals of a function in one scope). refinedc check: Not implemented: Variable name collision with [zz]."
+notes = "L0 sweep by setup; error at fn/BZ2_hbMakeCodeLengths/BZ2_hbMakeCodeLengths.c:108:64-66. Only the first error is known: later constructs are not reached."

@@ -1,21 +1,54 @@
-# RefinedC experiment: `BZ2_hbAssignCodes` in Rocq
+# The RefinedC track
 
-An experiment for WS6: the same function as the Lean bridge in PR #62 (`bridge/`), verified
-with [RefinedC](https://gitlab.mpi-sws.org/iris/refinedc) instead. RefinedC reads C through
-Cerberus, translates it to a deep embedding of its Caesium C semantics in Rocq, and proves
-annotated specs with its Lithium automation in Iris separation logic.
+bzip2's functions verified with [RefinedC](https://gitlab.mpi-sws.org/iris/refinedc): RefinedC
+reads annotated C through Cerberus, translates it to a deep embedding of its Caesium C semantics
+in Rocq, and proves the annotated specs with its Lithium automation in Iris separation logic.
+This is one of the five tracks of the bzip2 trial (`../trial/README.md`); `AGENTS.md` is how a
+fleet agent takes a function through the levels, and the layout is described there.
 
 ```sh
-./docker/build-image.sh                    # once: the toolchain image afe-refinedc:e52b77f
-./rc.sh refinedc check src/hb_assign_codes.c
-python3 tools/check_source.py              # the function is upstream's text plus annotations
+docker build -t afe-bzip2-refinedc:dev ../../../images/bzip2-refinedc   # once (base: docker/build-image.sh)
+./check-task.sh BZ2_hbAssignCodes        # one function, cold, in the image
+./verify.sh -j 2                         # every function with a record
+./rc.sh refinedc check fn/BZ2_hbAssignCodes/BZ2_hbAssignCodes.c   # any command in the image
 ```
 
-## What is proved
+| Path | What it is |
+|---|---|
+| `fn/<f>/<f>.c` | the function's upstream file without its other functions, plus annotations (`tools/fnskel.py`) |
+| `fn/<f>/proofs/<f>/` | its Rocq files; `refinedc check` writes `generated_*.v` there (not committed) |
+| `results/<f>.toml` | the record of the level reached (trial/CONTRACT.md §4) |
+| `include/` | upstream's `bzlib.h` and `bzlib_private.h`, where shared struct annotations would go |
+| `tools/fnskel.py` | generates and checks the per-function files; checks callee spec copies (L3) |
+| `tools/check_task.py` | the check behind `check-task.sh` |
+| `docker/` | builds the toolchain base image `afe-refinedc:e52b77f` (round 0) |
 
-`src/hb_assign_codes.c` is `upstream/huffman.c:152-166` with `[[rc::...]]` lines added
-(`tools/check_source.py` checks that). Given the same preconditions as PR #62's
-`hbAssignCodes_refines`:
+## Status
+
+Setup took every function of `../trial/targets.tsv` through RefinedC's frontend and Rocq:
+
+| Milestone | Functions | L0 or above | Not ingested (`level = "none"`) |
+|---|---|---|---|
+| M1 Huffman | 3 | 2 (`BZ2_hbAssignCodes` at L1) | 1 |
+| M2 Small helpers | 15 | 14 | 1 |
+| M3 Fallback sort | 3 | 1 | 2 |
+| M4 Main sort | 6 | 3 | 3 |
+| M5 Compress block | 3 | 1 | 2 |
+| M6 Decompress block | 3 | 2 | 1 |
+| M7 Stream API | 14 | 11 | 3 |
+| M8 stdio layer | 17 | 14 | 3 |
+| **All** | **64** | **48** | **16** |
+
+`results/<f>.toml` has each function's outcome, and `AGENTS.md` ("Known limits of the
+toolchain") what the frontend rejects: string literals (9 functions, 6 of them only through
+`VPrintf`), two block-scoped locals of the same name (5), a cast to void (1), integer + pointer
+(1). `BZ2_hbAssignCodes` is at L1 from round 0 (below).
+
+## Round 0: `BZ2_hbAssignCodes`
+
+`fn/BZ2_hbAssignCodes/BZ2_hbAssignCodes.c` is `upstream/huffman.c` reduced to the function, with
+`[[rc::...]]` lines added (`tools/fnskel.py check` checks that). Given the same preconditions as
+PR #62's `hbAssignCodes_refines`:
 - `code` and `length` are disjoint arrays: they are separately owned;
 - `0 ≤ minLen ≤ maxLen ≤ 20`, `alphaSize ≤ 258`;
 - `alphaSize` is at most each array's length.
@@ -24,24 +57,27 @@ The proof shows that:
 - the function has no undefined behaviour in Caesium: no out-of-bounds access and no signed
   overflow in `vec++`, `vec <<= 1` or `n++`;
 - it reads `length` without changing it;
-- it leaves `code` equal to `(ac_before L a mn (mx + 1) (c, 0)).1`.
+- if it returns, it leaves `code` equal to `(ac_before L a mn (mx + 1) (c, 0)).1`.
 
-That last value is the Rocq copy of the Oracle's loops, `src/proofs/hb_assign_codes/assign_codes.v`,
-started from the array's initial contents `c`. `Print Assumptions type_BZ2_hbAssignCodes` says
-*Closed under the global context*: no axioms (`print_assumptions.v`).
+RefinedC proves partial correctness: termination is not part of the statement (`AGENTS.md`).
+`ac_before` is the Rocq copy of the Oracle's loops,
+`fn/BZ2_hbAssignCodes/proofs/BZ2_hbAssignCodes/assign_codes.v`, started from the array's initial
+contents `c`. `Print Assumptions type_BZ2_hbAssignCodes` says *Closed under the global context*:
+no axioms (`check-task.sh` prints it).
 
-Not done: the analogue of PR #62's `outerFold_eq_assignCodes`, i.e. that for symbols whose
-lengths lie in `[minLen, maxLen]` the result equals `assign_codes` (the Oracle, started from
-zeros). That is a lemma about two pure functions, the same argument as in Lean, and involves
-no C.
+Not done, and the reason the record says L1, not L2: the analogue of PR #62's
+`outerFold_eq_assignCodes`, i.e. that for symbols whose lengths lie in `[minLen, maxLen]` the
+result equals `assign_codes` (the Oracle, started from zeros). That is a lemma about two pure
+functions, the same argument as in Lean, and involves no C. The Oracle copy is also to move to
+`Bzip2Spec.AssignCodes` (`projects/bzip2/rocqspec/`), which has the same definitions.
 
-## Effort
+### Effort (round 0)
 
 | | RefinedC (this directory) | Lean bridge (PR #62) |
 |---|---|---|
 | Spec and proof written by hand | 22 annotation lines in the C, 106 lines of Rocq: spec, 12 lemmas, one 19-line tactic | ~200 lines for the function (loops, entry, BitVec facts) + 52 in `Ops.lean` |
 | Memory, bounds, UB side conditions | automatic | by hand (BitVec lemmas) |
-| Check time | ~14 s for the whole project | — |
+| Check time | ~14 s for the whole project (round 0's file had only the function and two typedefs; in the per-function layout, with all of huffman.c's declarations, ~1 min) | — |
 | Iterations to a passing proof | 8 runs of `refinedc check` | — |
 
 The PR #62 column does not count the ~150 Lean lines relating its result to the Oracle (the
@@ -75,9 +111,9 @@ peer-reviewed model, but its own.
 
 ## Costs and open points
 
-- **Two spec languages:** the spec is a hand copy of the Lean Oracle in Rocq. Nothing
-  connects the two, so a person has to check that they agree. This is the main cost of using
-  RefinedC in a Lean project.
+- **Two spec languages:** the spec is a hand copy of the Lean Oracle in Rocq. No proof
+  connects the two; the trial's differential fuzzer (`../trial/README.md`) tests each copy against
+  the Lean Oracle. This is the main cost of using RefinedC in a Lean project.
 - **Toolchain:** a second prover (Rocq 9.3, Iris, stdpp, Lithium) in a 4.6 GB image. RefinedC
   moves fast: this used a commit from the day of the experiment, and pinning dune 3.23.1 was
   needed to build its pinned Cerberus.

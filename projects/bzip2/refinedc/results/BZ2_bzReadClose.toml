@@ -1,0 +1,8 @@
+function = "BZ2_bzReadClose"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a cast to void, `(void)f(...)`, which RefinedC's frontend does not translate. refinedc check: Not implemented: op_type_of (Void)"
+notes = "L0 sweep by setup; error at fn/BZ2_bzReadClose/BZ2_bzReadClose.c:201:7-49 (cursor: 201:7). Only the first error is known: later constructs are not reached."

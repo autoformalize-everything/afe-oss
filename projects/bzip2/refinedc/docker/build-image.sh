@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the afe-refinedc:e52b77f image that rc.sh uses: RefinedC e52b77f (2026-12-04), Rocq 9.3,
+# Build the toolchain base image afe-refinedc:e52b77f (images/bzip2-refinedc/Dockerfile builds the fleet image afe-bzip2-refinedc:dev on it): RefinedC e52b77f (2026-12-04), Rocq 9.3,
 # Iris and Cerberus from RefinedC's pins. Installed in a memory-capped container, then committed
 # (a memory limit on `docker build` is not enforced under BuildKit). Takes a while: it builds
 # Rocq, Iris and RefinedC from source.

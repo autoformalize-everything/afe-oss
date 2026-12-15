@@ -1,0 +1,8 @@
+function = "fallbackSort"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/fallbackSort/fallbackSort.c:213:24-60. The string literals are in VPrintf (verbose output). With -DBZ_NO_STDIO RefinedC ingests it. Only the first error is known: later constructs are not reached."

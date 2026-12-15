@@ -1,0 +1,8 @@
+function = "BZ2_bzDecompressEnd"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzDecompressEnd.bzDecompressEnd_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzDecompressEnd/Decomp.lean (465 lines), 13 LowIR blocks of the 39 instructions of bZ2_bzDecompressEndAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 4. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

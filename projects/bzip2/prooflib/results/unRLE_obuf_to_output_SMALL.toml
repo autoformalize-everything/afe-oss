@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_SMALL"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.unRLE_obuf_to_output_SMALL.unRLE_obuf_to_output_SMALL_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/unRLE_obuf_to_output_SMALL/Decomp.lean (2740 lines), 58 LowIR blocks of the 413 instructions of unRLE_obuf_to_output_SMALLAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 9 addLo12, 9 adrpHi21, 10 call26. Calls: BZ2_indexIntoF x10. Data: BZ2_crc32Table x8, BZ2_rNums x10. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

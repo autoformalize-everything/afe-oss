@@ -1,0 +1,8 @@
+function = "generateMTFValues"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "arm64-decompile fails with `cannot materialize32 EntrySp(-320)`: `sub w15, w15, w12` (+0x98) takes the low 32 bits of a stack address (`j = ryy_j - &(yy[0])`, compress.c:162, a pointer difference into the local array yy[256] computed in 32 bits); declaring the alloca (`--allocas 0:256`) does not help. Needs the decompiler to model 32-bit views of stack addresses"
+notes = "131 instructions in objects/build/compress.o (atom generateMTFValuesAtom); relocations: 2 call26; calls: makeMaps_e, memset; data: none; indirect calls (blr): 0."

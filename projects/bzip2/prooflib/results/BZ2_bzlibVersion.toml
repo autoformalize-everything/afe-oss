@@ -1,0 +1,8 @@
+function = "BZ2_bzlibVersion"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzlibVersion.bzlibVersion_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzlibVersion/Decomp.lean (105 lines), 1 LowIR blocks of the 3 instructions of bZ2_bzlibVersionAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: str1_1_off607 x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

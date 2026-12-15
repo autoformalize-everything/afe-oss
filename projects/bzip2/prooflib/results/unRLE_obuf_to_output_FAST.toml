@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_FAST"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST.unRLE_obuf_to_output_FAST_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/unRLE_obuf_to_output_FAST/Decomp.lean (2836 lines), 70 LowIR blocks of the 321 instructions of unRLE_obuf_to_output_FASTAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 3 addLo12, 3 adrpHi21. Calls: none. Data: BZ2_rNums x2, BZ2_crc32Table x4. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

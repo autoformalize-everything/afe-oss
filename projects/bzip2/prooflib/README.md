@@ -1,5 +1,15 @@
 # ProofLib experiment: `BZ2_hbAssignCodes` as AArch64 machine code
 
+> **Trial layout (bzip2 trial, phase 1).** This directory now holds the whole library in the
+> trial's per-function layout: see `AGENTS.md`. Round 0's files moved:
+> `Bzip2ProofLib/{Spec,Bytes,HbAssignCodes}.lean` to `fn/BZ2_hbAssignCodes/{Spec,Bytes,Proof}.lean`,
+> the generated `HuffmanAtoms.lean` to `Bzip2ProofLib/Atoms/Huffman.lean` (all seven objects),
+> `HbAssignCodesDecomp.lean` to `fn/BZ2_hbAssignCodes/Decomp.lean`, `Implementation/build.sh` to
+> `objects/build.sh` (now pinned to clang 22.1.8, which reproduces round 0's `huffman.o`, with
+> `-fno-inline`), and `Axioms.lean` into `check-task.sh BZ2_hbAssignCodes`. The text below is
+> round 0's report, with its old paths.
+
+
 An experiment for WS6: the same function as the Lean bridge in PR #62 (`bridge/`) and the
 RefinedC experiment in PR #83 (`refinedc/`), verified one level lower: the bytes clang emits for
 AArch64, with Google DeepMind's

@@ -1,0 +1,16 @@
+# `rust-obj2lean` configuration: the code and data atoms of `bzlib.o` (objects/build.sh) as
+# Bzip2ProofLib/Atoms/Bzlib.lean (`scripts/prooflib.py atoms bzlib`). One atom per section
+# (-ffunction-sections -fdata-sections); every defined symbol is exported.
+obj_name = "bzip2_bzlib"
+title = "`projects/bzip2/prooflib/objects` (bzlib.o)"
+namespace_prefix = "Bzip2ProofLib.Atoms.Bzlib"
+hashed_inputs = ["build.sh", "../../upstream/bzlib.c"]
+c_objects = ["build/bzlib.o"]
+
+[atoms]
+atoms_file = "Bzip2ProofLib/Atoms/Bzlib.lean"
+prefix = "bzlib"
+exports = ["add_pair_to_block", "BZ2_bz__AssertH__fail", "BZ2_bzBuffToBuffCompress", "BZ2_bzBuffToBuffDecompress", "BZ2_bzclose", "BZ2_bzCompress", "BZ2_bzCompressEnd", "BZ2_bzCompressInit", "BZ2_bzDecompress", "BZ2_bzDecompressEnd", "BZ2_bzDecompressInit", "BZ2_bzdopen", "BZ2_bzerror", "BZ2_bzflush", "BZ2_bzlibVersion", "BZ2_bzopen", "BZ2_bzread", "BZ2_bzRead", "BZ2_bzReadClose", "BZ2_bzReadGetUnused", "BZ2_bzReadOpen", "BZ2_bzwrite", "BZ2_bzWrite", "BZ2_bzWriteClose", "BZ2_bzWriteClose64", "BZ2_bzWriteOpen", "BZ2_indexIntoF", "bzopen_or_bzdopen", "copy_input_until_stop", "copy_output_until_stop", "default_bzalloc", "default_bzfree", "flush_RL", "handle_compress", "init_RL", "isempty_RL", "myfeof", "prepare_new_block", "unRLE_obuf_to_output_FAST", "unRLE_obuf_to_output_SMALL"]
+bind_strong_exports = false
+inline_bytes_threshold = 4096
+cone_only = true

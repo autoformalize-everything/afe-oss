@@ -1,0 +1,8 @@
+function = "default_bzfree"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.default_bzfree.default_bzfree_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/default_bzfree/Decomp.lean (179 lines), 3 LowIR blocks of the 4 instructions of default_bzfreeAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 jump26. Calls: free (tail). Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

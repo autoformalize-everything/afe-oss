@@ -1,0 +1,8 @@
+function = "mmed3"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.mmed3.mmed3_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/mmed3/Decomp.lean (131 lines), 1 LowIR blocks of the 11 instructions of mmed3Atom (objects/build/blocksort.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

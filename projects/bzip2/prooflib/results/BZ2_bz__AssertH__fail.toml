@@ -1,0 +1,8 @@
+function = "BZ2_bz__AssertH__fail"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bz__AssertH__fail.bz__AssertH__fail_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bz__AssertH__fail/Decomp.lean (219 lines), 3 LowIR blocks of the 23 instructions of bZ2_bz_AssertH_failAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 3 addLo12, 4 adrpHi21, 3 call26, 2 ldst64Lo12. Calls: fprintf, fwrite, exit. Data: stderr x3, str1_1_off0 x2, str1_1_off607 x2, str1_1_off19d x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded). `exit` is declared noreturn (noreturn_syms); the inspector's suggested `unreachable_blocks = [1, 2]` (the fwrite and exit blocks, always reached) was not taken."

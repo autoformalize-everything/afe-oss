@@ -104,6 +104,125 @@ theorem final_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       simp only [BitVec.toNat_ofNat, Nat.reducePow] at this
       omega
 
+/-- The loop of `huffman.c:193-197` (block 15) for `i ..< i + r + 1`: `x9` walks `base` from
+`base[i+1]`, `x10` walks `limit` from `limit[i]`, `w8` is `vec`, `w11` counts the iterations
+left. -/
+theorem limit_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (a0 a1 a4 a5 : BitVec 64) (B : Array Int) (hB : B.size = 23) (R : SepProp) :
+    ∀ r i (s : Array Int × Int) (x8 x11 : BitVec 64), i + r + 2 ≤ 23 → s.1.size = 23 →
+      x8.setWidth 32 = BitVec.ofInt 32 s.2 → x11.setWidth 32 = BitVec.ofNat 32 (r + 1) →
+      ((ptsTo a0 .full (intBytes (limitFold B i (r + 1) s).1) ∗ ptsTo a1 .full (intBytes B) ∗
+          R) ⊢
+        wpBlock onExit cfg hbCreateDecodeTablesIR allocaBase post 16
+          [.i64 a4, .i64 a5, .i64 a1, .i64 a0] tailPost) →
+      (ptsTo a0 .full (intBytes s.1) ∗ ptsTo a1 .full (intBytes B) ∗ R) ⊢
+        wpBlock onExit cfg hbCreateDecodeTablesIR allocaBase post 15
+          [.i64 (a1 + BitVec.ofNat 64 (4 * (i + 1))), .i64 x11, .i64 x8,
+           .i64 (a0 + BitVec.ofNat 64 (4 * i)), .i64 a4, .i64 a5, .i64 a1, .i64 a0] tailPost := by
+  intro r
+  induction r with
+  | zero =>
+    intro i s x8 x11 hi hs h8 h11 hk
+    iStart as ⟨hlim, hbase, hR⟩
+    iFocusRo hbase at 4 * i, 8 as [hb hbaseBack]
+    · rw [intBytes_length]; omega
+    iFocus hlim at 4 * i, 4 as [hl hlimBack]
+    · rw [intBytes_length]; omega
+    rw [intBytes_get2 B i (by omega), intBytes_get s.1 i (by omega)]
+    -- enter the block, `x9 - 4`; the address is normalised before the `ldp`
+    wp_step
+    wp_step
+    wp_step
+    rw [addr_back4]
+    wp_steps
+    simp only [word64_pair, trunc_append, trunc_append_shift, BitVec.truncate_eq_setWidth, h8,
+      h11, ofInt_limitStore, ofInt_limitVec]
+    iApplyWand hbaseBack hb as hbase
+    iSpecialize hlimBack with (leBytes32 (BitVec.ofInt 32 (s.2 + (B[i + 1]! - B[i]!) - 1)))
+      %(leBytes32_length _) hl
+    rw [intBytes_set s.1 i _ (by omega)]
+    wp_branch hbr
+    · exfalso
+      simp at hbr
+    · have hf : limitFold B i (0 + 1) s = limitStep B s i := rfl
+      rw [hf] at hk
+      iApply (hk)
+      iFrame
+  | succ r ih =>
+    intro i s x8 x11 hi hs h8 h11 hk
+    iStart as ⟨hlim, hbase, hR⟩
+    iFocusRo hbase at 4 * i, 8 as [hb hbaseBack]
+    · rw [intBytes_length]; omega
+    iFocus hlim at 4 * i, 4 as [hl hlimBack]
+    · rw [intBytes_length]; omega
+    rw [intBytes_get2 B i (by omega), intBytes_get s.1 i (by omega)]
+    wp_step
+    wp_step
+    wp_step
+    rw [addr_back4]
+    wp_steps
+    simp only [word64_pair, trunc_append, trunc_append_shift, BitVec.truncate_eq_setWidth, h8,
+      h11, ofInt_limitStore, ofInt_limitVec]
+    iApplyWand hbaseBack hb as hbase
+    iSpecialize hlimBack with (leBytes32 (BitVec.ofInt 32 (s.2 + (B[i + 1]! - B[i]!) - 1)))
+      %(leBytes32_length _) hl
+    rw [intBytes_set s.1 i _ (by omega)]
+    wp_branch hbr
+    · have hf : limitFold B i (r + 1 + 1) s = limitFold B (i + 1) (r + 1) (limitStep B s i) := by
+        rw [limitFold_succ]
+      rw [hf] at hk
+      rw [show 4 * (i + 1) + 4 = 4 * (i + 1 + 1) by omega, show 4 * i + 4 = 4 * (i + 1) by omega]
+      have hnext := ih (i + 1)
+        (s.1.setIfInBounds i (s.2 + (B[i + 1]! - B[i]!) - 1), (s.2 + (B[i + 1]! - B[i]!)) * 2)
+        (BitVec.setWidth 64 (BitVec.ofInt 32 ((s.2 + (B[i + 1]! - B[i]!)) * 2)))
+        (BitVec.setWidth 64 (BitVec.ofNat 32 (r + 1 + 1) - 1#32))
+        (by omega) (by simp [hs]) (setWidth_zeroExtend _)
+        ((setWidth_zeroExtend _).trans (ofNat32_succ_sub_one (r + 1))) hk
+      iApply (hnext)
+      iFrame
+    · exfalso
+      simp at hbr
+      have := congrArg BitVec.toNat hbr
+      simp only [BitVec.toNat_ofNat, Nat.reducePow] at this
+      omega
+
+/-- Block 14 (`huffman.c:191-192`, `vec = 0`), then the loop of `huffman.c:193-197` for
+`minLen <= maxLen`: `limit` ends as `(limitFold B minLen (maxLen - minLen + 1) (Lim, 0)).1`. -/
+theorem from14 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (a0 a1 a4 a5 : BitVec 64) (mn mx : Nat)
+    (h4 : a4.setWidth 32 = BitVec.ofNat 32 mn) (h5 : a5.setWidth 32 = BitVec.ofNat 32 mx)
+    (hle : mn ≤ mx) (hmx : mx ≤ 21)
+    (Lim B : Array Int) (hLim : Lim.size = 23) (hB : B.size = 23) (R : SepProp)
+    (hk : (ptsTo a0 .full (intBytes (limitFold B mn (mx - mn + 1) (Lim, 0)).1) ∗
+        ptsTo a1 .full (intBytes B) ∗ R) ⊢
+      wpBlock onExit cfg hbCreateDecodeTablesIR allocaBase post 16
+        [.i64 a4, .i64 a5, .i64 a1, .i64 a0] tailPost) :
+    (ptsTo a0 .full (intBytes Lim) ∗ ptsTo a1 .full (intBytes B) ∗ R) ⊢
+      wpBlock onExit cfg hbCreateDecodeTablesIR allocaBase post 14
+        [.i64 a4, .i64 a5, .i64 a1, .i64 a0] tailPost := by
+  iStart as ⟨hlim, hbase, hR⟩
+  wp_steps
+  rw [sbfiz2_ofNat a4 mn h4 (by omega)]
+  simp only [BitVec.truncate_eq_setWidth, h4, h5]
+  have e1 : BitVec.ofNat 64 (4 * mn) + a1 + 4#64 = a1 + BitVec.ofNat 64 (4 * (mn + 1)) := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+    omega
+  have e2 : BitVec.ofNat 32 mx - BitVec.ofNat 32 mn + 1#32 = BitVec.ofNat 32 (mx - mn + 1) := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    omega
+  wp_jump
+  rw [e1, e2]
+  have hloop := limit_loop (onExit := onExit) (cfg := cfg) (allocaBase := allocaBase)
+    (post := post) (tailPost := tailPost) a0 a1 a4 a5 B hB R (mx - mn) mn (Lim, 0)
+    (BitVec.setWidth 64 0#32) (BitVec.setWidth 64 (BitVec.ofNat 32 (mx - mn + 1)))
+    (by omega) hLim (by simp) (setWidth_zeroExtend _) hk
+  iApply (hloop)
+  iFrame
+
 /-- Blocks 16 and 17, then the loop of `huffman.c:198-199`: `base` ends as
 `baseFold Lim (minLen + 1) (maxLen - minLen) B`. -/
 theorem from16 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}

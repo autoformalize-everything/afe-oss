@@ -37,14 +37,17 @@
       [1 ≤ n ≤ 24] (trial/oracle-map.tsv), which implies it;
     - [0 ≤ v < 2 ^ n]: the C or-s [v] in unmasked (compress.c:76), the Oracle masks it.
     Under these the Oracle's writer has [nbits ≤ 7] and [acc < 2 ^ nbits], [n ≤ 32] is not
-    clamped, [v] is not changed by its mask, no shift of [acc] wraps, and [flush] pushes at most 4
-    bytes of its 5.
+    clamped, [v] is not changed by its mask, no shift amount reaches 64 and no shift of [acc]
+    wraps, and [flush] pushes at most 4 bytes, so its fuel of 5 passes does not run out.
 
     The file builds without warnings on Rocq 9.1.1 with std++ 1.12.0 (the VST track's versions
-    and the extraction's). It keeps to what AssignCodes.v builds with on Rocq 9.3.0 with std++ dev
-    (the RefinedC track's; rocqspec/README.md, "Rocq versions"), but has not been compiled there:
-    plain Ltac, the coercion [Z.of_nat] declared here, std++'s list operations by their
-    definitions (its list lemmas are not used), and Stdlib's [Z] lemmas.
+    and the extraction's). It has not been compiled on Rocq 9.3.0 with std++ dev (the RefinedC
+    track's; rocqspec/README.md, "Rocq versions"), for want of that image here. For it, the file
+    is written as AssignCodes.v is, which builds there: plain Ltac, the coercion [Z.of_nat]
+    declared here, the list operations ([take], std++'s [<[_:=_]>]) by their definitions and no
+    std++ list lemma ([take_insert_here] is proved here). Unlike AssignCodes.v, [bs_writer_push]
+    uses Stdlib's [Z] bit lemmas ([Z.bits_inj'], [Z.mod_pow2_bits_low], [Z.mod_pow2_bits_high],
+    [Z.shiftl_spec], [Z.shiftr_spec]).
 
     trial/difffuzz/bsW.c checks [write_bits] and [bs_writer] against the Lean Oracle, through
     their extraction to OCaml (extraction/WriteBits.v). *)
@@ -126,8 +129,9 @@ Definition bs_writer (zbits : list Z) (numZ bsBuff bsLive : Z) : bit_writer :=
 Lemma bs_bytes_length b k : length (bs_bytes b k) = k.
 Proof. revert b. induction k as [|k IH]; intros b; simpl; [done|]. rewrite IH. done. Qed.
 
-(** [take (i + 1)] of a list with entry [i] replaced, proved here rather than with std++'s
-    [take] and [insert] lemmas, whose statements differ between std++ versions. *)
+(** [take (i + 1)] of a list with entry [i] replaced. Proved here by induction, as AssignCodes.v
+    proves [lookup_total_insert_here], rather than with std++'s [insert] lemmas, some of which
+    std++ 1.12 and std++ dev state differently (rocqspec/README.md, "Rocq versions"). *)
 Lemma take_insert_here (l : list Z) (i : nat) (x : Z) :
   (i < length l)%nat → take (S i) (<[i := x]> l) = take i l ++ [x].
 Proof.

@@ -324,6 +324,10 @@ Proof. intros. rewrite replicate_Zrepeat. apply Znth_Zrepeat. lia. Qed.
 Lemma cnt_st_0 L a : cnt_st L a 0 = replicate cdt_max_code_len 0.
 Proof. reflexivity. Qed.
 
+(** The 23 zeros that [limit] and [base] start from, in VST's terms. *)
+Lemma zeros23 : replicate cdt_max_code_len 0 = Zrepeat 0 23.
+Proof. apply replicate_Zrepeat. Qed.
+
 (** One pass: [base[length[i] + 1]++]. *)
 Lemma cnt_st_succ L a i :
   0 <= i < a -> a <= Zlength L -> 0 <= Znth i L <= 21 ->
@@ -458,6 +462,9 @@ Qed.
 (** The finished prefix sums: [base[k]] is the number of symbols of length less than [k]. *)
 Definition B_of (L : list Z) (a : Z) : list Z := sum_st L a 23.
 
+Lemma B_of_def L a : B_of L a = sum_st L a 23.
+Proof. reflexivity. Qed.
+
 Lemma Zlength_B_of L a : Zlength (B_of L a) = 23.
 Proof. apply Zlength_sum_st. Qed.
 
@@ -590,6 +597,9 @@ Qed.
 (** The finished [limit]. *)
 Definition lim_of (L : list Z) (a mn mx : Z) : list Z := (lim_st L a mn (mx + 1)).1.
 
+Lemma lim_of_def L a mn mx : lim_of L a mn mx = (lim_st L a mn (mx + 1)).1.
+Proof. reflexivity. Qed.
+
 Lemma Zlength_lim_of L a mn mx : Zlength (lim_of L a mn mx) = 23.
 Proof. apply Zlength_lim_st. Qed.
 
@@ -687,3 +697,15 @@ Proof.
   change (Z.of_nat cdt_max_code_len) with 23.
   reflexivity.
 Qed.
+
+(** The states above are what the VST proof's invariants are written in; [simpl] (which VST's
+    [forward] runs on the arrays it reads) must not unfold them: on the 23 entries of [base] and
+    [limit] it would expand every pass of the copy's loops, each of which mentions the array
+    before it several times. *)
+Arguments perm_st : simpl never.
+Arguments cnt_st : simpl never.
+Arguments sum_st : simpl never.
+Arguments B_of : simpl never.
+Arguments lim_st : simpl never.
+Arguments lim_of : simpl never.
+Arguments fix_st : simpl never.

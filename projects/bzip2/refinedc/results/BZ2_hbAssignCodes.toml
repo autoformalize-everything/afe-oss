@@ -1,0 +1,13 @@
+function = "BZ2_hbAssignCodes"
+level = "L1"
+theorems = ["bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes.generated_proof_BZ2_hbAssignCodes.type_BZ2_hbAssignCodes"]
+oracle = ""
+preconditions = [
+  "code and length are disjoint arrays: each is separately owned (&own<array<...>>)",
+  "0 <= minLen <= maxLen <= 20",
+  "alphaSize <= 258",
+  "alphaSize <= the length of each of code and length",
+]
+uses = []
+blocked = "L2: the spec says code ends as (ac_before L a mn (mx + 1) (c, 0)).1, the Rocq copy of the Oracle's loops started from code's initial contents; the lemma tying that to assign_codes (the copy of Oracle assignCodes, started from zeros) for lengths within [minLen, maxLen] is not proved (PR #62's outerFold_eq_assignCodes), and the copy is still round 0's local one, not Bzip2Spec.AssignCodes"
+notes = "Round 0 (PR #83), moved into the per-function layout by setup. No undefined behaviour (bounds, signed overflow of vec and n); length unchanged; if it returns, code = (ac_before L a mn (mx+1) (c,0)).1. Termination not proved: RefinedC proves partial correctness. Print Assumptions: closed under the global context."

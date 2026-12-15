@@ -1,0 +1,8 @@
+function = "BZ2_bz__AssertH__fail"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/BZ2_bz__AssertH__fail/BZ2_bz__AssertH__fail.c:63:7-85:11. Its whole body is fprintf(stderr, \"...\") and exit(3). Only the first error is known: later constructs are not reached."

@@ -3,7 +3,7 @@
 coq_root = "bzip2rc"
 
 [cpp]
-include = []
+include = ["include"]
 use_rc_include = true
 
 [coq]

@@ -10,9 +10,11 @@ import fn.BZ2_hbAssignCodes.Decomp
 /-!
 # `BZ2_hbAssignCodes` (`huffman.c:152-166`) over its AArch64 machine code
 
-`hbAssignCodes_refines` is the result: an `AbiCallOk` contract (ProofLib's AAPCS64 call rule,
-over the trusted `Arm64.Step` semantics) for the 100 bytes clang emits for the function, with
-`Spec.hbAssignCodesSpec` as pre- and postcondition.
+`hbAssignCodes_folds` (round 0's theorem) is the machine-code result: an `AbiCallOk` contract
+(ProofLib's AAPCS64 call rule, over the trusted `Arm64.Step` semantics) for the 100 bytes clang
+emits for the function, with `Spec.hbAssignCodesFoldSpec` as pre- and postcondition: `code` ends
+holding the C's loops run from its initial contents. `Refines.lean` turns it into the contract
+with the Oracle's codes (`hbAssignCodes_refines`).
 
 How it is proved (ProofLib V2): `arm64-decompile` lifts the bytes to `LowIR` blocks, with a
 certificate the kernel checks (`Bzip2ProofLib.Decomp.BZ2_hbAssignCodes.hbAssignCodes_decompiled`, `Decomp.lean`);
@@ -123,14 +125,6 @@ private theorem inner_body {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
         omega))
     iFrame
 
-theorem innerFold_succ (L : Array Nat) (n j r : Nat) (b : Array Nat × Nat) :
-    innerFold L n j (r + 1) b = innerFold L n (j + 1) r (assignStep L n b j) := by
-  simp only [innerFold, List.range'_succ, List.foldl_cons]
-
-theorem assignStep_size (L : Array Nat) (n : Nat) (b : Array Nat × Nat) (j : Nat) :
-    (assignStep L n b j).1.size = b.1.size := by
-  unfold assignStep; split <;> simp
-
 /-- The inner loop (`huffman.c:162-163`), from its head (block 7) to the outer latch (block 3),
 over the symbols `j ..< j + rem + 1`: `x11` walks `length`, `x12` walks `code`, `x10` counts the
 symbols left, `w8` is `vec`. `hk` is what happens at the latch. -/
@@ -191,23 +185,11 @@ private theorem inner_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     · iApply (ih (j + 1) cur' vec' v8' (by omega) (by omega) hv8' hk)
       iFrame
 
-theorem outerFold_succ (L : Array Nat) (a n s : Nat) (b : Array Nat × Nat) :
-    outerFold L a n (s + 1) b =
-      outerFold L a (n + 1) s ((innerFold L n 0 a b).1, (innerFold L n 0 a b).2 <<< 1) := by
-  simp only [outerFold, List.range'_succ, List.foldl_cons]
-
 theorem ofNat32_inj (x y : Nat) (hx : x < 2 ^ 32) (hy : y < 2 ^ 32)
     (h : BitVec.ofNat 32 x = BitVec.ofNat 32 y) : x = y := by
   have := congrArg BitVec.toNat h
   simp only [BitVec.toNat_ofNat] at this
   omega
-
-theorem innerFold_size (L : Array Nat) (n : Nat) :
-    ∀ r j (b : Array Nat × Nat), (innerFold L n j r b).1.size = b.1.size := by
-  intro r
-  induction r with
-  | zero => intro j b; rfl
-  | succ r ih => intro j b; rw [innerFold_succ, ih, assignStep_size]
 
 /-- One pass of the outer loop body, from its head (block 4) to its latch (block 3): the inner
 loop over all `a` symbols for length `n`, or nothing if `a = 0` (`cmp w4, #1; b.lt`). -/
@@ -331,8 +313,8 @@ private theorem hbAssignCodes_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : Li
     (hL : ∀ i < a, L[i]! < 256) (haL : a ≤ L.size) (hac : a ≤ c.size) :
     FnV2Ok onExit (CallCfg.ofFn pl hbAssignCodesMachCFG hbAssignCodesHints 0 .sysv)
       (CodeAtomLoaded bZ2_hbAssignCodesAtom pl) hbAssignCodesIR
-      (hbAssignCodesSpec c L mn mx a dq) := by
-  unfold hbAssignCodesSpec
+      (hbAssignCodesFoldSpec c L mn mx a dq) := by
+  unfold hbAssignCodesFoldSpec
   v2_start as [#hctx [%hargs [hcode hlen]]]
   obtain ⟨h2, h3, h4⟩ := hargs
   wp_steps
@@ -357,25 +339,25 @@ private theorem hbAssignCodes_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : Li
     simp only [decide_eq_false_iff_not] at hbr
     omega
 
-/-- **`BZ2_hbAssignCodes`, as compiled by clang -O2 for AArch64, computes the Oracle's codes.**
-For every placement `pl` of the function's code atom (the 100 bytes of `.text.BZ2_hbAssignCodes`
-in `huffman.o`) and every input the compressor can give it (`alphaSize ≤ 258`,
-`minLen ≤ maxLen ≤ 20`, lengths below 256, both arrays at least `alphaSize` long, `code` and
-`length` disjoint because they are separate `ptsTo` resources), a call that follows AAPCS64
-returns to `x30` with the callee-saved registers and `sp` preserved, all other memory unchanged,
-`length` unchanged, and `code` holding `(outerFold L a mn (mx + 1 - mn) (c, 0)).1`: the Oracle's
-loops (`assignLoop`'s shape) run from the array's initial contents `c`. `AbiCallOk` is total:
-the call does return. -/
-theorem hbAssignCodes_refines (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+/-- **Round 0's theorem: `BZ2_hbAssignCodes`, as compiled by clang -O2 for AArch64, runs the
+C's loops.** For every placement `pl` of the function's code atom (the 100 bytes of
+`.text.BZ2_hbAssignCodes` in `huffman.o`), `alphaSize ≤ 258`, `minLen ≤ maxLen ≤ 20`, lengths
+below 256, both arrays at least `alphaSize` long, `code` and `length` disjoint because they are
+separate `ptsTo` resources: a call that follows AAPCS64 returns to `x30` with the callee-saved
+registers and `sp` preserved, all other memory unchanged, `length` unchanged, and `code` holding
+`(outerFold L a mn (mx + 1 - mn) (c, 0)).1`, the loops run from the array's initial contents `c`.
+`AbiCallOk` is total: the call does return. -/
+theorem hbAssignCodes_folds (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
     {c L : Array Nat} (dq : Dfrac) (a mn mx : Nat)
     (ha : a ≤ 258) (hmn : mn ≤ mx) (hmx : mx ≤ 20)
     (hL : ∀ i < a, L[i]! < 256) (haL : a ≤ L.size) (hac : a ≤ c.size) :
     AbiCallOk onExit (pl.atomAddr bZ2_hbAssignCodesAtom.id)
-      (CodeAtomLoaded bZ2_hbAssignCodesAtom pl) (hbAssignCodesSpec c L mn mx a dq).toAbiSpec :=
+      (CodeAtomLoaded bZ2_hbAssignCodesAtom pl)
+      (hbAssignCodesFoldSpec c L mn mx a dq).toAbiSpec :=
   liftFn_abiCallOk_decompiled_noRelocs bZ2_hbAssignCodesAtom hbAssignCodesMachCFG
-    hbAssignCodesHints hbAssignCodesIR (hbAssignCodesSpec c L mn mx a dq) Entails.rfl
+    hbAssignCodesHints hbAssignCodesIR (hbAssignCodesFoldSpec c L mn mx a dq) Entails.rfl
     hbAssignCodes_decompiled
     (hbAssignCodes_fnV2Ok onExit pl c L mn mx a dq ha hmn hmx hL haL hac)
-    (hchkSpec := by dsimp only [hbAssignCodesSpec, CallSpec.fn5_void]; decide)
+    (hchkSpec := by dsimp only [hbAssignCodesFoldSpec, CallSpec.fn5_void]; decide)
 
 end Bzip2ProofLib.HbAssignCodes

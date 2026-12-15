@@ -1,22 +1,33 @@
 function = "BZ2_hbAssignCodes"
-level = "L2"
+level = "L3"
 theorems = ["Bzip2VST.Fn.BZ2_hbAssignCodes.Verif.body_BZ2_hbAssignCodes",
-            "Bzip2VST.Fn.BZ2_hbAssignCodes.L0.ingested"]
-oracle = "Bzip2VST.Fn.BZ2_hbAssignCodes.assign_codes.ac_before"
+            "Bzip2VST.Fn.BZ2_hbAssignCodes.L0.ingested",
+            "Bzip2VST.Fn.BZ2_hbAssignCodes.Verif.vec_shift_fits",
+            "Bzip2VST.Fn.BZ2_hbAssignCodes.Post.post_all_in_range"]
+oracle = "Bzip2Spec.AssignCodes.assign_codes"
 preconditions = [
-  "code is a writable int array (writable_share) and length a readable byte array (readable_share)",
-  "code and length are disjoint (separate data_at)",
-  "0 <= minLen <= maxLen <= 20",
+  "code points to an int array of Zlength cv entries, under a writable share (writable_share sh); its contents cv are any values, initialized or not",
+  "length points to a byte array holding L, under a readable share (readable_share shl); every element of L is in 0..255",
+  "code and length are disjoint (two separate data_at in SEP)",
+  "0 <= minLen <= Int.max_signed",
+  "Int.min_signed <= maxLen <= 20 (minLen > maxLen is allowed: then nothing is written)",
   "0 <= alphaSize <= 258",
-  "alphaSize <= the length of each array",
-  "every element of length is in 0..255",
+  "alphaSize <= Zlength L and alphaSize <= Zlength cv: each array has at least alphaSize entries",
 ]
 uses = []
 blocked = ""
-notes = """Round 0 (PR #103), moved into the layout and re-targeted from a one-function extract of \
-huffman.c to Bzip2VST.Clight.huffman.f_BZ2_hbAssignCodes, the Clight of the whole file. The \
-postcondition is code = fst (ac_before L a minLen (maxLen + 1) (c, 0)): the Oracle's loops run \
-on the initial contents c of code. The lemma to assign_codes (the Oracle started from zeros) is \
-not done. The oracle is still the local copy fn/BZ2_hbAssignCodes/assign_codes.v; the switch to \
-Bzip2Spec.AssignCodes (rocqspec/, same definitions) is a follow-up. Partial correctness: VST \
-does not prove termination. L2 counts once the differential fuzzer has run its quota."""
+notes = """
+Statement (fn/BZ2_hbAssignCodes/Spec.v, BZ2_hbAssignCodes_spec): length is unchanged, and code ends as cv' with Zlength cv' = Zlength cv and, for every index i, cv'[i] = Vint (Int.repr (assign_codes (sublist 0 alphaSize L) minLen maxLen)[i]) if i < alphaSize and minLen <= L[i] <= maxLen, else cv[i]. assign_codes is Bzip2Spec.AssignCodes.assign_codes (rocqspec/theories/AssignCodes.v), the Rocq copy of the Oracle function Bzip2.Oracle.Compress.Huffman.assignCodes, applied to the first alphaSize lengths (alphaSize = length.size). The Oracle starts code from zeros, the C from whatever code holds; both set code[i] only when length[i] is in [minLen, maxLen] (huffman.c:161-163), so every other entry is 0 in the Oracle's result and keeps its old contents in the C's. Post.post_all_in_range: when every one of the first alphaSize lengths is in [minLen, maxLen], the postcondition gives code = ints (assign_codes ...) ++ the old entries from alphaSize on, i.e. code[0..alphaSize) = assignCodes length[0..alphaSize) minLen maxLen (trial/oracle-map.tsv).
+
+The only caller, sendMTFValues, meets every precondition: code and length are &s->code[t][0] and &s->len[t][0] (compress.c:490-491), separate fields of EState (bzlib_private.h:259-260); minLen and maxLen are the least and greatest of the alphaSize lengths (compress.c:482-487), with maxLen <= 17 and minLen >= 1 asserted (compress.c:488-489), so the lengths are all in range and post_all_in_range applies; alphaSize = nInUse + 2 (compress.c:266) with nInUse <= 256 (makeMaps_e, compress.c:109-114); the first alphaSize lengths are set before the call (compress.c:267-269, then BZ2_hbMakeCodeLengths), and the caller can pass just those (L of length alphaSize). code may be uninitialized: EState is BZALLOC'd (bzlib.c:168) and s->code is written only by this function. That is why the spec takes any contents cv: round 0's spec required code to hold initialized ints (ints c), which sendMTFValues cannot give for a table t that no earlier block coded (every table, on the first block).
+
+What else changed from round 0 (PR #103): the oracle is the shared copy Bzip2Spec.AssignCodes, not the local copy fn/BZ2_hbAssignCodes/assign_codes.v (deleted), and the statement applies the Oracle function assign_codes, not the loop helper ac_before run from code's initial contents; the precondition minLen <= maxLen is dropped; the spec is renamed BZ2_hbAssignCodes_spec (AGENTS.md's <f>_spec).
+
+No undefined behaviour in Clight, as VST checks it: array accesses in bounds, the length[i] load reads an initialized byte, no signed overflow on vec++, i++, n++. vec <<= 1: Clight defines << on int as wrapping, so VST does not check it; the invariant fixes vec to the Oracle's exact integer, and Verif.vec_shift_fits proves that twice that value fits an int (C11 6.5.7p4). Theorems: Print Assumptions (check-task) lists only the allowed axioms.
+
+Termination is not shown (no terminates field): VST proves partial correctness. The loops are bounded (n from minLen up to maxLen <= 20, i up to alphaSize <= 258), but no theorem says so.
+
+L3: the function calls nothing (targets.tsv lists no callee; its Clight has no Scall), so its proof uses no callee spec: uses = [], and Gprog is with_library prog [BZ2_hbAssignCodes_spec]. L2, and so L3, counts in the trial once the differential fuzzer (trial/difffuzz/BZ2_hbAssignCodes.c) has run its quota on Bzip2Spec.AssignCodes. L4 is not defined for the VST track (AGENTS.md), so L3 is its highest level and nothing is blocked.
+
+Follow-ups, outside this task's files: (1) vst/README.md (round 0's report) and the example record in vst/AGENTS.md still show round 0's spec hbAssignCodes_spec, the local assign_codes.v and oracle ...assign_codes.ac_before. (2) trial/setup/vst.md (Unfinished, first item) plans oracle = Bzip2Spec.AssignCodes.ac_before; CONTRACT.md section 8 requires the Oracle function, assign_codes, as recorded here. (3) For the shared library: bridge.v's std++/VST list lemmas (lookup_Znth, insert_upd_Znth) and Verif.v's drop_empty_frame (the end of a void function whose postcondition has an EX), which other proofs will need.
+"""

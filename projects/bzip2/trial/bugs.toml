@@ -67,3 +67,20 @@ status = """open: deliberately left out of oracle-map.tsv and the M1 TASK.md fil
 freq[i] < 2^23, to see whether each track's proof surfaces it. A track can reach L1 without the sum \
 bound, but not `terminates = true`. Correct oracle-map.tsv after M1."""
 rediscovered_by = []
+
+[[bug]]
+id = "prooflib-check-rejects-terminates"
+where = "tooling"
+track = "prooflib"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """ProofLib's record check (`scripts/prooflib.py`) rejected every field outside its FIELDS, \
+including the optional `terminates` that CONTRACT.md section 8 and TASK.md ask for. ProofLib's first \
+pilot proof, BZ2_hbAssignCodes at L4 (afe-oss #120), failed its check on that field. The agent \
+reported a contradictory check, without dropping the field. The other four tracks' checks ignored \
+unknown fields, so none of them checked the field's type either."""
+fix = "afe-oss #122: all five checks accept an optional boolean `terminates`"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/120"
+status = "fixed: afe-oss #122 (pending merge); the task is released by afe-tasks #5"
+rediscovered_by = []

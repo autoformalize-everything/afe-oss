@@ -2,12 +2,10 @@
     its spec and loop invariants (fn/BZ2_hbAssignCodes/BZ2_hbAssignCodes.c) give to [code]'s
     cells, two typing rules for them, and the tactic for the side goals RefinedC leaves.
 
-    - [AssignCodes.v] is the Oracle function [assign_codes]: a byte-for-byte copy of
-      projects/bzip2/rocqspec/theories/AssignCodes.v ([Bzip2Spec.AssignCodes], the Rocq copy of
-      [Bzip2.Oracle.Compress.Huffman.assignCodes] that trial/difffuzz checks against the Lean
-      Oracle). It is copied because this dune project cannot load [Bzip2Spec] yet
-      (trial/setup/refinedc.md, "Switch-over to Bzip2Spec"); once it can, the import below becomes
-      [From Bzip2Spec Require Export AssignCodes.] and the copy goes.
+    - [Bzip2Spec.AssignCodes] (projects/bzip2/rocqspec/theories/AssignCodes.v) has the Oracle
+      function [assign_codes]: the shared Rocq copy of [Bzip2.Oracle.Compress.Huffman.assignCodes]
+      that trial/difffuzz/BZ2_hbAssignCodes.c checks against the Lean Oracle. It is imported, not
+      copied, so the spec's [assign_codes] is [Bzip2Spec.AssignCodes.assign_codes] itself.
     - [assign_codes_state.v] is the C's state at a loop head in terms of the Oracle's, and the
       lemmas that take it one step.
 
@@ -15,7 +13,8 @@
     [s->code], compress.c:490, in an [EState] that bzlib.c:168 allocates and nothing writes
     before). So the spec takes [code] uninitialised, and a cell is an [Int32] once written. *)
 From refinedc.typing Require Import typing.
-From bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes Require Export AssignCodes assign_codes_state.
+From Bzip2Spec Require Export AssignCodes.
+From bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes Require Export assign_codes_state.
 
 Section cells.
   Context `{!typeG Σ}.

@@ -3,6 +3,7 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import AssignCodes from Bzip2Spec
 //@rc::import assign_codes from bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes
 
 /*-------------------------------------------------------------*/

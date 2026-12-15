@@ -1,13 +1,14 @@
 (** The state of [BZ2_hbAssignCodes] (upstream/huffman.c:152-166) at its loop heads, in terms of
-    the Oracle function [assign_codes] (AssignCodes.v), and the lemmas that take it one step.
-    Pure Rocq on std++, like AssignCodes.v: nothing about C or RefinedC (assign_codes.v has that).
+    the Oracle function [assign_codes] ([Bzip2Spec.AssignCodes], rocqspec/theories/AssignCodes.v),
+    and the lemmas that take it one step. Pure Rocq on std++, like [Bzip2Spec.AssignCodes]: nothing
+    about C or RefinedC (assign_codes.v has that).
 
     The C writes [code[i]] only when [length[i]] is the current [n], and never reads [code]. So at
     a loop head (outer loop at [n], inner loop at [j]) its [vec] is the Oracle's, and its [code]
     holds the Oracle's code at the cells written so far ([ac_written]) and whatever the caller left
     at the others ([ac_code] says [None] there). *)
 From stdpp Require Import prelude.
-From bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes Require Import AssignCodes.
+From Bzip2Spec Require Import AssignCodes.
 Local Open Scope Z_scope.
 Local Coercion Z.of_nat : nat >-> Z.
 

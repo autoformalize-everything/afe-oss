@@ -207,5 +207,6 @@ Nothing prunes either. For the trial:
 | `toolchains.md` | the maturity scorecards |
 | `tracks.toml` | per track: directory, fleet image, prepare command, where a function's files live |
 | `tools/collect.py` | builds `metrics.csv` and `summary.md`; `--measure` adds cold-check measurements to `measurements.jsonl` |
+| `tools/gen-tasks.py` | writes the fleet tasks for chosen milestones into an afe-tasks checkout: one per track and function, one per Rocq copy of an Oracle function |
 | `tools/archive-logs.sh` | copies the trial's agent logs and events to a dated archive |
 | `metrics.csv`, `summary.md`, `measurements.jsonl` | generated, committed as snapshots at each milestone |

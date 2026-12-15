@@ -2,6 +2,7 @@
 """Write the trial's fleet tasks into a checkout of the fleet's config repo (afe-tasks).
 
     projects/bzip2/trial/tools/gen-tasks.py AFE_TASKS_CHECKOUT --milestones M1 [--tracks vst,refinedc]
+    projects/bzip2/trial/tools/gen-tasks.py AFE_TASKS_CHECKOUT --functions bsW,mainGtU
 
 For every selected function (the functions of the named milestones, plus every library function
 they call, transitively) and every selected track, it writes:
@@ -89,9 +90,18 @@ def closure(targets: dict, roots: list[str]) -> list[str]:
 
 
 def rocq_module(oracle: str) -> str:
-    """The Rocq copy's module: the Oracle function's last name, capitalized (assignCodes -> AssignCodes)."""
-    last = oracle.rsplit(".", 1)[-1]
-    return last[:1].upper() + last[1:]
+    """The Rocq copy's module: the Oracle function's last name, capitalized (assignCodes ->
+    AssignCodes). When other Oracle functions in oracle-map.tsv share that last name, parent names
+    go in front until it is unique (Stream.Decompress.Output.run -> OutputRun, Stream.Compress.run
+    -> CompressRun), so two copies never claim one file."""
+    cap = lambda x: x[:1].upper() + x[1:]  # noqa: E731
+    parts = oracle.removeprefix("Bzip2.Oracle.").split(".")
+    others = [o.removeprefix("Bzip2.Oracle.").split(".")
+              for o in {r.get("oracle", "") for r in load_oracles().values()} if o and o != oracle]
+    n = 1
+    while n < len(parts) and any(o[-n:] == parts[-n:] for o in others):
+        n += 1
+    return "".join(cap(x) for x in parts[-n:])
 
 
 def has_rocq_copy(fn: str) -> bool:
@@ -303,15 +313,23 @@ This task may add and change only:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("tasks_repo", type=Path, help="a checkout of the fleet's config repo")
-    ap.add_argument("--milestones", required=True, help="comma-separated, e.g. M1 or M2,M3")
+    sel = ap.add_mutually_exclusive_group(required=True)
+    sel.add_argument("--milestones", help="comma-separated, e.g. M1 or M2,M3")
+    sel.add_argument("--functions", help="comma-separated function names (a probe across milestones); "
+                                         "each keeps its milestone's priority")
     ap.add_argument("--tracks", default="bridge,leanmlir,prooflib,vst,refinedc")
     ap.add_argument("--force", action="store_true", help="rewrite task directories that exist")
     a = ap.parse_args()
 
     tracks = tomllib.loads((TRIAL / "tracks.toml").read_text())["track"]
     targets, oracles = load_targets(), load_oracles()
-    want_ms = set(a.milestones.split(","))
-    roots = [f for f, r in targets.items() if r["ms"] in want_ms]
+    if a.functions:
+        roots = a.functions.split(",")
+        if unknown := [f for f in roots if f not in targets]:
+            sys.exit(f"gen-tasks: not in targets.tsv: {', '.join(unknown)}")
+    else:
+        want_ms = set(a.milestones.split(","))
+        roots = [f for f, r in targets.items() if r["ms"] in want_ms]
     fns = closure(targets, roots)
     sel_tracks = a.tracks.split(",")
     root = a.tasks_repo / "tasks" / PREFIX

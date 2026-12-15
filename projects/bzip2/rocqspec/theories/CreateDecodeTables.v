@@ -170,8 +170,9 @@ Record decode_tables := mk_decode_tables {
   dt_min_len : Z;
 }.
 
-(** The tables the loops leave, on the first [a] lengths of [L] with lengths [mn..mx], when
-    [perm] holds [p] on entry and [limit] and [base] are 23 zeros (huffman.c:185, 190). *)
+(** The tables the loops leave with [minLen] = [mn] and [maxLen] = [mx], on the first [a]
+    lengths of [L], when [perm] holds [p] on entry and [limit] and [base] are 23 zeros
+    (huffman.c:185, 190). *)
 Definition cdt_loops (L : list Z) (a : nat) (mn mx : Z) (p : list Z) : decode_tables :=
   let B := cdt_sums_before cdt_max_code_len (cdt_count L a (replicate cdt_max_code_len 0)) in
   let lim := (cdt_limit_before B mn (mx + 1) (replicate cdt_max_code_len 0, 0)).1 in

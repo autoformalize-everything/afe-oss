@@ -6,7 +6,7 @@ Done directly by one Claude agent (Opus 5.5) in the worktree `afe-oss-t-refinedc
 
 | | |
 |---|---|
-| Start, end | 2026-12-14T23:37:02Z, 2026-12-15T00:40Z (about 65 min of wall time, most of it waiting on RefinedC/Rocq runs) |
+| Start, end | 2026-12-14T23:37:02Z, 2026-12-15T00:35Z (58 min of wall time, most of it waiting on RefinedC/Rocq runs) |
 | Iterations, roughly | 4 image builds; 1 full L0 sweep (64 `refinedc check` runs) plus 3 reruns; 2 fixes to the skeleton generator; ~10 runs to test `check-task.sh` (each level's path, including negative tests); 3 runs to test linking `Bzip2Spec`; 1 `-DBZ_NO_STDIO` probe of 7 functions; 1 full `verify.sh` |
 | Result | **48 of 64 functions at L0 or above** (`BZ2_hbAssignCodes` at L1), **16 not ingested** (`level = "none"`, each with RefinedC's exact error). `verify.sh`: 64 of 64 records pass `check-task.sh` |
 | Image | `afe-bzip2-refinedc:dev`, 4.61 GB (34.6 MB on top of round 0's `afe-refinedc:e52b77f`, which shares the rest); 8 s to build on the existing base |
@@ -259,7 +259,7 @@ Not bugs, but packaging facts of the round-0 image, fixed in the new Dockerfile:
 track = "refinedc"
 round = 1
 by = "claude"
-hours = 1.1
+hours = 1.0
 measured = true
 what = """phase-1 setup: image afe-bzip2-refinedc:dev (fleet runtime fixes over afe-refinedc:e52b77f); per-function layout (tools/fnskel.py skeletons, annotation-only check, callee spec copies checked as text and as Rocq terms); check-task.sh/verify.sh (tools/check_task.py); AGENTS.md; round 0 moved into fn/BZ2_hbAssignCodes; L0 sweep of all 64 functions (48 ingested, 16 recorded as not ingested)"""
 ```

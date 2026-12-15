@@ -1,10 +1,15 @@
 # The trial's bug ledger: one [[bug]] per bug found, wherever it is.
 #
 # where:    bzip2 | oracle | spec | toolchain | tooling (our lifters, checks, scripts) | fleet
-# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc)
+# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc), or "" for a
+#           bug known before the trial
+# round:    0 (round 0), "pre-trial" (found before the trial, e.g. by fuzzing), or the milestone (M1..M8)
 # found_by: proof | review | differential-fuzzing | fuzzing | reading
 # severity: wrong-result | crash | ub | spec-gap | minor
 # status:   open | fixed | reported | wontfix, with a link where there is one
+# rediscovered_by: for a known bug, the tracks whose proofs ran into it, each with the function and
+#           how (a precondition it had to assume, a failed proof, ...). A track that proves a function
+#           at L1 or above without meeting a known bug in its preconditions is worth a look.
 
 [[bug]]
 id = "sllvm-store-or"
@@ -17,4 +22,23 @@ summary = """Lean-MLIR's SLLVM `store` ORs the shifted value into the memory blo
 clearing the bytes it overwrites, so a store over non-zero bytes leaves a mix of old and new \
 bits. Introduced in lean-mlir c0d3985be (squash-merged as 25f1b695d, PR #1719)."""
 fix = "branch fix-sllvm-store on imlvts/lean-mlir (c40cd3e8c): mask the bytes, then OR; tests in SSA/Projects/SLLVM/Tests/Memory.lean"
-status = "fixed in our fork; upstream PR to be opened"
+status = "reported: https://github.com/opencompl/lean-mlir/pull/1990 (opened 2026-12-10, no review yet); carried as leanmlir/patches/0001"
+
+[[bug]]
+id = "bzip2-decompress-call-after-error"
+where = "bzip2"
+track = ""
+round = "pre-trial"
+found_by = "fuzzing"
+severity = "ub"
+summary = """libbz2 does not make a decompression error stick. A `BZ2_bzDecompress` call after \
+`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC` or `BZ_MEM_ERROR` resumes `BZ2_decompress` in the state the \
+error left. After a data error that is undefined behaviour: out-of-range shifts \
+(decompress.c:259, 379, 400, 489), a write past `inUse16[16]` into the next `DState` field \
+(decompress.c:270-271), and a read past the stack array `pos[6]` (decompress.c:315). After \
+`BZ_MEM_ERROR` in small mode it leaks `ll16` or `ll4`. Outside the documented API (only \
+`BZ2_bzDecompressEnd` is allowed after an error, manual.xml:1592-1600), but nothing enforces it. \
+Found by the stream VM's ASan+UBSan campaign and its OOM seeds."""
+link = "docs/upstream-bugs/stream-vm-call-after-error.md"
+status = "open: no upstream report recorded"
+rediscovered_by = []

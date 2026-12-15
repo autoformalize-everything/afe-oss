@@ -98,3 +98,36 @@ A track's setup is done when every function in `targets.tsv` reaches L0:
 
 A function the toolchain cannot ingest gets `blocked` set to the reason, and an entry in
 `trial/toolchains.md`'s C-feature matrix.
+
+## 8. Decisions made during setup
+
+These settle questions the track setups raised (`trial/setup/<t>.md`). They bind every task.
+
+- **L2 means the Oracle function itself.** The top theorem's statement applies the function
+  named in `oracle`: the Lean Oracle's, or for the Rocq tracks its Rocq copy in `rocqspec/`
+  (`Bzip2Spec`), once that copy's differential fuzzer has run its quota. A transcription, a
+  restatement or a relation written for the proof does not count; a function proved against one
+  of those stays at L1.
+- **Callees without an Oracle function.** A function whose record has `oracle = ""` (no Oracle
+  function exists for it) can only reach L1. For L3, an entry of `uses` must be at L2, or at L1
+  when its own `oracle` is empty.
+- **Termination is recorded separately.** A results record may carry `terminates = true` when the
+  proof also shows that the function returns. Without the field, termination is not shown. VST
+  and RefinedC prove partial correctness ("if it returns, ..."); the bridge and ProofLib prove
+  termination as part of their statements. Every L1+ record says which, and the comparison
+  reports L1 with and without termination.
+- **The build.** libbz2 as upstream's Makefile builds it: the default configuration, with stdio
+  (no `BZ_NO_STDIO`). ProofLib's object code: clang 22.1.8, `-O2 -fno-inline`.
+- **Preconditions on `verbosity`** (for example `verbosity < 2`, which skips the `fprintf`
+  progress output) are allowed, and listed in `preconditions` like any other.
+- **Generated forms are committed:** lifted Lean, Clight, imported Lean-MLIR programs,
+  decompiled blocks. `check-task.sh` regenerates and compares them.
+- **Toolchains: patch everything we can.** When a toolchain cannot express something, the
+  function task stops and records a blocker. Patching the toolchain is setup work, done outside
+  function tasks and counted in `interventions.toml`. The C is never changed (`refinedc`:
+  annotations only).
+- **Rocq axioms.** The Rocq tracks may rest on `eq_rect_eq`, `functional_extensionality_dep`,
+  `propositional_extensionality`, `proof_irrelevance` and `classic`, and nothing else.
+- **Not ingested:** `level = "none"`, with `blocked` set to the reason.
+- **L4 for the Rocq tracks** is not defined (there is no Rocq `Spec`): their highest level is L3.
+- **`check-task.sh`** is executable and runs from any directory.

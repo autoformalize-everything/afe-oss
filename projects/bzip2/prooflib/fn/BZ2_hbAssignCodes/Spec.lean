@@ -20,7 +20,8 @@ The Lean side of the statement in `Proof.lean`:
 The contract with the Oracle's codes, `hbAssignCodesSpec`, is in `Refines.lean`, with the proof
 that this one gives it. It cannot be here: it names the Oracle (`../oracle`), whose files are not
 `module`s, and a module cannot import a non-module; and the machine-code proof needs module files
-(in a non-module file ProofLib's `iApply` sees through the `Entails` seal and fails).
+(made a non-module file, `Proof.lean` fails at each `iApply` with `term must have type P ⊢ Q or
+P = Q, got AtomSep.Entails_seal.1 ...`).
 
 Choices: the arrays are `Array Nat`, as in the Oracle; in memory a code is its value mod `2 ^ 32`
 (`Int32`, little-endian) and a length its value mod `256`.

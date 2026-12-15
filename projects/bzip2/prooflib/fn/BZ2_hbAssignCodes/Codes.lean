@@ -15,6 +15,8 @@ as it is when `sendMTFValues` computes `minLen` and `maxLen` as the least and gr
 `assignCodes_eq_outerFold` unfolds the Oracle's `for` loops into the folds (Lean 4.35 has no
 `ite_pure_yield`, hence `forIn_eq_foldl_assignStep`). `foldl_min_le_getElem`,
 `getElem_le_foldl_max` and `foldl_max_le` are about `minLen` and `maxLen` computed that way.
+
+Not a `module`: it imports the Oracle, whose files are not modules.
 -/
 
 set_option autoImplicit false

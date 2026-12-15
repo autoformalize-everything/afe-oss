@@ -20,8 +20,8 @@ in `[minLen, maxLen]` those loops write every code and end with the Oracle's cod
 initial contents (`Codes.outerFold_eq_assignCodes`), so the two contracts are equal.
 
 This file is not a `module`: it names the Oracle (`../oracle`), whose files are not modules, and a
-module cannot import a non-module. The machine-code proof stays in module files (`Proof.lean`),
-where ProofLib's tactics work.
+module cannot import a non-module. The machine-code proof stays in module files (`Proof.lean`):
+made a non-module file, it fails at each `iApply` (`got AtomSep.Entails_seal.1 ...`).
 -/
 
 set_option autoImplicit false

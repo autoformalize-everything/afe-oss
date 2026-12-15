@@ -6,7 +6,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
 preconditions = [
-  "an AAPCS64 call: return address in x30, 16-byte-aligned sp, any placement of the code atom; x0 = code, x1 = length, minLen, maxLen and alphaSize in the low 32 bits of x2, x3, x4",
+  "an AAPCS64 call of the function's code atom, loaded at any placement (CodeAtomLoaded): return address in x30, 16-byte-aligned sp; x0 = code, x1 = length, minLen, maxLen and alphaSize in the low 32 bits of x2, x3, x4",
   "alphaSize is the number of lengths L (alphaSize = L.size), and alphaSize <= 258",
   "code points to alphaSize Int32s, owned (any contents c, c.size = alphaSize)",
   "length points to the alphaSize lengths L, one byte each, under any fraction (read-only is enough)",
@@ -20,13 +20,13 @@ blocked = ""
 notes = """
 L2: hbAssignCodes_refines (fn/BZ2_hbAssignCodes/Refines.lean) is an AbiCallOk contract for the function's code atom whose postcondition applies the Oracle: code ends holding codeBytes (Bzip2.Oracle.Compress.Huffman.assignCodes L minLen maxLen), each code as an Int32 (its value mod 2^32), length unchanged, all other memory, sp and the callee-saved registers preserved, no stack used. It is round 0's machine-code theorem, renamed hbAssignCodes_folds (Proof.lean; spec Spec.hbAssignCodesFoldSpec: code ends holding the C's loops run from its initial contents), rewritten with Codes.outerFold_eq_assignCodes: when every length is in [minLen, maxLen] the loops write every code, so they end with the Oracle's codes (computed from zeros) whatever code held before. The only caller, sendMTFValues (compress.c:480-491), meets every precondition: minLen and maxLen are the least and greatest of the alphaSize lengths (compress.c:482-487), maxLen <= 17 (AssertH, compress.c:488), alphaSize = nInUse + 2 with nInUse <= 256 (compress.c:266, 109-113), and code and length are s->code[t] and s->len[t], separate fields of EState (bzlib_private.h:259-260; the caller frames the entries past alphaSize).
 
-terminates: AbiCallOk is total correctness (ProofLib's Reaches is a total-correctness judgment) and the theorems hold for every onExit; the code makes no calls (its atom has no relocations).
+terminates: AbiCallOk is total correctness (ProofLib's Reaches is a total-correctness judgment) and the theorems hold for every onExit; the code makes no calls.
 
-L3: BZ2_hbAssignCodes calls no function (targets.tsv lists no callees; the atom has no relocations), so there are no callee specs to use: uses = [].
+L3: BZ2_hbAssignCodes calls no function (targets.tsv lists no callees; its 25 instructions in Decomp.lean have no bl or blr, and the atom no relocations), so there are no callee specs to use: uses = [].
 
 L4, by name (the track's rule: ../proofs is Lean 4.36 + Mathlib and cannot be imported into this Lean 4.35 package, so the chain is not one kernel check): the Oracle-to-Spec theorem is Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec (proofs/Bzip2/Proofs/Huffman/Codes.lean:194), (assignCodes L (L.foldl min 32) (L.foldl max 0)).toList = (List.range L.size).map (Spec.Huffman.code L.toList). hbAssignCodes_refines_minMax is hbAssignCodes_refines at exactly those arguments, so code ends holding the spec's canonical codes Spec.Huffman.code. Both packages build the Oracle from the same files (oracle/, lean_lib Bzip2Oracle).
 
-Layout: Spec.lean, Bytes.lean and Proof.lean stay modules; Codes.lean (pure lemmas) and Refines.lean (the Oracle contract Spec.hbAssignCodesSpec and the two theorems) are plain files, because the Oracle's files are not modules (a module cannot import them), and ProofLib's iApply fails in a plain file (round 0's proof made a plain file fails with `iApply: term must have type P ⊢ Q or P = Q, got AtomSep.Entails_seal.1 ...`).
+Layout: Spec.lean, Bytes.lean and Proof.lean stay modules; Codes.lean (pure lemmas) and Refines.lean (the Oracle contract Spec.hbAssignCodesSpec and the two theorems) are plain files, because the Oracle's files are not modules (a module cannot import them), and ProofLib's iApply fails in a plain file (Proof.lean with only its module header removed fails at each iApply with `term must have type P ⊢ Q or P = Q, got AtomSep.Entails_seal.1 ...`).
 
 Follow-ups, outside this task's files: (1) scripts/prooflib.py rejects `terminates = true` (not in FIELDS: `unknown field`), which trial/CONTRACT.md section 8 and the task ask for; this record carries it. (2) AGENTS.md says to put the spec in Spec.lean and the main theorem in Proof.lean; from L2 on both name the Oracle, so they go in a plain file next to the modules (above), which AGENTS.md could say. (3) README.md (round 0's report) still calls the fold theorem hbAssignCodes_refines and its spec hbAssignCodesSpec; they are now hbAssignCodes_folds and hbAssignCodesFoldSpec. (4) For the shared library, once sendMTFValues needs them: the minLen/maxLen fold facts of Codes.lean (foldl_min_le_getElem, getElem_le_foldl_max, foldl_max_le), and codeBytes/lengthBytes with Bytes.lean.
 """

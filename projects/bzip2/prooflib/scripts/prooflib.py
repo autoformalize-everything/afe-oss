@@ -33,6 +33,8 @@ TARGETS = HERE.parent / "trial" / "targets.tsv"
 LEVELS = ["L0", "L1", "L2", "L3", "L4"]
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
+# optional (trial/CONTRACT.md section 8): true when the proof also shows the function returns
+OPTIONAL = {"terminates": bool}
 
 
 def tool(name: str) -> str:
@@ -195,8 +197,10 @@ def record(fn: str) -> int:
         elif not isinstance(rec[k], ty) or (ty is list and not all(isinstance(x, str) for x in rec[k])):
             fails.append(f"results/{fn}.toml: `{k}` must be a {'list of strings' if ty is list else 'string'}")
     for k in rec:
-        if k not in FIELDS:
+        if k not in FIELDS and k not in OPTIONAL:
             fails.append(f"results/{fn}.toml: unknown field `{k}`")
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fails.append(f"results/{fn}.toml: `terminates` must be a boolean")
     if fails:
         for f in fails:
             print(f"check-task: FAIL {fn}: {f}")

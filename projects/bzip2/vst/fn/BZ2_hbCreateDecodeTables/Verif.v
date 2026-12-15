@@ -4,7 +4,11 @@
     Each loop's invariant fixes the arrays to the state of the Rocq copy of the Oracle function
     ([Bzip2Spec.CreateDecodeTables]) at the C's loop variable, as bridge.v names it: [perm_st]
     (huffman.c:180-183), [cnt_st] (186), [sum_st] (188), [lim_st] (191-197), [fix_st] (198-199);
-    the clearing loops (185, 190) write the copy's 23 zeros. *)
+    the clearing loops (185, 190) write the copy's 23 zeros. At the end, bridge.v's
+    [create_decode_tables_st] turns these states into the Oracle function
+    [create_decode_tables] on the first [alphaSize] lengths, as the funspec states it.
+
+    The function calls nothing, so [Gprog] holds only its own spec (with VST's library). *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.huffman_env.
 From Bzip2Spec Require Import CreateDecodeTables.
@@ -45,6 +49,43 @@ Proof.
   rewrite Z.shiftl_mul_pow2 by lia. reflexivity.
 Qed.
 
+(** * No signed overflow in [<<] (huffman.c:196, 199)
+
+    Clight defines [<<] on [int] as wrapping ([Int.shl]), so VST does not ask for these facts.
+    C11 6.5.7p4 does: [E1 << 1] on a signed [E1] is defined only when [E1] is nonnegative and
+    [E1 * 2] fits the type. The invariants fix both left operands to values of the copy's
+    state; these lemmas bound those values, and the proof below uses them where it turns
+    [Int.shl] into [* 2]. *)
+
+(** huffman.c:196, [vec <<= 1] in the pass for length [i]: [vec] is then the value set at
+    huffman.c:194, the state's [vec] plus [base[i+1] - base[i]]. *)
+Lemma vec_shift_fits L a mn i :
+  0 <= a <= Zlength L -> a <= 258 -> Forall (fun x => 0 <= x <= 21) (sublist 0 a L) ->
+  0 <= mn <= i -> i <= 21 ->
+  0 <= snd (lim_st L a mn i) + (Znth (i + 1) (B_of L a) - Znth i (B_of L a)) /\
+  (snd (lim_st L a mn i) + (Znth (i + 1) (B_of L a) - Znth i (B_of L a))) * 2 <= Int.max_signed.
+Proof.
+  intros Ha Ha' HL Hmn Hi.
+  pose proof (lim_st_bounds L a mn i Ha Ha' HL Hmn Hi) as (Hv & Hd & Hvd).
+  change (258 * 2 ^ 21) with 541065216 in Hvd. rep_lia.
+Qed.
+
+(** huffman.c:199, [(limit[i-1] + 1) << 1] in the pass for length [i]: [limit[i-1] + 1] is half
+    the [vec] the loop of huffman.c:193 had when it reached [i] ([lim_of_Znth]). *)
+Lemma limit_shift_fits L a mn mx i :
+  0 <= a <= Zlength L -> a <= 258 -> Forall (fun x => 0 <= x <= 21) (sublist 0 a L) ->
+  0 <= mn -> mn + 1 <= i <= mx -> mx <= 21 ->
+  0 <= Znth (i - 1) (lim_of L a mn mx) + 1 /\
+  (Znth (i - 1) (lim_of L a mn mx) + 1) * 2 <= Int.max_signed.
+Proof.
+  intros Ha Ha' HL Hmn Hi Hmx.
+  pose proof (lim_of_Znth L a mn mx i Hmn Hi Hmx) as Hlim.
+  pose proof (lim_st_bounds L a mn i Ha Ha' HL ltac:(lia) ltac:(lia)) as (Hv & Hd & Hvd).
+  change (258 * 2 ^ 21) with 541065216 in Hvd. rep_lia.
+Qed.
+
+(** * [perm] *)
+
 (** [perm] holds the copy's first [pp] entries, then its contents on entry. *)
 Definition perm_vals (pv : list val) (st : list Z * Z) : list val :=
   ints (sublist 0 (snd st) (fst st)) ++ sublist (snd st) (Zlength pv) pv.
@@ -64,7 +105,18 @@ Proof.
   destruct st as [X pp]. intros. unfold perm_vals, ints. cbn [fst snd] in *. list_solve.
 Qed.
 
-Opaque perm_st cnt_st sum_st B_of lim_st lim_of fix_st.
+(** * The proof *)
+
+(** The end of the function: its stack frame is empty (no addressed locals), so the
+    postcondition with the frame, [fun rho => Q rho * emp], is [Q]. Round 0's
+    [drop_empty_frame] (fn/BZ2_hbAssignCodes/Verif.v) does this for a postcondition with an
+    [EX]; this one has none. *)
+Lemma drop_empty_frame (P Q : environ -> mpred) : P |-- Q -> P |-- (fun rho => Q rho * emp).
+Proof. intros HPQ rho. rewrite sepcon_emp. apply HPQ. Qed.
+
+(** The states stay folded, and so does the Oracle function in the postcondition, until
+    [create_decode_tables_st] rewrites it at the end. *)
+Opaque perm_st cnt_st sum_st B_of lim_st lim_of fix_st create_decode_tables.
 
 Lemma body_BZ2_hbCreateDecodeTables :
   semax_body Vprog Gprog f_BZ2_hbCreateDecodeTables BZ2_hbCreateDecodeTables_spec.
@@ -312,6 +364,7 @@ forward_loop
     forward_if.
     ++ (* k <= maxLen *)
       pose proof (lim_st_bounds L a mn k Ha ltac:(lia) HL ltac:(lia) ltac:(lia)) as (Hv & Hd & Hvd).
+      pose proof (vec_shift_fits L a mn k Ha ltac:(lia) HL ltac:(lia) ltac:(lia)) as [Hsh0 Hsh1].
       pose proof (Zlength_lim_st L a mn k) as Hlen.
       pose proof (Zlength_B_of L a) as HlenB.
       pose proof (B_of_bounds L a k Ha HL ltac:(lia)) as HBk.
@@ -327,8 +380,8 @@ forward_loop
       forward. (* vec = vec << 1 *)
       Exists k.
       rewrite (lim_st_succ L a mn k) by lia. cbn [fst snd].
-      change (258 * 2 ^ 21) with 541065216 in Hvd.
-      rewrite sub_repr, add_repr, sub_repr, shl1_repr by rep_lia.
+      rewrite sub_repr, add_repr, sub_repr.
+      rewrite shl1_repr by rep_lia. (* by vec_shift_fits (Hsh0, Hsh1): the shift is * 2 *)
       rewrite <- upd_Znth_ints_app by lia.
       entailer!.
     ++ (* k > maxLen: break *)
@@ -378,10 +431,8 @@ forward_loop
       Intros k.
       forward_if.
       +++ (* k <= maxLen *)
-        pose proof (lim_of_Znth L a mn mx k ltac:(lia) ltac:(lia) ltac:(lia)) as Hlim.
-        pose proof (lim_st_bounds L a mn k Ha ltac:(lia) HL ltac:(lia) ltac:(lia))
-          as (Hv & Hd & Hvd).
-        change (258 * 2 ^ 21) with 541065216 in Hvd.
+        pose proof (limit_shift_fits L a mn mx k Ha ltac:(lia) HL ltac:(lia) ltac:(lia) ltac:(lia))
+          as [Hsh0 Hsh1].
         pose proof (fix_st_Znth_here L a mn mx k ltac:(lia) ltac:(lia)) as Hfk.
         pose proof (B_of_bounds L a k Ha HL ltac:(lia)) as HBk.
         pose proof (Zlength_lim_of L a mn mx) as Hlen.
@@ -393,15 +444,27 @@ forward_loop
         { entailer!. rewrite Znth_ints_app by lia. exact I. }
         rewrite Znth_ints_app by lia.
         forward. (* base[k] = ((t'1 + 1) << 1) - t'2 *)
-        { entailer!. Show. admit. }
+        { (* no overflow in the subtraction; limit_shift_fits: the shift is * 2 *)
+          entailer!. rewrite shl1_repr by rep_lia. rewrite Int.signed_repr by rep_lia. rep_lia. }
         Exists k.
         rewrite (fix_st_succ L a mn mx k) by lia.
-        rewrite add_repr, shl1_repr by rep_lia.
+        rewrite add_repr.
+        rewrite shl1_repr by rep_lia. (* by limit_shift_fits (Hsh0, Hsh1) *)
         rewrite sub_repr.
         rewrite <- upd_Znth_ints_app by lia.
         entailer!.
-        Show. admit.
-      +++ admit.
-    ** admit.
-    ** Show. admit.
-Admitted.
+      +++ (* k > maxLen: break *)
+        forward.
+        rewrite (fix_st_exit L a mn mx k) by lia. entailer!.
+    ** (* i++ *)
+      Intros k. forward. Exists (k + 1). entailer!.
+    ** (* after the loop: the function returns, with the Oracle's tables in the arrays *)
+      subst PV.
+      unfold abbreviate in POSTCONDITION. subst POSTCONDITION.
+      simpl RA_normal. unfold stackframe_of. simpl fn_vars. simpl fold_right.
+      rewrite (create_decode_tables_st L a mn mx Ha). cbn [dt_limit dt_base dt_perm].
+      replace (n_coded L a mn mx) with (snd (perm_st L a mn (mx + 1) 0))
+        by (rewrite perm_st_final_pp by lia; reflexivity).
+      apply drop_empty_frame.
+      unfold perm_vals. entailer!.
+Qed.

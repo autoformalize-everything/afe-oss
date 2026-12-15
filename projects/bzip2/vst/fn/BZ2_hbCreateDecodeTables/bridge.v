@@ -10,9 +10,12 @@
     closed forms that bound the values (no signed overflow, every index in range):
     - [base] after the counting pass holds at [k] the number of symbols of length [k - 1], and
       after the prefix sums the number of symbols of length less than [k] ([sum_st_Znth]);
-    - [pp] is the number of symbols seen so far whose length is in [minLen ..] ([perm_st_pp]);
-    - [vec] stays below [2 ^ (i - minLen)] times the number of symbols with a length in
-      [minLen .. i - 1] ([lim_st_vec]). *)
+    - [pp], when the outer loop is at [i] and the inner at [j], is the number of symbols with a
+      length in [minLen .. i - 1] plus those before [j] of length [i] ([perm_st_pp]);
+    - [vec] is at most [2 ^ (i - minLen)] times the number of symbols with a length in
+      [minLen .. i - 1] ([lim_st_vec]).
+    [create_decode_tables_st] puts the states back together into the Oracle function on the
+    first [alphaSize] lengths. *)
 From stdpp Require Import prelude.
 From VST.zlist Require Import sublist list_solver.
 From Bzip2Spec Require Import CreateDecodeTables.

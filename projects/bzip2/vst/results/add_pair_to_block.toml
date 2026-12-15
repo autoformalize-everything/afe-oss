@@ -1,0 +1,8 @@
+function = "add_pair_to_block"
+level = "L0"
+theorems = ["Bzip2VST.Fn.add_pair_to_block.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_add_pair_to_block (clight/bzlib.v), from upstream/bzlib.c:215-247."

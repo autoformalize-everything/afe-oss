@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_FAST"
+level = "L0"
+theorems = ["Bzip2VST.Fn.unRLE_obuf_to_output_FAST.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = "L1: VST cannot verify a reachable goto. Its rule semax_goto (VST/floyd/SeparationLogicAsLogic.v) has precondition FF and semax_Sgoto_inv shows every proof of Sgoto needs one; this function's Clight has 5 reachable goto(s). Lifting this needs a toolchain change (a goto rule in VST, or restructured C), which is not a function task."
+notes = "Clight: Bzip2VST.Clight.bzlib.f_unRLE_obuf_to_output_FAST (clight/bzlib.v), from upstream/bzlib.c:535-682."

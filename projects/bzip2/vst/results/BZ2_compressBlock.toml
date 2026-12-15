@@ -1,0 +1,8 @@
+function = "BZ2_compressBlock"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_compressBlock.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_BZ2_compressBlock (clight/compress.v), from upstream/compress.c:602-667. Calls variable-argument fprintf (VPrintf, at a verbosity level). VST 2.17 cannot verify a call that passes variadic arguments (typecheck_exprlist gives `typecheck_error wrong_signature`), so L1 needs a verbosity precondition that makes those calls unreachable; VPrintf0 calls (no variadic argument) can be verified."

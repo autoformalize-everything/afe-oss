@@ -1,4 +1,14 @@
-# VST experiment: `BZ2_hbAssignCodes` in Rocq
+# VST track: `BZ2_hbAssignCodes` in Rocq (round 0)
+
+> **Layout since the trial setup.** This file is the round-0 report (PR #103). The track now
+> covers all of libbz2 in the per-function layout of `trial/CONTRACT.md`; `AGENTS.md` is how to
+> work in it. What moved: the C is no longer a one-function extract (`src/hb_assign_codes.c`,
+> checked by `tools/check_source.py`) but the whole of `upstream/huffman.c`, through
+> `tools/clightgen.sh` into the committed `clight/huffman.v`; the proof is in
+> `fn/BZ2_hbAssignCodes/` (`Spec.v`, `Verif.v`, `assign_codes.v`, `bridge.v`); `check.sh` and
+> `dev.sh` are replaced by `check-task.sh BZ2_hbAssignCodes` and `build.sh`; the image is
+> `afe-bzip2-vst:dev` (`images/bzip2-vst/Dockerfile`, same versions as `docker/install.sh`).
+> File names below are round 0's.
 
 An experiment for WS6: the function that PR #62 verifies through the Lean LLVM bridge and PR #83
 verifies with RefinedC, verified here with [VST](https://vst.cs.princeton.edu/) (the Verified
@@ -7,15 +17,8 @@ automation then proves a separation-logic spec of it, and VST's soundness proof 
 spec to CompCert's Clight semantics.
 
 ```sh
-./docker/build-image.sh   # once: the toolchain image afe-vst:2.17 (about 20 minutes, 3.0 GB)
-./check.sh                # from scratch: source check, clightgen, Rocq, Print Assumptions
+./check-task.sh BZ2_hbAssignCodes   # from scratch: source hashes, clightgen, Rocq, Print Assumptions
 ```
-
-`check.sh` deletes `_build/`, checks that the C is upstream's (`tools/check_source.py`) and
-regenerates the Clight with `clightgen -normalize`. The generated file is never committed. It
-then compiles the four Rocq files and prints the axioms. It fails if `Print Assumptions` lists
-anything other than the six axioms below, which catches an `Admitted` lemma. `dev.sh <file>`
-recompiles single files in an existing `_build/` while working on the proof.
 
 ## What is proved
 

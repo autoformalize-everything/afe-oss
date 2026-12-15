@@ -1,0 +1,8 @@
+function = "default_bzfree"
+level = "L0"
+theorems = ["Bzip2VST.Fn.default_bzfree.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_default_bzfree (clight/bzlib.v), from upstream/bzlib.c:108-112."

@@ -3,6 +3,7 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import cdt_rc from bzip2rc.fn.BZ2_hbCreateDecodeTables.BZ2_hbCreateDecodeTables
 
 /*-------------------------------------------------------------*/
 /*--- Huffman coding low-level stuff                        ---*/
@@ -71,6 +72,18 @@
 
 
 /*---------------------------------------------------*/
+[[rc::parameters("limp : loc", "basep : loc", "permp : loc", "lenp : loc", "lt : {list type}", "bt : {list type}", "pt : {list type}")]]
+[[rc::parameters("L : {list Z}", "mn : Z", "mx : Z", "a : nat")]]
+[[rc::args("limp @ &own<array<i32, {replicate 23%nat (uninit i32 : type) ++ lt}>>", "basep @ &own<array<i32, {replicate 23%nat (uninit i32 : type) ++ bt}>>")]]
+[[rc::args("permp @ &own<array<i32, {replicate a (uninit i32 : type) ++ pt}>>", "lenp @ &own<array<u8, {L `at_type` int u8}>>")]]
+[[rc::args("mn @ int<i32>", "mx @ int<i32>", "a @ int<i32>")]]
+[[rc::requires("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}")]]
+[[rc::requires("{∀ (j : nat) (x : Z), (j < a)%nat → L !! j = Some x → 0 ≤ x ≤ 21}")]]
+[[rc::ensures("own limp : array<i32, {(dt_limit (create_decode_tables (take a L) mn mx) `at_type` int i32) ++ lt}>")]]
+[[rc::ensures("own basep : array<i32, {(dt_base (create_decode_tables (take a L) mn mx) `at_type` int i32) ++ bt}>")]]
+[[rc::ensures("own permp : array<i32, {(take (cdt_nperm L a mn mx) (dt_perm (create_decode_tables (take a L) mn mx)) `at_type` int i32) ++ replicate (a - cdt_nperm L a mn mx)%nat (uninit i32 : type) ++ pt}>")]]
+[[rc::ensures("own lenp : array<u8, {L `at_type` int u8}>")]]
+[[rc::tactics("all: try cdt_solve.")]]
 void BZ2_hbCreateDecodeTables ( Int32 *limit,
                                 Int32 *base,
                                 Int32 *perm,
@@ -82,23 +95,64 @@ void BZ2_hbCreateDecodeTables ( Int32 *limit,
    Int32 pp, i, j, vec;
 
    pp = 0;
+   [[rc::exists("iv : Z")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "pp : {(cdt_pst L a mn iv 0).2} @ int<i32>")]]
+   [[rc::inv_vars("perm : permp @ &own<array<i32, {cdt_ptys a pt (cdt_pst L a mn iv 0)}>>")]]
+   [[rc::constraints("{mn ≤ iv}", "{(iv ≤ mx + 1 ∨ iv = mn)%Z}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = minLen; i <= maxLen; i++)
+      [[rc::exists("iv : Z", "jv : nat")]]
+      [[rc::inv_vars("i : iv @ int<i32>", "j : jv @ int<i32>", "pp : {(cdt_pst L a mn iv jv).2} @ int<i32>")]]
+      [[rc::inv_vars("perm : permp @ &own<array<i32, {cdt_ptys a pt (cdt_pst L a mn iv jv)}>>")]]
+      [[rc::constraints("{(jv ≤ a)%nat}", "{mn ≤ iv}", "{iv ≤ mx}")]]
+      [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
       for (j = 0; j < alphaSize; j++)
          if (length[j] == i) { perm[pp] = j; pp++; };
 
+   [[rc::exists("iv : nat")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "base : basep @ &own<array<i32, {(replicate iv 0%Z `at_type` int i32) ++ replicate (23 - iv)%nat (uninit i32 : type) ++ bt}>>")]]
+   [[rc::inv_vars("perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{(iv ≤ 23)%nat}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = 0; i < BZ_MAX_CODE_LEN; i++) base[i] = 0;
+   [[rc::exists("iv : nat")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "base : basep @ &own<array<i32, {(cdt_C L iv `at_type` int i32) ++ bt}>>")]]
+   [[rc::inv_vars("perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{(iv ≤ a)%nat}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = 0; i < alphaSize; i++) base[length[i]+1]++;
 
+   [[rc::exists("iv : Z")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "base : basep @ &own<array<i32, {(cdt_S L a iv `at_type` int i32) ++ bt}>>")]]
+   [[rc::inv_vars("perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{1 ≤ iv ≤ 23}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = 1; i < BZ_MAX_CODE_LEN; i++) base[i] += base[i-1];
 
+   [[rc::exists("iv : nat")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "limit : limp @ &own<array<i32, {(replicate iv 0%Z `at_type` int i32) ++ replicate (23 - iv)%nat (uninit i32 : type) ++ lt}>>")]]
+   [[rc::inv_vars("base : basep @ &own<array<i32, {(cdt_B L a `at_type` int i32) ++ bt}>>", "perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{(iv ≤ 23)%nat}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = 0; i < BZ_MAX_CODE_LEN; i++) limit[i] = 0;
    vec = 0;
 
+   [[rc::exists("iv : Z")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "vec : {(cdt_lst L a mn iv).2} @ int<i32>")]]
+   [[rc::inv_vars("limit : limp @ &own<array<i32, {((cdt_lst L a mn iv).1 `at_type` int i32) ++ lt}>>")]]
+   [[rc::inv_vars("base : basep @ &own<array<i32, {(cdt_B L a `at_type` int i32) ++ bt}>>", "perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{mn ≤ iv}", "{(iv ≤ mx + 1 ∨ iv = mn)%Z}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = minLen; i <= maxLen; i++) {
       vec += (base[i+1] - base[i]);
       limit[i] = vec-1;
       vec <<= 1;
    }
+   [[rc::exists("iv : Z")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "base : basep @ &own<array<i32, {(cdt_bst L a mn mx iv `at_type` int i32) ++ bt}>>")]]
+   [[rc::inv_vars("limit : limp @ &own<array<i32, {((cdt_lst L a mn (mx + 1)).1 `at_type` int i32) ++ lt}>>", "perm : permp @ &own<array<i32, {cdt_perm_post L a mn mx pt}>>")]]
+   [[rc::constraints("{mn + 1 ≤ iv}", "{(iv ≤ mx + 1 ∨ iv = mn + 1)%Z}")]]
+   [[rc::constraints("{0 ≤ mn}", "{mn < max_int i32}", "{mx ≤ 21}", "{(a ≤ 258)%nat}", "{(a ≤ length L)%nat}", "{cdt_lens_ok L a}")]]
    for (i = minLen + 1; i <= maxLen; i++)
       base[i] = ((limit[i-1] + 1) << 1) - base[i];
 }

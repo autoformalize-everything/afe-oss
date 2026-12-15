@@ -93,6 +93,9 @@ def read_record(f: str) -> dict | None:
         elif not isinstance(rec[k], ty) or (ty is list and not all(isinstance(x, str) for x in rec[k])):
             fail(f"results/{f}.toml: `{k}` should be a {'list of strings' if ty is list else 'string'}")
             ok = False
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fail(f"results/{f}.toml: `terminates` should be a boolean")  # optional, trial/CONTRACT.md section 8
+        ok = False
     if not ok:
         return None
     if rec["function"] != f:

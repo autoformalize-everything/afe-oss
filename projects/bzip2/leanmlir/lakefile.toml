@@ -1,14 +1,24 @@
 # The leanmlir track's Lake package. Lean-MLIR (patched, built) is the dependency `SSA`, found at
 # .lean-mlir: tools/prepare.sh links it to the image's /opt/lean-mlir (or to build/lean-mlir,
-# which verify.sh builds outside the image), and links .lake/packages to its packages.
+# which verify.sh builds outside the image), and links .lake/packages to its packages. The bzip2
+# project (`..`) is a dependency too, for its Lean Oracle (`import Bzip2.Oracle.…`); both are on
+# Lean v4.36.0 and Mathlib v4.36.0 (patches/0005-0006 port Lean-MLIR's subset).
 name = "Bzip2LeanMLIR"
 defaultTargets = ["Bzip2LeanMLIR"]
-moreLeanArgs = ["--tstack=400000"]
+# Lean 4.36 changed two defaults that proofs over Lean-MLIR's types rely on: defeq checks no longer
+# unfold instances (as in patches/0006), and simp no longer rewrites inside instance terms (round 0's
+# denotation proofs need it to unfold `Valuation.instAppendHVector`).
+moreLeanArgs = ["--tstack=400000", "-Dbackward.isDefEq.respectTransparency=false",
+  "-Dbackward.dsimp.instances=true"]
 moreServerArgs = ["--tstack=400000"]
 
 [[require]]
 name = "SSA"
 path = ".lean-mlir"
+
+[[require]]
+name = "bzip2"
+path = ".."
 
 # The shared library: CFG semantics, the scf dialect glue, lemmas.
 [[lean_lib]]

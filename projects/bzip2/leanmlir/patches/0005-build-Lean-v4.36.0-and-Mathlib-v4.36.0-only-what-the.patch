@@ -1,0 +1,488 @@
+From 7df39abf21726691322de493e671dac4f924e410 Mon Sep 17 00:00:00 2001
+From: bzip2-trial <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 06:50:11 +0000
+Subject: [PATCH 5/6] build: Lean v4.36.0 and Mathlib v4.36.0, only what the
+ SLLVM subset needs
+
+Lean-MLIR's own pin is nightly-2025-12-01 with Mathlib nightly-testing.
+Move to the release toolchain and Mathlib v4.36.0 (whose cache exists),
+and drop the requires that only the rest of Lean-MLIR uses (SailRV64,
+leanwuzla, Blase, SexprPBV, TacBench, Lean_RV64D, valaig): this port
+covers the modules behind SSA.Projects.SLLVM and SSA.Projects.Scf.
+---
+ LeanMLIR/lake-manifest.json |  99 ++++++++++++---------
+ LeanMLIR/lakefile.toml      |   4 +-
+ lake-manifest.json          | 170 ++++++++++++++----------------------
+ lakefile.toml               |  30 +------
+ lean-toolchain              |   2 +-
+ 5 files changed, 133 insertions(+), 172 deletions(-)
+
+diff --git a/LeanMLIR/lake-manifest.json b/LeanMLIR/lake-manifest.json
+index 433d5de..e0e5efe 100644
+--- a/LeanMLIR/lake-manifest.json
++++ b/LeanMLIR/lake-manifest.json
+@@ -1,95 +1,116 @@
+-{"version": "1.1.0",
++{
++ "version": "1.1.0",
+  "packagesDir": ".lake/packages",
+- "packages":
+- [{"url": "https://github.com/leanprover-community/mathlib4-nightly-testing",
++ "packages": [
++  {
++   "url": "https://github.com/leanprover-community/mathlib4",
+    "type": "git",
+    "subDir": null,
+    "scope": "",
+-   "rev": "2100ee662d0d4b3233534f70716a04f15f74c300",
++   "rev": "fc4f59e577feb1a4956671bc04ac18aaaf8cd842",
+    "name": "mathlib",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing-2025-12-01",
++   "inputRev": "v4.36.0",
+    "inherited": false,
+-   "configFile": "lakefile.lean"},
+-  {"url": "https://github.com/leanprover-community/plausible",
++   "configFile": "lakefile.lean"
++  },
++  {
++   "url": "https://github.com/leanprover-community/plausible",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "ca46151b876597b20728bd65794928efda180d13",
++   "rev": "054b228ce0ac61d767c6e71ba73a24728f191b72",
+    "name": "plausible",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/LeanSearchClient",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/LeanSearchClient",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "368243f6a97d18db0d5a2a8568aa44e261496ef7",
++   "rev": "4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9",
+    "name": "LeanSearchClient",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/import-graph",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/import-graph",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "c5dd2e96c1f87369e6dfea983fc0eb24523a72ca",
++   "rev": "8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0",
+    "name": "importGraph",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/ProofWidgets4",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/ProofWidgets4",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "652cdcba9ee81b4d621b8a10315d48f8ae05bca8",
++   "rev": "2f0f3520daeac2d9310ff25b7a877a0e5cdaa203",
+    "name": "proofwidgets",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "v0.0.83-pre2",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.lean"},
+-  {"url": "https://github.com/leanprover-community/aesop",
++   "configFile": "lakefile.lean"
++  },
++  {
++   "url": "https://github.com/leanprover-community/aesop",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "eda0afd936954acb4006b3786b61fe9f621cc00d",
++   "rev": "66ff77cf0c4c898799e4b94d14db55f7a02d0c5a",
+    "name": "aesop",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "master",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/quote4",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/quote4",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "1fd34ec2de724344b0ba4b84c5f93627c941a272",
++   "rev": "ff055a2fcc835935e0ae607339b455a5f5896b4b",
+    "name": "Qq",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "master",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/batteries",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/batteries",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "9eab46cb0b18faa48a241f2e03f7304d4e19ebe0",
++   "rev": "b4b25a3886a16daacaf6615c2eea7170a6e8f458",
+    "name": "batteries",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover/lean4-cli",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover/lean4-cli",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover",
+-   "rev": "d9fc8ae23024be37424a189982c92356e37935c8",
++   "rev": "50810f72af7618bee62fe9800dc26e806c188703",
+    "name": "Cli",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "v4.36.0",
+    "inherited": true,
+-   "configFile": "lakefile.toml"}],
++   "configFile": "lakefile.toml"
++  }
++ ],
+  "name": "LeanMLIR",
+- "lakeDir": ".lake"}
++ "lakeDir": ".lake"
++}
+diff --git a/LeanMLIR/lakefile.toml b/LeanMLIR/lakefile.toml
+index 97e654b..92f5a4f 100644
+--- a/LeanMLIR/lakefile.toml
++++ b/LeanMLIR/lakefile.toml
+@@ -7,5 +7,5 @@ name = "LeanMLIR"
+ 
+ [[require]]
+ name = "mathlib"
+-git = "https://github.com/leanprover-community/mathlib4-nightly-testing"
+-rev = "nightly-testing-2025-12-01"
++git = "https://github.com/leanprover-community/mathlib4"
++rev = "v4.36.0"
+diff --git a/lake-manifest.json b/lake-manifest.json
+index 98206d9..4a2b433 100644
+--- a/lake-manifest.json
++++ b/lake-manifest.json
+@@ -1,163 +1,125 @@
+-{"version": "1.1.0",
++{
++ "version": "1.1.0",
+  "packagesDir": ".lake/packages",
+- "packages":
+- [{"url": "https://github.com/opencompl/riscv-lean.git",
++ "packages": [
++  {
++   "url": "https://github.com/leanprover/lean4-cli",
+    "type": "git",
+    "subDir": null,
+-   "scope": "",
+-   "rev": "99b86fee3af9ab6a04345e58cb933be23c9d573e",
+-   "name": "SailRV64",
+-   "manifestFile": "lake-manifest.json",
+-   "inputRev": "main",
+-   "inherited": false,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/hargoniX/Leanwuzla.git",
+-   "type": "git",
+-   "subDir": null,
+-   "scope": "",
+-   "rev": "9d2639b76d29e1d0493e9597640726406a951b3b",
+-   "name": "leanwuzla",
+-   "manifestFile": "lake-manifest.json",
+-   "inputRev": "main",
+-   "inherited": false,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/mhuisi/lean4-cli.git",
+-   "type": "git",
+-   "subDir": null,
+-   "scope": "",
+-   "rev": "55c37290ff6186e2e965d68cf853a57c0702db82",
++   "scope": "leanprover",
++   "rev": "50810f72af7618bee62fe9800dc26e806c188703",
+    "name": "Cli",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "55c37290ff6186e2e965d68cf853a57c0702db82",
+-   "inherited": false,
+-   "configFile": "lakefile.toml"},
+-  {"type": "path",
+-   "scope": "",
+-   "name": "SexprPBV",
+-   "manifestFile": "lake-manifest.json",
+-   "inherited": false,
+-   "dir": "SexprPBV",
+-   "configFile": "lakefile.toml"},
+-  {"type": "path",
+-   "scope": "",
+-   "name": "Blase",
+-   "manifestFile": "lake-manifest.json",
++   "inputRev": "v4.36.0",
+    "inherited": false,
+-   "dir": "Blase",
+-   "configFile": "lakefile.toml"},
+-  {"type": "path",
+-   "scope": "",
+-   "name": "TacBench",
+-   "manifestFile": "lake-manifest.json",
+-   "inherited": false,
+-   "dir": "TacBench",
+-   "configFile": "lakefile.toml"},
+-  {"type": "path",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "type": "path",
+    "scope": "",
+    "name": "LeanMLIR",
+    "manifestFile": "lake-manifest.json",
+    "inherited": false,
+-   "dir": "LeanMLIR",
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/opencompl/sail-riscv-lean.git",
+-   "type": "git",
+-   "subDir": null,
+-   "scope": "",
+-   "rev": "c02420a8a248c95883a676a40de12cf773aa1fc4",
+-   "name": "Lean_RV64D",
+-   "manifestFile": "lake-manifest.json",
+-   "inputRev": "main",
+-   "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/opencompl/valaig",
++   "dir": "./LeanMLIR",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/mathlib4",
+    "type": "git",
+    "subDir": null,
+    "scope": "",
+-   "rev": "97fc5d8872fdd4ccb4655a7ad97df5852670c1e7",
+-   "name": "valaig",
+-   "manifestFile": "lake-manifest.json",
+-   "inputRev": "97fc5d8872fdd4ccb4655a7ad97df5852670c1e7",
+-   "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/mathlib4-nightly-testing",
+-   "type": "git",
+-   "subDir": null,
+-   "scope": "",
+-   "rev": "2100ee662d0d4b3233534f70716a04f15f74c300",
++   "rev": "fc4f59e577feb1a4956671bc04ac18aaaf8cd842",
+    "name": "mathlib",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing-2025-12-01",
++   "inputRev": "v4.36.0",
+    "inherited": true,
+-   "configFile": "lakefile.lean"},
+-  {"url": "https://github.com/leanprover-community/plausible",
++   "configFile": "lakefile.lean"
++  },
++  {
++   "url": "https://github.com/leanprover-community/plausible",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "ca46151b876597b20728bd65794928efda180d13",
++   "rev": "054b228ce0ac61d767c6e71ba73a24728f191b72",
+    "name": "plausible",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/LeanSearchClient",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/LeanSearchClient",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "368243f6a97d18db0d5a2a8568aa44e261496ef7",
++   "rev": "4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9",
+    "name": "LeanSearchClient",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/import-graph",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/import-graph",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "c5dd2e96c1f87369e6dfea983fc0eb24523a72ca",
++   "rev": "8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0",
+    "name": "importGraph",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/ProofWidgets4",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/ProofWidgets4",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "652cdcba9ee81b4d621b8a10315d48f8ae05bca8",
++   "rev": "2f0f3520daeac2d9310ff25b7a877a0e5cdaa203",
+    "name": "proofwidgets",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "v0.0.83-pre2",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.lean"},
+-  {"url": "https://github.com/leanprover-community/aesop",
++   "configFile": "lakefile.lean"
++  },
++  {
++   "url": "https://github.com/leanprover-community/aesop",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "eda0afd936954acb4006b3786b61fe9f621cc00d",
++   "rev": "66ff77cf0c4c898799e4b94d14db55f7a02d0c5a",
+    "name": "aesop",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "master",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/quote4",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/quote4",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "1fd34ec2de724344b0ba4b84c5f93627c941a272",
++   "rev": "ff055a2fcc835935e0ae607339b455a5f5896b4b",
+    "name": "Qq",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "master",
+    "inherited": true,
+-   "configFile": "lakefile.toml"},
+-  {"url": "https://github.com/leanprover-community/batteries",
++   "configFile": "lakefile.toml"
++  },
++  {
++   "url": "https://github.com/leanprover-community/batteries",
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "9eab46cb0b18faa48a241f2e03f7304d4e19ebe0",
++   "rev": "b4b25a3886a16daacaf6615c2eea7170a6e8f458",
+    "name": "batteries",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "nightly-testing",
++   "inputRev": "main",
+    "inherited": true,
+-   "configFile": "lakefile.toml"}],
++   "configFile": "lakefile.toml"
++  }
++ ],
+  "name": "SSA",
+- "lakeDir": ".lake"}
++ "lakeDir": ".lake"
++}
+diff --git a/lakefile.toml b/lakefile.toml
+index 8da9801..eee1493 100644
+--- a/lakefile.toml
++++ b/lakefile.toml
+@@ -1,4 +1,6 @@
+ name = "SSA"
++# Ported to Lean v4.36.0 for the bzip2 trial: only the modules behind SSA.Projects.SLLVM.{Dialect,Tactic,Tests}
++# and SSA.Projects.Scf.ScfFunctor are ported; the requires the rest of Lean-MLIR needs are dropped.
+ # precompileModules = true # Ensure that reflective code that uses native_decide runs compiled code, not in the ir_interpreter.
+ defaultTargets = ["SSA", "opt", "mlirnatural"]
+ moreLeanArgs = ["--tstack=400000"]
+@@ -8,30 +10,10 @@ moreServerArgs = ["--tstack=400000"]
+ name = "LeanMLIR"
+ path = "LeanMLIR"
+ 
+-[[require]]
+-name = "TacBench"
+-path = "TacBench"
+-rev = "main"
+-
+-[[require]]
+-name = "Blase"
+-path = "Blase"
+-rev = "main"
+-
+-[[require]]
+-name = "SexprPBV"
+-path = "SexprPBV"
+-rev = "main"
+-
+ [[require]]
+ name = "Cli"
+-git = "https://github.com/mhuisi/lean4-cli.git"
+-rev = "nightly-testing"
+-
+-[[require]]
+-name = "leanwuzla"
+-git = "https://github.com/hargoniX/Leanwuzla.git"
+-rev = "main"
++git = "https://github.com/leanprover/lean4-cli"
++rev = "v4.36.0"
+ 
+ [[lean_lib]]
+ name = "SSA"
+@@ -77,7 +59,3 @@ roots = ["SSA.Projects.CIRCT.CIRCT"]
+ name = "ISL"
+ roots = ["SSA.Projects.ISL.ISL"]
+ 
+-[[require]]
+-name = "SailRV64"
+-git = "https://github.com/opencompl/riscv-lean.git"
+-rev = "main"
+diff --git a/lean-toolchain b/lean-toolchain
+index 182fbbd..00f8483 100644
+--- a/lean-toolchain
++++ b/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:nightly-2025-12-01
+\ No newline at end of file
++leanprover/lean4:v4.36.0
+-- 
+2.53.0
+

@@ -1,6 +1,6 @@
 import BZ2_hbAssignCodes.Program
 import bsW.Program
-import BZ2_hbAssignCodes.Oracle
+import Bzip2.Oracle.Compress.Huffman
 
 /-!
 # Tests of the importer: running imported programs

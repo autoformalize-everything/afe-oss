@@ -39,17 +39,17 @@ def op {Γ : Ctxt SScf.Ty} (o : SScf.Op)
 
 /-- A base-dialect (`SLLVM`) operation, as an `SScf` operation. -/
 abbrev b (o : SLLVM.Op) : SScf.Op :=
-  @Scf.Op.coe SLLVM.Op SLLVM.Ty SLLVM.m _ (inferInstanceAs (DialectSignature SLLVM))
-    (inferInstanceAs (DialectDenote SLLVM)) o
+  @Scf.Op.coe SLLVM.Op SLLVM.Ty SLLVM.m _ (show DialectSignature SLLVM from inferInstance)
+    (show DialectDenote SLLVM from inferInstance) o
 
 /-- `scf.for` carrying values of types `ts`. -/
 abbrev forN (ts : List SScf.Ty) : SScf.Op :=
-  @Scf.Op.forN SLLVM.Op SLLVM.Ty SLLVM.m _ (inferInstanceAs (DialectSignature SLLVM))
-    (inferInstanceAs (DialectDenote SLLVM)) ts
+  @Scf.Op.forN SLLVM.Op SLLVM.Ty SLLVM.m _ (show DialectSignature SLLVM from inferInstance)
+    (show DialectDenote SLLVM from inferInstance) ts
 
 /-- `scf.if` taking values of types `ts` into its regions and returning `ts'`. -/
 abbrev ifN (ts ts' : List SScf.Ty) : SScf.Op :=
-  @Scf.Op.ifN SLLVM.Op SLLVM.Ty SLLVM.m _ (inferInstanceAs (DialectSignature SLLVM))
-    (inferInstanceAs (DialectDenote SLLVM)) ts ts'
+  @Scf.Op.ifN SLLVM.Op SLLVM.Ty SLLVM.m _ (show DialectSignature SLLVM from inferInstance)
+    (show DialectDenote SLLVM from inferInstance) ts ts'
 
 end Bzip2LeanMLIR

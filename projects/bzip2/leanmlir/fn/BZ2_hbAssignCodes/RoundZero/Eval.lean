@@ -1,5 +1,5 @@
 import BZ2_hbAssignCodes.RoundZero.HandProgram
-import BZ2_hbAssignCodes.Oracle
+import Bzip2.Oracle.Compress.Huffman
 
 /-!
 # Running the program: Lean-MLIR's semantics against the Oracle

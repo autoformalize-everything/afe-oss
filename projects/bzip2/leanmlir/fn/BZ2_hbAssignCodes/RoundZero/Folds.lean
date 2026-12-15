@@ -1,12 +1,12 @@
 import Mathlib.Tactic.Linarith
-import BZ2_hbAssignCodes.Oracle
+import Bzip2.Oracle.Compress.Huffman
 
 /-!
 # The Oracle's loops as folds
 
 The same definitions as PR #62 (`bridge/Bzip2/Bridge/Proofs/HbAssignCodes.lean`) and
-`Bzip2.Proofs.Huffman.Codes.assignStep`, copied because this library cannot import the
-`v4.36.0` project: `innerFold` is the inner loop over symbols `j ..< j + r` for length `n`,
+`Bzip2.Proofs.Huffman.Codes.assignStep`, copied in round 0, when this library could not import
+the `v4.36.0` project (it can since the Lean 4.36 port): `innerFold` is the inner loop over symbols `j ..< j + r` for length `n`,
 `outerFold` the outer loop over lengths `n ..< n + s`, each from any codes and `vec`.
 -/
 

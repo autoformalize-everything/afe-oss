@@ -8,6 +8,10 @@ agent in one session.
 - **Result:** all 64 functions of `targets.tsv` at **L0**, by a mechanical importer from C;
   none blocked; no function above L0 (round 0's L2 proof is about a hand transcription, see
   below). `verify.sh` in the image: 64/64 pass, 20 min.
+- **Follow-up, Lean 4.36 port** (2026-12-15, last section): the Lean-MLIR subset and the track
+  now run on Lean v4.36.0 and Mathlib v4.36.0, the image reuses `afe-bzip2-lean:dev`'s Mathlib,
+  and the Oracle (and Spec, Proofs) are imported, not copied. Sections between here and that one
+  describe the nightly setup unless they say otherwise.
 
 ## What was built, and why
 
@@ -85,7 +89,7 @@ Modelling choices a proof will meet (all in `AGENTS.md` and the importer's docst
 
 Moved to `fn/BZ2_hbAssignCodes/RoundZero/` (`HandProgram.lean` is round 0's `Program.lean`) and
 `fn/BZ2_hbAssignCodes/Oracle.lean` (Oracle copy between `BEGIN/END ORACLE COPY` markers,
-compared verbatim by check-task). Its level is stated as **L0**, honestly: round 0's L2 theorems
+compared verbatim by check-task; deleted by the Lean 4.36 port, which imports the Oracle). Its level is stated as **L0**, honestly: round 0's L2 theorems
 (`hbAssignCodes_refines`, `hbAssignCodes_assignCodes`) are about a program written by hand from
 clang 23's IR, raised to `scf.for`/`scf.if`; nothing checks that transcription against the C.
 check-task builds those theorems and checks their axioms (`propext`, `Quot.sound`,
@@ -98,7 +102,8 @@ Oracle on the imported program.
 
 For function `f`, from a clean build of `fn/f/`: record fields; `upstream/` hashes; importer
 regenerates `fn/f/` identically; `lean_holes.py` (no `sorry`/`admit`/`axiom`) on `fn/f/**`;
-Oracle copies verbatim; `lake build` of every module under `fn/f/`; for each listed theorem a
+Oracle copies verbatim (since the port: the record's `oracle` must be defined in a
+`Bzip2.Oracle.*` module); `lake build` of every module under `fn/f/`; for each listed theorem a
 generated Lean file prints its axioms (`collectAxioms`) and whether its **statement** reaches
 `Bzip2LeanMLIR.Fn.f.fn` (L1+) and the record's `oracle` (L2+), following the track's own
 definitions transitively; L3 requires each `uses` entry to have a record at L2+. The reach
@@ -164,14 +169,14 @@ needs no build in the image.
 | | |
 |---|---|
 | Pinned | opencompl/lean-mlir `b8c4a771319a044854a4bbb49b8821381ef86ff8` (2026-07-28, the head of `main`; last push 2026-07-28, so the pin is upstream's latest) |
-| Lean | `leanprover/lean4:nightly-2025-12-01` (Lean 4.27.0-nightly); current release v4.37.0 (2026-12-14), the repo's v4.36.0: **~10 minor versions, a year, behind**. Consequence: the Oracle and Spec (v4.36) cannot be imported; L2 copies Oracle text verbatim and L4 is blocked |
-| Mathlib | the version Lean-MLIR pins; its cache for that toolchain has expired, built from source |
+| Lean | `leanprover/lean4:nightly-2025-12-01` (Lean 4.27.0-nightly); current release v4.37.0 (2026-12-14), the repo's v4.36.0: **~10 minor versions, a year, behind**. Consequence: the Oracle and Spec (v4.36) cannot be imported; L2 copies Oracle text verbatim and L4 is blocked. **Since the port: Lean v4.36.0, no lag against the repo; the Oracle, Spec and Proofs are imported** |
+| Mathlib | the version Lean-MLIR pins; its cache for that toolchain has expired, built from source. Since the port: v4.36.0, `afe-bzip2-lean:dev`'s prebuilt copy |
 | Activity | 75 commits on `main` in the 7 months before the pin (2025-12-15 → 2026-07-28), mainly Siddharth Bhat; **no commit since 2026-07-28** (4.5 months). SLLVM: last change 2025-10-22 (`llvm.freeze`), first 2025-05-21 |
 | Releases | tags `v0.1.1` (2024-05), `ITP24` (2024-06), `blase-v0.0.1` (2025-08): none for SLLVM |
 | License | Apache-2.0 (`LICENSE`; GitHub reports `NOASSERTION`) |
 | Popularity | 292 stars, 35 forks, 69 open issues |
 | Docs | none for SLLVM beyond source comments and tests; the `Com`/`Expr` API is documented in the source |
-| Patches carried | 4 (238 lines); none upstream. 0001 is on the fork, unsubmitted. |
+| Patches carried | 4 (238 lines); none upstream. 0001 is on the fork, unsubmitted. Since the port: 6 (0005 build files, 0006 the port; see the last section) |
 | Errors | elaboration errors on generated `Com`s are type mismatches across `HVector`/`Ctxt` indices, long and hard to read; recursion-depth and heartbeat errors give no location inside the term |
 
 ### C-feature matrix row (leanmlir, for `toolchains.md`)
@@ -204,12 +209,13 @@ needs no build in the image.
 
 Known obstacles above L0, recorded in `AGENTS.md`: L4 for every function (toolchain lag: Spec and
 `Oracle ⊑ Spec` are on v4.36); L2 needs verbatim Oracle copies to compile on Lean 4.27 (only
-`assignCodes` tested); proofs over large CFGs (`BZ2_decompress`, `sendMTFValues`) will pay
+`assignCodes` tested) (both gone since the Lean 4.36 port); proofs over large CFGs (`BZ2_decompress`, `sendMTFValues`) will pay
 6 min / 1 min per `Program` import.
 
 ## Unfinished / to decide
 
-- **Lean upgrade (asked for during setup): evaluated, not done.** See the next section.
+- **Lean upgrade (asked for during setup): evaluated, not done; then done as a follow-up.** See
+  the last two sections.
 - No function is above L0. BZ2_hbAssignCodes needs a bridge from the imported CFG to round 0's
   hand program (or a new proof) to count its L2.
 - The C-feature row above is for the coordinator to copy into `toolchains.md`'s matrix; I did not
@@ -263,6 +269,109 @@ takes a few hours or less.
   working at the pace above, plus round 0's proofs (1 200 lines, same `simp`-normal-form issues),
   `CFG.lean`, re-elaborating the 64 imported programs (elaboration time on v4.36 unknown), and the
   risk in the unreached SLLVM `Tests` (`bv_decide`, `decide` on `BitVec`). **1.5-2.5 days.**
-- **Decision: not done; the nightly pin stays.** It is well over "a few hours". The scratch port
+- **Decision: not done; the nightly pin stays.** (Superseded the same day: the user asked for the
+  port, and it took about an hour; see the next section.) It is well over "a few hours". The scratch port
   was discarded; its diff is not kept (much of it is `sorry`). Recorded in `interventions.toml`
   as toolchain-patch effort and in `toolchains.md`'s scorecard.
+
+## Lean 4.36 port
+
+Asked for after the evaluation above: the user's policy for toolchains is "patch everything we
+can". Branch `leanmlir-lean-4.36` (worktree `afe-oss-t-leanmlir-port`), on top of the setup.
+
+- **Start:** 2026-12-15T06:49:06Z. **End:** 2026-12-15T07:42Z (0.9 h wall), one agent, no human help.
+- **Result:** all done-criteria met in the new image (table below). Nothing sorried, nothing
+  dropped that the track imports.
+
+### What changed
+
+| Piece | Change |
+|---|---|
+| `patches/0005` (488 lines) | Lean-MLIR's `lean-toolchain`s to `leanprover/lean4:v4.36.0`; Mathlib `v4.36.0`, Cli `v4.36.0`; the root lakefile keeps only `LeanMLIR` and Cli (SailRV64, leanwuzla, Blase, SexprPBV, TacBench, Lean_RV64D and valaig dropped: the track imports none of them); both manifests rewritten from `projects/bzip2/lake-manifest.json`, so Lake resolves exactly the packages `afe-bzip2-lean:dev` has built |
+| `patches/0006` (770 lines) | the port of the 62 modules: `-Dbackward.isDefEq.respectTransparency=false` in both lakefiles; then 42+/36- lines of fixes in 13 files (below); `ScfFunctor`'s examples (`ForAddToMul`, `ForReversal`, `ForFusion`, `IterateIdentity`, 190 lines) moved unchanged to `ScfFunctorExamples.lean`, which nothing imports and is not ported |
+| Track | `lean-toolchain` v4.36.0; `lakefile.toml` requires the bzip2 project (`..`) as well as `SSA`, and sets `backward.isDefEq.respectTransparency=false` and `backward.dsimp.instances=true`; manifest rewritten; round 0's `Oracle.lean` copy deleted, `Eval`, `Folds` and `ImportTests` `import Bzip2.Oracle.Compress.Huffman`; `check_task.py` drops the verbatim-copy check and requires the record's `oracle` to be defined in a `Bzip2.Oracle.*` module (checked: the real `assignCodes` is in `Bzip2.Oracle.Compress.Huffman`); `verify.sh --setup` fetches Mathlib's cache; `AGENTS.md` (L2: import the Oracle; L4: Spec and Proofs importable; the two options), `README.md` |
+| Image | `FROM afe-bzip2-lean:dev AS lean`, then trixie + clang/LLVM 19 as before, `COPY --from=lean` of `/opt/elan` (Lean v4.36.0) and `/opt/bzip2-lake` (Mathlib & co. built); `/opt/lean-mlir`'s `.lake/packages` are symlinks to those, except Cli (copied, built by Lean-MLIR). No Mathlib build |
+
+The fixes in 0006, by kind (13 files):
+- **One option did most of it.** Lean 4.36 no longer unfolds instances in defeq checks at default
+  transparency. With `backward.isDefEq.respectTransparency=false` the ~85 sites of the evaluation
+  (`ErasedContext`'s `GetElem?` proofs, `Framework/Basic`'s denotation lemmas, the `DialectSignature.sig`
+  match in `LLVM/Basic`) shrink to a handful. The TOML `[leanOptions]` form is rejected for this
+  option ("unknown configuration option"), so it is in `moreLeanArgs`.
+- Core/library renames and syntax: `exceptEmoji` removed (`Macro`, `EDSL`, `EDSL2`,
+  `LLVM/Syntax/EDSL`), `inferInstanceAs` now a keyword (quoted), doc comments on `where`
+  functions (to plain comments), a lemma now in core (`BitVec.extractLsb_setWidth_of_lt`,
+  removed), case tags in `ScfFunctor` (`zero`/`succ`).
+- Proofs: `noConfusion` for `Com`'s `DecidableEq`; `Com.outContextHom_var` (a `simp only` list
+  and `omega`); three denotation lemmas in `Framework/Basic` close with
+  `Valuation.append_appendInr`/`comap_append_append`; two `isRefinedBy` lemmas in
+  `LLVM/Semantics`; `ErasedContext` (three `simpa`/case fixes); `Transform/Utils` (one `have`);
+  `ForLean.xor_decide`; `EffectKind.instMonadLiftOfLe` is a `@[reducible] def` (an instance with
+  a non-inferable argument is now an error).
+
+Round 0's proofs (`fn/BZ2_hbAssignCodes/RoundZero/`, 1 200 lines) needed six edits:
+- `Denote.lean`: simp no longer rewrites inside instance arguments, so `simp_peephole` left
+  `Valuation.instAppendHVector` unapplied; `backward.dsimp.instances=true` in the track's
+  lakefile restores it (found by trying the four `backward.*` options one by one);
+- `OracleLoops.lean`: `Std.Range` is `Std.Legacy.Range` now; `do`-loops now keep their state as a
+  `Prod`, so `assignCodes_eq_loop` is `rfl` after unfolding (`foldl_mprod` is no longer used);
+- `Ops.lean`: `PoisonOr.pure_def` added to two `simp only`s, one leftover goal closed by `rfl`;
+- `Proof.lean`: three `toInt_ofNat32` rewrites in the main `simp only` produced a proof term the
+  kernel rejects with "deep recursion" (no `maxRecDepth` or stack size helps); doing them with
+  `rw` after the `simp only` fixes it;
+- `Bzip2LeanMLIR/Dialect.lean`: `inferInstanceAs (DialectSignature SLLVM)` no longer elaborates
+  to the instance the `scf` functor expects; `show DialectSignature SLLVM from inferInstance` does.
+
+`CFG.lean`, `Bits.lean`, `Loop.lean`, `ImportTests` (`#guard`s against the now-imported Oracle)
+and the 64 generated `Program.lean` built without changes. No `bv_decide` or `decide` behaviour
+change showed up: SLLVM's `Tests` (including our patches' tests) build as they were.
+
+### Effort and iterations
+
+| Phase | Wall (UTC) | Lake runs | Notes |
+|---|---|---|---|
+| Lean-MLIR subset (0005, 0006) | 06:49-06:57, 8 min | 19 | the evaluation's fixes for renames and syntax were known; the option was the new finding |
+| Track: round 0, `Dialect`, then everything | 06:58-07:12, 14 min | 17 | 4 of them to find the `dsimp` option, 5 to bisect the kernel deep recursion |
+| Image build | 07:12-07:15, 3 min 11 s | 1 | first try |
+| In-image checks, records, PR | 07:16-07:42 | | |
+
+The evaluation's estimate (1.5-2.5 days) assumed the ~85 error sites it saw were each a fix. Most
+had one cause, a changed default with a `backward.*` switch; the evaluation did not try the
+switches. Lesson for the other Lean tracks: on a Lean bump, try the release notes' `backward.*`
+options before fixing proofs one by one.
+
+### In the new image
+
+`afe-bzip2-leanmlir:dev` = `f4a73964c8b3`, **11.4 GB** (was 13.3 GB): trixie + clang/LLVM 19 0.64 GB,
+elan + Lean v4.36.0 3.2 GB, `/opt/bzip2-lake` (Mathlib & co. built) 7.3 GB, Lean-MLIR with the
+subset built 0.14 GB. Build **3 min 11 s** with the classic builder, `--memory=12g
+--memory-swap=12g`, `LEAN_NUM_THREADS=5`, with the apt layer (clang/LLVM 19) cached from the previous image; the old 2 h 09 min was the Mathlib build. The 7.3 GB and 3.2 GB layers
+are copies of `afe-bzip2-lean:dev`'s directories, not shared layers: the image is self-contained
+but uses that much disk on top of `afe-bzip2-lean:dev`. The old image (13.3 GB) was removed.
+
+| Done-criterion | Result |
+|---|---|
+| SLLVM tests of our patches (`SSA.Projects.SLLVM.Tests`: store/load, pointers) | build in the image build (they are `#guard`/`example`s) |
+| `CFG.lean`, `ImportTests` | build; all `#guard`s pass |
+| 64 imported programs | all elaborate (`lake build` of every `fn/<f>/Program`) |
+| `verify.sh` | **64/64 pass, `verify.sh: OK`** in a fresh clone |
+| round 0 (`hbAssignCodes_refines`, `hbAssignCodes_assignCodes`) | check; axioms `propext`, `Classical.choice`, `Quot.sound`; the second reaches the real `Bzip2.Oracle.Compress.Huffman.assignCodes` |
+| Oracle importable | `import Bzip2.Oracle.Compress.Huffman` from `fn/<f>/` builds; `Bzip2.Proofs.Huffman.Codes` (`assignCodes_eq_spec`) and `Bzip2.Spec` also build from the track, 17 s, 2.9 GB, into `../.lake/build` |
+
+Check times (same method as before; `--memory=12g`, `/usr/bin/time -v`, fresh clone):
+
+| Run | Wall | CPU (user+sys) | Peak RSS | Before (nightly) |
+|---|---|---|---|---|
+| `check-task.sh BZ2_hbAssignCodes`, cold | 42.4 s | 103 s | 2.6 GB | 56.5 s, 135 s, 2.3 GB |
+| `check-task.sh bsW` (library built) | 3.2 s | 3.9 s | 2.2 GB | 4.0 s, 4.6 s, 1.9 GB |
+| `verify.sh` | **15 min 23 s** | 26 min | 4.1 GB | 20 min 18 s, 38 min, 4.3 GB |
+
+Not tested: `verify.sh --setup` outside the image (it now runs `lake exe cache get`; it needs the
+network and ~5 GB).
+
+### What this costs from now on
+
+The lag is ours: upstream stays on `nightly-2025-12-01` and is inactive. Every Lean/Mathlib bump of
+the repository means rebasing 0005-0006 (the manifests are regenerated, not hand-written) and
+fixing what breaks in 62 modules and round 0. 0006 is small enough to offer upstream; 0005 is
+specific to our subset and is not.

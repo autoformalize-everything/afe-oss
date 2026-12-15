@@ -650,12 +650,12 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg14 : Ptr) (arg15 : Ptr) (arg16 : BitVec 32) (arg17 : BitVec 32)
     (arg18 : BitVec 32) (arg19 : BitVec 32) (arg20 : Ptr) : M (Step Label Unit) := do
-  let i ← alloca 400
-  let i21 ← alloca 400
-  let i22 ← alloca 400
-  let i23 ← alloca 12
-  let i24 ← alloca 12
-  let i25 ← alloca 12
+  let i ← alloca E 400
+  let i21 ← alloca E 400
+  let i22 ← alloca E 400
+  let i23 ← alloca E 12
+  let i24 ← alloca E 12
+  let i25 ← alloca E 12
   let i26 := ((0 : BitVec 32).signExtend 64)
   let i27 ← gep i [i26.toInt * 4]
   store arg17 i27 4

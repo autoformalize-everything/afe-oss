@@ -21,6 +21,9 @@ A byte-addressed block model, after CompCert's:
 * a pointer (`Ptr.mem b o`) is an object and a byte offset; `Ptr.null` is null and `Ptr.fn f` the
   address of function `f`;
 * a byte is a value byte, the `i`-th byte of a stored pointer (`Byte.frag`), or `undef`;
+* a new object's bytes (`alloca`, `Libc.malloc`) are indeterminate in C: here they are
+  `E.junk`'s, arbitrary values a theorem must hold for. (`fallbackSort` reads such a byte,
+  harmlessly; see `bridge/README.md`.)
 * integers are stored little-endian (x86-64), pointers as their eight fragments.
 
 Every access checks that its object is live, that the bytes lie inside it, and that the offset is
@@ -142,6 +145,9 @@ structure Env where
   addr : Nat → BitVec 64
   /-- The value an `undef` operand takes, of each width. -/
   arb : (w : Nat) → BitVec w
+  /-- The bytes a new stack object starts with: byte `i` of object `b` (C leaves them
+  indeterminate; a theorem holds for every choice). -/
+  junk : Nat → Nat → BitVec 8
 
 /-! ## Blocks and fuel -/
 
@@ -221,11 +227,12 @@ def loadPtr (p : Ptr) (align : Nat) : M Ptr := do
   | some q => pure q
   | none => ub "pointer load of bytes that are not a pointer's"
 
-/-- Write `bs` at `p`, checked as an access of `bs.length` bytes aligned to `align`. -/
+/-- Write `bs` at `p`, checked as an access of `bs.length` bytes aligned to `align`. (Through
+`Array.modify`, so that a run by `#eval` updates the object in place.) -/
 def storeBytes (bs : List Byte) (p : Ptr) (align : Nat) : M Unit := do
   let (b, o, obj) ← access p bs.length align
   if obj.writable then
-    modify fun m => m.set! b { obj with bytes := writeBytes obj.bytes o bs }
+    modify fun m => m.modify b fun obj => { obj with bytes := writeBytes obj.bytes o bs }
   else ub "store to a constant"
 
 /-- `store iN v, iN* p, align a` (`N` a multiple of 8). -/
@@ -253,10 +260,10 @@ def gep (p : Ptr) (ds : List Int) : M Ptr := do
       else ub "getelementptr inbounds out of bounds"
   | _ => ub "getelementptr inbounds on null or a function pointer"
 
-/-- `alloca`: a fresh stack object of `n` uninitialized bytes. -/
-def alloca (n : Nat) : M Ptr := do
+/-- `alloca`: a fresh stack object of `n` bytes, whose values are `E.junk`'s. -/
+def alloca (E : Env) (n : Nat) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.replicate n .undef, kind := .stack })
+  set (m.push { bytes := Array.ofFn (n := n) fun i => .val (E.junk m.size i), kind := .stack })
   pure (.mem m.size 0)
 
 /-- Kill the stack objects numbered `n` or more. -/

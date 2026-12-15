@@ -87,7 +87,18 @@ theorem run_storeBytes {bs : List Byte} {b : Nat} {o : Int} {align : Nat} {m : M
   unfold storeBytes
   rw [run_bind, run_access h hl h0 hn ha]
   simp only [hw]
-  rfl
+  have hb : b < m.size := by
+    rcases Nat.lt_or_ge b m.size with h' | h'
+    · exact h'
+    · simp [Array.getElem?_eq_none h'] at h
+  have hm : m[b] = obj := by simpa [hb] using h
+  show Except.ok ((), m.modify b _) = _
+  congr
+  apply Array.ext
+  · simp
+  · intro i h1 h2
+    simp only [Array.getElem_modify, Array.set!, Array.getElem_setIfInBounds (by simpa using h2)]
+    split <;> simp_all
 
 theorem run_store {w b : Nat} {v : BitVec w} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
     (h : m[b]? = some obj) (hl : obj.live = true) (hw : obj.writable = true) (h0 : 0 ≤ o)

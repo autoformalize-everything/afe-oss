@@ -60,11 +60,12 @@ def globalMem (gs : List Global) (ext : String → Ptr) : Mem :=
 
 namespace Libc
 
-/-- `malloc(n)` that always succeeds: a fresh heap object of `n` uninitialized bytes. A theorem
-that should also cover a failing `malloc` takes the `Env`'s `malloc` as a hypothesis instead. -/
-def malloc (n : BitVec 64) : M Ptr := do
+/-- `malloc(n)` that always succeeds: a fresh heap object of `n` bytes, whose values are
+`junk`'s (indeterminate in C). A theorem that should also cover a failing `malloc` takes the
+`Env`'s `malloc` as a hypothesis instead. -/
+def malloc (junk : Nat → Nat → BitVec 8) (n : BitVec 64) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.replicate n.toNat .undef, kind := .heap })
+  set (m.push { bytes := Array.ofFn (n := n.toNat) fun i => .val (junk m.size i), kind := .heap })
   pure (.mem m.size 0)
 
 /-- `free(p)`: UB unless `p` is null or the start of a live heap object. -/
@@ -80,8 +81,9 @@ def free (p : Ptr) : M Unit :=
   | .fn _ => ub "free of a function pointer"
 
 /-- `malloc`, `free` and `exit` as above; every other function is `other`'s. -/
-def ext (other : String → List Val → M Val) : String → List Val → M Val
-  | "malloc", [a] => do pure (.ptr (← malloc (← a.asInt 64)))
+def ext (junk : Nat → Nat → BitVec 8) (other : String → List Val → M Val) :
+    String → List Val → M Val
+  | "malloc", [a] => do pure (.ptr (← malloc junk (← a.asInt 64)))
   | "free", [a] => do free (← a.asPtr); pure .void
   | "exit", [a] => do throw (.exit (← a.asInt 32).toInt)
   | f, args => other f args

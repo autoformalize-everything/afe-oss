@@ -8867,7 +8867,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label (BitVec 32)) := do
-  let i ← alloca 6
+  let i ← alloca E 6
   let i369 ← gep arg []
   let i370 ← loadPtr i369 8
   let i371 ← gep arg [8]

@@ -13,8 +13,14 @@ Since the trial's setup (phase 1):
   shared library, the importer tests and every function with a results record;
   `verify.sh --setup` builds Lean-MLIR outside the image.
 - Round 0's files below now live in `fn/BZ2_hbAssignCodes/RoundZero/` (`Program.lean` is
-  `HandProgram.lean`) and `fn/BZ2_hbAssignCodes/Oracle.lean`; `Dialect.lean`, `Bits.lean` and
-  `Loop.lean` stay in `Bzip2LeanMLIR/`. The rest of this file is round 0's report (PR #105).
+  `HandProgram.lean`); `Dialect.lean`, `Bits.lean` and `Loop.lean` stay in `Bzip2LeanMLIR/`.
+  The rest of this file is round 0's report (PR #105).
+- **Lean 4.36 port.** Patches `0005`-`0006` move the part of Lean-MLIR this track imports (62
+  modules: SLLVM, the `scf` functor and what they import) from `nightly-2025-12-01` to Lean
+  v4.36.0 and Mathlib v4.36.0, the bzip2 project's toolchain. The track now requires the project
+  (`..`) too and imports the Oracle itself: round 0's `Oracle.lean` copy is gone, and the
+  toolchain lag and the copy described below are history. The image reuses
+  `afe-bzip2-lean:dev`'s prebuilt Mathlib.
 
 # Round 0: `BZ2_hbAssignCodes` in Lean-MLIR
 
@@ -89,7 +95,7 @@ How the proof is built:
 | Source to formal object | **The program is transcribed by hand** (`Program.lean`) from clang 23's IR (`ir/`), and the IR's 8-block CFG is raised to `scf.for`/`scf.if` by hand. No tool checks this step. | clang + `opt` give LLVM IR; `lift_llvm.py` turns it into shallow Lean functions |
 | Semantics | Lean-MLIR's SLLVM (`LLVM.IntW` poison semantics and the `EffectM` memory model) as patched here. Patch `0001` fixes `store`; patch `0002` adds the index/bool casts and their semantics | `Semantics.lean`, written for PR #62 |
 | Spec | `Oracle.lean` is a copy of the Oracle's `assignCodes`, needed because Lean-MLIR uses a different toolchain (see below). `check-task.sh` checks that the text is identical (it was `tools/check_oracle_copy.py` in round 0) | the Oracle itself |
-| Checker | Lean kernel (`nightly-2025-12-01`) | Lean kernel (`v4.36.0`) |
+| Checker | Lean kernel (`nightly-2025-12-01`; `v4.36.0` since the port) | Lean kernel (`v4.36.0`) |
 
 So, compared with PR #62, this trusts:
 - a hand transcription, in place of a lifter;

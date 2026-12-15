@@ -61,17 +61,11 @@ def assignLoop (length : Array Nat) (minLen maxLen : Nat) : Array Nat × Nat :=
 theorem assignCodes_eq_loop (length : Array Nat) (minLen maxLen : Nat) :
     assignCodes length minLen maxLen = (assignLoop length minLen maxLen).1 := by
   unfold assignCodes
-  simp only [Id.run, Std.Range.forIn_eq_forIn_range', Std.Range.size, ite_pure_yield',
+  simp only [Id.run, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, ite_pure_yield',
     List.forIn_pure_yield_eq_foldl, pure_bind, Nat.sub_zero, Nat.add_sub_cancel,
     Nat.div_one]
-  unfold assignLoop
-  refine (foldl_mprod _ _ (fun b n => ?_) _ _).1
-  dsimp only
-  refine ⟨(foldl_mprod (assignStep length n) _ (fun b' a' => ?_) _ _).1,
-    congrArg (· <<< 1) (foldl_mprod (assignStep length n) _ (fun b' a' => ?_) _ _).2⟩
-  all_goals
-    unfold assignStep
-    by_cases h : (length[a']! == n) = true <;> simp [h]
+  unfold assignLoop assignStep
+  rfl
 
 /-- Two runs of the inner loop from the same `vec` and any codes: the same `vec`, the same code
 for each symbol the loop writes, and the starting code for each other symbol. -/

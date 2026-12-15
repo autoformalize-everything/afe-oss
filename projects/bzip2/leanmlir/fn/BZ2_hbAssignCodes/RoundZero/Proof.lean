@@ -217,6 +217,7 @@ theorem toInt_ofNat32 (j : Nat) (h : j < 2 ^ 31) : (BitVec.ofNat 32 j).toInt = j
   rw [Nat.mod_eq_of_lt (by omega)]
   split <;> omega
 
+
 /-- **`BZ2_hbAssignCodes`, as a Lean-MLIR program, computes the Oracle's loops.**
 
 Run from a memory `s0` with `code` and `length` at the start of distinct blocks `cb` and `lb`,
@@ -247,11 +248,12 @@ theorem hbAssignCodes_refines {s0 : GlobalState} {cb lb : BlockId} {ncb nlb : Na
         (∀ k, 32 * a ≤ k → B.getLsbD k = C.getLsbD k) := by
   rw [hbAssignCodes_denote]
   unfold mainS
-  simp only [EffectM.run_bind, run_getOrUB_value, PoisonOr.value_bind,
-    toInt_ofNat32 mn (by omega), toInt_ofNat32 mx (by omega), toInt_ofNat32 a (by omega)]
+  simp only [EffectM.run_bind, run_getOrUB_value, PoisonOr.value_bind]
+  -- Lean 4.36: with these three in the `simp only`, the kernel hits deep recursion checking the proof.
+  rw [toInt_ofNat32 mn (by omega), toInt_ofNat32 mx (by omega), toInt_ofNat32 a (by omega)]
   have ht : ((mx : Int) + 1 - (mn : Int)).toNat = mx + 1 - mn := by omega
   have ha0 : ((a : Int) - 0).toNat = a := by omega
-  have h0 : BitVec.ofInt 32 0 = BitVec.ofNat 32 0 := by decide
+  have h0 : BitVec.ofInt 32 0 = BitVec.ofNat 32 0 := by simp
   rw [ht, ha0, h0]
   have hI0 : Inv s0 s0 cb ncb C a c := ⟨rfl, fun _ _ => rfl, ⟨C, hc, hC, fun _ _ => rfl⟩⟩
   obtain ⟨s', r, h, hI⟩ := outer_loop hl hne hL hL256 haL hac4 ha mx hmx (mx + 1 - mn) mn c 0 s0

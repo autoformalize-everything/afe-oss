@@ -118,18 +118,19 @@ namespace `Bzip2LeanMLIR.Fn.<f>`. List every hypothesis of the top theorem, in w
   ```
 - **L2 functional.** The same, and the result and the memory afterwards are the Oracle's
   (`oracle` in the record): e.g. `... = .value (r, s') ∧ decode s' = Oracle.f (decode s)`, with
-  the representation (`decode`, which bytes of which block) defined in your module. The Oracle
-  is on Lean v4.36 and this track on `nightly-2025-12-01`, so it cannot be imported: copy the
-  Oracle definitions you need **verbatim** into `fn/<f>/Oracle.lean`, each copy between
-  `-- BEGIN ORACLE COPY <path under oracle/>` and `-- END ORACLE COPY` (as
-  `fn/BZ2_hbAssignCodes/Oracle.lean` does); check-task.sh compares the text. If the copy does
-  not compile on this toolchain, that is a blocker.
+  the representation (`decode`, which bytes of which block) defined in your module. **Import
+  the Oracle**: this track and the bzip2 project are both on Lean v4.36.0 and Mathlib v4.36.0,
+  and the project (`..`, Lake package `bzip2`) is a dependency, so any module under `fn/<f>/`
+  can `import Bzip2.Oracle.Compress.Huffman` and use `Bzip2.Oracle.Compress.Huffman.assignCodes`
+  (as `fn/BZ2_hbAssignCodes/RoundZero/Eval.lean` does); likewise every `Bzip2.Oracle.*` module.
+  Do not copy Oracle definitions: check-task.sh requires the `oracle` of the record to be
+  defined in a `Bzip2.Oracle.*` module.
 - **L3 modular.** The proof of `<f>` uses its callees' L2 theorems, not their code: step over a
   `.call "g"` node with `g`'s theorem (about `Fn.g.sem X`), meeting its preconditions. List the
   callees in `uses`; each needs its own record at L2 or above.
-- **L4 end to end.** Chain to `Spec` through the `Oracle ⊑ Spec` theorem. Those theorems are on
-  Lean v4.36 too and use Mathlib's newer API; porting them is not a function task. Record
-  `blocked` if you get here.
+- **L4 end to end.** Chain to `Spec` through the `Oracle ⊑ Spec` theorem. `Bzip2.Spec.*` and
+  `Bzip2.Proofs.*` are importable the same way as the Oracle (same toolchain; the first import
+  builds them in `../.lake/build`).
 
 ## Recipes
 
@@ -167,7 +168,12 @@ For the CFG form (from the setup; no proof has used them yet, so treat them as a
 - `sorry`, `admit`, `axiom`, and `native_decide` (its axiom is not allowed) fail the check.
 - `Fn.callee` is UB when argument or result types at the call site differ from the callee's;
   check-task.sh does not check this, a proof will find it.
-- The Oracle copy must be verbatim, including its doc comment.
+- `lakefile.toml` turns on two Lean 4.36 `backward.*` options (defeq through instances, simp
+  inside instances) that Lean-MLIR's proofs and round 0's need; patches/0006 does the same for
+  Lean-MLIR. If a proof fails only in a fresh `lean` call, pass them too (`lake env lean` does
+  not read the lakefile's `moreLeanArgs`).
+- Import the Oracle; never copy or restate it. A definition with the Oracle's name in your own
+  module fails check-task.sh.
 
 ## Results record
 

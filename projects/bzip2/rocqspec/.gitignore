@@ -1,0 +1,12 @@
+# Rocq build products (extract.sh builds in place); ocaml/ is generated but committed
+*.vo
+*.vok
+*.vos
+*.glob
+.*.aux
+.lia.cache
+.nia.cache
+/build/
+Makefile.rocq
+Makefile.rocq.conf
+.Makefile.rocq.d

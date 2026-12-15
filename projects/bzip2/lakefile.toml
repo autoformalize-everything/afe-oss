@@ -68,6 +68,16 @@ roots = ["Bzip2.Ffi.Oracle"]
 globs = ["Bzip2.Ffi.Oracle", "Bzip2.Ffi.Unit.+"]
 defaultFacets = ["static"]
 
+# The Rocq–Lean differential fuzzer's Oracle calls (trial/difffuzz/README.md): one module per
+# harness, Bzip2.DiffFuzz.<function>, built by glob. Not a default target: trial/difffuzz/build.sh
+# builds its archive.
+[[lean_lib]]
+name = "Bzip2DiffFuzz"
+srcDir = "trial/difffuzz/ffi"
+roots = ["Bzip2.DiffFuzz"]
+globs = ["Bzip2.DiffFuzz.*"]
+defaultFacets = ["static"]
+
 # `bzip2-oracle -z|-d [-1..-9]`: the oracle as a filter, stdin to stdout.
 [[lean_exe]]
 name = "bzip2-oracle"

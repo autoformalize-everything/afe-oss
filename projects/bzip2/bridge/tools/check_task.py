@@ -62,6 +62,8 @@ def record(f: str) -> dict | None:
             fail(f"{path.name}: no field `{k}`")
         elif not isinstance(rec[k], t):
             fail(f"{path.name}: `{k}` is not a {t.__name__}")
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fail(f"{path.name}: `terminates` is not a bool")  # optional, trial/CONTRACT.md section 8
     if rec.get("function") != f:
         fail(f"{path.name}: function = {rec.get('function')!r}, not {f!r}")
     if rec.get("level") not in LEVELS:

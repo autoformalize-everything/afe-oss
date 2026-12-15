@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Started | 2026-12-14T23:37:02Z |
-| Finished | 2026-12-15T00:34:27Z (about 1 h 35 min of wall time, of which about 50 min waiting for image builds) |
+| Finished | 2026-12-15T00:34:27Z (57 min of wall time; the two image builds ran 45 min of it, in the background) |
 | Who | one Claude Code agent (Claude Opus 5.5), directly, in worktree `afe-oss-t-vst`, branch `trial-setup-vst` |
 | Iterations | 3 image builds (1 failed, 1 too large, 1 kept); about 12 runs of `check-task.sh` while writing it (3 failures from bugs in it, below); 6 Rocq runs of a `fprintf` probe; 2 full `verify.sh` runs |
 | Result | L0 for 64 of 64 functions; `BZ2_hbAssignCodes` at L2 in the layout; 7 functions recorded `blocked` for L1 |

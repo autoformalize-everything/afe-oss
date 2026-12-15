@@ -83,7 +83,7 @@ L4 (#123), left the field out to pass and reported it the same way. The other fo
 unknown fields, so none of them checked the field's type either."""
 fix = "afe-oss #122: all five checks accept an optional boolean `terminates`"
 link = "https://github.com/autoformalize-everything/afe-oss/pull/120"
-status = "fixed: afe-oss #122 (pending merge); afe-tasks #5 releases both held tasks"
+status = "fixed: afe-oss #122; afe-tasks #5 releases both held tasks"
 rediscovered_by = []
 
 [[bug]]
@@ -99,5 +99,5 @@ every RefinedC function was stuck at L1. The pilot's RefinedC BZ2_hbAssignCodes 
 into it and reported paths_too_narrow, without making its local copy the oracle."""
 fix = "afe-oss #126: a dune theory in rocqspec/theories, the refinedc/Bzip2Spec symlink, extra_theories, and the check's load path"
 link = "https://github.com/autoformalize-everything/afe-oss/pull/125"
-status = "fixed: afe-oss #126 (pending merge); afe-tasks #5 releases the held task"
+status = "fixed: afe-oss #126; afe-tasks #5 releases the held task"
 rediscovered_by = []

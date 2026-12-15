@@ -53,9 +53,10 @@ theorem assignCodes_size (L : Array Nat) (mn mx : Nat) :
 
 /-- **`BZ2_hbAssignCodes` computes the Oracle's `assignCodes`.**
 
-Run on memory `s` with `code` pointing at byte `code.offset` of the live block `C` and `length`
-at byte `len.offset` of the live block `Lb` (possibly the same block: the `alphaSize` words and
-the `alphaSize` bytes must not overlap), `minLen` a non-negative `Int32`, `maxLen ≤ 20`,
+Run on memory `s` with `code` pointing at byte `code.offset` of a live block (its bits `C`) and
+`length` at byte `len.offset` of a live block (its bits `Lb`), possibly the same block (the
+`alphaSize` words and the `alphaSize` bytes must not overlap), `minLen` a non-negative `Int32`,
+`maxLen ≤ 20`,
 `alphaSize ≤ 258`, and each of the `alphaSize` lengths in `[minLen, maxLen]`, the imported
 function returns, without UB, a memory `s'` in which:
 * the allocator and every block other than `code`'s are unchanged;

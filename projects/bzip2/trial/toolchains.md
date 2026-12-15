@@ -42,15 +42,15 @@ How each track handled a C feature when a function first needed it:
 
 | | |
 |---|---|
-| Pinned versions | lean-mlir `b8c4a7713` (= upstream `main` HEAD), Lean `nightly-2025-12-01` (4.27.0-nightly), Mathlib `nightly-testing-2025-12-01` built from source (no cache); clang/opt 19.1.7 recorded by `import_c.py --check` |
+| Pinned versions | lean-mlir `b8c4a7713` (= upstream `main` HEAD) with our port to Lean v4.36.0 and Mathlib v4.36.0 (the project's; prebuilt Mathlib from `afe-bzip2-lean:dev`), replacing upstream's `nightly-2025-12-01`; clang/opt 19.1.7 recorded by `import_c.py --check` |
 | Upstream | **inactive since 2026-07-28** (last push; 75 commits in the 7 months before, mostly one author); SLLVM unchanged since 2025-10-22; no newer toolchain branch than 2025-12-03; no CONTRIBUTING file or AI policy; CODEOWNERS for `LeanMLIR/`: alexkeizer |
 | License | Apache-2.0 (`LICENSE`; GitHub API says NOASSERTION) |
-| Lag | ~10 Lean minor versions (a year) behind v4.37.0; Spec and Oracle (v4.36) cannot be imported, so L2 copies Oracle text verbatim and L4 is blocked. A port of the imported subset to v4.36 was evaluated (setup/leanmlir.md): ~85 error sites in the first 16 of 62 modules, estimated 1.5-2.5 days; not done |
+| Lag | **None against the project, but ours to carry**: upstream is on `nightly-2025-12-01` (~10 Lean minor versions behind) and inactive, so every future Lean/Mathlib bump of the repo needs our patches 0005-0006 redone or extended. The port (setup/leanmlir.md, "Lean 4.36 port") took ~1 h; most of the breakage was one Lean 4.36 default (`backward.isDefEq.respectTransparency`), turned back off in the lakefiles. The Oracle, Spec and Proofs are imported (L2 without copies; L4 unblocked) |
 | Translator in the trusted base | `leanmlir/tools/import_c.py` (clang-19 IR to SLLVM CFG) and `Bzip2LeanMLIR/CFG.lean`, written in setup |
-| Patches carried | 4 (238 lines, `leanmlir/patches/`): the `store` fix, round 0's scf types, and pointers in memory (`ptrToInt`/`intToPtr`, new in setup); none upstream |
+| Patches carried | 6 (1 773 patch lines, `leanmlir/patches/`): 0001-0004 (515 lines; the `store` fix, round 0's scf types, pointers in memory), 0005 build files for v4.36 and the subset only (488 lines, mostly the two Lake manifests), 0006 the port (770 lines: 42+/36- lines of fixes in 13 files, the rest 190 lines of `ScfFunctor` examples moved, unported, to a module the track does not build); none upstream |
 | Bugs found | `sllvm-store-or` |
 | Known gaps | SLLVM has no CFG, calls, globals or pointer casts (added by our layer and patch 0004); `alloca` zero-fills; storing poison is UB |
-| Resources | image 13.3 GB, ~2 h 10 min cold build (Mathlib from source); full `verify.sh` 20 min, 4.3 GB peak; `BZ2_decompress.Program` 6 min, 4.3 GB |
+| Resources | image 11.4 GB (incl. 10.5 GB copied from `afe-bzip2-lean:dev`), 3 min 11 s build (prebuilt Mathlib; was 13.3 GB, 2 h 09 min on the nightly); full `verify.sh` 15 min 23 s, 4.1 GB peak (was 20 min 18 s); `BZ2_decompress.Program` 6 min, 4.3 GB (nightly) |
 
 ## prooflib: DeepMind code-verification (AArch64)
 

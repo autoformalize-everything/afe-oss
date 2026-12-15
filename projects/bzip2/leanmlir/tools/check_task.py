@@ -6,14 +6,14 @@ Exit 0 only if all of these hold for function `f`, starting from a clean build o
 2. the C sources (upstream/, the library's .c and .h) have the hashes in upstream.sha256;
 3. fn/<f>/Program.lean and fn/<f>/ir.ll regenerate identically (tools/import_c.py --check);
 4. there is no `sorry`, `admit` or `axiom` under fn/<f>/ (comments and strings ignored);
-5. every Oracle copy under fn/<f>/ (between `-- BEGIN ORACLE COPY <path>` and
-   `-- END ORACLE COPY`) is the text of oracle/<path>, verbatim;
+5. (no longer used: the Oracle copies of the nightly toolchain; see 8)
 6. every module under fn/<f>/ builds;
 7. each theorem in `theorems` exists and rests only on propext, Classical.choice, Quot.sound;
 8. from L1 up, each theorem is about the imported program: its statement reaches
    `Bzip2LeanMLIR.Fn.<f>.fn` (directly or through the track's definitions);
-   from L2 up, it also reaches the `oracle` named; from L3 up, each entry of `uses` has its own
-   record at L2 or above.
+   from L2 up, it also reaches the `oracle` named, which must be defined in the bzip2 project's
+   Oracle (a module `Bzip2.Oracle.*`, imported, not a copy); from L3 up, each entry of `uses` has
+   its own record at L2 or above.
 Each failure is printed on a line starting with `check-task: FAIL`.
 """
 
@@ -89,17 +89,6 @@ def check_sources(f: str):
             fail(f, f"{name} is not upstream's (SHA-256 differs from upstream.sha256)")
 
 
-def oracle_copies(f: str, files: list[Path]):
-    pat = re.compile(r"^-- BEGIN ORACLE COPY (\S+)\n(.*?)^-- END ORACLE COPY$", re.M | re.S)
-    for p in files:
-        for m in pat.finditer(p.read_text()):
-            src = PROJECT / "oracle" / m.group(1)
-            if not src.exists():
-                fail(f, f"{p.relative_to(TRACK)}: oracle copy of missing oracle/{m.group(1)}")
-            elif m.group(2) not in src.read_text():
-                fail(f, f"{p.relative_to(TRACK)}: the copy of oracle/{m.group(1)} is not verbatim")
-
-
 def module_name(p: Path) -> str:
     return ".".join(p.relative_to(TRACK / "fn").with_suffix("").parts)
 
@@ -131,6 +120,8 @@ open Lean Elab Command in
       let reach := afeReach env 100000 ci.type.getUsedConstants.toList {}
       for t in targets do
         logInfo m!"AFE-REACH {thm} {t} {reach.contains t}"
+        let mod := (env.getModuleIdxFor? t).map fun i => env.header.moduleNames[i.toNat]!
+        logInfo m!"AFE-MODULE {t} {mod.getD `none}"
 """
 
 
@@ -170,7 +161,6 @@ def main() -> int:
     p = run([sys.executable, str(PROJECT / "tools" / "lean_holes.py"), *map(str, files)])
     if p.stdout.strip():
         fail(f, "sorry/admit/axiom under fn/:\n" + p.stdout.strip())
-    oracle_copies(f, files)
 
     # a clean build of the function's modules
     for sub in ("lib/lean", "ir"):
@@ -225,6 +215,12 @@ def main() -> int:
                     fail(f, f"{t} is not about {what} `{tg}`")
                 elif f"AFE-REACH {t} {tg} true" not in out:
                     fail(f, f"could not check that {t} mentions {tg}")
+        if level >= 2 and rec.get("oracle"):
+            o = rec["oracle"]
+            m = re.search(rf"AFE-MODULE {re.escape(o)} (\S+)", out)
+            if not m or not m.group(1).startswith("Bzip2.Oracle."):
+                fail(f, f"the oracle `{o}` is not defined in the Oracle (a module Bzip2.Oracle.*), "
+                        f"but in {m.group(1) if m else 'no module found'}")
     if level >= 3:
         for u in rec.get("uses", []):
             q = TRACK / "results" / f"{u}.toml"

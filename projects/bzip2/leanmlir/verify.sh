@@ -4,8 +4,8 @@
 #
 #   ./verify.sh            in the image afe-bzip2-leanmlir:dev (or after --setup, outside it)
 #   ./verify.sh --setup    outside the image: clone Lean-MLIR at the pin into build/lean-mlir,
-#                          apply patches/, and build what the track imports (Mathlib's needed
-#                          part, from source: about an hour) under a 12 GB memory cap
+#                          apply patches/, fetch Mathlib v4.36.0's cache, and build what the
+#                          track imports under a 12 GB memory cap
 #
 # Prints a summary line per function and exits nonzero if any check fails. Logs: build/.
 set -u
@@ -23,7 +23,7 @@ if [ "${1:-}" = "--setup" ]; then
     git -C "$clone" checkout -q -b bzip2-local "$rev"
     git -C "$clone" -c user.name=verify -c user.email=verify@localhost am -q "$here"/patches/*.patch
   fi
-  (cd "$clone" && LEAN_NUM_THREADS=6 $cap lake build SSA.Projects.SLLVM.Dialect \
+  (cd "$clone" && lake exe cache get && LEAN_NUM_THREADS=6 $cap lake build SSA.Projects.SLLVM.Dialect \
      SSA.Projects.SLLVM.Tactic SSA.Projects.SLLVM.Tests SSA.Projects.Scf.ScfFunctor) \
      > build/setup.log 2>&1 || { tail -30 build/setup.log; exit 1; }
   sh tools/prepare.sh

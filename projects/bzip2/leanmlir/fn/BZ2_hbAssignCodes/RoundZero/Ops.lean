@@ -49,8 +49,9 @@ theorem run_load_idx {s : GlobalState} {lb : BlockId} {nlb : Nat} {Lb : BitVec (
   have hoff : ({ id := lb, offset := 0 + BitVec.signExtend 64 (BitVec.ofInt 32 (j : Int)) } :
       Pointer).offsetInBits = 8 * j := by
     simp [Pointer.offsetInBits, toNat_sext64' j h31]
-  simp only [hb, hp, hg, PoisonOr.value_bind, PoisonOr.getOrUB, hm, hoff]
+  simp only [hb, hp, hg, PoisonOr.pure_def, PoisonOr.value_bind, PoisonOr.getOrUB, hm, hoff]
   rw [hu _ _ (by simp [LiveBlock.lengthInBits]; omega)]
+  all_goals rfl
 
 theorem run_store_idx {s : GlobalState} {cb : BlockId} {ncb : Nat} {B : BitVec (8 * ncb)}
     (h : s.mem.mem[cb]? = some (.live ⟨ncb, B⟩)) (j v : Nat) (hj : 4 * j + 4 ≤ ncb)
@@ -80,7 +81,7 @@ theorem run_store_idx {s : GlobalState} {cb : BlockId} {ncb : Nat} {B : BitVec (
     simp only [Pointer.offsetInBits, BitVec.toNat_add, BitVec.toNat_mul, toNat_sext64 j h31]
     have : (BitVec.ofInt 64 4).toNat = 4 := by decide
     simp; omega
-  simp only [hb, hp, hg, PoisonOr.value_bind, PoisonOr.getOrUB, hm, hoff, hmod]
+  simp only [hb, hp, hg, PoisonOr.pure_def, PoisonOr.value_bind, PoisonOr.getOrUB, hm, hoff, hmod]
   rw [hu _ _ (by simp [LiveBlock.lengthInBits]; omega)]
   rfl
 

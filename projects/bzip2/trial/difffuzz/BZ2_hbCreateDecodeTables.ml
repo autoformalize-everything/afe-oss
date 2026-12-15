@@ -1,7 +1,8 @@
 (* The Rocq side of BZ2_hbCreateDecodeTables.c: the Rocq copy Bzip2Spec.CreateDecodeTables
-   (rocqspec/theories/CreateDecodeTables.v), extracted to OCaml (rocqspec/ocaml/CreateDecodeTables.ml),
-   called from C through the closures registered at the end. Arguments and results are OCaml ints
-   and int arrays; the conversions to and from the extracted nat, Z and list are below. *)
+   (rocqspec/theories/CreateDecodeTables.v), extracted to OCaml
+   (rocqspec/ocaml/CreateDecodeTables.ml), called from C through the closures registered at the
+   end. Arguments and results are OCaml ints and int arrays; the conversions to and from the
+   extracted nat, Z and list are below. *)
 
 open CreateDecodeTables
 

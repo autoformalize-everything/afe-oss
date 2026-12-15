@@ -2,7 +2,8 @@
    Lean Oracle (trial/README.md, "The Rocq–Lean differential fuzzer").
 
    Lean:  Bzip2.Oracle.Decompress.Huffman.createDecodeTables, through
-          bzip2_difffuzz_lean_create_decode_tables (ffi/Bzip2/DiffFuzz/BZ2_hbCreateDecodeTables.lean).
+          bzip2_difffuzz_lean_create_decode_tables
+          (ffi/Bzip2/DiffFuzz/BZ2_hbCreateDecodeTables.lean).
    Rocq:  Bzip2Spec.CreateDecodeTables (rocqspec/theories/CreateDecodeTables.v), extracted to OCaml
           (rocqspec/ocaml/CreateDecodeTables.ml), through the closures of
           BZ2_hbCreateDecodeTables.ml.
@@ -19,9 +20,9 @@
        (e = 0..3), each any int32;
      - length is a readable byte array of at least a entries: here a + e, the e past a any byte;
      - the four arrays are disjoint (four separate arrays here);
-     - 0 <= a <= 258 (BZ_MAX_ALPHA_SIZE; it also keeps vec below 2^31): u16 % 259;
+     - 0 <= a <= 258 (BZ_MAX_ALPHA_SIZE; it also keeps vec below 2^31): a is drawn % 259 or % 9;
      - 0 <= mn <= 21 and 0 <= mx <= 21 (huffman.c:194 reads base[mx + 1], of 23 entries), in
-       either order (mn > mx leaves the loops over mn..mx empty): u8 % 22 each;
+       either order (mn > mx leaves the loops over mn..mx empty): both are drawn in 0..21;
      - length[i] <= 21 for every i < a (huffman.c:186 increments base[length[i] + 1]): every
        drawing below keeps it.
    BZ2_decompress calls the function with a >= 3, lengths 1..20 (decompress.c:327), and mn and mx
@@ -40,10 +41,11 @@
                    mn..mx (1 and 3 draw as 2 when mn > mx);
               bits 2-3: e = 0..3, the entries of length and perm past a;
               bit 4: a = u16 % 9 instead of u16 % 259, to make tiny alphabets common;
-              bit 5: mx = u8 % 22, independent of mn, instead of mn + u8 % (22 - mn)
+              bits 5-6: both set, mx = u8 % 22, independent of mn (mn > mx about half the
+              time); else mx = mn + u8 % (22 - mn)
      2 bytes  a
      1 byte   mn = u8 % 22
-     1 byte   mx (bit 5)
+     1 byte   mx (bits 5-6)
      5 bytes  per entry, a + e of them: its length (1 byte; drawn as above below a, any byte past
               a), then the initial value of its perm entry (4 bytes, a little-endian int32)
 
@@ -146,7 +148,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     size_t a = (mode & 0x10) ? a_bytes % 9u : a_bytes % (MAX_ALPHA + 1u);
     int mn = difffuzz_u8(&in) % 22;
     uint8_t mx_byte = difffuzz_u8(&in);
-    int mx = (mode & 0x20) ? mx_byte % 22 : mn + mx_byte % (22 - mn);
+    int mx = (mode & 0x60) == 0x60 ? mx_byte % 22 : mn + mx_byte % (22 - mn);
     size_t total = a + ((mode >> 2) & 3);
     int how = mode & 3;
     if ((how == 1 || how == 3) && mn > mx)

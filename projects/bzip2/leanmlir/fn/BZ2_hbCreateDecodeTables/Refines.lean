@@ -5,7 +5,8 @@ import BZ2_hbCreateDecodeTables.Loops
 
 `hbCreateDecodeTables_refines` is about `sem X`, the imported program `fn` (`Program.lean`) run
 by the track's CFG semantics: on any memory where `limit`, `base`, `perm` and `length` point at
-live regions that do not overlap, the run has no UB and returns (`sem` is UB on a run that never
+live regions that do not overlap, with the bounds of the theorem on the lengths, `alphaSize`,
+`minLen` and `maxLen`, the run has no UB and returns (`sem` is UB on a run that never
 returns), changes no bit outside `limit[0..23)`, `base[0..23)` and `perm[0..nPerm)`, and leaves
 there the `limit`, `base` and `perm` of the Oracle's
 `Bzip2.Oracle.Decompress.Huffman.createDecodeTables` of the `alphaSize` lengths at `length`.
@@ -44,7 +45,7 @@ theorem fixAt_zero (Lim B : Array Int) (mn : Nat) : fixAt Lim B mn 0 = B := rfl
 /-- **`BZ2_hbCreateDecodeTables` computes the Oracle's `createDecodeTables`.**
 
 Let `length` point at the `alphaSize` bytes `L` (each at most 21, `alphaSize ≤ 258`), `minLen`
-and `maxLen` be `Int32`s with `minLen + 1` not overflowing and `maxLen ≤ 21` when
+and `maxLen` be non-negative `Int32`s with `minLen + 1` not overflowing and `maxLen ≤ 21` when
 `minLen ≤ maxLen`, and `limit`, `base` and `perm` point at 23, 23 and `nPerm L minLen maxLen`
 words, every region inside a live block, below `2^64`, and no two overlapping (they may share a
 block). Then the imported function returns, without UB, a memory `s'` in which:

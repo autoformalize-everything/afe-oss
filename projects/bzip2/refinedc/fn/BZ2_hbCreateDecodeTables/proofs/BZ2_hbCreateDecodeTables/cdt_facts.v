@@ -748,3 +748,28 @@ Proof. intros. rewrite Nat.add_1_r. apply cdt_pst_hit. done. Qed.
 Lemma cdt_pst_miss1 L a mn i (j : nat) x :
   L !! j = Some x → x ≠ i → cdt_pst L a mn i (j + 1) = cdt_pst L a mn i j.
 Proof. intros. rewrite Nat.add_1_r. eapply cdt_pst_miss; eauto. Qed.
+
+(** [cdt_C_succ] at [i + 1], the form of the count loop's invariant after a pass. *)
+Lemma cdt_C_succ1 L (i : nat) x :
+  L !! i = Some x →
+  cdt_C L (i + 1) = <[Z.to_nat (x + 1) := cdt_get (cdt_C L i) (Z.to_nat (x + 1)) + 1]> (cdt_C L i).
+Proof. intros. rewrite Nat.add_1_r. apply cdt_C_succ. done. Qed.
+
+(** * Reading the arrays
+
+    The automation states what the C read as [l !! k' = Some y]; the loop states use [cdt_get]
+    and [!!!]. These convert, given [k = k'] (which [lia] checks: the indices are not always the
+    same term). *)
+Lemma cdt_get_at (l : list Z) (k k' : nat) y : l !! k' = Some y → k = k' → cdt_get l k = y.
+Proof. intros H ->. apply cdt_get_lookup. done. Qed.
+
+Lemma cdt_total_at (l : list Z) (k k' : nat) y : l !! k' = Some y → k = k' → l !!! k = y.
+Proof. intros H ->. apply list_lookup_total_correct. done. Qed.
+
+Lemma cdt_total_insert_same (l : list Z) (k k' : nat) w :
+  k = k' → (k < length l)%nat → <[k := w]> l !!! k' = w.
+Proof. intros -> ?. apply list_lookup_total_insert_eq. done. Qed.
+
+Lemma cdt_total_insert_other (l : list Z) (k k' : nat) w :
+  k ≠ k' → <[k := w]> l !!! k' = l !!! k'.
+Proof. intros. apply list_lookup_total_insert_ne. done. Qed.

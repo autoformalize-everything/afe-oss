@@ -122,31 +122,115 @@ Section types.
     rw /= -app_assoc. done.
   Qed.
 
+  (** The value the type of entry [pp] then has: the [j] written. *)
   Lemma cdt_take_insert_total (P : list Z) (pp v : Z) :
     0 ≤ pp → (Z.to_nat pp < length P)%nat →
     v = take (Z.to_nat (pp + 1)) (<[Z.to_nat pp := v]> P) !!! Z.to_nat pp.
   Proof. intros. rw lookup_total_take_lt; last lia. rw list_lookup_total_insert_eq; [done|lia]. Qed.
+
+  (** [base[i] = 0] and [limit[i] = 0] (huffman.c:185, 190): entry [n] is no longer
+      [uninit]. *)
+  Lemma cdt_clear_step (n m : nat) (l : list type) :
+    (n < m)%nat →
+    (with_refinement (int i32) <$> replicate (n + 1) 0%Z) ++
+       replicate (m - (n + 1)) (uninit i32 : type) ++ l
+    = <[n := (0%Z @ int i32)%I]>
+        ((with_refinement (int i32) <$> replicate n 0%Z) ++
+           replicate (m - n) (uninit i32 : type) ++ l).
+  Proof.
+    intros Hn.
+    replace (m - n)%nat with (S (m - (n + 1))) by lia.
+    rw replicate_add fmap_app /=.
+    rw insert_app_r_alt; last (rw length_fmap length_replicate; lia).
+    rw length_fmap length_replicate Nat.sub_diag /= -app_assoc. done.
+  Qed.
 End types.
 
+(** The loop counters at a loop's exit: [j = a] (huffman.c:182, 186) or [i = 23]
+    (huffman.c:185, 188, 190). [cdt_fix v c] fails unless [lia] proves [v = c]. *)
+Ltac cdt_fix v c := tryif constr_eq v c then fail else (assert (v = c) as -> by lia).
+Ltac cdt_exit_counter :=
+  repeat match goal with
+  | |- context [cdt_pst _ ?a _ _ ?j] => is_var j; cdt_fix j a
+  | |- context [cdt_C _ ?i] => is_var i; lazymatch goal with |- context [cdt_S _ ?a _] => cdt_fix i a end
+  | |- context [replicate ?i 0%Z] => is_var i; cdt_fix i 23%nat
+  | |- context [cdt_S _ _ ?i] => is_var i; cdt_fix i 23%Z
+  end.
+
+(** The loop states one pass on, or at a loop's start, rewritten into what the pass does
+    (cdt_facts.v). A [limit] state at [i + 1] is rewritten only where the goal also has the
+    state at [i], so that [mx + 1] in the final [limit] stays; a [base] state at [i + 1] also
+    where a hypothesis has the state at [i] (the value the C read from [base[i]]). *)
 Ltac cdt_states :=
   repeat match goal with
   | H : ?L !! ?j = Some ?i |- context [cdt_pst ?L ?a ?mn ?i (?j + 1)%nat] =>
       rw (cdt_pst_hit1 L a mn i j H)
   | H : ?L !! ?j = Some ?x, Hne : ?x ≠ ?i |- context [cdt_pst ?L ?a ?mn ?i (?j + 1)%nat] =>
       rw (cdt_pst_miss1 L a mn i j x H Hne)
-  | |- context [cdt_pst ?L ?a ?mn (?i + 1) 0%nat] =>
-      rw (cdt_pst_next L a mn i); [|lia]
+  | |- context [cdt_pst ?L ?a ?mn (?i + 1) 0%nat] => rw (cdt_pst_next L a mn i); [|lia]
+  | |- context [cdt_pst ?L ?a ?mn ?mn 0%nat] => rw (cdt_pst_start L a mn mn); [|lia]
+  | H : ?L !! ?i = Some ?x |- context [cdt_C ?L (?i + 1)%nat] => rw (cdt_C_succ1 L i x H)
+  | |- context [cdt_C ?L 0%nat] => rw (cdt_C_0 L)
+  | |- context [cdt_S ?L ?a 1] => rw (cdt_S_1 L a)
+  | |- context [cdt_S ?L ?a 23] => rw (cdt_S_23 L a)
+  | |- context [cdt_S ?L ?a (?i + 1)] => rw (cdt_S_succ L a i); [|lia]
+  | |- context [cdt_lst ?L ?a ?mn ?mn] => rw (cdt_lst_start L a mn mn); [|lia]
+  | |- context [cdt_lst ?L ?a ?mn (?i + 1)] =>
+      lazymatch goal with |- context [cdt_lst L a mn i] => rw (cdt_lst_succ L a mn i); [|lia] end
+  | |- context [cdt_bst ?L ?a ?mn ?mx (?mn + 1)] => rw (cdt_bst_start L a mn mx (mn + 1)); [|lia]
+  | |- context [cdt_bst ?L ?a ?mn ?mx (?i + 1)] =>
+      lazymatch goal with
+      | |- context [cdt_bst L a mn mx i] => idtac
+      | _ : context [cdt_bst L a mn mx i] |- _ => idtac
+      end;
+      rw (cdt_bst_succ L a mn mx i); [|lia]
+  end;
+  rw /cdt_limit_step /cdt_base_step; cbv zeta; cbn [fst snd].
+
+Ltac cdt_length := rw ?cdt_C_length ?cdt_S_length ?cdt_B_length ?cdt_lst_length ?cdt_bst_length ?cdt_pst_length; lia.
+
+(** Reads of the arrays: [!!!] of a write, and [cdt_get] and [!!!] of what the C read. *)
+Ltac cdt_lookups :=
+  repeat match goal with
+  | |- context [<[?k := ?w]> ?l !!! ?k'] =>
+      first [ rw (cdt_total_insert_same l k k' w); [|lia|cdt_length]
+            | rw (cdt_total_insert_other l k k' w); [|lia] ]
+  | H : ?l !! ?k' = Some ?y |- context [cdt_get ?l ?k] => rw (cdt_get_at l k k' y H); [|lia]
+  | H : ?l !! ?k' = Some ?y |- context [?l !!! ?k] => rw (cdt_total_at l k k' y H); [|lia]
+  end.
+
+(** The tables at the exits: the Oracle function's ([cdt_oracle_*], cdt_facts.v). *)
+Ltac cdt_oracle :=
+  lazymatch goal with
+  | |- (cdt_lst ?L ?a ?mn (?mx + 1)).1 = dt_limit (create_decode_tables (take ?a ?L) ?mn ?mx) =>
+      rw cdt_oracle_limit; [done|lia]
+  | |- cdt_bst ?L ?a ?mn ?mx ?i = dt_base (create_decode_tables (take ?a ?L) ?mn ?mx) =>
+      apply cdt_bst_exit; lia
+  | |- (cdt_lst ?L ?a ?mn ?i).1 = (cdt_lst ?L ?a ?mn (?mx + 1)).1 =>
+      rw (cdt_lst_exit L a mn mx i); [done|lia..]
+  | |- _ = (with_refinement (int i32) <$> take (cdt_nperm ?L ?a ?mn ?mx) _) ++ _ =>
+      lazymatch goal with
+      | |- context [cdt_pst L a mn ?i 0%nat] =>
+          rw (cdt_pst_exit L a mn mx i); [|lia..];
+          rw cdt_oracle_perm; [|lia];
+          rw cdt_pst_final_pp Nat2Z.id; done
+      end
   end.
 
 Ltac cdt_solve :=
   cdt_enrich;
-  cdt_states; cbn [fst snd] in *;
-  try match goal with
-  | |- context [cdt_pst _ ?a _ _ ?j] => is_var j; assert (j = a) as -> by lia
-  end;
+  cbn [Z.to_nat] in *;
+  try change (Z.to_nat 0) with 0%nat in *;
+  try change (Z.to_nat 1) with 1%nat in *;
+  cdt_exit_counter;
+  cdt_states;
+  rw ?cdt_shiftl_1;
+  cdt_lookups;
   first
   [ reflexivity
-  | rw cdt_ptys_hit;
-      [rw list_subequiv_insert_in_r; [reflexivity|set_solver] | lia | lia | rw cdt_pst_length; lia]
-  | apply cdt_take_insert_total; [lia | rw cdt_pst_length; lia]
+  | rw list_subequiv_insert_in_r; [reflexivity | set_solver]
+  | rw cdt_ptys_hit; [rw list_subequiv_insert_in_r; [reflexivity|set_solver] | lia | lia | cdt_length]
+  | rw cdt_clear_step; [rw list_subequiv_insert_in_r; [reflexivity|set_solver] | lia]
+  | apply cdt_take_insert_total; [lia | cdt_length]
+  | cdt_oracle
   | solve_goal ].

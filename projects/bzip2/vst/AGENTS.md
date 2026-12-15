@@ -63,8 +63,8 @@ coqtop $(python3 tools/check_task.py --coqargs)                # interactive; Re
 ./verify.sh                    # every results record (slow; not needed in a task)
 ```
 
-The first build in a fresh checkout compiles the Clight of your source and its `_env` (about
-TIME_CLIGHT for `bzlib`, the largest after `decompress`); later builds reuse the `.vo`.
+The first build in a fresh checkout compiles the Clight of your source and its `_env` (seconds:
+a cold L0 check takes about 8 s, round 0's L2 check about 30 s); later builds reuse the `.vo`.
 `check-task.sh` deletes `fn/<f>/`'s build outputs, then checks everything in
 `tools/check_task.py`'s header: the record, the C's hashes, that the Clight regenerates, that
 `fn/<f>/` has no `Admitted`/`admit`/`Axiom`/`Parameter`/... , that it builds, that each theorem

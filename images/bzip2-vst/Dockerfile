@@ -10,7 +10,7 @@
 # the worker's uid, with the worktree mounted at the same path. Contents:
 # - the round-0 toolchain (projects/bzip2/vst/docker/install.sh pins every version): Rocq 9.1.1,
 #   rocq-stdlib 9.0.0, CompCert 3.18 (coq-compcert, with clightgen and ccomp), VST 2.17,
-#   coq-vst-zlist 2.13, std++ 1.12.0, Flocq 4.2.2, OCaml 4.14, in the opam switch
+#   coq-vst-zlist 2.13, std++ 1.12.0, Flocq 4.2.2, OCaml 4.14.5, in the opam switch
 #   /home/opam/.opam/4.14, owned by root: read-only for every task uid;
 # - its commands (coqc, coqdep, coqtop, rocq, coqchk, coq_makefile, clightgen, ccomp, ocaml*)
 #   linked into /usr/local/bin, so login shells find them without `opam env`;

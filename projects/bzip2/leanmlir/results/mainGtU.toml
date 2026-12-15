@@ -1,0 +1,8 @@
+function = "mainGtU"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/mainGtU/Program.lean, Bzip2LeanMLIR.Fn.mainGtU.fn (and .sem), from upstream/blocksort.c:345-469."

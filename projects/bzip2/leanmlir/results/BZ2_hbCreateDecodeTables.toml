@@ -1,0 +1,8 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_hbCreateDecodeTables/Program.lean, Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables.fn (and .sem), from upstream/huffman.c:170-200."

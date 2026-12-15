@@ -647,7 +647,7 @@ theorem hbAssignCodes_refines (h : Hyps m cb co lb lo oc ol L mn mx) :
 and every one of the `alphaSize` lengths in `[minLen, maxLen]`, as in `sendMTFValues`, which
 passes the least and the greatest length (`compress.c:482-491`): given enough fuel the lifted C
 returns without undefined behaviour, and the only change to memory is that slot `i` of the code
-array holds `Spec.Huffman.code L i`, the spec's canonical code of symbol `i`, for every
+array holds `Spec.Huffman.code L.toList i`, the spec's canonical code of symbol `i`, for every
 `i < alphaSize`. It chains `hbAssignCodes_refines` with
 `Proofs.Huffman.Codes.assignCodes_eq_spec`, through `assignCodes_of_range`. -/
 theorem hbAssignCodes_correct (h : Hyps m cb co lb lo oc ol L mn mx)

@@ -1,0 +1,8 @@
+function = "BZ2_hbMakeCodeLengths"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_hbMakeCodeLengths.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.huffman.f_BZ2_hbMakeCodeLengths (clight/huffman.v), from upstream/huffman.c:63-148."

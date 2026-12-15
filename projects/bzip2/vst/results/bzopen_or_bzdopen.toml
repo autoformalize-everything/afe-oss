@@ -1,0 +1,8 @@
+function = "bzopen_or_bzdopen"
+level = "L0"
+theorems = ["Bzip2VST.Fn.bzopen_or_bzdopen.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_bzopen_or_bzdopen (clight/bzlib.v), from upstream/bzlib.c:1385-1454."

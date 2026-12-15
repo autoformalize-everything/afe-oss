@@ -1,0 +1,8 @@
+function = "BZ2_compressBlock"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_compressBlock.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_BZ2_compressBlock (clight/compress.v), from upstream/compress.c:602-667. Calls variable-argument fprintf: VST has only limited support for calling printf/fprintf (forward.v), not checked yet."

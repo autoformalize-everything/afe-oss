@@ -1,0 +1,8 @@
+function = "fallbackSimpleSort"
+level = "L0"
+theorems = ["Bzip2VST.Fn.fallbackSimpleSort.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.blocksort.f_fallbackSimpleSort (clight/blocksort.v), from upstream/blocksort.c:30-59."

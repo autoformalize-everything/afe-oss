@@ -1,0 +1,8 @@
+function = "sendMTFValues"
+level = "L0"
+theorems = ["Bzip2VST.Fn.sendMTFValues.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_sendMTFValues (clight/compress.v), from upstream/compress.c:238-598. Calls variable-argument fprintf: VST has only limited support for calling printf/fprintf (forward.v), not checked yet."

@@ -1,0 +1,22 @@
+function = "BZ2_hbAssignCodes"
+level = "L2"
+theorems = ["Bzip2VST.Fn.BZ2_hbAssignCodes.Verif.body_BZ2_hbAssignCodes",
+            "Bzip2VST.Fn.BZ2_hbAssignCodes.L0.ingested"]
+oracle = "Bzip2VST.Fn.BZ2_hbAssignCodes.assign_codes.ac_before"
+preconditions = [
+  "code is a writable int array (writable_share) and length a readable byte array (readable_share)",
+  "code and length are disjoint (separate data_at)",
+  "0 <= minLen <= maxLen <= 20",
+  "0 <= alphaSize <= 258",
+  "alphaSize <= the length of each array",
+  "every element of length is in 0..255",
+]
+uses = []
+blocked = ""
+notes = """Round 0 (PR #103), moved into the layout and re-targeted from a one-function extract of \
+huffman.c to Bzip2VST.Clight.huffman.f_BZ2_hbAssignCodes, the Clight of the whole file. The \
+postcondition is code = fst (ac_before L a minLen (maxLen + 1) (c, 0)): the Oracle's loops run \
+on the initial contents c of code. The lemma to assign_codes (the Oracle started from zeros) is \
+not done. The oracle is still the local copy fn/BZ2_hbAssignCodes/assign_codes.v; the switch to \
+Bzip2Spec.AssignCodes (rocqspec/, same definitions) is a follow-up. Partial correctness: VST \
+does not prove termination. L2 counts once the differential fuzzer has run its quota."""

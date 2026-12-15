@@ -1,0 +1,8 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_hbCreateDecodeTables.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.huffman.f_BZ2_hbCreateDecodeTables (clight/huffman.v), from upstream/huffman.c:170-200."

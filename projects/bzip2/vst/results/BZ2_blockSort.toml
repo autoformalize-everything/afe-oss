@@ -1,0 +1,8 @@
+function = "BZ2_blockSort"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_blockSort.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.blocksort.f_BZ2_blockSort (clight/blocksort.v), from upstream/blocksort.c:1031-1089. Calls variable-argument fprintf: VST has only limited support for calling printf/fprintf (forward.v), not checked yet."

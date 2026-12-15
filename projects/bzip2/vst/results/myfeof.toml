@@ -1,0 +1,8 @@
+function = "myfeof"
+level = "L0"
+theorems = ["Bzip2VST.Fn.myfeof.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_myfeof (clight/bzlib.v), from upstream/bzlib.c:906-912."

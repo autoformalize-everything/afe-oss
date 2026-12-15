@@ -1,0 +1,8 @@
+function = "flush_RL"
+level = "L0"
+theorems = ["Bzip2VST.Fn.flush_RL.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_flush_RL (clight/bzlib.v), from upstream/bzlib.c:251-256."

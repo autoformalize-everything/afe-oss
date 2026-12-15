@@ -55,8 +55,9 @@ theorem view_get! (ls bs ps : List (BitVec 32)) (b : Nat) (a : Array Byte) (i : 
       else if b = bP ∧ oP ≤ i ∧ i < oP + 4 * ps.length then (enc32s ps)[i - oP]!
       else a[i]! := by
   simp only [view]
-  rw [wr_get! _ _ _ _ _ (by rw [wr_size, wr_size]; exact hi), wr_get! _ _ _ _ _ (by rw [wr_size]; exact hi),
-    wr_get! _ _ _ _ _ hi, enc32s_length, enc32s_length, enc32s_length]
+  rw [wr_get! _ _ _ _ _ (by rw [wr_size, wr_size]; exact hi),
+    wr_get! _ _ _ _ _ (by rw [wr_size]; exact hi), wr_get! _ _ _ _ _ hi,
+    enc32s_length, enc32s_length, enc32s_length]
 
 theorem gep_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = true)
     (ls bs ps : List (BitVec 32)) (o : Int) (ds : List Int)
@@ -77,7 +78,7 @@ theorem load_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = tr
   have h' : (mk m bL oL bB oB bP oP ls bs ps)[b]? =
       some { obj with bytes := view bL oL bB oB bP oP ls bs ps b obj.bytes } := by
     rw [mk_get?, h]; rfl
-  exact run_load h' hl (by omega) (by simp [view_size]; exact_mod_cast hn) ha (by simpa using hv)
+  exact run_load h' hl (by omega) (by rw [view_size]; exact_mod_cast hn) ha (by simpa using hv)
 
 theorem store_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = true)
     (hw : obj.writable = true) (ls bs ps : List (BitVec 32)) (o : Nat) (v : BitVec 32)
@@ -212,7 +213,8 @@ theorem load_base (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (hbs : 
   unfold Apart at aLB
   apply load_mk hl.hB hl.hBl ls bs ps 32 (oB + 4 * k) 4 (by omega) (by have := hl.hBa; omega)
   rw [readBytes_encode32 _ _ bs[k]! (by rw [view_size]; omega) (fun r hr => by
-    rw [view_get! ls bs ps bB oBm.bytes _ (by omega), ite_neg (by omega), ite_pos ⟨rfl, by omega, by omega⟩,
+    rw [view_get! ls bs ps bB oBm.bytes _ (by omega), ite_neg (by omega),
+      ite_pos ⟨rfl, by omega, by omega⟩,
       enc32s_get! _ _ (by omega), show (oB + 4 * k + r - oB) / 4 = k by omega,
       show (oB + 4 * k + r - oB) % 4 = r by omega])]
   exact decode_encode32 _
@@ -290,8 +292,8 @@ theorem store_base_app (bs ps : List (BitVec 32)) (k : Nat) (hk : bs.length = k)
     simp only [List.length_nil, List.length_append, List.length_cons, enc32s_app_get!]
     split_ifs <;> first | rfl | omega
 
-theorem store_lim (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (k : Nat) (hk : k < ls.length)
-    (v : BitVec 32) :
+theorem store_lim (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (k : Nat)
+    (hk : k < ls.length) (v : BitVec 32) :
     (store v (.mem bL (oL + 4 * k : Nat)) 4).run (MK ls bs ps) =
       .ok ((), MK (ls.set k v) bs ps) := by
   have hs := hl.hLs

@@ -260,7 +260,8 @@ def fixPre (L : Array UInt8) (mn mx k : Nat) : Array Int :=
   (List.range' (mn + 1) k).foldl (fixStep (limPre L mn (mx + 1 - mn)).1) (sumLoop (countLoop L))
 
 theorem fixPre_succ (L : Array UInt8) (mn mx k : Nat) :
-    fixPre L mn mx (k + 1) = fixStep (limPre L mn (mx + 1 - mn)).1 (fixPre L mn mx k) (mn + 1 + k) := by
+    fixPre L mn mx (k + 1) =
+      fixStep (limPre L mn (mx + 1 - mn)).1 (fixPre L mn mx k) (mn + 1 + k) := by
   rw [fixPre, foldl_range'_succ]; rfl
 
 theorem fixPre_get (L : Array UInt8) (mn mx k : Nat) (hk : mn + 1 + k ≤ 23) :
@@ -318,7 +319,8 @@ theorem permFold_size (L : Array UInt8) (i : Nat) :
 
 theorem permRows_snd (L : Array UInt8) :
     ∀ (s m : Nat) (b : Array Nat × Nat), ((List.range' m s).foldl (permRow L) b).2 =
-      b.2 + (List.range' 0 L.size).countP (fun j => decide (m ≤ L[j]!.toNat ∧ L[j]!.toNat < m + s)) := by
+      b.2 + (List.range' 0 L.size).countP
+        (fun j => decide (m ≤ L[j]!.toNat ∧ L[j]!.toNat < m + s)) := by
   intro s
   induction s with
   | zero =>

@@ -71,7 +71,8 @@ theorem loop_zero_base (ps : List (BitVec 32)) (a9 a10 a11 : BitVec 32) :
 loop's head, with all 23 entries zero. -/
 theorem loop_zero_lim (bs ps : List (BitVec 32)) (a9 a10 : BitVec 32) :
     ∀ r k, k + r = 23 → ∃ n, n ≤ 2 * r + 1 ∧ ∀ fuel,
-      (Step.run (step E) (fuel + n) (.bb70 (BitVec.ofNat 32 k) (.mem bL oL) (.mem bB oB) a9 a10)).run
+      (Step.run (step E) (fuel + n)
+          (.bb70 (BitVec.ofNat 32 k) (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK (List.replicate k 0) bs ps) =
       (Step.run (step E) fuel (.bb78 a9 0 (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK (List.replicate 23 0) bs ps) := by

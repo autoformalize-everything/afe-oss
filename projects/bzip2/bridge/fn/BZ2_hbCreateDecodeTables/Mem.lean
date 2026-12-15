@@ -69,7 +69,8 @@ theorem ssubOverflow_one (v : Nat) (h : 1 ≤ v) (h2 : v < 2 ^ 31) :
   simp
   omega
 
-theorem ofNat_sub_one32 (v : Nat) (h : 1 ≤ v) : BitVec.ofNat 32 v - 1 = BitVec.ofNat 32 (v - 1) := by
+theorem ofNat_sub_one32 (v : Nat) (h : 1 ≤ v) :
+    BitVec.ofNat 32 v - 1 = BitVec.ofNat 32 (v - 1) := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_sub]
   omega
@@ -116,7 +117,8 @@ theorem ssubOverflow_ofInt (x y : Int) (hx : Fits x) (hy : Fits y) (hxy : Fits (
 theorem ofInt_add32 (x y : Int) : BitVec.ofInt 32 x + BitVec.ofInt 32 y = BitVec.ofInt 32 (x + y) :=
   (BitVec.ofInt_add x y).symm
 
-theorem ofInt_sub32 (x y : Int) : BitVec.ofInt 32 x - BitVec.ofInt 32 y = BitVec.ofInt 32 (x - y) := by
+theorem ofInt_sub32 (x y : Int) :
+    BitVec.ofInt 32 x - BitVec.ofInt 32 y = BitVec.ofInt 32 (x - y) := by
   apply BitVec.eq_of_toInt_eq
   simp [BitVec.toInt_sub, BitVec.toInt_ofInt]
 
@@ -124,7 +126,8 @@ theorem one_eq_ofInt : (1 : BitVec 32) = BitVec.ofInt 32 1 := rfl
 
 theorem zero_eq_ofInt : (0 : BitVec 32) = BitVec.ofInt 32 0 := rfl
 
-theorem ofInt_shl_one32 (x : Int) : BitVec.ofInt 32 x <<< (1 : BitVec 32).toNat = BitVec.ofInt 32 (x * 2) := by
+theorem ofInt_shl_one32 (x : Int) :
+    BitVec.ofInt 32 x <<< (1 : BitVec 32).toNat = BitVec.ofInt 32 (x * 2) := by
   have h1 : (1 : BitVec 32).toNat = 1 := rfl
   rw [h1, BitVec.ofInt_mul]
   apply BitVec.eq_of_toNat_eq
@@ -201,7 +204,10 @@ theorem encode32_length (v : BitVec 32) : (encode 32 v).length = 4 := by
 theorem enc32s_length (vs : List (BitVec 32)) : (enc32s vs).length = 4 * vs.length := by
   induction vs with
   | nil => rfl
-  | cons v vs ih => simp [enc32s, List.flatMap_cons] at ih ⊢; rw [ih, encode32_length]; omega
+  | cons v vs ih =>
+    simp only [enc32s, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
+    rw [ih, encode32_length]
+    omega
 
 theorem enc32s_append (xs ys : List (BitVec 32)) : enc32s (xs ++ ys) = enc32s xs ++ enc32s ys := by
   simp [enc32s, List.flatMap_append]
@@ -213,10 +219,12 @@ theorem enc32s_get! (vs : List (BitVec 32)) (p : Nat) (hp : p < 4 * vs.length) :
   | cons v vs ih =>
     simp only [enc32s, List.flatMap_cons] at ih ⊢
     by_cases h : p < 4
-    · rw [List.getElem!_eq_getElem?_getD, List.getElem?_append_left (by rw [encode32_length]; exact h)]
+    · rw [List.getElem!_eq_getElem?_getD,
+        List.getElem?_append_left (by rw [encode32_length]; exact h)]
       rw [show p / 4 = 0 by omega, show p % 4 = p by omega, List.getElem!_cons_zero,
         List.getElem!_eq_getElem?_getD]
-    · rw [List.getElem!_eq_getElem?_getD, List.getElem?_append_right (by rw [encode32_length]; omega),
+    · rw [List.getElem!_eq_getElem?_getD,
+        List.getElem?_append_right (by rw [encode32_length]; omega),
         encode32_length, ← List.getElem!_eq_getElem?_getD, ih (p - 4) (by simp at hp; omega)]
       rw [show p / 4 = (p - 4) / 4 + 1 by omega, List.getElem!_cons_succ,
         show p % 4 = (p - 4) % 4 by omega]

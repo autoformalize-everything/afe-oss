@@ -1,5 +1,5 @@
 import Mathlib.Tactic.Linarith
-import Bzip2LeanMLIR.Oracle
+import BZ2_hbAssignCodes.Oracle
 
 /-!
 # The Oracle's loops as folds

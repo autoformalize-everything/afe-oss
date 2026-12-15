@@ -3,12 +3,13 @@
 
 `projects/bzip2` is on Lean `v4.36.0`; Lean-MLIR is on `nightly-2025-12-01`, about ten releases
 older, so this library cannot import `Bzip2.Oracle`. The definition below is copied verbatim from
-`oracle/Bzip2/Oracle/Compress/Huffman.lean`; `tools/check_oracle_copy.py` (run by `verify.sh`)
-checks that its text is identical to the original's.
+`oracle/Bzip2/Oracle/Compress/Huffman.lean`; `check-task.sh` checks that the text between the
+`BEGIN`/`END ORACLE COPY` lines occurs, character for character, in that file.
 -/
 
 namespace Bzip2.Oracle.Compress.Huffman
 
+-- BEGIN ORACLE COPY Bzip2/Oracle/Compress/Huffman.lean
 /-- `BZ2_hbAssignCodes` (`huffman.c:152-166`): canonical codes for the code lengths `length`,
 by increasing length and then symbol (`huffman.c:160-165`). -/
 def assignCodes (length : Array Nat) (minLen maxLen : Nat) : Array Nat := Id.run do
@@ -21,5 +22,6 @@ def assignCodes (length : Array Nat) (minLen maxLen : Nat) : Array Nat := Id.run
         vec := vec + 1
     vec := vec <<< 1
   return code
+-- END ORACLE COPY
 
 end Bzip2.Oracle.Compress.Huffman

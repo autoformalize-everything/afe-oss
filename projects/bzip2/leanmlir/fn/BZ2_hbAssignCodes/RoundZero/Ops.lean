@@ -1,4 +1,4 @@
-import Bzip2LeanMLIR.Denote
+import BZ2_hbAssignCodes.RoundZero.Denote
 import Bzip2LeanMLIR.Bits
 
 /-!

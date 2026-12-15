@@ -1,6 +1,6 @@
-import Bzip2LeanMLIR.Ops
-import Bzip2LeanMLIR.Folds
-import Bzip2LeanMLIR.OracleLoops
+import BZ2_hbAssignCodes.RoundZero.Ops
+import BZ2_hbAssignCodes.RoundZero.Folds
+import BZ2_hbAssignCodes.RoundZero.OracleLoops
 
 namespace Bzip2LeanMLIR.HbAssignCodes
 

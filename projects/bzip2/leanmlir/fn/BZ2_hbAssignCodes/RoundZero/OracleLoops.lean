@@ -1,4 +1,4 @@
-import Bzip2LeanMLIR.Folds
+import BZ2_hbAssignCodes.RoundZero.Folds
 
 /-!
 # The loops compute `assignCodes`

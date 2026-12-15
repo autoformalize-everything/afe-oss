@@ -1,5 +1,5 @@
-import Bzip2LeanMLIR.Program
-import Bzip2LeanMLIR.Oracle
+import BZ2_hbAssignCodes.RoundZero.HandProgram
+import BZ2_hbAssignCodes.Oracle
 
 /-!
 # Running the program: Lean-MLIR's semantics against the Oracle

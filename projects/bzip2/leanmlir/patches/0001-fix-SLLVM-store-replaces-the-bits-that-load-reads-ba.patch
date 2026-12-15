@@ -1,0 +1,111 @@
+From 034a6de1004d80f22b9ea6ed6478bc33d5607c6d Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Thu, 10 Dec 2026 04:51:20 +0000
+Subject: [PATCH 1/4] fix: SLLVM store replaces the bits that load reads back
+
+`store` or-ed the value into the block without clearing the old bits,
+and shifted it right by the offset, while `load` reads the bits at the
+offset (`extractLsb' p.offsetInBits w`). So a load after a store at a
+nonzero offset, or after a second store to the same bits, did not return
+the stored value: storing 5 at byte 4 of a zeroed block and loading byte
+4 gave 0, and storing 5 then 2 at byte 0 gave 7.
+
+`store` now clears bits [offset, offset + w) and ors in the value shifted
+left to the offset. Tests/Memory.lean checks load-after-store at a
+nonzero offset, a second store to the same bits, a store elsewhere in
+the block, and a narrower store; the first, second and fourth fail on the
+old `store`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Dialect/Semantics/MemorySemantics.lean    |  5 +-
+ SSA/Projects/SLLVM/Tests.lean                 |  1 +
+ SSA/Projects/SLLVM/Tests/Memory.lean          | 53 +++++++++++++++++++
+ 3 files changed, 58 insertions(+), 1 deletion(-)
+ create mode 100644 SSA/Projects/SLLVM/Tests/Memory.lean
+
+diff --git a/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean b/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
+index 92b0e0a12..02be2ed48 100644
+--- a/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
++++ b/SSA/Projects/SLLVM/Dialect/Semantics/MemorySemantics.lean
+@@ -73,7 +73,10 @@ def store (p : SLLVM.Ptr) (x : LLVM.IntW w) : MemorySSAM Unit := do
+   let x ← x.getOrUB
+   let block ← getLiveBlockOrUB p
+   throwUBIf <| p.offsetInBits + w > block.lengthInBits
+-  let bytes := block.bytes ||| (x.zeroExtend _ >>> p.offsetInBits)
++  -- Replace bits `[p.offsetInBits, p.offsetInBits + w)` of the block by `x`: clear them, then
++  -- or in `x` shifted left to its offset, the bits that `load` reads back with `extractLsb'`.
++  let mask : BitVec (8 * block.length) := (BitVec.allOnes w).zeroExtend _ <<< p.offsetInBits
++  let bytes := (block.bytes &&& ~~~mask) ||| (x.zeroExtend _ <<< p.offsetInBits)
+   modifyThe MemoryState fun m => { m with
+     mem := m.mem.insert p.id (.live { block with bytes })
+   }
+diff --git a/SSA/Projects/SLLVM/Tests.lean b/SSA/Projects/SLLVM/Tests.lean
+index 60aedee33..1bdcd7176 100644
+--- a/SSA/Projects/SLLVM/Tests.lean
++++ b/SSA/Projects/SLLVM/Tests.lean
+@@ -1 +1,2 @@
++import SSA.Projects.SLLVM.Tests.Memory
+ import SSA.Projects.SLLVM.Tests.Print
+diff --git a/SSA/Projects/SLLVM/Tests/Memory.lean b/SSA/Projects/SLLVM/Tests/Memory.lean
+new file mode 100644
+index 000000000..a0f0ab58f
+--- /dev/null
++++ b/SSA/Projects/SLLVM/Tests/Memory.lean
+@@ -0,0 +1,53 @@
++import SSA.Projects.SLLVM.Dialect
++
++/-!
++# SLLVM memory tests
++
++A `load` reads back what the last `store` to the same bits wrote, and a `store` leaves the bits
++outside its range unchanged.
++-/
++
++namespace LeanMLIR.SLLVM.MemoryTests
++
++/-- One live, zeroed block of 8 bytes, with id 0. -/
++private def mem8 : MemoryState :=
++  { mem := (∅ : Std.HashMap BlockId Block).insert ⟨0⟩ (.live { length := 8, bytes := 0#64 }) }
++
++/-- A pointer to byte `o` of block 0. -/
++private def at8 (o : Nat) : SLLVM.Ptr := .value { id := ⟨0⟩, offset := BitVec.ofNat 64 o }
++
++/-- Run `prog` on `mem8`; the loaded 32-bit value, or `none` on UB or poison. -/
++private def run32 (prog : MemorySSAM (LLVM.IntW 32)) : Option (BitVec 32) :=
++  match prog.run mem8 with
++  | .value (.value x, _) => some x
++  | _ => none
++
++/-- A store at a nonzero offset is read back. -/
++private def storeAtOffset : MemorySSAM (LLVM.IntW 32) := do
++  store (at8 4) (.value (5#32))
++  load (at8 4) 32
++
++/-- A second store to the same bits replaces the first. -/
++private def storeTwice : MemorySSAM (LLVM.IntW 32) := do
++  store (at8 0) (.value (5#32))
++  store (at8 0) (.value (2#32))
++  load (at8 0) 32
++
++/-- A store leaves the bits outside its range unchanged. -/
++private def storeElsewhere : MemorySSAM (LLVM.IntW 32) := do
++  store (at8 0) (.value (7#32))
++  store (at8 4) (.value (5#32))
++  load (at8 0) 32
++
++/-- A narrower store replaces only its own bytes. -/
++private def storeNarrower : MemorySSAM (LLVM.IntW 32) := do
++  store (at8 0) (.value (0x11223344#32))
++  store (at8 2) (.value (0xffff#16))
++  load (at8 0) 32
++
++#guard run32 storeAtOffset == some 5#32
++#guard run32 storeTwice == some 2#32
++#guard run32 storeElsewhere == some 7#32
++#guard run32 storeNarrower == some 0xffff3344#32
++
++end LeanMLIR.SLLVM.MemoryTests
+-- 
+2.53.0
+

@@ -1,4 +1,4 @@
-From c18014e08e69bb61b9c05d09174abdda13f23615 Mon Sep 17 00:00:00 2001
+From b647993d283b297ce39bd3f1eb656ff93ca961f5 Mon Sep 17 00:00:00 2001
 From: Igor Malovitsa <igor.malovitsa@gmail.com>
 Date: Thu, 10 Dec 2026 04:08:57 +0000
 Subject: [PATCH 2/4] SLLVM: bool, int and nat types and conversions, for Scf

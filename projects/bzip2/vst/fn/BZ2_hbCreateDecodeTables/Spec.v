@@ -1,6 +1,8 @@
 (** The funspec of [BZ2_hbCreateDecodeTables] (upstream/huffman.c:170-200), about the Clight
-    that clightgen makes of huffman.c ([Bzip2VST.Clight.huffman]); proved in Verif.v. Its caller,
-    BZ2_decompress (decompress.c:345-351), puts [BZ2_hbCreateDecodeTables_spec] in its Gprog.
+    that clightgen makes of huffman.c ([Bzip2VST.Clight.huffman]); proved in Verif.v. A proof of
+    its one caller, BZ2_decompress (decompress.c:345-351), would put
+    [BZ2_hbCreateDecodeTables_spec] in its Gprog; that function is at L0 on this track, blocked
+    by its gotos (results/BZ2_decompress.toml).
 
     The postcondition applies the Oracle function itself:
     [Bzip2Spec.CreateDecodeTables.create_decode_tables] (rocqspec/theories/CreateDecodeTables.v),

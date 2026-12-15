@@ -45,9 +45,6 @@ Qed.
 Lemma cdt_get_Znth (l : list Z) j : 0 <= j < Zlength l -> cdt_get l (Z.to_nat j) = Znth j l.
 Proof. intros. apply cdt_get_lookup. by apply lookup_Znth. Qed.
 
-Lemma Zlength_replicate (n : nat) (x : Z) : Zlength (replicate n x) = Z.of_nat n.
-Proof. rewrite Zlength_correct, length_replicate. reflexivity. Qed.
-
 (** * Counting
 
     [cnt f l]: the number of elements of [l] that satisfy [f]. *)

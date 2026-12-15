@@ -69,7 +69,7 @@ theorem cntIn_split (L : Array UInt8) (i mx : Nat) (hi : i ≤ mx) :
       simp [h1, hi]
     · by_cases h2 : i + 1 ≤ L[x]!.toNat ∧ L[x]!.toNat ≤ mx
       · have h : i ≤ L[x]!.toNat ∧ L[x]!.toNat ≤ mx := by omega
-        simp [h1, h2, h]
+        simp [h2, h]
       · have h : ¬(i ≤ L[x]!.toNat ∧ L[x]!.toNat ≤ mx) := by omega
         have h1' : (L[x]!.toNat == i) = false := by simpa using h1
         simp only [h1', h2, h, decide_false, Bool.false_or]

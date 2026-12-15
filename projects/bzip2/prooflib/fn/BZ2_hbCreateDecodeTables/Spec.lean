@@ -45,8 +45,8 @@ Int32 minLen, Int32 maxLen, Int32 alphaSize)` in AAPCS64: `x0 = limit`, `x1 = ba
 are unspecified, as the ABI allows). `alphaSize` is the number of lengths, `L.size`.
 
 Before the call `limit` and `base` own their `BZ_MAX_CODE_LEN = 23` entries (92 bytes) with any
-contents, `perm` owns `alphaSize` entries holding `P`, and `length` holds `L` under any fraction
-`dq` (read only). After it, `limit` and `base` hold the Oracle's tables, `perm` holds
+contents, `perm` owns the entries of `P` (the theorem in `Proof.lean` asks for at least
+`alphaSize`), and `length` holds `L` under any fraction `dq` (read only). After it, `limit` and `base` hold the Oracle's tables, `perm` holds
 `permAfter L mn mx P`, and `length` is unchanged. Everything else (other memory, callee-saved
 registers, return to `x30`, the 48 bytes of stack below `sp`) is part of `AbiCallOk`. -/
 def hbCreateDecodeTablesSpec (L : Array UInt8) (P : Array Nat) (mn mx : Nat) (dq : Dfrac) :

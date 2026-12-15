@@ -10,16 +10,16 @@ rule, over the trusted `Arm64.Step` semantics) for the 588 bytes clang emits for
 with `Spec.hbCreateDecodeTablesSpec` as pre- and postcondition: `limit` and `base` end up as the
 Oracle's `createDecodeTables` tables, `perm` as the Oracle's in the entries the C code writes.
 
-How it is proved: `Machine.hbCreateDecodeTables_model` is the same contract with the tables
-written as the folds of `Model.lean` (a Lean `module` cannot import the Oracle). Here:
+How it is proved: `hbCreateDecodeTables_model` (`Machine.lean`) is the same contract with the
+tables written as the folds of `Model.lean` (a Lean `module` cannot import the Oracle). Here:
 
 * `limit_eq`, `base_eq`, `perm_eq`: the Oracle's loops are those folds (`createDecodeTables`
   unfolds to them, the `perm` table run from the Oracle's 258 zeros);
 * `permOuter_sim`: the `perm` loops write the same entries `0 .. pp-1` whatever the array held
   before, and leave the other entries alone; `permOuter_snd` and `permCount_eq`: they end with
   `pp = permCount`;
-* `spec_eq`: so `hbCreateDecodeTablesSpec` is `modelSpec` when `perm` has at least `alphaSize`
-  and at most 258 symbols are given.
+* `spec_eq`: so `hbCreateDecodeTablesSpec` is `modelSpec` when there are at most 258 lengths
+  and `perm` has at least `alphaSize` entries.
 -/
 
 set_option autoImplicit false

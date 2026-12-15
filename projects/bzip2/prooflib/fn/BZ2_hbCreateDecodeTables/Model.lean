@@ -171,7 +171,7 @@ theorem prefix_inv (C : Array Int) (hC : C.size = 23) : ∀ m, m ≤ 22 →
       intro j hj
       rw [getElem!_pos _ j (by simp [hs]; omega)]
       by_cases hjm : m + 1 = j
-      · subst hjm; simp [hs]
+      · subst hjm; simp
       · rw [if_neg hjm, getElem!_pos b j (by omega)]
         exact Array.getElem_setIfInBounds_ne (by omega) hjm
     refine ⟨by simp [hs], ?_, ?_, ?_⟩

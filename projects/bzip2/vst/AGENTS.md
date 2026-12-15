@@ -174,11 +174,18 @@ each `PROP` fact, the shares, the `SEP` resources and what they say about separa
   are `$"name"`).
 - **Function pointers** (`strm->bzalloc`, `bzfree`): a call through a pointer needs
   `func_ptr' spec p` in `SEP` for the pointer `p` (VST's `progs/funcptr.c` pattern).
-- **`fprintf` (`VPrintf` at verbosity >= 1..4, `AssertH`):** VST has only "limited support
-  for calling printf and fprintf" (its own error message, `floyd/forward.v`). The simplest way
-  out is a precondition that keeps the call unreachable (`verbosity = 0`), stated in
-  `preconditions`. If a call has to be proved, try VST's `funspec_sub` approach; if that fails,
-  record a blocker.
+- **`fprintf` (`VPrintf` at a verbosity level, `AssertH`):** VST 2.17 cannot verify a call
+  that passes variadic arguments: its argument typecheck (`typecheck_exprlist`,
+  `VST/veric/expr.v`) wants exactly the callee's fixed parameters, so `forward_call` leaves the
+  unprovable goal `typecheck_error wrong_signature` (probed in setup). A call with no variadic
+  argument (`VPrintf0`) works, with a funspec of the program's type for `fprintf`
+  (`tptr (Tstruct __IO_FILE noattr)`, `tptr tschar`; calling convention
+  `{|cc_vararg:=Some 2; cc_unproto:=false; cc_structret:=false|}`). Every other `VPrintf` sits
+  under `if (verbosity >= k)`: make it unreachable with a precondition on the verbosity, and
+  list that precondition in `preconditions`.
+- **`BZ2_bz__AssertH__fail`** is blocked (its `fprintf` is unconditional). Callers give it a
+  stated spec in `Gprog`: any precondition, postcondition `FF` (it ends in `exit(3)`). If you
+  can, prove the call unreachable instead (the assertion holds) and leave it out of `Gprog`.
 
 ## Allowed axioms
 
@@ -198,12 +205,13 @@ An `Admitted` lemma shows up as an axiom and fails the check.
 
 - **`goto`:** VST cannot verify a reachable `goto`. The rule `semax_goto` in
   `VST/floyd/SeparationLogicAsLogic.v` has precondition `FF`, and `semax_Sgoto_inv` shows any
-  proof of an `Sgoto` needs one. The six functions whose Clight has gotos are recorded
-  `blocked` at L0: `mainSort` (1), `unRLE_obuf_to_output_FAST` (5), `BZ2_bzCompress` (2),
+  proof of an `Sgoto` needs one. The six functions whose Clight has gotos are recorded at L0
+  with `blocked` set: `mainSort` (1), `unRLE_obuf_to_output_FAST` (5), `BZ2_bzCompress` (2),
   `BZ2_bzBuffToBuffCompress` (2), `BZ2_bzBuffToBuffDecompress` (2), `BZ2_decompress` (127, most
-  from `-funstructured-switch`). Their callers can still reach L1 and L2 with the callee's
-  stated spec, but not L3.
-- **`fprintf`:** above; 8 functions call it.
+  from `-funstructured-switch`). Their callers can still reach L1 and L2 with a stated spec of
+  the blocked callee in `Gprog`, but not L3.
+- **Variadic `fprintf`:** above. `BZ2_bz__AssertH__fail` is blocked at L0; seven more functions
+  call `fprintf` only under a verbosity test.
 - **`FILE*` (M8):** VST has no model of stdio. `FILE` is an incomplete struct to VST; you
   specify `fread`/`fwrite`/`ferror`/... yourself (trusted funspecs over an abstract predicate).
   L2 does not apply (there is no Oracle for M8); L1 is the target.

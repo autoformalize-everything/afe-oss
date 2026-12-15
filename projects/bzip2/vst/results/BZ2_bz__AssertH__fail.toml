@@ -4,5 +4,5 @@ theorems = ["Bzip2VST.Fn.BZ2_bz__AssertH__fail.L0.ingested"]
 oracle = ""
 preconditions = []
 uses = []
-blocked = ""
-notes = "Clight: Bzip2VST.Clight.bzlib.f_BZ2_bz__AssertH__fail (clight/bzlib.v), from upstream/bzlib.c:41-85. Calls variable-argument fprintf: VST has only limited support for calling printf/fprintf (forward.v), not checked yet."
+blocked = "L1: its first statement, fprintf(stderr, \"...%d...%s...\", errcode, BZ2_bzlibVersion()) (bzlib.c:43), is reached on every call and passes variadic arguments. VST 2.17 cannot verify such a call: typecheck_exprlist (VST/veric/expr.v) requires exactly the callee's fixed parameters, so forward_call leaves the unprovable goal `typecheck_error wrong_signature`. Callers can still use a stated spec for it (PRE anything, POST False: it ends in exit(3))."
+notes = "Clight: Bzip2VST.Clight.bzlib.f_BZ2_bz__AssertH__fail (clight/bzlib.v), from upstream/bzlib.c:41-85."

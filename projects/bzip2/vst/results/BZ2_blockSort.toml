@@ -5,4 +5,4 @@ oracle = ""
 preconditions = []
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.blocksort.f_BZ2_blockSort (clight/blocksort.v), from upstream/blocksort.c:1031-1089. Calls variable-argument fprintf: VST has only limited support for calling printf/fprintf (forward.v), not checked yet."
+notes = "Clight: Bzip2VST.Clight.blocksort.f_BZ2_blockSort (clight/blocksort.v), from upstream/blocksort.c:1031-1089. Calls variable-argument fprintf (VPrintf, at a verbosity level). VST 2.17 cannot verify a call that passes variadic arguments (typecheck_exprlist gives `typecheck_error wrong_signature`), so L1 needs a verbosity precondition that makes those calls unreachable; VPrintf0 calls (no variadic argument) can be verified."

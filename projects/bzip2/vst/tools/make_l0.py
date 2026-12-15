@@ -28,6 +28,20 @@ GOTO_BLOCK = ("L1: VST cannot verify a reachable goto. Its rule semax_goto "
               "which is not a function task.")
 
 
+# Probed in setup (trial/setup/vst.md): forward_call on fprintf(stderr, fmt, x) leaves the goal
+# `typecheck_error wrong_signature`, because VST's typecheck_exprlist (veric/expr.v) needs as
+# many arguments as the callee's fixed parameters.
+VARARG_BLOCK = {
+    "BZ2_bz__AssertH__fail": (
+        "L1: its first statement, fprintf(stderr, \"...%d...%s...\", errcode, BZ2_bzlibVersion()) "
+        "(bzlib.c:43), is reached on every call and passes variadic arguments. VST 2.17 cannot "
+        "verify such a call: typecheck_exprlist (VST/veric/expr.v) requires exactly the callee's "
+        "fixed parameters, so forward_call leaves the unprovable goal `typecheck_error "
+        "wrong_signature`. Callers can still use a stated spec for it (PRE anything, POST False: "
+        "it ends in exit(3))."),
+}
+
+
 def functions(clight: str) -> dict[str, str]:
     out = {}
     for m in re.finditer(r"^Definition f_(\w+) := \{\|\n(.*?)^\|\}\.$", clight, re.M | re.S):
@@ -98,9 +112,14 @@ Proof. vm_compute. reflexivity. Qed.
                    if f == "BZ2_decompress" else "")
             blocked = GOTO_BLOCK.format(n=ft["goto"], why=why)
         notes = [f"Clight: Bzip2VST.Clight.{src}.f_{f} (clight/{src}.v), from upstream/{source}."]
-        if ft["vararg_calls"]:
-            notes.append(f"Calls variable-argument {', '.join(ft['vararg_calls'])}: VST has only "
-                         "limited support for calling printf/fprintf (forward.v), not checked yet.")
+        if f in VARARG_BLOCK:
+            blocked = VARARG_BLOCK[f]
+        elif ft["vararg_calls"]:
+            notes.append(f"Calls variable-argument {', '.join(ft['vararg_calls'])} (VPrintf, at a "
+                         "verbosity level). VST 2.17 cannot verify a call that passes variadic "
+                         "arguments (typecheck_exprlist gives `typecheck_error wrong_signature`), "
+                         "so L1 needs a verbosity precondition that makes those calls unreachable; "
+                         "VPrintf0 calls (no variadic argument) can be verified.")
         if ft["fptr_calls"]:
             notes.append(f"{ft['fptr_calls']} call(s) through a function pointer.")
         rec.write_text(f"""function = "{f}"

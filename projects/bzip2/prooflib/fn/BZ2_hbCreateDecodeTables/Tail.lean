@@ -8,10 +8,10 @@ import ProofLib.IPM
 public import fn.BZ2_hbCreateDecodeTables.Decomp
 
 /-!
-# `BZ2_hbCreateDecodeTables` blocks 14 to 19: `huffman.c:193-199`
+# `BZ2_hbCreateDecodeTables` blocks 14 to 19: `huffman.c:191-200`
 
 * 14 (`0x1b8`): `x10 = limit + 4 minLen`, `x9 = base + 4 minLen + 4`, `w11 = maxLen - minLen + 1`,
-  `w8 = vec = 0`;
+  `w8 = vec = 0` (`huffman.c:191`);
 * 15 (`0x1d4`, the loop of `huffman.c:193-197`): `ldp w13, w12, [x9, #-4]` (`base[i]`,
   `base[i+1]`), `vec += base[i+1] - base[i]`, `str vec - 1` to `limit[i]` (post-increment),
   `vec <<= 1`, until `w11` reaches 0; `limit_loop`;
@@ -20,7 +20,7 @@ public import fn.BZ2_hbCreateDecodeTables.Decomp
   `from16`;
 * 18 (`0x21c`, the loop of `huffman.c:198-199`): `base[i] = (limit[i-1] << 1) - base[i] + 2`;
   `final_loop`;
-* 19 (`0x23c`): restore `x19`..`x23`, `ret`.
+* 19 (`0x23c`): restore `x19`..`x23`, `ret` (`huffman.c:200`).
 
 Each lemma takes what happens at its exit as a hypothesis (round 0's loops without wands).
 -/
@@ -187,7 +187,7 @@ theorem limit_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       simp only [BitVec.toNat_ofNat, Nat.reducePow] at this
       omega
 
-/-- Block 14 (`huffman.c:191-192`, `vec = 0`), then the loop of `huffman.c:193-197` for
+/-- Block 14 (`huffman.c:191`, `vec = 0`), then the loop of `huffman.c:193-197` for
 `minLen <= maxLen`: `limit` ends as `(limitFold B minLen (maxLen - minLen + 1) (Lim, 0)).1`. -/
 theorem from14 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}

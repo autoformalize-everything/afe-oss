@@ -1,0 +1,8 @@
+function = "bsPutUInt32"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.bsPutUInt32.bsPutUInt32_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/bsPutUInt32/Decomp.lean (187 lines), 1 LowIR blocks of the 22 instructions of bsPutUInt32Atom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: 3 call26, 1 jump26. Calls: bsW x3, bsW (tail). Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

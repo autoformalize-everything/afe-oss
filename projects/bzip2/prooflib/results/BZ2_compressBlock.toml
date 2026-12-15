@@ -1,0 +1,8 @@
+function = "BZ2_compressBlock"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_compressBlock.compressBlock_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_compressBlock/Decomp.lean (827 lines), 15 LowIR blocks of the 127 instructions of bZ2_compressBlockAtom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: 2 addLo12, 4 adrpHi21, 26 call26, 1 jump26, 2 ldst64Lo12. Calls: BZ2_blockSort, BZ2_bsInitWrite, bsPutUChar x16, bsPutUInt32 x2, bsW x2, generateMTFValues, sendMTFValues, bsFinishWrite (tail), fprintf x2. Data: stderr x4, str1_1_off0 x2, str1_1_off3e x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

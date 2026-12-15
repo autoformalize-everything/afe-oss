@@ -1,0 +1,8 @@
+function = "add_pair_to_block"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.add_pair_to_block.add_pair_to_block_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/add_pair_to_block/Decomp.lean (631 lines), 12 LowIR blocks of the 78 instructions of add_pair_to_blockAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: BZ2_crc32Table x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

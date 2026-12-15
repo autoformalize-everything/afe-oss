@@ -1,0 +1,16 @@
+function = "BZ2_hbAssignCodes"
+level = "L1"
+theorems = ["Bzip2ProofLib.HbAssignCodes.hbAssignCodes_refines"]
+oracle = ""
+preconditions = [
+  "alphaSize <= 258",
+  "minLen <= maxLen",
+  "maxLen <= 20",
+  "length[i] < 256 for i < alphaSize",
+  "alphaSize <= length's size and code's size",
+  "code (owned) and length (any fraction) are separate resources, hence disjoint",
+  "an AAPCS64 call: return address in x30, aligned sp; any placement of the code",
+]
+uses = []
+blocked = ""
+notes = "Round 0 (PR #104), moved into this layout. The AbiCallOk theorem is total correctness (no fault, termination, frame: callee-saved registers, sp, all other memory) and also states the result: `code` ends holding (outerFold L a mn (mx + 1 - mn) (c, 0)).1 mod 2^32, a copy of PR #62's folds started from the initial contents c (fn/BZ2_hbAssignCodes/Spec.lean). Recorded as L1 because that is not the Oracle function: L2 needs outerFold related to Bzip2.Oracle.Compress.Huffman.assignCodes (from zeros; values mod 2^32), now importable here (lean_lib Bzip2Oracle). L0: fn/BZ2_hbAssignCodes/Decomp.lean, 9 blocks of 25 instructions, no relocations."

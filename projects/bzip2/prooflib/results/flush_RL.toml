@@ -1,0 +1,8 @@
+function = "flush_RL"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.flush_RL.flush_RL_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/flush_RL/Decomp.lean (201 lines), 3 LowIR blocks of the 12 instructions of flush_RLAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 call26, 1 jump26. Calls: add_pair_to_block, init_RL (tail). Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

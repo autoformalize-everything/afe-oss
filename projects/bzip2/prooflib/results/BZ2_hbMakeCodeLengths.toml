@@ -1,0 +1,8 @@
+function = "BZ2_hbMakeCodeLengths"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_hbMakeCodeLengths.hbMakeCodeLengths_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_hbMakeCodeLengths/Decomp.lean (2104 lines), 54 LowIR blocks of the 240 instructions of bZ2_hbMakeCodeLengthsAtom (objects/build/huffman.o), each kernel-checked against the bytes. Relocations: 3 call26. Calls: memset, BZ2_bz__AssertH__fail x2. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

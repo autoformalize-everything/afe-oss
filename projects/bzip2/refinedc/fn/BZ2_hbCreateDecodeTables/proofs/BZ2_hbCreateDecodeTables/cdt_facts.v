@@ -681,3 +681,70 @@ Proof.
   unfold create_decode_tables, cdt_loops. cbn [dt_perm].
   rewrite cdt_perm_before_length. cbn [fst]. apply length_replicate.
 Qed.
+
+(** * The bounds as implications, for [lia]
+
+    The context hook of cdt_rc.v adds these to the context of the arithmetic goals RefinedC's
+    automation meets, one for each value the C has read ([H : l !! k = Some y]). The index [k] is
+    whatever term the automation computed for it (for instance [Z.to_nat (Z.of_nat j)]), so each
+    states the index it needs as an equation, for [lia] to check. *)
+
+(** [perm[pp] = j] (huffman.c:183) writes in bounds: [pp < a]. *)
+Lemma cdt_pst_write_bound_gen L a mn i (j k : nat) x :
+  L !! k = Some x → (k = j → x = i → (j < a)%nat → (cdt_pst L a mn i j).2 < a).
+Proof. intros Hk -> ->. apply cdt_pst_write_bound. done. Qed.
+
+(** [base[length[i]+1]++] (huffman.c:186): the count read is at most [i]. *)
+Lemma cdt_C_lookup_bound_imp L a (i : nat) m y :
+  cdt_lens_ok L a → cdt_C L i !! m = Some y → ((i ≤ a)%nat → 0 ≤ y ≤ i).
+Proof. intros HL Hy Hi. exact (cdt_C_lookup_bound L a i m y HL Hi Hy). Qed.
+
+(** [base[i] += base[i-1]] (huffman.c:188): the sums read are in [0..a]. *)
+Lemma cdt_S_lookup_bound_imp L a i m y :
+  cdt_lens_ok L a → cdt_S L a i !! m = Some y → (i ≤ 23 → 0 ≤ y ≤ a).
+Proof. intros HL Hy Hi. exact (cdt_S_lookup_bound L a i m y HL Hi Hy). Qed.
+
+(** [vec += (base[i+1] - base[i]); limit[i] = vec-1; vec <<= 1;] (huffman.c:194-196): [vec]
+    and the difference are non-negative, and their sum at most [258 * 2^21] = 541065216, so
+    that doubling it stays below [2^31]. *)
+Lemma cdt_lst_vec_lookup L a mn i k1 k2 y1 y2 :
+  cdt_lens_ok L a → cdt_B L a !! k1 = Some y1 → cdt_B L a !! k2 = Some y2 →
+  ((a ≤ 258)%nat → 0 ≤ mn → mn ≤ i → i ≤ 21 → k1 = Z.to_nat (i + 1) → k2 = Z.to_nat i →
+   0 ≤ (cdt_lst L a mn i).2 ∧ 0 ≤ y1 - y2 ∧ (cdt_lst L a mn i).2 + (y1 - y2) ≤ 541065216).
+Proof.
+  intros HL H1 H2 Ha Hmn Hi Hi21 -> ->.
+  apply cdt_get_lookup in H1, H2. subst y1 y2.
+  pose proof (cdt_lst_vec_bound L a mn i HL Ha Hmn Hi Hi21) as (? & ? & ?).
+  split; [done|]. split; [done|]. lia.
+Qed.
+
+(** [limit[i-1]] (huffman.c:199) is in [-1 .. 258 * 2^21 - 1]. *)
+Lemma cdt_lst_lookup_bound_imp L a mn i m y :
+  cdt_lens_ok L a → (cdt_lst L a mn i).1 !! m = Some y →
+  ((a ≤ 258)%nat → 0 ≤ mn → i ≤ 22 → -1 ≤ y ≤ 541065215).
+Proof. intros HL Hy Ha Hmn Hi. pose proof (cdt_lst_lookup_bound L a mn i m y HL Ha Hmn Hi Hy). lia. Qed.
+
+(** [base[i]] read by the fix-up (huffman.c:199) is still a prefix sum, in [0..a]. *)
+Lemma cdt_bst_lookup_imp L a mn mx i k y :
+  cdt_lens_ok L a → cdt_bst L a mn mx i !! k = Some y →
+  (0 ≤ mn → mn + 1 ≤ i → k = Z.to_nat i → 0 ≤ y ≤ a).
+Proof. intros HL Hy Hmn Hi ->. exact (cdt_bst_lookup_at L a mn mx i y HL Hmn Hi Hy). Qed.
+
+(** After [perm[pp] = j; pp++] (huffman.c:183), [pp] is one more. *)
+Lemma cdt_pst_hit_pp L a mn i (j j' k : nat) x :
+  L !! k = Some x → (k = j → x = i → j' = S j →
+  (cdt_pst L a mn i j').2 = (cdt_pst L a mn i j).2 + 1).
+Proof. intros Hk -> -> ->. rewrite cdt_pst_hit by done. done. Qed.
+
+(** [cdt_pst_hit] and [cdt_pst_miss] at [j + 1], the form the loop invariant takes at the end of
+    an inner pass. *)
+Lemma cdt_pst_hit1 L a mn i (j : nat) :
+  L !! j = Some i →
+  cdt_pst L a mn i (j + 1) =
+    (<[Z.to_nat (cdt_pst L a mn i j).2 := Z.of_nat j]> (cdt_pst L a mn i j).1,
+     (cdt_pst L a mn i j).2 + 1).
+Proof. intros. rewrite Nat.add_1_r. apply cdt_pst_hit. done. Qed.
+
+Lemma cdt_pst_miss1 L a mn i (j : nat) x :
+  L !! j = Some x → x ≠ i → cdt_pst L a mn i (j + 1) = cdt_pst L a mn i j.
+Proof. intros. rewrite Nat.add_1_r. eapply cdt_pst_miss; eauto. Qed.

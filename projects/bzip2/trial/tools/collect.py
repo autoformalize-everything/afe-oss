@@ -27,6 +27,7 @@ import csv
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -209,9 +210,9 @@ def parse_time_v(text: str) -> dict:
 def measure(track_name: str, track: dict, fn: str) -> dict:
     """One cold check of `fn` in the track's image, as the fleet's container runtime runs it: the
     repository mounted at its own path, the caller's uid, the track's prepare first."""
-    prepare = " ".join(track["prepare"])
+    prepare = shlex.join(track["prepare"])
     script = (f"{prepare} >/dev/null && " if prepare else "") + \
-        f"/usr/bin/time -v -o /tmp/time.txt sh projects/bzip2/{track['dir']}/check-task.sh {fn} > /tmp/out.txt 2>&1; " \
+        f"/usr/bin/time -v -o /tmp/time.txt projects/bzip2/{track['dir']}/check-task.sh {fn} > /tmp/out.txt 2>&1; " \
         "rc=$?; cat /tmp/time.txt; echo '--- output'; tail -n 40 /tmp/out.txt; exit $rc"
     argv = ["docker", "run", "--rm", "--memory=12g", "--memory-swap=12g", "--cpus=8",
             "-u", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",

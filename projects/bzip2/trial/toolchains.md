@@ -42,14 +42,15 @@ How each track handled a C feature when a function first needed it:
 
 | | |
 |---|---|
-| Pinned versions | lean-mlir `b8c4a7713`, with its own Lean toolchain |
-| Upstream | active project, but SLLVM has had no commits since Oct 2025; no CONTRIBUTING file or AI policy; CODEOWNERS for `LeanMLIR/`: alexkeizer |
-| License | ? |
-| Translator in the trusted base | none yet: round 0's program was written by hand |
-| Patches carried | 4 (~200 lines, `leanmlir/patches/`), plus the `store` fix |
+| Pinned versions | lean-mlir `b8c4a7713` (= upstream `main` HEAD), Lean `nightly-2025-12-01` (4.27.0-nightly), Mathlib `nightly-testing-2025-12-01` built from source (no cache); clang/opt 19.1.7 recorded by `import_c.py --check` |
+| Upstream | **inactive since 2026-07-28** (last push; 75 commits in the 7 months before, mostly one author); SLLVM unchanged since 2025-10-22; no newer toolchain branch than 2025-12-03; no CONTRIBUTING file or AI policy; CODEOWNERS for `LeanMLIR/`: alexkeizer |
+| License | Apache-2.0 (`LICENSE`; GitHub API says NOASSERTION) |
+| Lag | ~10 Lean minor versions (a year) behind v4.37.0; Spec and Oracle (v4.36) cannot be imported, so L2 copies Oracle text verbatim and L4 is blocked. A port of the imported subset to v4.36 was evaluated (setup/leanmlir.md): ~85 error sites in the first 16 of 62 modules, estimated 1.5-2.5 days; not done |
+| Translator in the trusted base | `leanmlir/tools/import_c.py` (clang-19 IR to SLLVM CFG) and `Bzip2LeanMLIR/CFG.lean`, written in setup |
+| Patches carried | 4 (238 lines, `leanmlir/patches/`): the `store` fix, round 0's scf types, and pointers in memory (`ptrToInt`/`intToPtr`, new in setup); none upstream |
 | Bugs found | `sllvm-store-or` |
-| Known gaps | no C or LLVM importer; struct support in SLLVM not yet checked |
-| Resources (round 0) | first build 365 s (Mathlib from source: its cache for this toolchain had expired), ~2 GB peak RSS per `lean` process, 2.2 GB disk; rebuild ~10 s |
+| Known gaps | SLLVM has no CFG, calls, globals or pointer casts (added by our layer and patch 0004); `alloca` zero-fills; storing poison is UB |
+| Resources | image 13.3 GB, ~2 h 10 min cold build (Mathlib from source); full `verify.sh` 20 min, 4.3 GB peak; `BZ2_decompress.Program` 6 min, 4.3 GB |
 
 ## prooflib: DeepMind code-verification (AArch64)
 

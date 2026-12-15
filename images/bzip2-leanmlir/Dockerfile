@@ -47,14 +47,17 @@ RUN git init -q /opt/lean-mlir && cd /opt/lean-mlir \
   && test "$(git rev-parse HEAD)" = "$LEANMLIR_REV"
 RUN cd /opt/lean-mlir && LEAN_NUM_THREADS=5 lake build Mathlib
 
-# The patches, and the Lean-MLIR modules the track imports, built.
+# The patches, and the Lean-MLIR modules the track imports, built. Then read-only: everything is
+# root's, and the agents run as another uid. The chmod skips .lake/packages (Mathlib & co., from
+# the layer above, already root's and not writable by others): a chmod there would copy all 9.8 GB
+# of them into this layer.
 FROM mathlib
 COPY patches/ /opt/lean-mlir/.bzip2-patches/
 RUN cd /opt/lean-mlir \
   && git -c user.name=image -c user.email=image@localhost am -q .bzip2-patches/*.patch \
   && LEAN_NUM_THREADS=5 lake build SSA.Projects.SLLVM.Dialect SSA.Projects.SLLVM.Tactic \
        SSA.Projects.SLLVM.Tests SSA.Projects.Scf.ScfFunctor \
-  && chmod -R a+rX /opt/lean-mlir && chmod -R a-w /opt/lean-mlir
+  && find /opt/lean-mlir -path /opt/lean-mlir/.lake/packages -prune -o -exec chmod a+rX,a-w {} +
 
 # Lake runs `git diff` in every package on every start; the agents (not root) cannot write the
 # refreshed index back after the chmod above changed every ctime. Refresh each index now and

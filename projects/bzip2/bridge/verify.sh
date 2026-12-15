@@ -1,40 +1,45 @@
 #!/bin/sh
-# The C bridge's checks (WS6), from projects/bzip2 in the project's image:
-#   1. every lifted module is what bridge/tools/lift_llvm.py generates from the vendored source
-#      with this compiler (the source, the compiler or the lifter did not change under it);
-#   2. the Bzip2Bridge library builds, with no warning in bridge/;
-#   3. the theorems in bridge/axioms.lean rest on propext, Classical.choice and Quot.sound only.
+# The bridge's whole-library check, in the image (afe-bzip2-bridge:dev), from any directory:
+#   1. the shared library (Semantics, Link, Proofs/) builds with no warning;
+#   2. the globals and the linked library (Lifted/) are what the lifter generates now, and build;
+#   3. bridge/check-task.sh passes for every function that has a results record;
+#   4. the differential test: the lifted library, run in Lean, compresses and decompresses like
+#      the C library (tests/run-library.sh; skipped with BRIDGE_SKIP_RUN=1).
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p bridge/build
 fail=0
 
-# The lifted modules: source file, functions, module name.
-python3 bridge/tools/lift_llvm.py huffman.c BZ2_hbAssignCodes --module Huffman --check || fail=1
-
-log=bridge/build/lake.log
-if lake build Bzip2Bridge > "$log" 2>&1; then
+log=bridge/build/shared.log
+shared=$(cd bridge && find Bzip2/Bridge -name '*.lean' ! -path '*/Lifted/*' | sed 's/\.lean$//; s#/#.#g; s/^/+/')
+if lake build $shared > "$log" 2>&1; then
   if grep -E "^warning: bridge/" "$log" | grep -vq "module system"; then
-    grep -A6 -E "^warning: bridge/" "$log" | head -80
-    echo "bridge: warnings in bridge/"; fail=1
+    grep -A6 -E "^warning: bridge/" "$log" | grep -v "module system" | head -40
+    echo "bridge: warnings in the shared library"; fail=1
   fi
 else
-  grep -E "^(error|warning)" -A12 "$log" | head -80; echo "bridge: build failed"; exit 1
+  grep -E "^error" -A8 "$log" | head -60; echo "bridge: the shared library does not build"; exit 1
 fi
 
-lake env lean bridge/axioms.lean > bridge/build/axioms.log 2>&1 || { cat bridge/build/axioms.log; exit 1; }
-python3 - bridge/build/axioms.log <<'PY' || fail=1
-import re, sys
-text = open(sys.argv[1]).read()
-ok = {"propext", "Classical.choice", "Quot.sound"}
-found = re.findall(r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", text)
-if not found:
-    sys.exit(f"bridge: no axiom report in {sys.argv[1]}:\n{text}")
-bad = [(t, a) for t, a in found if set(x.strip() for x in a.split(",") if x.strip()) - ok]
-for t, a in bad:
-    print(f"bridge: {t} rests on {a}")
-print(f"bridge: axioms: {len(found) - len(bad)} of {len(found)} theorems on the standard axioms only")
-sys.exit(1 if bad else 0)
-PY
+python3 bridge/tools/lift_llvm.py --all --check > bridge/build/lift.log 2>&1 \
+  || { grep -v ": ok$" bridge/build/lift.log; fail=1; }
+lake build +Bzip2.Bridge.Lifted.Library > bridge/build/library.log 2>&1 \
+  || { grep -E "^error" -A8 bridge/build/library.log | head -40; echo "bridge: the library does not build"; fail=1; }
+
+n=0; bad=""
+for rec in bridge/results/*.toml; do
+  f=$(basename "$rec" .toml)
+  n=$((n + 1))
+  if ! bridge/check-task.sh "$f" > "bridge/build/check-$f.log" 2>&1; then
+    grep "check-task: FAIL" "bridge/build/check-$f.log"; bad="$bad $f"; fail=1
+  fi
+done
+echo "bridge: check-task: $n functions${bad:+, failed:$bad}"
+grep -h '^level' bridge/results/*.toml | sort | uniq -c | sed 's/^/bridge: /'
+
+if [ "${BRIDGE_SKIP_RUN:-0}" != 1 ]; then
+  sh bridge/tests/run-library.sh > bridge/build/run-library.log 2>&1 \
+    || { cat bridge/build/run-library.log; fail=1; }
+fi
 
 [ "$fail" = 0 ] && echo "bridge: ok" || { echo "bridge: FAILED"; exit 1; }

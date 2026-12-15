@@ -1,0 +1,8 @@
+function = "handle_compress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:360-403: 18 blocks, bridge/fn/handle_compress/Lifted.lean."

@@ -1,0 +1,8 @@
+function = "bsPutUChar"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:93-97: 1 blocks, bridge/fn/bsPutUChar/Lifted.lean."

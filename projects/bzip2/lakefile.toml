@@ -97,4 +97,4 @@ root = "Bzip2.Tests"
 name = "Bzip2Bridge"
 srcDir = "bridge"
 roots = ["Bzip2.Bridge.Semantics"]
-globs = ["Bzip2.Bridge.+"]
+globs = ["Bzip2.Bridge.+", "fn.*"]

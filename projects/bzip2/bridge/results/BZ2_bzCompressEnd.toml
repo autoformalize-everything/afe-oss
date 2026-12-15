@@ -1,0 +1,8 @@
+function = "BZ2_bzCompressEnd"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:468-484: 11 blocks, bridge/fn/BZ2_bzCompressEnd/Lifted.lean."

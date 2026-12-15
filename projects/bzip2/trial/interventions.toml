@@ -74,3 +74,30 @@ by = "claude"
 hours = 0.9
 what = "toolchain patch: Lean-MLIR subset (62 modules) and the track ported from nightly-2025-12-01 to Lean v4.36.0 + Mathlib v4.36.0 (patches 0005-0006, 1258 patch lines, 42+/36- lines of real fixes plus moved examples; most breakage was one default, backward.isDefEq.respectTransparency); round 0 proofs 6 edits; Oracle imported, copy deleted; image on afe-bzip2-lean:dev's prebuilt Mathlib (11.4 GB, 3 min build); verify.sh 64/64 (setup/leanmlir.md, Lean 4.36 port)"
 measured = true
+
+# Phase 2, the M1 pilot: fixes made directly while the fleet ran, each after a task reported its
+# definition broken (bugs.toml has the bugs themselves). Hours are estimates of direct agent time.
+
+[[intervention]]
+track = "prooflib"
+round = "M1"
+by = "claude"
+hours = 0.3
+what = "check fix: scripts/prooflib.py accepts an optional boolean `terminates` (the other four checks type-check it); tested on #120 merged with it (ok, L4); two held tasks released by editing their TASK.md (afe-oss #122, afe-tasks #5)"
+measured = false
+
+[[intervention]]
+track = "refinedc"
+round = "M1"
+by = "claude"
+hours = 0.4
+what = "setup follow-up 8 done late: Bzip2Spec as a dune theory (rocqspec/theories/dune, refinedc/Bzip2Spec symlink, extra_theories, the check's load path); tested on #125 merged with it plus the remaining import switch (ok at L3); held task released (afe-oss #126, afe-tasks #5)"
+measured = false
+
+[[intervention]]
+track = "all"
+round = "M1"
+by = "claude"
+hours = 0.2
+what = "makeCodeLengths' termination gap reproduced on upstream huffman.c with UBSan (bugs.toml makecodelengths-sum-bound); difffuzz campaigns added for the createDecodeTables and makeCodeLengths copies (afe-tasks #4)"
+measured = false

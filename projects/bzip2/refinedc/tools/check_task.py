@@ -204,6 +204,10 @@ def rocq_query(f: str, build: Path, lines: list[str]) -> str:
     # <f>'s theory, and those of callees it requires (//@rc::require), as built in its build dir
     for d in sorted((build / "default" / "fn").glob("*/proofs/*")):
         loadpath += ["-Q", str(d), theory(d.name)]
+    # the shared Rocq copies of Oracle functions (rocqspec/theories, through the Bzip2Spec symlink)
+    spec = build / "default" / "Bzip2Spec"
+    if spec.is_dir():
+        loadpath += ["-Q", str(spec), "Bzip2Spec"]
     with tempfile.TemporaryDirectory() as td:
         v = Path(td) / "check_task_query.v"
         v.write_text("\n".join(lines) + "\n")

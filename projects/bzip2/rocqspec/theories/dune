@@ -1,0 +1,5 @@
+; The Rocq copies as a dune theory, for RefinedC (refinedc/Bzip2Spec is a symlink here, and
+; refinedc/rc-project.toml lists it in extra_theories). VST and the difffuzz build use _CoqProject.
+(rocq.theory
+ (name Bzip2Spec)
+ (theories Stdlib stdpp))

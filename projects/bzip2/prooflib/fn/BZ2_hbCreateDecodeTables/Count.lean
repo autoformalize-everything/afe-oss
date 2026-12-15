@@ -12,7 +12,7 @@ import ProofLib.IPM
 /-!
 # `BZ2_hbCreateDecodeTables` blocks 1 to 4 and 12: `huffman.c:185-186`
 
-* 1 (`0x8`): `v0 = 0`, `base` zeroed by four 16-byte stores (`huffman.c:185`), then
+* 1 (`0x8`): `v0 = 0`, `base` zeroed by four stores of `q0` (`huffman.c:185`; `Mem.lean`), then
   `cmp w6, #0; b.le` (no symbol) to 12, else 2 (`mov w8, w6`) and
 * 3 (`0x34`, the loop of `huffman.c:186`): `ldrb w9, [x3], #1`, `base[w9 + 1]++` through
   `x9 = base + (w9 << 2)` and `[x9, #4]`, until `x8` reaches 0; `count_loop`;

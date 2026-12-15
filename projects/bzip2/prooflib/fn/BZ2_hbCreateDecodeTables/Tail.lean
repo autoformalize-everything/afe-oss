@@ -8,7 +8,7 @@ import ProofLib.IPM
 public import fn.BZ2_hbCreateDecodeTables.Decomp
 
 /-!
-# `BZ2_hbCreateDecodeTables` blocks 14 to 19: `huffman.c:191-200`
+# `BZ2_hbCreateDecodeTables` blocks 14 to 18: `huffman.c:191-199`
 
 * 14 (`0x1b8`): `x10 = limit + 4 minLen`, `x9 = base + 4 minLen + 4`, `w11 = maxLen - minLen + 1`,
   `w8 = vec = 0` (`huffman.c:191`);
@@ -20,9 +20,11 @@ public import fn.BZ2_hbCreateDecodeTables.Decomp
   `from16`;
 * 18 (`0x21c`, the loop of `huffman.c:198-199`): `base[i] = (limit[i-1] << 1) - base[i] + 2`;
   `final_loop`;
-* 19 (`0x23c`): restore `x19`..`x23`, `ret` (`huffman.c:200`).
+* then 19 (`0x23c`): restore `x19`..`x23`, `ret` (`huffman.c:200`), proved in `Machine.lean`
+  (`ret19`).
 
-Each lemma takes what happens at its exit as a hypothesis (round 0's loops without wands).
+Each lemma takes what happens at its exit as a hypothesis (round 0's loops without wands): block 16
+for `limit_loop` and `from14`, block 19 for `final_loop` and `from16`.
 -/
 
 public section

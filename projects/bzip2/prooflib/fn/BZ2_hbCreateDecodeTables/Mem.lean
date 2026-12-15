@@ -11,9 +11,10 @@ import ProofLib.VDec.IR.Focus
 * `ptsTo_intBytes23`: an `Int32[23]` array as `base[0]` and the eleven pairs
   `base[2k-1], base[2k]` that clang's `stp`/`ldp` of `huffman.c:188` touch
   (`0x128`..`0x1a0`), from `base + 4` to `base + 84`;
-* `limit_mid`, `limit_merge`: the four overlapping 16-byte stores of `q0 = 0` that zero `limit`
-  (`huffman.c:190`, `0x1a4`..`0x1b0`); the same pattern zeroes `base` (`huffman.c:185`,
-  `0x1c`..`0x28`).
+* `limit_mid`, `limit_merge`: the four stores of `q0 = 0` that zero `limit` (`huffman.c:190`,
+  `0x1a4`..`0x1b0`): `stur q0` to bytes `76 ..< 92`, `stp q0, q0` to `16 ..< 48` and to
+  `48 ..< 80` (overlapping the `stur` in bytes `76 ..< 80`), `str q0` to `0 ..< 16`; the same
+  pattern zeroes `base` (`huffman.c:185`, `0x1c`..`0x28`).
 -/
 
 public section

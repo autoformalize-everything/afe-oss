@@ -9,8 +9,9 @@ public import fn.BZ2_hbCreateDecodeTables.Bytes
 
 `Bzip2.Oracle.Decompress.Huffman.createDecodeTables` is written with `for` loops over ranges
 (`Id.run do`). Here each loop is a `List.foldl` over `List.range'`, started from any state, so that
-the machine-code proof (`Proof.lean`) can follow the loops one iteration at a time and stop in the
-middle of one. `Oracle.lean` proves that the Oracle is these folds started from its initial values.
+the machine-code proof (`Machine.lean` and the block files) can follow the loops one iteration at a
+time and stop in the middle of one. `Proof.lean` proves that the Oracle is these folds started from
+its initial values (`limit_eq`, `base_eq`, `perm_eq`).
 
 * `permStep`/`permInner`/`permOuter`: `huffman.c:181-183` (`perm`, `pp`);
 * `countStep`/`countFold`: `huffman.c:186` (`base[length[i] + 1]++`);

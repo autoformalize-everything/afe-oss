@@ -16,7 +16,7 @@ Block 13 (`0x11c`..`0x1b4`) receives `base[1..20]` in registers (`w22`, `w23`, `
 `w7`, `w6`, `w3`, `w2`, `w18`, ..., `w8`, loaded by block 4 or zero from block 12), forms the prefix
 sums of `huffman.c:188` in registers and stores them in pairs from `base + 4`, loads
 `base[21..22]` (`ldp w10, w11, [x1, #0x54]`), stores their sums, and zeroes `limit` with four
-16-byte stores of `q0 = 0` (`huffman.c:190`). clang does not read `base[0]`: no length is `-1`,
+stores of `q0 = 0` (`huffman.c:190`; `Mem.lean`). clang does not read `base[0]`: no length is `-1`,
 so `huffman.c:186` never increments it and it is still 0 (`hC0`). `cmp w4, w5; b.gt` then skips
 the loop of `huffman.c:193-197` when `minLen > maxLen`.
 -/

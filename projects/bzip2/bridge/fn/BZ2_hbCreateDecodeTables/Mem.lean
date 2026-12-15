@@ -133,6 +133,27 @@ theorem ofInt_shl_one32 (x : Int) : BitVec.ofInt 32 x <<< (1 : BitVec 32).toNat 
   rw [h2, Nat.shiftLeft_eq, pow_one]
 
 
+theorem run_sub_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.ssubOverflow a b) :
+    (sub true false a b).run m = .ok (a - b, m) := by
+  simp [sub, h]
+  rfl
+
+theorem saddOverflow_ofInt_one (x : Int) (h0 : -2 ^ 31 ≤ x) (h1 : x + 1 < 2 ^ 31) :
+    BitVec.saddOverflow (BitVec.ofInt 32 x) 1 = false := by
+  rw [one_eq_ofInt]
+  exact saddOverflow_ofInt x 1 ⟨h0, by omega⟩ ⟨by norm_num, by norm_num⟩ ⟨by omega, h1⟩
+
+theorem ofInt_add_one32 (x : Int) : BitVec.ofInt 32 x + 1 = BitVec.ofInt 32 (x + 1) := by
+  rw [one_eq_ofInt, ofInt_add32]
+
+theorem ssubOverflow_ofInt_one (x : Int) (h0 : -2 ^ 31 ≤ x - 1) (h1 : x < 2 ^ 31) :
+    BitVec.ssubOverflow (BitVec.ofInt 32 x) 1 = false := by
+  rw [one_eq_ofInt]
+  exact ssubOverflow_ofInt x 1 ⟨by omega, h1⟩ ⟨by norm_num, by norm_num⟩ ⟨h0, by omega⟩
+
+theorem ofInt_sub_one32 (x : Int) : BitVec.ofInt 32 x - 1 = BitVec.ofInt 32 (x - 1) := by
+  rw [one_eq_ofInt, ofInt_sub32]
+
 /-! ### Bytes written into an object -/
 
 /-- `m` with the bytes `bs` written from byte `o` of object `b`, as a store writes them

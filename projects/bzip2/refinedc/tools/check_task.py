@@ -93,6 +93,9 @@ def read_record(f: str) -> dict | None:
         elif not isinstance(rec[k], ty) or (ty is list and not all(isinstance(x, str) for x in rec[k])):
             fail(f"results/{f}.toml: `{k}` should be a {'list of strings' if ty is list else 'string'}")
             ok = False
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fail(f"results/{f}.toml: `terminates` should be a boolean")  # optional, trial/CONTRACT.md section 8
+        ok = False
     if not ok:
         return None
     if rec["function"] != f:
@@ -201,6 +204,10 @@ def rocq_query(f: str, build: Path, lines: list[str]) -> str:
     # <f>'s theory, and those of callees it requires (//@rc::require), as built in its build dir
     for d in sorted((build / "default" / "fn").glob("*/proofs/*")):
         loadpath += ["-Q", str(d), theory(d.name)]
+    # the shared Rocq copies of Oracle functions (rocqspec/theories, through the Bzip2Spec symlink)
+    spec = build / "default" / "Bzip2Spec"
+    if spec.is_dir():
+        loadpath += ["-Q", str(spec), "Bzip2Spec"]
     with tempfile.TemporaryDirectory() as td:
         v = Path(td) / "check_task_query.v"
         v.write_text("\n".join(lines) + "\n")

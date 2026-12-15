@@ -125,6 +125,8 @@ def check_record(f: str, rec_path: Path) -> dict | None:
             fail(f, f"{rec_path.name}: {k} is not a {ty.__name__}")
         elif ty is list and not all(isinstance(x, str) for x in rec[k]):
             fail(f, f"{rec_path.name}: {k} must be a list of strings")
+    if "terminates" in rec and not isinstance(rec["terminates"], bool):
+        fail(f, f"{rec_path.name}: terminates is not a bool")  # optional, trial/CONTRACT.md section 8
     if rec.get("function") != f:
         fail(f, f"{rec_path.name}: function = {rec.get('function')!r}, expected {f!r}")
     if rec.get("level") not in LEVELS:

@@ -1,4 +1,5 @@
 import BZ2_hbCreateDecodeTables.Basic
+import Bzip2.Proofs.Huffman.Loops
 
 /-!
 # Memory: loads, stores and what they leave unchanged
@@ -211,5 +212,122 @@ theorem store_at (s : GlobalState) (b : BlockId) (o : BitVec 64) (k w : Nat) (v 
       Stored s s' b (8 * k) w v := by
   subst ho
   exact store_value s b o w v u h
+
+/-! ### Regions: disjoint bit ranges, arrays of words and bytes -/
+
+/-- Bits `[lo, hi)` of block `b` and bits `[lo', hi')` of block `b'` do not overlap. -/
+def Disj (b : BlockId) (lo hi : Nat) (b' : BlockId) (lo' hi' : Nat) : Prop :=
+  b ≠ b' ∨ hi ≤ lo' ∨ hi' ≤ lo
+
+theorem Disj.symm {b b' : BlockId} {lo hi lo' hi' : Nat} (h : Disj b lo hi b' lo' hi') :
+    Disj b' lo' hi' b lo hi := by
+  rcases h with h | h | h
+  · exact Or.inl (Ne.symm h)
+  · exact Or.inr (Or.inr h)
+  · exact Or.inr (Or.inl h)
+
+/-- Sub-ranges of disjoint ranges are disjoint. -/
+theorem Disj.mono {b b' : BlockId} {lo hi lo' hi' lo2 hi2 lo2' hi2' : Nat}
+    (h : Disj b lo hi b' lo' hi') (h1 : lo ≤ lo2) (h2 : hi2 ≤ hi) (h3 : lo' ≤ lo2')
+    (h4 : hi2' ≤ hi') (h5 : lo2 ≤ hi2) (h6 : lo2' ≤ hi2') : Disj b lo2 hi2 b' lo2' hi2' := by
+  rcases h with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl (by omega))
+  · exact Or.inr (Or.inr (by omega))
+
+/-- A store keeps the bits of every range disjoint from its own. -/
+theorem Stored.keep {s s' : GlobalState} {b : BlockId} {off w : Nat} {v : BitVec w}
+    (hS : Stored s s' b off w v) {b' : BlockId} {off' w' : Nat} {u : BitVec w'}
+    (hu : Bits s b' off' w' u) (hd : Disj b' off' (off' + w') b off (off + w)) :
+    Bits s' b' off' w' u :=
+  hS.other b' off' w' u hu hd
+
+/-- A store inside `W` keeps a `Frame` with `W`. -/
+theorem Frame.store {s0 s s' : GlobalState} {W : BlockId → Nat → Prop} (hF : Frame s0 s W)
+    {b : BlockId} {off w : Nat} {v : BitVec w} (hS : Stored s s' b off w v)
+    (hsub : ∀ k, off ≤ k → k < off + w → W b k) : Frame s0 s' W :=
+  hF.trans (hS.frame.mono fun b' k ⟨hb, h1, h2⟩ => hb ▸ hsub k h1 h2)
+
+/-- `p` points at `m` bytes inside a live block of `s`. -/
+def Live (s : GlobalState) (p : Pointer) (m : Nat) : Prop :=
+  ∃ n, ∃ B : BitVec (8 * n), s.mem.mem[p.id]? = some (.live ⟨n, B⟩) ∧ p.offset.toNat + m ≤ n
+
+theorem Live.frame {s s' : GlobalState} {p : Pointer} {m : Nat} {W : BlockId → Nat → Prop}
+    (h : Live s p m) (hF : Frame s s' W) : Live s' p m := by
+  obtain ⟨n, B, hb, hm⟩ := h
+  rcases hF.2 p.id with e | ⟨n', B1, B2, h1, h2, -⟩
+  · exact ⟨n, B, e.trans hb, hm⟩
+  · rw [hb] at h1
+    obtain ⟨rfl, -⟩ := live_inj h1
+    exact ⟨n, B2, h2, hm⟩
+
+/-- Inside a live region, the bits hold something. -/
+theorem Live.bits {s : GlobalState} {p : Pointer} {m : Nat} (h : Live s p m) {off w : Nat}
+    (h2 : off + w ≤ 8 * (p.offset.toNat + m)) : ∃ u : BitVec w, Bits s p.id off w u := by
+  obtain ⟨n, B, hb, hm⟩ := h
+  exact ⟨B.extractLsb' off w, n, B, hb, by omega, rfl⟩
+
+/-- The `n` 32-bit words from `p` hold `v[0..n)`, as `Int32`s (two's complement). -/
+def Words (s : GlobalState) (p : Pointer) (n : Nat) (v : Array Int) : Prop :=
+  ∀ k < n, Bits s p.id (8 * (p.offset.toNat + 4 * k)) 32 (BitVec.ofInt 32 v[k]!)
+
+/-- The bytes from `p` hold `L`: `length[0..L.size)`. -/
+def Bytes (s : GlobalState) (p : Pointer) (L : Array UInt8) : Prop :=
+  ∀ j < L.size, Bits s p.id (8 * (p.offset.toNat + j)) 8 L[j]!.toBitVec
+
+/-- The first `acc.length` 32-bit words from `p` hold the list `acc`. -/
+def Syms (s : GlobalState) (p : Pointer) (acc : List Nat) : Prop :=
+  ∀ k < acc.length, Bits s p.id (8 * (p.offset.toNat + 4 * k)) 32
+    (BitVec.ofInt 32 (acc.getD k 0 : Int))
+
+theorem Words.keep {s s' : GlobalState} {p : Pointer} {n : Nat} {v : Array Int} (h : Words s p n v)
+    {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
+    (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + 4 * n)) b off (off + w)) :
+    Words s' p n v :=
+  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+
+theorem Bytes.keep {s s' : GlobalState} {p : Pointer} {L : Array UInt8} (h : Bytes s p L)
+    {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
+    (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + L.size)) b off (off + w)) :
+    Bytes s' p L :=
+  fun j hj => hS.keep (h j hj) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+
+theorem Syms.keep {s s' : GlobalState} {p : Pointer} {acc : List Nat} (h : Syms s p acc)
+    {b : BlockId} {off w : Nat} {x : BitVec w} (hS : Stored s s' b off w x)
+    (hd : Disj p.id (8 * p.offset.toNat) (8 * (p.offset.toNat + 4 * acc.length)) b off (off + w)) :
+    Syms s' p acc :=
+  fun k hk => hS.keep (h k hk) (hd.mono (by omega) (by omega) le_rfl le_rfl (by omega) (by omega))
+
+/-- A store of word `k` sets entry `k`. -/
+theorem Words.set {s s' : GlobalState} {p : Pointer} {n : Nat} {v : Array Int} (h : Words s p n v)
+    (hn : n ≤ v.size) {k : Nat} (hk : k < n) {x : Int}
+    (hS : Stored s s' p.id (8 * (p.offset.toNat + 4 * k)) 32 (BitVec.ofInt 32 x)) :
+    Words s' p n (v.set! k x) := by
+  intro k' hk'
+  rw [Bzip2.Proofs.Huffman.Loops.getElem!_set!]
+  by_cases hkk : k = k'
+  · subst hkk
+    rw [if_pos ⟨rfl, by omega⟩]
+    exact hS.same
+  · rw [if_neg (fun h => hkk h.1)]
+    exact hS.keep (h k' hk') (by right; by_cases hlt : k' < k <;> [left; right] <;> omega)
+
+/-- A store of word `acc.length` appends to the list. -/
+theorem Syms.push {s s' : GlobalState} {p : Pointer} {acc : List Nat} (h : Syms s p acc) (j : Nat)
+    (hS : Stored s s' p.id (8 * (p.offset.toNat + 4 * acc.length)) 32
+      (BitVec.ofInt 32 (j : Int))) : Syms s' p (acc ++ [j]) := by
+  intro k hk
+  simp only [List.length_append, List.length_singleton] at hk
+  by_cases hkk : k = acc.length
+  · subst hkk
+    have : (acc ++ [j]).getD acc.length 0 = j := by
+      simp [List.getD_eq_getElem?_getD]
+    rw [this]
+    exact hS.same
+  · have hk' : k < acc.length := by omega
+    have : (acc ++ [j]).getD k 0 = acc.getD k 0 := by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left hk']
+    rw [this]
+    exact hS.keep (h k hk') (by right; left; omega)
 
 end Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables

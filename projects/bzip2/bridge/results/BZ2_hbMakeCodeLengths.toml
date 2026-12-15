@@ -1,0 +1,8 @@
+function = "BZ2_hbMakeCodeLengths"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/huffman.c:63-148: 45 blocks, bridge/fn/BZ2_hbMakeCodeLengths/Lifted.lean."

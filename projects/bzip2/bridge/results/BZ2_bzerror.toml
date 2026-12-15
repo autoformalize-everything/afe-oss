@@ -1,0 +1,8 @@
+function = "BZ2_bzerror"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1562-1569: 1 blocks, bridge/fn/BZ2_bzerror/Lifted.lean."

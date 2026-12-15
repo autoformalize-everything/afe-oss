@@ -1,31 +1,50 @@
 # Writing a bridge proof
 
-How `Proofs/HbAssignCodes.lean` is built, as steps to repeat for the next function.
+How `fn/BZ2_hbAssignCodes/Proof.lean` is built, as steps to repeat for the next function.
+`AGENTS.md` says what each level must state and what a task may touch.
 
-1. **Lift.** Add the function to the lift line in `bridge/verify.sh` and run
-   `python3 bridge/tools/lift_llvm.py FILE.c FUNC --module NAME`. If it stops on an
-   instruction, extend the lifter and `Semantics.lean` together, and say in the semantics doc
-   what the new operation means and when it is UB. Read the generated blocks next to the IR in
-   the file's header. Each block takes its phis first, then the values live into it.
+1. **Read the lifted code.** `fn/<f>/Lifted.lean` starts with the function's IR. Each block
+   is a definition that takes its phis first, then the values live into it, and returns the
+   next `Step`: `pure (.jump (.bbK ...))` or `pure (.ret v)`. `lifted E fuel args` runs from
+   the entry block. Read the blocks next to the IR and the C. A struct field is a constant byte
+   offset in a `gep`; the C struct is in `upstream/bzlib_private.h`, and the IR's struct type
+   at the top of the IR gives the field order.
 
-2. **Fix the memory shape.** Write the memory as a fixed base with the regions the function
-   writes replaced (`mk base cb c := base.set! cb ⟨32, c⟩`). Prove `mk_cb`, `mk_lb` and
-   `mk_set` once. Then specialise the `Ops` lemmas to the function's pointers (`gep_len`,
-   `load_len`, `gep_code`, `store_code`), so the loop proofs rewrite with facts that carry no
-   side conditions about regions.
+2. **Fix the memory shape.** Write the memory as a fixed base with the objects the function
+   writes replaced:
+
+   ```lean
+   mk base cb oc c := base.set! cb { oc with bytes := enc32 c }
+   ```
+
+   Prove `mk_cb`, `mk_lb` and `mk_set` once. Then specialise the `Ops` lemmas to the function's
+   pointers (`gep_len`, `load_len`, `gep_code`, `store_code`), so the loop proofs rewrite with
+   facts that carry no side conditions. The byte views:
+   - `enc8 L` is an object holding the bytes `L`, and `enc32 c` one holding the little-endian
+     32-bit values `c`;
+   - `decode8_enc8` and `decode32_enc32` are their loads;
+   - `store32_enc32` is a store into `enc32 c`.
 
 3. **Name the loops in the oracle's terms.** Each IR loop becomes a fold over `List.range'` of
    the oracle's own step (`innerFold` over `assignStep`). Reuse the oracle proofs' step
    functions where they exist: the oracle loops are already decomposed in `Bzip2.Proofs`.
 
 4. **One lemma per loop, head to exit, by induction on the iterations left:**
-   `∃ k, ∀ fuel, (head (fuel + k) …).run (mk c) = (exit fuel …).run (mk c')`. In the step:
+
+   ```lean
+   ∃ k, ∀ fuel, (Step.run (step E) (fuel + k) (.head …)).run (mk c) =
+     (Step.run (step E) fuel (.exit …)).run (mk c')
+   ```
+
+   In the step:
    - write `fuel + (k + 4)` as `fuel + k + 1 + 1 + 1 + 1`, one `+ 1` per block the iteration
-     passes through, so each block's equation applies;
-   - `simp only [block₁, run_bind, <specialised op lemmas>, <BitVec facts>, ↓reduceIte, block₂, …]`
+     passes through, so `run_step_succ` applies once per block;
+   - `simp only [run_step_succ, step, bb₁, run_bind, run_pure, <specialised op lemmas>, <BitVec facts>, ↓reduceIte, bb₂, …]`
      steps through the iteration;
-   - `rw [ih_k fuel]` finishes. The existential `k` lets loop lemmas compose: the outer loop's
-     `k` is the inner one's plus its own blocks.
+   - `rw [ih_k fuel]` finishes.
+
+   The existential `k` lets loop lemmas compose: the outer loop's `k` is the inner one's plus
+   its own blocks.
 
 5. **BitVec facts as Nat facts.** State values as `BitVec.ofNat 32 n` with `n < 2 ^ 31`, and
    prove each comparison, extension and overflow check once (`slt_ofNat32`,
@@ -39,13 +58,18 @@ How `Proofs/HbAssignCodes.lean` is built, as steps to repeat for the next functi
    overwrites. Then `assignCodes_eq_loop` and a congruence (`outerFold_congr`: the loops read
    only the first `a` lengths) give the oracle's function.
 
-7. **Check.** Add the top-level theorems to `bridge/axioms.lean`, and run `sh bridge/verify.sh`.
+7. **Check.** Fill in `results/<f>.toml` and run `bridge/check-task.sh <f>`.
 
 Pitfalls met:
 - `rw [h]` with `h : ∀ c, …` instantiates it once. Rewrite each occurrence (`rw [h c, h c']`).
 - `simp` turns `Array.set!` into `setIfInBounds` before `getElem!_set!` can apply. Rewrite
-  with `getElem!_set!` first.
-- Passing `rfl` for a lemma's width hypothesis fixes the width as `r.bits`, so `rw` then misses
-  `gep 8 …`. Give the width explicitly (`run_gep (bits := 8) …`).
+  with `getElem!_set!` (or `Ops.get!_set!`) first.
 - `(0 : BitVec 32)` in the lifted code is not syntactically `BitVec.ofNat 32 0`. Rewrite with
   `zero32` first.
+- A `gep`'s result is `.mem b (o + ds.sum)`. State the specialised lemma's result in the form
+  the next `load`/`store` lemma expects (`.mem cb ((j : Int) * 4)`), and let `simp` prove it.
+- A `store` lemma's memory is `m.set! b { obj with bytes := writeBytes … }`, with the `obj`
+  the memory held. With `mk`, `mk_set` folds it back.
+- In `Lifted.lean`, comparisons are `Bool`s (`let i := (BitVec.sle x y)`, `if i then …`).
+  Rewrite them to `decide (…)` with the `slt_ofNat32`-style facts, then `decide_true`/`decide_false`
+  and `↓reduceIte`.

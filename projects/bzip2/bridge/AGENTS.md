@@ -1,0 +1,193 @@
+# The `bridge` track: notes for agents
+
+You prove things about one function of libbz2 as our own lifter translates it from LLVM IR to
+Lean. Read this file, then `RECIPES.md`, then the round-0 proof
+`fn/BZ2_hbAssignCodes/Proof.lean`, before writing anything. The trial's rules are
+`../trial/README.md` and `../trial/CONTRACT.md`.
+
+## What you may touch
+
+A task for function `<f>` writes only:
+- files under `bridge/fn/<f>/`, except `Lifted.lean`;
+- `bridge/results/<f>.toml`.
+
+Never edit:
+- `bridge/fn/<f>/Lifted.lean`: it is generated, and `check-task.sh` regenerates it and
+  compares;
+- anything under `upstream/`, `bridge/tools/`, `bridge/Bzip2/`, or another function's
+  directory.
+
+You may import a callee's modules (`import fn.<g>.Spec`), never edit them. A lemma that belongs
+in the shared library (`bridge/Bzip2/Bridge/Proofs/`) goes in your own directory, and you name
+it as a follow-up in the record's `notes`.
+
+**When the toolchain cannot express something, stop.** Examples: the lifter or the semantics
+gets an instruction wrong, an operation you need is missing from `Semantics.lean`, or the
+check rejects a correct proof. Then:
+1. set `blocked` in the results record to what is missing, with the evidence (the IR line, the
+   Lean error);
+2. keep the level you reached;
+3. finish the task.
+
+Do not work around the toolchain: no edits to the lifter, the semantics or the checks, no
+hand-edited `Lifted.lean`, no axioms. Changing the toolchain is setup work, not a function
+task.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `bridge/fn/<f>/Lifted.lean` | `<f>` lifted (module `fn.<f>.Lifted`, namespace `Bzip2.Bridge.Fn.<f>`). Generated. |
+| `bridge/fn/<f>/*.lean` | your proofs: `Proof.lean`, and `Spec.lean` from L2 up (below). Same namespace. |
+| `bridge/results/<f>.toml` | the results record (`trial/CONTRACT.md` §4). |
+| `bridge/Bzip2/Bridge/Semantics.lean` | what the lifted code means: memory, UB, calls, fuel. Read it. |
+| `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`). |
+| `bridge/Bzip2/Bridge/Proofs/Ops.lean` | the shared lemmas: one `run_` lemma per operation, `run_step_succ`, the byte views `enc8`/`enc32`. |
+| `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
+| `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
+| `bridge/tools/lift_llvm.py` | the lifter. |
+| `bridge/tests/` | the differential test: the lifted library run in Lean against the C library. |
+| `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
+
+## Commands
+
+All in the image (`afe-bzip2-bridge:dev`), from `projects/bzip2`, after
+`tools/use-image-packages.sh` (the fleet's `prepare` runs it).
+
+| Command | What it does |
+|---|---|
+| `lake build +fn.<f>.Proof` | build your module (and what it imports) |
+| `bridge/check-task.sh <f>` | the task's check: what the reviewer and the trial run. It must pass. |
+| `python3 bridge/tools/lift_llvm.py <f> --check` | is `Lifted.lean` what the lifter generates? |
+| `lake env lean bridge/build/scratch.lean` | try something; `bridge/build/` is not committed |
+| `bridge/verify.sh` | the whole track (all records, the differential test); slow, not needed for a task |
+
+A cold build of a small function's directory takes a few seconds; `Bzip2.Proofs.*` and
+Mathlib come prebuilt or are built once. `BZ2_decompress`'s `Lifted.lean` alone takes about a
+minute, `sendMTFValues`'s a minute and a half.
+
+## Reading the lifted code
+
+`Lifted.lean` starts with the IR it was lifted from. Then, in namespace `Bzip2.Bridge.Fn.<f>`:
+
+- `inductive Label`: one constructor per basic block, carrying the block's phi values and then
+  the values live into it, in the IR's names (`%i12` is `i12`, `%.0` is `x_0`, `%arg` is `arg`).
+  Past 200 blocks (`BZ2_decompress`), `Label` has one constructor per group (`.g0 l`, `.g1 l`),
+  each group an inductive `Label0`, `Label1`, ...
+- one `def` per block, `bbN (E : Env) ... : M (Step Label R)`: the block's instructions in a
+  `do`, ending in `pure (.jump (.bbK ...))`, an `if` of two jumps, a chain of `if`s for a
+  `switch`, `pure (.ret v)`, or `ub "unreachable"`;
+- `step E : Label → M (Step Label R)`, the dispatch;
+- `lifted (E : Env) (fuel : Nat) args : M R`: `Step.run (step E) fuel (entry label)`, under
+  `frame` if the function has `alloca`s (its stack objects die when it returns);
+- `entry E fuel : List Val → M Val`: the same with arguments and result as `Val`s; this is what
+  `Env.call` runs for `<f>` in the linked library.
+
+What the operations mean (`Semantics.lean`):
+- **Values:** `iN` is `BitVec N`, `i1` is `Bool`, every pointer is `Ptr` (`.null`,
+  `.mem obj off` with a byte offset, `.fn name`).
+- **Memory:** an array of objects (`Obj`), each an array of `Byte`s (`.val v`, `.frag p i` for
+  a stored pointer's bytes, `.undef`), with a kind, `live` and `writable`. Integers are
+  little-endian.
+- **Accesses:** `gep p [offsets]` adds byte offsets the lifter computed from the types; struct
+  fields are constants, array indices `i.toInt * size`. `load w p align`, `store v p align`,
+  `loadPtr`, `storePtr` check liveness, bounds and alignment.
+- **Calls:** `E.call "g" [args]` for every call, library and external alike. You never see a
+  callee's code, only what you assume of `E.call "g"`. `callInd E fp args` goes through a
+  function pointer (`bzalloc`, `bzfree`). `E.glob "name"` is a global's address (`file.c:name`
+  for a file's private one). `E.arb` gives `undef` operands their value, and `E.junk` gives the
+  bytes of a new `alloca`.
+
+UB is `Stop.ub msg`, running out of fuel `Stop.fuel`, `exit` is `Stop.exit`.
+
+## The statement for each level
+
+`E`, `m` and the arguments are universally quantified; the preconditions are hypotheses. Write
+each one in the record's `preconditions`, in words. Name the theorems `<f>_safe`,
+`<f>_refines`, ... in namespace `Bzip2.Bridge.Fn.<f>`, and list them in `theorems`, fully
+qualified. `check-task.sh` requires each theorem to mention `Bzip2.Bridge.Fn.<f>.lifted` (or
+`entry`), and allows only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+
+**L0, ingested.** Done by the setup: `Lifted.lean` regenerates and builds. Record
+`level = "L0"`, `theorems = []`.
+
+**L1, safe.** No UB, and termination, under stated preconditions:
+
+```lean
+theorem <f>_safe (E : Env) (hcallees : ...) (m : Mem) (args ...) (hpre : ...) :
+    ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) args).run m = .ok (r, m') := ...
+```
+
+- `hcallees` says what you assume of `E.call "g"` for each function `g` it calls, external
+  ones included. An assumption about a library callee should be one its own task can prove.
+- A function that exits on purpose (`BZ2_bz__AssertH__fail`) states `= .error (.exit 3)`
+  instead.
+- The memory hypotheses say which objects the pointers point into, their sizes, `live` and
+  `writable`, and what they hold, where the function reads it.
+
+**L2, functional.** It refines the Oracle function: the result, and the memory it leaves, are
+the Oracle's.
+- The memory after the run is given exactly: `m.set! b { o with bytes := ... }`, or an
+  equivalent description that also says what is unchanged.
+- Set `oracle` to the Oracle function's full name; the statement must mention it (the round
+  0's `hbAssignCodes_correct` mentions `Bzip2.Oracle.Compress.Huffman.assignCodes`).
+- From L2 up, also export what a caller may assume, in `fn/<f>/Spec.lean`:
+
+  ```lean
+  /-- What a caller may assume of `E.call "<f>"`. -/
+  def Spec (call : List Val → M Val) : Prop :=
+    ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+  ```
+
+  Prove that `entry` meets it, given enough fuel, under your own `hcallees`.
+
+**L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec (E.call "g")`,
+imported from `fn/g/Spec.lean`, and nothing else about `g`.
+- List those functions in `uses`.
+- `check-task.sh` checks that each has a record at L2 or above.
+- Your proof must meet `g`'s precondition at every call: this is what L3 measures.
+- If `g` has no `Spec` yet, the task depends on `g`'s task: report it as the blocker, do not
+  write the spec yourself.
+
+**L4, end to end.** Chain the L2/L3 theorem with an existing `Oracle ⊑ Spec` theorem in
+`proofs/` (`Bzip2.Proofs.*`), so that the statement mentions a `Bzip2.Spec` constant. For
+`BZ2_hbAssignCodes` that is `Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec`. If there is no such
+theorem for the Oracle function, the function stops at L3; say so in `blocked`.
+
+Not yet provided by the setup: a lemma that `Library.link base n` meets the callees' `Spec`s
+for `n` large enough, which needs fuel monotonicity. An L3 theorem is therefore about any
+`E` that meets the callees' specs, not about the linked library.
+
+## Recipes and pitfalls (round 0)
+
+The full recipe is `RECIPES.md`. In short:
+
+1. **Fix the memory shape.** Write the memory as a base with the objects the function writes
+   replaced (`mk base cb oc c := base.set! cb { oc with bytes := enc32 c }`). Prove the
+   specialised op lemmas once (`gep_len`, `load_len`, `gep_code`, `store_code` in the round-0
+   proof), so that the loop proofs rewrite with facts that carry no side conditions.
+2. **Name the loops in the Oracle's terms:** a fold over `List.range'` of the Oracle's own
+   step. Reuse `Bzip2.Proofs`' step functions where they exist.
+3. **One lemma per loop, head to exit, by induction on the iterations left:**
+   `∃ k, ∀ fuel, (Step.run (step E) (fuel + k) (.head ...)).run m = (Step.run (step E) fuel (.exit ...)).run m'`.
+   - Write `fuel + (k + 4)` as `fuel + k + 1 + 1 + 1 + 1`, one `+ 1` per block the iteration
+     passes through.
+   - Then `simp only [run_step_succ, step, bbN, run_bind, run_pure, <op lemmas>, <BitVec facts>, ↓reduceIte, ...]`
+     steps through the iteration, and `rw [ih]` closes.
+4. **BitVec facts as Nat facts:** state values as `BitVec.ofNat 32 n` with `n < 2 ^ 31`, and
+   prove each comparison and overflow check once from `toInt_ofNat32`, ending in `omega`.
+5. **Relate to the Oracle function** by running the folds from two starting states side by side
+   when the Oracle starts from its own initial values.
+
+Pitfalls:
+- `rw [h]` with `h : ∀ c, …` instantiates once: rewrite each occurrence.
+- `simp` turns `Array.set!` into `setIfInBounds`: rewrite with `getElem!_set!` (or
+  `Ops.get!_set!`) first.
+- `(0 : BitVec 32)` in the lifted code is not syntactically `BitVec.ofNat 32 0`: rewrite with
+  `zero32` first.
+- A `gep` result is `.mem b (o + ds.sum)`: state it in the form you will load from, e.g.
+  `.mem cb ((j : Int) * 4)`, and prove the lemma with `simp`.
+- A struct field is a constant byte offset (`gep arg [51640]`); the IR in the header says which
+  field. The C struct is in `upstream/bzlib_private.h`.
+- Big functions: `Lifted.lean` sets `maxRecDepth` and `maxHeartbeats` where a block has more
+  than 150 instructions; your proof may need the same.

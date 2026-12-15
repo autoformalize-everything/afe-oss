@@ -1,0 +1,8 @@
+function = "bsPutUInt32"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:82-89: 1 blocks, bridge/fn/bsPutUInt32/Lifted.lean."

@@ -1,0 +1,8 @@
+function = "BZ2_bz__AssertH__fail"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:41-85: 3 blocks, bridge/fn/BZ2_bz__AssertH__fail/Lifted.lean."

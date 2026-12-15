@@ -1,0 +1,8 @@
+function = "mainGtU"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:345-469: 59 blocks, bridge/fn/mainGtU/Lifted.lean."

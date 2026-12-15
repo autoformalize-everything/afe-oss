@@ -65,13 +65,6 @@ theorem countFold_zero (L : Array UInt8) :
     rw [countFold_succ, ih]
     simp [countStep, getElem!_def, Array.getElem?_modify]
 
-/-- Zero-extending a small `Int32` count (`mov w8, w6`). -/
-theorem zext_ofNat32 (n : Nat) (hn : n < 2 ^ 32) :
-    BitVec.zeroExtend 64 (BitVec.ofNat 32 n) = BitVec.ofNat 64 n := by
-  apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
-  omega
-
 theorem reorder_uab (A B U R : SepProp) : (A ∗ B ∗ U ∗ R) ⊢ (U ∗ A ∗ B ∗ R) := by
   iStart as ⟨ha, hb, hu, hr⟩
   iFrame

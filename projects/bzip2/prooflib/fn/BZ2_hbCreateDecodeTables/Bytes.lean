@@ -177,6 +177,12 @@ theorem intBytes_set (xs : Array Int) (k : Nat) (v : Int) (hk : k < xs.size) :
   congr 1
   simp [Array.toList_setIfInBounds, List.map_set]
 
+/-- Entry `k` of `Int32 perm[]` is bytes `[4 k, 4 k + 4)`. -/
+theorem natBytes_get (xs : Array Nat) (k : Nat) (hk : k < xs.size) :
+    ((natBytes xs).drop (4 * k)).take 4 = leBytes32 (BitVec.ofNat 32 xs[k]!) := by
+  rw [natBytes, wordsBytes_get _ k (by simpa using hk)]
+  simp [getElem!_pos xs k hk]
+
 /-- Storing `v` mod `2 ^ 32` at entry `k` of `Int32 perm[]`. -/
 theorem natBytes_set (xs : Array Nat) (k : Nat) (v : Nat) (hk : k < xs.size) :
     (natBytes xs).take (4 * k) ++ leBytes32 (BitVec.ofNat 32 v) ++ (natBytes xs).drop (4 * k + 4) =

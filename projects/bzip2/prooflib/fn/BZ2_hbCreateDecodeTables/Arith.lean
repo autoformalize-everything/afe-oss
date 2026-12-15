@@ -155,4 +155,11 @@ theorem ofInt_limitVec (v x y : Int) :
   generalize BitVec.ofInt 32 v = V
   bv_omega
 
+/-- Zero-extending a small `Int32` count (`mov w8, w6`, `mov w9, w6`). -/
+theorem zext_ofNat32 (n : Nat) (hn : n < 2 ^ 32) :
+    BitVec.zeroExtend 64 (BitVec.ofNat 32 n) = BitVec.ofNat 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+  omega
+
 end Bzip2ProofLib.Fn.BZ2_hbCreateDecodeTables

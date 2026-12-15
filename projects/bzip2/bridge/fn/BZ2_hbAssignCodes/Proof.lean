@@ -15,9 +15,10 @@ which `sendMTFValues`'s calls do (`compress.c:481-491`):
   having changed only the code object: slot `i` holds `Oracle.Compress.Huffman.assignCodes`'s
   code of symbol `i` for each `i < alphaSize` whose length is in `[minLen, maxLen]`, and every
   other byte is unchanged;
-* `hbAssignCodes_correct` (L4): when `minLen` and `maxLen` are the least and greatest length, as
-  `sendMTFValues` computes them (`compress.c:482-487`), every slot holds the spec's code,
-  `Spec.Huffman.code` (through `Proofs.Huffman.Codes.assignCodes_eq_spec`);
+* `hbAssignCodes_correct` (L4): when every length is in `[minLen, maxLen]`, as when they are the
+  least and the greatest length, which is how `sendMTFValues` computes them
+  (`compress.c:482-487`), every slot holds the spec's code, `Spec.Huffman.code` (through
+  `assignCodes_of_range` and `Proofs.Huffman.Codes.assignCodes_eq_spec`);
 * `entry_spec`: with at least `fuelBound` fuel, `entry` meets `Spec`, what a caller may assume.
 
 The arrays are anywhere inside any objects, as in `sendMTFValues`, which passes two rows of

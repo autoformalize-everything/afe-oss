@@ -30,7 +30,8 @@
       [x * 2]: the same on every [Z] ([cdt_shiftl_1]).
     - [base] and [limit] are read with [cdt_get], the Oracle's [a[i]!]: 0 past the end, where
       std++'s [!!!] on [Z] gives 1. Within the C's preconditions (every length at most 21,
-      [0 ≤ minLen], [maxLen ≤ 21], at most 258 lengths) no read or write is past the end.
+      [0 ≤ minLen], [maxLen ≤ 21], at most 258 lengths, [perm] at least as long as that) no read
+      or write is past the end.
     - [length] is read with [!!] and a match, as [ac_step] does: within [a ≤ length L] the
       [None] case does not occur.
     [createDecodeTables] calls no other Oracle function, so no other copy is imported.
@@ -192,7 +193,7 @@ Definition create_decode_tables (L : list Z) (mn mx : Z) : decode_tables :=
 Lemma cdt_shiftl_1 (x : Z) : x ≪ 1 = x * 2.
 Proof. rewrite Z.shiftl_mul_pow2 by lia. reflexivity. Qed.
 
-(** In bounds, [cdt_get] is std++'s [!!!] (and VST's [Znth], whose default is 0 too). *)
+(** In bounds, [cdt_get] is std++'s [!!!], as it is VST's [Znth]. *)
 Lemma cdt_get_lookup_total (l : list Z) (i : nat) : (i < length l)%nat → cdt_get l i = l !!! i.
 Proof.
   revert i. induction l as [|y l IH]; intros [|i] ?; simpl in *; try lia; try done.

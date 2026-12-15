@@ -1,0 +1,8 @@
+function = "bsW"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/bsW/Program.lean, Bzip2LeanMLIR.Fn.bsW.fn (and .sem), from upstream/compress.c:71-78."

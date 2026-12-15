@@ -1,0 +1,8 @@
+function = "BZ2_bzlibVersion"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_bzlibVersion.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_BZ2_bzlibVersion (clight/bzlib.v), from upstream/bzlib.c:1369-1372."

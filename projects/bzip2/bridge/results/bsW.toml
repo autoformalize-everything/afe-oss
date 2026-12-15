@@ -1,0 +1,8 @@
+function = "bsW"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:71-78: 4 blocks, bridge/fn/bsW/Lifted.lean."

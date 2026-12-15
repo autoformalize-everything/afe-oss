@@ -1,0 +1,8 @@
+function = "mainGtU"
+level = "L0"
+theorems = ["Bzip2VST.Fn.mainGtU.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.blocksort.f_mainGtU (clight/blocksort.v), from upstream/blocksort.c:345-469."

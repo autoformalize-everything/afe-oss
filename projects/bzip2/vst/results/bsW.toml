@@ -1,0 +1,8 @@
+function = "bsW"
+level = "L0"
+theorems = ["Bzip2VST.Fn.bsW.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_bsW (clight/compress.v), from upstream/compress.c:71-78."

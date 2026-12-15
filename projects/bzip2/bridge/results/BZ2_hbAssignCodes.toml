@@ -1,0 +1,19 @@
+function = "BZ2_hbAssignCodes"
+level = "L2"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_refines",
+  "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_correct",
+]
+oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
+preconditions = [
+  "any Env (the function calls nothing and reads no global)",
+  "code points at byte 0 of a live, writable object whose bytes are exactly the little-endian 32-bit array c (enc32 c)",
+  "length points at byte 0 of a live object whose bytes are exactly the 8-bit array L (enc8 L), a different object from code's",
+  "alphaSize <= 258, alphaSize <= L.size, alphaSize <= c.size",
+  "minLen <= maxLen <= 20",
+  "every length L[i], i < alphaSize, is below 256",
+  "hbAssignCodes_correct only: every length L[i], i < alphaSize, is in [minLen, maxLen]",
+]
+uses = []
+blocked = ""
+notes = """Round 0 (PR #62), moved into the layout and re-proved on the whole-library semantics (byte-addressed memory, Step/Label encoding). hbAssignCodes_refines: no UB, termination, only the code object written, codes of the oracle's loops. hbAssignCodes_correct: those codes are Oracle.Compress.Huffman.assignCodes's. L3 does not apply (no callees); L4 is a corollary away (Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec). The arrays are whole objects: sendMTFValues's L3 proof needs the statement generalised to arrays at an offset inside EState first."""

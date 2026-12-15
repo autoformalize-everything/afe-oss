@@ -1,0 +1,8 @@
+function = "fallbackQSort3"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.fallbackQSort3.fallbackQSort3_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/fallbackQSort3/Decomp.lean (1809 lines), 47 LowIR blocks of the 203 instructions of fallbackQSort3Atom (objects/build/blocksort.o), each kernel-checked against the bytes. Relocations: 2 call26. Calls: BZ2_bz__AssertH__fail, fallbackSimpleSort. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

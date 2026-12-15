@@ -1,0 +1,8 @@
+function = "myfeof"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:906-912: 3 blocks, bridge/fn/myfeof/Lifted.lean."

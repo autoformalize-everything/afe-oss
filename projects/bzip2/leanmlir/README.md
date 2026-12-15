@@ -1,4 +1,22 @@
-# Lean-MLIR experiment: `BZ2_hbAssignCodes` in Lean-MLIR
+# Lean-MLIR track: bzip2 in Lean-MLIR's SLLVM
+
+The `leanmlir` track of the bzip2 trial (`../trial/`). **Agents: read `AGENTS.md`.**
+
+Since the trial's setup (phase 1):
+- `tools/import_c.py` imports every library function mechanically from clang 19's LLVM IR into
+  an SLLVM control-flow graph (`Bzip2LeanMLIR/CFG.lean`): `fn/<f>/Program.lean`, with the IR in
+  `fn/<f>/ir.ll`. All 64 functions of `../trial/targets.tsv` are at L0.
+- Lean-MLIR (`opencompl/lean-mlir` at `b8c4a771319a044854a4bbb49b8821381ef86ff8`) with
+  `patches/` is a Lake path dependency (`.lean-mlir`), prebuilt and read-only in the image
+  `afe-bzip2-leanmlir:dev` (`../../../images/bzip2-leanmlir/Dockerfile`).
+- `check-task.sh <f>` checks one function (`../trial/CONTRACT.md` §5); `verify.sh` checks the
+  shared library, the importer tests and every function with a results record;
+  `verify.sh --setup` builds Lean-MLIR outside the image.
+- Round 0's files below now live in `fn/BZ2_hbAssignCodes/RoundZero/` (`Program.lean` is
+  `HandProgram.lean`) and `fn/BZ2_hbAssignCodes/Oracle.lean`; `Dialect.lean`, `Bits.lean` and
+  `Loop.lean` stay in `Bzip2LeanMLIR/`. The rest of this file is round 0's report (PR #105).
+
+# Round 0: `BZ2_hbAssignCodes` in Lean-MLIR
 
 An experiment for WS6. It verifies the same function as the Lean bridge in PR #62 (`bridge/`)
 and the RefinedC experiment (PR #83), this time with
@@ -9,19 +27,6 @@ straight-line list of operations, some of which carry regions. Each dialect give
 a denotation. Here the dialect is **SLLVM**, Lean-MLIR's LLVM fragment with a memory model:
 `load`, `store` and `ptradd` over blocks of bytes, and UB as a poisoned state. Its `scf`
 functor adds structured loops and conditionals on top.
-
-```sh
-./verify.sh    # clone Lean-MLIR b8c4a7713, apply patches/, build under a 16 GB cap, check
-```
-
-`verify.sh` does the following:
-- clones `opencompl/lean-mlir` at `b8c4a771319a044854a4bbb49b8821381ef86ff8` into `build/lean-mlir`
-  (gitignored);
-- applies the four patches in `patches/` with `git am`;
-- builds the library `Bzip2LeanMLIR` from this directory, together with only the parts of
-  Lean-MLIR and Mathlib that it imports;
-- runs `tools/check_oracle_copy.py`;
-- prints `#print axioms` for the main theorems (`axioms.lean`).
 
 ## What is proved
 
@@ -83,7 +88,7 @@ How the proof is built:
 |---|---|---|
 | Source to formal object | **The program is transcribed by hand** (`Program.lean`) from clang 23's IR (`ir/`), and the IR's 8-block CFG is raised to `scf.for`/`scf.if` by hand. No tool checks this step. | clang + `opt` give LLVM IR; `lift_llvm.py` turns it into shallow Lean functions |
 | Semantics | Lean-MLIR's SLLVM (`LLVM.IntW` poison semantics and the `EffectM` memory model) as patched here. Patch `0001` fixes `store`; patch `0002` adds the index/bool casts and their semantics | `Semantics.lean`, written for PR #62 |
-| Spec | `Oracle.lean` is a copy of the Oracle's `assignCodes`, needed because Lean-MLIR uses a different toolchain (see below). `tools/check_oracle_copy.py` checks that the text is identical | the Oracle itself |
+| Spec | `Oracle.lean` is a copy of the Oracle's `assignCodes`, needed because Lean-MLIR uses a different toolchain (see below). `check-task.sh` checks that the text is identical (it was `tools/check_oracle_copy.py` in round 0) | the Oracle itself |
 | Checker | Lean kernel (`nightly-2025-12-01`) | Lean kernel (`v4.36.0`) |
 
 So, compared with PR #62, this trusts:

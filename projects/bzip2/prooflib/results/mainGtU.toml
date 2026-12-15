@@ -1,0 +1,8 @@
+function = "mainGtU"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.mainGtU.mainGtU_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/mainGtU/Decomp.lean (1396 lines), 32 LowIR blocks of the 171 instructions of mainGtUAtom (objects/build/blocksort.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

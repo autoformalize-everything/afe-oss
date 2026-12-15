@@ -1,0 +1,8 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/huffman.c:170-200: 21 blocks, bridge/fn/BZ2_hbCreateDecodeTables/Lifted.lean."

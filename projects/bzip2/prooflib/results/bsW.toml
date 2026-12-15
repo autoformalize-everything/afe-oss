@@ -1,0 +1,8 @@
+function = "bsW"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.bsW.bsW_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/bsW/Decomp.lean (313 lines), 6 LowIR blocks of the 28 instructions of bsWAtom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

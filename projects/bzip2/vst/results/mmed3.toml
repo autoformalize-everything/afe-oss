@@ -1,0 +1,8 @@
+function = "mmed3"
+level = "L0"
+theorems = ["Bzip2VST.Fn.mmed3.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.blocksort.f_mmed3 (clight/blocksort.v), from upstream/blocksort.c:581-592."

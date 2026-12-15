@@ -1,0 +1,8 @@
+function = "flush_RL"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:251-256: 3 blocks, bridge/fn/flush_RL/Lifted.lean."

@@ -1,4 +1,4 @@
-From 005dea87d9506fbc5f491c251f7166231b669e88 Mon Sep 17 00:00:00 2001
+From ecb48ce687f51cbef4cfed68605bea7beac2211d Mon Sep 17 00:00:00 2001
 From: Igor Malovitsa <igor.malovitsa@gmail.com>
 Date: Thu, 10 Dec 2026 04:08:57 +0000
 Subject: [PATCH 3/4] Scf: forN and ifN with any number of carried values

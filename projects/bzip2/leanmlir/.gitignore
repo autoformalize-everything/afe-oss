@@ -1,3 +1,4 @@
-# the Lean-MLIR clone, its Lake packages and build products, and logs (verify.sh recreates them)
+# the Lean-MLIR clone (verify.sh --setup), logs, and the links tools/prepare.sh makes
 /build/
 .lake/
+/.lean-mlir

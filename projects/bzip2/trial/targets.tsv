@@ -38,10 +38,10 @@ M7 Stream API	BZ2_bz__AssertH__fail	bzlib.c:41-85	45	BZ2_bzlibVersion
 M7 Stream API	copy_input_until_stop	bzlib.c:288-329	42	add_pair_to_block
 M7 Stream API	copy_output_until_stop	bzlib.c:333-356	24	
 M7 Stream API	handle_compress	bzlib.c:360-403	44	BZ2_compressBlock,copy_input_until_stop,copy_output_until_stop,flush_RL,isempty_RL,prepare_new_block
-M7 Stream API	BZ2_bzCompressInit	bzlib.c:148-211	64	bz_config_ok,init_RL,prepare_new_block
+M7 Stream API	BZ2_bzCompressInit	bzlib.c:148-211	64	bz_config_ok,init_RL,prepare_new_block,default_bzalloc,default_bzfree
 M7 Stream API	BZ2_bzCompress	bzlib.c:407-464	58	handle_compress,isempty_RL
 M7 Stream API	BZ2_bzCompressEnd	bzlib.c:468-484	17	
-M7 Stream API	BZ2_bzDecompressInit	bzlib.c:492-528	37	bz_config_ok
+M7 Stream API	BZ2_bzDecompressInit	bzlib.c:492-528	37	bz_config_ok,default_bzalloc,default_bzfree
 M7 Stream API	BZ2_bzDecompress	bzlib.c:808-858	51	BZ2_bz__AssertH__fail,BZ2_decompress,unRLE_obuf_to_output_FAST,unRLE_obuf_to_output_SMALL
 M7 Stream API	BZ2_bzDecompressEnd	bzlib.c:862-878	17	
 M7 Stream API	BZ2_bzBuffToBuffCompress	bzlib.c:1250-1298	49	BZ2_bzCompress,BZ2_bzCompressEnd,BZ2_bzCompressInit

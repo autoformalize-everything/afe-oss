@@ -17,3 +17,4 @@ atom_import = "Bzip2ProofLib.Atoms.Decompress"
 args = ["x0"]
 ret = ["x0"]
 call_sigs = { "BZ2_bz__AssertH__fail" = [1, 0], "BZ2_hbCreateDecodeTables" = [7, 0], "BZ2_indexIntoF" = [2, 1], "fprintf" = [8, 0], "fwrite" = [4, 1], "memset" = [3, 1], "atom:makeMaps_dAtomId" = [1, 0] }
+shards = 8

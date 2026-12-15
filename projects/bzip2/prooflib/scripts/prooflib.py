@@ -89,12 +89,26 @@ def gen_atoms(objs: list[str], out: Path) -> None:
             cwd=HERE, stdout=subprocess.DEVNULL)
 
 
+SHARD_IMPORT_RE = re.compile(r"^((?:public )?import )\S*?(Decomp\.(?:Meta|Shard\d+)|\b(?:Meta|Shard\d+))$", re.M)
+
+
 def gen_decomp(fns: list[str], base: Path | None) -> None:
     for fn in fns:
         cmd = [tool("arm64-decompile"), "--config", str(HERE / "fn" / fn / "decompile.toml"), "-q"]
         if base is not None:
             cmd += ["--base-dir", str(base)]
         run(cmd, cwd=HERE, stdout=subprocess.DEVNULL)
+        # With `shards`, the decompiler names the shard modules after the path from the nearest
+        # directory with a lakefile and an `Arm64/` or `.git` (here the repository root:
+        # `projects.bzip2.prooflib.fn.<f>.Decomp.Meta`; in a temporary directory, `Meta`).
+        # Name them as this package does: `fn.<f>.Decomp.Meta`.
+        out = (base or HERE) / "fn" / fn
+        for p in out.rglob("*.lean"):
+            text = p.read_text()
+            fixed = SHARD_IMPORT_RE.sub(
+                lambda m: m.group(1) + f"fn.{fn}.Decomp." + m.group(2).removeprefix("Decomp."), text)
+            if fixed != text:
+                p.write_text(fixed)
 
 
 def body(path: Path) -> list[str]:

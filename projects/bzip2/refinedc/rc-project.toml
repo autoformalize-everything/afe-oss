@@ -7,4 +7,4 @@ include = ["include"]
 use_rc_include = true
 
 [coq]
-extra_theories = []
+extra_theories = ["Bzip2Spec"]

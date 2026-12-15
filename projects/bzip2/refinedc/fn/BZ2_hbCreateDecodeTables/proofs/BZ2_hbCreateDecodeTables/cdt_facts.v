@@ -8,8 +8,10 @@
       the C sets (huffman.c:181-183).
     - [cdt_lens_ok L a]: each of the first [a] lengths is in [0..21]; with it [base[length[i]+1]]
       (huffman.c:186) is one of the 23 entries the C cleared (huffman.c:185).
-    - [cdt_pst], [cdt_B], [cdt_lst]: the Oracle's state at a C loop head, as the loop invariants
-      name it; [cdt_oracle_*] tie them to [create_decode_tables] itself.
+    - [cdt_pst] (perm, pp), [cdt_C] (counts), [cdt_S] and [cdt_B] (prefix sums), [cdt_lst]
+      (limit, vec), [cdt_bst] (base): the Oracle's state at a C loop head, as the loop invariants
+      name it, sealed so that RefinedC's automation does not unfold it; [cdt_oracle_*] tie them to
+      [create_decode_tables] itself.
     - Bounds: [pp < a] where the C writes [perm[pp]] ([cdt_pst_write_bound]), the counts and
       prefix sums in [0..a], and [vec] at most [a * 2^21] before it is doubled
       ([cdt_lst_vec_bound]), so no [Int32] operation overflows. *)
@@ -80,6 +82,20 @@ Lemma cdt_cnt_none f L n : (∀ x, f x = false) → cdt_cnt f L n = 0%nat.
 Proof.
   intros Hf. induction n as [|n IH]; simpl; [done|].
   unfold cdt_hit. destruct (L !! n) as [x|]; [rewrite Hf|]; lia.
+Qed.
+
+(** When every one of the first [a] lengths is in [mn..mx], the C sets all of [perm[0..a)]. So it
+    is in BZ2_decompress, which passes the least and the greatest length as [mn] and [mx]
+    (decompress.c:339-350): there the spec's [perm] is the Oracle's [perm[0..a)]. *)
+Lemma cdt_nperm_all L a mn mx :
+  (a ≤ length L)%nat → (∀ (j : nat) x, (j < a)%nat → L !! j = Some x → mn ≤ x ≤ mx) →
+  cdt_nperm L a mn mx = a.
+Proof.
+  unfold cdt_nperm. induction a as [|n IH]; intros Ha Hin; simpl; [done|].
+  rewrite IH; [|lia|intros j x ? ?; apply (Hin j x); [lia|done]].
+  unfold cdt_hit. destruct (L !! n) as [x|] eqn:Hn.
+  - rewrite bool_decide_eq_true_2; [lia|]. apply (Hin n x); [lia|done].
+  - apply lookup_ge_None in Hn. lia.
 Qed.
 
 (** * [perm] (huffman.c:180-183) *)

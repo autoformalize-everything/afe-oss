@@ -217,9 +217,13 @@ Ltac cdt_oracle :=
       end
   end.
 
+(** The [rc::tactics] of the spec, run on each side condition the automation leaves: the hook's
+    bounds; [Z.to_nat 0] and [Z.to_nat 1] as numerals ([Z.to_nat] is [simpl never], so no
+    reduction tactic computes them); the counter at a loop's exit; the loop states and the reads
+    rewritten; then [reflexivity], RefinedC's [list_subequiv_insert_in_r] once the types after a
+    write are an insert, the Oracle's tables at the exits, or RefinedC's [solve_goal]. *)
 Ltac cdt_solve :=
   cdt_enrich;
-  cbn [Z.to_nat] in *;
   try change (Z.to_nat 0) with 0%nat in *;
   try change (Z.to_nat 1) with 1%nat in *;
   cdt_exit_counter;

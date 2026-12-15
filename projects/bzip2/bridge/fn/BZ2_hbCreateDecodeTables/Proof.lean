@@ -15,7 +15,7 @@ import fn.BZ2_hbCreateDecodeTables.Loops
 
 The arrays are regions at any offset of any objects, the same object or several: the caller,
 `BZ2_decompress` (`decompress.c:345-351`), passes rows of `DState`'s `limit`, `base`, `perm` and
-`len` (`bzlib_private.h:405-408`). What the proof needs of them (`Regions`): `limit` and `base`
+`len` (`bzlib_private.h:404-408`). What the proof needs of them (`Regions`): `limit` and `base`
 hold 23 `Int32`s each and do not overlap; `perm` holds the `nPerm` entries the function sets; the
 lengths overlap none of the three. `perm` may overlap `limit` or `base`: it is only written, and
 before them.

@@ -167,4 +167,31 @@ theorem step_code_value {pc : Nat} {ins outs : List Nat}
   rw [h]
   rfl
 
+/-- A code node whose denotation goes on to node `pc'` (its first result, as `i32`). -/
+theorem Steps.code {pc pc' : Nat} {ins outs : List Nat}
+    {body : Com SLLVM ⟨ins.map (slotTy tys)⟩ .impure (SLLVM.Ty.bitvec 32 :: outs.map (slotTy tys))}
+    (hn : fn.nodes[pc]? = some (.code ins outs body)) (st : State tys) (s s' : GlobalState)
+    (next : BitVec 32) (hnext : next.toNat = pc')
+    (vals : HVector TyDenote.toType (outs.map (slotTy tys)))
+    (h : (body.denote (Ctxt.Valuation.ofHVector (pick st ins)) : StateT GlobalState PoisonOr _) s =
+      .value (.cons (PoisonOr.value next) vals, s')) :
+    Steps X pc st s pc' (write st outs vals) s' := by
+  have := step_code_value (X := X) hn st s s' next vals h
+  rw [hnext] at this
+  exact Steps.of_step this
+
+/-! ### Small facts for `simp` -/
+
+theorem ptradd_value (b : BlockId) (o x : BitVec 64) :
+    SLLVM.ptradd (PoisonOr.value ⟨b, o⟩) (PoisonOr.value x) = PoisonOr.value ⟨b, o + x⟩ := rfl
+
+theorem not_true1 : (BitVec.ofBool true ^^^ BitVec.ofInt 1 1 = 1#1) = False :=
+  eq_false (by decide)
+theorem not_false1 : (BitVec.ofBool false ^^^ BitVec.ofInt 1 1 = 1#1) = True :=
+  eq_true (by decide)
+
+theorem ofBool_decide_xor_one (p : Prop) [Decidable p] :
+    (BitVec.ofBool (decide p) ^^^ BitVec.ofInt 1 1 = 1#1) = ¬ p := by
+  by_cases h : p <;> simp [h] <;> decide
+
 end Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables

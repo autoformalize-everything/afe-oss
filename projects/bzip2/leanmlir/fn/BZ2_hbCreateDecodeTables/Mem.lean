@@ -198,4 +198,18 @@ theorem store_value (s : GlobalState) (b : BlockId) (o : BitVec 64) (w : Nat) (v
   obtain ⟨n, B, hb, hin, -⟩ := h
   exact ⟨_, store_run s b o w v n B hb hin, Stored.of_storeState s b n B hb _ w v hin⟩
 
+/-- `load_value` at an offset given by its value. -/
+theorem load_at (s : GlobalState) (b : BlockId) (o : BitVec 64) (k w : Nat) (v : BitVec w)
+    (ho : o.toNat = k) (h : Bits s b (8 * k) w v) :
+    (liftM (SLLVM.load (.value ⟨b, o⟩) w) : EffectM (LLVM.IntW w)) s = .value (.value v, s) :=
+  load_value s b o w v (ho ▸ h)
+
+/-- `store_value` at an offset given by its value. -/
+theorem store_at (s : GlobalState) (b : BlockId) (o : BitVec 64) (k w : Nat) (v u : BitVec w)
+    (ho : o.toNat = k) (h : Bits s b (8 * k) w u) :
+    ∃ s', (liftM (SLLVM.store (.value ⟨b, o⟩) (.value v)) : EffectM Unit) s = .value ((), s') ∧
+      Stored s s' b (8 * k) w v := by
+  subst ho
+  exact store_value s b o w v u h
+
 end Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables

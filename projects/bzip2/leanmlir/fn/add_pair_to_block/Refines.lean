@@ -111,7 +111,7 @@ theorem cases_run (X : Env) (st : St) (s3 : GlobalState) (p blk : Pointer) (x : 
     obtain ⟨u, hu⟩ := hU (len - 4) (by omega)
     obtain ⟨s7, e7, s0, s1, s2, s3', S0, A1, A2, A3, S4, hC7⟩ :=
       step7 X st s3 p blk x n 1 len c.toBitVec u h0 h2 hl h (by omega) (by omega) hu hC
-    -- `state_in_len` is still there for node 8: nothing since wrote it
+    -- node 8 reads `state_in_len` again: nothing has written it since
     have keepA : ∀ {sa sb : GlobalState} {m : Nat} {v : BitVec 8}, Appended sa sb p blk m v →
         Bits sa p.id (8 * (p.offset.toNat + 96)) 32 (BitVec.ofNat 32 len) →
         Bits sb p.id (8 * (p.offset.toNat + 96)) 32 (BitVec.ofNat 32 len) := by
@@ -339,13 +339,15 @@ theorem add_pair_to_block_refines (X : Env) (s : GlobalState) (p blk tbl : Point
   have hcrc : Bits s p.id (8 * (p.offset.toNat + 648)) 32 S.crc.toBitVec := by
     have := bitsE (p.offset.toNat + 648) 32 (by omega)
     rwa [hF.crc] at this
-  have hC : Ctx s p blk (E.extractLsb' (8 * (p.offset.toNat + 64)) 64) S.block.size (written c S.len).length :=
+  have hC : Ctx s p blk (E.extractLsb' (8 * (p.offset.toNat + 64)) 64) S.block.size
+      (written c S.len).length :=
     ⟨hE64, bitsE (p.offset.toNat + 64) 64 (by omega), hx, hbo, hBne,
       by have := bitsE (p.offset.toNat + 108) 32 (by omega); rwa [hF.nblock] at this,
       fun j hj => ⟨_, Bits.byte hB _ (by omega)⟩, by omega⟩
   obtain ⟨s', hrun, hFr, hcrc', hnb', hc1, hl4, hbytes⟩ :=
-    run_spec X s p blk tbl (E.extractLsb' (8 * (p.offset.toNat + 64)) 64) c S.crc S.block.size S.len hlen1 hlen255 hE64
-      hch hl hcrc (fun i hi => ⟨_, bitsE (p.offset.toNat + 128 + i) 8 (by omega)⟩) hC hT hTne hT64
+    run_spec X s p blk tbl (E.extractLsb' (8 * (p.offset.toNat + 64)) 64) c S.crc S.block.size
+      S.len hlen1 hlen255 hE64 hch hl hcrc
+      (fun i hi => ⟨_, bitsE (p.offset.toNat + 128 + i) 8 (by omega)⟩) hC hT hTne hT64
       (fun j hj => ⟨nt, T, hTm, by omega, hTab j hj⟩)
   -- the blocks that did not change
   have hout : ∀ id k, id ≠ p.id → id ≠ blk.id → ¬ W p blk c S.len S.block.size id k := by
@@ -358,7 +360,8 @@ theorem add_pair_to_block_refines (X : Env) (s : GlobalState) (p blk tbl : Point
       rw [this]
   · -- the `EState`
     obtain ⟨E', hE', hEk⟩ := hFr.live hE
-    have keep : ∀ off w, (∀ k, 8 * off ≤ k → k < 8 * off + w → ¬ W p blk c S.len S.block.size p.id k) →
+    have keep : ∀ off w,
+        (∀ k, 8 * off ≤ k → k < 8 * off + w → ¬ W p blk c S.len S.block.size p.id k) →
         E'.extractLsb' (8 * off) w = E.extractLsb' (8 * off) w :=
       fun off w h => extract_congr fun k h1 h2 => hEk k (h k h1 h2)
     refine ⟨E', hE', ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, fun k hk => hEk k ?_⟩
@@ -380,7 +383,8 @@ theorem add_pair_to_block_refines (X : Env) (s : GlobalState) (p blk tbl : Point
       · by_cases hi4 : 4 ≤ S.len ∧ i = S.len - 4
         · rw [ite_eq_left (Or.inr hi4), hi4.2, (hl4 hi4.1).extract hE']
           rfl
-        · rw [ite_eq_right (show ¬ (i = c.toNat ∨ (4 ≤ S.len ∧ i = S.len - 4)) by tauto), keep _ _ ?_, hF.inUse i hi]
+        · rw [ite_eq_right (show ¬ (i = c.toNat ∨ (4 ≤ S.len ∧ i = S.len - 4)) by tauto),
+            keep _ _ ?_, hF.inUse i hi]
           rintro k h1 h2 (⟨-, h3, -⟩ | ⟨-, h3, h4⟩ | ⟨h5, -, h3, h4⟩ | ⟨-, h3, h4⟩ | ⟨h, -⟩)
           · omega
           · omega
@@ -399,7 +403,8 @@ theorem add_pair_to_block_refines (X : Env) (s : GlobalState) (p blk tbl : Point
     refine ⟨B', hB', fun j h1 h2 => ?_, fun k hk => hBk k ?_⟩
     · have hj : j - S.block.size < (written c S.len).length := by omega
       have := (hbytes (j - S.block.size) hj).extract hB'
-      rw [show blk.offset.toNat + S.block.size + (j - S.block.size) = blk.offset.toNat + j by omega] at this
+      rw [show blk.offset.toNat + S.block.size + (j - S.block.size) = blk.offset.toNat + j by
+        omega] at this
       rw [this, apb_get_ge S c hc j h1 h2, getElem!_pos (written c S.len) (j - S.block.size) hj]
     · rintro (⟨h, -⟩ | ⟨h, -⟩ | ⟨-, h, -⟩ | ⟨h, -⟩ | ⟨-, h3, h4⟩)
       · exact hBne h

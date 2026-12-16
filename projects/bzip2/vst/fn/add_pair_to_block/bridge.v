@@ -21,9 +21,6 @@ Proof.
   by replace (Z.to_nat (j + 1)) with (S (Z.to_nat j)) by lia.
 Qed.
 
-Lemma Zlength_insert {A} (l : list A) i v : Zlength (<[i := v]> l) = Zlength l.
-Proof. by rewrite !Zlength_correct length_insert. Qed.
-
 (** * The CRC step (BZ_UPDATE_CRC, bzlib_private.h:167-172) *)
 
 Lemma Zlength_crc_table : Zlength crc_table = 256.

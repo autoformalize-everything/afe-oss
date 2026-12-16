@@ -1,5 +1,11 @@
 (** VST proof of [add_pair_to_block] (upstream/bzlib.c:215-247) against its funspec (Spec.v),
-    about the Clight that clightgen makes of bzlib.c ([Bzip2VST.Clight.bzlib]). *)
+    about the Clight that clightgen makes of bzlib.c ([Bzip2VST.Clight.bzlib]).
+
+    The CRC loop (bzlib.c:220-222) keeps [s->blockCRC] at [apb_crc_before c iv crc], the copy's
+    CRC after [iv] passes, when [i = iv]; at the end it is [apb_crc_before c n crc], the CRC that
+    [add_pair_to_block] computes. Each case of the switch (bzlib.c:224-246) ends by rewriting the
+    Oracle's result for that case (bridge.v: [apb_small_Z], [apb_big_Z]) and matching the fields
+    and the block against it. *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.bzlib_env.
 From Bzip2Spec Require Import AddPairToBlock.
@@ -61,9 +67,11 @@ Proof. unfold flags, ints. rewrite <- !upd_Znth_map. reflexivity. Qed.
 (** [forward], then the bounds VST leaves for an array subscript. *)
 Ltac fwd := forward; try (match goal with |- ENTAIL _, _ |-- !! _ => entailer! end).
 
-(** The end of a case of the switch: [nblock] and the block as the Oracle's block [B ++ X]
-    and the [k] bytes of [rest] the run wrote over gone; [rl_at] is still folded, so the
-    [field_at] of [nblock] and the [data_at] of the block that are matched are the C's. *)
+(** At the end of a case of the switch, after the run [X] (of [k] bytes) is written: replace the
+    C's value of [s->nblock] by [Zlength (B ++ X)] and the block's contents by [ints (B ++ X)]
+    followed by [rest] without its first [k] bytes, the ones the run wrote over. The
+    postcondition's [rl_at] is still folded then, so the [field_at] and the [data_at] that this
+    matches are the precondition's, the C's. *)
 Ltac finish_case B rest X k :=
   match goal with |- context [field_at ?sh EState (DOT _nblock) (Vint ?v) ?s] =>
     replace v with (Int.repr (Zlength (B ++ X))) by (rewrite ?add_repr; f_equal; list_solve)
@@ -72,10 +80,12 @@ Ltac finish_case B rest X k :=
     replace L with (ints (B ++ X) ++ sublist k (Zlength rest) rest) by (unfold ints; list_solve)
   end.
 
-(** Keep VST's tactics from unfolding these. Reducing [Int.shru x (Int.repr 24)] (the [>> 24]
-    of BZ_UPDATE_CRC) to head normal form takes more than a minute when [x] is not a numeral,
-    which stalls [forward]'s automation on the table load; [crc_idx_int] above gives its value.
-    [crc_table] is 256 numbers that nothing here needs computed. *)
+(** Keep VST's tactics from unfolding these. Head-normalizing
+    [Int.unsigned (Int.shru x (Int.repr 24))] (the [>> 24] of BZ_UPDATE_CRC) when [x] is not a
+    numeral, even a variable, does not finish in 5 seconds ([Int.shl], [Int.xor] and
+    [Int.zero_ext] are instant), and [forward] on the table load, whose automation does it, did
+    not finish in 60; with [Int.shru] opaque the load takes seconds, and [crc_idx_int] above gives
+    its value. [crc_table] is 256 numbers that nothing here needs computed. *)
 Local Opaque crc_table Int.shru.
 
 Lemma body_add_pair_to_block :
@@ -97,7 +107,7 @@ match goal with H : Zlength B + run_bytes n <= cap |- _ => rename H into Hroom e
 match goal with H : Zlength B + run_bytes n <= Int.max_signed |- _ => rename H into Hmax end.
 pose proof (Zlength_nonneg B) as HB.
 unfold rl_at. cbn [rl_block rl_crc rl_in_use rl_ch rl_len ch_val]. Intros.
-(* UChar ch = (UChar)(s->state_in_ch); (bzlib.c:218) *)
+(* UChar ch = (UChar)(s->state_in_ch); (bzlib.c:219) *)
 forward.
 forward.
 rewrite !zext_byte by lia.
@@ -164,9 +174,10 @@ forward_loop
   forward_if.
   + (* case 1 (bzlib.c:225-227) *)
     unfold run_bytes in Hroom, Hmax; simpl in Hroom, Hmax.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
     fwd. (* break *)
+    (* the Oracle's result for a run of 1 *)
     rewrite apb_small_Z by lia. change (repeat c (Z.to_nat 1)) with [c].
     change (run_bytes (rl_len (mk_rl_state B crc IU (Some c) 1))) with 1.
     finish_case B rest [c] 1.
@@ -175,11 +186,12 @@ forward_loop
     entailer!.
   + (* case 2 (bzlib.c:228-231) *)
     unfold run_bytes in Hroom, Hmax; simpl in Hroom, Hmax.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
     fwd. (* break *)
+    (* the Oracle's result for a run of 2 *)
     rewrite apb_small_Z by lia. change (repeat c (Z.to_nat 2)) with [c; c].
     change (run_bytes (rl_len (mk_rl_state B crc IU (Some c) 2))) with 2.
     finish_case B rest [c; c] 2.
@@ -188,13 +200,14 @@ forward_loop
     entailer!.
   + (* case 3 (bzlib.c:232-236) *)
     unfold run_bytes in Hroom, Hmax; simpl in Hroom, Hmax.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
     fwd. (* break *)
+    (* the Oracle's result for a run of 3 *)
     rewrite apb_small_Z by lia. change (repeat c (Z.to_nat 3)) with [c; c; c].
     change (run_bytes (rl_len (mk_rl_state B crc IU (Some c) 3))) with 3.
     finish_case B rest [c; c; c] 3.
@@ -202,24 +215,26 @@ forward_loop
     rewrite flags_upd.
     entailer!.
   + (* default (bzlib.c:237-245) *)
+    (* not case 1, 2 or 3: n >= 4 *)
     rewrite !Int.unsigned_repr in NE, NE0, NE1 by rep_lia.
     assert (Hn4 : 4 <= n) by lia.
     unfold run_bytes in Hroom, Hmax. rewrite (proj2 (Z.leb_gt n 3)) in Hroom, Hmax by lia.
     fwd. (* t'18 = s->state_in_len *)
     fwd. (* s->inUse[t'18 - 4] = True *)
     replace (Int.zero_ext 8 (Int.zero_ext 8 (Int.repr 1))) with (Int.repr 1) by reflexivity.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. rewrite !zext_byte by lia.
-    fwd. fwd.
-    fwd. fwd. fwd. fwd. (* s->block[s->nblock] = (UChar)(s->state_in_len - 4) *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. rewrite !zext_byte by lia. (* s->block[s->nblock] = (UChar)ch; *)
+    fwd. fwd. (* s->nblock++; *)
+    fwd. fwd. fwd. fwd. (* s->block[s->nblock] = ((UChar)(s->state_in_len-4)); (bzlib.c:243) *)
     rewrite ?sub_repr. rewrite !zext_byte by lia.
-    fwd. fwd.
+    fwd. fwd. (* s->nblock++; *)
     fwd. (* break *)
+    (* the Oracle's result for a run of 4 or more *)
     rewrite apb_big_Z by lia.
     replace (run_bytes (rl_len (mk_rl_state B crc IU (Some c) n))) with 5
       by (unfold run_bytes; cbn [rl_len]; rewrite (proj2 (Z.leb_gt n 3)) by lia; reflexivity).

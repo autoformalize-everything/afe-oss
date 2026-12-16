@@ -22,7 +22,7 @@ Definition ints (l : list Z) : list val := map Vint (map Int.repr l).
 Definition flags (l : list bool) : list val := ints (map Z.b2z l).
 
 (** [s->state_in_ch] for the Oracle's [ch]: [Some c] is [c], [None] is 256 (no run pending, as
-    init_RL sets it, bzlib.c:133; Blocks.lean:72, 77-78). *)
+    init_RL sets it, bzlib.c:133; oracle/Bzip2/Oracle/Compress/Blocks.lean:67-68, 76-77). *)
 Definition ch_val (o : option Z) : Z :=
   match o with Some c => c | None => 256 end.
 

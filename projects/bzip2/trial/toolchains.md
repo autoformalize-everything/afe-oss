@@ -7,17 +7,22 @@ each experiment's README.
 
 How each track handled a C feature when a function first needed it:
 - **ok:** handled with no extra work;
-- **work:** handled after setup work, logged in `interventions.toml`;
+- **work:** handled after extra work: setup work (logged in `interventions.toml`), or an agent's
+  own lemma or rule (said in the cell);
+- **assumed:** the track cannot prove it, so the proof takes it as a precondition;
 - **no:** not handled, with a bug or blocker id;
 - **–:** not reached yet.
 
 | Feature | First needed in | bridge | leanmlir | prooflib | vst | refinedc |
 |---|---|---|---|---|---|---|
 | Arrays of `Int32`/`UChar`, loops | M1 | ok | work (hand transcription) | ok | ok | ok |
-| Structs, fields through pointers (`EState`, `DState`) | M2 | – | – | – | – | – |
-| Arrays inside structs | M2 | – | – | – | – | – |
+| Structs, fields through pointers (`EState`, `DState`) | M2 | ok | ok | ok | – | ok |
+| Arrays inside structs | M2 (`inUse[256]`) | ok | ok | – | – | ok |
 | Calls to proved functions | M2 (`bsPutUInt32` → `bsW`) | – | – | – | – | – |
-| `switch` | M2 (`add_pair_to_block`) | – | – | – | – | – |
+| `switch` | M2 (`add_pair_to_block`) | ok | ok | – | – | ok |
+| Initialised global tables (`BZ2_crc32Table`) | M2 (`add_pair_to_block`) | ok (contents proved by `decide`) | assumed (no initializers in the semantics) | – | – | assumed (owned as a precondition) |
+| Unsigned wrap-around (`blockCRC << 8`) | M2 (`add_pair_to_block`) | ok | ok | – | – | work (RefinedC's `<<` rule forbids wrap; the agent proved a wrapping rule from Caesium, `apb_shl.v`) |
+| String literals, pointers to read-only data | M1 (`BZ2_bzlibVersion`) | – | – | ok | ok | – |
 | Assertion failure path: varargs `fprintf`, `exit` | M1 (`BZ2_hbMakeCodeLengths`) | – | – | – | – | – |
 | Recursion-free explicit stacks, large locals | M3/M4 | – | – | – | – | – |
 | `goto` | M4 (`mainSort`), M6 | – | – | – | – | – |
@@ -45,6 +50,8 @@ How each track handled a C feature when a function first needed it:
 | Pinned versions | lean-mlir `b8c4a7713` (= upstream `main` HEAD) with our port to Lean v4.36.0 and Mathlib v4.36.0 (the project's; prebuilt Mathlib from `afe-bzip2-lean:dev`), replacing upstream's `nightly-2025-12-01`; clang/opt 19.1.7 recorded by `import_c.py --check` |
 | Upstream | **inactive since 2026-07-28** (last push; 75 commits in the 7 months before, mostly one author); SLLVM unchanged since 2025-10-22; no newer toolchain branch than 2025-12-03; no CONTRIBUTING file or AI policy; CODEOWNERS for `LeanMLIR/`: alexkeizer |
 | License | Apache-2.0 (`LICENSE`; GitHub API says NOASSERTION) |
+| Global initializers (probe) | **None in the semantics**: `ir.ll` declares a table such as `BZ2_crc32Table` as an external global, so its contents are a hypothesis of every proof that reads it (`add_pair_to_block`'s `hTab`). The track cannot discharge it; at L3 it moves up to the callers and ends up as an assumption about the whole compressor, sound only by the bridge's proof of the table. Every global table (`BZ2_rNums`, the CRC table in decompression) will do the same |
+| Simplifier gaps (probe) | `CFG.lean`'s `sllvm_denote` does not unfold `select` or `xor`; `add_pair_to_block` does it locally, and memory lemmas are repeated per function (follow-ups of #143) |
 | Lag | **None against the project, but ours to carry**: upstream is on `nightly-2025-12-01` (~10 Lean minor versions behind) and inactive, so every future Lean/Mathlib bump of the repo needs our patches 0005-0006 redone or extended. The port (setup/leanmlir.md, "Lean 4.36 port") took ~1 h; most of the breakage was one Lean 4.36 default (`backward.isDefEq.respectTransparency`), turned back off in the lakefiles. The Oracle, Spec and Proofs are imported (L2 without copies; L4 unblocked) |
 | Translator in the trusted base | `leanmlir/tools/import_c.py` (clang-19 IR to SLLVM CFG) and `Bzip2LeanMLIR/CFG.lean`, written in setup |
 | Patches carried | 6 (1 773 patch lines, `leanmlir/patches/`): 0001-0004 (515 lines; the `store` fix, round 0's scf types, pointers in memory), 0005 build files for v4.36 and the subset only (488 lines, mostly the two Lake manifests), 0006 the port (770 lines: 42+/36- lines of fixes in 13 files, the rest 190 lines of `ScfFunctor` examples moved, unported, to a module the track does not build); none upstream |
@@ -57,6 +64,7 @@ How each track handled a C feature when a function first needed it:
 | | |
 |---|---|
 | Pinned versions | code-verification `72cffaef`, Lean 4.35 (one minor version behind the project's 4.36) |
+| Cost of the lag (probe) | The track cannot import the Oracle or its proofs (Lean 4.36). L4 is linked to the Spec by name, never checked in one environment, and a function whose proof needs an Oracle lemma ports it: `bsW` ported `Writer.writeBits_spec` to 4.35 and reached a private Oracle function through an elaborator. The cost grows with how much Oracle theory a function needs; a port of the track to 4.36 would remove it |
 | Upstream | ? |
 | License | Apache-2.0 |
 | Translator in the trusted base | Sail-derived ISA semantics, `rust-obj2lean` exporter; the decompiler is untrusted (its output is checked) |
@@ -84,6 +92,7 @@ How each track handled a C feature when a function first needed it:
 | Upstream | moves fast; needed a dune pin to build its pinned Cerberus |
 | License | ? |
 | Translator in the trusted base | Cerberus front end + `ail_to_coq.ml` (~1,600 lines OCaml); Caesium semantics (~6,600 lines Rocq) |
+| Typing-rule gaps (probe) | `<<` on unsigned ints requires the result to fit, so wrap-around (defined C) fails; `add_pair_to_block` proved a wrapping rule from Caesium (`apb_shl.v`), not trusted. String literals are not translated at all ("Not implemented: expr str"), which stops `BZ2_bzlibVersion` and the assertion path |
 | Patches carried | 0 |
 | Known gaps | spec is a Rocq copy of the Oracle; the C carries annotations (`check_source.py` allows nothing else) |
 | Resources (round 0) | image 4.6 GB; check ~14 s |

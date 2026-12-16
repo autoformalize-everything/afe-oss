@@ -44,12 +44,10 @@ each (they are ASCII), and the terminating NUL. -/
 @[expose] def versionBytes : List (BitVec 8) :=
   ("1.0.8, 13-Jul-2019".toList.map fun c => BitVec.ofNat 8 c.toNat) ++ [0#8]
 
-/-- The string atom the code's `adrp`/`add` pair points at holds exactly `BZ_VERSION` and its NUL,
-and has no relocations: its bytes are the same at every placement. -/
+/-- The string atom the code's `adrp`/`add` pair points at holds exactly `BZ_VERSION` and its NUL.
+(It has no relocations, so these are its bytes at every placement: `roDataAtomLoaded_noRelocs`.) -/
 theorem str1_1_off607Atom_bytes : str1_1_off607Atom.bytes = versionBytes := by
   decide
-
-theorem str1_1_off607Atom_relocs : str1_1_off607Atom.relocs = [] := rfl
 
 /-- The L1 contract of `const char *BZ2_bzlibVersion(void)` in AAPCS64: no argument registers,
 the result in `x0`, no stack (`stackNeed = 0`: the code has no frame), and no memory before or
@@ -61,7 +59,8 @@ after the call. It says nothing about the value returned. Everything else (no fa
 
 /-- The persistent facts `bzlibVersionSpec` is proved under: the function's code atom is loaded
 at its placement (`CodeAtomLoaded`, as for every function), and so is the string atom it returns
-the address of, read only (`RODataAtomLoaded`: `.rodata.str1.1` is in a read-only segment). -/
+the address of, read only (`RODataAtomLoaded`: in `bzlib.o`, `.rodata.str1.1` has the flags `AMS`,
+allocated, mergeable strings, and not writable). -/
 @[expose] def bzlibVersionCtx (pl : LinkPlacement) : SepProp :=
   CodeAtomLoaded bZ2_bzlibVersionAtom pl ∗ RODataAtomLoaded str1_1_off607Atom pl
 

@@ -17,10 +17,19 @@ terminates) the byte `rv v.1` (1 for `True`, 0 for `False`), leaving a memory wh
 * `ArgsOK`: the argument slots 2 to 5 hold `block`, `quadrant`, `nblock` and `budget` (no node
   writes them); `MemOK`: the memory holds `B`, `Q` and a budget `bud`, and only the budget changed.
 * The rounds (`blocksort.c:410-466`): `rnd0` to `rnd7` are the eight comparisons of a round
-  (`blocksort.c:412-458`), each from the node of its byte comparison, and `rnd8` the end of the
-  round (node 57); `loop` is the rounds, by induction on `k`.
+  (`blocksort.c:412-458`), each from the node of its byte comparison; `rnd7` ends at the end of
+  the round (node 57), which they take as the hypothesis `End57`. `loop` is the rounds, by
+  induction on `k`: it proves `End57` for the round's `k` from `step57_go` or `step57_exit` and
+  the induction hypothesis for `k - 8`.
 * The first twelve comparisons (`blocksort.c:360-406`): `pre0` to `pre11`, then `pre12`
   (node 24, `k = nblock + 8`), which enters the rounds.
+
+Each comparison lemma states its target as the rest of the Oracle's `for` loop over
+`List.range'`, from the places it reads, and peels one iteration off it (`forIn_cons_yield`,
+`forIn_cons_done`) with the project's `step12_of_eq`, `step8_of_eq` and the like. The
+budget's `(*budget)--` (`blocksort.c:464`) is a signed decrement: every lemma assumes that the
+budget the Oracle returns is at least `-2^31`, and the end of a round gets from it, by
+`contR_le`, that the decrement does not overflow.
 -/
 
 namespace Bzip2LeanMLIR.Fn.mainGtU
@@ -42,12 +51,14 @@ structure Inp where
 
 /-- The bounds the proof needs. -/
 structure Inp.Ok (I : Inp) : Prop where
-  /-- `nblock ≥ 8`: a place below `nblock + 34` brought back below `nblock` is at most
-  `nblock + 26` (`blocksort.c:460-461`). -/
+  /-- `nblock ≥ 8`: a place at most `nblock + 34`, less `nblock` if it reached `nblock`
+  (`blocksort.c:460-461`), is at most `nblock + 26`, so the places of a round stay below
+  `nblock + 34`. -/
   n8 : 8 ≤ I.n
   /-- `k = nblock + 8` is a nonnegative `Int32` (`blocksort.c:408`). -/
   n31 : I.n + 8 < 2 ^ 31
-  /-- The block and the quadrant values reach 34 places past `nblock`. -/
+  /-- The block and the quadrant values reach 34 places past `nblock` (`BZ_N_OVERSHOOT`,
+  `bzlib_private.h:186-189`). -/
   bsize : I.n + 34 ≤ I.B.size
   qsize : I.n + 34 ≤ I.Q.size
   /-- The arrays do not pass the end of the 64-bit offsets. -/
@@ -96,7 +107,8 @@ def Final (X : Env) (I : Inp) (s0 : GlobalState) (pc : Nat) (st : St) (s : Globa
 /-! ### Slots -/
 
 theorem write_ne {tys : List Ty} : ∀ (st : State tys) (l : List Nat)
-    (vs : HVector TyDenote.toType (l.map (slotTy tys))) (k : Nat), k ∉ l → write st l vs k = st k
+    (vs : HVector TyDenote.toType (l.map (slotTy tys))) (k : Nat), k ∉ l →
+      write st l vs k = st k
   | _, [], .nil, _, _ => rfl
   | st, i :: l, .cons x xs, k, h => by
     rw [write_cons, write_ne _ l xs k (fun hk => h (List.mem_cons_of_mem _ hk))]
@@ -554,7 +566,8 @@ rounds' answer `verdict (loopFrom …)`, provided the budget never drops below `
 is `rnd0` to `rnd7`; its end (node 57, `End57`) either leaves the loop with `False`
 (`k - 8 < 0`) or starts the next round with `k - 8`, by induction. -/
 theorem loop (hI : I.Ok) : ∀ (k : Nat), k < 2 ^ 31 → ∀ (i j : Nat) (bud : Int) (st : St)
-    (s : GlobalState), RndOK I st k i j → MemOK I s0 s bud → i ≤ I.n + 26 → j ≤ I.n + 26 →
+    (s : GlobalState), RndOK I st k i j → MemOK I s0 s bud → i ≤ I.n + 26 →
+    j ≤ I.n + 26 →
     -2 ^ 31 ≤ (verdict (loopFrom I.B I.Q I.n (none, i, j, (k : Int), bud))).2 →
     Final X I s0 25 st s (verdict (loopFrom I.B I.Q I.n (none, i, j, (k : Int), bud))) := by
   intro k

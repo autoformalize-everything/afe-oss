@@ -131,7 +131,7 @@ partial def ourClosure (env : Environment) (roots : Array Name) : NameSet := Id.
     if level ≥ 2 then
       -- a private oracle (\`private def\`) is matched by its user-facing name
       let o := oracle.toName
-      unless reach.toList.any (fun c => c == o || privateToUserName? c == some o) do fail s!"its statement does not involve the oracle {oracle}"
+      unless reach.toList.any (fun c => c == o || c.toString == oracle || privateToUserName? c == some o) do fail s!"its statement does not involve the oracle {oracle}"
 EOF
   } > "$chk"
   out=$(lake env lean "$chk" 2>&1) || fail "the theorem check did not elaborate: $(printf '%s' "$out" | head -5)"

@@ -242,7 +242,8 @@ def runBytes (len : Nat) : Nat := if len ≤ 3 then len else 5
 /-- `BZ2_crc32Table` (`bzlib_private.h:155`, `crctable.c`), as the function reads it: at
 `glob "BZ2_crc32Table"`, byte `tof` (a multiple of 4) of the live object `tb`, which is not the
 `EState`'s object `sb`, the 256 entries of the Oracle's table `Crc.table`, little-endian.
-`Global.obj` of `Lifted.Globals.BZ2_crc32Table` is such an object (`Example.lean`). -/
+The library's own global meets it: `table_of_obj` (`CrcTable.lean`) proves it for the object
+`Global.obj` makes of `Globals.BZ2_crc32Table`, at the address `globalAddr Globals.all` gives. -/
 structure Table (glob : String → Ptr) (m : Mem) (sb tb tof : Nat) (ot : Obj) : Prop where
   glob_eq : glob "BZ2_crc32Table" = .mem tb tof
   obj : m[tb]? = some ot

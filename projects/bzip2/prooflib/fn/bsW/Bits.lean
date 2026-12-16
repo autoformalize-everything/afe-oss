@@ -1,16 +1,16 @@
 module
 
-public import fn.bsW.Spec
+public import fn.bsW.Model
 
 /-!
 # What `bsW` does to the bits of the C bit writer
 
 `bsW_cBits`: when the bit writer is well formed (`bsBuffOk`: `bsLive ≤ 32`, the bits of `bsBuff`
-below the live ones zero), `n ≤ 24` and `v < 2 ^ n`, the state `bsW` leaves (the fields and bytes
-of `Spec.bsWModel*`: `live / 8` bytes moved to `zbits`, `bsBuff` shifted by as many bytes and `v`
+below the live ones zero), `bsLive % 8 + n ≤ 32` and `v < 2 ^ n`, the state `bsW` leaves (that of
+`Machine.bsW_model`: `live / 8` bytes moved to `zbits`, `bsBuff` shifted by as many bytes and `v`
 or-ed in, `bsLive = live % 8 + n`) holds the bits it held before followed by the low `n` bits of
 `v`, most significant first, and is well formed again (`bsW_bsBuffOk`). Nothing here is about
-the machine: these are facts about numbers and lists, used by `Refines.lean`.
+the machine: these are facts about numbers and lists, used by `Writer.lean`.
 
 The proofs go bit by bit: `written n x = written n y` when `x` and `y` agree on their low `n`
 bits (`written_congr`), and `written (a + b) x` splits into the high `a` and the low `b` bits
@@ -61,9 +61,12 @@ theorem zBits_append (Z W : List (BitVec 8)) : zBits (Z ++ W) = zBits Z ++ zBits
 theorem zBits_singleton (b : BitVec 8) : zBits [b] = written 8 b.toNat := by
   simp [zBits]
 
-theorem needwBytes_zero' (b : BitVec 32) : needwBytes b 0 = [] := rfl
+theorem needwBytes_length (b : BitVec 32) (k : Nat) : (needwBytes b k).length = k := by
+  simp [needwBytes]
 
-theorem needwBytes_succ' (b : BitVec 32) (k : Nat) :
+@[simp] theorem needwBytes_zero (b : BitVec 32) : needwBytes b 0 = [] := rfl
+
+theorem needwBytes_succ (b : BitVec 32) (k : Nat) :
     needwBytes b (k + 1) = needwBytes b k ++ [((b <<< (8 * k)) >>> 24).setWidth 8] := by
   simp [needwBytes, List.range_succ]
 
@@ -72,10 +75,10 @@ theorem zBits_needwBytes (b : BitVec 32) :
     ∀ k, k ≤ 4 → zBits (needwBytes b k) = written (8 * k) (b.toNat / 2 ^ (32 - 8 * k)) := by
   intro k
   induction k with
-  | zero => intro _; simp [needwBytes_zero', written]
+  | zero => intro _; simp [written]
   | succ k ih =>
     intro hk
-    rw [needwBytes_succ', zBits_append, ih (by omega), show 8 * (k + 1) = 8 * k + 8 by omega,
+    rw [needwBytes_succ, zBits_append, ih (by omega), show 8 * (k + 1) = 8 * k + 8 by omega,
       written_add, zBits_singleton]
     congr 1
     · congr 1
@@ -116,7 +119,7 @@ theorem newBuff_bit (buff v : BitVec 32) (k r n p : Nat) (hrn : 1 ≤ r + n) (hp
 
 /-- `bsW_cBits` with `live = 8 k + r`, `r < 8`. -/
 theorem bsW_cBits_kr (Z : List (BitVec 8)) (buff v : BitVec 32) (k r n : Nat)
-    (hr : r < 8) (hok : bsBuffOk buff (8 * k + r)) (hn : n ≤ 24) (hv : v.toNat < 2 ^ n) :
+    (hr : r < 8) (hok : bsBuffOk buff (8 * k + r)) (hn : r + n ≤ 32) (hv : v.toNat < 2 ^ n) :
     cBits (Z ++ needwBytes buff k)
         ((buff <<< (8 * k)) ||| (v <<< ((32 - (r + n)) % 32))) (r + n) =
       cBits Z buff (8 * k + r) ++ written n v.toNat := by
@@ -157,11 +160,12 @@ theorem bsW_cBits_kr (Z : List (BitVec 8)) (buff v : BitVec 32) (k r n : Nat)
         simp
       · simp [h8]
 
-/-- **What `bsW` does to the bits** (`compress.c:58-77`): with the writer well formed, `n ≤ 24`
-and `v < 2 ^ n`, the state it leaves holds the bits of the state before, then the low `n` bits of
-`v`, most significant first. -/
+/-- **What `bsW` does to the bits** (`compress.c:58-77`): with the writer well formed, the
+`live % 8` bits `bsNEEDW` leaves and the `n` new ones fitting in 32, and `v < 2 ^ n`, the state it
+leaves holds the bits of the state before, then the low `n` bits of `v`, most significant
+first. -/
 theorem bsW_cBits (Z : List (BitVec 8)) (buff v : BitVec 32) (live n : Nat)
-    (hok : bsBuffOk buff live) (hn : n ≤ 24) (hv : v.toNat < 2 ^ n) :
+    (hok : bsBuffOk buff live) (hn : live % 8 + n ≤ 32) (hv : v.toNat < 2 ^ n) :
     cBits (Z ++ needwBytes buff (live / 8))
         ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32))) (live % 8 + n) =
       cBits Z buff live ++ written n v.toNat := by
@@ -169,9 +173,9 @@ theorem bsW_cBits (Z : List (BitVec 8)) (buff v : BitVec 32) (live n : Nat)
     (by rw [Nat.div_add_mod]; exact hok) hn hv
   rwa [Nat.div_add_mod] at h
 
-/-- `bsW` leaves the writer well formed (`n ≤ 24`, `v < 2 ^ n`). -/
+/-- `bsW` leaves the writer well formed (`live % 8 + n ≤ 32`, `v < 2 ^ n`). -/
 theorem bsW_bsBuffOk (buff v : BitVec 32) (live n : Nat) (hok : bsBuffOk buff live)
-    (hn : n ≤ 24) (hv : v.toNat < 2 ^ n) :
+    (hn : live % 8 + n ≤ 32) (hv : v.toNat < 2 ^ n) :
     bsBuffOk ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32)))
       (live % 8 + n) := by
   have hlive := hok.1

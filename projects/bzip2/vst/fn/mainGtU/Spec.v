@@ -4,14 +4,38 @@
     in its Gprog.
 
     [mainGtU] reads the block ([block]) and the quadrant values ([quadrant]), each with the 34
-    overshoot entries after the [nblock] of the block (BZ_N_OVERSHOOT, bzlib_private.h:189), and
-    reads and writes [*budget]. So the spec owns the two arrays under readable shares, and the
-    [Int32] at [budget] under a writable share, as three separate resources.
+    overshoot entries after the [nblock] of the block (BZ_N_OVERSHOOT, bzlib_private.h:186-189),
+    and reads and writes [*budget]. So the spec owns the two arrays under readable shares, and
+    the [Int32] at [budget] under a writable share, as three separate resources.
 
     The postcondition applies the Oracle function itself, [main_gt]
     ([Bzip2Spec.Gt.main_gt], the Rocq copy of [Bzip2.Oracle.Compress.MainSort.gt],
     rocqspec/theories/Gt.v), to the arguments: the C returns its first component, [True] (1) or
-    [False] (0) (bzlib_private.h:49-50), and leaves its second in [*budget]. *)
+    [False] (0) (bzlib_private.h:49-50), and leaves its second in [*budget]. The arrays are
+    unchanged.
+
+    The preconditions, and why [mainSimpleSort]'s calls meet them:
+    - [8 <= nblock]: keeps every read in the arrays (below). Every call has [nblock >= 10000]:
+      [BZ2_blockSort] sorts shorter blocks with [fallbackSort] (blocksort.c:1044-1045);
+    - [nblock + 8 <= Int.max_signed]: [k = nblock + 8] (blocksort.c:408) is an [Int32].
+      [nblock < 900000] (bzlib.c:160, 194);
+    - [0 <= i1, i2 <= nblock + 14]: a call passes [ptr[j-h] + d] and [v + d], a place of the
+      block plus a depth [d <= 15] ([mainQSort3] starts at [d = BZ_N_RADIX = 2],
+      blocksort.c:897-900, and pushes [d + 1] only when [d <= MAIN_QSORT_DEPTH_THRESH = 14],
+      blocksort.c:617, 649-651, 692, 704, so it calls [mainSimpleSort] with [d <= 15]). The twelve
+      comparisons then read up to [nblock + 25], and each round from a place of at most
+      [nblock + 26] reads up to [nblock + 33] and ends at most at [nblock + 26] again
+      (Gt.v, [mgt_wrap_range], which needs [8 <= nblock]). [i1 <> i2] (the [AssertD] of
+      blocksort.c:358, empty without [BZ_DEBUG], bzlib_private.h:70) is not needed;
+    - the block holds [nblock + 34] bytes and the quadrant [nblock + 34] [UInt16]s:
+      [mainSort] sets the quadrant to 0 and copies the block's first 34 bytes after its end
+      (blocksort.c:770-798) before it sorts;
+    - [budget <= Int.max_signed] and [Int.min_signed <= (main_gt ...).2]: [*budget] is an
+      [Int32], and so is every value [( *budget)--] (blocksort.c:464) gives it. The C lowers
+      [*budget] once per round that runs to its end, down to [(main_gt ...).2]; below
+      [Int.min_signed] that would be a signed overflow. This is the exact condition, a
+      function of the arguments. [Int.min_signed + (nblock / 8 + 2) <= budget] implies it
+      (Gt.v, [main_gt_budget]: at most [nblock / 8 + 2] rounds). *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.blocksort_env.
 From Bzip2Spec Require Import Gt.
@@ -35,7 +59,8 @@ Definition mainGtU_spec : ident * funspec :=
           (Zlength B = n + 34)%Z; (Zlength Q = n + 34)%Z;
           Forall (fun x => 0 <= x <= Byte.max_unsigned) B;
           Forall (fun x => 0 <= x <= 65535) Q;
-          Int.min_signed + (n / 8 + 2) <= budget <= Int.max_signed)
+          budget <= Int.max_signed;
+          Int.min_signed <= snd (main_gt B Q n i1 i2 budget))
     PARAMS (Vint (Int.repr i1); Vint (Int.repr i2); bp; qp; Vint (Int.repr n); gp)
     SEP (data_at shb (tarray tuchar (n + 34)) (ints B) bp;
          data_at shq (tarray tushort (n + 34)) (ints Q) qp;

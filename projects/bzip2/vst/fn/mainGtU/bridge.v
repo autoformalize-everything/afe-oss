@@ -13,7 +13,8 @@
       (blocksort.c:460-466) with [k] and [*budget = budget] as they were at its start.
     [main_gt_rest12] and [mgt_loop_rest8] start them; [mgt_rest12_ne], [mgt_rest12_eq],
     [mgt_rest8_ne_block], [mgt_rest8_ne_quadrant] and [mgt_rest8_eq] take one comparison;
-    [mgt_rest12_0] and [mgt_rest8_0] end them. *)
+    [mgt_rest12_0] and [mgt_rest8_0] end them. [mgt_loop_budget_le] bounds the budget the
+    loop leaves, and [mgt_wrap_ge] and [mgt_wrap_lt] give [mgt_wrap] in its two cases. *)
 From stdpp Require Import prelude.
 From VST.zlist Require Import sublist.
 From Bzip2Spec Require Import Gt.
@@ -141,6 +142,12 @@ Lemma mgt_rest8_0 B Q n i j k budget :
     if Z_lt_dec (k - 8) 0 then (false, budget - 1)
     else mgt_loop B Q n (mgt_wrap n i) (mgt_wrap n j) (k - 8) (budget - 1).
 Proof. unfold mgt_rest8. simpl. rewrite !Z.add_0_r. reflexivity. Qed.
+
+(** The loop only lowers the budget: what it leaves is at most what it is entered with. So at
+    [( *budget)--] (blocksort.c:464) the value it computes is at least what [mainGtU] leaves
+    in the end, [(main_gt ...).2], which the funspec asks to be an [int] (Spec.v). *)
+Lemma mgt_loop_budget_le B Q n i j k budget : snd (mgt_loop B Q n i j k budget) <= budget.
+Proof. unfold mgt_loop. apply (proj2 (mgt_rounds_budget B Q n _ i j k budget)). Qed.
 
 (** [mgt_wrap] (blocksort.c:460-461) in its two cases. *)
 Lemma mgt_wrap_ge n i : n <= i -> mgt_wrap n i = i - n.

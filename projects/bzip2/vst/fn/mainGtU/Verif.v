@@ -25,11 +25,11 @@
     [nblock + 33] in a round, which starts at a place of at most [nblock + 26], Gt.v's
     [mgt_wrap_range]); every read is of an initialized value of its type ([tc_val_uchar_ints],
     [tc_val_ushort_ints]); [k -= 8] (blocksort.c:463) and [( *budget) - 1] (464) do not
-    overflow an [int]: [k] stays in [-8 .. nblock + 8], and [*budget] stays at least
-    [Int.min_signed + (k + 8) / 8], which the precondition on [budget] gives at the start
-    ([k = nblock + 8]). [i1++], [i2++] (unsigned) never wrap: the places stay in
-    [0 .. nblock + 34]. [k = nblock + 8] (408) is an unsigned sum stored in an [int]; with
-    [nblock + 8 <= Int.max_signed] it is the number [nblock + 8].
+    overflow an [int]: [k] stays in [-8 .. nblock + 8]; [( *budget) - 1] is at least the
+    budget [mainGtU] leaves in the end, [(main_gt ...).2] (bridge.v, [mgt_loop_budget_le]),
+    which the precondition puts at [Int.min_signed] or above. [i1++], [i2++] (unsigned) never
+    wrap: the places stay in [0 .. nblock + 34]. [k = nblock + 8] (408) is an unsigned sum
+    stored in an [int]; with [nblock + 8 <= Int.max_signed] it is the number [nblock + 8].
 
     [mainGtU] calls nothing (its Clight has no [Scall]; the [AssertD] of blocksort.c:358 is
     empty without [BZ_DEBUG], bzlib_private.h:70), so [Gprog] holds only its own spec (with
@@ -108,10 +108,6 @@ Qed.
 Lemma entail_local_prop {cs : compspecs} (Delta : tycontext) (P : environ -> mpred) (Q : Prop) :
   Q -> ENTAIL Delta, P |-- local (liftx Q).
 Proof. intros HQ rho. unfold local, lift1, liftx. simpl. apply prop_right. exact HQ. Qed.
-
-(** [k / 8] before and after [k -= 8]: [(k + 8) / 8 = k / 8 + 1]. *)
-Lemma div8_succ k : (k + 8) / 8 = k / 8 + 1.
-Proof. rewrite <- (Z.div_add k 1 8) by lia. f_equal. Qed.
 
 (** * One comparison *)
 
@@ -218,7 +214,7 @@ Ltac cmp8_step a b HB HQ Hst :=
 Lemma body_mainGtU : semax_body Vprog Gprog f_mainGtU mainGtU_spec.
 Proof.
 start_function.
-rename H5 into HB, H6 into HQ.
+rename H5 into HB, H6 into HQ, H8 into HMin.
 assert (Hst : main_gt B Q n i1 i2 budget = mgt_rest12 B Q n 12 i1 i2 budget)
   by apply main_gt_rest12.
 (* blocksort.c:359-406: the twelve comparisons *)
@@ -229,8 +225,7 @@ rewrite add_repr.
 (* blocksort.c:410-466: do { ... } while (k >= 0); *)
 forward_loop
   (EX i : Z, EX j : Z, EX k : Z, EX bc : Z,
-    PROP (0 <= i <= n + 26; 0 <= j <= n + 26; 0 <= k <= n + 8;
-          Int.min_signed + (k + 8) / 8 <= bc <= Int.max_signed;
+    PROP (0 <= i <= n + 26; 0 <= j <= n + 26; 0 <= k <= n + 8; bc <= Int.max_signed;
           main_gt B Q n i1 i2 budget = mgt_loop B Q n i j k bc)
     LOCAL (temp _i1 (Vint (Int.repr i)); temp _i2 (Vint (Int.repr j));
            temp _k (Vint (Int.repr k)); temp _block bp; temp _quadrant qp;
@@ -240,8 +235,7 @@ forward_loop
          data_at shg tint (Vint (Int.repr bc)) gp))
   continue:
   (EX i : Z, EX j : Z, EX k : Z, EX bc : Z,
-    PROP (0 <= i <= n + 26; 0 <= j <= n + 26; -8 <= k <= n;
-          Int.min_signed + (k + 8) / 8 <= bc <= Int.max_signed;
+    PROP (0 <= i <= n + 26; 0 <= j <= n + 26; -8 <= k <= n; bc <= Int.max_signed;
           main_gt B Q n i1 i2 budget =
             if Z_lt_dec k 0 then (false, bc) else mgt_loop B Q n i j k bc)
     LOCAL (temp _i1 (Vint (Int.repr i)); temp _i2 (Vint (Int.repr j));
@@ -259,7 +253,6 @@ forward_loop
         data_at shg tint (Vint (Int.repr (snd (main_gt B Q n i1 i2 budget)))) gp)).
 - (* entry: i1 + 12, i2 + 12, k = nblock + 8, the budget as passed *)
   Exists (i1 + 12) (i2 + 12) (n + 8) budget.
-  assert (Hd : (n + 8 + 8) / 8 = n / 8 + 2) by (rewrite div8_succ, div8_succ; lia).
   entailer!.
 - (* a round: blocksort.c:411-464 *)
   clear Hst.
@@ -277,16 +270,15 @@ forward_loop
   { forward. rewrite (mgt_wrap_ge n (j + 8)) by lia. entailer!. }
   { forward. rewrite (mgt_wrap_lt n (j + 8)) by lia. entailer!. }
   (* blocksort.c:463-464: k -= 8 and ( *budget)--, which need k - 8 and bc - 1 to fit an
-     int: bc >= Int.min_signed + k / 8 + 1 *)
-  pose proof (div8_succ k) as Hk8.
-  assert (0 <= k / 8) by (apply Z.div_pos; lia).
+     int: bc - 1 is at least the budget mainGtU leaves, which is at least Int.min_signed *)
+  assert (Hbc : snd (main_gt B Q n i1 i2 budget) <= bc - 1).
+  { rewrite Hst. destruct (Z_lt_dec (k - 8) 0); [simpl; lia | apply mgt_loop_budget_le]. }
   forward. (* k -= 8 *)
   forward. (* t'1 = *budget *)
   forward. (* *budget = t'1 - 1 *)
   Exists (mgt_wrap n (i + 8)) (mgt_wrap n (j + 8)) (k - 8) (bc - 1).
   pose proof (mgt_wrap_range n i ltac:(lia) ltac:(lia)).
   pose proof (mgt_wrap_range n j ltac:(lia) ltac:(lia)).
-  replace (k - 8 + 8) with k by lia.
   entailer!.
 - (* the test, blocksort.c:466 *)
   clear Hst.

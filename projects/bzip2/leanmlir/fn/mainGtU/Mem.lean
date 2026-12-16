@@ -16,11 +16,12 @@ them (patch `0001`, `Bzip2LeanMLIR.storeBits`).
 * `Disj`: two bit ranges that do not overlap; `Live s p m`: `p` points at `m` bytes of a live
   block.
 
-These are the general memory facts of `fn/bsW/Mem.lean` (themselves those of
-`fn/BZ2_hbCreateDecodeTables/Mem.lean`), copied here unchanged but for the namespace rather than
-imported from another function's directory (`trial/CONTRACT.md` §3 lets a task import its
-callees' directories, and `mainGtU` has no callees); they are not yet in the shared library
-`Bzip2LeanMLIR/`, and the results record lists the move as a follow-up.
+These are the definitions and lemmas of `fn/bsW/Mem.lean` (the general memory facts of
+`fn/BZ2_hbCreateDecodeTables/Mem.lean`, without that function's `Words`, `Bytes` and `Syms`, plus
+`Disj.of_le`), copied here unchanged but for the namespace (the import and this docstring differ
+too) rather than imported from another function's directory (`trial/CONTRACT.md` §3 lets a task
+import its callees' directories, and `mainGtU` has no callees); they are not yet in the shared
+library `Bzip2LeanMLIR/`, and the results record lists the move as a follow-up.
 -/
 
 namespace Bzip2LeanMLIR.Fn.mainGtU

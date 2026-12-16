@@ -1,0 +1,164 @@
+(** Tactics for the side conditions of the RefinedC proof of [mainGtU]
+    (upstream/blocksort.c:345-469), which mgt_rc.v hands to RefinedC. This file does not load
+    ssreflect (RefinedC's [typing] does), so [rewrite] here is Rocq's own, with [in H] and
+    [by tac]. *)
+From stdpp Require Import prelude.
+From bzip2rc.fn.mainGtU.mainGtU Require Export mgt_facts.
+Local Open Scope Z_scope.
+
+(** * Evaluating [main_gt] along a path of the C
+
+    A side condition about [main_gt B Q n a b bv] holds at the end of a path through the C: the
+    path has read the entries of [block] and [quadrant] ([B !! Z.to_nat i = Some x]) and has
+    taken branches on them ([x = y], [x ≠ y], [n ≤ i], ...). [mgt_eval E] takes the equation
+    [E : main_gt ... = R] (the loop invariant's, or [main_gt_start]) and rewrites [R] one C step
+    at a time with the step lemmas of mgt_facts.v, until it is the state the path ends in. *)
+
+(** The right side of the equation [E]. *)
+Ltac rhs_of E := lazymatch type of E with _ = ?R => R end.
+
+(** The value the C read at place [i] of [l]. *)
+Ltac mgt_val l i :=
+  match goal with
+  | H : l !! Z.to_nat i = Some ?x |- _ => x
+  | H : l !! Z.to_nat ?k = Some ?x |- _ => let _ := constr:(ltac:(lia) : i = k) in x
+  end.
+
+Ltac mgt_lookup :=
+  lazymatch goal with
+  | |- ?l !! Z.to_nat ?i = Some ?x =>
+      first [ assumption
+            | match goal with
+              | H : l !! Z.to_nat ?k = Some x |- _ =>
+                  replace (Z.to_nat i) with (Z.to_nat k) by (f_equal; lia); exact H
+              end ]
+  end.
+
+(** The branch the path took on [x] and [y]: first from its branch conditions as they are in the
+    context ([x = y] after [subst] is [x] twice), then with [lia]. *)
+Ltac mgt_eq_fast := first [ reflexivity | assumption | symmetry; assumption ].
+Ltac mgt_neq_fast := first [ assumption | apply not_eq_sym; assumption ].
+
+Ltac mgt_cmp12_step E :=
+  let R := rhs_of E in
+  lazymatch R with
+  | context [mgt_cmp12 ?B (S ?m) ?i ?j] =>
+      let x := mgt_val B i in
+      let y := mgt_val B j in
+      first [ rewrite (mgt_cmp12_eq B m i j x y) in E; [|mgt_lookup|mgt_lookup|mgt_eq_fast]
+            | rewrite (mgt_cmp12_ne B m i j x y) in E; [|mgt_lookup|mgt_lookup|mgt_neq_fast]
+            | rewrite (mgt_cmp12_eq B m i j x y) in E; [|mgt_lookup|mgt_lookup|lia]
+            | rewrite (mgt_cmp12_ne B m i j x y) in E; [|mgt_lookup|mgt_lookup|lia] ]
+  | context [mgt_cmp12 ?B O ?i ?j] => change (mgt_cmp12 B O i j) with (@None bool) in E
+  end.
+
+(** At a place where the bytes are equal the C reads the quadrant values too. *)
+Ltac mgt_cmp8_eq_step E B Q m i j x y :=
+  let s := mgt_val Q i in
+  let t := mgt_val Q j in
+  first [ rewrite (mgt_cmp8_eq B Q m i j x y s t) in E;
+            [|mgt_lookup|mgt_lookup|mgt_lookup|mgt_lookup|mgt_eq_fast|mgt_eq_fast]
+        | rewrite (mgt_cmp8_qne B Q m i j x y s t) in E;
+            [|mgt_lookup|mgt_lookup|mgt_lookup|mgt_lookup|mgt_eq_fast|mgt_neq_fast]
+        | rewrite (mgt_cmp8_eq B Q m i j x y s t) in E;
+            [|mgt_lookup|mgt_lookup|mgt_lookup|mgt_lookup|lia|lia]
+        | rewrite (mgt_cmp8_qne B Q m i j x y s t) in E;
+            [|mgt_lookup|mgt_lookup|mgt_lookup|mgt_lookup|lia|lia] ].
+
+Ltac mgt_cmp8_step E :=
+  let R := rhs_of E in
+  lazymatch R with
+  | context [mgt_cmp8 ?B ?Q (S ?m) ?i ?j] =>
+      let x := mgt_val B i in
+      let y := mgt_val B j in
+      first [ rewrite (mgt_cmp8_ne B Q m i j x y) in E; [|mgt_lookup|mgt_lookup|mgt_neq_fast]
+            | mgt_cmp8_eq_step E B Q m i j x y
+            | rewrite (mgt_cmp8_ne B Q m i j x y) in E; [|mgt_lookup|mgt_lookup|lia] ]
+  | context [mgt_cmp8 ?B ?Q O ?i ?j] => change (mgt_cmp8 B Q O i j) with (@None bool) in E
+  end.
+
+(** [while (k >= 0)] once the sign of [k] is known. *)
+Ltac mgt_sign := first [ assumption | lia ].
+Ltac mgt_cond_step E :=
+  let R := rhs_of E in
+  lazymatch R with
+  | context [mgt_cond ?B ?Q ?n ?i ?j ?k ?bu] =>
+      first [ rewrite (mgt_cond_nonneg B Q n i j k bu) in E by mgt_sign
+            | rewrite (mgt_cond_neg B Q n i j k bu) in E by mgt_sign ]
+  end.
+
+(** A round, once the path has read its first place. *)
+Ltac mgt_loop_step E :=
+  let R := rhs_of E in
+  lazymatch R with
+  | context [mgt_loop ?B ?Q ?n ?i ?j ?k ?bu] =>
+      lazymatch i with context [mgt_wrap] => fail | _ => idtac end;
+      let _ := mgt_val B i in
+      rewrite (mgt_loop_round B Q n i j k bu) in E
+  end.
+
+Ltac mgt_eval E :=
+  repeat first [ mgt_cmp12_step E
+               | mgt_cmp8_step E
+               | progress (cbn iota beta in E)
+               | mgt_cond_step E
+               | mgt_loop_step E ].
+
+(** [if (i1 >= nblock) i1 -= nblock;] for the places at the end of a round. *)
+Ltac mgt_wrap_solve :=
+  lazymatch goal with
+  | |- mgt_wrap ?n ?i = _ =>
+      first [ rewrite (mgt_wrap_ge n i) by lia | rewrite (mgt_wrap_lt n i) by lia ]; lia
+  | |- _ = mgt_wrap ?n ?i =>
+      first [ rewrite (mgt_wrap_ge n i) by lia | rewrite (mgt_wrap_lt n i) by lia ]; lia
+  end.
+
+Ltac mgt_cond_goal :=
+  repeat match goal with
+  | |- context [mgt_cond ?B ?Q ?n ?i ?j ?k ?bu] =>
+      first [ rewrite (mgt_cond_neg B Q n i j k bu) by lia
+            | rewrite (mgt_cond_nonneg B Q n i j k bu) by lia ]
+  end.
+
+Ltac mgt_finish :=
+  cbn [fst snd]; mgt_cond_goal;
+  first [ reflexivity
+        | done
+        | f_equal; first [ mgt_wrap_solve | lia ] ].
+
+(** [( *budget)--] (blocksort.c:464) at the end of a round that ran to its end: the budget [c] it
+    lowers is above the Oracle's final budget, which the precondition bounds below by [min_int
+    i32]. Evaluating [main_gt] along the path gives a final budget of [mgt_cond ... (c - 1)] or
+    [mgt_loop ... (c - 1)], at most [c - 1] ([mgt_cond_budget_le], [mgt_loop_budget_le]). *)
+Ltac mgt_budget :=
+  match goal with
+  | Hb : _ ≤ (main_gt ?B ?Q ?n ?a ?b ?bv).2 |- _ =>
+      let E := fresh "E" in
+      first [ match goal with H : main_gt B Q n a b bv = _ |- _ => pose proof H as E end
+            | pose proof (main_gt_start B Q n a b bv) as E ];
+      mgt_eval E;
+      let Hf := fresh "Hf" in
+      pose proof Hb as Hf; rewrite E in Hf; clear E; cbn [fst snd] in Hf;
+      try lazymatch type of Hf with
+          | context [mgt_cond ?B' ?Q' ?n' ?i ?j ?k ?c] =>
+              pose proof (mgt_cond_budget_le B' Q' n' i j k c)
+          | context [mgt_loop ?B' ?Q' ?n' ?i ?j ?k ?c] =>
+              pose proof (mgt_loop_budget_le B' Q' n' i j k c)
+          end;
+      lia
+  end.
+
+(** The [rc::tactics] of the spec. A side condition about [main_gt] is the precondition on the
+    final budget, carried by the loop invariant, or is evaluated along its path; the others are
+    arithmetic, or the bound of [( *budget)--]. *)
+Ltac mgt_solve :=
+  lazymatch goal with
+  | |- context [main_gt ?B ?Q ?n ?a ?b ?bv] =>
+      first [ assumption
+            | let E := fresh "E" in
+              first [ match goal with H : main_gt B Q n a b bv = _ |- _ => pose proof H as E end
+                    | pose proof (main_gt_start B Q n a b bv) as E ];
+              mgt_eval E; rewrite E; clear E;
+              mgt_finish ]
+  | _ => first [ lia | mgt_budget ]
+  end.

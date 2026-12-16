@@ -6,9 +6,10 @@ import Bzip2.Proofs.Compress.Writer
 The C keeps the bits it has written in `zbits[0..numZ)` and the top `bsLive` bits of `bsBuff`
 (`bzlib_private.h:219`, `232`, `241-242`); `bsW` (`compress.c:71-78`) first moves the whole
 bytes of `bsBuff` to `zbits` (`bsNEEDW`, `compress.c:58-67`) and then or-s `v` in just below the
-live bits (`compress.c:76`). The Oracle's `BitWriter` keeps whole bytes in `buf` and at most 7
-pending bits in `acc`, and `writeBits` or-s the value in first and then pushes the whole bytes
-(`trial/oracle-map.tsv`).
+live bits (`compress.c:76`). The Oracle's `BitWriter` (`oracle/Bzip2/Oracle/BitIO.lean:83-90`)
+keeps whole bytes in `buf` and at most 7 pending bits in `acc`, and `writeBits`
+(`BitIO.lean:109-114`) or-s the value in first and then pushes the whole bytes (its private
+`flush`, `BitIO.lean:101-106`); `trial/oracle-map.tsv` gives this abstraction for `bsW`.
 
 * `writer Z buff live` is the Oracle's writer that the C's state holds, with `Z` the bytes
   `zbits[0..numZ)`, `buff` the bits of `bsBuff` and `live` the value of `bsLive`: `buf` is `Z`

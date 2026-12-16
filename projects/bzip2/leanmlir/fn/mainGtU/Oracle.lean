@@ -18,7 +18,10 @@ its loops (`gt_eq`): `cmp12`, the first twelve comparisons (`blocksort.c:360-406
   when `k - 8 < 0`, else the rounds from the next state;
 * `budget_le`: the rounds never raise the budget, and `contR_le`: a round that ends without an
   answer leaves at most `bud - 1`. The C's `(*budget)--` (`blocksort.c:464`) is a signed
-  decrement; these bound the budgets it passes through by the one the Oracle returns.
+  decrement; these bound the budgets it passes through by the one the Oracle returns;
+* `gt_budget_ge`: `gt` lowers the budget by at most `(n + 8) / 8 + 1`, so a caller whose budget
+  is at least `-2^31 + (n + 8) / 8 + 1` meets `mainGtU_refines`'s condition that the budget
+  returned is at least `-2^31`.
 -/
 
 namespace Bzip2LeanMLIR.Fn.mainGtU
@@ -157,5 +160,71 @@ theorem contR_le (B : ByteArray) (Q : Array Nat) (n : Nat) (k bud : Int) (i j : 
   split_ifs
   · exact Int.le_refl (bud - 1)
   · exact budget_le B Q n _ _ _ _ _ rfl
+
+/-- An answer of the first twelve comparisons carries the budget they were given. -/
+theorem cmp12_some (B : ByteArray) (budget : Int) (a b : Nat) (v : Bool × Int)
+    (h : (cmp12 B budget a b).1 = some v) : v.2 = budget := by
+  have hx := forIn_range_exit (step12 B budget) (fun _ s => s.1 = none)
+    (fun _ s => ∃ v, s.1 = some v ∧ v.2 = budget) 12
+    (fun t s _ hs => by
+      obtain ⟨s1, x, y⟩ := s
+      dsimp only at hs
+      subst hs
+      by_cases hb : (B.get! x).toNat = (B.get! y).toNat
+      · exact Or.inl ⟨_, step12_of_eq hb, rfl⟩
+      · exact Or.inr ⟨_, step12_of_ne hb, _, rfl, rfl⟩)
+    (none, a, b) rfl
+  unfold cmp12 at h
+  rcases hx with hx | ⟨t, _, v', hv', hv2⟩
+  · rw [hx] at h
+    cases h
+  · rw [hv'] at h
+    cases h
+    exact hv2
+
+/-- The rounds from `k = m` lower the budget by at most `m / 8 + 1`: one per round, and a round
+starts at most `m / 8 + 1` times (`k` falls by 8 each time, `blocksort.c:463-466`). -/
+theorem budget_ge (B : ByteArray) (Q : Array Nat) (n : Nat) :
+    ∀ (m i j : Nat) (k bud : Int), k = m →
+      bud - ((m / 8 + 1 : Nat) : Int) ≤ (verdict (loopFrom B Q n (none, i, j, k, bud))).2 := by
+  intro m
+  induction m using Nat.strong_induction_on with
+  | _ m ih =>
+    intro i j k bud hm
+    rw [verdict_loopFrom]
+    unfold contR
+    generalize hr : cmp8 B Q bud i j = r
+    obtain ⟨r1, ri, rj⟩ := r
+    rcases r1 with _ | v
+    · dsimp only
+      split_ifs with hk
+      · show bud - ((m / 8 + 1 : Nat) : Int) ≤ bud - 1
+        omega
+      · have := ih (m - 8) (by omega) (wrapped n ri) (wrapped n rj) (k - 8) (bud - 1)
+          (by omega)
+        omega
+    · dsimp only
+      have := cmp8_some B Q bud i j v (by rw [hr])
+      omega
+
+/-- `gt` lowers the budget by at most `(n + 8) / 8 + 1`, the number of rounds from
+`k = n + 8` (`blocksort.c:408`): so a call with a budget of at least
+`-2^31 + (n + 8) / 8 + 1` leaves one of at least `-2^31`. -/
+theorem gt_budget_ge (B : ByteArray) (Q : Array Nat) (n a b : Nat) (budget : Int) :
+    budget - (((n + 8) / 8 + 1 : Nat) : Int) ≤ (gt B Q n a b budget).2 := by
+  have hc : cmp12 B budget a b =
+      forIn (m := Id) (List.range' 0 12) (none, a, b) (step12 B budget) := by
+    unfold cmp12
+    rw [Std.Legacy.Range.forIn_eq_forIn_range']
+    rfl
+  rw [gt_cont12, ← hc]
+  unfold cont12
+  generalize hr : cmp12 B budget a b = r
+  obtain ⟨r1, ri, rj⟩ := r
+  rcases r1 with _ | v
+  · exact budget_ge B Q n (n + 8) ri rj _ budget (by omega)
+  · dsimp only
+    have := cmp12_some B budget a b v (by rw [hr])
+    omega
 
 end Bzip2LeanMLIR.Fn.mainGtU

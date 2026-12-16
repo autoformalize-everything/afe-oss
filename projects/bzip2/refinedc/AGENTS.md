@@ -191,6 +191,16 @@ attempts. Most of the cost was one problem, a check that never ends:
   `perm[nPerm..a)` as `uninit`. That is weaker than "unchanged" but enough for the only caller,
   where `nPerm = alphaSize` (`cdt_nperm_all`).
 
+## Recipes from the probe (`add_pair_to_block`, `bsW`)
+
+- **Unsigned wrap-around needs a rule of your own.** RefinedC's typing rule for `<<` on unsigned
+  ints (`theories/typing/int.v`) asks the result to be `<= max_int`, so `blockCRC << 8` and
+  `bsBuff << n` fail, though C defines them as wrapping. Both functions proved a wrapping rule from
+  Caesium's semantics: `apb_shl.v` and `bsw_shl.v`, separate copies. If yours needs one too, copy
+  one of them, or better, move it to a track-wide file and import it there.
+- **Structs:** own only the fields the function touches, and give the rest as a frame of any
+  types. `add_pair_to_block` names 6 of `EState`'s 39 fields.
+
 ## Known limits of the toolchain (from setup's L0 sweep)
 
 `results/<f>.toml` of each function says whether RefinedC ingests it. The 16 with

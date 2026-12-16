@@ -1,8 +1,48 @@
 function = "mainGtU"
-level = "L0"
-theorems = ["Bzip2VST.Fn.mainGtU.L0.ingested"]
-oracle = ""
-preconditions = []
+level = "L3"
+theorems = ["Bzip2VST.Fn.mainGtU.Verif.body_mainGtU",
+            "Bzip2VST.Fn.mainGtU.L0.ingested"]
+oracle = "Bzip2Spec.Gt.main_gt"
+preconditions = [
+  "block (the third parameter, bp) points to an array of nblock + 34 unsigned chars, data_at shb (tarray tuchar (nblock + 34)) (ints B) bp, under a readable share (readable_share shb: mainGtU only reads it). It holds B: Zlength B = nblock + 34 (the block and the BZ_N_OVERSHOOT = 34 bytes after it, bzlib_private.h:186-189), every entry of B in 0..255",
+  "quadrant (the fourth parameter, qp) points to an array of nblock + 34 UInt16s, data_at shq (tarray tushort (nblock + 34)) (ints Q) qp, under a readable share (readable_share shq: mainGtU only reads it). It holds Q: Zlength Q = nblock + 34, every entry of Q in 0..65535",
+  "budget (the sixth parameter, gp) points to an Int32 holding budget, data_at shg tint (Vint (Int.repr budget)) gp, under a writable share (writable_share shg: mainGtU reads and writes it), with budget <= Int.max_signed = 2^31 - 1",
+  "the block, the quadrant and *budget are disjoint (three separate data_at in SEP)",
+  "8 <= nblock",
+  "nblock + 8 <= Int.max_signed = 2^31 - 1: k = nblock + 8 (blocksort.c:408) is an Int32",
+  "0 <= i1 <= nblock + 14 and 0 <= i2 <= nblock + 14",
+  "Int.min_signed <= (main_gt B Q nblock i1 i2 budget).2: the budget mainGtU leaves, *budget less one per round of the do-while loop (blocksort.c:410-466) that runs to its end, is at least -2^31, so ( *budget)-- (blocksort.c:464) never overflows. This is the exact condition for that, a function of the arguments; -2^31 + nblock / 8 + 2 <= budget implies it (Bzip2Spec.Gt.main_gt_budget: at most nblock / 8 + 2 rounds)",
+]
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.blocksort.f_mainGtU (clight/blocksort.v), from upstream/blocksort.c:345-469."
+notes = """
+Statement (fn/mainGtU/Spec.v, mainGtU_spec). Under the preconditions, mainGtU returns Val.of_bool (fst (main_gt B Q nblock i1 i2 budget)), 1 for true and 0 for false as True and False are (bzlib_private.h:49-50), and leaves *budget = snd (main_gt B Q nblock i1 i2 budget); the block and the quadrant are unchanged. main_gt is Bzip2Spec.Gt.main_gt (rocqspec/theories/Gt.v), the Rocq copy of Bzip2.Oracle.Compress.MainSort.gt, which Gt.v's header names as the Oracle function itself. The funspec applies it directly to the C's arguments: the block B and the quadrant Q with their 34 overshoot entries, n = nblock, a = i1, b = i2, and budget, as trial/oracle-map.tsv:23 maps them ((Bool, *budget) = Bool x Int).
+
+How (fn/mainGtU/bridge.v, Verif.v). bridge.v names what is left of main_gt from the C's variables, with one lemma per C comparison: mgt_rest12 for the twelve comparisons (blocksort.c:359-406), mgt_rest8 for the eight of a round (411-458), and the copy's mgt_loop for the do-while loop (410-466); it keeps std++ out of the VST files. Verif.v walks the twelve comparisons and the eight of each round with two tactics (cmp12_step, cmp8_step), holding the equation "main_gt of the arguments = the rest from the current i1, i2, k and *budget" in a hypothesis. The loop's invariant (at its head), its continue: assertion (before the test k >= 0) and its break: assertion state the same with mgt_loop. Every return of the C returns main_gt's first component: return (c1 > c2) and return (s1 > s2) at the first entries that differ, return False (468) when the loop ends.
+
+What VST checks (L1). No undefined behaviour in the Clight of mainGtU:
+- every read block[i1], block[i2], quadrant[i1], quadrant[i2] is in its array (0 <= place < nblock + 34) and reads an initialized value of its type. The twelve comparisons read places up to i1 + 11 <= nblock + 25. A round starts at a place of at most nblock + 26 and reads up to nblock + 33; with 8 <= nblock, the places it moves past the end are brought back to at most nblock + 26 (Gt.v, mgt_wrap_range);
+- k -= 8 (blocksort.c:463) and ( *budget) - 1 (464) do not overflow an int. k stays in -8..nblock + 8. ( *budget) - 1 is at least the budget the call leaves (bridge.v, mgt_loop_budget_le), which the precondition puts at -2^31 or above.
+mainGtU has no shift, no division and no signed +. i1++, i2++ and i1 -= nblock are UInt32 operations and never wrap: the places stay in 0..nblock + 34. k = nblock + 8 (408) is a UInt32 sum stored in an Int32; under nblock + 8 <= Int.max_signed it is the number nblock + 8.
+
+Termination is not shown (no terminates field): semax_body is partial correctness. The loop runs at most nblock / 8 + 2 rounds (k falls by 8 from nblock + 8, and the loop stops once k < 0), but no theorem says that the function returns.
+
+What is not assumed. i1 <> i2: the AssertD of blocksort.c:358 is empty without BZ_DEBUG (bzlib_private.h:62-71) and absent from the Clight, and the proof does not need it, so the statement also covers i1 = i2. Gt.v's header (line 58) lists i1 <> i2 among what a proof assumes; this one does not. Nothing is assumed about the contents of B and Q beyond their ranges: the statement holds whether or not the overshoot repeats the block's start.
+
+The caller meets the preconditions. The one caller, mainSimpleSort (blocksort.c:514-516, 528-530, 542-544), is at L0 on this track, so no proof uses mainGtU_spec yet. From the C:
+- nblock >= 10000: BZ2_blockSort sorts shorter blocks with fallbackSort and calls mainSort only otherwise (blocksort.c:1044-1045, 1068). nblock < 900000 (blockSize100k <= 9 and nblockMAX = 100000 * blockSize100k - 19, bzlib.c:160, 194), so nblock + 8 <= Int.max_signed;
+- i1 and i2 are ptr[j-h] + d and v + d: a place of the block (below nblock) plus the depth d. mainQSort3 starts at d = BZ_N_RADIX = 2 (blocksort.c:897-900) and pushes d + 1 (692, 704) only after its test d > MAIN_QSORT_DEPTH_THRESH = 14 (617, 649-650) failed, so it calls mainSimpleSort (651) with d <= 15, and i1, i2 <= nblock - 1 + 15 = nblock + 14. These bounds are tight: from nblock + 15, a run of equal rotations reads past the arrays (Gt.v's header);
+- the block and the quadrant: block is s->block = arr2 (bzlib.c:198, blocksort.c:1034) and quadrant = &block[i], with i = nblock + 34 rounded up to even (blocksort.c:1052-1054). arr2 has (n + 34) * 4 bytes with n = 100000 * blockSize100k >= nblock (bzlib.c:176-178), so it holds the first nblock + 34 bytes and, after them, the nblock + 34 UInt16s from quadrant. mainSort sets the quadrant to 0 and copies the block's first 34 bytes after its end before it sorts (blocksort.c:770-798), so both are initialized. budget is BZ2_blockSort's local Int32 budget, passed as &budget (blocksort.c:1040, 1068), a separate object;
+- the budget condition holds exactly when the call's ( *budget)-- does not overflow, so a call that has no undefined behaviour meets it. A proof of mainSimpleSort can show it from -2^31 + nblock / 8 + 2 <= *budget (main_gt_budget). The budget starts at nblock * ((wfact - 1) / 3) >= 0 (blocksort.c:1063-1066), and the sorts stop once *budget < 0, but mainSimpleSort tests that only after every third insertion (552), so its proof needs a bound on the rounds of the calls between two tests.
+
+The differential fuzzer (trial/difffuzz/mainGtU.c) draws its inputs within these preconditions, with two restrictions: i1 <> i2, and budget in -2^31 + nblock / 8 + 2 .. 2^31 - 1 (lines 33-34), which implies the budget condition here. So the copy is checked against the Lean Oracle on a part of this statement's domain; outside it, both compute the budget by the same subtractions on unbounded integers (Gt.v's header: no operation of gt wraps around). An L2 counts in the trial once that harness has run its quota (trial/README.md), which is outside this task.
+
+Level. mainGtU calls nothing (trial/targets.tsv:23 lists no callee; f_mainGtU has no Scall), so uses = [] and Gprog is with_library prog [mainGtU_spec]: L3 holds with no callee spec to discharge. L4 is not defined for this track (AGENTS.md), so L3 is its highest level and blocked is empty.
+
+Theorems: body_mainGtU is the top theorem; L0.ingested is setup's. check-task prints the assumptions of each, and they are only the allowed axioms. Checking Verif.v takes about 1 min 45 s, most of it in VST's load tactic (88 array reads, about 0.8 s each).
+"""
+followups = [
+  "Shared library (vst/): Verif.v's Znth_ints (stated for any default of Znth, because a load writes VST's Vundef as the default), Znth_range, tc_val_uchar_ints, tc_val_ushort_ints, zero_ext_8, zero_ext_16, ret_gt and entail_local_prop are general facts about loads from arrays of unsigned chars and shorts held as ints l. fn/BZ2_hbCreateDecodeTables/Verif.v and fn/add_pair_to_block/Verif.v each have their own Znth_ints.",
+  "vst/AGENTS.md recipes: (1) the value a load leaves in a temp is @Znth val Vundef i (ints l), with the default Vundef written out, so a rewrite lemma stated with Znth's default instance fails with 'Found no subterm matching'; state it for any default, as Znth_ints does. (2) The load's side goal that the value has its type, ENTAIL Delta, ... |-- local (liftx (tc_val t v)), does not depend on the state; entail_local_prop reduces it to tc_val t v without entailer!. (3) The casts (UChar) t and (UInt16) t that clightgen -normalize puts after each load leave Int.zero_ext 8 and Int.zero_ext 16 in the temps; zero_ext_inrange removes them (zero_ext_8, zero_ext_16). (4) forward_if with no argument handles 'if (c) return e;' followed by more code, as the C's comparisons are.",
+  "trial/difffuzz/mainGtU.c:10-11 says vst/results/mainGtU.toml is at L0 with no preconditions; it can now cite this record. Its budget range (lines 33-34) is the sufficient bound, which implies this record's exact condition.",
+]

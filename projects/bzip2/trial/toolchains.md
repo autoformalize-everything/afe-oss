@@ -16,13 +16,13 @@ How each track handled a C feature when a function first needed it:
 | Feature | First needed in | bridge | leanmlir | prooflib | vst | refinedc |
 |---|---|---|---|---|---|---|
 | Arrays of `Int32`/`UChar`, loops | M1 | ok | work (hand transcription) | ok | ok | ok |
-| Structs, fields through pointers (`EState`, `DState`) | M2 | ok | ok | ok | – | ok |
-| Arrays inside structs | M2 (`inUse[256]`) | ok | ok | – | – | ok |
+| Structs, fields through pointers (`EState`, `DState`) | M2 | ok | ok | ok | ok | ok |
+| Arrays inside structs | M2 (`inUse[256]`) | ok | ok | ok | ok | ok |
 | Calls to proved functions | M2 (`bsPutUInt32` → `bsW`) | – | – | – | – | – |
-| `switch` | M2 (`add_pair_to_block`) | ok | ok | – | – | ok |
-| Initialised global tables (`BZ2_crc32Table`) | M2 (`add_pair_to_block`) | ok (contents proved by `decide`) | assumed (no initializers in the semantics) | – | – | assumed (owned as a precondition) |
-| Unsigned wrap-around (`blockCRC << 8`) | M2 (`add_pair_to_block`) | ok | ok | – | – | work (RefinedC's `<<` rule forbids wrap; the agent proved a wrapping rule from Caesium, `apb_shl.v`) |
-| String literals, pointers to read-only data | M1 (`BZ2_bzlibVersion`) | – | – | ok | ok | – |
+| `switch` | M2 (`add_pair_to_block`) | ok | ok | ok | ok | ok |
+| Initialised global tables (`BZ2_crc32Table`) | M2 (`add_pair_to_block`) | ok (contents proved by `decide`) | assumed (no initializers in the semantics) | ok (the object's data bytes proved by `decide +kernel`) | ok (`clightgen`'s initializer proved by `vm_compute`) | assumed (owned as a precondition) |
+| Unsigned wrap-around (`blockCRC << 8`) | M2 (`add_pair_to_block`) | ok | ok | ok | ok | work (RefinedC's `<<` rule forbids wrap; the agent proved a wrapping rule from Caesium, `apb_shl.v`) |
+| String literals, pointers to read-only data | M1 (`BZ2_bzlibVersion`) | ok | ok (the address only: no initializers, so not the string's bytes) | ok | ok | no (not translated; Caesium has no read-only memory) |
 | Assertion failure path: varargs `fprintf`, `exit` | M1 (`BZ2_hbMakeCodeLengths`) | – | – | – | – | – |
 | Recursion-free explicit stacks, large locals | M3/M4 | – | – | – | – | – |
 | `goto` | M4 (`mainSort`), M6 | – | – | – | – | – |

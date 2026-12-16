@@ -147,7 +147,7 @@ theorem zext_slt {w : Nat} (h : w ≤ 16) (x y : BitVec w) :
     rw [Nat.mod_eq_of_lt (by omega)]
     split <;> omega
   rw [BitVec.slt, ex, ey]
-  by_cases hc : y.toNat < x.toNat <;> simp [hc] <;> omega
+  by_cases hc : y.toNat < x.toNat <;> simp [hc]
 
 /-- `trunc i32 (zext i1 c) to i8` is the returned `Bool`. -/
 theorem trunc_ofBool (c : Bool) :

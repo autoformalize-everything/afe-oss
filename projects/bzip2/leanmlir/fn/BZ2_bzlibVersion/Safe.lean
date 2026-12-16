@@ -24,7 +24,8 @@ node, which returns slot 0.
 Not said: what the bytes at the returned address are. The track's form gives a global only its
 address (`Env.global`, `Bzip2LeanMLIR/CFG.lean:80`, which `Fn.init0` puts in the global's slot,
 `CFG.lean:131-134`); the literal's bytes are in `ir.ll:5`, not in `Program.lean`, and the memory
-`s` is arbitrary. So no theorem about `fn` can say that the result points at `BZ_VERSION`.
+`s` is arbitrary. So a theorem about `fn` could assume, but not prove, that the result points at
+`BZ_VERSION`; none here does.
 -/
 
 namespace Bzip2LeanMLIR.Fn.BZ2_bzlibVersion

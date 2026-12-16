@@ -17,9 +17,11 @@
     [Bzip2.Oracle.BitIO.BitWriter.writeBits], rocqspec/theories/WriteBits.v), to the
     [BitWriter] the state holds before the call, [bs_writer zb numZ bsBuff bsLive]: the bits
     [zbits[0..numZ)] followed by the top [bsLive] bits of [bsBuff] (trial/oracle-map.tsv). The
-    state the call leaves holds [write_bits] of it. That state is also the precondition's again,
-    with [zb ++ D] for [zb], the rest of [room] for [room], [bsBuff'] for [bsBuff] and
-    [bsLive mod 8 + n] for [bsLive], so that a caller can chain calls. *)
+    state the call leaves holds [write_bits] of it. That state has the precondition's form
+    again, with [zb ++ D] for [zb], the rest of [room] for [room], [bsBuff'] for [bsBuff] and
+    [bsLive mod 8 + n] for [bsLive], and meets its conditions on [bsLive] and [bsBuff], so that
+    a caller chains calls by meeting the conditions on the room, [numZ], [n] and [v] of the next
+    one. *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.compress_env.
 From Bzip2Spec Require Import WriteBits.

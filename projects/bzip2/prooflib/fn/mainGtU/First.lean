@@ -77,7 +77,7 @@ theorem ret30 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   iExact hP
 
 /-- Block 0 (`0x0`): `c1 = block[i1]; c2 = block[i2]; if (c1 != c2) return (c1 > c2);`
-(`blocksort.c:360-361`) with `i1 = a + 0`, `i2 = b + 0`. -/
+(`blocksort.c:360-361`) with `i1 = a`, `i2 = b`. -/
 theorem blk0 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
     (a0 a1 a2 a3 a4 a5 : BitVec 64) (B : List (BitVec 8)) (dqB : Dfrac) (a b : Nat)

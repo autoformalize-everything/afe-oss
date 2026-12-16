@@ -47,7 +47,7 @@ open Bzip2ProofLib.Atoms.Blocksort Bzip2ProofLib.Decomp.mainGtU
 set_option linter.unusedSimpArgs false in
 /-- Place 0 of a round, blocks 13 (`0x124`) and 14: `c1 = block[i1]; c2 = block[i2]; if (c1 != c2)
 return (c1 > c2); s1 = quadrant[i1]; s2 = quadrant[i2]; if (s1 != s2) return (s1 > s2);`
-(`blocksort.c:412-415`) with `i1 = i + 0`, `i2 = j + 0`. -/
+(`blocksort.c:412-415`) with `i1 = i`, `i2 = j`. -/
 theorem place0 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
     (a2 a3 a4 a5 w8 : BitVec 64) (B : List (BitVec 8)) (Q : List (BitVec 16)) (dqB dqQ : Dfrac)

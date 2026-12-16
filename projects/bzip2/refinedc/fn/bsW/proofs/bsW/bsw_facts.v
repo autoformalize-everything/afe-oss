@@ -15,11 +15,13 @@
     [bsw_post_wf] the form of the [bsBuff] it leaves, in the terms the RefinedC proof has at the
     function's end.
 
-    The lemmas up to [bsw_writer] are those of the VST track's proof of [bsW]
-    (vst/fn/bsW/bridge.v), restated with [length] for VST's [Zlength] and, where the C's [UInt32]
-    range of [bsBuff] is not needed, for any integer [bsBuff]. They are about the copy alone and
-    belong next to it in rocqspec, where both tracks could use them (a follow-up of the results
-    record).
+    [buff_after], [bsw_buff] and the lemmas [buff_after_0] to [bsw_writer] other than
+    [bs_bytes_0], [top_byte_mod] and [top_byte_small] are those of the VST track's proof of
+    [bsW] (vst/fn/bsW/bridge.v), restated with [length] for VST's [Zlength] and, where the C's
+    [UInt32] range of [bsBuff] is not needed ([bs_bytes_snoc], [bsw_buff_eq], [bsw_buff_wf],
+    [bsw_writer]), for any integer [bsBuff]. They are about the copy alone and belong next to it
+    in rocqspec, where both tracks could use them (a follow-up of the results record). [zcells]
+    and its lemmas are this proof's view of the bytes [zbits] points to (bsw_rc.v).
 
     Plain Rocq on std++ (no RefinedC, whose [lithium.base] turns [rewrite] into ssreflect's). *)
 From stdpp Require Import prelude.

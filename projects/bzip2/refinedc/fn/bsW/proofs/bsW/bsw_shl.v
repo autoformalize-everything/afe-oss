@@ -17,14 +17,12 @@
     RefinedC's instance, so that it is the one tried.
 
     It is the rule [type_shl_int_int_wrap] of fn/add_pair_to_block/proofs/add_pair_to_block/
-    apb_shl.v, renamed so that a proof that imports both theories has no clash: a function task
-    may not import the theory of a function that is not its callee (trial/CONTRACT.md section 3).
-    It belongs in the track's shared library (a follow-up of the results record).
-
-    This file imports [type_options] (as the wrapping_add example does), which must not be
-    loaded where the automation runs, so the rule has a file of its own. *)
+    apb_shl.v, without that file's import of [type_options], which the proof does not need, and
+    renamed so that a proof that has both has no clash. A task uses the Rocq files of its callees
+    only (refinedc/AGENTS.md:40 and 63-64, trial/CONTRACT.md section 3), and add_pair_to_block is
+    not a callee of bsW. The rule belongs in the track's shared library (a follow-up of the
+    results record). *)
 From refinedc.typing Require Import typing.
-From refinedc.typing Require Import type_options.
 
 Section shl.
   Context `{!typeG Σ}.

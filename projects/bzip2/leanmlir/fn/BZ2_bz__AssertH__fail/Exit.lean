@@ -4,9 +4,10 @@ import BZ2_bzlibVersion.Spec
 /-!
 # `BZ2_bz__AssertH__fail` reaches `exit(3)` with no UB on the way
 
-`UB.lean` shows that every run is UB, and that the UB comes after `exit(3)` returns. This module
-shows that nothing before that call is UB, under hypotheses on the environment: what L1 would
-say if the track could express that `exit` does not return (the results record's `blocked`).
+`UB.lean` shows that every run is UB: if nothing before it is, the call `exit(3)` returns (or is
+UB itself) and the function reaches `unreachable`. This module shows that, under hypotheses on
+the environment, nothing before that call is UB: what L1 would say if the track could express
+that `exit` does not return (the results record's `blocked`).
 
 `assertH_fail_reaches_exit`: if `errcode` is a value `e` (not poison), the address of `stderr` is
 a pointer `q` with 8 bytes readable in the memory `s` (`Readable s q 8`), and `fprintf` returns
@@ -23,9 +24,9 @@ node 4 tests `errcode == 1007` (`bzlib.c:56`); if it holds, node 5 loads `stderr
 argument of `exit` to 3 (`bzlib.c:84`).
 
 Memory facts restated here: `run_liftM` and the `MemorySSAM` run lemmas are those of
-`fn/bsW/Mem.lean` and `fn/BZ2_hbCreateDecodeTables/Mem.lean`, which this task may not import
-(they are not callees); `load_readable` is their `load_value` without naming the bits. The
-results record lists them as follow-ups for the shared library.
+`fn/BZ2_hbCreateDecodeTables/Mem.lean`, `fn/bsW/Mem.lean` and `fn/add_pair_to_block/Mem.lean`,
+which this task may not import (they are not callees); `load_readable` is their `load_value`
+without naming the bits. The results record lists them as follow-ups for the shared library.
 -/
 
 namespace Bzip2LeanMLIR.Fn.BZ2_bz__AssertH__fail

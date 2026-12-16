@@ -163,8 +163,9 @@ end
 
 /-- **Every call of `BZ2_bz__AssertH__fail` is UB on this track.** For every environment `X`, every
 argument list (`errcode`, even poison) and every memory `s`, the imported program run by the
-track's semantics, `sem X = fn.run (env X)`, is UB: the `exit(3)` of `bzlib.c:84` returns into the
-function (an `Env` call cannot do otherwise), which then reaches `unreachable`. -/
+track's semantics, `sem X = fn.run (env X)`, is UB: the `exit(3)` of `bzlib.c:84` is an `Env`
+call, which either is UB or returns into the function, which then reaches `unreachable`; and any
+UB before it only makes the run UB sooner. -/
 theorem assertH_fail_ub (X : Env) (args : HVector TyDenote.toType fn.argTys) (s : GlobalState) :
     (sem X args : StateT GlobalState PoisonOr _) s = .poison := by
   have h12 := uf0 (env X) 0 (fn.init (env X) args) s

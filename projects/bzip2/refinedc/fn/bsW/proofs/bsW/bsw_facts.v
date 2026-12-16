@@ -16,7 +16,7 @@
     function's end.
 
     [buff_after], [bsw_buff] and the lemmas [buff_after_0] to [bsw_writer] other than
-    [bs_bytes_0], [top_byte_mod] and [top_byte_small] are those of the VST track's proof of
+    [top_byte_mod] and [top_byte_small] are those of the VST track's proof of
     [bsW] (vst/fn/bsW/bridge.v), restated with [length] for VST's [Zlength] and, where the C's
     [UInt32] range of [bsBuff] is not needed ([bs_bytes_snoc], [bsw_buff_eq], [bsw_buff_wf],
     [bsw_writer]), for any integer [bsBuff]. They are about the copy alone and belong next to it

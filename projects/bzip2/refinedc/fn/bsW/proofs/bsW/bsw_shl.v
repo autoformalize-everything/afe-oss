@@ -2,8 +2,9 @@
 
     [bsNEEDW] (upstream/compress.c:58-67), which bsW runs first (compress.c:75), computes
     [s->bsBuff <<= 8] (compress.c:64) on the [UInt32] [bsBuff] while it holds 8 or more pending
-    bits, so whenever its top byte is not 0: in C an unsigned shift is reduced modulo 2^32, and so
-    is it in Caesium (theories/caesium/lang.v:327 and 336 of RefinedC e52b77f: [n1 ≪ n2] if
+    bits at its top: the shift drops the top byte, and [bsBuff ≪ 8] is above 2^32 - 1 whenever
+    that byte is not 0. In C an unsigned shift is reduced modulo 2^32, and so is it in Caesium
+    (theories/caesium/lang.v:327 and 336 of RefinedC e52b77f: [n1 ≪ n2] if
     [0 ≤ n1] and [0 ≤ n2 < bits_per_int it], then [mod int_modulus it] for an unsigned [it]).
     RefinedC's own rule for [<<] (theories/typing/int.v:141-170, through int_arithop_sidecond of
     theories/caesium/lifting.v:555-568) asks [n1 ≪ n2 ≤ max_int it] for unsigned types too, which
@@ -19,7 +20,7 @@
     It is the rule [type_shl_int_int_wrap] of fn/add_pair_to_block/proofs/add_pair_to_block/
     apb_shl.v, without that file's import of [type_options], which the proof does not need, and
     renamed so that a proof that has both has no clash. A task uses the Rocq files of its callees
-    only (refinedc/AGENTS.md:40 and 63-64, trial/CONTRACT.md section 3), and add_pair_to_block is
+    only (refinedc/AGENTS.md:40-41 and 63-64, trial/CONTRACT.md section 3), and add_pair_to_block is
     not a callee of bsW. The rule belongs in the track's shared library (a follow-up of the
     results record). *)
 From refinedc.typing Require Import typing.

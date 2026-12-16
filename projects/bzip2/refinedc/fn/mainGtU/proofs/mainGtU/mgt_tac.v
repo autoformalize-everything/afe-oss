@@ -14,6 +14,45 @@ Local Open Scope Z_scope.
     [E : main_gt ... = R] (the loop invariant's, or [main_gt_start]) and rewrites [R] one C step
     at a time with the step lemmas of mgt_facts.v, until it is the state the path ends in. *)
 
+(** * The context as RefinedC leaves it
+
+    Two shapes in RefinedC's context need rewriting before [lia] and the lookups below can use
+    them. A read of [block[i]] leaves the array as [<[Z.to_nat i := y]> B] with
+    [B !! Z.to_nat i = Some y], and a later read of the same array gives its value as a lookup
+    in that list ([<[Z.to_nat j := y']> (<[Z.to_nat i := y]> B) !! Z.to_nat k = Some x]).
+    [mgt_clean] removes the inserts, the innermost first ([list_insert_id]), so that every
+    read is a lookup in [B] or [Q]. A comparison that is false, such as [i1 >= nblock], is
+    left as [(i ?= n) = Lt], which [lia] does not read; [mgt_cmp_hyps] gives it back its
+    [Z] form, which is the same term by the definitions of [Z.lt], [Z.gt], [Z.ge] and [Z.le]. *)
+Ltac mgt_cmp_hyps :=
+  repeat match goal with
+  | H : (?a ?= ?b) = Lt |- _ => change (a < b) in H
+  | H : (?a ?= ?b) = Gt |- _ => change (a > b) in H
+  | H : (?a ?= ?b) ≠ Lt |- _ => change (a >= b) in H
+  | H : (?a ?= ?b) ≠ Gt |- _ => change (a <= b) in H
+  end.
+
+Ltac mgt_ins_lookup :=
+  lazymatch goal with
+  | |- ?l !! ?k = Some ?x =>
+      first [ assumption
+            | match goal with
+              | H : l !! ?k' = Some x |- _ =>
+                  replace k with k' by (f_equal; lia); exact H
+              end ]
+  end.
+
+Ltac mgt_clean :=
+  repeat match goal with
+  | H : context [<[?k := ?x]> ?l] |- _ =>
+      lazymatch l with context [<[_ := _]> _] => fail | _ => idtac end;
+      let E := fresh "Eins" in
+      assert (E : <[k := x]> l = l) by (apply list_insert_id; mgt_ins_lookup);
+      rewrite E in *; clear E
+  end.
+
+Ltac mgt_prep := mgt_cmp_hyps; mgt_clean.
+
 (** The right side of the equation [E]. *)
 Ltac rhs_of E := lazymatch type of E with _ = ?R => R end.
 
@@ -152,6 +191,7 @@ Ltac mgt_budget :=
     final budget, carried by the loop invariant, or is evaluated along its path; the others are
     arithmetic, or the bound of [( *budget)--]. *)
 Ltac mgt_solve :=
+  mgt_prep;
   lazymatch goal with
   | |- context [main_gt ?B ?Q ?n ?a ?b ?bv] =>
       first [ assumption

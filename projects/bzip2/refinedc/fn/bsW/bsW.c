@@ -3,6 +3,8 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import WriteBits from Bzip2Spec
+//@rc::import bsw_rc from bzip2rc.fn.bsW.bsW
 
 /*-------------------------------------------------------------*/
 /*--- Compression machinery (not incl block sorting)        ---*/
@@ -58,10 +60,30 @@
 
 
 /*---------------------------------------------------*/
+[[rc::parameters("sp : loc", "F : bsw_frame", "zp : loc", "cap : nat", "zb : {list Z}")]]
+[[rc::parameters("b : Z", "bl : Z", "n : Z", "v : Z")]]
+[[rc::args("sp @ &own<{bsw_estate F zp (length zb) b bl}>", "n @ int<i32>", "v @ int<u32>")]]
+[[rc::requires("own zp : {bsw_zbits zb cap}")]]
+[[rc::requires("{0 ≤ b < 2 ^ 32}", "{0 ≤ bl ≤ 32}", "{b mod 2 ^ (32 - bl) = 0}")]]
+[[rc::requires("{length zb + bl / 8 ≤ cap}", "{length zb + bl / 8 ≤ max_int i32}")]]
+[[rc::requires("{0 ≤ n}", "{0 < bl mod 8 + n ≤ 32}", "{0 ≤ v < 2 ^ n}")]]
+[[rc::exists("D : {list Z}", "b2 : Z")]]
+[[rc::ensures("own zp : {bsw_zbits (zb ++ D) cap}")]]
+[[rc::ensures("own sp : {bsw_estate F zp (length (zb ++ D)) b2 (bl mod 8 + n)}")]]
+[[rc::ensures("{length D = Z.to_nat (bl / 8)}", "{0 ≤ b2 < 2 ^ 32}", "{b2 mod 2 ^ (32 - (bl mod 8 + n)) = 0}")]]
+[[rc::ensures("{bs_writer (zb ++ D) (length (zb ++ D)) b2 (bl mod 8 + n) = write_bits (bs_writer zb (length zb) b bl) n v}")]]
+[[rc::tactics("all: try bsw_solve.")]]
 static
 __inline__
 void bsW ( EState* s, Int32 n, UInt32 v )
 {
+   [[rc::exists("nz : Z", "b1 : Z", "bl1 : Z")]]
+   [[rc::inv_vars("s : sp @ &own<{bsw_estate F zp nz b1 bl1}>")]]
+   [[rc::constraints("own zp : {bsw_zbits (zb ++ bs_bytes b (Z.to_nat (nz - length zb))) cap}")]]
+   [[rc::constraints("{length zb ≤ nz}", "{b1 = buff_after b (nz - length zb)}", "{bl1 = bl - 8 * (nz - length zb)}", "{0 ≤ bl1}")]]
+   [[rc::constraints("{0 ≤ b < 2 ^ 32}", "{0 ≤ bl ≤ 32}", "{b mod 2 ^ (32 - bl) = 0}")]]
+   [[rc::constraints("{length zb + bl / 8 ≤ cap}", "{length zb + bl / 8 ≤ max_int i32}")]]
+   [[rc::constraints("{0 ≤ n}", "{0 < bl mod 8 + n ≤ 32}", "{0 ≤ v < 2 ^ n}")]]
    bsNEEDW ( n );
    s->bsBuff |= (v << (32 - s->bsLive - n));
    s->bsLive += n;

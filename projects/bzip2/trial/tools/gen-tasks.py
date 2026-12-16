@@ -89,6 +89,18 @@ def closure(targets: dict, roots: list[str]) -> list[str]:
     return seen
 
 
+def priorities(targets: dict, fns: list[str]) -> dict[str, int]:
+    """Each function's task priority: its milestone's, raised to that of any selected function that
+    calls it, directly or not, so that a callee never waits behind tasks its caller outranks
+    (BZ2_hbMakeCodeLengths, M1, calls BZ2_bz__AssertH__fail, M7)."""
+    prio = {f: PRIORITY[targets[f]["ms"]] for f in fns}
+    for g in reversed(fns):  # closure() lists callees before callers: callers come first here
+        for c in targets[g]["calls"]:
+            if c in prio:
+                prio[c] = max(prio[c], prio[g])
+    return prio
+
+
 def rocq_module(oracle: str) -> str:
     """The Rocq copy's module: the Oracle function's last name, capitalized (assignCodes ->
     AssignCodes). When other Oracle functions in oracle-map.tsv share that last name, parent names
@@ -169,7 +181,7 @@ def track_task(name: str, t: dict, fn: str, tgt: dict, orc: dict) -> tuple[str, 
         deps.append(f"{PREFIX}/rocqspec/{fn}")
     d = f"projects/bzip2/{t['dir']}"
     paths = [f"{d}/fn/{fn}/*", f"{d}/results/{fn}.toml"]
-    toml = (f"priority = {PRIORITY[tgt['ms']]}\n"
+    toml = (f"priority = {tgt['prio']}\n"
             f"deps = {toml_list(deps)}\n"
             f"paths = {toml_list(paths)}\n"
             f"verify = {toml_list(['sh', '-c', f'{d}/check-task.sh {fn}'])}\n")
@@ -271,7 +283,7 @@ def rocqspec_task(fn: str, tgt: dict, orc: dict, oracles: dict) -> tuple[str, st
     verify = ["sh", "-c",
               f"sh projects/bzip2/trial/difffuzz/build.sh {fn} && "
               f"projects/bzip2/trial/difffuzz/build/{fn} -max_total_time=120 -timeout=60 -max_len=4096"]
-    toml = (f"priority = {PRIORITY[tgt['ms']] + 5}\n"
+    toml = (f"priority = {tgt['prio'] + 5}\n"
             f"deps = {toml_list(deps)}\n"
             f"paths = {toml_list(paths)}\n"
             f"verify = {toml_list(verify)}\n")
@@ -331,6 +343,7 @@ def main() -> None:
         want_ms = set(a.milestones.split(","))
         roots = [f for f, r in targets.items() if r["ms"] in want_ms]
     fns = closure(targets, roots)
+    prio = priorities(targets, fns)
     sel_tracks = a.tracks.split(",")
     root = a.tasks_repo / "tasks" / PREFIX
     made = skipped = 0
@@ -343,7 +356,7 @@ def main() -> None:
             if d.exists() and not a.force:
                 skipped += 1
                 continue
-            toml, text = track_task(name, t, fn, targets[fn], oracles.get(fn, {}))
+            toml, text = track_task(name, t, fn, {**targets[fn], "prio": prio[fn]}, oracles.get(fn, {}))
             write(d / "task.toml", toml)
             write(d / "TASK.md", text)
             made += 1
@@ -358,7 +371,7 @@ def main() -> None:
             if d.exists() and not a.force:
                 skipped += 1
                 continue
-            toml, text = rocqspec_task(fn, targets[fn], orc, oracles)
+            toml, text = rocqspec_task(fn, {**targets[fn], "prio": prio[fn]}, orc, oracles)
             write(d / "task.toml", toml)
             write(d / "TASK.md", text)
             made += 1

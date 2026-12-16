@@ -121,8 +121,10 @@ open Lean Elab Command in
       logInfo m!"AFE-AXIOMS {thm} {axs.toList}"
       let reach := afeReach env 100000 ci.type.getUsedConstants.toList {}
       for t in targets do
-        logInfo m!"AFE-REACH {thm} {t} {reach.contains t}"
-        let mod := (env.getModuleIdxFor? t).map fun i => env.header.moduleNames[i.toNat]!
+        -- a private oracle (`private def`) is matched by its user-facing name
+        let t' := (reach.toList.find? fun n => n == t || Lean.privateToUserName? n == some t).getD t
+        logInfo m!"AFE-REACH {thm} {t} {reach.contains t'}"
+        let mod := (env.getModuleIdxFor? t').map fun i => env.header.moduleNames[i.toNat]!
         logInfo m!"AFE-MODULE {t} {mod.getD `none}"
 """
 

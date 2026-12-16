@@ -1,8 +1,28 @@
 function = "BZ2_bzlibVersion"
-level = "L0"
-theorems = ["Bzip2VST.Fn.BZ2_bzlibVersion.L0.ingested"]
+level = "L1"
+theorems = ["Bzip2VST.Fn.BZ2_bzlibVersion.Verif.body_BZ2_bzlibVersion",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.L0.ingested",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.Version.stringlit_6_in_prog_vars",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.Version.stringlit_6_is_BZ_VERSION",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.Version.stringlit_6_cstring"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "no argument and no condition: the function has no parameters (PRE [ ], PARAMS ()) and its precondition has no PROP fact",
+  "GLOBALS (gv): gv gives the address of each global of the program (VST's gvars gv). VST needs it to evaluate the address of ___stringlit_6, the global that clightgen makes of the string literal BZ_VERSION, and the result is gv ___stringlit_6. Any caller can supply it, from its own GLOBALS (gv) or from main's",
+  "no memory: SEP is empty in the precondition and the postcondition. The function reads and writes nothing (it returns the literal's address without reading its bytes), so it needs no share of anything, and a caller keeps every resource it holds across the call",
+]
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.bzlib.f_BZ2_bzlibVersion (clight/bzlib.v), from upstream/bzlib.c:1369-1372."
+notes = """
+Statement (fn/BZ2_bzlibVersion/Spec.v, BZ2_bzlibVersion_spec): called with no arguments, the function returns gv ___stringlit_6, the address of the global that clightgen makes of the string literal BZ_VERSION (bzlib.c:1371; "1.0.8, 13-Jul-2019", bzlib_private.h:39), and neither its precondition nor its postcondition holds any memory. L1 asks only for memory safety and the type of the result; the result is stated exactly because that is all the function does, and a caller needs it: BZ2_bz__AssertH__fail, its one caller in the library, prints it with fprintf's %s (bzlib.c:43-54).
+
+What is at that address (fn/BZ2_bzlibVersion/Version.v): ___stringlit_6 is a global variable of prog (stringlit_6_in_prog_vars). Its definition is a read-only, non-volatile array of 19 chars holding the 18 bytes of "1.0.8, 13-Jul-2019" and a NUL (stringlit_6_is_BZ_VERSION, checked against a Rocq string literal). Its globvar2pred, which VST's main_pre gives for every global variable, entails cstring Ers BZ_VERSION (gv ___stringlit_6) when the address is the start of a block (headptr, as for any global) (stringlit_6_cstring, from VST's globvar2pred_cstring in floyd/globals_lemmas.v). Ers is the share VST gives read-only globals: readable, with CompCert's permission Readable, not Writable (VST's readable_Ers and perm_of_Ers). A caller holding that resource can pass the result to anything that reads a C string.
+
+No undefined behaviour in Clight, as VST checks it: the body is one statement, Sreturn (Some (Evar ___stringlit_6 (tarray tschar 19))) (clight/bzlib.v, f_BZ2_bzlibVersion). forward typechecks it in VST's sense: the function has no local variables, and Vprog has ___stringlit_6 as a global of that type, so the array evaluates to its address gv ___stringlit_6; its cast to the return type tptr tschar typechecks too. That address is the result. Theorems: Print Assumptions (check-task) lists only the allowed axioms for body_BZ2_bzlibVersion and stringlit_6_cstring; L0.ingested, stringlit_6_in_prog_vars and stringlit_6_is_BZ_VERSION are closed under the global context.
+
+L1 is the highest level: no Oracle function models this function (trial/oracle-map.tsv: fit none, "returns the BZ_VERSION string; not modelled"), so oracle = "" and L2 does not apply (trial/CONTRACT.md section 8). It calls nothing (its Clight has no Scall, and targets.tsv lists no callee): uses = [], and Gprog is with_library prog [BZ2_bzlibVersion_spec]. Nothing is blocked.
+
+Termination is not shown (no terminates field): VST proves partial correctness, even though the body is one return statement with no loop or call. A two-step proof in CompCert's Clight small-step semantics that a call returns, star step2 ge (Callstate (Internal f_BZ2_bzlibVersion) nil k m) E0 (Returnstate (Vptr b Ptrofs.zero) k m) for every genv ge in which ___stringlit_6 is the symbol of block b, every memory m and every call continuation k, was checked in scratch and not committed. Print Assumptions on it lists, besides allowed axioms, Events.external_functions_sem and Events.inline_assembly_sem: the Parameters with which CompCert leaves the semantics of external calls undefined (compcert/common/Events.v). The external-call rules step_builtin and step_external_function of Clight.step mention them, and so do the same rules of VST's Clight_core.step. Neither is an allowed axiom (AGENTS.md; ALLOWED in tools/check_task.py), so that theorem is not part of this result.
+
+Follow-ups, outside this task's files: (1) Trial setup: decide whether a theorem about Clight.step may rest on those two Parameters. If it may, add them to the allowed axioms, and this record can take the termination theorem above with terminates = true. (2) tools/check_task.py:343-344 fails L3 unless every entry of uses is at L2 or above, and AGENTS.md (Levels, L3) says the same. But trial/CONTRACT.md:111-113 also allows an entry at L1 whose own oracle is empty, as this one's is. That does not affect this function: its only library caller, BZ2_bz__AssertH__fail, has no Oracle either and so stops at L1. It does affect callers such as flush_RL (init_RL). (3) Shared library: bytes_of_string, and the pattern of stringlit_6_cstring (a string literal's globvar2pred as a cstring under Ers, from VST's globvar2pred_cstring), would serve any proof that reads one of the program's string literals.
+"""

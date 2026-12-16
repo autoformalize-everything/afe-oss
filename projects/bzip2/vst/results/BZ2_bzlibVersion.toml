@@ -1,8 +1,30 @@
 function = "BZ2_bzlibVersion"
-level = "L0"
-theorems = ["Bzip2VST.Fn.BZ2_bzlibVersion.L0.ingested"]
+level = "L1"
+theorems = ["Bzip2VST.Fn.BZ2_bzlibVersion.Verif.body_BZ2_bzlibVersion",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.L0.ingested",
+            "Bzip2VST.Fn.BZ2_bzlibVersion.Literal.version_literal"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "no argument: the function takes void (PRE [ ], PARAMS ()), and the PRE has no PROP fact",
+  "no memory: SEP is empty in PRE and POST. The function reads and writes no memory (it returns the string's address and does not read the string), so a caller frames everything it holds, the string's bytes included, and gets it back unchanged",
+  "GLOBALS (gv): gv maps each global to its address (gvars_denote: gv = globals_of_env rho), as every caller's gv does; the result is gv ___stringlit_6",
+]
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.bzlib.f_BZ2_bzlibVersion (clight/bzlib.v), from upstream/bzlib.c:1369-1372."
+notes = """
+Statement (fn/BZ2_bzlibVersion/Spec.v, BZ2_bzlibVersion_spec; Verif.body_BZ2_bzlibVersion : semax_body Vprog Gprog f_BZ2_bzlibVersion BZ2_bzlibVersion_spec, with the Vprog and CompSpecs of clight/bzlib_env.v): WITH gv : globals, PRE [ ] PROP () PARAMS () GLOBALS (gv) SEP (), POST [ tptr tschar ] PROP () RETURN (gv ___stringlit_6) SEP (). The C is return BZ_VERSION; (bzlib.c:1371). clightgen makes the literal a global of its own, __stringlit_6 (clight/bzlib.v, v___stringlit_6: char[19], gvar_readonly = true), and the body Sreturn (Some (Evar ___stringlit_6 (tarray tschar 19))): the array's address, converted to char *. The postcondition gives that address exactly, which is more than L1 asks for (a return value unconstrained except for its type).
+
+What it shows: no undefined behaviour in Clight, as VST checks it. The return expression typechecks (___stringlit_6 is a global of Vprog, of type char[19]), and with SEP empty the function touches no memory. The proof is start_function; forward. Print Assumptions (check-task) lists only the allowed axioms.
+
+Literal.version_literal says what is at the returned address. In the program clightgen made of bzlib.c, ___stringlit_6 is a read-only char[19] initialized with the 18 characters of BZ_VERSION, "1.0.8, 13-Jul-2019" (bzlib_private.h:39), one byte each, then a NUL. Literal.v writes the string as the header does, and vm_compute checks it against the Clight. Scratch copies with "13-Jul-2018", or with gvar_readonly := false, fail that check. In a whole-program VST proof, main_pre gives main these bytes: globvars2pred, under the share Ers for a read-only global (VST/veric/SeparationLogic.v:626-633, 1108-1110). A caller frames them across the call.
+
+Highest level: L1. trial/oracle-map.tsv:19 has no Oracle function for BZ2_bzlibVersion ("returns the BZ_VERSION string; not modelled"). So oracle = "", and CONTRACT.md section 8 caps it at L1: there is no next level to block, and blocked is empty. The function calls nothing (trial/targets.tsv:19 lists no callee; its Clight has no Scall), so uses = [] and Gprog is with_library prog [BZ2_bzlibVersion_spec].
+
+Termination is not shown (no terminates field): semax_body is partial correctness. The body is a single return, with no loop and no call. This task also proved a theorem about Clight's own semantics, which is not kept. In Clight.step2 (parameters as temporaries: the semantics that VST's Clight_core.step follows, cl_step_equiv in VST/veric/Clight_core.v), take any genv where ___stringlit_6 has a block b. A call with no arguments then takes one silent step to the body, and one more to Returnstate (Vptr b Ptrofs.zero) (call_cont k) m, and those are the only steps it can take. Print Assumptions on that theorem lists Events.external_functions_sem and Events.inline_assembly_sem: the Parameters of CompCert's semantics of external calls (compcert/common/Events.v:1483, 1490). Every statement about Clight.step reaches them through external_call (step_builtin and step_external_function, compcert/cfrontend/Clight.v:585, 669), and they are not among this track's allowed axioms (AGENTS.md). So it is not in theorems, and it cannot back terminates = true. semax_body theorems do not reach them, because Floyd's semax is an inductive proof system (VST/floyd/SeparationLogicAsLogic.v:142) that does not mention the step relation.
+
+The one caller in the library, BZ2_bz__AssertH__fail, calls it before anything else (bzlib.c:53; Clight: Scall (Some _t'1) (Evar _BZ2_bzlibVersion (Tfunction nil (tptr tschar) cc_default)) nil) and passes the result to fprintf as its %s. That caller is at L0 on this track (variadic fprintf). If it is ever proved, it can meet this precondition, which is GLOBALS (gv) alone.
+
+Follow-ups, outside this task's files:
+(1) For the trial (the allowed axioms in AGENTS.md and tools/check_task.py): decide whether Events.external_functions_sem and Events.inline_assembly_sem may be allowed on the Rocq tracks. They are uninterpreted Parameters, not logical axioms, and VST's soundness already rests on CompCert's semantics, which contains them. If they are allowed, a VST task can back terminates = true with a Clight.step2 theorem like the one above, for functions whose termination is short and direct.
+(2) For the shared library: Literal.literal_init (the initializer C gives a string literal, from the literal's text) and the version_literal pattern, if BZ2_bzerror (bzlib.c:1562-1569) states its result. It returns an entry of bzerrorstrings, a table of string literals (bzlib.c:1542-1559).
+"""

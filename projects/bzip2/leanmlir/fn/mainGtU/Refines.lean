@@ -25,7 +25,7 @@ open private gt from Bzip2.Oracle.Compress.MainSort
 /-- `mainGtU` (`blocksort.c:345-469`) refines the Oracle's `gt`: from a memory where `block`,
 `quadrant` and `budget` hold the bytes `B`, the quadrant values `Q` and the `Int32` `budget`, with
 `i1 = a` and `i2 = b` at most `nblock + 14` (the callers pass `ptr[j-h] + d` and `v + d` with
-`d ≤ 15`, `blocksort.c:514`) and `I.Ok`'s bounds, the run returns the byte of
+`d ≤ 15`, `blocksort.c:514-516`) and `I.Ok`'s bounds, the run returns the byte of
 `(gt B Q nblock a b budget).1`, leaves the budget `(gt B Q nblock a b budget).2` and changes
 nothing else, provided that budget is at least `-2^31` (each round's `(*budget)--`,
 `blocksort.c:464`, is a signed decrement). -/

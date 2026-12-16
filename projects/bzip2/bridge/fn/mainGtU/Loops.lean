@@ -157,8 +157,8 @@ theorem wrap32 (x : Nat) (hx : x < 2 ^ 32) (hn : n < 2 ^ 32) :
   rw [ule_ofNat32 n x hn hx]
   unfold wrapped
   by_cases hnx : n ≤ x
-  · rw [if_pos (by simpa using hnx), if_pos hnx, ofNat_sub32 x n hnx hx]
-  · rw [if_neg (by simpa using hnx), if_neg hnx]
+  · rw [ite_eq_left (by simpa using hnx), ite_eq_left hnx, ofNat_sub32 x n hnx hx]
+  · rw [ite_eq_right (by simpa using hnx), ite_eq_right hnx]
 
 theorem wrapped_lt (n8 : 8 ≤ n) (i : Nat) (hi : i < n + 27) : wrapped n (i + 8) < n + 27 := by
   unfold wrapped
@@ -194,6 +194,7 @@ theorem pro_step_ne (B : Int) (a b : Nat) (ha : a + 12 ≤ n + 34) (hb : b + 12 
     bb150, bb168, bb186, bb204, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc,
     Nat.reduceAdd, Nat.add_zero, gep_blk h, load_blk h, bne_byte, hb, ↓reduceIte, run_pure]
 
+omit h in
 /-- `bb222`, after the first twelve comparisons: the rounds start from the places `a + 12` and
 `b + 12`, with `k = nblock + 8` (`blocksort.c:408`). -/
 theorem pro_last (B : Int) (a b : Nat) :
@@ -247,7 +248,7 @@ theorem lq_step_eq (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
         withBudget m kd od obd B) := by
   interval_cases t <;>
   simp (disch := omega) only [lb, lq, step, bb242, bb276, bb310, bb344, bb378, bb412, bb446,
-    bb480, run_bind, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero, gep_quad h, load_quad h,
+    bb480, run_bind, Nat.reduceAdd, Nat.add_zero, gep_quad h, load_quad h,
     bne_quad_at h, heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, run_pure] at heq ⊢
 
 /-- The quadrant block of a comparison of a round, the values different: to the block that
@@ -261,7 +262,7 @@ theorem lq_step_ne (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
   have hb : (quadrant[i + t]! != quadrant[j + t]!) = true := bne_iff_ne.mpr hne
   interval_cases t <;> (try simp only [Nat.add_zero] at hb) <;>
   simp (disch := omega) only [lq, eqExit, step, bb242, bb276, bb310, bb344, bb378, bb412, bb446,
-    bb480, run_bind, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero, gep_quad h, load_quad h,
+    bb480, run_bind, Nat.add_zero, gep_quad h, load_quad h,
     bne_quad_at h, hb, ↓reduceIte, run_pure]
 
 /-- `bb496`, the end of a round (`blocksort.c:460-466`), when the rounds go on: the places,
@@ -274,22 +275,24 @@ theorem lb_last_loop (B k : Int) (i j : Nat) (hi : i + 8 < 2 ^ 32) (hj : j + 8 <
         (wrapped n (i + 8)) (wrapped n (j + 8)) 0), withBudget m kd od obd (B - 1)) := by
   have hn := h.n_lt
   simp only [lb, step, bb496, run_bind, run_add_plain, run_sub_plain, ofNat_add_one32,
-    Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k (by omega) hk1, load_bud h B, run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
+    Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k (by omega) hk1, load_bud h B,
+    run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
     sle_zero_ofInt (k - 8) (by omega) (by omega), decide_eq_true_eq, hk, ↓reduceIte, run_pure]
   rw [wrap32 _ hi (by omega), wrap32 _ hj (by omega)]
 
 /-- `bb496`, the end of a round, when the rounds end: "not greater" (`blocksort.c:468`), with
 `*budget` lowered by one. -/
-theorem lb_last_exit (B k : Int) (i j : Nat) (hi : i + 8 < 2 ^ 32) (hj : j + 8 < 2 ^ 32)
+theorem lb_last_exit (B k : Int) (i j : Nat)
     (hk : k - 8 < 0) (hk0 : 0 ≤ k) (hk1 : k < 2 ^ 31) (hB0 : -2 ^ 31 ≤ B - 1) (hB1 : B < 2 ^ 31) :
     (step E (lb (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) k i j 8)).run
         (withBudget m kd od obd B) =
       .ok (.jump (.bb513 (ret8 false)), withBudget m kd od obd (B - 1)) := by
   have hn := h.n_lt
   simp only [lb, step, bb496, run_bind, run_add_plain, run_sub_plain, ofNat_add_one32,
-    Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k hk0 hk1, load_bud h B, run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
-    sle_zero_ofInt (k - 8) (by omega) (by omega), decide_eq_true_eq, show ¬ (0 ≤ k - 8) by omega,
-    ↓reduceIte, run_pure]
+    Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k hk0 hk1, load_bud h B,
+    run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
+    sle_zero_ofInt (k - 8) (by omega) (by omega), decide_eq_true_eq,
+    show ¬ (0 ≤ k - 8) by omega, ↓reduceIte, run_pure]
   rfl
 
 /-! ## The rounds -/
@@ -329,7 +332,7 @@ theorem round_run (B k : Int) (i j : Nat) (hi : i < n + 27) (hj : j < n + 27) (h
     by_cases hk : k - 8 < 0
     · refine ⟨2, by omega, fun fuel => ?_⟩
       rw [show fuel + 2 = fuel + 1 + 1 by omega, run_step_succ,
-        lb_last_exit E h B k i j (by omega) (by omega) hk hk0 hk1 hB0 hB1]
+        lb_last_exit E h B k i j hk hk0 hk1 hB0 hB1]
       dsimp only
       rw [run_step_succ, run_ret]
       dsimp only
@@ -431,7 +434,7 @@ theorem prologue (B : Int) (hB1 : B < 2 ^ 31) (a b : Nat) (ha : a < n + 15) (hb 
     refine ⟨K + 1, ?_, fun fuel => ?_⟩
     · have : ((n : Int) + 8).toNat / 8 + 1 = n / 8 + 2 := by omega
       omega
-    rw [show fuel + (K + 1) = fuel + K + 1 by omega, run_step_succ, pro_last E h B a b]
+    rw [show fuel + (K + 1) = fuel + K + 1 by omega, run_step_succ, pro_last E B a b]
     dsimp only
     rw [hrun fuel]
   | succ r ihr =>

@@ -220,7 +220,7 @@ theorem readBytes_writeBytes (a : Array Byte) (o : Nat) (bs : List Byte)
 
 /-- Writing the bytes an object already holds changes nothing. -/
 theorem writeBytes_of_readBytes (a : Array Byte) (o : Nat) (bs : List Byte)
-    (h : o + bs.length ≤ a.size) (hr : readBytes a o bs.length = bs) :
+    (hr : readBytes a o bs.length = bs) :
     writeBytes a o bs = a := by
   apply ext!
   · simp [writeBytes_size]
@@ -311,8 +311,7 @@ theorem withBudget_self (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant
   have hlt := lt_size_of_get? h.bud_obj
   have hm : m[kd] = obd := by simpa [hlt] using h.bud_obj
   have hw : writeBytes obd.bytes od (encode 32 (BitVec.ofInt 32 budget)) = obd.bytes :=
-    writeBytes_of_readBytes _ _ _ (by rw [encode32_length]; exact h.bud_size)
-      (by rw [encode32_length]; exact h.bud_bytes)
+    writeBytes_of_readBytes _ _ _ (by rw [encode32_length]; exact h.bud_bytes)
   rw [withBudget, hw]
   apply Array.ext
   · simp
@@ -379,9 +378,9 @@ theorem load_bud (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i
   have hal := h.bud_align
   apply run_load (withBudget_kd h B) h.bud_live (by omega) (by simp [writeBytes_size]; omega)
     (by omega)
-  rw [show ((od : Nat) : Int).toNat = od by omega, show 32 / 8 = (encode 32 (BitVec.ofInt 32 B)).length
-    by rw [encode32_length], readBytes_writeBytes _ _ _ (by rw [encode32_length]; omega),
-    decode_encode32]
+  rw [show ((od : Nat) : Int).toNat = od by omega,
+    show 32 / 8 = (encode 32 (BitVec.ofInt 32 B)).length by rw [encode32_length],
+    readBytes_writeBytes _ _ _ (by rw [encode32_length]; omega), decode_encode32]
 
 theorem store_bud (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i2 budget)
     (B B' : Int) :

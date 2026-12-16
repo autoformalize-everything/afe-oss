@@ -12,7 +12,7 @@ This module states `gt` as the blocks go: from the `t`-th of the first twelve co
 (`pro12`), and from the `t`-th comparison of a round on (`rnd`), each with what happens next;
 `pro12_step`, `rnd_step`, `pro12_last` and `rnd_last` say what one comparison does, and
 `gt_eq_pro12` and `verdict_eq_rnd` start them. `verdict_le` says that the rounds only lower the
-budget.
+budget, `verdict_ge` by at most one per round; `gt_budget` puts them together for callers.
 -/
 
 namespace Bzip2.Bridge.Fn.mainGtU
@@ -186,5 +186,52 @@ theorem verdict_le (block : ByteArray) (quadrant : Array Nat) (n : Nat) :
       · have := ih (k - 8).toNat (by omega) (k - 8) (wrapped n (i + 8)) (wrapped n (j + 8))
           (B - 1) rfl
         omega
+
+/-- The rounds lower the budget by at most one per round: by at most `k / 8 + 1` from `k ≥ 0`
+(`k -= 8` and `(*budget)--` once a round, until `k < 0`, `blocksort.c:463-466`). -/
+theorem verdict_ge (block : ByteArray) (quadrant : Array Nat) (n : Nat) :
+    ∀ (c : Nat) (k : Int) (i j : Nat) (B : Int), k.toNat = c → 0 ≤ k →
+      B - (k / 8 + 1) ≤ (verdict (roundsFrom block quadrant n (none, i, j, k, B))).2 := by
+  intro c
+  induction c using Nat.strong_induction_on with
+  | _ c ih =>
+    intro k i j B hc hk0
+    rw [verdict_eq_rnd]
+    rcases rnd_cases block quadrant n i j k B 8 0 rfl with ⟨b, hb⟩ | he
+    · rw [hb]
+      dsimp only
+      omega
+    · rw [he, rnd_last]
+      split_ifs with hk
+      · dsimp only; omega
+      · have := ih (k - 8).toNat (by omega) (k - 8) (wrapped n (i + 8)) (wrapped n (j + 8))
+          (B - 1) rfl (by omega)
+        omega
+
+/-- **The budget `gt` leaves.** The Oracle's `gt` lowers the budget by at most
+`(nblock + 8) / 8 + 1`, one per round (`k = nblock + 8`, `blocksort.c:408`), and never raises
+it. So a caller meets `Hyps.budget_ge` whenever `-2 ^ 31 + (nblock + 8) / 8 + 1 ≤ budget`. -/
+theorem gt_budget (block : ByteArray) (quadrant : Array Nat) (n a b : Nat) (budget : Int) :
+    budget - (((n : Int) + 8) / 8 + 1) ≤ (gt block quadrant n a b budget).2 ∧
+      (gt block quadrant n a b budget).2 ≤ budget := by
+  rw [gt_eq_pro12]
+  suffices ∀ r t, t + r = 12 →
+      budget - (((n : Int) + 8) / 8 + 1) ≤ (pro12 block quadrant n a b budget t).2 ∧
+        (pro12 block quadrant n a b budget t).2 ≤ budget from this 12 0 rfl
+  intro r
+  induction r with
+  | zero =>
+    intro t ht
+    obtain rfl : t = 12 := by omega
+    rw [pro12_last]
+    exact ⟨verdict_ge block quadrant n _ _ _ _ _ rfl (by omega),
+      verdict_le block quadrant n _ _ _ _ _ rfl⟩
+  | succ r ih =>
+    intro t ht
+    rw [pro12_step block quadrant n a b budget t (by omega)]
+    split_ifs
+    · dsimp only
+      refine ⟨?_, ?_⟩ <;> omega
+    · exact ih (t + 1) (by omega)
 
 end Bzip2.Bridge.Fn.mainGtU

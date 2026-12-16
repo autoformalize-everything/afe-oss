@@ -1,8 +1,26 @@
 function = "BZ2_bzlibVersion"
-level = "L0"
-theorems = []
+level = "L1"
+theorems = [
+  "Bzip2LeanMLIR.Fn.BZ2_bzlibVersion.bzlibVersion_returns",
+  "Bzip2LeanMLIR.Fn.BZ2_bzlibVersion.bzlibVersion_safe",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "none: both theorems hold for every Env X (the function calls nothing, so env X = X, and it only reads the address X.global \"bzlib.c:.str.5\", whatever that is), for its only argument list (it has no parameters: args = .nil), and for every memory s",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_bzlibVersion/Program.lean, Bzip2LeanMLIR.Fn.BZ2_bzlibVersion.fn (and .sem), from upstream/bzlib.c:1369-1372."
+notes = """Proved for the imported program: the theorems are about sem X = fn.run (env X), with fn the CFG in fn/BZ2_bzlibVersion/Program.lean (imported by tools/import_c.py from ir.ll, bzlib.c:1369-1372, `return BZ_VERSION;`).
+
+What they say. bzlibVersion_returns (Safe.lean): for every X, args and s, (sem X args) s = .value (X.global "bzlib.c:.str.5" ::ₕ .nil, s). So the run has no UB; the result is the address the environment gives @.str.5, the 19-byte constant "1.0.8, 13-Jul-2019" and its NUL (ir.ll:5), which is BZ_VERSION (bzlib_private.h:39); and the memory afterwards is s, allocator and every block. bzlibVersion_safe is AGENTS.md's L1 statement (∃ r s', ... = .value (r, s')), from it.
+
+Termination: Fn.run (Bzip2LeanMLIR/CFG.lean:179-186) is UB when no fuel makes runFuel finish, so a .value result shows that the function returns. runFuel_two gives the fuel: two steps, node 0 (the block bb, ir.ll:8-9, which writes the global's address to the return slot) and node 1 (ret).
+
+Highest level: L1. trial/oracle-map.tsv:19 has no Oracle function for BZ2_bzlibVersion, so oracle = "" and CONTRACT.md section 8 caps it at L1: there is no next level to block, and blocked is empty. It calls nothing (trial/targets.tsv:19 lists no callee; env X = X), so uses = [].
+
+For callers: Spec.lean imports Safe.lean. callee_eq (Safe.lean) is bzlibVersion_returns for a call through Fn.callee (env X) at the types [] and [ptr], the function's own, so not Fn.callee's UB branch (CFG.lean:312-316). That is how the one caller in the library, BZ2_bz__AssertH__fail (bzlib.c:53), calls it: fn/BZ2_bz__AssertH__fail/Program.lean:100, into its slot 2, a ptr.
+
+Not stated: the bytes at the returned address. The importer makes a global a slot set from Env.global (tools/import_c.py:35-36; Fn.init0, CFG.lean:131-134): an address, with no contents. The literal's bytes are in ir.ll:5 but not in Program.lean, and the memory s is arbitrary, so a theorem about fn could only assume them, not prove them. The vst and prooflib records state them, because Clight and the object code carry the initializer.
+
+Follow-ups for the shared library (Bzip2LeanMLIR/, tools/): (1) Constant globals' contents: the importer could emit each constant global's bytes (string literals, and the tables BZ2_crc32Table, read by add_pair_to_block, copy_input_until_stop and unRLE_obuf_to_output_FAST/SMALL, and BZ2_rNums, read by BZ2_decompress and unRLE_obuf_to_output_FAST/SMALL), and CFG.lean could define a predicate on the memory saying that each one's block is live at Env.global's address and holds those bytes, for theorems to assume. With it, this function's theorem could say that the result points at BZ_VERSION and its NUL. (2) Two general lemmas, proved inline here for this function, belong in CFG.lean: Fn.callee at the callee's own types is Fn.run (callee_eq's first step), and Fn.init of a function with no parameters gives a global's slot globalVal (env.global name) of the slot's type (init_str5)."""

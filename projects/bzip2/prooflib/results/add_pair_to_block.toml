@@ -1,8 +1,49 @@
 function = "add_pair_to_block"
-level = "L0"
-theorems = ["Bzip2ProofLib.Decomp.add_pair_to_block.add_pair_to_block_decompiled"]
-oracle = ""
-preconditions = []
+level = "L4"
+theorems = ["Bzip2ProofLib.Fn.add_pair_to_block.add_pair_to_block_refines"]
+oracle = "Bzip2.Oracle.Compress.Blocks.addPairToBlock"
+preconditions = [
+  "an AAPCS64 call (AbiCallOk) of the function's code atom, loaded at any placement (CodeAtomLoaded): return address in x30, sp 16-byte aligned (no stack is used: stackNeed = 0); x0 = s",
+  "s owns the six EState fields the function uses, at the offsets the code uses, holding the Oracle state st (Spec.fields): block (0x40) = bp, state_in_ch (0x5c) = c and state_in_len (0x60) = st.len, these three under any fraction (read only); nblock (0x6c) = st.block.size, inUse (0x80) = the 256 flags st.inUse as bytes 1/0 (True/False, bzlib_private.h:49-50) and blockCRC (0x288) = st.crc (bzlib_private.h:217, 225, 226, 230, 237, 245)",
+  "bp points to the bytes of st.block (block[0 .. nblock)) and then R, the rest of the buffer, owned; the buffer, the fields and the table are separate resources, hence disjoint",
+  "BZ2_crc32Table (the address the placement gives the symbol, which the code's adrp/add relocations resolve to) holds the Oracle's Crc.table as 256 little-endian 32-bit words (Spec.crcTableBytes), under any fraction (read only): the bytes the library's data atom starts with (Proof.crcTableBytes_eq_atom); the library never writes the table",
+  "st.ch = some c, i.e. state_in_ch < 256 (a pending byte): both callers test it before the call (flush_RL, bzlib.c:254; ADD_CHAR_TO_BLOCK, bzlib.c:277); with 256 the C code would set inUse[256], past the array (bzlib.c:223)",
+  "1 <= st.len <= 255 (state_in_len): with 0 the C code would set inUse[-4] (bzlib.c:238)",
+  "st.inUse.size = 256 (Bool inUse[256])",
+  "the buffer has room for the new block: (addPairToBlock st).block.size <= st.block.size + R.length (the run adds at most 5 bytes: Model.runLen)",
+  "the new nblock is an Int32: (addPairToBlock st).block.size < 2^31 (nblock is loaded sign-extended, ldrsw, to index block, so every byte goes to a non-negative index and nblock++ does not overflow)",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "L0: fn/add_pair_to_block/Decomp.lean (631 lines), 12 LowIR blocks of the 78 instructions of add_pair_to_blockAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: BZ2_crc32Table x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."
+notes = """
+L2: add_pair_to_block_refines (fn/add_pair_to_block/Proof.lean) is an AbiCallOk contract for the 312 bytes of .text.add_pair_to_block (add_pair_to_blockAtom, bzlib.o) with Spec.addPairToBlockSpec (fn/add_pair_to_block/Spec.lean) as pre- and postcondition. Before the call the six fields hold the Oracle state st (Spec.fields, the mapping of trial/oracle-map.tsv:16: EState block/nblock/blockCRC/inUse/state_in_ch/state_in_len = Blocks.State), and after it they hold addPairToBlock st: state_in_ch and state_in_len unchanged, nblock the size of the new block, inUse its flags as bytes 1/0, blockCRC its crc. The buffer at bp holds the new block's bytes and then R without the bytes the run was written over. The table is unchanged; all other memory, sp and the callee-saved registers are preserved; no stack is used. The postcondition is a function of the state before: nothing is existentially hidden.
+
+How it is proved. Model.lean: a machine-level contract, modelSpec, from given field values to given field values, and the values the C code leaves: runBytes c len (len copies of c if len <= 3, else four copies and the byte len - 4) and runLen len (their number), useBytes U ch len (inUse with ch set, and len - 4 for len >= 4) and crcRun T ch len crc (len BZ_UPDATE_CRC steps, crcStep, on the table's words T). Machine.lean: add_pair_to_block_model, the call over the twelve blocks of Decomp.lean, for 0 <= ch < 256 and 1 <= len <= 255, any table of 256 words, and any buffer with room. Block 0's ldp of state_in_ch and state_in_len is lifted as one 8-byte load, split into the two fields (pair_join, pair_split). The CRC loop (block 2, bzlib.c:220-222) is done by induction on the passes left (crc_loop). The switch (blocks 3-10, bzlib.c:224-246) is one lemma per case (case1-case4, from3), each byte store a List.set on the buffer (chain1-chain4). The count byte is ldrb of state_in_len's low byte minus 4, and inUse[len - 4] is sturb at inUse + len - 4 (addr_back4). Proof.lean: on a pending run the Oracle's addPairToBlock computes those values (apb_block, apb_size, apb_crc, apb_inUse; one Crc.updateByte is one crcStep on Crc.table's words: updateByte_bv), so addPairToBlockSpec is modelSpec at them (spec_eq), and add_pair_to_block_model gives the result.
+
+The callers can meet the preconditions. They are flush_RL (bzlib.c:251-256, one call) and copy_input_until_stop (bzlib.c:287-329: ADD_CHAR_TO_BLOCK at bzlib.c:302 and 320, compiled to four calls); see the call26 relocations to the atom in Bzip2ProofLib/Atoms/Bzlib.lean:1159-1166, 1177.
+- state_in_ch < 256 is tested before each call (bzlib.c:254, 277).
+- The run is 1 to 255 whenever state_in_ch < 256. init_RL sets 256 and 0 (bzlib.c:133-134). A byte is made pending with a run of 1 (bzlib.c:279-280, and bzlib.c:271 under state_in_len == 1, bzlib.c:265). A run grows only below 255 (bzlib.c:275-276, 282).
+- inUse is Bool inUse[256], and the library stores only False and True there (bzlib.c:124, 223, 238, 268).
+- Room and Int32. block is arr2 (bzlib.c:198), of (100000 * blockSize100k + BZ_N_OVERSHOOT) * 4 bytes (bzlib.c:176-178). Bytes are added only while nblock < nblockMAX = 100000 * blockSize100k - 19 (bzlib.c:194, 298, 314), at most 5 per ADD_CHAR_TO_BLOCK. flush_RL (bzlib.c:385) adds at most 5 more. So nblock stays below nblockMAX + 10, far below both the buffer's size and 2^31.
+- The table is the library's global BZ2_crc32Table (crctable.c:31-99). Its data atom (Bzip2ProofLib/Atoms/Crctable.lean; the symbol is the atom at offset 0, line 107) starts with the Oracle's table (crcTableBytes_eq_atom, by decide +kernel). Nothing writes it: only its declaration and BZ_UPDATE_CRC name it (bzlib_private.h:155, 167-172).
+
+terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is, for every 16-byte-aligned sp, a Reaches judgment from the entry to x30. The engine documents Reaches as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:2241-2244), and its runs are SafeRunTrace (ProofLib/Core/Model.lean:508), an inductive predicate: finitely many steps, each of which exists (no fault). add_pair_to_block_refines holds for every onExit, including one that allows no exit, so every run returns to x30. The CRC loop runs state_in_len times (crc_loop); the code makes no calls.
+
+L3: add_pair_to_block calls no function. targets.tsv:16 lists no callees, Decomp.lean has no bl or blr, and the atom's only relocations are the two (adrpHi21, addLo12) to the data symbol BZ2_crc32Table (add_pair_to_blockAtom in Bzip2ProofLib/Atoms/Bzlib.lean). So there are no callee specs to use: uses = [].
+
+L4, by name. ../proofs is Lean 4.36 + Mathlib and cannot be imported into this Lean 4.35 package, so the chain is not one kernel check. The Oracle-to-Spec theorems, each with the hypothesis st.ch = some c (a precondition here):
+- Bzip2.Proofs.Rle.Split.addPairToBlock_block (proofs/Bzip2/Proofs/Rle/Split.lean:105): (addPairToBlock st).block.data.toList = st.block.data.toList ++ Bzip2.Spec.Rle1.pair c st.len. Spec.Rle1.pair is the Spec's RLE1 bytes for a run (spec/Bzip2/Spec/Rle1.lean:111).
+- Bzip2.Proofs.Rle.Split.addPairToBlock_crc_inUse (Split.lean:143): (addPairToBlock st).crc = (List.replicate st.len c).foldl Oracle.Crc.updateByte st.crc, and inUse is st.inUse with c set, and st.len - 4 for st.len >= 4.
+- Bzip2.Proofs.Crc.updateByte_eq_spec (proofs/Bzip2/Proofs/Crc.lean:183): each Oracle.Crc.updateByte is the Spec's bitwise Bzip2.Spec.Crc.crcUpdate (spec/Bzip2/Spec/Crc.lean:32).
+So after the call the C block holds st.block ++ Spec.Rle1.pair c st.len, and nblock is its length. blockCRC is st.crc with st.len bytes c folded in by the Spec's crcUpdate. apb_block and apb_crc_inUse (Proof.lean) are the same facts in this package's terms (bytes as BitVec 8, the loops as folds), proved again in Lean 4.35.
+
+Follow-ups, outside this task's files (shared library):
+(1) Machine-word and memory lemmas in Machine.lean that repeat other functions'. toInt_ofNat32 and slt_ofNat32: also in fn/BZ2_hbCreateDecodeTables/Arith.lean, fn/bsW/Machine.lean, fn/BZ2_hbAssignCodes/Proof.lean. sext_ofNat32: fn/bsW/Machine.lean. word64_pair: fn/BZ2_hbCreateDecodeTables/Bytes.lean. trunc_append and addr_back4: Arith.lean. ofNat32_succ and ofNat64_succ: Perm.lean. Model.wordsBytes: Bytes.lean. New here, for the same library: pair_join/pair_split (two adjacent 32-bit fields read by one ldp, lifted as one 8-byte load) and set_eq, chain1-chain4 (consecutive byte stores into a buffer).
+(2) The CRC table facts in Spec.lean and Proof.lean: crcTableWords, crcTableBytes, updateByte_bv (one Oracle Crc.updateByte is one BZ_UPDATE_CRC on the table's words) and crcTableBytes_eq_atom (the data atom holds the Oracle's table), with Model.crcStep. Every function that runs BZ_UPDATE_CRC will need them: copy_input_until_stop through ADD_CHAR_TO_BLOCK's fast path (bzlib.c:267), and the decompressor's output routines.
+(3) The Oracle lemmas apb_block, apb_size, apb_crc and apb_inUse (Lean 4.35 versions of proofs/Bzip2/Proofs/Rle/Split.lean:105, 143), for the callers flush_RL and copy_input_until_stop.
+
+Layout: Model.lean and Machine.lean are modules, because the machine-code proof needs them: the IPM tactics fail in plain files (fn/BZ2_hbAssignCodes/Spec.lean:22-24). Spec.lean and Proof.lean are plain files, because they import the Oracle, whose files are not modules. A caller's machine proof is a module and cannot import Spec.lean. It can take the call as Model.modelSpec, which Machine.add_pair_to_block_model proves directly, and its plain file can restate the call through Proof.spec_eq.
+
+L0: fn/add_pair_to_block/Decomp.lean (631 lines), 12 LowIR blocks of the 78 instructions of add_pair_to_blockAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: BZ2_crc32Table x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded).
+"""

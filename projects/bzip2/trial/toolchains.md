@@ -96,3 +96,5 @@ How each track handled a C feature when a function first needed it:
 | Patches carried | 0 |
 | Known gaps | spec is a Rocq copy of the Oracle; the C carries annotations (`check_source.py` allows nothing else) |
 | Resources (round 0) | image 4.6 GB; check ~14 s |
+| Silent non-termination (M1) | The automation's `simpl` can unfold spec functions over fixed index ranges without bound: `refinedc check` ran 3.5 h on `BZ2_hbCreateDecodeTables` with no error, until killed. The agent found the cause only by stepping Lithium by hand. Workaround: `Global Opaque` and sealed definitions (AGENTS.md, "Recipes from M1"). Cost: 3 attempts and about 6 h of agent time, against 0.5–1.1 h on the Lean tracks. |
+| Setup gap (M1) | Could not load the shared Rocq copies (`Bzip2Spec`) until afe-oss #126 |

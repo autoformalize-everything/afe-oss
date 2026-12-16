@@ -160,6 +160,37 @@ invariants, 12 lemmas and one tactic, found in 8 runs of `refinedc check`.
   or extend your tactic; rerun. `rc_unfold_int(x);` in C is a macro, not an annotation line, so
   you cannot add it.
 
+## Recipes from M1 (`BZ2_hbCreateDecodeTables`)
+
+`fn/BZ2_hbCreateDecodeTables/` (eight loops, against `Bzip2Spec.CreateDecodeTables`) took three
+attempts. Most of the cost was one problem, a check that never ends:
+
+- **Make the Oracle function and its loop states opaque.** RefinedC's automation calls `simpl` on
+  side goals at every step. If a spec function over fixed index ranges is in scope (a prefix sum
+  over 23 entries, an array of 258 zeros), `simpl` unfolds and recomputes it, the term grows
+  without bound, and `refinedc check` runs for hours with no error. `Arguments f : simpl never`
+  is not enough, because `simpl` still unfolds a constant under a projection such as `dt_perm`.
+  What worked (`cdt_rc.v`, `cdt_facts.v`):
+  - put `Global Opaque` on the Oracle function and the definitions built on it;
+  - state each loop's invariant through a *sealed* definition of the Oracle's state at that loop
+    head, with lemmas for one step, the bounds, and the tie to the Oracle at the exit.
+- **Feed bounds through `enrich_context_hook`.** RefinedC's solver calls the hook before `lia`.
+  `cdt_rc.v`'s hook adds the bound on each value the C has read from an array
+  (`H : l !! k = Some y`), but only when `lia` proves the lemma's premises. The automation then
+  sees that `base[length[i]+1]` and `perm[pp]` are in bounds, and that no `Int32` operation
+  overflows.
+- **Diagnosing a hang:**
+  - run Lithium a bounded number of steps on the first block, in a scratch build;
+  - find the step that stalls;
+  - compare `simpl` with `cbn` on its goal: `cbn` finishing at once while `simpl` takes seconds
+    points at an unfolding blow-up.
+
+  A check that hangs is killed after the fleet's verify timeout (1 h) and counts as a failed
+  attempt, so look for this early.
+- **Uninitialised tails.** The function writes only `perm[0..nPerm)`, and the spec returns
+  `perm[nPerm..a)` as `uninit`. That is weaker than "unchanged" but enough for the only caller,
+  where `nPerm = alphaSize` (`cdt_nperm_all`).
+
 ## Known limits of the toolchain (from setup's L0 sweep)
 
 `results/<f>.toml` of each function says whether RefinedC ingests it. The 16 with

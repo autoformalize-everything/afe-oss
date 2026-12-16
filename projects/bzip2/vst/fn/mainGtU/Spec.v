@@ -29,7 +29,7 @@
       blocksort.c:358, empty without [BZ_DEBUG], bzlib_private.h:70) is not needed;
     - the block holds [nblock + 34] bytes and the quadrant [nblock + 34] [UInt16]s:
       [mainSort] sets the quadrant to 0 and copies the block's first 34 bytes after its end
-      (blocksort.c:770-798) before it sorts;
+      (blocksort.c:772-798) before it sorts;
     - [budget <= Int.max_signed] and [Int.min_signed <= (main_gt ...).2]: [*budget] is an
       [Int32], and so is every value [( *budget)--] (blocksort.c:464) gives it. The C lowers
       [*budget] once per round that runs to its end, down to [(main_gt ...).2]; below

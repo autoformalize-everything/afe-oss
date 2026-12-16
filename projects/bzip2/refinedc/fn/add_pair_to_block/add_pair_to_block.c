@@ -3,6 +3,7 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import apb_rc from bzip2rc.fn.add_pair_to_block.add_pair_to_block
 
 /*-------------------------------------------------------------*/
 /*--- Library top-level functions.                          ---*/
@@ -65,11 +66,25 @@
 
 
 /*---------------------------------------------------*/
+[[rc::parameters("sp : loc", "F : apb_frame", "bp : loc", "cap : nat")]]
+[[rc::parameters("B : {list Z}", "crc : Z", "IU : {list bool}", "c : Z", "n : Z")]]
+[[rc::args("sp @ &own<{apb_estate F bp cap (mk_rl_state B crc IU (Some c) n)}>")]]
+[[rc::requires("{0 ≤ c < 256}", "{1 ≤ n ≤ 255}", "{length IU = 256%nat}")]]
+[[rc::requires("{length B + (if bool_decide (n ≤ 3) then n else 5) ≤ cap}", "{length B + (if bool_decide (n ≤ 3) then n else 5) ≤ max_int i32}")]]
+[[rc::requires("[apb_crc_table]")]]
+[[rc::ensures("own sp : {apb_estate F bp cap (add_pair_to_block (mk_rl_state B crc IU (Some c) n))}")]]
+[[rc::tactics("all: try apb_solve.")]]
 static
 void add_pair_to_block ( EState* s )
 {
    Int32 i;
    UChar ch = (UChar)(s->state_in_ch);
+   [[rc::exists("iv : Z")]]
+   [[rc::inv_vars("i : iv @ int<i32>", "ch : c @ int<u8>")]]
+   [[rc::inv_vars("s : sp @ &own<{apb_estate F bp cap (mk_rl_state B (apb_crc_before c iv crc) IU (Some c) n)}>")]]
+   [[rc::constraints("{0 ≤ iv ≤ n}", "{0 ≤ c < 256}", "{1 ≤ n ≤ 255}", "{length IU = 256%nat}")]]
+   [[rc::constraints("{length B + (if bool_decide (n ≤ 3) then n else 5) ≤ cap}", "{length B + (if bool_decide (n ≤ 3) then n else 5) ≤ max_int i32}")]]
+   [[rc::constraints("[apb_crc_table]")]]
    for (i = 0; i < s->state_in_len; i++) {
       BZ_UPDATE_CRC( s->blockCRC, ch );
    }

@@ -27,9 +27,11 @@ below the live bits.
 * `written n x`: the low `n` bits of `x`, most significant first (the same definition as
   `Bzip2.Proofs.Huffman.Tables.written`, `proofs/Bzip2/Proofs/Huffman/Tables.lean:152`, which
   cannot be imported here: `../proofs` is Lean 4.36 + Mathlib).
-* `bsWModelSpec`: an AAPCS64 `CallSpec` whose postcondition is the fields and bytes the C code
-  leaves (no Oracle here: a Lean `module` cannot import the Oracle, whose files are not modules).
-  `Refines.lean` turns it into the contract with the Oracle's `BitWriter.writeBits`.
+* `bsWModelSpec P`: an AAPCS64 `CallSpec` whose postcondition is a state of the four fields and
+  the bytes with property `P`. No Oracle here: a Lean `module` cannot import the Oracle, whose
+  files are not modules, and the machine-code proof has to be a module (its IPM tactics fail in a
+  plain file, as round 0 found: `fn/BZ2_hbAssignCodes/Spec.lean`). `Refines.lean` instantiates
+  `P` with the Oracle's `BitWriter.writeBits`.
 -/
 
 public section
@@ -66,13 +68,17 @@ live ones, `compress.c:76`). -/
 /-- `void bsW(EState* s, Int32 n, UInt32 v)` in AAPCS64: `x0 = s`, `n` and `v` in the low 32 bits
 of `x1` and `x2` (the upper halves are unspecified). Before the call `s` owns the fields `zbits`
 (any fraction `dq`: read only), `numZ = Z.length`, `bsBuff = buff` and `bsLive = live`, and
-`zbits` points to the bytes `Z ++ R`. After it, the fields and the bytes are what the C code
-leaves: `bsNEEDW` has moved `live / 8` whole bytes to `zbits[numZ ..]` and shifted `bsBuff` by as
-many bytes, `bsLive` is `live % 8 + n`, and `v` is or-ed into `bsBuff` shifted left by
-`32 - bsLive - n` taken mod 32 (`lsl w10, w2, w10` with `w10 = -(bsLive + n)`: AArch64's `LSLV`
-uses the low five bits of the amount). No stack is used. -/
-@[expose] def bsWModelSpec (zp : BitVec 64) (Z R : List (BitVec 8)) (buff : BitVec 32)
-    (live n : Nat) (v : BitVec 32) (dq : Dfrac) : CallSpec :=
+`zbits` points to the bytes `Z ++ R`. After it, the fields hold `zbits` unchanged, `numZ =
+Z'.length`, `bsBuff = buff'` and `bsLive = live'`, and `zbits` points to `Z' ++ R'`, for some
+`Z' R' buff' live'` with `P Z' R' buff' live'`. `Proof.lean` proves it for every `P` that holds
+of the state the C code leaves (`bsW_model`): `Z' = Z ++ needwBytes buff (live / 8)` (`bsNEEDW`
+moves `live / 8` bytes), `R' = R.drop (live / 8)`, `buff' = (buff <<< 8 * (live / 8)) ||| (v <<<
+(32 - (live % 8 + n)) % 32)` (the shift amount `32 - bsLive - n` mod 32: `lsl w10, w2, w10` with
+`w10 = -(bsLive + n)`, and AArch64's `LSLV` uses the low five bits of the amount), and
+`live' = live % 8 + n`. No stack is used. -/
+@[expose] def bsWModelSpec (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop)
+    (zp : BitVec 64) (Z R : List (BitVec 8)) (buff : BitVec 32) (live n : Nat) (v : BitVec 32)
+    (dq : Dfrac) : CallSpec :=
   .fn3_void (stackNeed := 0)
     (pre := fun s nr vr =>
       ⌜nr.setWidth 32 = BitVec.ofNat 32 n ∧ vr.setWidth 32 = v⌝ ∗
@@ -82,11 +88,12 @@ uses the low five bits of the amount). No stack is used. -/
       ptsTo (s + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 live)) ∗
       ptsTo zp .full (Z ++ R))
     (post := fun s _ _ =>
-      ptsTo (s + 0x50#64) dq (leBytes64 zp) ∗
-      ptsTo (s + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 (Z.length + live / 8))) ∗
-      ptsTo (s + 0x280#64) .full
-        (leBytes32 ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32)))) ∗
-      ptsTo (s + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (live % 8 + n))) ∗
-      ptsTo zp .full (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8)))
+      ∃ₛ (Z' R' : List (BitVec 8)) (buff' : BitVec 32) (live' : Nat),
+        ⌜P Z' R' buff' live'⌝ ∗
+        ptsTo (s + 0x50#64) dq (leBytes64 zp) ∗
+        ptsTo (s + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 Z'.length)) ∗
+        ptsTo (s + 0x280#64) .full (leBytes32 buff') ∗
+        ptsTo (s + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 live')) ∗
+        ptsTo zp .full (Z' ++ R'))
 
 end Bzip2ProofLib.Fn.bsW

@@ -215,87 +215,98 @@ theorem loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       exfalso
       omega
 
+/-- The postcondition of `bsWModelSpec P` at `s = a0` (with the `∗ emp` of the frame). -/
+abbrev PostP (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop)
+    (a0 zp : BitVec 64) (dq : Dfrac) : List Val → SepProp := fun _ =>
+  (∃ₛ (Z' R' : List (BitVec 8)) (buff' : BitVec 32) (live' : Nat),
+    ⌜P Z' R' buff' live'⌝ ∗
+    ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
+    ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 Z'.length)) ∗
+    ptsTo (a0 + 0x280#64) .full (leBytes32 buff') ∗
+    ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 live')) ∗
+    ptsTo zp .full (Z' ++ R')) ∗ emp
+
 /-- Block 5 (`compress.c:76-77`): `bsLive += n` and `bsBuff |= v << (32 - bsLive - n)`, with the
 shift amount `-(bsLive + n)` taken mod 32 (`lsl w10, w2, w10`), then return. Here `x9` holds
-the `bsLive` `bsNEEDW` left (`r`), `x8` its `bsBuff` (`b`). -/
+the `bsLive` `bsNEEDW` left (`r`), `x8` its `bsBuff` (`b`), and `zbits` holds `Z1 ++ R1` with
+`numZ = Z1.length`. -/
 theorem tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {tailPost : List Val → SepProp}
-    (a0 a1 a2 x8 x9 zp : BitVec 64) (dq : Dfrac) (nz b v b0 l0 : BitVec 32)
-    (bs : List (BitVec 8)) (n r : Nat)
+    (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop)
+    (a0 a1 a2 x8 x9 zp : BitVec 64) (dq : Dfrac) (b v b0 l0 : BitVec 32)
+    (Z1 R1 : List (BitVec 8)) (n r : Nat)
     (hn : a1.setWidth 32 = BitVec.ofNat 32 n) (hv : a2.setWidth 32 = v)
-    (h9 : x9.setWidth 32 = BitVec.ofNat 32 r) (h8 : x8.setWidth 32 = b) (hrn : r + n ≤ 32) :
-    (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗ ptsTo (a0 + 0x74#64) .full (leBytes32 nz) ∗
+    (h9 : x9.setWidth 32 = BitVec.ofNat 32 r) (h8 : x8.setWidth 32 = b) (hrn : r + n ≤ 32)
+    (hP : P Z1 R1 (b ||| (v <<< ((32 - (r + n)) % 32))) (r + n)) :
+    (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
+      ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 Z1.length)) ∗
       ptsTo (a0 + 0x280#64) .full (leBytes32 b0) ∗ ptsTo (a0 + 0x284#64) .full (leBytes32 l0) ∗
-      ptsTo zp .full bs) ⊢
-    wpBlock onExit cfg bsWIR allocaBase
-      (fun _ => (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
-        ptsTo (a0 + 0x74#64) .full (leBytes32 nz) ∗
-        ptsTo (a0 + 0x280#64) .full (leBytes32 (b ||| (v <<< ((32 - (r + n)) % 32)))) ∗
-        ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (r + n))) ∗
-        ptsTo zp .full bs) ∗ emp)
+      ptsTo zp .full (Z1 ++ R1)) ⊢
+    wpBlock onExit cfg bsWIR allocaBase (PostP P a0 zp dq)
       5 [.i64 x9, .i64 a1, .i64 a0, .i64 a2, .i64 x8] tailPost := by
   iStart as ⟨hzp, hnz, hbb, hbl, hbuf⟩
   wp_steps
   simp only [BitVec.truncate_eq_setWidth, hn, hv, h9, h8]
   rw [neg_shift r n hrn, ← BitVec.ofNat_add]
-  wp_ret
+  wp_ret_raw
+  dsimp only [PostP]
+  iSplitL [hzp hnz hbb hbl hbuf]
+  · iExists Z1, R1, (b ||| (v <<< ((32 - (r + n)) % 32))), (r + n)
+    iSplit
+    · exact hP
+    · iFrame
+  · iFrame
 
 /-- Block 4 then 5, when `bsLive ≤ 7` (`b.le` at `0x8`): `bsNEEDW` moves nothing; load `bsBuff`
 and go to the tail. -/
 theorem from4 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {tailPost : List Val → SepProp}
+    (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop)
     (a0 a1 a2 zp : BitVec 64) (dq : Dfrac) (Z R : List (BitVec 8)) (buff : BitVec 32)
     (live n : Nat) (v : BitVec 32)
     (hn1 : a1.setWidth 32 = BitVec.ofNat 32 n) (hv : a2.setWidth 32 = v)
-    (hle : live ≤ 7) (hn : n ≤ 24) :
+    (hle : live ≤ 7) (hn : n ≤ 24)
+    (hP : P (Z ++ needwBytes buff (live / 8)) (R.drop (live / 8))
+      ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32))) (live % 8 + n)) :
     (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
       ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 Z.length)) ∗
       ptsTo (a0 + 0x280#64) .full (leBytes32 buff) ∗
       ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 live)) ∗
       ptsTo zp .full (Z ++ R)) ⊢
-    wpBlock onExit cfg bsWIR allocaBase
-      (fun _ => (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
-        ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 (Z.length + live / 8))) ∗
-        ptsTo (a0 + 0x280#64) .full
-          (leBytes32 ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32)))) ∗
-        ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (live % 8 + n))) ∗
-        ptsTo zp .full (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8))) ∗ emp)
+    wpBlock onExit cfg bsWIR allocaBase (PostP P a0 zp dq)
       4 [.i64 a0, .i64 (BitVec.zeroExtend 64 (BitVec.ofNat 32 live)), .i64 a1, .i64 a2]
       tailPost := by
   have e0 : live / 8 = 0 := by omega
   have e1 : live % 8 = live := by omega
-  rw [e0, e1, Nat.add_zero, Nat.mul_zero, BitVec.shiftLeft_zero, needwBytes_zero, List.drop_zero,
-    List.append_nil]
+  rw [e0, e1, needwBytes_zero, List.append_nil, List.drop_zero, Nat.mul_zero,
+    BitVec.shiftLeft_zero] at hP
   iStart as ⟨hzp, hnz, hbb, hbl, hbuf⟩
   wp_steps
   wp_jump
-  iApply (tail a0 a1 a2 (BitVec.zeroExtend 64 buff) (BitVec.zeroExtend 64 (BitVec.ofNat 32 live))
-    zp dq (BitVec.ofNat 32 Z.length) buff v buff (BitVec.ofNat 32 live) (Z ++ R) n live hn1 hv
-    (setWidth_zeroExtend _) (setWidth_zeroExtend _) (by omega))
+  iApply (tail P a0 a1 a2 (BitVec.zeroExtend 64 buff) (BitVec.zeroExtend 64 (BitVec.ofNat 32 live))
+    zp dq buff v buff (BitVec.ofNat 32 live) Z R n live hn1 hv
+    (setWidth_zeroExtend _) (setWidth_zeroExtend _) (by omega) hP)
   iFrame
 
 /-- Blocks 1, 2, 3 and 5, when `bsLive ≥ 8`: load `bsBuff` and `numZ` (block 1), run `bsNEEDW`'s
 loop (`loop`), then the tail. -/
 theorem from1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {tailPost : List Val → SepProp}
+    (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop)
     (a0 a1 a2 zp : BitVec 64) (dq : Dfrac) (Z R : List (BitVec 8)) (buff : BitVec 32)
     (live n : Nat) (v : BitVec 32)
     (hn1 : a1.setWidth 32 = BitVec.ofNat 32 n) (hv : a2.setWidth 32 = v)
     (hlive : live ≤ 32) (h8 : 8 ≤ live) (hn : n ≤ 24) (hR : live / 8 ≤ R.length)
-    (hZ : Z.length + live / 8 < 2 ^ 31) :
+    (hZ : Z.length + live / 8 < 2 ^ 31)
+    (hP : P (Z ++ needwBytes buff (live / 8)) (R.drop (live / 8))
+      ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32))) (live % 8 + n)) :
     (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
       ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 Z.length)) ∗
       ptsTo (a0 + 0x280#64) .full (leBytes32 buff) ∗
       ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 live)) ∗
       ptsTo zp .full (Z ++ R)) ⊢
-    wpBlock onExit cfg bsWIR allocaBase
-      (fun _ => (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
-        ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 (Z.length + live / 8))) ∗
-        ptsTo (a0 + 0x280#64) .full
-          (leBytes32 ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32)))) ∗
-        ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (live % 8 + n))) ∗
-        ptsTo zp .full (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8))) ∗ emp)
-      1 [.i64 a0, .i64 a1, .i64 a2] tailPost := by
+    wpBlock onExit cfg bsWIR allocaBase (PostP P a0 zp dq) 1 [.i64 a0, .i64 a1, .i64 a2]
+      tailPost := by
   have hk : ∀ x9 x8 : BitVec 64, x9.setWidth 32 = BitVec.ofNat 32 (live % 8) →
       x8.setWidth 32 = buff <<< (8 * (live / 8)) →
       (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
@@ -303,21 +314,19 @@ theorem from1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
         ptsTo (a0 + 0x280#64) .full (leBytes32 (buff <<< (8 * (live / 8)))) ∗
         ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (live % 8))) ∗
         ptsTo zp .full (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8))) ⊢
-      wpBlock onExit cfg bsWIR allocaBase
-        (fun _ => (ptsTo (a0 + 0x50#64) dq (leBytes64 zp) ∗
-          ptsTo (a0 + 0x74#64) .full (leBytes32 (BitVec.ofNat 32 (Z.length + live / 8))) ∗
-          ptsTo (a0 + 0x280#64) .full
-            (leBytes32 ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32)))) ∗
-          ptsTo (a0 + 0x284#64) .full (leBytes32 (BitVec.ofNat 32 (live % 8 + n))) ∗
-          ptsTo zp .full (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8))) ∗ emp)
+      wpBlock onExit cfg bsWIR allocaBase (PostP P a0 zp dq)
         3 [.i64 x9, .i64 a1, .i64 a0, .i64 a2, .i64 x8] tailPost := by
     intro x9 x8 h9 h8'
+    have hlen : BitVec.ofNat 32 (Z.length + live / 8) =
+        BitVec.ofNat 32 (Z ++ needwBytes buff (live / 8)).length := by
+      simp [needwBytes_length]
+    rw [hlen]
     iStart as ⟨hzp, hnz, hbb, hbl, hbuf⟩
     wp_steps
     wp_jump
-    iApply (tail a0 a1 a2 x8 x9 zp dq (BitVec.ofNat 32 (Z.length + live / 8))
-      (buff <<< (8 * (live / 8))) v (buff <<< (8 * (live / 8))) (BitVec.ofNat 32 (live % 8))
-      (Z ++ needwBytes buff (live / 8) ++ R.drop (live / 8)) n (live % 8) hn1 hv h9 h8' (by omega))
+    iApply (tail P a0 a1 a2 x8 x9 zp dq (buff <<< (8 * (live / 8))) v (buff <<< (8 * (live / 8)))
+      (BitVec.ofNat 32 (live % 8)) (Z ++ needwBytes buff (live / 8)) (R.drop (live / 8)) n
+      (live % 8) hn1 hv h9 h8' (by omega) hP)
     iFrame
   have L := loop (onExit := onExit) (cfg := cfg) (allocaBase := allocaBase) (tailPost := tailPost)
     a0 a1 a2 zp dq Z R buff live hlive hR hZ hk (live / 8 - 1) 0
@@ -331,12 +340,15 @@ theorem from1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   iApply (L)
   iFrame
 
-theorem bsW_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement) (zp : BitVec 64)
+theorem bsW_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop) (zp : BitVec 64)
     (Z R : List (BitVec 8)) (buff : BitVec 32) (live n : Nat) (v : BitVec 32) (dq : Dfrac)
     (hlive : live ≤ 32) (hn : n ≤ 24) (hR : live / 8 ≤ R.length)
-    (hZ : Z.length + live / 8 < 2 ^ 31) :
+    (hZ : Z.length + live / 8 < 2 ^ 31)
+    (hP : P (Z ++ needwBytes buff (live / 8)) (R.drop (live / 8))
+      ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32))) (live % 8 + n)) :
     FnV2Ok onExit (CallCfg.ofFn pl bsWMachCFG bsWHints 0 .sysv)
-      (CodeAtomLoaded bsWAtom pl) bsWIR (bsWModelSpec zp Z R buff live n v dq) := by
+      (CodeAtomLoaded bsWAtom pl) bsWIR (bsWModelSpec P zp Z R buff live n v dq) := by
   unfold bsWModelSpec
   v2_start as [#hctx [%hargs [hzp [hnz [hbb [hbl hbuf]]]]]]
   obtain ⟨hn1, hv⟩ := hargs
@@ -347,7 +359,7 @@ theorem bsW_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement) (zp :
       simp only [AtomSep.conditionHolds_LE_subPState] at hbr
       rw [sle_ofNat32 live 7 (by omega) (by omega)] at hbr
       simpa using hbr
-    iApply (from4 a0 a1 a2 zp dq Z R buff live n v hn1 hv hle hn)
+    iApply (from4 P a0 a1 a2 zp dq Z R buff live n v hn1 hv hle hn hP)
     iFrame
   · -- `bsLive >= 8`: `bsNEEDW`'s loop
     have hgt : 8 ≤ live := by
@@ -355,26 +367,31 @@ theorem bsW_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement) (zp :
       rw [sle_ofNat32 live 7 (by omega) (by omega)] at hbr
       simp only [decide_eq_false_iff_not, Nat.not_le] at hbr
       omega
-    iApply (from1 a0 a1 a2 zp dq Z R buff live n v hn1 hv hlive hgt hn hR hZ)
+    iApply (from1 P a0 a1 a2 zp dq Z R buff live n v hn1 hv hlive hgt hn hR hZ hP)
     iFrame
 
-/-- **`bsW`, as compiled by clang -O2 for AArch64, does what the C code does to the bit writer.**
-For every placement `pl` of its code atom (the 112 bytes of `.text.bsW` in `compress.o`) and every
+/-- **`bsW`, as compiled by clang -O2 for AArch64, leaves the state the C code computes.** For
+every placement `pl` of its code atom (the 112 bytes of `.text.bsW` in `compress.o`), every
 AAPCS64 call with `s` owning the four fields and `zbits` pointing to `Z ++ R` (`numZ = Z.length`,
 `bsLive = live ≤ 32`, `n ≤ 24`, at least `live / 8` bytes in `R`, and `numZ + live / 8 < 2 ^ 31`
-so that the index of every byte written is a non-negative `Int32`), the call returns to `x30`
-(`AbiCallOk` is total correctness: no fault, and it terminates) with the callee-saved registers
-and `sp` preserved, no stack used, all other memory unchanged, and the fields and bytes of
-`bsWModelSpec`'s postcondition. -/
-theorem bsW_model (onExit : ProcessOutcome → Prop) (pl : LinkPlacement) (zp : BitVec 64)
+so that the index of every byte written is a non-negative `Int32`), and every property `P` of
+the state the C code leaves (`hP`: `bsNEEDW` moves `live / 8` bytes from the top of `bsBuff` to
+`zbits[numZ ..]`, `bsLive` becomes `live % 8 + n`, `v` is or-ed into `bsBuff` shifted left by
+`32 - bsLive - n` mod 32), the call returns to `x30` (`AbiCallOk` is total correctness: no fault,
+and it terminates) with the callee-saved registers and `sp` preserved, no stack used, all other
+memory unchanged, and a state with property `P`. -/
+theorem bsW_model (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (P : List (BitVec 8) → List (BitVec 8) → BitVec 32 → Nat → Prop) (zp : BitVec 64)
     (Z R : List (BitVec 8)) (buff : BitVec 32) (live n : Nat) (v : BitVec 32) (dq : Dfrac)
     (hlive : live ≤ 32) (hn : n ≤ 24) (hR : live / 8 ≤ R.length)
-    (hZ : Z.length + live / 8 < 2 ^ 31) :
+    (hZ : Z.length + live / 8 < 2 ^ 31)
+    (hP : P (Z ++ needwBytes buff (live / 8)) (R.drop (live / 8))
+      ((buff <<< (8 * (live / 8))) ||| (v <<< ((32 - (live % 8 + n)) % 32))) (live % 8 + n)) :
     AbiCallOk onExit (pl.atomAddr bsWAtom.id) (CodeAtomLoaded bsWAtom pl)
-      (bsWModelSpec zp Z R buff live n v dq).toAbiSpec :=
+      (bsWModelSpec P zp Z R buff live n v dq).toAbiSpec :=
   liftFn_abiCallOk_decompiled_noRelocs bsWAtom bsWMachCFG bsWHints bsWIR
-    (bsWModelSpec zp Z R buff live n v dq) Entails.rfl bsW_decompiled
-    (bsW_fnV2Ok onExit pl zp Z R buff live n v dq hlive hn hR hZ)
+    (bsWModelSpec P zp Z R buff live n v dq) Entails.rfl bsW_decompiled
+    (bsW_fnV2Ok onExit pl P zp Z R buff live n v dq hlive hn hR hZ hP)
     (hchkSpec := by dsimp only [bsWModelSpec, CallSpec.fn3_void]; decide)
 
 end Bzip2ProofLib.Fn.bsW

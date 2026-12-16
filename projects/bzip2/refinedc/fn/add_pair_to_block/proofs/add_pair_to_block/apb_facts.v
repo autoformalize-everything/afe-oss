@@ -1,3 +1,11 @@
+(** Facts about [Bzip2Spec.AddPairToBlock.add_pair_to_block], the Rocq copy of the Oracle
+    function of add_pair_to_block (rocqspec/theories/AddPairToBlock.v), that the RefinedC proof
+    uses: the CRC step the C computes (BZ_UPDATE_CRC, upstream/bzlib_private.h:167-172), the
+    Oracle's result in the two cases of the C's switch (upstream/bzlib.c:224-246: a run of 1 to 3
+    bytes, cases 1-3, or of 4 or more, the default), and the block array once the run is written.
+
+    Plain Rocq on std++ (no RefinedC, whose [lithium.base] turns [rewrite] into ssreflect's): the
+    lemmas about the copy belong next to it in rocqspec (a follow-up of the results record). *)
 From stdpp Require Import prelude.
 From Bzip2Spec Require Import AddPairToBlock.
 Local Open Scope Z_scope.
@@ -13,7 +21,8 @@ Proof.
   change 256 with (2 ^ 8). apply crc_lxor_range; lia.
 Qed.
 
-(** One pass of the CRC loop: what the C computes is [crc_update_byte]. *)
+(** One pass of the CRC loop: what the C computes, [(crc << 8) ^ BZ2_crc32Table[(crc >> 24) ^ ch]]
+    with the [UInt32] shift reduced modulo 2^32, is [crc_update_byte]. *)
 Lemma apb_crc_step (x c y : Z) :
   0 ≤ x ≤ 4294967295 → 0 ≤ c < 256 →
   crc_table !! Z.to_nat (Z.lxor (Z.shiftr x 24) c) = Some y →

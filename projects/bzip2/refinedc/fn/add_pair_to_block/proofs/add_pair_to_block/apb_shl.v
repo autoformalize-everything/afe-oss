@@ -1,9 +1,29 @@
+(** A typing rule for [<<] on integers that wraps on unsigned ones, as C and Caesium do.
+
+    BZ_UPDATE_CRC (upstream/bzlib_private.h:167-172), which add_pair_to_block runs in its loop
+    (upstream/bzlib.c:220-222), computes [crc << 8] on the [UInt32] [blockCRC]: in C an unsigned
+    shift is reduced modulo 2^32, and so is it in Caesium (theories/caesium/lang.v:327 and 336 of
+    RefinedC e52b77f: [n1 ≪ n2] if [0 ≤ n1] and [0 ≤ n2 < bits_per_int it], then [mod
+    int_modulus it] for an unsigned [it]). RefinedC's own rule for [<<]
+    (theories/typing/int.v:141-170, through int_arithop_sidecond of theories/caesium/lifting.v:563)
+    asks [n1 ≪ n2 ≤ max_int it] for unsigned types too, which the CRC's high bits break.
+
+    [type_shl_int_int_wrap] is that rule with the result [shl_result it (n1 ≪ n2)]: the same
+    as RefinedC's for a signed [it] (and the same side conditions), and [(n1 ≪ n2) mod
+    int_modulus it] with no bound for an unsigned one. It is proved from Caesium's semantics, as
+    RefinedC's wrapping_add example proves its rule (examples/proofs/wrapping_add/wrapping_rules.v),
+    and declared with priority 0 after RefinedC's instance, so that it is the one tried. It
+    belongs in the track's shared library (a follow-up of the results record).
+
+    This file imports [type_options] (as the wrapping_add example does), which must not be
+    loaded where the automation runs, so the rule has a file of its own. *)
 From refinedc.typing Require Import typing.
 From refinedc.typing Require Import type_options.
 
 Section shl.
   Context `{!typeG Σ}.
 
+  (** The value of [n1 << n2] in Caesium, for [n = n1 ≪ n2]. *)
   Definition shl_result (it : int_type) (n : Z) : Z :=
     if it_signed it then n else n `mod` int_modulus it.
 
@@ -28,8 +48,10 @@ Section shl.
     iApply (wp_binop_det_pure v).
     { move => ??. split.
       - inversion 1; simplify_eq/=.
-        rw bool_decide_true in H1; [|lia]. simplify_eq.
-        rw /shl_result in Hv. by simplify_eq.
+        match goal with
+        | H : (if bool_decide _ then _ else _) = Some _ |- _ => rw bool_decide_true in H; [|lia]
+        end.
+        simplify_eq. rw /shl_result in Hv. by simplify_eq.
       - move => ->. apply: ArithOpII; [|done|done|done].
         rw bool_decide_true //. }
     iIntros "!>". rw /i2v Hv /=. iApply ("HΦ" with "[] HT").

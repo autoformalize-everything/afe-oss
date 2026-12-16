@@ -1,4 +1,20 @@
-(** RefinedC glue for [add_pair_to_block] (upstream/bzlib.c:215-247). *)
+(** RefinedC glue for add_pair_to_block (upstream/bzlib.c:215-247): the type of the [EState] it
+    works on, the global table it reads, and the tactic for the side conditions the automation
+    leaves (rc::tactics of the spec in fn/add_pair_to_block/add_pair_to_block.c).
+
+    [apb_estate F bp cap S] is the C's [EState] (upstream/bzlib_private.h:196-266, the struct
+    [struct___cerbty_unnamed_tag_981] of generated_code.v) whose six fields that the function
+    reads and writes stand for the Oracle's state [S : rl_state] (rocqspec/theories/
+    AddPairToBlock.v):
+    - [block] (bzlib_private.h:217) is the pointer [bp], owning an array of [cap] bytes whose first
+      [length (rl_block S)] are [rl_block S] and whose others hold anything (uninitialised or not);
+    - [state_in_ch] (:225) is the byte of [rl_ch S], or 256 for [None] ([apb_ch]);
+    - [state_in_len] (:226) is [rl_len S];
+    - [nblock] (:230) is [length (rl_block S)];
+    - [inUse] (:237) is [rl_in_use S], 1 for [true] and 0 for [false] ([apb_iu]);
+    - [blockCRC] (:245) is [rl_crc S].
+    The 33 other fields have the types of a frame [F : apb_frame], any types the caller has for
+    them, and come back with the same types: the function does not touch them. *)
 From refinedc.typing Require Import typing.
 From bzip2rc.fn.add_pair_to_block.add_pair_to_block Require Import generated_code.
 From bzip2rc.fn.add_pair_to_block.add_pair_to_block Require Export apb_shl.
@@ -7,7 +23,7 @@ From bzip2rc.fn.add_pair_to_block.add_pair_to_block Require Export apb_facts.
 Set Default Proof Using "Type".
 
 
-(** * The fields of [EState] that add_pair_to_block does not touch *)
+(** * The fields of [EState] that add_pair_to_block does not touch, in the struct's order *)
 Section frame.
   Context `{!typeG Σ}.
   Record apb_frame := {
@@ -56,6 +72,8 @@ Abbreviation apb_crc_table :=
   (global_with_type "BZ2_crc32Table"%string Shr
      (array (it_layout u32) (with_refinement (int u32) <$> crc_table))).
 
+(** The automation is not to compute these: [crc_table] has 256 entries, and the Oracle's result
+    and the loop's CRC are rewritten with the lemmas of apb_facts.v. *)
 Global Opaque crc_table add_pair_to_block apb_crc_before.
 
 #[export] Hint Rewrite crc_table_length apb_oracle_block_length : lithium_rewrite.
@@ -144,6 +162,8 @@ Ltac apb_in_use :=
       rw (list_lookup_total_insert_eq l j x ltac:(rw ?length_insert; lia)); done
   end.
 
+(** The side conditions left by the automation (rc::tactics): the Oracle's result is rewritten to
+    its case, then each kind of goal has its tactic. *)
 Ltac apb_solve :=
   unfold_common_defs; simpl in *;
   apb_oracle;

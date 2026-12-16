@@ -89,8 +89,9 @@
         for main_gt, which check 1 equates. Not proved yet by either track; checked here by
         testing, with AddressSanitizer and UndefinedBehaviorSanitizer watching mainGtU's reads
         and its Int32s, which tests that the preconditions are enough.
-   At exit, the harness prints how many calls ended in each way: before a round ended, after
-   one or more rounds, or after all nblock / 8 + 2 (the rotations compared equal). */
+   At exit, the harness prints how many calls ended in each way: in the twelve bytes, in the
+   first round, after one or more rounds, or after all nblock / 8 + 2 (the rotations compared
+   equal). */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -123,14 +124,14 @@ extern lean_object *bzip2_difffuzz_lean_gt(lean_object *block, lean_object *quad
 #define MAX_NBLOCK 1024
 #define MAX_TOTAL (MAX_NBLOCK + BZ_N_OVERSHOOT)
 
-static unsigned long count_no_round, count_some_rounds, count_all_rounds;
+static unsigned long count_twelve, count_first_round, count_some_rounds, count_all_rounds;
 
 static void print_counts(void)
 {
     fprintf(stderr,
-            "mainGtU: %lu calls answered before a round ended, %lu after one or more rounds, "
-            "%lu after all rounds (equal rotations)\n",
-            count_no_round, count_some_rounds, count_all_rounds);
+            "mainGtU: %lu calls answered in the twelve bytes, %lu in the first round, %lu after "
+            "one or more rounds, %lu after all rounds (equal rotations)\n",
+            count_twelve, count_first_round, count_some_rounds, count_all_rounds);
 }
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
@@ -401,9 +402,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (cres.answer != lean.answer || cres.budget != lean.budget)
         fail("mainGtU: mainGtU and gt differ", &c, rocq, lean, cres);
 
+    /* How the call ended, for the counts printed at exit: the twelve comparisons read places
+       below nblock + 26, inside the arrays. */
+    int in_twelve = 0;
+    for (size_t t = 0; t < 12 && !in_twelve; t++)
+        in_twelve = block[i1 + t] != block[i2 + t];
     int64_t rounds = budget - lean.budget;
-    if (rounds == 0)
-        count_no_round++;
+    if (in_twelve)
+        count_twelve++;
+    else if (rounds == 0)
+        count_first_round++;
     else if (rounds == nblock / 8 + 2 && lean.answer == 0)
         count_all_rounds++;
     else

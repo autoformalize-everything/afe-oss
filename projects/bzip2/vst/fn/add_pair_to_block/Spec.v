@@ -61,7 +61,6 @@ Definition add_pair_to_block_spec : ident * funspec :=
           1 <= rl_len S <= 255;
           0 <= rl_crc S <= Int.max_unsigned;
           Zlength (rl_in_use S) = 256;
-          Forall (fun x => 0 <= x <= Byte.max_unsigned) (rl_block S);
           (Zlength (rl_block S) + Zlength rest = cap)%Z;
           (Zlength (rl_block S) + run_bytes (rl_len S) <= cap)%Z;
           (Zlength (rl_block S) + run_bytes (rl_len S) <= Int.max_signed)%Z)

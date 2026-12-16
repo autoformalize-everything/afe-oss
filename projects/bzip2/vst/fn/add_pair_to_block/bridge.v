@@ -92,3 +92,33 @@ Proof.
   move => Hn. rewrite /add_pair_to_block /=. rewrite bool_decide_false; [lia|].
   by rewrite -!app_assoc.
 Qed.
+
+(** * The same two cases in VST's terms *)
+
+(** std++'s [replicate] is the stdlib's [repeat]. *)
+Lemma replicate_repeat {A} (k : nat) (x : A) : replicate k x = repeat x k.
+Proof. induction k as [|k IH]; simpl; [done|]. by rewrite IH. Qed.
+
+(** A run of 1 to 3: the block gets [ch] [len] times, and [inUse[ch]] is set, as [upd_Znth]. *)
+Lemma apb_small_Z B crc IU c n :
+  n <= 3 -> 0 <= c < Zlength IU ->
+  add_pair_to_block (mk_rl_state B crc IU (Some c) n) =
+    mk_rl_state (B ++ repeat c (Z.to_nat n)) (apb_crc_before c n crc)
+      (upd_Znth c IU true) (Some c) n.
+Proof.
+  move => Hn Hc. rewrite apb_small //. by rewrite replicate_repeat insert_upd_Znth.
+Qed.
+
+(** A run of 4 to 255: the block gets [ch] 4 times and the byte [len - 4], and [inUse[ch]] then
+    [inUse[len - 4]] are set. Below 260, [(len - 4) mod 256] is [len - 4]. *)
+Lemma apb_big_Z B crc IU c n :
+  3 < n < 260 -> 0 <= c < Zlength IU -> n - 4 < Zlength IU ->
+  add_pair_to_block (mk_rl_state B crc IU (Some c) n) =
+    mk_rl_state (B ++ [c; c; c; c; n - 4]) (apb_crc_before c n crc)
+      (upd_Znth (n - 4) (upd_Znth c IU true) true) (Some c) n.
+Proof.
+  move => Hn Hc Hl. rewrite apb_big; [lia|].
+  rewrite (Z.mod_small (n - 4) 256); [lia|].
+  rewrite (insert_upd_Znth IU) //. rewrite insert_upd_Znth //.
+  rewrite upd_Znth_Zlength; lia.
+Qed.

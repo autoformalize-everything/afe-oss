@@ -68,8 +68,10 @@
     - [-2^31 + nblock / 8 + 2 ≤ budget ≤ 2^31 - 1]: [*budget] is an [Int32] and falls by one
       per round, at most [nblock / 8 + 2] times ([main_gt_budget]), so [( *budget)--] does not
       overflow.
-    Under these no place leaves [0, nblock + 34), and no C variable wraps or overflows: the
-    places stay below [2^32], [k] stays in [-8, nblock + 8].
+    Under these every read is in [0, nblock + 34), and no C variable wraps or overflows: [i1]
+    and [i2] stay in [0, nblock + 34] (they reach [nblock + 34] only at the end of a round,
+    before they are brought back into the block), so below [2^32]; [k] stays in
+    [-8, nblock + 8].
 
     The file builds without warnings on Rocq 9.1.1 with std++ 1.12.0 (the VST track's
     versions, and the extraction's). It has not been compiled on Rocq 9.3.0 with std++ dev (the

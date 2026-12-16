@@ -16,8 +16,11 @@
    block the bytes that block points to and quadrant the UInt16s that quadrant points to, as
    lists of Z:
      - 8 <= nblock and nblock + 8 <= 2^31 - 1 (k = nblock + 8 is an Int32, blocksort.c:408).
-       nblock is drawn in 8..40, 8..256 or 8..1024 (below). Every caller has nblock >= 10000
-       (blocksort.c:1044-1045, 1068); 8 is what mainGtU needs to stay in its arrays;
+       Every caller has nblock >= 10000 (blocksort.c:1044-1045, 1068); 8 is what mainGtU needs
+       to stay in its arrays. nblock is drawn in 8..40, 8..256 or 8..1024, where long runs of
+       rounds and places brought back into the block are common, or, for one input in 4096
+       (by a hash of it), in 65536..65791: a block as long as the callers', whose overshoot
+       places are past 2^16 (below);
      - length block = nblock + 34, every entry in 0..255; length quadrant = nblock + 34, every
        entry in 0..65535 (34 = BZ_N_OVERSHOOT, the entries after the block that mainSort fills,
        blocksort.c:795-798). The harness passes exactly nblock + 34 of each, a uint8_t and a
@@ -26,7 +29,7 @@
        or not the overshoot repeats the block's start as mainSort makes it (a mode bit below);
      - 0 <= i1 <= nblock + 14, 0 <= i2 <= nblock + 14 and i1 <> i2 (blocksort.c:358): a caller
        passes a place of the block plus a depth d <= 15 (blocksort.c:514-515, 649-650). Both
-       are drawn modulo nblock + 15, and i2 moves on by one if it equals i1;
+       are drawn in 0..nblock + 14 (below), and i2 moves on by one if it equals i1;
      - -2^31 + nblock / 8 + 2 <= budget <= 2^31 - 1: *budget falls by one per round, at most
        nblock / 8 + 2 times (Gt.v, main_gt_budget). budget is drawn in that range.
    The statement a proof makes under these, which check 2 tests: mainGtU returns
@@ -39,8 +42,12 @@
    brought back into the block, and the end of the loop. With total = nblock + 34 and
    r = nblock + 15 (the number of places a caller passes):
      1 byte   mode: bits 0-1, nblock: 0 and 1, 8 + u % 33 (8..40, where the places wrap around
-              often); 2, 8 + u % 249 (8..256); 3, 8 + u % 1017 (8..1024), u the 2 bytes below;
-              bits 2-4, the block's pattern; bits 5-7, the quadrant's pattern
+              often); 2, 8 + u % 249 (8..256); 3, 8 + u % 1017 (8..1024); u the 2 bytes below.
+              But if the input has 4 bytes or more and the top 12 bits of its 32-bit FNV-1a
+              hash are 0 (one such input in 4096), a large block: nblock = 2^16 + u % 256
+              (65536..65791). Not shorter inputs: libFuzzer runs the 256 inputs of one byte
+              again and again, and one of them, 05, would be a large block.
+              Bits 2-4, the block's pattern; bits 5-7, the quadrant's pattern
      1 byte   mode2: bits 0-2, how i1 and i2 are drawn; bits 3-4, how budget is drawn;
               bit 5, block[nblock + t] = block[t] for t < 34, as mainSort makes it
               (blocksort.c:795-796), before the changes; bit 6, the same for quadrant, as
@@ -79,6 +86,19 @@
               1  4 bytes v: lo + v % (hi - lo + 1)
               2  1 byte v: lo + v, the lowest the precondition allows
               3  1 byte v: hi - v
+     for a large block only, 1 byte e': with e = e' % 20, block[i2 + e] = 255 - block[i1 + e],
+              which differs from block[i1 + e]. Comparisons 0..11 are the twelve bytes and
+              12..19 the first round, and up to there comparison e reads the places i1 + e and
+              i2 + e (nothing is brought back into the block before the end of a round), so the
+              call answers by comparison e. On a run of equal rotations of a large block the
+              Rocq copy would take minutes: its reads walk the list from its start. (So a copy
+              that reads the wrong places of a large block can miss the difference and run that
+              long: libFuzzer then reports a timeout, a finding like a disagreement.) Even so a
+              call on a large block takes 40 to 180 ms (most of it converting the arrays to
+              lists of binary Zs), against well under 1 ms for the others. Hence the hash: when
+              bytes of the input chose them (u >= 65280 was tried), most mutations of a
+              large-block input were large blocks again, and libFuzzer spent most of its time
+              on them (177 inputs a second, against about 2900 without large blocks).
 
    Checks, each printing the arguments and the three results, then `AFE-FUZZ: mainGtU: ...`, on
    a disagreement:
@@ -91,7 +111,7 @@
         and its Int32s, which tests that the preconditions are enough.
    At exit, the harness prints how many calls ended in each way: in the twelve bytes, in the
    first round, after one or more rounds, or after all nblock / 8 + 2 (the rotations compared
-   equal). */
+   equal); and how many were on a large block. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -121,17 +141,33 @@ extern lean_object *initialize_bzip2_Bzip2_DiffFuzz_mainGtU(uint8_t builtin);
 extern lean_object *bzip2_difffuzz_lean_gt(lean_object *block, lean_object *quadrant, uint32_t n,
                                            uint32_t a, uint32_t b, uint32_t budget);
 
-#define MAX_NBLOCK 1024
+/* nblock is at most 1024, or a large block: LARGE_NBLOCK..MAX_NBLOCK (header). */
+#define LARGE_NBLOCK 65536
+#define MAX_NBLOCK (LARGE_NBLOCK + 255)
 #define MAX_TOTAL (MAX_NBLOCK + BZ_N_OVERSHOOT)
 
-static unsigned long count_twelve, count_first_round, count_some_rounds, count_all_rounds;
+/* Whether the input has 4 bytes or more and the top 12 bits of its 32-bit FNV-1a hash are 0:
+   one such input in 4096, which libFuzzer cannot steer towards by changing a few bytes
+   (header). */
+static int large_block(const uint8_t *data, size_t size)
+{
+    if (size < 4)
+        return 0;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < size; i++)
+        h = (h ^ data[i]) * 16777619u;
+    return h >> 20 == 0;
+}
+
+static unsigned long count_twelve, count_first_round, count_some_rounds, count_all_rounds,
+    count_large;
 
 static void print_counts(void)
 {
     fprintf(stderr,
             "mainGtU: %lu calls answered in the twelve bytes, %lu in the first round, %lu after "
-            "one or more rounds, %lu after all rounds (equal rotations)\n",
-            count_twelve, count_first_round, count_some_rounds, count_all_rounds);
+            "one or more rounds, %lu after all rounds (equal rotations); %lu on a large block\n",
+            count_twelve, count_first_round, count_some_rounds, count_all_rounds, count_large);
 }
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
@@ -278,6 +314,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     case 3: nblock = 8 + u % 1017; break;
     default: nblock = 8 + u % 33; break;
     }
+    if (large_block(data, size))
+        nblock = LARGE_NBLOCK + u % 256;
     size_t total = (size_t)nblock + BZ_N_OVERSHOOT;
 
     static uint8_t block[MAX_TOTAL];
@@ -342,6 +380,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     case 2: budget = lo + difffuzz_u8(&in); break;
     case 3: budget = hi - difffuzz_u8(&in); break;
     default: budget = (int8_t)difffuzz_u8(&in); break;
+    }
+
+    /* A large block: a difference at comparison e at the latest (header), at the places
+       i1 + e and i2 + e, at most nblock + 33. */
+    if (nblock >= LARGE_NBLOCK) {
+        uint32_t e = difffuzz_u8(&in) % 20;
+        block[i2 + e] = (uint8_t)(255 - block[i1 + e]);
     }
 
     gt_case c = {nblock, (int32_t)budget, i1, i2, total, block, quadrant};
@@ -416,5 +461,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         count_all_rounds++;
     else
         count_some_rounds++;
+    if (nblock >= LARGE_NBLOCK)
+        count_large++;
     return 0;
 }

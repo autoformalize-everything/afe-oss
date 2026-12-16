@@ -22,8 +22,10 @@ namespace Bzip2.DiffFuzz.mainGtU
 
 open Bzip2.Ffi.Unit
 
-/-- `Bzip2.Oracle.Compress.MainSort.gt` (private), by its compiled symbol. -/
-@[extern "lp_bzip2___private_Bzip2_Oracle_Compress_MainSort_0__Bzip2_Oracle_Compress_MainSort_gt___boxed"]
+/-- `Bzip2.Oracle.Compress.MainSort.gt` (private), by its compiled symbol (one string: the `\`
+at the end of the line and the indentation after it are not part of it). -/
+@[extern "lp_bzip2___private_Bzip2_Oracle_Compress_MainSort_0__\
+  Bzip2_Oracle_Compress_MainSort_gt___boxed"]
 opaque oracleGt (block : ByteArray) (quadrant : Array Nat) (n a b : Nat) (budget : Int) :
     Bool × Int
 

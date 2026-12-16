@@ -62,8 +62,8 @@ far and then the room after them.
 After it the fields hold `zbits = zp`, `numZ = Z'.length`, `bsBuff = buff'` and `bsLive = live'`,
 and `zp` points to `Z' ++ R'`, where
 
-* the state stands for the Oracle's result: `writerOf Z' buff' live' = (writerOf Z buff live).
-  writeBits n v`;
+* the state stands for the Oracle's result:
+  `writerOf Z' buff' live' = (writerOf Z buff live).writeBits n v`;
 * the writer is well formed again (`bsBuffOk buff' live'`), so it can be written to again;
 * `Z' = Z ++ D` for bytes `D` written over the first `D.length` bytes of `R`, the rest of `R`
   unchanged (`R' = R.drop D.length`).

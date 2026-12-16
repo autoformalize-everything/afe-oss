@@ -116,3 +116,18 @@ L2 up. Lean-MLIR's mainGtU (afe-oss #154) proved L4 and reported partial; the fl
 contradictory_check."""
 fix = "afe-oss #155: match a private constant by its user-facing name (privateToUserName?)"
 link = "https://github.com/autoformalize-everything/afe-oss/pull/154"
+
+[[bug]]
+id = "fleet-forge-no-retry"
+where = "fleet"
+track = "vst"
+round = "M1"
+found_by = "reading"
+severity = "minor"
+summary = """afe-fleet's GitHub calls do not retry. A network error (`Get "https://api.github.com/...":` \
+timeout) in the worker's PR step after the agent had pushed vst/BZ2_bzlibVersion's finished work made \
+the round fail: the attempt was recorded as an error, no PR was opened, and the work was redone from \
+master (#141, 14 min and $6.15 lost). The same class of failure showed as a `git push` timeout on a \
+lock branch (trial2, 2026-12-15) and an API timeout in the admin's branch cleanup (2026-12-16)."""
+status = "open: a retry with backoff around forge calls, and a PR for a pushed branch that has none"
+link = ""

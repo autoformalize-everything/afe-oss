@@ -99,7 +99,8 @@ theorem neg_shift (r n : Nat) (h : r + n ≤ 32) :
 
 /-- Storing byte `i` at `zbits[numZ + i]` (the buffer holds `Z`, the first `i` bytes, then the
 rest of `R`). -/
-theorem buf_store (Z R : List (BitVec 8)) (b : BitVec 32) (i : Nat) (x : BitVec 8) (hx : x = ((b <<< (8 * i)) >>> 24).setWidth 8) :
+theorem buf_store (Z R : List (BitVec 8)) (b : BitVec 32) (i : Nat) (x : BitVec 8)
+    (hx : x = ((b <<< (8 * i)) >>> 24).setWidth 8) :
     (Z ++ needwBytes b i ++ R.drop i).take (Z.length + i) ++ [x] ++
         (Z ++ needwBytes b i ++ R.drop i).drop (Z.length + i + 1) =
       Z ++ needwBytes b (i + 1) ++ R.drop (i + 1) := by
@@ -387,8 +388,9 @@ theorem bsW_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
 /-- **`bsW`, as compiled by clang -O2 for AArch64, leaves the state the C code computes.** For
 every placement `pl` of its code atom (the 112 bytes of `.text.bsW` in `compress.o`), every
 AAPCS64 call with `s` owning the four fields and `zbits` pointing to `Z ++ R` (`numZ = Z.length`,
-`bsLive = live ≤ 32`, `live % 8 + n ≤ 32`, at least `live / 8` bytes in `R`, and `numZ + live / 8 < 2 ^ 31`
-so that the index of every byte written is a non-negative `Int32`), and every property `P` of
+`bsLive = live ≤ 32`, `live % 8 + n ≤ 32`, at least `live / 8` bytes in `R`, and
+`numZ + live / 8 < 2 ^ 31` so that the index of every byte written is a non-negative `Int32`),
+and every property `P` of
 the state the C code leaves (`hP`: `bsNEEDW` moves `live / 8` bytes from the top of `bsBuff` to
 `zbits[numZ ..]`, `bsLive` becomes `live % 8 + n`, `v` is or-ed into `bsBuff` shifted left by
 `32 - bsLive - n` mod 32), the call returns to `x30` (`AbiCallOk` is total correctness: no fault,

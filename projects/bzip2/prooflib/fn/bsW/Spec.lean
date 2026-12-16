@@ -15,11 +15,12 @@ static __inline__ void bsW ( EState* s, Int32 n, UInt32 v )
 }
 ```
 
-The Oracle function is `Bzip2.Oracle.BitIO.BitWriter.writeBits` (`oracle/Bzip2/Oracle/BitIO.lean:109`).
-The two writers hold their bits differently. The C keeps the bytes written so far in
-`zbits[0 .. numZ)` and up to 32 more bits at the top of `bsBuff` (`bsLive` of them), and moves the
-whole bytes of `bsBuff` to `zbits` only when a write needs the room (`bsNEEDW`). The Oracle pushes
-every whole byte at once and keeps fewer than 8 pending bits in `acc`.
+The Oracle function is `Bzip2.Oracle.BitIO.BitWriter.writeBits`
+(`oracle/Bzip2/Oracle/BitIO.lean:109`). The two writers hold their bits differently. The C keeps
+the bytes written so far in `zbits[0 .. numZ)` and up to 32 more bits at the top of `bsBuff`
+(`bsLive` of them), and moves the whole bytes of `bsBuff` to `zbits` only when a write needs the
+room (`bsNEEDW`). The Oracle pushes every whole byte at once and keeps fewer than 8 pending bits
+in `acc`.
 
 * `writerOf`: the abstraction function, the Oracle writer a C state stands for. Its bytes are
   `zbits[0 .. numZ)` then the whole bytes of the `bsLive` live bits, its pending bits the

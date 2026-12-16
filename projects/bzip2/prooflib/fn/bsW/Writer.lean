@@ -18,7 +18,8 @@ through the bits each writer holds:
   imported here.
 * `writeBits_spec`: `writeBits` appends the low `n` bits of its value to the view. It is
   `Bzip2.Proofs.Compress.Writer.writeBits_spec` (`Writer.lean:156`), with its proof and those of
-  `toNat_mask` and `flush_bits` (`:94`, `:121`) ported (`norm_num` replaced by `decide`).
+  `toNat_mask`, `bits_push` (here `bytesBits_push`) and `flush_bits` (`:94`, `:112`, `:121`)
+  ported (`norm_num` replaced by `decide`).
 * `view_writerOf`: the writer a C state stands for holds the state's bits, `Model.cBits`;
   `wf_writerOf`: it is well formed.
 * `view_inj`: a well-formed writer is determined by its view.

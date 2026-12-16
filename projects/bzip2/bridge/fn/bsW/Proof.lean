@@ -26,7 +26,9 @@ function, from the memory shape `cur` (`Layout.lean`). Then:
 * `bsW_spec` (L4): chained with the project's `Oracle ⊑ Spec` theorem for the writer,
   `Bzip2.Proofs.Compress.Writer.writeBits_spec`: the bits the state holds (`zbits[0..numZ)` in
   the Spec's bit order, `Bzip2.Spec.Format.bits`, then the top `bsLive` bits of `bsBuff`) become
-  those it held followed by the low `n` bits of `v`, most significant first.
+  those it held followed by the low `n` bits of `v`, most significant first, which the Spec's
+  reader of an `n`-bit field, `Bzip2.Spec.Format.readNat n`, reads back as `v`
+  (`Bzip2.Proofs.Compress.Parse.reads_readNat`).
 -/
 
 namespace Bzip2.Bridge.Fn.bsW

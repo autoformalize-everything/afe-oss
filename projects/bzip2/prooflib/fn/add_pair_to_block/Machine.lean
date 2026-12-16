@@ -10,10 +10,10 @@ import ProofLib.VDec.IR.BV
 /-!
 # `add_pair_to_block` over its AArch64 machine code
 
-`add_pair_to_block_model`: the 312 bytes clang emits for `add_pair_to_block` (`add_pair_to_blockAtom`,
-the 78 instructions of `.text.add_pair_to_block` in `bzlib.o`, lifted to twelve blocks in
-`Decomp.lean`), called by AAPCS64 at any placement, meet `Model.modelSpec` with the values the C
-code leaves. The blocks, in the order the code runs them:
+`add_pair_to_block_model`: the 312 bytes clang emits for `add_pair_to_block`
+(`add_pair_to_blockAtom`, the 78 instructions of `.text.add_pair_to_block` in `bzlib.o`, lifted
+to twelve blocks in `Decomp.lean`), called by AAPCS64 at any placement, meet `Model.modelSpec`
+with the values the C code leaves. The blocks, in the order the code runs them:
 
 * block 0 (`b0`; `bzlib.c:219-220`): `ldp w8, w9, [x0, #0x5c]` (`state_in_ch`, `state_in_len`
   in one 8-byte load: `pair_join`, `pair_split`), `cmp w9, #1; b.lt`: whether the loop runs (it
@@ -111,7 +111,8 @@ theorem ofNat64_succ (n : Nat) : BitVec.ofNat 64 n + 1#64 = BitVec.ofNat 64 (n +
 theorem ofNat32_succ (n : Nat) : BitVec.ofNat 32 n + 1#32 = BitVec.ofNat 32 (n + 1) := by
   rw [BitVec.ofNat_add]
 
-theorem ofNat32_pred (n : Nat) (h : 1 ≤ n) : BitVec.ofNat 32 n - 1#32 = BitVec.ofNat 32 (n - 1) := by
+theorem ofNat32_pred (n : Nat) (h : 1 ≤ n) :
+    BitVec.ofNat 32 n - 1#32 = BitVec.ofNat 32 (n - 1) := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
@@ -122,7 +123,8 @@ theorem ofNat32_sub4 (n : Nat) (h : 4 ≤ n) (h' : n < 2 ^ 32) :
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
-theorem and_ff (ch : Nat) (hch : ch < 256) : BitVec.ofNat 32 ch &&& 255#32 = BitVec.ofNat 32 ch := by
+theorem and_ff (ch : Nat) (hch : ch < 256) :
+    BitVec.ofNat 32 ch &&& 255#32 = BitVec.ofNat 32 ch := by
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_and, BitVec.toNat_ofNat, show (255#32).toNat = 2 ^ 8 - 1 from rfl,
     Nat.and_two_pow_sub_one_eq_mod]
@@ -167,7 +169,8 @@ theorem addr_back4 (a : BitVec 64) (len : Nat) (h : 4 ≤ len) :
 theorem byte0_zext (n : Nat) (h : n < 256) :
     BitVec.zeroExtend 32 ((BitVec.ofNat 32 n).extractLsb' 0 8) = BitVec.ofNat 32 n := by
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, BitVec.toNat_ofNat, Nat.shiftRight_zero]
+  simp only [BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, BitVec.toNat_ofNat,
+    Nat.shiftRight_zero]
   omega
 
 theorem trunc8_ofNat32 (n : Nat) : BitVec.truncate 8 (BitVec.ofNat 32 n) = BitVec.ofNat 8 n := by
@@ -617,8 +620,10 @@ theorem crc_loop (a0 tbl : BitVec 64) (T : List (BitVec 32)) (hT : T.length = 25
     wp_steps
     iApplyWand hback he as ht
     simp only [trunc_zext]
-    rw [show T[(BitVec.ofNat 32 ch ^^^ crcRun T (BitVec.ofNat 32 ch) i crc >>> 24).toNat]?.getD 0 ^^^
-        crcRun T (BitVec.ofNat 32 ch) i crc <<< 8 = crcRun T (BitVec.ofNat 32 ch) (i + 1) crc from rfl]
+    rw [show T[(BitVec.ofNat 32 ch ^^^
+          crcRun T (BitVec.ofNat 32 ch) i crc >>> 24).toNat]?.getD 0 ^^^
+        crcRun T (BitVec.ofNat 32 ch) i crc <<< 8 =
+        crcRun T (BitVec.ofNat 32 ch) (i + 1) crc from rfl]
     wp_branch hbr
     · exfalso
       simp only [AtomSep.conditionHolds_NE_subPState] at hbr
@@ -643,8 +648,10 @@ theorem crc_loop (a0 tbl : BitVec 64) (T : List (BitVec 32)) (hT : T.length = 25
     wp_steps
     iApplyWand hback he as ht
     simp only [trunc_zext]
-    rw [show T[(BitVec.ofNat 32 ch ^^^ crcRun T (BitVec.ofNat 32 ch) i crc >>> 24).toNat]?.getD 0 ^^^
-        crcRun T (BitVec.ofNat 32 ch) i crc <<< 8 = crcRun T (BitVec.ofNat 32 ch) (i + 1) crc from rfl]
+    rw [show T[(BitVec.ofNat 32 ch ^^^
+          crcRun T (BitVec.ofNat 32 ch) i crc >>> 24).toNat]?.getD 0 ^^^
+        crcRun T (BitVec.ofNat 32 ch) i crc <<< 8 =
+        crcRun T (BitVec.ofNat 32 ch) (i + 1) crc from rfl]
     wp_branch hbr
     · rw [ofNat32_pred (len - i) (by omega), show len - i - 1 = len - (i + 1) by omega]
       iApply (ih (i + 1) (by omega))
@@ -924,7 +931,8 @@ theorem whole {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
 
 /-- The whole function over its blocks: `FnV2Ok` for `modelSpec` with the values the C code
 leaves, at any placement `pl` (the table at `pl.symAddr "BZ2_crc32Table"`, `cfg_sym`). -/
-theorem add_pair_to_block_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement) (bp : BitVec 64)
+theorem add_pair_to_block_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (bp : BitVec 64)
     (T : List (BitVec 32)) (ch len : Nat) (B R U : List (BitVec 8)) (crc : BitVec 32)
     (dq dqT : Dfrac) (hT : T.length = 256) (hch : ch < 256) (hlen1 : 1 ≤ len) (hlen : len ≤ 255)
     (hU : U.length = 256) (hm : B.length + runLen len < 2 ^ 31) (hR : runLen len ≤ R.length) :
@@ -951,7 +959,8 @@ theorem add_pair_to_block_model (onExit : ProcessOutcome → Prop) (pl : LinkPla
     (crc : BitVec 32) (dq dqT : Dfrac) (hT : T.length = 256) (hch : ch < 256) (hlen1 : 1 ≤ len)
     (hlen : len ≤ 255) (hU : U.length = 256) (hm : B.length + runLen len < 2 ^ 31)
     (hR : runLen len ≤ R.length) :
-    AbiCallOk onExit (pl.atomAddr add_pair_to_blockAtom.id) (CodeAtomLoaded add_pair_to_blockAtom pl)
+    AbiCallOk onExit (pl.atomAddr add_pair_to_blockAtom.id)
+      (CodeAtomLoaded add_pair_to_blockAtom pl)
       (modelSpec (pl.symAddr "BZ2_crc32Table") bp (wordsBytes T) (BitVec.ofNat 32 ch)
         (BitVec.ofNat 32 len) B.length U crc (B ++ R) (B.length + runLen len) (useBytes U ch len)
         (crcRun T (BitVec.ofNat 32 ch) len crc)

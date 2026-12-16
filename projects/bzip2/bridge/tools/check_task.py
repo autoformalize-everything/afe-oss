@@ -149,7 +149,7 @@ def check(f: str) -> None:
 
     def user_name(n: str) -> str:
         """A private constant's user-facing name: `_private.<Module>.<k>.<name>` gives `<name>`, so
-        a record can name a `private def` oracle as it is written."""
+        a record can name a `private def` oracle as it is written (or by its full name)."""
         m = re.match(r"_private\.(?:[^.]+\.)*?\d+\.(.+)$", n)
         return m.group(1) if m else n
 
@@ -157,7 +157,9 @@ def check(f: str) -> None:
         m = re.match(r"check-task-thm (\S+) (missing|theorem|not-a-theorem)"
                      r"(?: axioms \[(.*?)\] uses \[(.*)\])?$", ln)
         if m:
-            split = lambda s: {user_name(x.strip()) for x in (s or "").split(",") if x.strip()}
+            # a private constant counts under both its name and its user-facing one
+            split = lambda s: {n for x in (s or "").split(",") if x.strip()
+                               for n in (x.strip(), user_name(x.strip()))}
             info[m.group(1)] = (m.group(2), split(m.group(3)), split(m.group(4)))
     lifted = {f"Bzip2.Bridge.Fn.{f}.lifted", f"Bzip2.Bridge.Fn.{f}.entry"}
     oracle = rec.get("oracle", "")

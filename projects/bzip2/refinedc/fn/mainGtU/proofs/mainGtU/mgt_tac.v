@@ -53,6 +53,31 @@ Ltac mgt_clean :=
 
 Ltac mgt_prep := mgt_cmp_hyps; mgt_clean.
 
+(** RefinedC keeps the same insert in the array's type: after a read of [block[i]] the array
+    is [array u8 (<[Z.to_nat i := y @ int u8]> (B `at_type` int u8))], with one more insert
+    after each read, and each later read looks its value up through all of them. mgt_rc.v
+    removes them when the array goes back into the context. [mgt_array_norm] proves the
+    equation that needs, [tys = f <$> B]: it moves the inserts inside the [fmap]
+    ([list_fmap_insert]) and removes them, the innermost first, with [list_insert_id] and the
+    reads' [B !! Z.to_nat i = Some y]. It fails on a list without inserts. *)
+Ltac mgt_ins_base t := lazymatch t with <[_ := _]> ?t' => mgt_ins_base t' | _ => t end.
+
+Ltac mgt_clean_goal :=
+  repeat match goal with
+  | |- context [<[?k := ?x]> ?l] =>
+      lazymatch l with context [<[_ := _]> _] => fail | _ => idtac end;
+      rewrite (list_insert_id l k x) by mgt_ins_lookup
+  end.
+
+Ltac mgt_array_norm :=
+  lazymatch goal with
+  | |- ?tys = _ =>
+      lazymatch tys with <[_ := _]> _ => idtac end;
+      let b := mgt_ins_base tys in
+      transitivity b;
+      [rewrite <- ?list_fmap_insert; mgt_clean_goal; reflexivity | reflexivity]
+  end.
+
 (** The right side of the equation [E]. *)
 Ltac rhs_of E := lazymatch type of E with _ = ?R => R end.
 

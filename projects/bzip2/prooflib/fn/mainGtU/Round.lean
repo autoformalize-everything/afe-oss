@@ -42,6 +42,9 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Blocksort Bzip2ProofLib.Decomp.mainGtU
 
+-- The unused-simp-argument linter reports `trunc_ofNat64` unused in the first `simp only` below;
+-- without it the first load cannot step (its address keeps `setWidth 32 (ofNat 64 i)`).
+set_option linter.unusedSimpArgs false in
 /-- Place 0 of a round, blocks 13 (`0x124`) and 14: `c1 = block[i1]; c2 = block[i2]; if (c1 != c2)
 return (c1 > c2); s1 = quadrant[i1]; s2 = quadrant[i2]; if (s1 != s2) return (s1 > s2);`
 (`blocksort.c:412-415`) with `i1 = i + 0`, `i2 = j + 0`. -/
@@ -137,13 +140,13 @@ theorem place1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 1)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32, zext_add32 j 1 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32]
   iFocusRo hB at i + 1, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 1) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32, zext_add32 j 1 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 1 hj32]
   iFocusRo hB at j + 1, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -157,7 +160,8 @@ theorem place1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 1) = bAt B (j + 1) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32, zext_add32 j 1 hj32, zext_ofNat32 (i + 1) hi32, zext_ofNat32 (j + 1) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32,
+      zext_add32 j 1 hj32, zext_ofNat32 (i + 1) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 1), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 1) hiQ]
@@ -165,7 +169,8 @@ theorem place1 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 1) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 1 hi32, zext_add32 j 1 hj32, zext_ofNat32 (i + 1) hi32, zext_ofNat32 (j + 1) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 1) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 1), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 1) hjQ]
@@ -207,13 +212,13 @@ theorem place2 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 2)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32, zext_add32 j 2 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32]
   iFocusRo hB at i + 2, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 2) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32, zext_add32 j 2 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 2 hj32]
   iFocusRo hB at j + 2, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -227,7 +232,8 @@ theorem place2 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 2) = bAt B (j + 2) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32, zext_add32 j 2 hj32, zext_ofNat32 (i + 2) hi32, zext_ofNat32 (j + 2) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32,
+      zext_add32 j 2 hj32, zext_ofNat32 (i + 2) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 2), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 2) hiQ]
@@ -235,7 +241,8 @@ theorem place2 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 2) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 2 hi32, zext_add32 j 2 hj32, zext_ofNat32 (i + 2) hi32, zext_ofNat32 (j + 2) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 2) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 2), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 2) hjQ]
@@ -277,13 +284,13 @@ theorem place3 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 3)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32, zext_add32 j 3 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32]
   iFocusRo hB at i + 3, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 3) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32, zext_add32 j 3 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 3 hj32]
   iFocusRo hB at j + 3, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -297,7 +304,8 @@ theorem place3 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 3) = bAt B (j + 3) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32, zext_add32 j 3 hj32, zext_ofNat32 (i + 3) hi32, zext_ofNat32 (j + 3) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32,
+      zext_add32 j 3 hj32, zext_ofNat32 (i + 3) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 3), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 3) hiQ]
@@ -305,7 +313,8 @@ theorem place3 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 3) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 3 hi32, zext_add32 j 3 hj32, zext_ofNat32 (i + 3) hi32, zext_ofNat32 (j + 3) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 3) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 3), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 3) hjQ]
@@ -347,13 +356,13 @@ theorem place4 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 4)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32, zext_add32 j 4 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32]
   iFocusRo hB at i + 4, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 4) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32, zext_add32 j 4 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 4 hj32]
   iFocusRo hB at j + 4, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -367,7 +376,8 @@ theorem place4 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 4) = bAt B (j + 4) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32, zext_add32 j 4 hj32, zext_ofNat32 (i + 4) hi32, zext_ofNat32 (j + 4) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32,
+      zext_add32 j 4 hj32, zext_ofNat32 (i + 4) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 4), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 4) hiQ]
@@ -375,7 +385,8 @@ theorem place4 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 4) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 4 hi32, zext_add32 j 4 hj32, zext_ofNat32 (i + 4) hi32, zext_ofNat32 (j + 4) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 4) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 4), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 4) hjQ]
@@ -417,13 +428,13 @@ theorem place5 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 5)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32, zext_add32 j 5 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32]
   iFocusRo hB at i + 5, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 5) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32, zext_add32 j 5 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 5 hj32]
   iFocusRo hB at j + 5, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -437,7 +448,8 @@ theorem place5 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 5) = bAt B (j + 5) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32, zext_add32 j 5 hj32, zext_ofNat32 (i + 5) hi32, zext_ofNat32 (j + 5) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32,
+      zext_add32 j 5 hj32, zext_ofNat32 (i + 5) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 5), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 5) hiQ]
@@ -445,7 +457,8 @@ theorem place5 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 5) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 5 hi32, zext_add32 j 5 hj32, zext_ofNat32 (i + 5) hi32, zext_ofNat32 (j + 5) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 5) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 5), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 5) hjQ]
@@ -487,13 +500,13 @@ theorem place6 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 6)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32, zext_add32 j 6 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32]
   iFocusRo hB at i + 6, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 6) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32, zext_add32 j 6 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 6 hj32]
   iFocusRo hB at j + 6, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -507,7 +520,8 @@ theorem place6 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 6) = bAt B (j + 6) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32, zext_add32 j 6 hj32, zext_ofNat32 (i + 6) hi32, zext_ofNat32 (j + 6) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32,
+      zext_add32 j 6 hj32, zext_ofNat32 (i + 6) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 6), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 6) hiQ]
@@ -515,7 +529,8 @@ theorem place6 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 6) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 6 hi32, zext_add32 j 6 hj32, zext_ofNat32 (i + 6) hi32, zext_ofNat32 (j + 6) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 6) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 6), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 6) hjQ]
@@ -557,13 +572,13 @@ theorem place7 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   have hyj := qAt_lt Q (j + 7)
   iStart as ⟨hB, hQ, hR⟩
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32, zext_add32 j 7 hj32]
+  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32]
   iFocusRo hB at i + 7, 1 as [hb1 hBack]
   wp_step
   iApplyWand hBack hb1 as hB
   rw [byte_at B (i + 7) hiB]
   wp_steps
-  simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32, zext_add32 j 7 hj32]
+  simp only [BitVec.truncate_eq_setWidth, zext_add32 j 7 hj32]
   iFocusRo hB at j + 7, 1 as [hb2 hBack]
   wp_step
   iApplyWand hBack hb2 as hB
@@ -577,7 +592,8 @@ theorem place7 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
   · rw [ofNat32_ne _ _ (by omega) (by omega)] at hbr
     have heq' : bAt B (i + 7) = bAt B (j + 7) := by simpa using hbr
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32, zext_add32 j 7 hj32, zext_ofNat32 (i + 7) hi32, zext_ofNat32 (j + 7) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32,
+      zext_add32 j 7 hj32, zext_ofNat32 (i + 7) hi32, shl1_ofNat64]
     iFocusRo hQ at 2 * (i + 7), 2 as [hq1 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (i + 7) hiQ]
@@ -585,7 +601,8 @@ theorem place7 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApplyWand hBack hq1 as hQ
     rw [quad_at Q (i + 7) hiQ]
     wp_steps
-    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_add32 i 7 hi32, zext_add32 j 7 hj32, zext_ofNat32 (i + 7) hi32, zext_ofNat32 (j + 7) hj32, shl1_ofNat64]
+    simp only [BitVec.truncate_eq_setWidth, trunc_ofNat64, zext_ofNat32 (j + 7) hj32,
+      shl1_ofNat64]
     iFocusRo hQ at 2 * (j + 7), 2 as [hq2 hBack]
     · rw [qBytes_length]; omega
     rw [qBytes_get Q (j + 7) hjQ]

@@ -6,14 +6,14 @@ theorems = [
 ]
 oracle = ""
 preconditions = [
-  "none: both theorems hold for every Env X (the function calls nothing, so env X = X, and it only reads the address X.global \"bzlib.c:.str.5\", whatever that is), for its only argument list (it has no parameters: args = .nil), and for every memory s",
+  "any Env X, any memory s, and args = .nil (the function has no parameters, so that is its only argument list): the theorems have no hypotheses. The function calls nothing (env X = X) and reads one global, the address X.global \"bzlib.c:.str.5\", whatever that address is",
 ]
 uses = []
 terminates = true
 blocked = ""
 notes = """Proved for the imported program: the theorems are about sem X = fn.run (env X), with fn the CFG in fn/BZ2_bzlibVersion/Program.lean (imported by tools/import_c.py from ir.ll, bzlib.c:1369-1372, `return BZ_VERSION;`).
 
-What they say. bzlibVersion_returns (Safe.lean): for every X, args and s, (sem X args) s = .value (X.global "bzlib.c:.str.5" ::ₕ .nil, s). So the run has no UB; the result is the address the environment gives @.str.5, the 19-byte constant "1.0.8, 13-Jul-2019" and its NUL (ir.ll:5), which is BZ_VERSION (bzlib_private.h:39); and the memory afterwards is s, allocator and every block. bzlibVersion_safe is AGENTS.md's L1 statement (∃ r s', ... = .value (r, s')), from it.
+What they say. bzlibVersion_returns (Safe.lean): for every X, args and s, (sem X args) s = .value (X.global "bzlib.c:.str.5" ::ₕ .nil, s). So the run has no UB; the result is the address the environment gives @.str.5, the 19-byte constant (ir.ll:5) that holds the 18 characters of BZ_VERSION, "1.0.8, 13-Jul-2019" (bzlib_private.h:39), and a NUL; and the memory afterwards is s, allocator and every block. bzlibVersion_safe is AGENTS.md's L1 statement (∃ r s', ... = .value (r, s')), from it.
 
 Termination: Fn.run (Bzip2LeanMLIR/CFG.lean:179-186) is UB when no fuel makes runFuel finish, so a .value result shows that the function returns. runFuel_two gives the fuel: two steps, node 0 (the block bb, ir.ll:8-9, which writes the global's address to the return slot) and node 1 (ret).
 

@@ -146,11 +146,18 @@ def check(f: str) -> None:
         fail(f"checking the theorems failed: {(build / 'theorems.log').read_text().strip()[:500]}")
         return
     info: dict[str, tuple[str, set[str], set[str]]] = {}
+
+    def user_name(n: str) -> str:
+        """A private constant's user-facing name: `_private.<Module>.<k>.<name>` gives `<name>`, so
+        a record can name a `private def` oracle as it is written."""
+        m = re.match(r"_private\.(?:[^.]+\.)*?\d+\.(.+)$", n)
+        return m.group(1) if m else n
+
     for ln in (build / "theorems.log").read_text().splitlines():
         m = re.match(r"check-task-thm (\S+) (missing|theorem|not-a-theorem)"
                      r"(?: axioms \[(.*?)\] uses \[(.*)\])?$", ln)
         if m:
-            split = lambda s: {x.strip() for x in (s or "").split(",") if x.strip()}
+            split = lambda s: {user_name(x.strip()) for x in (s or "").split(",") if x.strip()}
             info[m.group(1)] = (m.group(2), split(m.group(3)), split(m.group(4)))
     lifted = {f"Bzip2.Bridge.Fn.{f}.lifted", f"Bzip2.Bridge.Fn.{f}.entry"}
     oracle = rec.get("oracle", "")

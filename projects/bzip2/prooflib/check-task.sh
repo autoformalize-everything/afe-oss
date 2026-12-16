@@ -129,7 +129,9 @@ partial def ourClosure (env : Environment) (roots : Array Name) : NameSet := Id.
       unless heads.contains "AbiCallOk" || heads.contains "FnSpecAt" do
         fail "from L1 the conclusion must be an AbiCallOk (or FnSpecAt) statement"
     if level ≥ 2 then
-      unless reach.contains oracle.toName do fail s!"its statement does not involve the oracle {oracle}"
+      -- a private oracle (\`private def\`) is matched by its user-facing name
+      let o := oracle.toName
+      unless reach.toList.any (fun c => c == o || privateToUserName? c == some o) do fail s!"its statement does not involve the oracle {oracle}"
 EOF
   } > "$chk"
   out=$(lake env lean "$chk" 2>&1) || fail "the theorem check did not elaborate: $(printf '%s' "$out" | head -5)"

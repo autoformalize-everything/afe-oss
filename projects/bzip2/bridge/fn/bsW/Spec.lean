@@ -4,7 +4,7 @@ import fn.bsW.Proof
 # What a caller may assume of `bsW`
 
 `bsW (s, n, v)` is called by `bsPutUInt32` (`compress.c:85-88`), `bsPutUChar` (`compress.c:96`),
-`sendMTFValues` (`compress.c:505-584`) and `BZ2_compressBlock` (`compress.c:648`, `650`), each
+`sendMTFValues` (`compress.c:505-586`) and `BZ2_compressBlock` (`compress.c:648`, `650`), each
 with the `EState` pointer it was given; their lifted code passes
 `[.ptr arg, .int 32 n, .int 32 v]`. `Spec call` says what `E.call "bsW"` must do: called with
 `callArgs sb so n v` on a memory that meets `Hyps` for some writer `(Z, buff, live)`, it returns

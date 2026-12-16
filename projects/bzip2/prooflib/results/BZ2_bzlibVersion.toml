@@ -1,8 +1,28 @@
 function = "BZ2_bzlibVersion"
-level = "L0"
-theorems = ["Bzip2ProofLib.Decomp.BZ2_bzlibVersion.bzlibVersion_decompiled"]
+level = "L1"
+theorems = [
+  "Bzip2ProofLib.Fn.BZ2_bzlibVersion.bzlibVersion_safe",
+  "Bzip2ProofLib.Fn.BZ2_bzlibVersion.bzlibVersion_returns_version",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "an AAPCS64 call (AbiCallOk, sysv) of the function's code atom bZ2_bzlibVersionAtom, loaded at any placement pl (CodeAtomLoaded): return address in x30, sp 16-byte aligned; stackNeed = 0 (the code has no frame and touches no stack)",
+  "no argument and no memory: the precondition is emp (the function takes void, reads no argument register, and reads and writes no memory; it does not read the string it returns)",
+  "bzlibVersion_returns_version only: the string atom str1_1_off607Atom (.rodata.str1.1 + 0x607: the 19 bytes of BZ_VERSION and its NUL) is loaded read only at the address the placement gives it, pl.atomAddr str1_1_off607AtomId (RODataAtomLoaded, the second half of Spec.bzlibVersionCtx pl). This is about the link, not the caller's state: a program that links bzlib.o has its .rodata.str1.1 loaded read only",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "L0: fn/BZ2_bzlibVersion/Decomp.lean (105 lines), 1 LowIR blocks of the 3 instructions of bZ2_bzlibVersionAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: str1_1_off607 x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."
+notes = """bzlibVersion_safe (fn/BZ2_bzlibVersion/Proof.lean) is the L1 statement: AbiCallOk for the 12 bytes of .text.BZ2_bzlibVersion (adrp x0 and add x0 of .rodata.str1.1+0x607, then ret: bzlib.c:1371, return BZ_VERSION;) with Spec.bzlibVersionSafeSpec = CallSpec.fn0 (pre := emp) (post := fun _ => emp). That is total correctness (no fault, termination, return to x30, callee-saved registers and sp preserved, all memory unchanged) and no claim about the result.
+
+bzlibVersion_returns_version also states the result, which is all the C function computes. When the string atom is loaded too (Spec.bzlibVersionCtx pl), x0 on return is pl.atomAddr str1_1_off607Atom.id, and the memory there holds Spec.versionBytes under the read-only fraction .discarded. versionBytes is built from the literal "1.0.8, 13-Jul-2019" of bzlib_private.h:39 plus the NUL. Spec.str1_1_off607Atom_bytes proves by decide that these are the atom's 19 bytes. The theorem is still L1, because there is no Oracle function to refine (trial/oracle-map.tsv:19: "returns the BZ_VERSION string; not modelled").
+
+Highest level: L1. CONTRACT.md section 8 says a function whose record has oracle = "" can only reach L1, so there is no next level to block, and blocked is empty. Nothing is left for L3 either: the function calls nothing. Decomp.lean has one block with no bl or blr, and the atom's only relocations are the adrpHi21/addLo12 pair to the string. So uses = [].
+
+terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is a Reaches judgment from the entry to x30, for every 16-byte-aligned sp and every stack capacity of at least stackNeed. The engine documents Reaches as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:2241-2244). Its execution anchor ExecAtRaw (ProofLib/Core/Model.lean:728) requires SafeRunTrace (Model.lean:508), an inductive predicate: every run takes finitely many steps, and a next step always exists (no fault), until the process exits (which onExit must allow) or the run reaches the continuation, here x30 with the postcondition. Both theorems hold for every onExit, including one that allows no exit, so every run returns to x30. The code is three instructions with no branch and no call.
+
+How it is proved: both theorems use VDec.V2.liftFn_abiCallOk_decompiled_noCallRelocs (ProofLib/VDec/V2/Sound.lean:1568), the bridge for atoms with no call26/jump26 relocation (no veneers to assume), with the kernel-checked certificate Decomp.bzlibVersion_decompiled. The one block takes v2_start, wp_steps (the .symAddr op of the adrp/add pair) and wp_ret. For bzlibVersion_returns_version, simp on bzlibVersionMachCFG's symbol table first reduces the address to pl.atomAddr str1_1_off607AtomId, and the string's ptsTo comes out of the context through roDataAtomLoaded_noRelocs (ProofLib/Core/ObjUnit.lean:648). A caller's proof takes either theorem as its callee hypothesis with fnSpecAt_of_abiCallOk (ProofLib/ABI/V2/FnSpecAt.lean:147): bzlibVersionCtx pl ⊢ FnSpecAt onExit (pl.atomAddr bZ2_bzlibVersionAtom.id) (bzlibVersionSpec pl). This was checked by elaborating that term, outside the repository.
+
+Followups. For the shared library, if BZ2_bzerror states its result the same way: that function (bzlib.c:1562-1569) returns bzerrorstrings[err*-1], an entry of a table of string literals (bzlib.c:1542). Two pieces from here could then be shared. One is the C-string encoding of Spec.versionBytes (a string's characters, one byte each, then the NUL) as a function of the string. The other is the post shape of Spec.bzlibVersionSpec (the result is a string atom's address, with its bytes read only), together with ctx_version's derivation of those bytes from RODataAtomLoaded. For the trial: targets.tsv:37 lists BZ2_bzlibVersion as a callee of BZ2_bz__AssertH__fail, which is true of the C (bzlib.c:53 passes BZ2_bzlibVersion() to fprintf as its %s). The -O2 object makes no such call, though. .text.unlikely.BZ2_bz__AssertH__fail loads the same string address itself (adrp x3 and add x3 of .rodata.str1.1+0x607 at 0x1c-0x20, before bl fprintf at 0x30). Its only call26 relocations are fprintf, fwrite and exit (Bzip2ProofLib/Atoms/Bzlib.lean:100-112), so clang replaced the call by its constant result even with -fno-inline. On this track, BZ2_bz__AssertH__fail's proof has no call to BZ2_bzlibVersion and does not need this spec in uses.
+
+L0: fn/BZ2_bzlibVersion/Decomp.lean (105 lines), 1 LowIR blocks of the 3 instructions of bZ2_bzlibVersionAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 addLo12, 1 adrpHi21. Calls: none. Data: str1_1_off607 x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."""

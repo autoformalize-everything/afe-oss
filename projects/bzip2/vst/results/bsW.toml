@@ -1,8 +1,47 @@
 function = "bsW"
-level = "L0"
-theorems = ["Bzip2VST.Fn.bsW.L0.ingested"]
-oracle = ""
-preconditions = []
+level = "L3"
+theorems = ["Bzip2VST.Fn.bsW.Verif.body_bsW",
+            "Bzip2VST.Fn.bsW.L0.ingested",
+            "Bzip2VST.Fn.bsW.bridge.bsw_writer"]
+oracle = "Bzip2Spec.WriteBits.write_bits"
+preconditions = [
+  "s points to an EState (anonymous struct __1293 in the Clight) of which bsW owns exactly the four fields it touches, each a separate field_at (bzlib_private.h:219, 232, 241, 242): zbits, holding the pointer zp, under a readable share (readable_share shr: bsW only reads it), and numZ, bsBuff and bsLive under a writable share (writable_share sh); the rest of the EState stays with the caller",
+  "zp points to an array of Zlength zb + Zlength room bytes (tarray tuchar) under a writable share (writable_share shz): first zb, the bytes zbits[0..numZ) written so far, so numZ = Zlength zb, then room, any values, initialized or not",
+  "the array and the four fields are disjoint (five separate resources in SEP)",
+  "0 <= bsLive <= 32",
+  "bsBuff is a UInt32 (0 <= bsBuff <= Int.max_unsigned) whose bits below its top bsLive bits are 0: bsBuff mod 2^(32 - bsLive) = 0",
+  "room for the bytes bsNEEDW stores from zbits[numZ] on (compress.c:60-66): bsLive / 8 <= Zlength room",
+  "numZ + bsLive / 8 <= Int.max_signed: numZ++ (compress.c:63) is a signed add",
+  "0 <= n",
+  "0 < bsLive mod 8 + n <= 32: bsNEEDW leaves bsLive mod 8 in bsLive, so the shift amount 32 - bsLive - n of compress.c:76 is 0..31",
+  "0 <= v < 2^n: compress.c:76 ors v in unmasked, where the Oracle keeps the low n bits of v",
+]
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.compress.f_bsW (clight/compress.v), from upstream/compress.c:71-78."
+notes = """
+Statement (fn/bsW/Spec.v, bsW_spec). bs_writer zbits numZ bsBuff bsLive (rocqspec/theories/WriteBits.v) is the Oracle's BitWriter that the C's state holds: the bits zbits[0..numZ) followed by the top bsLive bits of bsBuff (trial/oracle-map.tsv:6), with the whole bytes among the latter at the end of buf and the bsLive mod 8 bits after them in acc. On return there are D, with Zlength D = bsLive / 8, and bsBuff' such that numZ holds Zlength (zb ++ D) (numZ + bsLive / 8), bsLive holds bsLive mod 8 + n, bsBuff holds bsBuff', the array holds zb ++ D followed by room from index bsLive / 8 on (bsW writes only zbits[numZ .. numZ + bsLive / 8)), zbits is unchanged, and
+  bs_writer (zb ++ D) (Zlength (zb ++ D)) bsBuff' (bsLive mod 8 + n) = write_bits (bs_writer zb (Zlength zb) bsBuff bsLive) n v,
+where write_bits is Bzip2Spec.WriteBits.write_bits, the Rocq copy of Bzip2.Oracle.BitIO.BitWriter.writeBits that WriteBits.v's header names as the Oracle function, applied directly in the funspec. bsBuff' is again a UInt32 whose bits below its top bsLive mod 8 + n bits are 0. So the state bsW leaves has the form of its precondition again, with zb ++ D for zb, the rest of room for room, bsBuff' for bsBuff and bsLive mod 8 + n for bsLive, and meets its conditions on bsLive (at most 32) and bsBuff (the zero low bits); a caller chains calls by meeting the room, numZ, n and v conditions of the next one. The equation with Zlength D and the zero low bits determines D and bsBuff': D is the bsLive / 8 bytes of the Oracle's buf after zb, and bsBuff' holds the rest of that buf (its (bsLive mod 8 + n) / 8 last bytes) and then the Oracle's acc at its top, and zeros below.
+
+How (fn/bsW/bridge.v, Verif.v). The fit is "part" (oracle-map): the C first moves the bsLive / 8 whole bytes of bsBuff to zbits (bsNEEDW, compress.c:58-67) and then ors v in below the bsLive mod 8 bits left (76-77), keeping up to 32 bits; the Oracle ors v in first and then flushes whole bytes (BitIO.lean:101-114). Verif.v indexes bsNEEDW by its passes j: numZ + j, buff_after bsBuff j (bsBuff <<= 8, j times, modulo 2^32), bsLive - 8 * j, and the array zb ++ bs_bytes bsBuff j ++ the rest of room, where bs_bytes is the copy's own list of the bytes bsNEEDW stores (bs_bytes_snoc: one more pass appends the next byte). bridge.v: bsw_buff_eq, the bsBuff that compress.c:76 leaves is A * 2^(32 - T), with T = bsLive mod 8 + n and A = acc * 2^n + v, the Oracle's acc after it ors v in; flush_bytes, the Oracle's flush, with its fuel of 5, pushes the T / 8 top bytes of that UInt32 in the order bs_bytes lists them and keeps T mod 8 bits; bsw_writer puts these together into the equation above (it uses no axiom: Print Assumptions says closed). body_bsW rests on the six axioms of every VST proof (AGENTS.md).
+
+What VST checks (L1). No undefined behaviour in the Clight of bsW: every access is to an owned field or array cell; zbits[numZ] (compress.c:61) is in bounds, numZ + j < Zlength zb + Zlength room; numZ++ (63), bsLive -= 8 (65), 32 - bsLive - n and bsLive += n (76-77) do not overflow an int; the shift amount 32 - bsLive - n is 0..31 (Floyd's typecheck of <<, discharged in Verif.v from 0 < bsLive mod 8 + n). Every shift in bsW is of an unsigned value (bsBuff >> 24, bsBuff <<= 8, v << ...), so there is no signed-shift bound to prove (AGENTS.md, L1); v << (32 - bsLive - n) loses no bit because v < 2^n (or_shl_bsw_buff).
+
+Termination is not shown (no terminates field): semax_body is partial correctness. bsNEEDW runs bsLive / 8 <= 4 passes (bsLive drops by 8 each time), but VST does not prove that the loop ends.
+
+The callers meet the preconditions (bsPutUInt32, bsPutUChar, sendMTFValues and BZ2_compressBlock call bsW; trial/targets.tsv:7, 8, 30, 31; on this track they are at L0, so no proof uses bsW_spec yet):
+- n and v: n = 8 with v a byte at compress.c:85-88 (masked with 0xff) and 96 (a UChar); in sendMTFValues n = 1 with v = 0 or 1 (505, 510, 522, 523, 537), n = 2 with v = 2 or 3 (535, 536), n = 3 with nGroups < 8 (519; AssertH at 455), n = 15 with nSelectors < 32768 (520; AssertH at 456-458), n = 5 with a code length in 1..17 (533; AssertH at 488-489), and n = a code length with v a Huffman code of that length (564-566, 584-586; the codes of BZ2_hbAssignCodes); in BZ2_compressBlock n = 1, v = 0 (648) and n = 24, v = origPtr (650), an index below nblock (blocksort.c:1083-1088) with nblock <= nblockMAX = 100000 * blockSize100k - 19 <= 899981 < 2^24 (bzlib.c:194). So 1 <= n <= 24 at every call, which gives 0 < bsLive mod 8 + n <= 31.
+- bsLive <= 32 and the low bits of bsBuff zero: BZ2_bsInitWrite sets both fields to 0 (compress.c:39-40), and bsW's postcondition gives the condition back with bsLive mod 8 + n <= 31.
+- Room and numZ: zbits = &arr2[nblock] as bytes (compress.c:619), and arr2 has (n + BZ_N_OVERSHOOT) * 4 bytes with n = 100000 * blockSize100k (bzlib.c:176-178), so a caller owns the bytes after the block and passes those after zbits[numZ] as room. That the room holds the bytes of a compressed block is the callers' to show. numZ + bsLive / 8 is then at most the size of that region, below (900000 + 34) * 4 = 3600136 (BZ_N_OVERSHOOT = 34, bzlib_private.h:186-189), far below 2^31.
+- Disjointness: arr2 (bzlib.c:178) and the EState (bzlib.c:168) are separate allocations.
+- The contents of room may be uninitialized (arr2 is BZALLOC'd), which is why room is a list of any values.
+
+The preconditions on the Oracle's arguments are the input domain of the differential fuzzer (trial/difffuzz/bsW.c, whose header lists the same conditions), which checks write_bits and bs_writer against the Lean Oracle; an L2 counts in the trial once that harness has run its quota (trial/README.md), which is outside this task.
+
+Level. bsW calls nothing (trial/targets.tsv:6 lists no callee, and f_bsW has no Scall), so uses = [] and Gprog is with_library prog [bsW_spec]: L3 holds with no callee spec to discharge. L4 is not defined for this track (AGENTS.md), so blocked is empty.
+
+Follow-ups, outside this task's files:
+(1) For the shared library or rocqspec: bridge.v's lemmas are about Bzip2Spec.WriteBits alone (buff_after, bs_bytes_snoc, flush_bytes, bsw_buff_eq, bsw_buff_wf, bsw_writer) and belong next to the copy's bs_writer_push, where the RefinedC proof of bsW could use them too; the bsPutUInt32, bsPutUChar and bsFinishWrite tasks will need them or their like. Verif.v's stored_byte and repr_mod32 are generic facts about CompCert's Int.
+(2) For AGENTS.md (Recipes): a loop invariant EX x, PROP .. LOCAL .. SEP (.. field_at ..) given to forward_loop fails to typecheck ("The term PROP ... has type environ -> mpred while it is expected to have type mpred"); the same term with data_at in place of field_at typechecks, so the field_at is what leads Rocq to type the EX at mpred. Writing the invariant as (EX x, ...)%assert, VST's assertion-level EX (VST/floyd/canon.v:495), fixes it. And at the end of a void function with no addressed locals and no return statement, stackframe_of f simplifies to (fun _ => emp), which needs change (fun _ : environ => emp) with (emp : environ -> mpred) before rewrite sepcon_emp.
+(3) For compress.c's other functions: Spec.v declares Notation t_EState := (Tstruct __1293 noattr), the anonymous EState of bzlib_private.h:196-266; a shared name for it (in clight/compress_env.v) would be setup work.
+"""

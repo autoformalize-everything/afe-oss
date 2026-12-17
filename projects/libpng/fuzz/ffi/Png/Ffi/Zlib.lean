@@ -32,10 +32,10 @@ copies a stream that has read nothing yet.
 What a call did is what libpng reads of the `z_stream` afterwards: the return code, `avail_in`
 (the input used: the input window minus what is left) and `avail_out` (the bytes written: the room
 minus what is left), as the IDAT loop reads them (`pngpread.c:541-598`), and `msg`, which the
-iCCP, zTXt and iTXt handlers report (`pngrutil.c:1507-1534`, `2559`, `2675`), as does a failed
-`png_inflate_claim` (`pngrutil.c:4684-4685`). The shim keeps the return code and the input used in
-the stream object, and gives the output as a `ByteArray`; `Stream.ret`, `Stream.used` and
-`Stream.msg` read them back.
+iCCP handler (`pngrutil.c:1507-1534`), the zTXt handler (`pngrutil.c:2559`) and the iTXt handler
+(`pngrutil.c:2675`) report, as does a failed `png_inflate_claim` (`pngrutil.c:4684-4685`). The shim
+keeps the return code and the input used in the stream object, and gives the output as a
+`ByteArray`; `Stream.ret`, `Stream.used` and `Stream.msg` read them back.
 
 ## The two interfaces
 
@@ -47,12 +47,17 @@ the stream object, and gives the output as a `ByteArray`; `Stream.ret`, `Stream.
 
 ## Choices
 
-* The input window and the room are cut to `unsigned int` (`avail_in`, `avail_out`), as libpng
-  cuts the bytes it gives zlib (`pngpread.c:510`). A caller that gives more than `2^32 - 1` bytes
-  gets the call on the first `2^32 - 1`, and one that asks for room for more has it clipped to that.
-  The shim allocates the room it is given, so the callers ask for no more than the image needs.
-* A return code that `inflate` does not give (it never gives `Z_ERRNO` or `Z_VERSION_ERROR`) is
-  `Code.streamError` in `codeOfInt`; it cannot happen.
+* The input window and the room are cut to `unsigned int` (`avail_in`, `avail_out`). libpng casts
+  what it gives zlib to `uInt` as well (`pngpread.c:510` for the input, `pngpread.c:528-529` for
+  the room), which wraps at `2^32`, where the shim clips; the two differ only for a window above
+  `2^32 - 1` bytes, and libpng gives none: a call gets at most what is left of the chunk, a
+  `png_uint_32` (`pngpread.c:460-478`), and a chunk holds at most `2^31 - 1` bytes
+  (`png-3.md §5.3`). A caller of the shim that gives more than `2^32 - 1` bytes gets the call on
+  the first `2^32 - 1`, and one that asks for room for more has it clipped to that. The shim
+  allocates the room it is given, so the callers ask for no more than the image needs.
+* A return value that is no zlib return code is `Code.streamError` in `codeOfInt`, as
+  `Z_STREAM_ERROR` is; `inflate` gives neither `Z_ERRNO` nor `Z_VERSION_ERROR`, which are in the
+  table all the same, and no value outside it.
 * An allocation failure (of the stream object, or `Z_MEM_ERROR` from `inflateInit2` or
   `inflateCopy`) ends the process (`lean_internal_panic_out_of_memory`, and `lean_internal_panic`
   for `inflateInit2`), and so does a failure of `inflateReset2`, which cannot happen on a stream
@@ -105,8 +110,8 @@ opaque Stream.used (s : @& Stream) : UInt32
 opaque Stream.msg (s : @& Stream) : Option String
 
 /-- The `Code` of the C value `n` of a zlib return code (`zlib.h`: `Z_OK` is 0, `Z_STREAM_END` 1,
-`Z_NEED_DICT` 2, and the errors are `-1` to `-6`). Any other value is `Code.streamError`; `inflate`
-does not give one. -/
+`Z_NEED_DICT` 2, and the errors are `-1` to `-6`). `Z_STREAM_ERROR` (`-2`) and any value that is
+no return code are `Code.streamError`; `inflate` gives no value outside `-6` to `2`. -/
 def codeOfInt (n : Int) : Code :=
   if n = 0 then .ok
   else if n = 1 then .streamEnd

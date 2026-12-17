@@ -85,10 +85,13 @@ What `build.sh` builds, in this order:
    harnesses link libFuzzer (`-fsanitize=address,undefined,fuzzer`).
 
 Every program is linked `-no-pie`: clang 14's ASan crashes at startup (a bare `SIGSEGV`, before
-`main`, with no output) in some runs of a position-independent executable. On the machine this was
-written on, 16 of 40 starts of `ffi_smoke` linked that way crashed, and none of 40 linked
-`-no-pie`; `projects/bzip2/fuzz/README.md` attributes it to kernels that randomise `mmap` with 32
-bits, which was not investigated here.
+`main`, with no output) in some runs of a position-independent executable. Measured with clang
+14.0.6 on the host kernel 7.0.0-31-generic: 8 of 40 starts of `ffi_smoke` linked that way crashed
+(exit status 139), and none of 40 linked `-no-pie`; a program whose first statement writes a line
+to stderr, built with `-fsanitize=address,undefined -pie`, crashed in 10 of 60 starts, none of
+which printed it. `projects/bzip2/fuzz/README.md` attributes the crash to kernels that randomise
+`mmap` with 32 bits, which was not investigated here (`vm.mmap_rnd_bits` is not readable from the
+image).
 
 ## Unit harnesses
 

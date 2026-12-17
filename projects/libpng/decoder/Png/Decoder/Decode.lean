@@ -29,8 +29,8 @@ argument says so, through the part that reads the datastream there (`docs/DEVIAT
    read by `Png.Decoder.Header.parse` (`png-3.md §11.2.1`), and `limits` may reject the header.
 4. The PLTE and tRNS chunks that remain are read in order by `Png.Decoder.Palette.plte` and
    `Png.Decoder.Palette.trns`: `keep` is used, `drop` is as if the chunk were absent, `reject` is no
-   image (`png-3.md §11.2.2`, `png-3.md §11.3.1.1`, `png-3.md §13.1`). An indexed image has a palette
-   (`png-3.md §11.2.2`; `Sequence.effective` guarantees one).
+   image (`png-3.md §11.2.2`, `png-3.md §11.3.1.1`, `png-3.md §13.1`). An indexed image has a
+   palette (`png-3.md §11.2.2`; `Sequence.effective` guarantees one).
 5. The data fields of the IDAT chunks that remain go to `Png.Decoder.Zlib.decompress` one by one,
    not concatenated, because where the chunks end decides what libpng's reading of the stream makes
    of what follows the last row (`png-3.md §10.2`, `png-3.md §11.2.3`). The rows are those of
@@ -57,9 +57,9 @@ other ancillary chunks are not interpreted (`docs/PLAN.md`, scope of v1).
 ## Limits
 
 The spec has no limit on the size of an image beyond the four-byte integers of the header
-(`png-3.md §7.1`: below `2 ^ 31`). libpng's default configuration has one, which `Limits` carries and
-`decodeWith` checks against the header: a width or height above its user limit is an invalid IHDR
-(`png_check_IHDR`, `png.c:2010-2040`; the limits of a new read structure are set in
+(`png-3.md §7.1`: below `2 ^ 31`). libpng's default configuration has one, which `Limits` carries
+and `decodeWith` checks against the header: a width or height above its user limit is an invalid
+IHDR (`png_check_IHDR`, `png.c:2010-2040`; the limits of a new read structure are set in
 `png_create_png_struct`, `png.c:276-277`). `decode` is `decodeWith Limits.libpng`, since the
 comparison with the oracle runs libpng in its default configuration. With limits of `2 ^ 31 - 1`,
 which no header exceeds, `decodeWith` is the spec's `decode`: that is the statement

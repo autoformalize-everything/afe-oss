@@ -6,9 +6,9 @@ tRNS data that were kept (`png-3.md §11.2.2` for PLTE, `png-3.md §11.3.1.1` fo
 writes an `Option Image` (`none` is an error) as the canonical byte string that the spec, the
 decoder, the oracle and the C reference application all print, so that the four are compared by
 `==` on bytes (`docs/PLAN.md`, "How the decoder and the oracle meet"). This module is the decoder's
-own copy of `Png.Spec.Outcome`, with the same names, fields and types, because the decoder imports no
-spec module but `Png.Spec.Quirks`; `libpng/proofs/decode` relates the two by a structure-preserving
-map and proves the encodings equal. Nothing is proved here.
+own copy of `Png.Spec.Outcome`, with the same names, fields and types, because the decoder
+imports no spec module but `Png.Spec.Quirks`; `libpng/proofs/decode` relates the two by a
+structure-preserving map and proves the encodings equal. Nothing is proved here.
 
 The encoding is `[0]` for an error, else `[1]`, the width and height as four bytes big-endian,
 the bit depth, the colour type and the interlace flag as one byte each, the palette (its length as

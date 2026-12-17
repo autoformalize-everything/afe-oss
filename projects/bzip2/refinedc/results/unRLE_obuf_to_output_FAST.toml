@@ -4,5 +4,30 @@ theorems = []
 oracle = ""
 preconditions = []
 uses = []
-blocked = ""
-notes = "L0 by setup (L0 sweep): RefinedC translates the function and Rocq builds the generated Caesium code."
+blocked = """
+L1 still needs a typing proof for both branches. In a scratch proof with four loop
+invariants and ownership of the decompression state, stream and separate arrays,
+RefinedC's split_blocks timed out before checking the first C statement. A shorter
+probe isolated the timeout to the repeated fmap_insert rewrite in
+liRIntroduceTypedStmt (RefinedC theories/typing/automation.v:191-194). That rewrite
+pushes substitution through the generated block map. Rocq reported "Error: Timeout!"
+with a 12-second cap on that rewrite alone. The frontend generates both named
+jump targets. The proof still needs invariants relating the live output pointer to
+remaining writable space and the saved state to the local registers, including
+the jumps into the single-byte write (bzlib.c:621-630, 642-646) and the jumps to
+the save path (bzlib.c:613, 624, 637-638, 663-678).
+"""
+notes = """
+RefinedC translates the upstream function and Rocq checks the generated Caesium
+code. Termination and whole-function safety are unproved.
+
+The local fast_safety.v proves bounds for reads of the initialized table prefix
+and the next walk index, and a bound on the counter after the last two reads of
+a long run (bzlib_private.h:444-456, bzlib.c:563-586, 640-660). The local
+fast_counters.v proves a typing rule for the wrapping unsigned additions used
+by the stream totals (bzlib.c:552-553, 664-667). These are supporting lemmas.
+"""
+followups = [
+  "Move type_add_u32_wrap from fast_counters.v into the shared RefinedC arithmetic rules when stream-total proofs use it.",
+  "Investigate substituting locals into Caesium statements one block at a time during RefinedC proof initialization.",
+]

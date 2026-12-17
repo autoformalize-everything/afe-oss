@@ -25,7 +25,9 @@ def chunk (type : String) (data : List UInt8) : List UInt8 :=
   let t := type.toUTF8.toList
   be32 data.length ++ t ++ data ++ be32 (Png.Decoder.Crc.chunkCrc t data).toNat
 
-/-- The zlib stream of one stored block holding `data`, at most 65535 bytes (`png-3.md §10.1`). -/
+/-- The zlib stream of one stored block holding `data`, at most 65535 bytes, which is all a stored
+block of deflate holds (RFC 1951): the two header bytes, the block and the check value of the zlib
+format (`png-3.md §10.1`). -/
 def zlibStored (data : List UInt8) : List UInt8 :=
   let n := data.length
   [0x78, 0x01, 1, (n % 256).toUInt8, (n / 256).toUInt8, ((65535 - n) % 256).toUInt8,
@@ -81,7 +83,7 @@ def minimal : List UInt8 :=
    0, 0, 87, 221, 82, 248, 0, 0, 0, 17, 73, 68, 65, 84, 120, 1, 1, 6, 0, 249, 255, 0, 16, 32, 0,
    48, 64, 1, 118, 0, 161, 159, 112, 134, 228, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
 
--- The builders write the bytes of a datastream made by libpng's own tools and zlib.
+-- The builders write the bytes of `minimal`, the datastream of `checks/decoder/decode.lean`.
 #guard png 2 2 8 0 0 [0, 16, 32, 0, 48, 64] == minimal
 #guard decodesTo 2 2 8 0 0 [0, 16, 32, 0, 48, 64] [16, 32, 48, 64]
 #guard encode (decode stored .strict minimal) ==
@@ -270,7 +272,8 @@ def hdr (w h : Nat) (interlace : Nat := 0) (depth : Nat := 8) (color : Nat := 0)
 -- Too little data: one byte short of the last scanline; no scanline at all.
 #guard rejected (png 3 2 8 0 0 [0, 1, 2, 3, 0, 4, 5])
 #guard rejected (png 3 2 8 0 0 [])
--- Too much data is the departure `allowExtraImageData`: rejected by the standard.
+-- Too much data is the departure `allowExtraImageData`: `Quirks.libpng` has it, `Quirks.strict`
+-- rejects the image.
 #guard (decode stored .strict (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isNone
 #guard (decode stored .libpng (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isSome
 -- A stream that is no zlib stream; an image that is not one.
@@ -322,9 +325,9 @@ def hdr (w h : Nat) (interlace : Nat := 0) (depth : Nat := 8) (color : Nat := 0)
 /-! ### Headers that claim a huge image over a few bytes of data -/
 
 -- A million columns and a hundred thousand rows, 10 ^ 11 pixels: `decompress` runs out of data
--- after the first scanline, at once, for every colour type, bit depth and interlace method. (The
--- list of row sizes has one number per scanline, so the number of rows is kept to what the
--- interpreter that runs this test copes with.)
+-- within the first scanline, at once, whatever the colour type, bit depth and interlace method
+-- (some of them here). The list of row sizes has one number per scanline, so the number of rows
+-- is kept to what the interpreter that runs this test copes with.
 #guard (decode stored .libpng (png 1000000 100000 8 0 0 [0, 1, 2, 3, 4])).isNone
 #guard (decode stored .strict (png 1000000 100000 1 0 0 [0, 1, 2, 3, 4])).isNone
 #guard (decode stored .libpng (png 1000000 100000 16 6 0 [0, 1, 2, 3, 4])).isNone

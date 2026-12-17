@@ -9,7 +9,9 @@ For a memory `M c rb s0 s f`:
 * `stD`, `stZ`, `stO`: a store there, or at byte `i` of the output buffer, is `wrB`;
 * `M.wr_*`: after the store of a field (or of the next output byte), the memory is `M` with that
   field updated. A store keeps every other field and `Const` because the ranges do not overlap
-  (`Ctx.Ok`; the `disj` tactic finds the reason).
+  (`Ctx.Ok`; the `disj` tactic finds the reason). The store of the next output byte grows `M`'s
+  frame by that byte (`W_mono`), so `M.tail`: the output buffer past the bytes written holds what
+  it held in `s0` (`Frame.rd`).
 * `ld_tt`, `ld_crc`, `ld_rn`: loads of a word of `tt` and of the two tables, at the index the
   nodes compute (`zext` or `sext` to 64 bits, times 4).
 -/
@@ -47,6 +49,29 @@ theorem rd_keep {s : GlobalState} {b : BlockId} {off w : Nat} (v : BitVec w) {b'
     {off' w' : Nat} {u : BitVec w'} (hd : Disj b' off' (off' + w') b off (off + w))
     (hu : rdB s b' off' w' = u) : rdB (wrB s b off v) b' off' w' = u :=
   (rd_wr_disj s v hd).trans hu
+
+/-- Bits outside a `Frame`'s `W` read as before. -/
+theorem Frame.rd {s0 s : GlobalState} {W : BlockId → Nat → Prop} (hF : Frame s0 s W)
+    {b : BlockId} {off w : Nat} (hW : ∀ k, off ≤ k → k < off + w → ¬ W b k) :
+    rdB s b off w = rdB s0 b off w := by
+  unfold rdB
+  rcases hF.2 b with e | ⟨n, B, B', h1, h2, h3⟩
+  · rw [e]
+  · rw [h1, h2]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb']
+    simp only [hi, decide_true, Bool.true_and]
+    exact h3 _ (hW _ (by omega) (by omega))
+
+/-- `W` grows with the number of output bytes written. -/
+theorem W_mono {c : Ctx} {n n' : Nat} (h : n ≤ n') {b : BlockId} {k : Nat} (hw : W c n b k) :
+    W c n' b k := by
+  unfold W at hw ⊢
+  rcases hw with hw | hw | ⟨hb, h1, h2⟩
+  · exact Or.inl hw
+  · exact Or.inr (Or.inl hw)
+  · exact Or.inr (Or.inr ⟨hb, h1, by omega⟩)
 
 section
 variable {c : Ctx} {rb : BitVec 8} {s0 s : GlobalState} {f : Fl}
@@ -483,12 +508,16 @@ theorem ba_get_push_eq (b : ByteArray) (x : UInt8) : (b.push x).get! b.size = x 
   simp only [ByteArray.push, ByteArray.get!, ByteArray.size]
   rw [getElem!_pos (d.push x) d.size (by simp), Array.getElem_push_eq]
 
-/-- `M` after the next output byte `x` (byte `f.out.size` of the buffer). -/
+/-- `M` after the next output byte `x` (byte `f.out.size` of the buffer): the frame grows by that
+byte. -/
 theorem M.wr_out (hc : c.Ok) (hM : M c rb s0 s f) (x : UInt8) (hi : f.out.size < c.av) :
     M c rb s0 (wrB s c.po.id (8 * (c.po.offset.toNat + f.out.size)) x.toBitVec)
       { f with out := f.out.push x } := by
   have hP := hc.sD; have hz := hc.ez.2; have hr := hM.room
   have hin := hM.k.inO' f.out.size hi
+  have hsz : (f.out.push x).size = f.out.size + 1 := ByteArray.size_push
+  have hF : Frame s0 s (W c (f.out.push x).size) :=
+    hM.frame.mono fun _ _ hw => W_mono (by omega) hw
   refine ⟨hM.k.wrO hc _ hi _, rd_keep _ (by disj hc) hM.ch,
     rd_keep _ (by disj hc) hM.len,
     rd_keep _ (by disj hc) hM.rn,
@@ -501,7 +530,7 @@ theorem M.wr_out (hc : c.Ok) (hM : M c rb s0 s f) (x : UInt8) (hi : f.out.size <
     rd_keep _ (by disj hc) hM.avail,
     rd_keep _ (by disj hc) hM.lo,
     rd_keep _ (by disj hc) hM.hi, fun i hi' => ?_, ?_,
-    hM.frame.wr _ hin (fun j h1 h2 => Or.inr (Or.inr ⟨rfl, by omega⟩))⟩
+    hF.wr _ hin (fun j h1 h2 => Or.inr (Or.inr ⟨rfl, by omega⟩))⟩
   · simp only [ByteArray.size_push] at hi'
     rcases Nat.lt_succ_iff_lt_or_eq.mp hi' with hlt | heq
     · rw [ba_get_push_lt _ _ _ hlt]
@@ -510,6 +539,24 @@ theorem M.wr_out (hc : c.Ok) (hM : M c rb s0 s f) (x : UInt8) (hi : f.out.size <
       rw [ba_get_push_eq, rd_wr_same _ hin]
   · simp only [ByteArray.size_push]
     omega
+
+/-- The output buffer past the bytes `f.out` holds what it held in `s0`: byte `i` of the buffer,
+for `f.out.size ≤ i < c.av`, is outside `W c f.out.size` (`Ctx.Ok` keeps the buffer apart from the
+`DState` and the `bz_stream`). -/
+theorem M.tail (hc : c.Ok) (hM : M c rb s0 s f) {i : Nat} (h1 : f.out.size ≤ i) (h2 : i < c.av) :
+    rdB s c.po.id (8 * (c.po.offset.toNat + i)) 8 = rdB s0 c.po.id (8 * (c.po.offset.toNat + i)) 8 := by
+  refine hM.frame.rd fun k hk1 hk2 hw => ?_
+  unfold W at hw
+  rcases hw with ⟨hb, hw⟩ | ⟨hb, hw1, hw2⟩ | ⟨-, hw1, hw2⟩
+  · rcases hc.dO with h | h | h
+    · exact h hb.symm
+    · omega
+    · omega
+  · rcases hc.zO with h | h | h
+    · exact h hb.symm
+    · omega
+    · omega
+  · omega
 
 end
 

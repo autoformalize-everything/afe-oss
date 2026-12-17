@@ -65,13 +65,31 @@ def Fl.res (c : Ctx) (f0 : Fl) (rnd : Bool) (res : Result) (lo hi : BitVec 32) :
 
 /-- What the call leaves, for the Oracle's result `res`: it returns `res.corrupt` (`True` is 1);
 in a plain block found corrupt (`bzlib.c:633-634`) the fields are as they were and the output
-buffer holds bytes that are not reported (the Oracle has none); otherwise the fields hold
-`Fl.res`. `total_out_lo32` and `total_out_hi32` are left free (the Oracle does not model them). -/
+buffer starts with bytes `out` that are not reported (the Oracle has none); otherwise the fields
+hold `Fl.res`. `total_out_lo32` and `total_out_hi32` are left free (the Oracle does not model them).
+In both cases `M`'s frame is `W c n`, `n` the bytes written (`out.size` or `res.bytes.size`):
+nothing else changed, and in particular the output buffer past those bytes holds what it held
+before the call (`Post.tail`). -/
 def Post (c : Ctx) (rb : BitVec 8) (s0 : GlobalState) (f0 : Fl) (rnd : Bool) (res : Result)
     (ret : Ret) (s' : GlobalState) : Prop :=
   ret = .cons (PoisonOr.value (if res.corrupt then BitVec.ofInt 8 1 else BitVec.ofInt 8 0)) .nil ∧
   if res.corrupt && !rnd then ∃ out, M c rb s0 s' { f0 with out := out }
   else ∃ lo hi, M c rb s0 s' (Fl.res c f0 rnd res lo hi)
+
+/-- What `Post` says of the output buffer past the bytes reported: when the call reports its
+bytes (every case but a plain block found corrupt), byte `i` of the buffer, for
+`res.bytes.size ≤ i < c.av`, holds what it held before the call. This is `M`'s frame,
+`W c res.bytes.size` (`M.tail`). -/
+theorem Post.tail {c : Ctx} {rb : BitVec 8} {s0 : GlobalState} {f0 : Fl} {rnd : Bool}
+    {res : Result} {ret : Ret} {s' : GlobalState} (hc : c.Ok) (hP : Post c rb s0 f0 rnd res ret s')
+    (hn : (res.corrupt && !rnd) = false) {i : Nat} (h1 : res.bytes.size ≤ i) (h2 : i < c.av) :
+    rdB s' c.po.id (8 * (c.po.offset.toNat + i)) 8 =
+      rdB s0 c.po.id (8 * (c.po.offset.toNat + i)) 8 := by
+  obtain ⟨-, hP⟩ := hP
+  rw [hn] at hP
+  simp only [Bool.false_eq_true, ↓reduceIte] at hP
+  obtain ⟨lo, hi, hM⟩ := hP
+  exact hM.tail hc h1 h2
 
 section
 variable {env : Env} {c : Ctx} {rb : BitVec 8} {s0 s : GlobalState} {st : St}

@@ -148,11 +148,15 @@ structure Ctx.Ok (c : Ctx) : Prop where
   oC : Disj c.po.id (8 * c.po.offset.toNat) (8 * (c.po.offset.toNat + c.av)) c.pc.id (8 * c.pc.offset.toNat) (8 * (c.pc.offset.toNat + 1024))
   oR : Disj c.po.id (8 * c.po.offset.toNat) (8 * (c.po.offset.toNat + c.av)) c.pr.id (8 * c.pr.offset.toNat) (8 * (c.pr.offset.toNat + 2048))
 
-/-- The bits the call may change: the `DState` fields `state_out_ch` (12), `state_out_len` (16),
-`rNToGo` and `rTPos` (24 to 31), `tPos` and `k0` (60 to 67), `nblock_used` (1092), `tt` (3152,
-stored back unchanged) and `calculatedBlockCRC` (3184); the `bz_stream`'s `next_out`,
-`avail_out`, `total_out_lo32` and `total_out_hi32` (24 to 43); the output buffer. -/
-def W (c : Ctx) (b : BlockId) (k : Nat) : Prop :=
+/-- The bits the call may change once it has written `n` bytes of output: the `DState` fields
+`state_out_ch` (12), `state_out_len` (16), `rNToGo` and `rTPos` (24 to 31), `tPos` and `k0` (60
+to 67), `nblock_used` (1092), `tt` (3152, stored back unchanged) and `calculatedBlockCRC` (3184);
+the `bz_stream`'s `next_out`, `avail_out`, `total_out_lo32` and `total_out_hi32` (24 to 43); the
+first `n` bytes of the output buffer. The rest of the buffer is not among them: the C stores each
+byte at `next_out` (in the plain loop at its copy `cs_next_out`, `bzlib.c:599`) and then moves
+that pointer on by one (`bzlib.c:547-550`, `615-618`, `626-628`), so after `n` bytes only the
+first `n` bytes from `next_out`'s value on entry have been written. -/
+def W (c : Ctx) (n : Nat) (b : BlockId) (k : Nat) : Prop :=
   (b = c.ps.id ∧ (8 * (c.ps.offset.toNat + 12) ≤ k ∧ k < 8 * (c.ps.offset.toNat + 13) ∨
     8 * (c.ps.offset.toNat + 16) ≤ k ∧ k < 8 * (c.ps.offset.toNat + 20) ∨
     8 * (c.ps.offset.toNat + 24) ≤ k ∧ k < 8 * (c.ps.offset.toNat + 32) ∨
@@ -161,7 +165,7 @@ def W (c : Ctx) (b : BlockId) (k : Nat) : Prop :=
     8 * (c.ps.offset.toNat + 3152) ≤ k ∧ k < 8 * (c.ps.offset.toNat + 3160) ∨
     8 * (c.ps.offset.toNat + 3184) ≤ k ∧ k < 8 * (c.ps.offset.toNat + 3188))) ∨
   (b = c.pz.id ∧ (8 * (c.pz.offset.toNat + 24)) ≤ k ∧ k < (8 * (c.pz.offset.toNat + 44))) ∨
-  (b = c.po.id ∧ (8 * c.po.offset.toNat) ≤ k ∧ k < (8 * (c.po.offset.toNat + c.av)))
+  (b = c.po.id ∧ (8 * c.po.offset.toNat) ≤ k ∧ k < (8 * (c.po.offset.toNat + n)))
 
 /-- What the memory holds and the call does not change: the ranges are live, `s->strm`, `s->tt`,
 `blockRandomised` (the byte `rb`), `blockSize100k`, `save_nblock`, `tt`'s words and the two
@@ -200,7 +204,8 @@ structure Fl where
   out : ByteArray
 
 /-- The memory `s`, reached from `s0`: `Const`, the fields `f`, the bytes `f.out` at the start of
-the output buffer, and nothing changed outside `W`. -/
+the output buffer, and nothing changed outside `W c f.out.size`: in particular the output buffer
+past the bytes `f.out` holds what it held in `s0` (`M.tail`). -/
 structure M (c : Ctx) (rb : BitVec 8) (s0 s : GlobalState) (f : Fl) : Prop where
   k : Const c rb s
   ch : rdB s c.ps.id (8 * (c.ps.offset.toNat + 12)) 8 = f.ch
@@ -217,6 +222,6 @@ structure M (c : Ctx) (rb : BitVec 8) (s0 s : GlobalState) (f : Fl) : Prop where
   hi : rdB s c.pz.id (8 * (c.pz.offset.toNat + 40)) 32 = f.hi
   out : ∀ i < f.out.size, rdB s c.po.id (8 * (c.po.offset.toNat + i)) 8 = (f.out.get! i).toBitVec
   room : f.out.size ≤ c.av
-  frame : Frame s0 s (W c)
+  frame : Frame s0 s (W c f.out.size)
 
 end Bzip2LeanMLIR.Fn.unRLE_obuf_to_output_FAST

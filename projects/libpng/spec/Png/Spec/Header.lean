@@ -29,6 +29,9 @@ modelled: the application's limits on width and height (`png.c:2011-2019`,
 The check that a row fits in `size_t` (`png.c:1989-2009`) cannot fail for a width below `2^31`
 on a 64-bit build.
 
+The structure `Png.Spec.Header` is declared in `namespace Png.Spec` and its functions in
+`Png.Spec.Header`, so that no declaration is `Png.Spec.Header.Header` (`linter.dupNamespace`).
+
 Choices: the fields are `Nat`s, as the task fixes, so a `Header` can hold values `parse` never
 returns; `parse` is the only place validity is decided. `parse` matches the byte list against a
 13-element pattern, so a list of any other length is rejected. `Header.rowBytes` is
@@ -38,7 +41,7 @@ scanline begins on a byte boundary), without the filter byte. libpng's `PNG_ROWB
 because then `bits` is a multiple of 8.
 -/
 
-namespace Png.Spec.Header
+namespace Png.Spec
 
 /-- The fields of an IHDR chunk (`png-3.md §11.2.1`), as numbers; `parse` returns only valid
 ones. -/
@@ -59,9 +62,11 @@ structure Header where
   interlaceMethod : Nat
   deriving DecidableEq, Repr
 
+namespace Header
+
 /-- The number of samples per pixel of a header: 1, 3, 1, 2, 4 for colour types 0, 2, 3, 4, 6
 (`png-3.md §11.2.1`, Table 12). -/
-def Header.channels (h : Header) : Nat :=
+def channels (h : Header) : Nat :=
   match h.colorType with
   | 0 => 1
   | 2 => 3
@@ -70,12 +75,12 @@ def Header.channels (h : Header) : Nat :=
   | _ => 4
 
 /-- The bits per pixel of a header: its channels times its bit depth (`png-3.md §7.2`). -/
-def Header.bitsPerPixel (h : Header) : Nat :=
+def bitsPerPixel (h : Header) : Nat :=
   h.channels * h.bitDepth
 
 /-- The bytes of a scanline of `w` pixels of a header's image, without the filter byte
 (`png-3.md §7.2`). -/
-def Header.rowBytes (h : Header) (w : Nat) : Nat :=
+def rowBytes (h : Header) (w : Nat) : Nat :=
   (w * h.bitsPerPixel + 7) / 8
 
 /-- Whether a colour type and a bit depth go together (`png-3.md §11.2.1`, Table 12). -/
@@ -107,7 +112,6 @@ def parse : List UInt8 → Option Header
     else none
   | _ => none
 
-example : (parse [0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 1]).map Header.channels = some 4 := by
-  decide
+end Header
 
-end Png.Spec.Header
+end Png.Spec

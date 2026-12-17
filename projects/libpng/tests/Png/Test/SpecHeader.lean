@@ -2,7 +2,7 @@ import Png.Spec.Header
 
 /-! Unit tests of `Png.Spec.Header`: the valid combinations, and each way a header is invalid. -/
 
-open Png.Spec.Header
+open Png.Spec Png.Spec.Header
 
 /-- The 13 bytes of an IHDR chunk, from the five one-byte fields after a width and a height. -/
 private def ihdr (w h : List UInt8) (d c m f i : UInt8) : List UInt8 := w ++ h ++ [d, c, m, f, i]

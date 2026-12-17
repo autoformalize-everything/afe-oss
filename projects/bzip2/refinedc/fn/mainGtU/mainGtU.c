@@ -120,7 +120,7 @@
 [[rc::returns("{(main_gt B Q n a b bv).1} @ boolean<u8>")]]
 [[rc::ensures("own blk : array<u8, {B `at_type` int u8}>", "own qd : array<u16, {Q `at_type` int u16}>")]]
 [[rc::ensures("own bp : {(main_gt B Q n a b bv).2} @ int<i32>")]]
-[[rc::tactics("all: try mgt_solve.")]]
+[[rc::manual_proof("bzip2rc.fn.mainGtU.mainGtU:mgt_proof, mgt_type_mainGtU")]]
 static
 __inline__
 Bool mainGtU ( UInt32  i1, 
@@ -186,11 +186,6 @@ Bool mainGtU ( UInt32  i1,
 
    k = nblock + 8;
 
-   [[rc::exists("iv : Z", "jv : Z", "kv : Z", "bc : Z")]]
-   [[rc::inv_vars("i1 : iv @ int<u32>", "i2 : jv @ int<u32>", "k : kv @ int<i32>", "budget : bp @ &own<bc @ int<i32>>")]]
-   [[rc::constraints("{main_gt B Q n a b bv = mgt_cond B Q n iv jv kv bc}")]]
-   [[rc::constraints("{0 ≤ iv ≤ n + 26}", "{0 ≤ jv ≤ n + 26}", "{min_int i32 ≤ (main_gt B Q n a b bv).2}")]]
-   [[rc::constraints("{8 ≤ n}", "{n + 8 ≤ max_int i32}", "{n + 34 ≤ length B}", "{n + 34 ≤ length Q}")]]
    do {
       /* 1 */
       c1 = block[i1]; c2 = block[i2];

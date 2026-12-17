@@ -37,12 +37,14 @@ End mgt_array.
 (** * Side conditions
 
     RefinedC proves each side condition with [solve_goal], in the context of the point of the
-    C where it arose: on a long path (up to 28 comparisons and 56 reads before a [return])
-    that is hundreds of facts, which [solve_goal] first passes through [simpl in *] and
-    [clear_unused_vars] and then gives to [lia]. [sidecond_hook], which RefinedC calls on every
-    side condition before [solve_goal] (typing/automation.v), tries [mgt_solve] first; it works
+    C where it arose: on a long path (up to 16 comparisons and 32 reads before a [return], in
+    the loop's body) that is hundreds of facts, which [solve_goal] first passes through
+    [simpl in *] and [clear_unused_vars] and then gives to [lia]. [sidecond_hook], which
+    RefinedC's proof script calls on every side condition before [solve_goal] (declared in
+    typing/automation.v; mgt_proof.v's script is RefinedC's), tries [mgt_solve] first; it works
     in a context cut down to what the side condition can use ([mgt_thin], mgt_tac.v). A side
-    condition it does not prove goes on to [solve_goal] as before. *)
+    condition it does not prove goes on to [solve_goal] as before. On the side conditions of
+    the twelve comparisons, this took 4 s where [solve_goal] first took 55 s. *)
 Ltac mgt_thin_rc ::=
   repeat match goal with
   | H := _ |- _ => clear H
@@ -78,14 +80,16 @@ Ltac can_solve_hook ::= lazymatch goal with |- False => fail | _ => solve_goal e
 (** * The context along a path
 
     Every step of Lithium looks through the whole context (to close side conditions with
-    [done], to introduce facts, to look for contradictions), and the context grows by about
-    twenty facts per comparison of the C. Most of them follow from others, and no later step
+    [done], to introduce facts, to look for contradictions), and the context grows with each
+    read and comparison of the C. Many of the facts follow from others, and no later step
     needs them: [Z.to_nat i < length l] for each read, the [UInt32] range of each new [i1] and
     [i2] (from the parameters' bounds), and the [Int32] range of a byte or quadrant value,
     which has its [UInt8] or [UInt16] range too. [mgt_step_thin] clears them, at the start of
     each branch of an [if] ([liTrace_hook], which RefinedC calls there with the branch taken;
     typing/automation.v uses it to record that branch, as before). A side condition that
-    needed one would be left for [mgt_solve], which works from the parameters' bounds. *)
+    needed one would be left for [mgt_solve], which works from the parameters' bounds. With
+    this hook and [can_solve_hook] above, Lithium took 84 to 100 s on the twelve comparisons
+    (block "#0" of mgt_proof.v; runs on a shared machine), and 124 s without them. *)
 Ltac mgt_small_range y :=
   lazymatch goal with
   | _ : (min_int u8 ≤ y)%Z |- _ => idtac

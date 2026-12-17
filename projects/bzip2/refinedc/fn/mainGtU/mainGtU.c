@@ -3,6 +3,7 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import mgt_rc from bzip2rc.fn.mainGtU.mainGtU
 
 /*-------------------------------------------------------------*/
 /*--- Block sorting machinery                               ---*/
@@ -109,6 +110,17 @@
 /*---------------------------------------------*/
 
 /*---------------------------------------------*/
+[[rc::parameters("B : {list Z}", "Q : {list Z}", "n : Z", "a : Z", "b : Z", "bv : Z")]]
+[[rc::parameters("blk : loc", "qd : loc", "bp : loc")]]
+[[rc::args("a @ int<u32>", "b @ int<u32>")]]
+[[rc::args("blk @ &own<array<u8, {B `at_type` int u8}>>", "qd @ &own<array<u16, {Q `at_type` int u16}>>")]]
+[[rc::args("n @ int<u32>", "bp @ &own<bv @ int<i32>>")]]
+[[rc::requires("{8 ≤ n}", "{n + 8 ≤ max_int i32}", "{0 ≤ a ≤ n + 14}", "{0 ≤ b ≤ n + 14}")]]
+[[rc::requires("{n + 34 ≤ length B}", "{n + 34 ≤ length Q}", "{min_int i32 ≤ (main_gt B Q n a b bv).2}")]]
+[[rc::returns("{(main_gt B Q n a b bv).1} @ boolean<u8>")]]
+[[rc::ensures("own blk : array<u8, {B `at_type` int u8}>", "own qd : array<u16, {Q `at_type` int u16}>")]]
+[[rc::ensures("own bp : {(main_gt B Q n a b bv).2} @ int<i32>")]]
+[[rc::manual_proof("bzip2rc.fn.mainGtU.mainGtU:mgt_proof, mgt_type_mainGtU")]]
 static
 __inline__
 Bool mainGtU ( UInt32  i1, 

@@ -2,11 +2,11 @@ import Png.Decoder.Sequence
 import Png.Spec.Quirks
 
 /-!
-Unit tests of `Png.Decoder.Sequence`: each row of Table 7 of `png-3.md §5.6` in and out of place,
-each of the eight quirks of the module in both directions, and the PLTE after a tRNS or bKGD.
+Unit tests of `Png.Decoder.Sequence` for Table 7 of `png-3.md §5.6`, the sequence quirks, APNG
+chunks treated as unknown, and PLTE placement after a tRNS or bKGD.
 -/
 
-namespace SeqTest
+namespace Png.Test.DecoderSequence
 
 open Png.Spec Png.Decoder.Chunk Png.Decoder.Sequence
 
@@ -49,7 +49,8 @@ def accepts (q : Quirks) (cs : List Chunk) : Bool := effective q cs == some cs
 -- sPLT may be repeated, the others not
 #guard accepts .strict [rgb, mk "sPLT", mk "sPLT", dat, end_]
 #guard rejects .strict [rgb, mk "pHYs", mk "pHYs", dat, end_]
--- libpng reads an eXIf after the IDAT chunks, and drops a pHYs there (`pngrutil.c:3066`)
+-- libpng allows eXIf after IDAT (`pngrutil.c:3066`) and checks that pHYs precedes IDAT
+-- (`pngrutil.c:3075`, `pngrutil.c:3147-3152`). These guards isolate placement from payload checks.
 #guard accepts .libpng [rgb, dat, mk "eXIf", end_]
 #guard effective .libpng [rgb, dat, mk "pHYs", end_] == some [rgb, dat, end_]
 #guard rejects .strict [rgb, dat, mk "eXIf", end_]
@@ -58,8 +59,8 @@ def accepts (q : Quirks) (cs : List Chunk) : Bool := effective q cs == some cs
 #guard ["tIME", "iTXt", "tEXt", "zTXt"].all fun t =>
   accepts .strict [rgb, mk t, dat, mk t, end_] == (t != "tIME") &&
   accepts .strict [rgb, dat, mk t, end_] && accepts .strict [rgb, mk t, plt, dat, end_]
--- the APNG chunks are unknown to libpng (`pngrutil.c:2980-2982`): kept anywhere, any number of
--- times, whatever Table 7 says of them, under both quirk sets
+-- The APNG chunks are treated as unknown (`pngrutil.c:2980-2982`). After IHDR they may repeat
+-- and appear on either side of PLTE and IDAT under both quirk sets.
 #guard ["acTL", "fcTL", "fdAT"].all fun t =>
   [Quirks.strict, Quirks.libpng].all fun q =>
     accepts q [rgb, mk t, dat, end_] && accepts q [rgb, dat, mk t, end_] &&
@@ -184,6 +185,7 @@ def t6 : List UInt8 := [0, 1, 0, 2, 0, 3]
     [rgb, mk "tRNS" [0, 1], plt, dat, end_]
 -- the second tRNS is no repeat when the first is not one libpng accepted
 #guard accepts .libpng [rgb, mk "tRNS" [0, 1], mk "tRNS" t6, dat, end_]
+#guard rejects .strict [rgb, mk "tRNS" [0, 1], mk "tRNS" t6, dat, end_]
 #guard rejects .strict [rgb, mk "tRNS" t6, mk "tRNS" t6, dat, end_]
 #guard effective .libpng [rgb, mk "tRNS" t6, mk "tRNS" t6, dat, end_] ==
   some [rgb, mk "tRNS" t6, dat, end_]
@@ -199,6 +201,7 @@ def t6 : List UInt8 := [0, 1, 0, 2, 0, 3]
     == some [rgb, mk "bKGD" [1, 5, 0, 0, 0, 0], dat, end_]
 #guard effective .libpng [rgb, mk "bKGD" [0, 5], mk "bKGD" t6, plt, dat, end_] ==
   some [rgb, mk "bKGD" t6, dat, end_]
+#guard rejects .strict [rgb, plt, mk "bKGD" [0, 5], mk "bKGD" t6, dat, end_]
 #guard effective .strict [rgb, plt, mk "bKGD" [0, 5], dat, end_] == some [rgb, plt, dat, end_]
 #guard effective .libpng [rgb, mk "bKGD" t6 false, plt, dat, end_] == some [rgb, plt, dat, end_]
 -- an empty PLTE after an accepted bKGD is the misplaced chunk, not an invalid palette
@@ -217,4 +220,4 @@ def rgba : Chunk := mk "IHDR" [0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]
 #guard (effective .libpng ([rgb] ++ List.replicate 2000 (mk "teSt" [1]) ++ [dat, end_])).map
   List.length == some 2003
 
-end SeqTest
+end Png.Test.DecoderSequence

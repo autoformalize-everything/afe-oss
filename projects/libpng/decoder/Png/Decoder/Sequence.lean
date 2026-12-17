@@ -8,13 +8,14 @@ import Png.Decoder.Palette
 
 Which chunks of a framed datastream take part in decoding, as a decoder applies the ordering rules
 of `png-3.md §5.6` (Table 7), `png-3.md §11.2` and `png-3.md §13.1`: one pass over the chunk list
-with a small state. `effective` has the name and type of `Png.Spec.Sequence.effective`, and
-`libpng/proofs/sequence` proves them equal for every `Quirks`; nothing is proved here.
+with a small state. The decoder's `effective` corresponds to the one specified by
+`libpng/spec/sequence`.
 
-`effective q cs` is `none` when the datastream is rejected, and otherwise the chunks that are
-used, in order: the chunks of `cs` less those that libpng drops "as if they were absent" under a
-quirk of `q`. What a kept chunk says (its fields, its length) is for the modules that read it;
-`Png.Decoder.Palette` has the PLTE, tRNS and bKGD.
+`effective q cs` is `none` when the datastream is rejected, and otherwise returns the retained
+chunks of `cs` in order. `Png.Decoder.Palette` reads the PLTE, tRNS and bKGD payloads. The quirks
+model libpng 1.6.59's progressive reader with the default `pnglibconf.h` configuration, which
+enables progressive reading, benign read errors and unknown chunk handling. Benign errors warn
+by default (`pngread.c:61-62`).
 
 ## The rules
 
@@ -31,34 +32,33 @@ quirk of `q`. What a kept chunk says (its fields, its length) is for the modules
   drops the PLTE only after a tRNS or bKGD that it accepted, judged here by
   `Png.Decoder.Palette.trns` (`keep`) and `Png.Decoder.Palette.bkgd`
   (`png_handle_PLTE`, `pngrutil.c:1022-1024`; a chunk that failed is not recorded as seen,
-  `pngrutil.c:3219-3222`); without `q.allowMisplacedAncillary` any tRNS or bKGD that survived
-  before it is an error.
+  `pngrutil.c:3219-3222`). With `q.allowMisplacedAncillary` off, the order is checked by chunk
+  type even when the earlier tRNS or bKGD payload is invalid.
 * **IDAT** (`png-3.md §11.2.3`) comes after IHDR, and after a PLTE in an indexed image, in one
   consecutive run of at least one chunk. A chunk of another type ends the run, and an IDAT after
-  that is an error, or with `q.ignoreLateIdat` is dropped (`png_push_read_chunk`,
-  `pngpread.c:228-229`). A wrong CRC in an IDAT is an error.
+  that is an error, or with `q.ignoreLateIdat` is dropped. The progressive reader reports a benign
+  error (`png_push_read_chunk`, `pngpread.c:228-229`) and requires the compressed stream to have
+  ended before handling an intervening chunk (`pngpread.c:420-427`). A wrong CRC in an IDAT is an
+  error.
 * **IEND** (`png-3.md §11.2.4`) comes last and once, after an IDAT, with no data, or with
   `q.ignoreIendData` with data (`png_handle_IEND`, `pngrutil.c:1091-1105`). A wrong CRC is an
   error, or with `q.ignoreIendCrc` it is not (`pngrutil.c:1101`).
-* **Ancillary chunks** other than the APNG ones are placed by Table 7 of `png-3.md §5.6`,
-  `placement` below. A chunk
-  against its row is an error, or with `q.allowMisplacedAncillary` dropped (`png_handle_chunk`,
-  `pngrutil.c:3147-3152`, `pngrutil.c:3207-3216`), but for an eXIf after the IDAT chunks, which
-  libpng reads (`pngrutil.c:3066`: its row has no `pos_before`). A repeat of one that may occur
+* **Known ancillary chunks** are placed by `placement`, from Table 7 of `png-3.md §5.6`.
+  A misplaced chunk is an error, or with `q.allowMisplacedAncillary` dropped (`png_handle_chunk`,
+  `pngrutil.c:3147-3152`, `pngrutil.c:3207-3216`). That quirk also permits eXIf after IDAT, where
+  libpng allows it (`pngrutil.c:3066`: its row has no `pos_before`). A repeat of one that may occur
   once is an error, or with `q.allowDuplicateAncillary` dropped (`pngrutil.c:3157-3161`). The
   tRNS, bKGD and hIST chunks come after the PLTE chunk: `png-3.md §11.3.4.2` has an hIST only
   where a PLTE appears, and an indexed image has a PLTE, so for it a tRNS or bKGD before the PLTE
   is misplaced too (`pngrutil.c:1738-1743`, `pngrutil.c:1791-1796`); in the other colour types
-  they have no PLTE to follow unless one comes later.
-* **Unknown chunks.** An unknown ancillary chunk is never an error (`png-3.md §13.1`), and is
-  kept, at any place and any number of times; an unknown critical one is an error
-  (`png-3.md §13.1`). The APNG chunks acTL, fcTL and fdAT are unknown chunks to libpng, which has
-  no reader for them (`pngrutil.c:2980-2982`), and `png_handle_chunk` sends a chunk without one to
-  `png_handle_unknown` before any placement or repeat check (`pngrutil.c:3132-3136`): so they are
-  kept anywhere, as `Png.Spec.Sequence.effective` keeps them, and their rows of Table 7 are not
-  consulted.
+  tRNS and bKGD may appear without a PLTE.
+* **Unknown chunks.** `png-3.md §13.1` permits treating features the decoder leaves unsupported as
+  unknown and requires rejection of unknown critical chunks. `effective` retains unknown ancillary
+  chunks subject to the IHDR, IEND and CRC rules above. This includes APNG chunks acTL, fcTL and
+  fdAT. Libpng has no handlers for them (`pngrutil.c:2980-2982`) and dispatches them through
+  `png_handle_unknown` before checking placement or multiplicity (`pngrutil.c:3132-3136`).
 * **The CRC** of an ancillary chunk: a wrong one is an error, or with `q.ignoreAncillaryCrc` the
-  chunk is dropped as if absent (`png_crc_finish_critical`, `pngrutil.c:311-357`), and then a
+  chunk is dropped as if absent (for example, `png_handle_bKGD`, `pngrutil.c:1816-1817`), and then a
   later copy is no repeat and a PLTE after it is in place. The PLTE of a truecolour image with a
   wrong CRC is used with `q.useBadCrcPlteInRgb` (`pngrutil.c:1048-1051`) and an error without;
   the PLTE of an indexed image, IHDR and IDAT are an error (`png-3.md §13.1`: a CRC mismatch may
@@ -66,15 +66,14 @@ quirk of `q`. What a kept chunk says (its fields, its length) is for the modules
 
 ## Choices
 
-* A chunk is judged in libpng's order: the position, then the repeat (`pngrutil.c:3147-3161`),
-  then what the chunk holds, and its CRC (which libpng checks on every path, even a chunk that it
-  drops) is an error when `q.ignoreAncillaryCrc` is off whatever else is wrong with it.
-* The tRNS chunk is kept whenever its place is right, whether or not `Png.Decoder.Palette.trns`
-  accepts its data: what to do with it is `trns`'s `Disposition`, which the module that decodes
-  applies to every tRNS chunk of the result in order (`reject` fails, `drop` skips it, `keep`
-  uses it). It counts as seen, for a repeat and for a later PLTE, only when `trns` keeps it, as
-  in libpng. A bKGD that `Png.Decoder.Palette.bkgd` does not keep is dropped here, its content
-  being no part of the outcome.
+* For a known ancillary chunk, an unignored CRC mismatch is fatal. The sequence checks placement
+  before duplicates, as libpng does (`pngrutil.c:3147-3161`), and uses the payload only after
+  those checks and CRC validation.
+* The sequence retains tRNS chunks that pass the sequence and CRC checks. The image decoder
+  applies `Png.Decoder.Palette.trns` to their payloads. The sequence drops a bKGD when
+  `Png.Decoder.Palette.bkgd` returns `false`. With duplicate recovery enabled, only accepted
+  tRNS and bKGD payloads occupy a slot, following libpng's seen set (`pngrutil.c:3219-3222`).
+  With duplicate recovery disabled, the single-chunk limit counts occurrences by type.
 * Table 7 is data: `placement`, an `Array` of one `Placement` per chunk of the table, found by
   its type bytes. The chunks of the table seen so far are a bit set, `UInt64`, by row index.
 * The loop is tail recursive, with the kept chunks in an accumulator in reverse.
@@ -189,10 +188,10 @@ structure State where
   hasIdat : Bool := false
   /-- A chunk other than IDAT followed the IDAT run: the run is over. -/
   afterIdat : Bool := false
-  /-- The rows of `placement`, by index, of the chunks kept (and, for tRNS, accepted). -/
+  /-- The rows of `placement`, by index, that count toward the multiplicity limit. -/
   seen : UInt64 := 0
-  /-- A tRNS or bKGD chunk is in the result. -/
-  hasTrnsBkgd : Bool := false
+  /-- An earlier tRNS or bKGD passed the placement, multiplicity and CRC checks. -/
+  sawTrnsBkgd : Bool := false
   /-- A tRNS or bKGD chunk is in the result that `Png.Decoder.Palette.trns` or
   `Png.Decoder.Palette.bkgd` accepted. -/
   acceptedTrnsBkgd : Bool := false
@@ -206,8 +205,7 @@ abbrev Step := Option (State × Bool)
 def dropChunk (q : Quirks) (st : State) (c : Chunk) : Step :=
   if !c.crcOk && !q.ignoreAncillaryCrc then none else some (st, false)
 
-/-- A chunk of a table row, read in place: kept, with its row's bit set when `counts` says it
-counts as seen. -/
+/-- The state with row `i` marked as seen when the chunk counts toward the multiplicity limit. -/
 def keepRow (st : State) (i : Nat) (counts : Bool) : State :=
   if counts then { st with seen := st.seen ||| (1 <<< i.toUInt64) } else st
 
@@ -232,16 +230,16 @@ def readAncillary (q : Quirks) (st : State) (h : Header) (c : Chunk) (i : Nat)
       let ok := match Png.Decoder.Palette.trns q h (st.palette.getD []) c.data with
         | .keep _ => true
         | _ => false
-      some ({ keepRow st i ok with hasTrnsBkgd := true,
-                                   acceptedTrnsBkgd := st.acceptedTrnsBkgd || ok }, true)
+      some ({ keepRow st i (ok || !q.allowDuplicateAncillary) with
+        sawTrnsBkgd := true, acceptedTrnsBkgd := st.acceptedTrnsBkgd || ok }, true)
     else if c.type == bkgdType then
-      if Png.Decoder.Palette.bkgd q h c.data then
-        some ({ keepRow st i true with hasTrnsBkgd := true, acceptedTrnsBkgd := true }, true)
-      else some ({ st with hasTrnsBkgd := true }, false)
+      let ok := Png.Decoder.Palette.bkgd q h c.data
+      some ({ keepRow st i (ok || !q.allowDuplicateAncillary) with
+        sawTrnsBkgd := true, acceptedTrnsBkgd := st.acceptedTrnsBkgd || ok }, ok)
     else some (keepRow st i true, true)
 
-/-- A chunk that is not in Table 7 and not critical: an unknown ancillary chunk, kept unless its
-CRC is wrong and ignored (`png-3.md §13.1`). -/
+/-- The result of reading an unknown ancillary chunk, subject to the CRC policy
+(`png-3.md §13.1`). -/
 def readUnknown (q : Quirks) (st : State) (c : Chunk) : Step :=
   if c.crcOk then some (st, true) else dropChunk q st c
 
@@ -253,13 +251,15 @@ def readPlte (q : Quirks) (st : State) (h : Header) (c : Chunk) : Step :=
   let indexed := h.colorType == 3
   let soft (allow : Bool) : Step := if !indexed && allow then dropChunk q st c else none
   -- the PLTE after a tRNS or bKGD of a truecolour image (`pngrutil.c:1022-1024`)
-  let late := if q.allowMisplacedAncillary then st.acceptedTrnsBkgd else st.hasTrnsBkgd
+  let late := if q.allowMisplacedAncillary then st.acceptedTrnsBkgd else st.sawTrnsBkgd
   if st.palette.isSome then soft q.allowDuplicateAncillary
   else if st.hasIdat then soft q.allowMisplacedAncillary
   else
     match Png.Decoder.Palette.plte q h c.data with
     | .drop => dropChunk q st c
     | .reject =>
+      -- The placement check can discard an empty optional palette before `png_set_PLTE` sees it
+      -- (`pngrutil.c:1005-1024`, `pngrutil.c:1060-1077`, `pngset.c:777-785`).
       if c.data.isEmpty && late && !indexed && q.allowMisplacedAncillary then dropChunk q st c
       else none
     | .keep palette =>

@@ -1,8 +1,23 @@
 function = "BZ2_bzCompressEnd"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_param_error",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.entry_spec",
+]
+oracle = "Bzip2.Oracle.Stream.Compress.close"
+preconditions = [
+  "The parameter-error theorem accepts a null stream, a readable null state field, or a readable nonnull state field and a readable state backpointer unequal to the stream argument. Each read requires a live object and an aligned, in-bounds slot containing the encoded pointer.",
+  "On success the live, writable stream object may contain the stream at an aligned interior offset. Its readable state, bzfree and opaque slots contain the EState allocation base, a function address and the callback argument, respectively.",
+  "The live EState has readable slots for the backpointer to the stream and for arr1, arr2 and ftab. Each workspace pointer is null or an allocation base. The state and present workspaces are distinct live heap allocations separate from the stream object.",
+  "For the stored opaque argument and any live heap allocation base, the stored bzfree callback returns void and marks only the target object dead, preserving its bytes and the rest of memory.",
+  "The Oracle equality applies when all three workspaces are present, as after successful Init. The allocator view counts live heap objects and carries the same arbitrary pending allocation failure on both sides.",
+  "The lifted theorems allow arbitrary extra fuel above four blocks for parameter errors and eleven blocks for success. The entry contract requires at least eleven blocks.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:468-484: 11 blocks, bridge/fn/BZ2_bzCompressEnd/Lifted.lean."
+blocked = "L4 requires an existing Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Compress.close. The proofs tree has no such theorem for allocator teardown."
+notes = "All three BZ_PARAM_ERROR exits preserve memory (bzlib.c:471-474). The success theorem covers skipped null workspace pointers, the ordered frees, clearing strm->state, and BZ_OK (bzlib.c:476-483). With all four allocations from successful Init (bzlib.c:168-187 and bzlib.c:203), the allocator view refines Compress.close. The C function calls the stored callback through BZFREE (bzlib_private.h:103). The proof uses that callback's contract."
+followups = [
+  "Move the reusable pointer load and field-address lemmas into Bzip2.Bridge.Proofs.Ops.",
+]

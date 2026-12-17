@@ -7,38 +7,58 @@ The 13 data bytes of an IHDR chunk (`png-3.md §11.2.1`) as a `Header`, the pars
 accepts exactly the valid ones, and the sizes derived from a header: `Header.channels`,
 `Header.bitsPerPixel` and `Header.rowBytes`.
 
-A header is valid when (`png-3.md §11.2.1`) it has 13 bytes; width and height are four-byte
-integers (`png-3.md §7.1`) in `1 .. 2^31 - 1` ("Zero is an invalid value", and a PNG four-byte
-unsigned integer is limited to `2^31 - 1`); the colour type and bit depth are one of Table 12
-(type 0 with 1, 2, 4, 8, 16; type 2 with 8, 16; type 3 with 1, 2, 4, 8; types 4 and 6 with 8,
-16); the compression method is 0, the filter method is 0, and the interlace method is 0 or 1.
+A valid IHDR payload has exactly 13 bytes (`png-3.md §11.2.1`). Its dimensions are big-endian
+four-byte integers in `1 .. 2^31 - 1` (`png-3.md §7.1`, `png-3.md §11.2.1`). Table 12 permits
+depths 1, 2, 4, 8 and 16 for colour type 0, depths 1, 2, 4 and 8 for type 3, and depths 8 and 16
+for types 2, 4 and 6. Compression and filter methods are both 0, and interlace is 0 or 1.
 
-libpng accepts and rejects the same headers, so there is no `Quirks` argument. `png_handle_IHDR`
-reads width and height with `png_get_uint_31` (`pngrutil.c:924-925`), which fails above `2^31 - 1`
-(`pngrutil.c:41-47`), and `png_check_IHDR` (`png.c:1960-2122`) rejects a zero width
-(`png.c:1969-1973`) or height (`png.c:2021-2025`), a depth other than 1, 2, 4, 8, 16
-(`png.c:2044-2049`), a colour type other than 0, 2, 3, 4, 6 (`png.c:2051-2056`), a palette image
-deeper than 8 or a truecolour or alpha image shallower than 8 (`png.c:2058-2065`),
-an interlace method of 2 or more (`png.c:2067-2071`), a compression method other than 0
-(`png.c:2073-2077`) and a filter method other than 0 (`png.c:2113-2117`; a build with
-`PNG_MNG_FEATURES_SUPPORTED` runs `png.c:2079-2111` instead); all of them end in
-`png_error` at `png.c:2121`. Two further checks are configuration, not the format, and are not
-modelled: the application's limits on width and height (`png.c:2011-2019`,
-`png.c:2033-2041`, default 1,000,000 in `pnglibconf.h`) and the filter method 64 that
-`png_permit_mng_features` allows for a datastream without a PNG signature (`png.c:2093-2111`).
-The check that a row fits in `size_t` (`png.c:1989-2009`) cannot fail for a width below `2^31`
-on a 64-bit build.
+The project uses libpng's `scripts/pnglibconf.h.prebuilt`, which enables progressive, sequential
+and simplified reading as well as `PNG_MNG_FEATURES_SUPPORTED` and `PNG_SET_USER_LIMITS_SUPPORTED`.
+With 64-bit `size_t`, dimensions within the configured limits, and MNG permissions clear,
+the readers apply the standard's IHDR payload length and field rules. The parser therefore
+needs no `Quirks` argument.
+
+- The progressive reader, entered through `png_process_data` (`pngpread.c:49-61`), uses
+  `png_push_read_chunk` (`pngpread.c:121-124`) to require exactly 13 bytes before dispatching
+  IHDR (`pngpread.c:240-246`).
+- The sequential reader's `png_read_info` (`pngread.c:136-137`) dispatches IHDR to the shared
+  `png_handle_chunk`. The IHDR table entry sets both length bounds to 13 (`pngrutil.c:3050`).
+  The dispatcher checks those bounds (`pngrutil.c:3163-3164`, `pngrutil.c:3189-3199`) and
+  reports a fatal error for a length mismatch because IHDR is critical (`pngrutil.c:3207-3210`).
+- The simplified API's `png_image_read_header` (`pngread.c:1278-1287`) calls `png_read_info`.
+
+For all three paths, `png_handle_IHDR` reads both dimensions with `png_get_uint_31`
+(`pngrutil.c:924-925`), which fails above `2^31 - 1` (`pngrutil.c:41-46`). The handler calls
+`png_set_IHDR` (`pngrutil.c:972-976`), which calls `png_check_IHDR` (`pngset.c:453-455`).
+That check rejects zero dimensions (`png.c:1969-1973`, `png.c:2021-2025`), unsupported depths
+and colour types (`png.c:2044-2056`), indexed depths above 8 and truecolour or alpha depths below 8
+(`png.c:2058-2065`), interlace methods 2 and above (`png.c:2067-2071`), and nonzero compression
+methods (`png.c:2073-2077`). With MNG permissions clear, it rejects nonzero filter methods
+(`png.c:2093-2110`). The common fatal exit for failures recorded in `png_check_IHDR` is
+`png_error` (`png.c:2121`).
+
+Application settings govern the extra dimension checks (`png.c:2011-2019`, `png.c:2033-2041`).
+Both limits default to 1,000,000 in the prebuilt configuration (`png.c:275-277` initializes them
+from the macros). The row size bound (`png.c:1989-2009`) is satisfied for PNG widths when
+`size_t` is 64 bits (`png.h:649`). In the MNG-enabled build, the filter-method check allows
+method 64 for RGB or RGBA only when `PNG_FLAG_MNG_FILTER_64` is permitted and
+`PNG_HAVE_PNG_SIGNATURE` is clear (`png.c:2093-2110`). Applications opt in through
+`png_permit_mng_features` (`pngset.c:1557-1566`). The progressive signature check leaves the
+mode bit clear even after a successful comparison (`pngpread.c:148-178`). The sequential
+signature check sets it when fewer than three signature bytes were previously checked
+(`pngrutil.c:120-144`). The parser models the format's bounds and methods, with those
+application settings left to reader configuration.
 
 The structure `Png.Spec.Header` is declared in `namespace Png.Spec` and its functions in
 `Png.Spec.Header`, so that no declaration is `Png.Spec.Header.Header` (`linter.dupNamespace`).
 
-Choices: the fields are `Nat`s, as the task fixes, so a `Header` can hold values `parse` never
-returns; `parse` is the only place validity is decided. `parse` matches the byte list against a
-13-element pattern, so a list of any other length is rejected. `Header.rowBytes` is
-`(w * bitsPerPixel + 7) / 8` (`png-3.md §7.2`: samples are packed without wasted bits and every
-scanline begins on a byte boundary), without the filter byte. libpng's `PNG_ROWBYTES`
-(`pngpriv.h:754-757`) multiplies the width by `bits / 8` when `bits >= 8`; that is the same number,
-because then `bits` is a multiple of 8.
+The `Nat` fields let the size functions use ordinary arithmetic, and `parse` enforces validity
+when reading a payload. `Header.rowBytes` is `(w * bitsPerPixel + 7) / 8` because pixels are packed
+and scanlines start on byte boundaries (`png-3.md §7.2`). The filter byte precedes those bytes
+(`png-3.md §7.3`). For valid colour and depth pairs with at least eight bits per pixel, the pixel
+size is a multiple of eight, so libpng's `PNG_ROWBYTES` (`pngpriv.h:754-757`) gives the same size
+by dividing the pixel size by eight before multiplying. For smaller pixel sizes it rounds up
+after multiplying.
 -/
 
 namespace Png.Spec
@@ -64,8 +84,8 @@ structure Header where
 
 namespace Header
 
-/-- The number of samples per pixel of a header: 1, 3, 1, 2, 4 for colour types 0, 2, 3, 4, 6
-(`png-3.md §11.2.1`, Table 12). -/
+/-- The number of samples or palette indices per pixel. Colour types 0, 2, 3, 4 and 6 have
+1, 3, 1, 2 and 4 respectively (`png-3.md §11.2.1`, Table 12). -/
 def channels (h : Header) : Nat :=
   match h.colorType with
   | 0 => 1
@@ -79,7 +99,7 @@ def bitsPerPixel (h : Header) : Nat :=
   h.channels * h.bitDepth
 
 /-- The bytes of a scanline of `w` pixels of a header's image, without the filter byte
-(`png-3.md §7.2`). -/
+(`png-3.md §7.2`, `png-3.md §7.3`). -/
 def rowBytes (h : Header) (w : Nat) : Nat :=
   (w * h.bitsPerPixel + 7) / 8
 

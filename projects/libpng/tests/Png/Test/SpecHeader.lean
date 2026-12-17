@@ -7,6 +7,7 @@ open Png.Spec Png.Spec.Header
 /-- The 13 bytes of an IHDR chunk, from the five one-byte fields after a width and a height. -/
 private def ihdr (w h : List UInt8) (d c m f i : UInt8) : List UInt8 := w ++ h ++ [d, c, m, f, i]
 
+/-- The four-byte encoding of dimension 2. -/
 private def two : List UInt8 := [0, 0, 0, 2]
 
 -- Table 12 (`png-3.md §11.2.1`): every valid combination is accepted, every other rejected.
@@ -20,7 +21,7 @@ private def two : List UInt8 := [0, 0, 0, 2]
      | 6 => d ∈ [8, 16]
      | _ => false)
 
--- Width and height: zero, `2^31 - 1`, `2^31`, and `2^32 - 1` (`png-3.md §7.1`, `§11.2.1`).
+-- Boundary dimensions (`png-3.md §7.1`, `png-3.md §11.2.1`).
 #guard (parse (ihdr [0, 0, 0, 0] two 8 0 0 0 0)).isNone
 #guard (parse (ihdr two [0, 0, 0, 0] 8 0 0 0 0)).isNone
 #guard (parse (ihdr [0x80, 0, 0, 0] two 8 0 0 0 0)).isNone
@@ -47,7 +48,7 @@ private def two : List UInt8 := [0, 0, 0, 2]
 #guard (parse (ihdr two two 8 0 0 0 0 ++ [0])).isNone
 #guard (parse []).isNone
 
--- The fields, and the sizes derived from them (`png-3.md §7.2`).
+-- IHDR fields and scanline sizes (`png-3.md §11.2.1`, `png-3.md §7.2`).
 #guard (parse (ihdr two two 8 0 0 0 0)) ==
   some { width := 2, height := 2, bitDepth := 8, colorType := 0, compressionMethod := 0,
          filterMethod := 0, interlaceMethod := 0 }

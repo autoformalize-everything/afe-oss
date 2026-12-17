@@ -50,9 +50,9 @@
       [EntryOneLeft] the label [s_state_out_len_eq_one] (bzlib.c:621), [EntryNewRun] the
       block after the existing run (bzlib.c:632); [fuel] entries left;
     - [regs_write r n] (Output.lean:123-125) writes [n] bytes of the run: the C's inner loops
-      (bzlib.c:544-554, 612-620) take one pass per byte, and [emit_eq] gives [n] passes as
-      [reg_out r ++ replicate n ch], with the CRC [apb_crc_loop ch n (reg_crc r)] of
-      AddPairToBlock.v;
+      (bzlib.c:544-554, 612-620) take one pass per byte, and [regs_write_out] and
+      [regs_write_crc] give [n] passes as [reg_out r ++ replicate n ch], with the CRC
+      [apb_crc_loop ch n (reg_crc r)] of AddPairToBlock.v;
     - [out_save o r] (Output.lean:216-217) is the save at [return_notr] (bzlib.c:669-679).
     The fuel is the Oracle's: [nblock + 4] passes of [small_loop], [3 * nblock + 12] entries of
     [fast_loop]. It never runs out from [walk_used ≥ 0]: a pass of [small_loop] that does not
@@ -69,9 +69,19 @@
       [k ^^^ 1] is [Z.lxor k 1], a byte for a byte [k]; [k1.toNat + 4] is [k1 + 4]; the CRC
       step wraps as [Crc.updateByte] does (AddPairToBlock.v). Every [Nat] subtraction of the
       Lean is [out_nat_sub], which is 0 where [Nat]'s would go below 0 (it does nowhere when
-      [0 ≤ rand_t_pos < 512], since [rNums] has no 0, [rand_nums_range]).
+      [0 ≤ rand_t_pos < 512], since [rNums] has no 0, [rand_nums_range]). Where the copy needs
+      one of these [Z]s as a [nat] (a list index, the number of bytes [emit] writes, the fuel),
+      it takes [out_to_nat], which is [Z.to_nat] ([out_to_nat_eq]).
     - Arrays are lists: [out.push ch] is [out ++ [ch]], [ByteArray.empty] is [[]], and
-      [tt[i]!] and [rNums[i]!] are [out_get]: entry [i], or [default] = 0 past the end.
+      [tt[i]!] and [rNums[i]!] are [out_get]: [nth (Z.to_nat i) l 0] ([out_get_nth]), entry
+      [i], or [default] = 0 past the end.
+    - [emit out crc ch n] is [(out ++ replicate n ch, apb_crc_loop ch n crc)], the result of the
+      Lean's recursion on [n], whose two equations are [emit_0] and [emit_S].
+    - [out_to_nat], [out_get] and [emit] are written so for the extraction, which the
+      differential fuzzer runs: as [Z.to_nat], [l !! Z.to_nat i] and the Lean's one byte at a
+      time, they recursed deeper than OCaml's stack (a fuel of [3 * 900000 + 12] in unary,
+      built by [Nat.add]) or took time quadratic in the bytes written (the list copied for each
+      byte): 50 s for one input.
     - [x == y], [x != y] and [x > y] are [bool_decide (x = y)], [bool_decide (x ≠ y)] and
       [bool_decide (x > y)]; [small || o.randomised] is [orb].
     - [{ r with ... }] on [Regs] is [regs_with_len], [regs_with_ch], [regs_with_k0] and
@@ -86,17 +96,19 @@
     ([Z.shiftr e 8] of an entry [e]) and [s->tPos] below [nblock], so that the bound check of
     [BZ_GET_FAST] (bzlib_private.h:446, 453) never fails, as the Oracle assumes (Output.lean's
     module doc); [0 ≤ s->nblock_used ≤ nblock + 2]; [s->k0] a byte (an [Int32],
-    bzlib_private.h:384); [0 ≤ s->state_out_len]; for a randomised block,
+    bzlib_private.h:374); [0 ≤ s->state_out_len]; for a randomised block,
     [0 ≤ s->rTPos < 512] ([BZ2_rNums] has 512 entries, randtable.c:26) and [0 ≤ s->rNToGo];
-    and [avail_out] writable bytes at [next_out], apart from [*s] and [s->tt].
+    [s->strm] a [bz_stream]; and [avail_out] writable bytes at [next_out], apart from [*s],
+    [*s->strm] and [s->tt].
 
     The file builds without warnings on Rocq 9.1.1 with std++ 1.12.0 (the VST track's
     versions, and the extraction's). It has not been compiled on Rocq 9.3.0 with std++ dev (the
     RefinedC track's; rocqspec/README.md, "Rocq versions"), for want of that image here. For
-    it, the proofs are in plain Ltac and use of std++ only [bool_decide], the list lookup [!!]
-    and [replicate], by their definitions (as AddPairToBlock.v and Gt.v do); the lemmas they
-    use are the Rocq stdlib's ([Z.land_nonneg], [Z.leb_le], [forallb_forall], ...), with
-    [lia].
+    it, the proofs are in plain Ltac and use of std++ only [bool_decide] (with its lemma
+    [bool_decide_eq_false]), the list lookup [!!] and [replicate], by their definitions (as
+    AddPairToBlock.v and Gt.v do); the other lemmas they use are the Rocq stdlib's
+    ([Z.land_ones], [Z.leb_le], [forallb_forall], [nth_In], [Pos.iter_succ],
+    [Pos2Nat.inj_succ], ...) and AddPairToBlock.v's [crc_lxor_range], with [lia].
 
     trial/difffuzz/unRLE_obuf_to_output_FAST.c checks [output_run false] and [rand_nums]
     against the Lean Oracle, and [output_run false] against [unRLE_obuf_to_output_FAST] itself,
@@ -105,15 +117,25 @@ From stdpp Require Import prelude.
 From Bzip2Spec Require Import AddPairToBlock.
 Local Open Scope Z_scope.
 
-(** * The Oracle's reads and subtractions *)
+(** * The Oracle's numbers as [nat]s, reads and subtractions *)
+
+(** [Z.to_nat z] ([out_to_nat_eq]), counted up by [Pos.iter S]: where the Lean has a [Nat] that
+    the copy holds as a [Z] and needs as a [nat] (a list index, the number of bytes [emit]
+    writes, the loops' fuel). Not [Z.to_nat] itself for the extraction's sake: it goes through
+    [Pos.iter_op Nat.add], whose [Nat.add] recurses as deep as its first argument, [2 ^ 21] calls
+    for the fuel of a block of 900000 bytes, more than OCaml's stack holds; [Pos.iter] recurses
+    as deep as the number of bits. The lemmas below state everything with [Z.to_nat]. *)
+Definition out_to_nat (z : Z) : nat :=
+  match z with
+  | Zpos p => Pos.iter S O p
+  | _ => O
+  end.
 
 (** [tt[i]!] on an [Array UInt32] (Block.lean:104) and [rNums[i]!] on an [Array Nat]
-    (Rand.lean:94): entry [i] of [l], or the default 0 past its end. *)
-Definition out_get (l : list Z) (i : Z) : Z :=
-  match l !! Z.to_nat i with
-  | Some x => x
-  | None => 0
-  end.
+    (Rand.lean:94): entry [i] of [l], or the default 0 past its end: [nth (Z.to_nat i) l 0]
+    ([out_get_nth]), which VST's [Znth] unfolds to; [out_get_lookup] gives it from std++'s
+    [!!]. *)
+Definition out_get (l : list Z) (i : Z) : Z := nth (out_to_nat i) l 0.
 
 (** [a - b] on [Nat]s: 0 where the difference would be negative. *)
 Definition out_nat_sub (a b : Z) : Z := Z.max 0 (a - b).
@@ -219,12 +241,14 @@ Definition walk_next (tt : list Z) (randomised : bool) (w : walk) : Z * walk :=
   else (k, mk_walk t_pos (walk_used w + 1) (walk_rand w)).
 
 (** [emit out crc ch n] (Block.lean:114-116): [out] with [n] copies of [ch] appended, and the
-    CRC state [crc] after them ([BZ_UPDATE_CRC], bzlib.c:548, 616, 627). *)
-Fixpoint emit (out : list Z) (crc ch : Z) (n : nat) : list Z * Z :=
-  match n with
-  | O => (out, crc)
-  | S n => emit (out ++ [ch]) (crc_update_byte crc ch) ch n
-  end.
+    CRC state [crc] after them ([BZ_UPDATE_CRC], bzlib.c:548, 616, 627), which is the CRC loop
+    [apb_crc_loop ch n crc] of AddPairToBlock.v. The Lean recurses on [n], one byte at a time;
+    [emit_0] and [emit_S] are its two equations. It is written in this closed form for the
+    extraction: an append copies the list, so one byte at a time costs a copy of the bytes so
+    far per byte, time quadratic in the bytes a call writes (50 s for one input of the
+    harness). *)
+Definition emit (out : list Z) (crc ch : Z) (n : nat) : list Z * Z :=
+  (out ++ replicate n ch, apb_crc_loop ch n crc).
 
 (** * The output loops (oracle/Bzip2/Oracle/Stream/Decompress/Output.lean) *)
 
@@ -276,7 +300,7 @@ Definition regs_with_walk (r : out_regs) (w : walk) : out_regs :=
 (** [Regs.write r n] (Output.lean:123-125): [n] copies of the run's byte written, for
     [n ≤ reg_len r] and [n ≤ reg_avail r] (bzlib.c:547-553, 615-619). *)
 Definition regs_write (r : out_regs) (n : Z) : out_regs :=
-  let '(out, crc) := emit (reg_out r) (reg_crc r) (reg_ch r) (Z.to_nat n) in
+  let '(out, crc) := emit (reg_out r) (reg_crc r) (reg_ch r) (out_to_nat n) in
   mk_out_regs (out_nat_sub (reg_len r) n) (reg_ch r) (reg_k0 r) (reg_walk r) crc
     (out_nat_sub (reg_avail r) n) out.
 
@@ -398,11 +422,11 @@ Definition output_run (small : bool) (o : out_state) (avail : Z) : out_result :=
              (out_crc o) avail [] in
   if small || out_randomised o then
     let '(r, corrupt) :=
-      small_loop (out_tt o) (out_randomised o) (out_nblock o) (Z.to_nat (out_nblock o + 4)) r in
+      small_loop (out_tt o) (out_randomised o) (out_nblock o) (out_to_nat (out_nblock o + 4)) r in
     mk_out_result (out_save o r) (reg_out r) (reg_avail r) corrupt
   else
     let '(r, corrupt) :=
-      fast_loop (out_tt o) (out_nblock o) (Z.to_nat (3 * out_nblock o + 12)) EntryTop r in
+      fast_loop (out_tt o) (out_nblock o) (out_to_nat (3 * out_nblock o + 12)) EntryTop r in
     if corrupt then mk_out_result o [] avail corrupt
     else mk_out_result (out_save o r) (reg_out r) (reg_avail r) corrupt.
 
@@ -411,12 +435,25 @@ Definition output_run (small : bool) (o : out_state) (avail : Z) : out_result :=
 Lemma out_nat_sub_le (a b : Z) : b ≤ a → out_nat_sub a b = a - b.
 Proof. intros. unfold out_nat_sub. lia. Qed.
 
+Lemma out_to_nat_eq (z : Z) : out_to_nat z = Z.to_nat z.
+Proof.
+  destruct z as [|p|p]; [reflexivity| |reflexivity]. unfold out_to_nat, Z.to_nat.
+  induction p as [|p IH] using Pos.peano_ind; [reflexivity|].
+  rewrite Pos.iter_succ, Pos2Nat.inj_succ, IH. reflexivity.
+Qed.
+
 (** [out_get] is the stdlib's [nth] with default 0, which VST's [Znth] unfolds to on an index
     that is not negative. *)
 Lemma out_get_nth (l : list Z) (i : Z) : out_get l i = nth (Z.to_nat i) l 0.
+Proof. unfold out_get. rewrite out_to_nat_eq. reflexivity. Qed.
+
+(** ... and std++'s lookup, where it finds an entry. *)
+Lemma out_get_lookup (l : list Z) (i x : Z) : l !! Z.to_nat i = Some x → out_get l i = x.
 Proof.
-  unfold out_get. generalize (Z.to_nat i) as n. revert l.
-  induction l as [|y l IH]; intros [|n]; simpl; [reflexivity|reflexivity|reflexivity|apply IH].
+  rewrite out_get_nth. generalize (Z.to_nat i) as n. revert x.
+  induction l as [|y l IH]; intros x [|n] H; simpl in *; try discriminate.
+  - congruence.
+  - apply IH. exact H.
 Qed.
 
 (** ** The writes *)
@@ -426,21 +463,20 @@ Lemma apb_crc_loop_first ch n crc :
   apb_crc_loop ch n (crc_update_byte crc ch) = crc_update_byte (apb_crc_loop ch n crc) ch.
 Proof. induction n as [|n IH]; simpl; [reflexivity|]. rewrite IH. reflexivity. Qed.
 
-(** [emit] writes [n] copies of [ch], and its CRC is the one of AddPairToBlock.v's CRC loop:
-    after [j] passes of a C loop that writes [ch] and updates the CRC once per pass, the bytes
-    are [out ++ replicate j ch] and the CRC is [apb_crc_loop ch j crc]. *)
-Lemma emit_eq out crc ch n : emit out crc ch n = (out ++ replicate n ch, apb_crc_loop ch n crc).
-Proof.
-  revert out crc. induction n as [|n IH]; intros out crc; simpl.
-  - rewrite app_nil_r. reflexivity.
-  - rewrite IH, <- app_assoc, apb_crc_loop_first. reflexivity.
-Qed.
+(** The two equations of the Lean's [emit] (Block.lean:115-116): no byte, and one byte pushed
+    and folded into the CRC before the other [n]. *)
+Lemma emit_0 out crc ch : emit out crc ch 0 = (out, crc).
+Proof. unfold emit. simpl. rewrite app_nil_r. reflexivity. Qed.
+
+Lemma emit_S out crc ch n :
+  emit out crc ch (S n) = emit (out ++ [ch]) (crc_update_byte crc ch) ch n.
+Proof. unfold emit. rewrite apb_crc_loop_first, <- app_assoc. reflexivity. Qed.
 
 Lemma regs_write_len r n :
   n ≤ reg_len r → reg_len (regs_write r n) = reg_len r - n.
 Proof.
   intros. unfold regs_write.
-  destruct (emit (reg_out r) (reg_crc r) (reg_ch r) (Z.to_nat n)).
+  destruct (emit (reg_out r) (reg_crc r) (reg_ch r) (out_to_nat n)).
   apply out_nat_sub_le. lia.
 Qed.
 
@@ -448,17 +484,19 @@ Lemma regs_write_avail r n :
   n ≤ reg_avail r → reg_avail (regs_write r n) = reg_avail r - n.
 Proof.
   intros. unfold regs_write.
-  destruct (emit (reg_out r) (reg_crc r) (reg_ch r) (Z.to_nat n)).
+  destruct (emit (reg_out r) (reg_crc r) (reg_ch r) (out_to_nat n)).
   apply out_nat_sub_le. lia.
 Qed.
 
+(** After [j] passes of a C loop that writes [ch] and updates the CRC once per pass, the bytes
+    are [out ++ replicate j ch] and the CRC is [apb_crc_loop ch j crc]: [regs_write r j]. *)
 Lemma regs_write_out r n :
   reg_out (regs_write r n) = reg_out r ++ replicate (Z.to_nat n) (reg_ch r).
-Proof. unfold regs_write. rewrite emit_eq. reflexivity. Qed.
+Proof. unfold regs_write, emit. rewrite out_to_nat_eq. reflexivity. Qed.
 
 Lemma regs_write_crc r n :
   reg_crc (regs_write r n) = apb_crc_loop (reg_ch r) (Z.to_nat n) (reg_crc r).
-Proof. unfold regs_write. rewrite emit_eq. reflexivity. Qed.
+Proof. unfold regs_write, emit. rewrite out_to_nat_eq. reflexivity. Qed.
 
 (** ** The walk *)
 
@@ -497,25 +535,17 @@ Qed.
 Lemma rand_nums_length : length rand_nums = 512%nat.
 Proof. reflexivity. Qed.
 
-(** A lookup past the end, in plain Ltac (std++'s [lookup_ge_None] is not needed). *)
-Lemma out_lookup_None (l : list Z) (n : nat) : l !! n = None → (length l ≤ n)%nat.
-Proof.
-  revert n. induction l as [|y l IH]; intros [|n] H; simpl in *; try discriminate; try lia.
-  apply IH in H. lia.
-Qed.
-
 (** Every entry of [BZ2_rNums] is in [50, 999], so [rand_next] reloads [rNToGo] with a
     positive number and its [Nat] subtraction does not go below 0 while [rand_t_pos] is in
     [0, 512). *)
 Lemma rand_nums_range (i : Z) : 0 ≤ i < 512 → 50 ≤ out_get rand_nums i ≤ 999.
 Proof.
-  intros Hi. unfold out_get.
+  intros Hi. rewrite out_get_nth.
   assert (Hall : forallb (λ x, (50 <=? x) && (x <=? 999)) rand_nums = true) by reflexivity.
   rewrite forallb_forall in Hall.
-  destruct (rand_nums !! Z.to_nat i) as [x|] eqn:E.
-  - apply crc_lookup_In in E. apply Hall in E.
-    apply andb_true_iff in E as [E1 E2]. apply Z.leb_le in E1, E2. lia.
-  - apply out_lookup_None in E. rewrite rand_nums_length in E. lia.
+  assert (Hin : In (nth (Z.to_nat i) rand_nums 0) rand_nums).
+  { apply nth_In. rewrite rand_nums_length. lia. }
+  apply Hall in Hin. apply andb_true_iff in Hin as [H1 H2]. apply Z.leb_le in H1, H2. lia.
 Qed.
 
 (** From [0 ≤ rand_t_pos < 512] and [0 ≤ rand_n_to_go], a step of the mask stays there, and

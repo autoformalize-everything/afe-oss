@@ -37,6 +37,8 @@ val map : ('a1 -> 'a2) -> 'a1 list -> 'a2 list
 
 val seq : nat -> nat -> nat list
 
+val nth : nat -> 'a1 list -> 'a1 -> 'a1
+
 type decision = sumbool
 
 type ('a, 'b) relDecision = 'a -> 'b -> decision
@@ -106,6 +108,8 @@ module Pos :
 
 module Coq_Pos :
  sig
+  val iter : ('a1 -> 'a1) -> 'a1 -> positive -> 'a1
+
   val eq_dec : positive -> positive -> sumbool
  end
 
@@ -192,6 +196,8 @@ module Coq_Z :
 
 val list_lookup : (nat, 'a1, 'a1 list) lookup
 
+val replicate : nat -> 'a1 -> 'a1 list
+
 val crc_poly : z
 
 val crc_entry_step : z -> z
@@ -205,6 +211,10 @@ val crc_table : z list
 val crc_get : z list -> nat -> z
 
 val crc_update_byte : z -> z -> z
+
+val apb_crc_loop : z -> nat -> z -> z
+
+val out_to_nat : z -> nat
 
 val out_get : z list -> z -> z
 

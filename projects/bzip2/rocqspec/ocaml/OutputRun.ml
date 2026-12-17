@@ -63,6 +63,17 @@ let rec seq start = function
 | O -> Nil
 | S len0 -> Cons (start, (seq (S start) len0))
 
+(** val nth : nat -> 'a1 list -> 'a1 -> 'a1 **)
+
+let rec nth n0 l default =
+  match n0 with
+  | O -> (match l with
+          | Nil -> default
+          | Cons (x, _) -> x)
+  | S m -> (match l with
+            | Nil -> default
+            | Cons (_, l') -> nth m l' default)
+
 type decision = sumbool
 
 type ('a, 'b) relDecision = 'a -> 'b -> decision
@@ -315,6 +326,13 @@ module Pos =
 
 module Coq_Pos =
  struct
+  (** val iter : ('a1 -> 'a1) -> 'a1 -> positive -> 'a1 **)
+
+  let rec iter f x = function
+  | XI n' -> f (iter f (iter f x n') n')
+  | XO n' -> iter f (iter f x n') n'
+  | XH -> f x
+
   (** val eq_dec : positive -> positive -> sumbool **)
 
   let rec eq_dec p x0 =
@@ -688,6 +706,13 @@ let rec list_lookup i = function
    | O -> Some x
    | S i0 -> lookup0 list_lookup i0 l0)
 
+(** val replicate : nat -> 'a1 -> 'a1 list **)
+
+let rec replicate n0 x =
+  match n0 with
+  | O -> Nil
+  | S n1 -> Cons (x, (replicate n1 x))
+
 (** val crc_poly : z **)
 
 let crc_poly =
@@ -762,12 +787,23 @@ let crc_update_byte c b =
         (Z.coq_land (Z.coq_lxor (Z.shiftr c (Zpos (XO (XO (XO (XI XH)))))) b)
           (Zpos (XI (XI (XI (XI (XI (XI (XI XH)))))))))))
 
+(** val apb_crc_loop : z -> nat -> z -> z **)
+
+let rec apb_crc_loop ch k crc =
+  match k with
+  | O -> crc
+  | S k0 -> crc_update_byte (apb_crc_loop ch k0 crc) ch
+
+(** val out_to_nat : z -> nat **)
+
+let out_to_nat = function
+| Zpos p -> Coq_Pos.iter (fun x -> S x) O p
+| _ -> O
+
 (** val out_get : z list -> z -> z **)
 
 let out_get l i =
-  match lookup0 list_lookup (Z.to_nat i) l with
-  | Some x -> x
-  | None -> Z0
+  nth (out_to_nat i) l Z0
 
 (** val out_nat_sub : z -> z -> z **)
 
@@ -1255,9 +1291,8 @@ let walk_next tt randomised w =
 
 (** val emit : z list -> z -> z -> nat -> (z list, z) prod **)
 
-let rec emit out crc ch = function
-| O -> Pair (out, crc)
-| S n1 -> emit (app out (Cons (ch, Nil))) (crc_update_byte crc ch) ch n1
+let emit out crc ch n0 =
+  Pair ((app out (replicate n0 ch)), (apb_crc_loop ch n0 crc))
 
 type out_state = { out_tt : z list; out_randomised : bool; out_nblock : 
                    z; out_walk : walk; out_k0 : z; out_state_out_len : 
@@ -1300,7 +1335,7 @@ let regs_with_walk r w =
 (** val regs_write : out_regs -> z -> out_regs **)
 
 let regs_write r n0 =
-  let Pair (out, crc) = emit r.reg_out r.reg_crc r.reg_ch (Z.to_nat n0) in
+  let Pair (out, crc) = emit r.reg_out r.reg_crc r.reg_ch (out_to_nat n0) in
   { reg_len = (out_nat_sub r.reg_len n0); reg_ch = r.reg_ch; reg_k0 =
   r.reg_k0; reg_walk = r.reg_walk; reg_crc = crc; reg_avail =
   (out_nat_sub r.reg_avail n0); reg_out = out }
@@ -1492,14 +1527,14 @@ let output_run small o avail =
    | True ->
      let Pair (r0, corrupt) =
        small_loop o.out_tt o.out_randomised o.out_nblock
-         (Z.to_nat (Z.add o.out_nblock (Zpos (XO (XO XH))))) r
+         (out_to_nat (Z.add o.out_nblock (Zpos (XO (XO XH))))) r
      in
      { res_state = (out_save o r0); res_bytes = r0.reg_out; res_avail =
      r0.reg_avail; res_corrupt = corrupt }
    | False ->
      let Pair (r0, corrupt) =
        fast_loop o.out_tt o.out_nblock
-         (Z.to_nat
+         (out_to_nat
            (Z.add (Z.mul (Zpos (XI XH)) o.out_nblock) (Zpos (XO (XO (XI
              XH))))))
          EntryTop r

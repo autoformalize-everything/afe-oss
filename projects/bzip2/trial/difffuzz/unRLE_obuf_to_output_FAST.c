@@ -29,9 +29,12 @@
      - 1 <= s->blockSize100k <= 9 (decompress.c:207-209) and 1 <= nblock <= 100000 *
        s->blockSize100k (the decoder stops a block at nblockMAX, decompress.c:358, 410-427, and
        needs origPtr < nblock, decompress.c:497-498): nblock is drawn in 1..16, 1..64, 1..512
-       or 1..4096, or, for one input in 4096 (by a hash of it), in 65536..900000, where links
-       and tPos take up to 20 of the 24 bits a link has; blockSize100k in the levels that hold
-       nblock.
+       or 1..4096, or, for one input in 4096 (by a hash of it), in 65536..262143, where links
+       and tPos take 17 or 18 of the 24 bits a link has; blockSize100k in the levels that hold
+       nblock. Not up to 900000: the Rocq side holds tt as a list of binary numbers, and with
+       nblock up to 900000 an input took up to 8.7 s and the process 1.5 GB (libFuzzer stops
+       at 2 GB), while nothing in the C, the Oracle or the copy depends on the size between
+       2^16 and 900000 (UInt32 tPos, 24-bit links, Nat, Z).
      - s->tt points to at least nblock UInt32s, the first nblock of which are out_tt st, so
        length (out_tt st) = nblock (the decoder allocates 100000 * blockSize100k,
        decompress.c:218). The C side gets exactly nblock, in an allocation of their own, so
@@ -42,26 +45,32 @@
        bound check of BZ_GET_FAST and BZ_GET_FAST_C (bzlib_private.h:446, 453) never fails, as
        the Oracle assumes (Output.lean's module doc), and every read of s->tt is below nblock.
        Links are drawn in three ways, all below nblock (mode, below), and tPos below nblock.
-     - 0 <= s->nblock_used <= nblock + 2: the decoder starts it at 1 (decompress.c:573-580), a
-       call that returns False leaves it at most nblock + 1, and a randomised block's corrupt
-       return leaves nblock + 2 (bzlib.c:560-561, 582-586). Drawn in that range.
+     - 0 <= s->nblock_used <= nblock + 2: the decoder starts it at 1 (decompress.c:573-580),
+       and a call leaves it at most nblock + 2: four equal bytes that end the block make the
+       walk take the count and the byte after it from past the end (bzlib.c:582-586,
+       658-660), and the call can run out of room while it writes that run, before it finds
+       the corruption (bzlib.c:560-561, 633-634). Drawn in that range.
      - 0 <= s->k0 <= 255: an Int32 that holds a byte (BZ_GET_FAST stores a UChar,
        bzlib_private.h:448, 455; bzlib.c:585-586, 660). Drawn as a byte.
      - 0 <= s->state_out_len <= 2^31 - 1, an Int32 (the decoder leaves 0..259 between calls,
-       bzlib.c:584, 659): mostly 0..259, sometimes up to 2^31 - 1, with at most 65535 bytes of
-       room per call then, to bound the output.
+       bzlib.c:584, 659): mostly 0..259, sometimes up to 2^31 - 1.
      - s->state_out_ch is a byte; s->calculatedBlockCRC and s->storedBlockCRC are any UInt32.
      - For a randomised block: 0 <= s->rTPos <= 511 (BZ2_rNums has 512 entries,
        randtable.c:26) and 0 <= s->rNToGo <= 2^31 - 1, an Int32 (BZ_RAND_UPD_MASK leaves it in
        0..998 between calls, bzlib_private.h:143-149). Kept for every block (the plain fast loop
        does not touch them): rTPos in 0..511, rNToGo mostly 0..999, sometimes up to 2^31 - 1.
      - 0 <= avail <= 2^32 - 1, an unsigned int, with avail writable bytes at s->strm->next_out,
-       apart from *s and s->tt. avail is drawn in 0..1, 0..7, 0..255, 0..65535, or is 2^32 - 1;
-       at most 65535 when state_out_len > 259, at most 255 for a large block. The C side gets a
-       buffer of min(avail, 2^18) bytes of its own: no call here writes more, as a call writes
-       at most state_out_len + 52 * (nblock + 2) bytes (a walk takes at most nblock + 2 steps,
-       and writes at most 259 bytes per 5 of them: four equal bytes and a count), so
-       AddressSanitizer reports a write past the room.
+       apart from *s, *s->strm and s->tt. avail is drawn in 0..1, 0..7, 0..255, 0..65535, or
+       is 2^32 - 1, and then cut (room_cap) to at most 15 for a large block, 63 for
+       nblock > 512, and 255 for nblock > 64 or state_out_len > 259. The cuts are for the Rocq
+       side's time: about 6 us a byte written (its CRC step, crc_update_byte of
+       AddPairToBlock.v, works on binary numbers), and a step of the walk that reads tt[i]
+       walks the list to entry i. A call writes at most state_out_len + 52 * (nblock + 2)
+       bytes (a walk takes at most nblock + 2 steps, and writes at most 259 bytes per 5 of
+       them: four equal bytes and a count), so an uncut call (nblock <= 64, state_out_len <=
+       259) writes at most 259 + 52 * 66 < 4096 bytes. The C side gets a buffer of
+       min(avail, 4096) bytes of its own, so AddressSanitizer reports a write past the
+       room.
      - s->strm points to a bz_stream; total_out_lo32 and total_out_hi32 are any values (not
        modelled; their sums wrap as unsigned ints, bzlib.c:552-553, 664-667). Drawn as any.
    The Oracle and the copy are defined outside these too, but no input is drawn there.
@@ -70,7 +79,7 @@
    (difffuzz.h), so every input gives full-size arguments:
      1 byte   mode: bits 0-1, nblock = 1 + u % 16, 64, 512 or 4096 (u the 2 bytes below), or a
               large block (header, above): if the input has 4 bytes or more and the top 12 bits
-              of its 32-bit FNV-1a hash are 0, nblock = 65536 + u32 % 834465, u32 the 4 bytes
+              of its 32-bit FNV-1a hash are 0, nblock = 65536 + u32 % 196608, u32 the 4 bytes
               after u. Not shorter inputs: libFuzzer runs the inputs of one byte again and
               again;
               bits 2-3, the links: 0 and 1, the cycle i -> (i + 1) % nblock, so that the walk
@@ -84,9 +93,10 @@
               the end, nblock_used in nblock - 5 .. nblock + 2; 3, anywhere, nblock_used in
               0..nblock + 2;
               bits 2-4, the room of each call (below);
-              bits 5-7, the number of calls, 1..8 (1 for a large block): each from the state
-              the one before left, as BZ2_bzDecompress calls it again with more room
-              (bzlib.c:817-823), until one returns True or finishes the block (bzlib.c:824)
+              bits 5-7, the number of calls, 1..8 (1 for a large block, 1..2 for nblock > 512,
+              by bit 5): each from the state the one before left, as BZ2_bzDecompress calls it
+              again with more room (bzlib.c:817-823), until one returns True or finishes the
+              block (bzlib.c:824)
      2 bytes  u (and 4 bytes u32 for a large block), for nblock
      1 byte   blockSize100k: the least level that holds nblock, plus byte % the levels left
      4 bytes  v[0..3], the bytes the patterns use
@@ -119,8 +129,7 @@
      8 bytes  total_out_lo32 and total_out_hi32
      per call, the room, by mode2's bits 2-4: 0, 1 byte % 8; 1, 1 byte; 2, 2 bytes; 3, 2^32 - 1
               (unlimited); 4, 1 byte % 2; 5..7, 1 byte c and, by c % 4: 0, (c >> 2) % 8; 1, 1
-              byte; 2, 2 bytes; 3, unlimited. Then at most 65535 if state_out_len > 259, and
-              % 256 for a large block.
+              byte; 2, 2 bytes; 3, unlimited. Then cut to room_cap (above).
 
    Checks, each printing the case and the values, then `AFE-FUZZ: unRLE_obuf_to_output_FAST:
    ...`, on a disagreement:
@@ -182,8 +191,8 @@ extern lean_object *bzip2_difffuzz_lean_output_run(lean_object *tt, lean_object 
 extern lean_object *bzip2_difffuzz_lean_rand_nums(lean_object *unit);
 
 #define LARGE_MIN 65536u
-#define LARGE_MAX 900000u           /* 100000 * 9 */
-#define MAX_BYTES (1u << 18)        /* more than any call here writes (header) */
+#define LARGE_MAX 262143u           /* 2^18 - 1, not 100000 * 9 (header) */
+#define MAX_BYTES 4096u             /* more than any call here writes (header) */
 #define UNLIMITED 0xffffffffu
 #define RNUMS 512                   /* BZ2_rNums (randtable.c:26) */
 #define NFIELDS 12                  /* the state's fields but tt, then avail */
@@ -429,6 +438,18 @@ static void drawn_state(difffuzz_input *in, out_st *st, int near_end, int large)
     st->rtpos = m & 0x40 ? 511 : difffuzz_u16(in) % 512;
 }
 
+/* The most room a call gets here (header): what it writes is the Rocq side's cost. */
+static uint32_t room_cap(const out_case *c, int large)
+{
+    if (large)
+        return 15;
+    if (c->nblock > 512)
+        return 63;
+    if (c->nblock > 64 || c->st.len > 259)
+        return 255;
+    return UNLIMITED;
+}
+
 static uint32_t draw_avail(difffuzz_input *in, int how)
 {
     if (how >= 5) {
@@ -664,13 +685,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         drawn_state(&in, &c.st, (c.mode2 & 3) == 2, large);
     uint32_t total_lo = difffuzz_u32(&in), total_hi = difffuzz_u32(&in);
 
-    c.ncalls = large ? 1 : 1 + (c.mode2 >> 5);
+    c.ncalls = large ? 1 : nb > 512 ? 1 + (c.mode2 >> 5) % 2 : 1 + (c.mode2 >> 5);
     for (c.call = 0; c.call < c.ncalls; c.call++) {
         uint32_t avail = draw_avail(&in, (c.mode2 >> 2) & 7);
-        if (c.st.len > 259 && avail > 65535)
-            avail = 65535;
-        if (large)
-            avail %= 256;
+        uint32_t cap = room_cap(&c, large);
+        if (avail > cap)
+            avail = cap;
         if (!one_call(&c, c_tt, (int32_t)c.bs100k, avail, total_lo, total_hi))
             break;
         total_lo = strm.total_out_lo32;

@@ -1,16 +1,21 @@
 import Png.Spec.Zlib
 import Png.Decoder.Zlib
+import Png.Oracle.Zlib
 import Png.Proofs.Zlib.Adler
 import Png.Proofs.Zlib.Fields
 
 /-!
 # Proofs: the decoder's zlib module is the spec's
 
-The image data of a PNG is one zlib datastream, the concatenation of the IDAT chunks' data fields,
-whose boundaries are arbitrary (`png-3.md §10.1`, `png-3.md §10.2`). `Png.Spec.Zlib` says what a
-decoder must make of it, and `Png.Decoder.Zlib` restates those definitions the way an executable
-wants them: machine words in place of lists of bytes, arrays as accumulators, loops that carry the
-length of their input. This module proves that, for every argument, the two compute the same:
+The image data of a PNG is one zlib datastream (`png-3.md §10.1`), cut into IDAT chunks at arbitrary
+places (`png-3.md §10.2`). The concatenation of the chunks' data fields, the payloads, carries that
+datastream and may hold more: unused bytes at the end of the final IDAT chunk, which a decoder
+should ignore (`png-3.md §11.2.3`). So the payloads are not always the datastream alone, and
+`decompress`, on both sides, accepts those bytes when they all lie in the last payload.
+`Png.Spec.Zlib` says what a decoder must make of the payloads, and `Png.Decoder.Zlib` restates those
+definitions the way an executable wants them: machine words in place of lists of bytes, arrays as
+accumulators, loops that carry the length of their input. This module proves that, for every
+argument, the two compute the same:
 
 * `decoder_adler32_eq_spec`: the check value that ends the datastream (`Zlib/Adler.lean`);
 * `decoder_stored_eq_spec`: the two stored-blocks references give the same results on every
@@ -19,14 +24,18 @@ length of their input. This module proves that, for every argument, the two comp
   after the image and list of IDAT payloads.
 
 DEFLATE itself is outside the formalization (`docs/PLAN.md`, section 4): both sides are
-parameterised by an abstract `Inflate`, and the last theorem holds for all of them at once.
+parameterised by an abstract `Inflate`, and the last theorem holds for all of them at once. The
+oracle's side of the same calls, `Png.Oracle.Zlib.Impl` (with `ByteArray`s, zlib's return codes and
+a `reset`), is imported because the proofs layer imports all three layers, and nothing below is
+stated about it: the theorems relate the decoder to the spec.
 
 This module follows no C source of its own. The C code behind `readImage` on both sides is libpng's
 progressive reader, entered through `png_process_data` (`pngpread.c:49-62`) with the whole
-datastream in one call (`docs/PLAN.md`, section 3), in the default `pnglibconf.h` build: the reader
-is compiled only when `PNG_PROGRESSIVE_READ_SUPPORTED` is defined (`pngpread.c:15`), and
-`scripts/pnglibconf.h.prebuilt` (the default configuration, as `pnglibconf.h`) defines it (line 53).
-Its part for the IDAT data is `png_process_IDAT_data` (`pngpread.c:496-606`), which `Png.Spec.Zlib`
+datastream in one call (`docs/PLAN.md`, section 3), in the default `pnglibconf.h` configuration:
+the reader is compiled only when `PNG_PROGRESSIVE_READ_SUPPORTED` is defined (`pngpread.c:15`), and
+the prebuilt `pnglibconf.h` defines it. That is libpng's `scripts/pnglibconf.h.prebuilt`, which
+`png.h` says can be copied to `pnglibconf.h` when that is missing (`png.h:325-328`). The reader's
+part for the IDAT data is `png_process_IDAT_data` (`pngpread.c:496-606`), which `Png.Spec.Zlib`
 cites. The sequential reader (`png_read_info`, `png_read_row`) and the simplified API
 (`png_image_finish_read`) are not modelled (`docs/PLAN.md`, section 5). That qualifies the C
 reference only: what is proved here is that the decoder's definitions are the spec's, for every
@@ -450,8 +459,8 @@ def nextField (d : Decoder.Zlib.Stored.State) (x : UInt8) : Decoder.Zlib.Stored.
     { d with hold := (d.hold <<< 8) ||| x.toUInt32, count := d.count + 1 }
   else d.field ((d.hold <<< 8) ||| x.toUInt32)
 
-/-- A byte of a field (header, block header, `LEN` and `NLEN`, trailer): both references read it,
-and write nothing. -/
+/-- A byte of a field (header, dictionary identifier, block header, `LEN` and `NLEN`, trailer):
+both references read it, and write nothing. -/
 theorem related_field {d : Decoder.Zlib.Stored.State} {s : Spec.Zlib.Stored.State}
     (h : Related d s) (x : UInt8) (hdone : d.mode ≠ .done) (hbad : d.mode ≠ .bad)
     (hcopy : d.mode ≠ .copy) :

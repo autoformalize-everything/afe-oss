@@ -5,7 +5,7 @@ import Bzip2.Oracle.Stream.Decompress.Output
 # `unRLE_obuf_to_output_FAST`: the objects in memory
 
 `unRLE_obuf_to_output_FAST (DState* s)` (`bzlib.c:535-682`) reads and writes these fields of
-`*s` (`bzlib_private.h:347-440`; the offsets are the IR's, `Lifted.lean`):
+`*s` (`bzlib_private.h:347-438`; the offsets are the IR's, `Lifted.lean`):
 
 | field | offset | read | written |
 |---|---|---|---|
@@ -23,7 +23,7 @@ import Bzip2.Oracle.Stream.Decompress.Output
 | `UInt32 calculatedBlockCRC` | 3184 | yes | yes |
 | `Int32 save_nblock` | 64080 | yes | no |
 
-these of `*s->strm` (`bzlib.h:43-60`): `next_out` (24, a pointer), `avail_out` (32),
+these of `*s->strm` (`bzlib.h:57-75`): `next_out` (24, a pointer), `avail_out` (32),
 `total_out_lo32` (36) and `total_out_hi32` (40), all read and written; the bytes from `next_out`
 on, written; and the globals `BZ2_crc32Table` (`crctable.c`) and, for a randomised block,
 `BZ2_rNums` (`randtable.c`), read.

@@ -61,8 +61,8 @@ theorem crc_step (x : UInt32) (c : UInt8) :
   rw [h8, BitVec.shiftLeft_eq']
   rfl
 
-/-- The byte of a `tt` entry (`(UChar)(tPos & 0xff)`, `bzlib_private.h:448`), as the Oracle
-reads it (`Walk.next`). -/
+/-- The byte of a `tt` entry (`(UChar)(tPos & 0xff)`, `bzlib_private.h:448`, `455`), as the
+Oracle reads it (`Walk.next`). -/
 theorem byte_of_entry (e : UInt32) :
     (e.toBitVec &&& 255).setWidth 8 = ((e &&& 0xff).toUInt8).toBitVec := by
   apply BitVec.eq_of_toNat_eq
@@ -70,7 +70,7 @@ theorem byte_of_entry (e : UInt32) :
     UInt32.toNat_and]
   rfl
 
-/-- The link of a `tt` entry (`tPos >>= 8`, `bzlib_private.h:449`). -/
+/-- The link of a `tt` entry (`tPos >>= 8`, `bzlib_private.h:449`, `456`). -/
 theorem link_of_entry (e : UInt32) : e.toBitVec >>> 8 = BitVec.ofNat 32 (e >>> 8).toNat := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, UInt32.toNat_shiftRight]
@@ -404,7 +404,7 @@ theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
     show (4 : BitVec 32) = BitVec.ofNat 32 4 from rfl, ofNat_add32, run_mul,
     ule_bs bs (tt[t]! >>> 8).toNat hbs (by omega), Bool.false_eq_true, ↓reduceIte, run_pure]
 
-/-- The byte after the count (`bzlib.c:659`). -/
+/-- The byte after the count (`bzlib.c:660`). -/
 theorem bb606_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31)
     (arg : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32) (ch : BitVec 8)

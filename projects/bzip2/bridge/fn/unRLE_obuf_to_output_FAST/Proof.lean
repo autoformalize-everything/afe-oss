@@ -177,7 +177,7 @@ theorem sub_ofNat32 (A a n : Nat) (h : n + a = A) (hA : A < 2 ^ 32) :
   omega
 
 /-- `total_out_hi32` after `n` more bytes, as the exit of the plain loop computes it
-(`bzlib.c:674-677`). -/
+(`bzlib.c:664-667`). -/
 theorem hi_ult (lo hi : BitVec 32) (n : Nat) (hn : n < 2 ^ 32) :
     (if BitVec.ult (lo + BitVec.ofNat 32 n) lo = true then hi + 1 else hi) =
       hi + BitVec.ofNat 32 ((lo.toNat + n) / 2 ^ 32) := by

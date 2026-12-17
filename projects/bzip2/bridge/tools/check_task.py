@@ -13,7 +13,7 @@ the function's directory:
   `.entry`);
 * from L1 up there is at least one theorem; from L2 up one of them also mentions the `oracle`;
   at L4 one of them also mentions a `Bzip2.Spec` constant; from L3 up each function in `uses` has
-  a results record at L2 or above.
+  a results record at L2 or above (L1 for a callee that oracle-map.tsv gives no Oracle function).
 Each failure is printed on a line starting with `check-task: FAIL`.
 """
 
@@ -29,6 +29,20 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[2]
 BRIDGE = PROJECT / "bridge"
 LEVELS = ["L0", "L1", "L2", "L3", "L4"]
+TRIAL_DIR = PROJECT / "trial"
+
+
+def oracleless(f: str) -> bool:
+    """trial/oracle-map.tsv gives f no Oracle function. CONTRACT.md section 8: such a function can
+    only reach L1, and L1 is then enough for its callers' L3. The map decides, not f's record,
+    whose `oracle` is also empty while f is below L2."""
+    for line in (TRIAL_DIR / "oracle-map.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if cols[0] == f:
+            return len(cols) < 2 or not cols[1].strip()
+    return False
+
+
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -190,8 +204,10 @@ def check(f: str) -> None:
             except (OSError, tomllib.TOMLDecodeError):
                 fail(f"uses {u}, which has no readable results record")
                 continue
-            if level(ur) < 2:
-                fail(f"uses {u}, whose results record is at {ur.get('level')}, below L2")
+            # CONTRACT.md section 8: L2, or L1 for a callee with no Oracle function (oracle-map.tsv)
+            need = 1 if oracleless(u) else 2
+            if level(ur) < need:
+                fail(f"uses {u}, whose results record is at {ur.get('level')}, below L{need}")
 
 
 def main() -> int:

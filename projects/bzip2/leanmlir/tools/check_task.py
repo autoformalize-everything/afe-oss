@@ -13,7 +13,7 @@ Exit 0 only if all of these hold for function `f`, starting from a clean build o
    `Bzip2LeanMLIR.Fn.<f>.fn` (directly or through the track's definitions);
    from L2 up, it also reaches the `oracle` named, which must be defined in the bzip2 project's
    Oracle (a module `Bzip2.Oracle.*`, imported, not a copy); from L3 up, each entry of `uses` has
-   its own record at L2 or above.
+   its own record at L2 or above (L1 for a callee that oracle-map.tsv gives no Oracle function).
 Each failure is printed on a line starting with `check-task: FAIL`.
 """
 
@@ -35,6 +35,20 @@ except ImportError:                  # Python < 3.11
 TRACK = Path(__file__).resolve().parents[1]
 PROJECT = TRACK.parent
 LEVELS = ["L0", "L1", "L2", "L3", "L4"]
+TRIAL_DIR = TRACK.parent / "trial"
+
+
+def oracleless(f: str) -> bool:
+    """trial/oracle-map.tsv gives f no Oracle function. CONTRACT.md section 8: such a function can
+    only reach L1, and L1 is then enough for its callers' L3. The map decides, not f's record,
+    whose `oracle` is also empty while f is below L2."""
+    for line in (TRIAL_DIR / "oracle-map.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if cols[0] == f:
+            return len(cols) < 2 or not cols[1].strip()
+    return False
+
+
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -232,8 +246,10 @@ def main() -> int:
                 ul = tomllib.loads(q.read_text()).get("level")
             except Exception:  # noqa: BLE001
                 ul = None
-            if ul not in LEVELS or LEVELS.index(ul) < 2:
-                fail(f, f"uses {u}, whose record is not at L2 or above")
+            # CONTRACT.md section 8: L2, or L1 for a callee with no Oracle function (oracle-map.tsv)
+            need = 1 if oracleless(u) else 2
+            if ul not in LEVELS or LEVELS.index(ul) < need:
+                fail(f, f"uses {u}, whose record is not at L{need} or above")
     if not fails:
         print(f"check-task: OK {f} ({rec['level']})")
     return 1 if fails else 0

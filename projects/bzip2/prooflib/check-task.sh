@@ -12,7 +12,8 @@
 #   7. each theorem in `theorems` is declared under fn/<f>/, depends only on propext,
 #      Classical.choice and Quot.sound, and mentions <f>'s code atom; from L1 its conclusion is
 #      an `AbiCallOk` (or `FnSpecAt`) statement; from L2 it involves `oracle`; from L3 each of
-#      `uses` has a record at L2 or above.
+#      `uses` has a record at L2 or above, or at L1 if oracle-map.tsv gives it
+#      no Oracle function.
 #
 # Each failure is printed on a line starting with `check-task: FAIL`. Run it in the
 # afe-bzip2-prooflib image (or anywhere with clang 22.1.8, the engine's tools and vendor/).

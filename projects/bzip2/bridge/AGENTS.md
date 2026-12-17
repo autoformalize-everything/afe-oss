@@ -144,7 +144,8 @@ the Oracle's.
 **L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec (E.call "g")`,
 imported from `fn/g/Spec.lean`, and nothing else about `g`.
 - List those functions in `uses`.
-- `check-task.sh` checks that each has a record at L2 or above.
+- `check-task.sh` checks that each has a record at L2 or above, or at L1 for a callee with no
+  Oracle function in `trial/oracle-map.tsv`, such as `BZ2_bz__AssertH__fail`.
 - Your proof must meet `g`'s precondition at every call: this is what L3 measures.
 - If `g` has no `Spec` yet, the task depends on `g`'s task: report it as the blocker, do not
   write the spec yourself.

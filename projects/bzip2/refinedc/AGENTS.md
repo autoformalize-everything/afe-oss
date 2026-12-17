@@ -100,7 +100,7 @@ forever satisfies every spec.
 | L0 ingested | `fn/<f>/<f>.c` is the skeleton (annotations optional), and `refinedc check` translates it and Rocq builds the generated code | `[]` | skeleton; clean regeneration and build |
 | L1 safe (partial) | a spec on `<f>` that states the ownership it needs and the bounds it assumes (`rc::args`, `rc::requires`), and `type_<f>` proved. **Termination is not part of it** (above): say "termination not proved" in `notes` | `["bzip2rc.fn.<f>.<f>.generated_proof_<f>.type_<f>"]` | as L0; the lemma exists; `Print Assumptions` shows only allowed axioms |
 | L2 functional | `rc::returns`/`rc::ensures` say the result (return value, arrays and fields through pointers) **equals the Rocq copy of the Oracle function** applied to the inputs | as L1 | as L1; `oracle` names a Rocq constant that exists, and `<f>`'s `rc::returns`/`rc::ensures`/`rc::exists` lines mention it |
-| L3 modular | every callee's spec in your file is **a copy of the spec that callee was proved with**, and each callee is at L2 or above | as L1 | as L2; `uses` is exactly `<f>`'s callees (targets.tsv); each has a record at L2+; `fnskel.py spec <f> <g>` passes for each |
+| L3 modular | every callee's spec in your file is **a copy of the spec that callee was proved with**, and each callee is at L2 or above | as L1 | as L2; `uses` is exactly `<f>`'s callees (targets.tsv); each has a record at L2+ (L1+ if `trial/oracle-map.tsv` gives it no Oracle function); `fnskel.py spec <f> <g>` passes for each |
 | L4 end to end | not defined for this track yet: the `Oracle ⊑ Spec` theorems are in Lean, and a Rocq proof cannot use them | – | fails |
 
 Notes on the levels:

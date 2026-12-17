@@ -1,0 +1,8 @@
+function = "sendMTFValues"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:238-598: 161 blocks, bridge/fn/sendMTFValues/Lifted.lean."

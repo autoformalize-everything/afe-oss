@@ -209,6 +209,41 @@ def earlyDataErrorPending : ByteArray := earlyDataError ++ ⟨#[6, 0, 0, 6, 0, 6
   "step=256 op=d_end lane=d ret=BZ_OK/BZ_OK in=0/0 out=0/0 crc=f8f46cc9/aef2e06b allocs=0/0 " ++
     "quirk:unreported-output"]
 
+/-- `earlyDataError` and then `d_end` before small mode has found the run (finding
+`fd87a3945d95-r1`): `d0` is still skipped with its `BZ_DATA_ERROR`, while `d1` has no stream and
+answers `BZ_PARAM_ERROR` (`bzlib.c:814`, `875`), on each of two `d_step`s. The next `d_init`
+clears `d0`'s error. -/
+def earlyDataErrorEnded : ByteArray :=
+  earlyDataError ++ ⟨#[7, 6, 224, 224, 6, 0, 0, 5, 0, 6, 224, 224]⟩
+
+#guard StreamVM.trace earlyDataErrorEnded == #[
+  "step=0 op=plain_bytes len=12 total=12",
+  "step=1 op=plain_run byte=06 len=27 total=39",
+  "step=2 op=plain_bytes len=3 total=42",
+  "step=3 op=c_init lane=c ret=BZ_OK in=0 out=0 crc=00000000 allocs=4",
+  "step=4 op=c_step:finish lane=c ret=BZ_STREAM_END in=42 out=68 crc=af7c9cfd allocs=4",
+  "step=5 op=flip target=comp pos=47 xor=ff",
+  "step=6 op=d_init:comp lane=d ret=BZ_OK in=0 out=0 crc=00000000 allocs=1/1",
+  "step=7 op=d_step lane=d ret=BZ_OK in=58 out=6 crc=760496c3 allocs=2/3",
+  "step=8 op=d_step lane=d ret=BZ_OK in=0 out=6 crc=6020abdc allocs=2/3",
+  "step=9 op=d_step lane=d ret=BZ_OK in=0 out=3 crc=b6fb2ecd allocs=2/3",
+  "step=10 op=d_step lane=d ret=BZ_OK in=0 out=6 crc=353719c8 allocs=2/3",
+  "step=11 op=d_step lane=d ret=BZ_OK in=0 out=3 crc=f8f46cc9 allocs=2/3",
+  "step=12 op=d_step lane=d ret=BZ_DATA_ERROR/BZ_OK in=0/0 out=0/6 crc=f8f46cc9/aef2e06b " ++
+    "allocs=2/3 quirk:unreported-output",
+  "step=13 op=d_end lane=d ret=BZ_OK/BZ_OK in=0/0 out=0/0 crc=f8f46cc9/aef2e06b allocs=0/0 " ++
+    "quirk:unreported-output",
+  "step=14 op=d_step:skip:after-error lane=d ret=BZ_DATA_ERROR/BZ_PARAM_ERROR in=0/0 " ++
+    "out=0/0 crc=f8f46cc9/aef2e06b allocs=0/0 quirk:unreported-output",
+  "step=15 op=d_step:skip:after-error lane=d ret=BZ_DATA_ERROR/BZ_PARAM_ERROR in=0/0 " ++
+    "out=0/0 crc=f8f46cc9/aef2e06b allocs=0/0 quirk:unreported-output",
+  "step=16 op=d_init:comp lane=d ret=BZ_OK in=0 out=0 crc=00000000 allocs=1/1",
+  "step=17 op=d_step lane=d ret=BZ_DATA_ERROR/BZ_DATA_ERROR in=58/58 out=0/30 " ++
+    "crc=00000000/aef2e06b allocs=2/3 quirk:unreported-output",
+  "step=256 op=c_end lane=c ret=BZ_OK in=0 out=0 crc=f917f4b5 allocs=0",
+  "step=256 op=d_end lane=d ret=BZ_OK/BZ_OK in=0/0 out=0/0 crc=00000000/aef2e06b allocs=0/0 " ++
+    "quirk:unreported-output"]
+
 /-- `skip:unknown-op`: ids 12 and 25 % 13 under a header count of 13. -/
 def unknownOp : ByteArray := ⟨#[
   66, 90, 50, 86, 77, 1, 0, 13, 0, 12, 4, 25, 2, 1, 0]⟩

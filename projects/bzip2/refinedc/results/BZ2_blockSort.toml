@@ -1,0 +1,8 @@
+function = "BZ2_blockSort"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/BZ2_blockSort/BZ2_blockSort.c:290:30-89. The string literals are in VPrintf (verbose output). With -DBZ_NO_STDIO (VPrintf empty, AssertH calls bz_internal_error) RefinedC ingests it. Only the first error is known: later constructs are not reached."

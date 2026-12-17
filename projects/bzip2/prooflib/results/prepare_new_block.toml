@@ -1,0 +1,8 @@
+function = "prepare_new_block"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.prepare_new_block.prepare_new_block_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/prepare_new_block/Decomp.lean (185 lines), 2 LowIR blocks of the 17 instructions of prepare_new_blockAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

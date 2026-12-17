@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""The per-function C files of the RefinedC track, and the checks that tie them to upstream.
+
+    python3 tools/fnskel.py skeleton <f>         print the skeleton of fn/<f>/<f>.c
+    python3 tools/fnskel.py init [<f>... | --all] write fn/<f>/<f>.c where it does not exist yet
+    python3 tools/fnskel.py check <f>            fn/<f>/<f>.c is its skeleton plus annotations
+    python3 tools/fnskel.py spec <f> <g>         the spec of callee <g> in fn/<f>/<f>.c is the
+                                                 one on <g>'s definition in fn/<g>/<g>.c
+    python3 tools/fnskel.py specs <f>            print the annotation blocks of fn/<f>/<f>.c
+    python3 tools/fnskel.py headers              include/*.h are upstream's plus annotations
+
+The skeleton of <f> is upstream/<file> (the file targets.tsv names for <f>) where:
+- <f> is kept, byte for byte (targets.tsv gives its lines, from the first line of its
+  signature to its closing brace);
+- every other function of targets.tsv in the same file is removed, except the callees of <f>
+  (targets.tsv `calls`) and the functions whose address <f> takes (`default_bzalloc` in
+  `BZ2_bzCompressInit`), which are replaced by their prototype: their signature lines, a `;`
+  appended to the last one;
+- each callee defined in another file gets a prototype, in the same form, right after the
+  `#include "bzlib_private.h"` line;
+- a header comment and `#include <refinedc.h>` are put first.
+So the file keeps upstream's macros, types and declarations, in their places.
+
+Annotations are the only change a task may make: lines that hold nothing but `[[rc::...]]`
+attributes, and lines starting with `//@` (RefinedC's comment annotations). `check` removes them
+and compares the rest with the skeleton. It also rejects an annotation line that would land
+inside a multi-line macro (the line before it ends with a backslash), a `//@` line ending with a
+backslash (it would swallow the next line), and `rc::trust_me`.
+
+The spec of a function is the block of annotation lines right before the first line of its
+definition or prototype. `spec <f> <g>` compares <g>'s block in fn/<f>/<f>.c with the one in
+fn/<g>/<g>.c: the L3 check that a caller assumes exactly what the callee proved.
+Exit status 1 on any failure, each printed on a line starting with `fnskel: FAIL`.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent          # projects/bzip2/refinedc
+BZIP2 = HERE.parent                                    # projects/bzip2
+UPSTREAM = BZIP2 / "upstream"
+TARGETS = BZIP2 / "trial" / "targets.tsv"
+HEADERS = ["bzlib.h", "bzlib_private.h"]               # include/ copies of upstream's headers
+
+STR = r'"(?:[^"\\\n]|\\.)*"'
+ATTR = rf'\[\[rc::\w+(?:\(\s*{STR}(?:\s*,\s*{STR})*\s*\))?\]\]'
+ANNOT_LINE = re.compile(rf'^\s*{ATTR}(?:\s*{ATTR})*\s*$')
+COMMENT_ANNOT = re.compile(r'^//@')
+INCLUDE_PRIVATE = '#include "bzlib_private.h"'
+
+
+@dataclass
+class Target:
+    name: str
+    milestone: str
+    file: str
+    first: int  # 1-based, inclusive
+    last: int
+    calls: list[str]
+
+
+def targets() -> dict[str, Target]:
+    out: dict[str, Target] = {}
+    lines = TARGETS.read_text(encoding="utf-8").splitlines()
+    for ln in lines[1:]:
+        if not ln.strip():
+            continue
+        milestone, name, src, _n, calls = (ln.split("\t") + [""])[:5]
+        file, rng = src.split(":")
+        a, b = rng.split("-")
+        out[name] = Target(name, milestone, file, int(a), int(b), [c for c in calls.split(",") if c])
+    return out
+
+
+def upstream_lines(file: str) -> list[str]:
+    return (UPSTREAM / file).read_text(encoding="latin-1").splitlines()
+
+
+def prototype(t: Target) -> list[str]:
+    """The signature lines of t (up to the line before its opening brace), ending in `;`."""
+    body = upstream_lines(t.file)[t.first - 1:t.last]
+    brace = next(i for i, ln in enumerate(body) if ln.strip() == "{")
+    sig = body[:brace]
+    return sig[:-1] + [sig[-1].rstrip() + ";"]
+
+
+def skeleton(name: str) -> list[str]:
+    ts = targets()
+    t = ts[name]
+    up = upstream_lines(t.file)
+    same_file = sorted((g for g in ts.values() if g.file == t.file and g.name != name),
+                       key=lambda g: g.first)
+    callees_elsewhere = [ts[c] for c in t.calls if ts[c].file != t.file]
+    # replacements, by first line: other functions go, callees become prototypes
+    repl: dict[int, tuple[int, list[str]]] = {}
+    body = re.sub(r"/\*.*?\*/|//[^\n]*", " ", "\n".join(up[t.first - 1:t.last]), flags=re.S)
+    used = set(t.calls) | set(re.findall(r"\b\w+\b", body))
+    for g in same_file:
+        repl[g.first] = (g.last, prototype(g) if g.name in used else [])
+    out = [
+        f"/* {name}: upstream/{t.file}:{t.first}-{t.last}, in the RefinedC track's per-function layout",
+        "   (AGENTS.md). Generated by tools/fnskel.py: upstream's file without its other functions,",
+        "   with prototypes of the callees. The only changes allowed are annotation lines:",
+        "   [[rc::...]] attributes and //@ comments. */",
+        "#include <refinedc.h>",
+    ]
+    i = 1
+    while i <= len(up):
+        if i in repl:
+            last, lines = repl[i]
+            out.extend(lines)
+            i = last + 1
+            continue
+        out.append(up[i - 1])
+        if up[i - 1].strip() == INCLUDE_PRIVATE:
+            for g in callees_elsewhere:
+                out.extend(prototype(g))
+        i += 1
+    return out
+
+
+def fn_file(name: str) -> Path:
+    return HERE / "fn" / name / f"{name}.c"
+
+
+def is_annotation(line: str) -> bool:
+    return bool(ANNOT_LINE.match(line) or COMMENT_ANNOT.match(line))
+
+
+def strip_annotations(lines: list[str]) -> tuple[list[str], list[str]]:
+    """The lines without annotation lines, and the problems found with annotation lines."""
+    kept: list[str] = []
+    problems: list[str] = []
+    for i, ln in enumerate(lines):
+        if is_annotation(ln):
+            if i > 0 and lines[i - 1].rstrip().endswith("\\"):
+                problems.append(f"line {i + 1}: annotation after a line continued with a backslash")
+            if COMMENT_ANNOT.match(ln) and ln.rstrip().endswith("\\"):
+                problems.append(f"line {i + 1}: //@ line ends with a backslash")
+            if "rc::trust_me" in ln:
+                problems.append(f"line {i + 1}: rc::trust_me is not allowed")
+            continue
+        kept.append(ln)
+    return kept, problems
+
+
+def first_diff(got: list[str], want: list[str]) -> str:
+    for i, (g, w) in enumerate(zip(got, want)):
+        if g != w:
+            return f"skeleton line {i + 1}: {g!r} != {w!r}"
+    return f"{len(got)} lines against {len(want)} in the skeleton"
+
+
+def check(name: str) -> int:
+    p = fn_file(name)
+    if not p.exists():
+        print(f"fnskel: FAIL {p.relative_to(HERE)} does not exist")
+        return 1
+    lines = p.read_text(encoding="latin-1").splitlines()
+    kept, problems = strip_annotations(lines)
+    want = skeleton(name)
+    bad = 0
+    for pr in problems:
+        print(f"fnskel: FAIL {p.relative_to(HERE)} {pr}")
+        bad += 1
+    if kept != want:
+        print(f"fnskel: FAIL {p.relative_to(HERE)} is not its skeleton plus annotations: "
+              f"{first_diff(kept, want)}")
+        bad += 1
+    if not bad:
+        t = targets()[name]
+        print(f"fnskel: {name} is upstream/{t.file}:{t.first}-{t.last} plus annotations")
+    return 1 if bad else 0
+
+
+def spec_blocks(name: str) -> dict[str, list[str]]:
+    """For fn/<name>/<name>.c: each target function defined or prototyped there -> the annotation
+    lines right before its first line."""
+    ts = targets()
+    lines = fn_file(name).read_text(encoding="latin-1").splitlines()
+    out: dict[str, list[str]] = {}
+    starts: dict[tuple[str, ...], str] = {}
+    for g in ts.values():
+        sig = prototype(g)
+        starts[tuple(sig[:-1] + [sig[-1][:-1].rstrip()])] = g.name
+    for i in range(len(lines)):
+        for sig, g in starts.items():
+            n = len(sig)
+            cand = lines[i:i + n]
+            if len(cand) == n and cand[:-1] == list(sig[:-1]) and cand[-1].rstrip().rstrip(";").rstrip() == sig[-1]:
+                j = i
+                while j > 0 and is_annotation(lines[j - 1]):
+                    j -= 1
+                out[g] = [ln.strip() for ln in lines[j:i] if ANNOT_LINE.match(ln)]
+    return out
+
+
+def spec(caller: str, callee: str) -> int:
+    mine = spec_blocks(caller).get(callee)
+    theirs = spec_blocks(callee).get(callee)
+    if mine is None or theirs is None:
+        print(f"fnskel: FAIL no declaration of {callee} found in fn/{caller}/{caller}.c or fn/{callee}/{callee}.c")
+        return 1
+    if not theirs:
+        print(f"fnskel: FAIL {callee} has no spec in fn/{callee}/{callee}.c")
+        return 1
+    if mine != theirs:
+        print(f"fnskel: FAIL the spec of {callee} in fn/{caller}/{caller}.c differs from fn/{callee}/{callee}.c "
+              f"(copy its [[rc::...]] lines exactly)")
+        return 1
+    print(f"fnskel: the spec of {callee} in fn/{caller}/{caller}.c is the one it was proved with")
+    return 0
+
+
+def headers() -> int:
+    bad = 0
+    for h in HEADERS:
+        got, problems = strip_annotations((HERE / "include" / h).read_text(encoding="latin-1").splitlines())
+        want = upstream_lines(h)
+        for pr in problems:
+            print(f"fnskel: FAIL include/{h} {pr}")
+            bad += 1
+        if got != want:
+            print(f"fnskel: FAIL include/{h} is not upstream/{h} plus annotations: {first_diff(got, want)}")
+            bad += 1
+    if not bad:
+        print("fnskel: include/*.h are upstream's plus annotations")
+    return 1 if bad else 0
+
+
+def main(argv: list[str]) -> int:
+    if not argv:
+        print(__doc__)
+        return 2
+    cmd, args = argv[0], argv[1:]
+    if cmd == "skeleton":
+        print("\n".join(skeleton(args[0])))
+        return 0
+    if cmd == "init":
+        names = list(targets()) if args == ["--all"] else args
+        for n in names:
+            p = fn_file(n)
+            if p.exists():
+                continue
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("\n".join(skeleton(n)) + "\n", encoding="latin-1")
+            print(f"fnskel: wrote {p.relative_to(HERE)}")
+        return 0
+    if cmd == "check":
+        return check(args[0])
+    if cmd == "spec":
+        return spec(args[0], args[1])
+    if cmd == "specs":
+        for g, block in spec_blocks(args[0]).items():
+            print(f"== {g}")
+            print("\n".join(block))
+        return 0
+    if cmd == "headers":
+        return headers()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

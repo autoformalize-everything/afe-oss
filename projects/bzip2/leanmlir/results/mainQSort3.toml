@@ -1,0 +1,8 @@
+function = "mainQSort3"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/mainQSort3/Program.lean, Bzip2LeanMLIR.Fn.mainQSort3.fn (and .sem), from upstream/blocksort.c:620-717."

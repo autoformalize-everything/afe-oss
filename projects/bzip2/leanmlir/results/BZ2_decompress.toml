@@ -1,0 +1,8 @@
+function = "BZ2_decompress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_decompress/Program.lean, Bzip2LeanMLIR.Fn.BZ2_decompress.fn (and .sem), from upstream/decompress.c:106-647."

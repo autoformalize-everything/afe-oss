@@ -1,0 +1,36 @@
+function = "BZ2_bzCompressEnd"
+level = "L3"
+theorems = [
+  "Bzip2VST.Fn.BZ2_bzCompressEnd.Verif.body_BZ2_bzCompressEnd",
+  "Bzip2VST.Fn.BZ2_bzCompressEnd.L0.ingested",
+]
+oracle = "Bzip2Spec.CompressClose.compress_close"
+preconditions = [
+  "A null stream requires no resources. A stream with null state supplies readable ownership of the state slot and the first stream field, which provides pointer validity at the stream address.",
+  "For a mismatched owner, supply the same readable stream fields with the state address, a readable share of the EState backpointer slot, and the allocator representation at the supplied allocator value with valid_pointer for the backpointer. The backpointer is a pointer or null and differs from the stream argument.",
+  "For teardown, supply a writable share of the first stream field and the state, bzfree and opaque slots. The opaque value is a pointer or null. The EState has the stream as its backpointer and is owned with share Ews together with its allocator release token.",
+  "Each of arr1, arr2 and ftab is a pointer or null. Each size in unsigned-int elements is positive. Each present buffer supplies its Ews array storage and its allocator release token.",
+  "Supply the allocator representation at the initial Oracle allocator value and func_ptr' for bzfree at the stored callback address. The callback takes the stored opaque value and a nonnull allocation address, consumes the matching release token and Ews storage, and returns the allocator representation at alloc_give of the incoming allocator value.",
+  "The spatial resources in each case are separately owned. The allocator representation may include bookkeeping reached through opaque, subject to separation from the fields and allocations framed across each callback.",
+]
+uses = []
+terminates = false
+blocked = ""
+notes = """
+VST proves partial correctness. The three checks return BZ_PARAM_ERROR with the
+supplied resources preserved (bzlib.c:471-474). On success the proof skips null
+buffers, releases the other allocations in C order (bzlib.c:476-479), clears
+strm->state, and returns BZ_OK (bzlib.c:481-483). With all three buffers present,
+the allocator result applies the Rocq copy of Compress.close. Successful Init
+establishes the backpointer and allocates all three buffers before installing
+the state (bzlib.c:168-187 and bzlib.c:203). It supplies default_bzfree when
+bzfree is null (bzlib.c:166), which calls free on nonnull addresses
+(bzlib.c:109-112). The Ews ownership and release token match the shape of VST's
+free contract. The call-site proof uses the supplied indirect callback funspec
+(bzlib_private.h:103). There are no direct library callees in Gprog.
+The differential-fuzz quota is tracked separately by the trial.
+"""
+followups = [
+  "Move the EState field partition into the shared VST library when other compressor proofs need the same ownership split.",
+  "Discharge the callback obligation when linking callers to the default allocator or to a custom allocator implementation.",
+]

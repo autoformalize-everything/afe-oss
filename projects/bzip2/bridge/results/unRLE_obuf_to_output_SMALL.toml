@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_SMALL"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:705-804: 63 blocks, bridge/fn/unRLE_obuf_to_output_SMALL/Lifted.lean."

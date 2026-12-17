@@ -1,0 +1,8 @@
+function = "makeMaps_e"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:105-115: 6 blocks, bridge/fn/makeMaps_e/Lifted.lean."

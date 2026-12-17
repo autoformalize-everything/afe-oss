@@ -1,0 +1,39 @@
+function = "BZ2_hbAssignCodes"
+level = "L3"
+theorems = [
+  "bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes.generated_proof_BZ2_hbAssignCodes.type_BZ2_hbAssignCodes",
+  "bzip2rc.fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes.assign_codes.code_cells_in_range",
+]
+oracle = "Bzip2Spec.AssignCodes.assign_codes"
+preconditions = [
+  "code points to alphaSize Int32 cells that the function owns, with any contents, initialised or not (&own<uninit<mk_array_layout i32 alphaSize>>)",
+  "length points to an owned array of initialised UChar values L, with alphaSize <= |L| (&own<array<u8, L>>); the function only reads it",
+  "code and length are disjoint (each is separately owned)",
+  "0 <= minLen <= maxLen <= 20",
+  "0 <= alphaSize <= 258",
+]
+uses = []
+terminates = false
+blocked = ""
+notes = """
+Statement (type_BZ2_hbAssignCodes, the lemma refinedc check generates for the spec in fn/BZ2_hbAssignCodes/BZ2_hbAssignCodes.c): for any arguments meeting the preconditions, no execution reaches undefined behaviour in Caesium (array accesses in bounds, length[i] read as an initialised byte, no signed overflow in vec++, vec <<= 1, n++ or i++); length is unchanged; and if the function returns, code is code_cells (take alphaSize L) minLen maxLen (assign_codes (take alphaSize L) minLen maxLen): for i < alphaSize, code[i] is the Int32 (assign_codes ...)[i] when minLen <= L[i] <= maxLen, and not written (still uninitialised) otherwise. assign_codes is Bzip2Spec.AssignCodes.assign_codes (rocqspec/theories/AssignCodes.v), the Rocq copy of the Oracle function Bzip2.Oracle.Compress.Huffman.assignCodes, imported from the Bzip2Spec theory (//@rc::import AssignCodes from Bzip2Spec in the C file; assign_codes.v and assign_codes_state.v import it too), not copied: no other constant of that name exists in this theory. It is applied to the first alphaSize lengths (alphaSize = length.size, trial/oracle-map.tsv). The Oracle starts code from zeros; the C writes code[i] only when length[i] is in [minLen, maxLen] (huffman.c:161-163), so those are the entries the two have in common. code_cells_in_range (assign_codes.v): when every one of the first alphaSize lengths is in [minLen, maxLen], code_cells ... (assign_codes ...) is assign_codes ... as Int32s, i.e. code[0..alphaSize) = assignCodes length minLen maxLen, all initialised.
+
+The only caller, sendMTFValues, meets every precondition and gets the whole result: code and length are &(s->code[t][0]) and &(s->len[t][0]) (compress.c:490-491), separate fields of EState (bzlib_private.h:259-260); minLen and maxLen are the least and greatest of the alphaSize lengths (compress.c:482-487), with maxLen <= 17 and minLen >= 1 asserted before the call (compress.c:488-489), so every length is in range and code_cells_in_range applies, which its reads of s->code (compress.c:566, 586) need; alphaSize = nInUse + 2 (compress.c:266) with nInUse <= 256 (makeMaps_e, compress.c:109-114); the first alphaSize lengths of every table are set before (compress.c:267-269), so the caller can pass just those (|L| = alphaSize). code is taken uninitialised because the C only writes it (huffman.c:163) and the first block's call passes uninitialised memory: s->code is in the EState that BZALLOC returns (bzlib.c:168), and nothing else writes it. Round 0's spec required initialised ints there, which that call cannot meet. A caller that held ints in code would see the cells whose lengths are out of range as uninitialised afterwards; sendMTFValues has no such cells.
+
+Level: L3. The function calls nothing (trial/targets.tsv lists no callee), so uses = [] and the proof assumes no callee spec: L3 is L2 here. L2, and so L3, counts in the trial once the differential fuzzer (trial/difffuzz/BZ2_hbAssignCodes.c) has run its quota on Bzip2Spec.AssignCodes (trial/setup/difffuzz.md: 3.2 M of the 10 M inputs at setup, no finding). L4 is not defined for this track (AGENTS.md; CONTRACT.md section 8), so L3 is its highest level and nothing is blocked.
+
+Termination not proved (terminates = false): RefinedC proves partial correctness. The loops are bounded (n from minLen up to maxLen <= 20, i up to alphaSize <= 258), but no theorem says so.
+
+Print Assumptions: type_BZ2_hbAssignCodes and code_cells_in_range are closed under the global context (check-task prints it).
+
+The proof: the loop invariants give code at a loop head as ac_code, the Oracle's own state from zeros (ac_state, from Bzip2Spec.AssignCodes' ac_inner and ac_before) at the cells written so far (ac_written), and vec as ac_state's; assign_codes_state.v (plain Rocq on std++) has the one-step lemmas and the end lemma ac_code_end, which ties the state at n = maxLen + 1 to assign_codes (take alphaSize L); assign_codes.v adds the cell type code_cell (an Int32 once written, uninitialised before) with two proved typing rules (an Int32 cell is a written code_cell; a code_cell has i32's op type, so it may be overwritten) and the tactic ac_solve for the side goals that RefinedC's own solve_goal does not close.
+
+History: round 0 (PR #83) took code as initialised Int32s c and ended with code = (ac_before L a mn (mx+1) (c, 0)).1, against a local copy of the Oracle's loops. Attempt 1 (afe-oss #125) gave the spec above, against a byte-for-byte local copy of rocqspec's AssignCodes.v, and stayed at L1 because RefinedC could not load Bzip2Spec. afe-oss #126 linked Bzip2Spec into this dune project; this attempt imports AssignCodes from it, deletes the local copy, and records L3.
+"""
+followups = [
+  "refinedc/AGENTS.md:120-121 says linking rocqspec/ into this dune project is a setup follow-up and that BZ2_hbAssignCodes uses round 0's local copy (fn/BZ2_hbAssignCodes/proofs/BZ2_hbAssignCodes/assign_codes.v): #126 did the link, and this function now imports Bzip2Spec.AssignCodes, so the parenthesis can go. AGENTS.md:133-134 and 139-141 (the round-0 recipes) still describe round 0's spec and its outer invariant ac_before L a mn nv (c, 0); the current one is ac_state L a mn nv 0.",
+  "refinedc/README.md:32 and :45 say BZ2_hbAssignCodes is at L1, and :47-72 describe round 0's statement (code initialised, ac_before from c, the local copy) and list the switch to Bzip2Spec.AssignCodes as not done; this record supersedes them.",
+  "trial/setup/refinedc.md:329-333 (follow-up 8, switch-over to Bzip2Spec) and trial/setup/difffuzz.md:139-140 (vst/ and refinedc/ carry their own copies of assign_codes.v) are done now: the setup part by #126, this function's part here.",
+  "The differential fuzzer's quota for BZ2_hbAssignCodes (10 M inputs) is still to run: trial/setup/difffuzz.md:137-138 records 3.2 M at setup, and its campaign is not declared (trial/difffuzz/README.md, 'The fuzz campaign'). L2 and L3 here count in the trial once it has.",
+  "code_cell, subsume_int_code_cell and the TCDone hint for code_cell (assign_codes.v) are a general type for Int32 cells that start uninitialised and are written in place in any order: a candidate for the shared library if other functions need one.",
+]

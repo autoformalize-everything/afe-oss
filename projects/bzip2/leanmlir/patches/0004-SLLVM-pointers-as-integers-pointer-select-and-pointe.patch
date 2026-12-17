@@ -1,0 +1,181 @@
+From db1aab9cb18063e64f0a9953641832dea7f5592d Mon Sep 17 00:00:00 2001
+From: Igor Malovitsa <igor.malovitsa@gmail.com>
+Date: Mon, 14 Dec 2026 23:51:24 +0000
+Subject: [PATCH 4/4] SLLVM: pointers as integers, pointer select and pointer
+ icmp
+
+C stores pointers in structs, compares them with null and selects between
+them. SLLVM had no ptrtoint/inttoptr and its memory holds only integers.
+ptrToInt/intToPtr give pointers one fixed 64-bit encoding (block id in
+bits 40-63, offset in bits 0-39; poison outside that range), so a pointer
+is stored as store(ptrToInt p) and loaded as intToPtr(load 64). selectPtr
+and icmpPtr are select and icmp on pointers. Tests/Pointers.lean checks
+the round trip and the comparisons.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ SSA/Projects/SLLVM/Dialect/Basic.lean         | 21 +++++++++
+ .../Dialect/Semantics/ArithSemantics.lean     | 46 +++++++++++++++++--
+ SSA/Projects/SLLVM/Tests.lean                 |  1 +
+ SSA/Projects/SLLVM/Tests/Pointers.lean        | 30 ++++++++++++
+ 4 files changed, 95 insertions(+), 3 deletions(-)
+ create mode 100644 SSA/Projects/SLLVM/Tests/Pointers.lean
+
+diff --git a/SSA/Projects/SLLVM/Dialect/Basic.lean b/SSA/Projects/SLLVM/Dialect/Basic.lean
+index 4145645c9..34af65840 100644
+--- a/SSA/Projects/SLLVM/Dialect/Basic.lean
++++ b/SSA/Projects/SLLVM/Dialect/Basic.lean
+@@ -48,6 +48,14 @@ inductive SLLVMOp where
+   | constIndex (i : Int)
+   /-- `int` addition (`arith.addi` on `index`; unbounded). -/
+   | addIndex
++  /-- `ptrtoint`: a pointer as a 64-bit integer (`SLLVM.ptrToInt`'s encoding). -/
++  | ptrToInt
++  /-- `inttoptr`: the inverse of `ptrToInt`. -/
++  | intToPtr
++  /-- `select` on pointers. -/
++  | selectPtr
++  /-- `icmp` on pointers. -/
++  | icmpPtr (c : LLVM.IntPred)
+   deriving DecidableEq, Lean.ToExpr
+ 
+ inductive SLLVMTy where
+@@ -158,6 +166,10 @@ def_signature for SLLVM
+   | .tripCount       => (int, int) -> nat
+   | .constIndex _    => () -> int
+   | .addIndex        => (int, int) -> int
++  | .ptrToInt        => (ptr) -> bitvec 64
++  | .intToPtr        => (bitvec 64) -> ptr
++  | .selectPtr       => (bitvec 1, ptr, ptr) -> ptr
++  | .icmpPtr _c      => (ptr, ptr) -> bitvec 1
+   -- LLVM operations with modified effect signature
+   | Op.urem w        => (bitvec w, bitvec w) -[.impure]-> bitvec w
+   | Op.srem w        => (bitvec w, bitvec w) -[.impure]-> bitvec w
+@@ -201,6 +213,10 @@ def_denote for SLLVM
+   | .tripCount => fun lo hi => [(hi - lo).toNat]ₕ
+   | .constIndex i => [i]ₕ
+   | .addIndex => fun x y => [x + y]ₕ
++  | .ptrToInt => fun p => [SLLVM.ptrToInt p]ₕ
++  | .intToPtr => fun x => [SLLVM.intToPtr x]ₕ
++  | .selectPtr => fun c p q => [SLLVM.selectPtr c p q]ₕ
++  | .icmpPtr c => fun p q => [SLLVM.icmpPtr c p q]ₕ
+   -- LLVM operations with modified effect signature
+   | Op.udiv _w flag => fun x y => ([·]ₕ) <$> SLLVM.udiv x y flag
+   | Op.sdiv _w flag => fun x y => ([·]ₕ) <$> SLLVM.sdiv x y flag
+@@ -246,9 +262,14 @@ instance : DialectPrint SLLVM where
+     | .tripCount  => "sllvm.trip_count"
+     | .constIndex _ => "arith.constant"
+     | .addIndex   => "arith.addi"
++    | .ptrToInt   => "llvm.ptrtoint"
++    | .intToPtr   => "llvm.inttoptr"
++    | .selectPtr  => "llvm.select"
++    | .icmpPtr _  => "llvm.icmp"
+   printAttributes
+     | .arith llvmOp => printAttributes llvmOp
+     | .alloca w => s!"\{elem_type = i{w}}"
++    | .icmpPtr c => s!"\{predicate = \"{c}\"}"
+     | _ => ""
+   printTy
+     | .arith llvmTy => printTy llvmTy
+diff --git a/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean b/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
+index 512949f3a..d4878a330 100644
+--- a/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
++++ b/SSA/Projects/SLLVM/Dialect/Semantics/ArithSemantics.lean
+@@ -68,7 +68,47 @@ def ptradd (p : SLLVM.Ptr) (x : LLVM.IntW 64) : SLLVM.Ptr := do
+   let x ← x
+   return { p with offset := p.offset + x}
+ 
+-/-!
+-**SIMPLIFICATION**
+-We deliberately don't support int-to-ptr nor ptr-to-int casts
++/-! ### pointers as integers
++
++Upstream SLLVM has no pointer-to-integer casts, and its memory holds only integers, so a
++pointer cannot be stored. C programs store pointers in structs all the time, so pointers get one
++fixed 64-bit encoding: the block id in bits 40 to 63 and the offset in bits 0 to 39.
++`ptrToInt` gives poison for a pointer outside that range (block id `≥ 2^24` or offset `≥ 2^40`);
++storing such a pointer is then UB, since SLLVM's `store` is UB on poison. A pointer is stored as
++`store (ptrToInt p)` and loaded as `intToPtr (load 64)`. The null pointer is `intToPtr 0`: block
++0 at offset 0.
++
++**SIMPLIFICATION**: an integer is not an address. Two pointers into different blocks never
++compare equal (`icmpPtr`), and the encoding is not related to any allocator layout.
+ -/
++
++/-- Bits of the encoding that hold the offset. -/
++def ptrOffsetBits : Nat := 40
++
++/-- A pointer as a 64-bit integer (`ptrtoint`); poison if it has no encoding. -/
++def ptrToInt (p : SLLVM.Ptr) : LLVM.IntW 64 := do
++  let p ← p
++  if p.id.id < 2 ^ (64 - ptrOffsetBits) ∧ p.offset.toNat < 2 ^ ptrOffsetBits then
++    return BitVec.ofNat 64 (p.id.id * 2 ^ ptrOffsetBits + p.offset.toNat)
++  else
++    .poison
++
++/-- A 64-bit integer as a pointer (`inttoptr`): the inverse of `ptrToInt` on its range. -/
++def intToPtr (x : LLVM.IntW 64) : SLLVM.Ptr := do
++  let x ← x
++  return { id := ⟨x.toNat / 2 ^ ptrOffsetBits⟩, offset := BitVec.ofNat 64 (x.toNat % 2 ^ ptrOffsetBits) }
++
++/-- `select` on pointers: poison if the condition is. -/
++def selectPtr (c : LLVM.IntW 1) (p q : SLLVM.Ptr) : SLLVM.Ptr := do
++  let c ← c
++  if c = 1#1 then p else q
++
++/-- `icmp` on pointers. `eq` and `ne` compare block and offset; an ordering compares the offsets
++of two pointers into the same block and is poison for pointers into different blocks. -/
++def icmpPtr (c : LLVM.IntPred) (p q : SLLVM.Ptr) : LLVM.IntW 1 := do
++  let p ← p
++  let q ← q
++  match c with
++  | .eq => return BitVec.ofBool (p.id == q.id && p.offset == q.offset)
++  | .ne => return BitVec.ofBool !(p.id == q.id && p.offset == q.offset)
++  | c => if p.id = q.id then LLVM.icmp? c p.offset q.offset else .poison
+diff --git a/SSA/Projects/SLLVM/Tests.lean b/SSA/Projects/SLLVM/Tests.lean
+index 1bdcd7176..d4244cb75 100644
+--- a/SSA/Projects/SLLVM/Tests.lean
++++ b/SSA/Projects/SLLVM/Tests.lean
+@@ -1,2 +1,3 @@
++import SSA.Projects.SLLVM.Tests.Pointers
+ import SSA.Projects.SLLVM.Tests.Memory
+ import SSA.Projects.SLLVM.Tests.Print
+diff --git a/SSA/Projects/SLLVM/Tests/Pointers.lean b/SSA/Projects/SLLVM/Tests/Pointers.lean
+new file mode 100644
+index 000000000..10f1f3b41
+--- /dev/null
++++ b/SSA/Projects/SLLVM/Tests/Pointers.lean
+@@ -0,0 +1,30 @@
++import SSA.Projects.SLLVM.Dialect
++
++/-!
++# SLLVM pointer tests (bzip2 trial patch)
++
++A pointer stored with `ptrToInt` and loaded back with `intToPtr` is the same pointer, and the
++pointer comparisons and `selectPtr` behave as documented.
++-/
++
++namespace LeanMLIR.SLLVM.PointerTests
++
++private def p (id o : Nat) : SLLVM.Ptr := .value { id := ⟨id⟩, offset := BitVec.ofNat 64 o }
++
++private def same : SLLVM.Ptr → SLLVM.Ptr → Bool
++  | .value a, .value b => a.id == b.id && a.offset == b.offset
++  | .poison, .poison => true
++  | _, _ => false
++
++#guard same (intToPtr (ptrToInt (p 3 17))) (p 3 17)
++#guard same (intToPtr (.value 0#64)) (p 0 0)
++#guard ptrToInt (p 0 (2 ^ 40)) == .poison
++#guard ptrToInt (p (2 ^ 24) 0) == .poison
++#guard icmpPtr .eq (p 1 4) (p 1 4) == .value 1#1
++#guard icmpPtr .eq (p 1 4) (p 2 4) == .value 0#1
++#guard icmpPtr .ult (p 1 4) (p 1 8) == .value 1#1
++#guard icmpPtr .ult (p 1 4) (p 2 8) == .poison
++#guard same (selectPtr (.value 1#1) (p 1 0) (p 2 0)) (p 1 0)
++#guard same (selectPtr .poison (p 1 0) (p 2 0)) .poison
++
++end LeanMLIR.SLLVM.PointerTests
+-- 
+2.53.0
+

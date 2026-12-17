@@ -1,0 +1,65 @@
+function	oracle	fit	notes
+BZ2_hbAssignCodes	Bzip2.Oracle.Compress.Huffman.assignCodes	exact	code[0..alphaSize) = assignCodes length minLen maxLen, alphaSize = length.size (round 0)
+BZ2_hbCreateDecodeTables	Bzip2.Oracle.Decompress.Huffman.createDecodeTables	exact	limit/base/perm out-params = the Tables fields (minLen is the argument); perm entries past the symbols of length minLen..maxLen are left as they were in C, 0 in the Oracle; requires length[i] <= 21 (huffman.c:186)
+BZ2_hbMakeCodeLengths	Bzip2.Oracle.Compress.Huffman.makeCodeLengths	exact	len out-param = result; requires 0 < alphaSize <= 258 and freq[i] < 2^23 (Int32 weight << 8, huffman.c:79-80); AssertH 2001/2002 (huffman.c:98, 112) as preconditions
+BZ2_bsInitWrite	Bzip2.Oracle.BitIO.BitWriter.empty	part	a constant: the bit writer abstracts zbits[0..numZ) ++ the top bsLive bits of bsBuff; bsInitWrite clears only bsBuff/bsLive (compress.c:37-41), so the result is empty only when numZ = 0 (as at its call, compress.c:622-623, after prepare_new_block)
+bsW	Bzip2.Oracle.BitIO.BitWriter.writeBits	part	C keeps up to 31 bits in bsBuff and moves whole bytes to zbits first (bsNEEDW, compress.c:58-67); Oracle pushes bytes at once: abstract EState to the bits zbits[0..numZ) ++ top bsLive bits of bsBuff; requires n <= 24 and v < 2^n (C ORs v unmasked, compress.c:76)
+bsPutUInt32	Bzip2.Oracle.Compress.Stream.writeUInt32	part	four bsW of 8 bits (compress.c:82-89); the same bit-writer abstraction as bsW
+bsPutUChar	Bzip2.Oracle.BitIO.BitWriter.writeByte	part	bsW(s, 8, c) (compress.c:93-97); the same bit-writer abstraction as bsW
+bsFinishWrite	Bzip2.Oracle.BitIO.BitWriter.finish	part	C appends the padded bytes to zbits (compress.c:46-53) and leaves bsLive <= 0; Oracle returns all the bytes: zbits[0..numZ) afterwards = finish of the abstracted writer
+makeMaps_e	Bzip2.Oracle.Compress.Mtf.makeMaps	exact	s->inUse -> (unseqToSeq, nInUse); entries of unseqToSeq for unused bytes are left as they were in C, 0 in the Oracle: compare the used entries only
+makeMaps_d		none	no function of its own: seqToUnseq[0..nInUse) is built as usedBytes while the map bits are read (Stream.Decompress.Parser arm .mapping2; Decompress.Header.parse), merged into BZ2_decompress's counterpart (decompress.c:282)
+BZ2_indexIntoF		none	small mode's lookup (BZ_GET_SMALL) is not modelled: the Oracle walks the tt links in both modes (Stream.Decompress.Output module doc)
+init_RL		none	two field writes (state_in_ch = 256, state_in_len = 0, bzlib.c:130-135); the Oracle has them only inside Stream.Compress.State.flushRL and as Blocks.State defaults
+isempty_RL	Bzip2.Oracle.Stream.Compress.State.rlEmpty	exact	state_in_ch/state_in_len = s.rl.ch (none for 256) / s.rl.len (bzlib.c:138-144)
+prepare_new_block	Bzip2.Oracle.Stream.Compress.State.prepareNewBlock	part	Oracle also sets outputting := false, which is the caller's s->state = BZ_S_INPUT (bzlib.c:376): the proof must assume or ignore s->state; nblock/blockCRC/inUse = rl.next, numZ = 0 = zbits empty, blockNo + 1
+add_pair_to_block	Bzip2.Oracle.Compress.Blocks.addPairToBlock	exact	EState block/nblock/blockCRC/inUse/state_in_ch/state_in_len = Blocks.State; requires state_in_ch < 256 (Oracle's none case is the callers' test, bzlib.c:254, 277) and 1 <= state_in_len <= 255 (len 0 writes inUse[-4], bzlib.c:238)
+flush_RL	Bzip2.Oracle.Stream.Compress.State.flushRL	exact	on Stream.Compress.State, only rl changes (bzlib.c:251-256)
+bz_config_ok		none	type-size check; the Oracle takes it as true (Stream/Compress.lean module doc)
+BZ2_bzlibVersion		none	returns the BZ_VERSION string; not modelled
+fallbackSimpleSort	Bzip2.Oracle.Compress.FallbackSort.simpleSort	exact	private: reach it with Batteries' open private simpleSort from Bzip2.Oracle.Compress.FallbackSort; fmap updated in place = returned array; Int32 lo <= hi as Nat
+fallbackQSort3	Bzip2.Oracle.Compress.FallbackSort.quickSort	exact	private: open private quickSort from Bzip2.Oracle.Compress.FallbackSort; fmap in place = result; fpush/fpop stack = Array; AssertH 1004 (blocksort.c:111) as a precondition
+fallbackSort	Bzip2.Oracle.Compress.FallbackSort.sort	part	C reads the block as eclass8 aliasing eclass, keeps bucket heads in the bhtab bit array (Oracle: Bool array) and restores the block into eclass8 at the end (blocksort.c:318-328); Oracle sort block = fmap[0..nblock) only
+mainGtU	Bzip2.Oracle.Compress.MainSort.gt	exact	private: open private gt from Bzip2.Oracle.Compress.MainSort; (Bool, *budget) = Bool x Int; block and quadrant carry the 34 overshoot entries; i1 != i2
+mainSimpleSort	Bzip2.Oracle.Compress.MainSort.simpleSort	exact	private: open private simpleSort from Bzip2.Oracle.Compress.MainSort; ptr in place and *budget = (Array Nat x Int) result
+mmed3	Bzip2.Oracle.Compress.MainSort.med3	exact	private: open private med3 from Bzip2.Oracle.Compress.MainSort; UChar arguments as Nat < 256; Oracle is max (min a b) (min (max a b) c), same value as the C swaps (blocksort.c:581-592)
+mainQSort3	Bzip2.Oracle.Compress.MainSort.quickSort	exact	private: open private quickSort from Bzip2.Oracle.Compress.MainSort; ptr in place and *budget = result; mnextsize/mnextswap ordering = where-clauses sizeOf/swapNext; AssertH 1001 (blocksort.c:646) as a precondition
+mainSort	Bzip2.Oracle.Compress.MainSort.sort?	part	Oracle takes workFactor and makes the budget itself (n * budgetPerByte wf = BZ2_blockSort's budgetInit, blocksort.c:1063-1066): requires *budget on entry to be that; returns none where C leaves *budget < 0 (ptr then partial); ftab with SETMASK bits = count/bigDone/smallDone; C also writes the overshoot into block/quadrant
+BZ2_blockSort	Bzip2.Oracle.Compress.ExactBwt.bwt	part	Oracle returns (last column, origPtr), not ptr: prove block[(ptr[i]+nblock-1) % nblock] = (bwt block wf).1[i] and s->origPtr = .2, with wf = s->workFactor; requires nblock > 0 (AssertH 1003)
+generateMTFValues	Bzip2.Oracle.Compress.Mtf.generateMtf	part	Oracle takes the BWT last column; C reads block[ptr[i]-1] itself (compress.c:166); syms/freq/nInUse = s->mtfv[0..nMTF)/s->mtfFreq/s->nInUse; mtfv overwrites ptr in arr1 behind the reads
+sendMTFValues	Bzip2.Oracle.Compress.Huffman.choose	part	choose (mtfv, alphaSize = nInUse+2) gives s->len, s->code, s->selector (compress.c:273-492); the bits it writes (compress.c:497-597) are Compress.Stream.writeMap/writeSelectors/writeLengths/writeSymbols over those tables, which the proof adds; C reads s->mtfFreq, the Oracle recounts it from mtfv
+BZ2_compressBlock	Bzip2.Oracle.Stream.Compress.Block.closeBlock	part	EState -> arguments (blockSize100k, workFactor, blockNo, combinedCRC, bsBuff/bsLive as BitWriter, block/nblock/blockCRC/inUse as rl); Closed.zbits = zbits[0..numZ), Closed.bits = bsBuff/bsLive after; requires numZ = 0 on entry; the outputting flag is the caller's (State.compressBlock, bzlib.c:387)
+BZ2_decompress	Bzip2.Oracle.Stream.Decompress.Parser.run	part	DState + save_* = Machine.State, next_in/avail_in = inp/pos/inEnd, bzalloc = alloc; BZ_OK with state BZ_X_OUTPUT = Ret.block (output-stage fields); small mode fills ll16/ll4 (decompress.c:408-487, 530-561), the Oracle tt in both modes; exact only between calls that end in needInput/block/streamEnd
+unRLE_obuf_to_output_FAST	Bzip2.Oracle.Stream.Decompress.Output.run	part	with small = false; state_out_*/k0/tPos/nblock_used/rNToGo/rTPos/calculatedBlockCRC = Output.State, next_out/avail_out = bytes/avail, return = corrupt; on corruption the bytes written are in the caller's buffer but unreported (bzlib.c:633-634), Oracle gives no bytes; total_out not modelled
+unRLE_obuf_to_output_SMALL	Bzip2.Oracle.Stream.Decompress.Output.run	part	with small = true; C walks ll16/ll4 with BZ2_indexIntoF (BZ_GET_SMALL), the Oracle the tt links: the abstraction maps (ll16, ll4, cftab) to tt
+default_bzalloc		none	malloc; the Oracle's Alloc models the caller's allocator, not this one
+default_bzfree		none	free; not modelled (Alloc.give counts frees)
+BZ2_bz__AssertH__fail		none	assert-fail path (fprintf, exit(3)); the Oracle takes AssertH conditions as preconditions
+copy_input_until_stop	Bzip2.Oracle.Stream.Compress.State.copyInput	part	input as ByteArray + pos (next_in/avail_in); returns the count taken, C the Bool progress_in (count > 0) and advances next_in/avail_in; total_in not modelled
+copy_output_until_stop		none	no function of its own: merged into Stream.Compress.State.handleCompress's outputting branch (bzlib.c:333-356)
+handle_compress	Bzip2.Oracle.Stream.Compress.State.handleCompress	part	strm avail_in bytes/avail_out = input/availOut; returns (progress, consumed, bytes copied, state) where C updates strm; total_in/out not modelled
+BZ2_bzCompressInit	Bzip2.Oracle.Stream.Compress.init	part	verbosity ignored; strm == NULL and BZ_CONFIG_ERROR not modelled (precondition strm != NULL); allocations counted in Alloc (bzalloc NULL -> default_bzalloc); Option State = strm->state
+BZ2_bzCompress	Bzip2.Oracle.Stream.Compress.step	part	requires strm and strm->state valid (bzlib.c:410-414; run models stateless streams); action int = Action (.invalid otherwise); result Step = status, consumed, produced, live allocations
+BZ2_bzCompressEnd	Bzip2.Oracle.Stream.Compress.close	part	Oracle gives only the Alloc after the four frees; C also returns BZ_OK and clears strm->state; PARAM_ERROR paths (bzlib.c:471-474) not in close
+BZ2_bzDecompressInit	Bzip2.Oracle.Stream.Decompress.init	part	requires strm != NULL, small in {0,1}, verbosity 0..4 (the PARAM_ERROR checks, bzlib.c:499-501, are not modelled); small int = Bool
+BZ2_bzDecompress	Bzip2.Oracle.Stream.Decompress.step	part	next_in/avail_in/avail_out = inp/availOut (stepAt is the windowed form); requires no call after DATA_ERROR/DATA_ERROR_MAGIC/MEM_ERROR (C undefined, Oracle halted) and a valid strm->state (bzlib.c:811-815)
+BZ2_bzDecompressEnd	Bzip2.Oracle.Stream.Decompress.close	part	Oracle gives only the Alloc after freeing tt/ll16/ll4/DState; C also returns BZ_OK and clears strm->state; PARAM_ERROR paths not in close
+BZ2_bzBuffToBuffCompress	Bzip2.Oracle.Stream.Compress.run	part	the call sequence is run level wf source [(.finish, sourceLen, *destLen)] (Init, one BZ_FINISH, End); C maps BZ_FINISH_OK to BZ_OUTBUFF_FULL and sets *destLen; argument checks and malloc never failing (failAt = none) are preconditions; Bzip2.Oracle.compress differs (oneShot, workFactor 30, no output limit; Blocks.lean:37-47)
+BZ2_bzBuffToBuffDecompress	Bzip2.Oracle.Stream.Decompress.run	part	the call sequence is run small source [(sourceLen, *destLen)]; C maps BZ_OK to BZ_UNEXPECTED_EOF (avail_out > 0) or BZ_OUTBUFF_FULL and sets *destLen; argument checks and failAt = none are preconditions; decompressStream has its result classes but no output limit (Decompress.lean doc)
+myfeof		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzWriteOpen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzWrite		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzWriteClose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzWriteClose64		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzReadOpen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzReadClose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzRead		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzReadGetUnused		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+bzopen_or_bzdopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzdopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzread		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzwrite		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzflush		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzclose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+BZ2_bzerror		none	M8 stdio layer (FILE*): no Oracle function; L1 only

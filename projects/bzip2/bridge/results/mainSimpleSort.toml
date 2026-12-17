@@ -1,0 +1,8 @@
+function = "mainSimpleSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:484-555: 21 blocks, bridge/fn/mainSimpleSort/Lifted.lean."

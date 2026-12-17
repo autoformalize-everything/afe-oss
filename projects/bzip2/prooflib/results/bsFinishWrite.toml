@@ -1,0 +1,8 @@
+function = "bsFinishWrite"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.bsFinishWrite.bsFinishWrite_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/bsFinishWrite/Decomp.lean (235 lines), 4 LowIR blocks of the 19 instructions of bsFinishWriteAtom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

@@ -1,0 +1,8 @@
+function = "bsFinishWrite"
+level = "L0"
+theorems = ["Bzip2VST.Fn.bsFinishWrite.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_bsFinishWrite (clight/compress.v), from upstream/compress.c:45-54."

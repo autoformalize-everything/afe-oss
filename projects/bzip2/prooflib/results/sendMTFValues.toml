@@ -1,0 +1,8 @@
+function = "sendMTFValues"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "arm64-decompile lifts no scalar floating point: `fmov d8, x10` (+0x168, the constant 100.0 for the verbosity >= 3 report, hoisted by clang onto the main path) and scvtf/fcvt/fmul/fdiv at +0x268..+0x2ac (the report of compress.c:303) are `unsupported leaf instruction`s; the hoisted fmov is on every path, so marking blocks unreachable does not help. Needs FP support in the decompiler and in VDec's lifting certificate (setup work in ProofLib)"
+notes = "1934 instructions in objects/build/compress.o (atom sendMTFValuesAtom); relocations: 13 addLo12, 21 adrpHi21, 132 call26, 1 jump26, 15 ldst64Lo12; calls: memset x13, BZ2_bz__AssertH__fail x6, fprintf x13, BZ2_hbMakeCodeLengths x7, fputc, BZ2_hbAssignCodes, bsW x91, fprintf (tail); data: stderr x23, str1_1_offa2 x2, str1_1_offdd x2, str1_1_off106 x12, str1_1_off62 x2, str1_1_off10a x2, str1_1_off124 x2, str1_1_off133 x2, str1_1_off145 x2; indirect calls (blr): 0."

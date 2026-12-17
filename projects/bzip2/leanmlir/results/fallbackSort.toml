@@ -1,0 +1,8 @@
+function = "fallbackSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/fallbackSort/Program.lean, Bzip2LeanMLIR.Fn.fallbackSort.fn (and .sem), from upstream/blocksort.c:211-329."

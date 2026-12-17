@@ -120,16 +120,27 @@ theorem le_rsum_two (f : Nat → Nat) (n a b : Nat) (ha1 : 1 ≤ a) (ha2 : a ≤
 
 /-- `a ||| b ≤ a + b` for 32-bit values. -/
 theorem or_le_add32 (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) : a ||| b ≤ a + b := by
-  have key : ∀ A B : BitVec 64, A < 0x100000000#64 → B < 0x100000000#64 → A ||| B ≤ A + B := by
-    intro A B; bv_decide
-  have h := key (BitVec.ofNat 64 a) (BitVec.ofNat 64 b)
-    (by rw [BitVec.lt_def]; simp only [BitVec.toNat_ofNat]; omega)
-    (by rw [BitVec.lt_def]; simp only [BitVec.toNat_ofNat]; omega)
-  rw [BitVec.le_def, BitVec.toNat_or, BitVec.toNat_add] at h
-  simp only [BitVec.toNat_ofNat] at h
-  rw [Nat.mod_eq_of_lt (by omega : a < 2 ^ 64), Nat.mod_eq_of_lt (by omega : b < 2 ^ 64),
-    Nat.mod_eq_of_lt (by omega : a + b < 2 ^ 64)] at h
-  exact h
+  -- `a ||| b` is `a` plus the bits of `b` outside `a`, which add without carries.
+  have hdis : BitVec.ofNat 32 a &&& (BitVec.ofNat 32 b &&& ~~~BitVec.ofNat 32 a) = 0#32 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_zero, hi, decide_true,
+      Bool.true_and]
+    cases (BitVec.ofNat 32 a).getLsbD i <;> simp
+  have hor : BitVec.ofNat 32 a ||| (BitVec.ofNat 32 b &&& ~~~BitVec.ofNat 32 a) =
+      BitVec.ofNat 32 a ||| BitVec.ofNat 32 b := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, hi, decide_true,
+      Bool.true_and]
+    cases (BitVec.ofNat 32 a).getLsbD i <;> cases (BitVec.ofNat 32 b).getLsbD i <;> simp
+  have h1 := BitVec.toNat_add_of_and_eq_zero hdis
+  rw [BitVec.add_eq_or_of_and_eq_zero _ _ hdis, hor, BitVec.toNat_or] at h1
+  have h2 : (BitVec.ofNat 32 b &&& ~~~BitVec.ofNat 32 a).toNat ≤ (BitVec.ofNat 32 b).toNat := by
+    rw [BitVec.toNat_and]
+    exact Nat.and_le_left
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h1 h2
+  omega
 
 /-- `w &&& 0xffffff00` keeps the upper 24 bits of a 32-bit word. -/
 theorem and_mask_hi (w : Nat) (hw : w < 2 ^ 32) : w &&& 0xffffff00 = 256 * (w / 256) := by

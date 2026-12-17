@@ -46,8 +46,8 @@ theorem sbfm_ofNat (k : Nat) (hk : k < 2 ^ 31) :
     Arm64.evalBitfield .W64 .SBFM 0#64 (BitVec.ofNat 64 k) 0 31 = BitVec.ofNat 64 k := by
   rw [sbfm_sxtw, trunc_ofNat64, sext_ofNat32 k hk]
 
-theorem or_one_of_even (x : BitVec 64) (h : x &&& 1#64 = 0#64) : x ||| 1#64 = x + 1#64 := by
-  bv_decide
+theorem or_one_of_even (x : BitVec 64) (h : x &&& 1#64 = 0#64) : x ||| 1#64 = x + 1#64 :=
+  (BitVec.add_eq_or_of_and_eq_zero x 1#64 h).symm
 
 theorem ofNat_or_one (z : Nat) (hz : 2 * z + 1 < 2 ^ 64) :
     BitVec.ofNat 64 (2 * z) ||| 1#64 = BitVec.ofNat 64 (2 * z + 1) := by

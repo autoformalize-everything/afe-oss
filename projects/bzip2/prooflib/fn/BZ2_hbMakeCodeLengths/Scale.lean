@@ -30,7 +30,33 @@ open Bzip2ProofLib.Atoms.Huffman Bzip2ProofLib.Decomp.BZ2_hbMakeCodeLengths
 
 theorem scale_bv (x : BitVec 32) (hx : x.msb = false) :
     (((x.sshiftRight 8 + x >>> 31) <<< 7) &&& 4294967040#32) + 256#32 = ((x >>> 9) + 1#32) <<< 8 := by
-  bv_decide
+  have hlt : x.toNat < 2 ^ 31 := by
+    rw [BitVec.msb_eq_decide] at hx
+    simp only [decide_eq_false_iff_not, Nat.not_le] at hx
+    exact hx
+  have h31 : x >>> 31 = 0#32 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt hlt]
+    rfl
+  have hmask : (4294967040#32 : BitVec 32) = BitVec.allOnes 32 <<< 8 := by decide
+  have h9 : ((x >>> 8) <<< 7) >>> 8 = x >>> 9 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ushiftRight, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
+      BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
+      Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+    have e : x.toNat / 2 ^ 8 * 2 ^ 7 < 2 ^ 32 := by
+      have : x.toNat / 2 ^ 8 * 2 ^ 7 ≤ x.toNat := by
+        have := Nat.div_mul_le_self x.toNat (2 ^ 8)
+        have : x.toNat / 2 ^ 8 * 2 ^ 7 ≤ x.toNat / 2 ^ 8 * 2 ^ 8 :=
+          Nat.mul_le_mul_left _ (by decide)
+        omega
+      omega
+    rw [Nat.mod_eq_of_lt e]
+    simp only [Nat.reducePow]
+    omega
+  rw [BitVec.sshiftRight_eq_of_msb_false hx, h31, BitVec.add_zero, hmask,
+    ← BitVec.shiftLeft_ushiftRight, h9, BitVec.shiftLeft_add_distrib]
+  rfl
 
 theorem msb_ofNat32 (w : Nat) (hw : w < 2 ^ 31) : (BitVec.ofNat 32 w).msb = false := by
   rw [BitVec.msb_eq_decide]

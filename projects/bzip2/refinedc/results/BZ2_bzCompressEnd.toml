@@ -1,8 +1,21 @@
 function = "BZ2_bzCompressEnd"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L1"
+theorems = [
+  "bzip2rc.fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd.generated_proof_BZ2_bzCompressEnd.type_BZ2_bzCompressEnd",
+]
+oracle = "Bzip2Spec.CompressClose.compress_close"
+preconditions = [
+  "For a successful close, strm is a nonnull pointer to an exclusively owned bz_stream. Its initialized state field points to an exclusively owned EState whose initialized back-pointer points to that same stream. All other stream fields apart from bzfree and opaque have the caller's types and are returned with those types.",
+  "The EState has initialized arr1, arr2 and ftab pointers. Each is NULL or points to an exclusively owned buffer of the layout recorded for its allocation. Other EState bytes may have arbitrary contents. The stream, EState and any present buffers have disjoint owned storage.",
+  "The allocator invariant holds at the initial alloc value a. The caller supplies its allocation-release permission for the EState at its struct layout and for every present buffer at its layout.",
+  "The stream's initialized bzfree field is a callable pointer satisfying close_free for this allocator and the initialized opaque pointer (which may be NULL). For each call it takes ownership of the supplied block's bytes and release permission along with the allocator invariant. On return it supplies that invariant indexed by alloc_give of the previous allocator state. The contract permits framing out the rest of the caller's resources.",
+]
 uses = []
-blocked = ""
-notes = "L0 by setup (L0 sweep): RefinedC translates the function and Rocq builds the generated Caesium code."
+blocked = "The typed C proof applies the Rocq Oracle copy. L2 trial credit requires the Rocq–Lean differential fuzz quota (10 million inputs or 24 hours without a finding). No fleet quota result was available in this checkout."
+notes = """
+The successful close calls bzfree in arr1, arr2, ftab, EState order, skipping null buffers (bzlib.c:476-479 and bzlib_private.h:103), then clears strm->state and returns BZ_OK (bzlib.c:481-483, bzlib.h:42). The postcondition returns the allocator invariant at compress_close a when all buffers are present and applies alloc_give only for the calls made otherwise. BZ2_bzCompressInit sets the back-pointer, allocates the three separate buffers, and publishes the EState after allocation succeeds (bzlib.c:168-187, bzlib.c:203-210). It installs default_bzfree when needed (bzlib.c:165-166); that callback delegates to free for a nonnull address (bzlib.c:108-112). The proof assumes the callback contract for both default and custom allocators. The target has no direct library callees (trial/targets.tsv:43). Termination not proved.
+"""
+followups = [
+  "Move the pointer comparison typing lemma and initialized pointer-field liveness instance into the shared RefinedC library if reused by other stream functions.",
+  "Confirm the fleet differential fuzz count for the existing BZ2_bzCompressEnd harness before assigning L2 or L3 trial credit.",
+]

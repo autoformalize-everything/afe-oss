@@ -3,11 +3,14 @@
 Prove, in `projects/libpng/proofs/Png/Proofs/OracleFilter.lean` (module `Png.Proofs.OracleFilter`), that the
 oracle's mirror of libpng's filter routines (`pngrutil.c:3962-4177`) computes `png-3.md §9`'s reconstruction:
 `read_filter_row_eq_spec`: for a row and its previous row of the same size, a filter type from 0 to 4 and
-`bpp = (pixel_depth + 7) / 8` not above the row size, `Png.Spec.Filter.unfilterRow bpp ft prior row = some
+`bpp = (pixel_depth + 7) / 8` from 1 to the row size, `Png.Spec.Filter.unfilterRow bpp ft prior row = some
 (Png.Oracle.Filter.readFilterRow ri row prev ft).toList`. The two Paeth routines of libpng (one-byte pixels and
 the rest) are separate code: the theorem covers both, through the common predicate (`paeth`). The hypothesis
 `bpp <= rowbytes` is there because the Avg routine computes `rowbytes - bpp` unsigned (`pngrutil.c:3996-4021`): a
 row shorter than a pixel would wrap; no valid image has one, and the statement says so rather than hiding it.
+The hypothesis `0 < pixel_depth` is there because at `bpp = 0` libpng's `*(rp - bpp)` reads the byte being
+rewritten (`pngrutil.c:3973-3977`), where the spec's left neighbour is 0; no valid image has one either, since
+`pixel_depth = bit_depth * channels >= 1` (`pngrutil.c:966`, `png.c:2044-2049`).
 `libpng/fuzz/unit-filter` tests the same equality against the C routines.
 
 State each theorem as in `checks/proofs/oracle-filter.lean`, under the names there. Where the two sides have their own

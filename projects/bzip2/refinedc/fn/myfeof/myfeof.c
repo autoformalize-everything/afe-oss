@@ -3,6 +3,8 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import stdio from bzip2rc.fn.myfeof.myfeof
+//@rc::context `{!stdioG Σ}
 
 /*-------------------------------------------------------------*/
 /*--- Library top-level functions.                          ---*/
@@ -167,6 +169,10 @@ typedef
 
 
 /*---------------------------------------------*/
+[[rc::parameters("p : loc")]]
+[[rc::args("p @ &own<input_stream>")]]
+[[rc::returns("boolean<u8>")]]
+[[rc::ensures("own p : input_stream")]]
 static Bool myfeof ( FILE* f )
 {
    Int32 c = fgetc ( f );

@@ -2,7 +2,7 @@ import Png.Spec.Header
 
 /-! What task `libpng/spec/header` provides. -/
 
-open Png.Spec.Header
+open Png.Spec Png.Spec.Header
 
 #check @Header
 #check (parse : List UInt8 → Option Header)

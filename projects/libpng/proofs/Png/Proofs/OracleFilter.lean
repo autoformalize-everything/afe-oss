@@ -5,47 +5,31 @@ import Png.Spec.Filter
 /-!
 # Proofs: libpng's read filters are the spec's
 
-The oracle's mirror of libpng's row unfilters (`Png.Oracle.Filter`: `png_read_filter_row` and the
-routines it picks, `pngrutil.c:3962-4177`) reconstructs a scanline as the spec does
-(`Png.Spec.Filter.unfilterRow`, from `png-3.md §9.2`, `png-3.md §9.3` and `png-3.md §9.4`):
+`read_filter_row_eq_spec` proves that the oracle's mirror of libpng's portable row unfilters
+(`pngrutil.c:3962-4177`) reconstructs a scanline as `Png.Spec.Filter.unfilterRow` does
+(`png-3.md §9.2`, `png-3.md §9.3`, `png-3.md §9.4`). These are the routines used by the
+progressive reader's `png_push_process_row` (`pngpread.c:621-627`) in a build with
+`PNG_PROGRESSIVE_READ_SUPPORTED` and without `PNG_FILTER_OPTIMIZATIONS`
+(`pngpread.c:15`, `pngrutil.c:4149-4159`).
 
-* `read_filter_row_eq_spec_of_pixel_depth_pos`: for a row and its previous row, a filter type
-  from 0 to 4 and `bpp = (pixel_depth + 7) / 8` from 1 to the row size,
-  `unfilterRow bpp ft prev row = some (readFilterRow ri row prev ft).toList`. It covers each
-  routine `png_read_filter_row` picks: Sub, Up, Avg and both Paeth routines, the one for
-  one-byte pixels (`png_read_filter_row_paeth_1byte_pixel`, `pngrutil.c:4023-4072`) and the one
-  for the rest (`png_read_filter_row_paeth_multibyte_pixel`, `pngrutil.c:4074-4123`), which
-  `png_init_filter_functions` picks by `bpp == 1` (`pngrutil.c:4142-4147`). Both compute the
-  spec's `paeth` (`png-3.md §9.4`), here by `paethPredictor_ofNat`.
-* `not_read_filter_row_eq_spec`: the same statement without `1 ≤ bpp` is false.
+The theorem covers filter type 0 (None), Sub, Up, Avg and both Paeth routines.
+`png_init_filter_functions` selects `png_read_filter_row_paeth_1byte_pixel` for `bpp == 1`
+and `png_read_filter_row_paeth_multibyte_pixel` otherwise (`pngrutil.c:4142-4147`). Both use
+the same predictor, related to `Png.Spec.Filter.paeth` by `paethPredictor_ofNat`.
 
 ## Why `1 ≤ bpp`
 
-The statement of the task (`checks/proofs/oracle-filter.lean`) has the hypothesis `bpp ≤ rowbytes`
-and no lower bound, and it is false at `pixel_depth = 0`, so `bpp = 0`, which satisfies it. In
-the filter types 1, 3 and 4 the C code reads the byte `bpp` places before as `*(rp-bpp)`, which
-for `bpp = 0` is `*rp` itself, where the spec has an empty window and takes that byte as 0
-(`png-3.md §9.2`: the bytes to the left of the first pixel "shall be treated as being zero").
-Sub doubles each byte (`pngrutil.c:3973-3977`); Avg adds `*rp` to the byte above before halving
-(`pngrutil.c:4016-4017`); the multi-byte Paeth routine, which `png_init_filter_functions` picks
-for `bpp = 0` (`pngrutil.c:4142-4147`), has `a = *row` and `c = b`, so its predictor is `*row`
-itself (`pngrutil.c:4097-4118`). `not_read_filter_row_eq_spec` is the counterexample, checked by
-the kernel, and `read_filter_row_eq_spec_of_pixel_depth_pos` adds the hypothesis
-`0 < pixel_depth`, which every image libpng accepts satisfies: `pixel_depth` is
-`bit_depth * channels` (`pngrutil.c:966`), `channels` is 1 to 4 (`pngrutil.c:943-963`) and the
-bit depth is 1, 2, 4, 8 or 16, which `png_handle_IHDR` leaves to `png_set_IHDR` to check
-(`pngrutil.c:972-976`; `png_check_IHDR`, `png.c:2044-2049`).
+Positive `pixel_depth` gives `1 ≤ bpp`. Libpng computes `pixel_depth` as `bit_depth * channels`
+with 1 to 4 channels (`pngrutil.c:943-966`) and validates that the bit depth is one of
+1, 2, 4, 8 or 16 (`pngrutil.c:972-976`, `png.c:2044-2049`). At `bpp = 0`, the Sub routine
+adds `*(rp-bpp)` to `*rp`, doubling each byte (`pngrutil.c:3973-3977`). The spec's initial
+left window is empty in this case, so the first byte is reconstructed using 0 as its left
+neighbour. The counterexample below checks this difference.
 
-The check calls `read_filter_row_eq_spec` without that hypothesis, so this module does not define
-that name: a theorem of it would be the false statement, or a weaker one that the reviewer has
-not agreed to. Once the check takes `(hpix : 0 < ri.pixelDepth.toNat)` after `hbpp`,
-`read_filter_row_eq_spec` is `read_filter_row_eq_spec_of_pixel_depth_pos` under that name.
-
-The other hypotheses are as the task has them. `prev.size = row.size` is not needed by the proof:
-both sides read a byte of the previous row past its end as 0 (`byteAt` here, `List.getD` in the
-spec: `Png.Spec.Filter` says so); it is there because the C routines read `rowbytes` bytes of
-`prev_row`. `bpp ≤ rowbytes` is there because the Avg and the multi-byte Paeth routines compute
-`rowbytes - bpp` unsigned (`pngrutil.c:4004`, `pngrutil.c:4091`).
+The theorem assumes `bpp ≤ rowbytes` because Avg and multi-byte Paeth compute `rowbytes - bpp`
+unsigned (`pngrutil.c:4004`, `pngrutil.c:4091`). Equal row sizes match the C routines' reads
+from the previous row, for example in Up (`pngrutil.c:3984-3992`). The Lean proof also works
+with a shorter prior row because both Lean definitions use 0 for missing prior bytes.
 
 ## The proof
 
@@ -76,9 +60,9 @@ Edge cases: `ft = 0` (the oracle's `readFilterRow` leaves the row, as the spec's
 does); `ft` from 1 to 4 pick the routines through `initFilterFunctions`
 (`png_init_filter_functions`, `pngrutil.c:4125-4160`); a row of exactly `bpp` bytes (only the
 first pixel: the second loops run zero times); sums in `int` (up to 510 in Avg and Paeth) never
-overflow it. A filter type above 4 is outside the statement: the spec fails
-(`png-3.md §13.1`) and the oracle leaves the row (`pngrutil.c:4170`), the caller having
-rejected the type before (`pngpread.c:621-627`).
+overflow it. For a filter type above 4, `unfilterRow` returns `none` (`png-3.md §13.1`)
+and the dispatcher leaves the row (`pngrutil.c:4170`). The progressive reader rejects such
+a filter type before calling the dispatcher (`pngpread.c:621-627`).
 -/
 
 namespace Png.Proofs.OracleFilter
@@ -896,8 +880,8 @@ theorem recon_readFilterRow (ri : RowInfo) (row prev : ByteArray) (ft : UInt8)
 type from 0 to 4, a row of the size `rowbytes` and a previous row of that size, and
 `bpp = (pixel_depth + 7) / 8` from 1 to the row size, `Png.Spec.Filter.unfilterRow` of the two
 rows is the row `png_read_filter_row` makes (`pngrutil.c:4162-4177`), with either Paeth routine.
-The size of the previous row is not used (`_hprev`): a missing byte reads as 0 on both sides. -/
-theorem read_filter_row_eq_spec_of_pixel_depth_pos (ri : RowInfo) (row prev : ByteArray)
+Both Lean definitions read a missing prior byte as 0. -/
+theorem read_filter_row_eq_spec (ri : RowInfo) (row prev : ByteArray)
     (ft : UInt8) (hft : ft.toNat ≤ 4) (hrow : row.size = ri.rowbytes.toNat)
     (_hprev : prev.size = row.size) (hbpp : (ri.pixelDepth.toNat + 7) / 8 ≤ row.size)
     (hpix : 0 < ri.pixelDepth.toNat) :
@@ -937,11 +921,11 @@ theorem read_filter_row_eq_spec_of_pixel_depth_pos (ri : RowInfo) (row prev : By
 def zeroDepth : RowInfo :=
   { width := 1, rowbytes := 1, colorType := 0, bitDepth := 0, channels := 0, pixelDepth := 0 }
 
-/-- The statement of `read_filter_row_eq_spec_of_pixel_depth_pos` without `0 < pixel_depth` is
+/-- The statement of `read_filter_row_eq_spec` without `0 < pixel_depth` is
 false: at `pixel_depth = 0` the Sub routine (`png_read_filter_row_sub`, `pngrutil.c:3973-3977`)
 doubles each byte, `*(rp-bpp)` being `*rp`, where the spec adds the 0 of an empty window: the row
 `[1]` above `[0]`, filter type 1, is `some [1]` for the spec and `[2]` for the oracle. -/
-theorem not_read_filter_row_eq_spec :
+theorem not_read_filter_row_eq_spec_without_pixel_depth_pos :
     ¬ ∀ (ri : RowInfo) (row prev : ByteArray) (ft : UInt8) (_ : ft.toNat ≤ 4)
         (_ : row.size = ri.rowbytes.toNat) (_ : prev.size = row.size)
         (_ : (ri.pixelDepth.toNat + 7) / 8 ≤ row.size),

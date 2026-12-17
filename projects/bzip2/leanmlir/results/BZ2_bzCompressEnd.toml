@@ -1,8 +1,43 @@
 function = "BZ2_bzCompressEnd"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+theorems = ["Bzip2LeanMLIR.Fn.BZ2_bzCompressEnd.bzCompressEnd_refines"]
+oracle = "Bzip2.Oracle.Stream.Compress.close"
+preconditions = [
+  "The argument is a defined pointer p into a nonzero live block. The stream can be embedded at any offset. Its state, bzfree and opaque fields at byte offsets 48, 64 and 72 hold the pointers e, fp and ctx.",
+  "The EState at e holds the back pointer p at byte offset 0, and arr1, arr2 and ftab pointers a, b and c at offsets 24, 32 and 40. Each Field in either structure is an eight-byte SLLVM pointer encoding in a live block. Its end relative to the block is at most the block length and at most 2^64.",
+  "All three arrays are non-null. Each of a, b, c and e is the base (offset zero) of a live block with nonzero id. These four ids and the id of the stream block are pairwise distinct.",
+  "The caller's allocator pool is a duplicate-free list of block ids containing all four allocations. Other tracked blocks may be live or dead.",
+  "FreeSpec on Env X requires non-null fp. In any memory, for each live nonzero block in the pool with base q, X.callPtr at fp with the two pointer arguments ctx and q returns void, marking only that block dead and preserving the fresh id counter. There is no restriction on ctx, which may be null.",
+  "The Oracle compressor state and the allocator's pending failure schedule failIn are arbitrary.",
+]
 uses = []
-blocked = ""
-notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_bzCompressEnd/Program.lean, Bzip2LeanMLIR.Fn.BZ2_bzCompressEnd.fn (and .sem), from upstream/bzlib.c:468-484."
+terminates = true
+blocked = """L4 needs an existing Oracle-to-Spec theorem about the allocator returned by
+Compress.close. There is no such theorem or corresponding allocator specification in Bzip2.Spec.
+Bzip2/Proofs/StreamInvariance/RunChunks/Calls.lean:136-145 uses close to express the last step
+of Compress.run. Its run_spec at lines 159-167 proves the last status and a property of output,
+without a Spec result for the live allocations."""
+notes = """The theorem runs sem X of the imported CFG (bzlib.c:468-484). It proves termination
+without UB, BZ_OK, and the whole final memory. The callbacks retire arr1, arr2, ftab and EState
+in order (bzlib.c:476-479), then the store clears only strm->state (bzlib.c:481). Field proves
+that the new pointer decodes to null. Refines.lean counts live blocks in the same pool in both
+memories and proves the count drops by exactly four. With failIn carried unchanged, the resulting
+Alloc equals Compress.close on the original Alloc for every compressor state
+(oracle/Bzip2/Oracle/Stream/Compress.lean:250-253).
+
+The initialized case follows bzlib.c:165-187 and bzlib.c:203. Both library callers select
+the default callbacks at initialization (bzlib.c:946-954 and bzlib.c:1270-1275). The stream may
+be a field of bzFile (bzlib.c:1084) or a local (bzlib.c:1288-1296). L3 has no direct library
+callees. BZFREE calls through a function pointer (bzlib_private.h:103). Steps.lean and Safe.lean
+use FreeSpec at each call, proving that its argument is still live. The model covers the effect
+of ordinary free (default_bzfree at bzlib.c:109-112). Custom callbacks that write other blocks
+are outside this contract.
+
+Safe.lean also proves safe for any subset of null arrays, skipping their frees, and param_error
+for a null stream, a null state or a mismatched back pointer (bzlib.c:471-474). The error cases
+need only the fields read before rejection and return BZ_PARAM_ERROR with unchanged memory for
+any X. These extra cases are outside Compress.close. Spec.lean supplies callee_eq for callers.
+
+Follow-ups for the shared library include the Field load and store lemmas and single-block
+release model in Memory.lean, CFG step composition (Next.returns), unfolding select in
+sllvm_denote as in Steps.lean, and the live-block counting lemmas in Refines.lean."""

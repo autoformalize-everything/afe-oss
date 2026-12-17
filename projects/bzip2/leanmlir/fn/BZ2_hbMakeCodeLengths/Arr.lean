@@ -149,11 +149,13 @@ theorem off_word (j : Nat) (h : j < 2 ^ 31) :
   have := offset_word 0 j h (by simp; omega)
   simpa using this
 
-/-! ### Blocks below the allocas are untouched -/
+/-! ### Blocks other than the allocas' are untouched -/
 
-/-- `s'` has `s`'s allocator and the same blocks as `s` at every id below `a`. -/
+/-- `s'` has `s`'s allocator and the same blocks as `s` at every id but `a`, `a + 1` and
+`a + 2` (the three local arrays). -/
 def Same (s s' : GlobalState) (a : Nat) : Prop :=
-  s'.alloc = s.alloc ∧ ∀ b : BlockId, b.id < a → s'.mem.mem[b]? = s.mem.mem[b]?
+  s'.alloc = s.alloc ∧
+    ∀ b : BlockId, (b.id < a ∨ a + 3 ≤ b.id) → s'.mem.mem[b]? = s.mem.mem[b]?
 
 theorem Same.refl (s : GlobalState) (a : Nat) : Same s s a := ⟨rfl, fun _ _ => rfl⟩
 
@@ -164,12 +166,12 @@ theorem Same.trans {s1 s2 s3 : GlobalState} {a : Nat} (h12 : Same s1 s2 a) (h23 
 theorem Same.bits {s s' : GlobalState} {a : Nat} (h : Same s s' a) {b : BlockId} {off w : Nat}
     {v : BitVec w} (hv : Bits s b off w v) (hb : b.id < a) : Bits s' b off w v := by
   obtain ⟨n, B, h1, h2, h3⟩ := hv
-  exact ⟨n, B, (h.2 b hb).trans h1, h2, h3⟩
+  exact ⟨n, B, (h.2 b (Or.inl hb)).trans h1, h2, h3⟩
 
 theorem Same.live {s s' : GlobalState} {a : Nat} (h : Same s s' a) {p : Pointer} {m : Nat}
     (hp : Live s p m) (hb : p.id.id < a) : Live s' p m := by
   obtain ⟨n, B, h1, h2⟩ := hp
-  exact ⟨n, B, (h.2 p.id hb).trans h1, h2⟩
+  exact ⟨n, B, (h.2 p.id (Or.inl hb)).trans h1, h2⟩
 
 theorem Same.words {s s' : GlobalState} {a : Nat} (h : Same s s' a) {p : Pointer} {n : Nat}
     {v : Array Int} (hp : Words s p n v) (hb : p.id.id < a) : Words s' p n v :=
@@ -188,31 +190,31 @@ theorem Stored.get_ne {s s' : GlobalState} {b : BlockId} {off w : Nat} {v : BitV
       exact h3 i (fun hw => hb hw.1)
     rw [this]
 
-/-- A store into a block at id `a` or above keeps the blocks below `a`. -/
+/-- A store into a block with id in `a .. a + 2` keeps the other blocks. -/
 theorem Stored.sameBelow {s s' : GlobalState} {b : BlockId} {off w : Nat} {v : BitVec w}
-    (hS : Stored s s' b off w v) {a : Nat} (hb : a ≤ b.id) : Same s s' a :=
-  ⟨hS.frame.1, fun b' hb' => hS.get_ne (fun e => by subst e; omega)⟩
+    (hS : Stored s s' b off w v) {a : Nat} (hb : a ≤ b.id) (hb' : b.id < a + 3) : Same s s' a :=
+  ⟨hS.frame.1, fun b' hb'' => hS.get_ne (fun e => by subst e; omega)⟩
 
 theorem Mem3.storeH {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 s a H W P)
     {k : Nat} (hk : k < 260) (o : BitVec 64) (ho : o.toNat = 4 * k) (x : Int) :
     ∃ s', (liftM (SLLVM.store (.value ⟨⟨a⟩, o⟩) (.value (BitVec.ofInt 32 x))) : EffectM Unit) s =
       .value ((), s') ∧ Mem3 s' a (Function.update H k x) W P ∧ Same s s' a := by
   obtain ⟨s', e, hS⟩ := m.h.store hk o ho (BitVec.ofInt 32 x)
-  exact ⟨s', e, m.setH hS, hS.sameBelow (le_refl _)⟩
+  exact ⟨s', e, m.setH hS, hS.sameBelow (le_refl _) (by simp)⟩
 
 theorem Mem3.storeW {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 s a H W P)
     {k : Nat} (hk : k < 516) (o : BitVec 64) (ho : o.toNat = 4 * k) (x : Int) :
     ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 1⟩, o⟩) (.value (BitVec.ofInt 32 x))) : EffectM Unit) s =
       .value ((), s') ∧ Mem3 s' a H (Function.update W k x) P ∧ Same s s' a := by
   obtain ⟨s', e, hS⟩ := m.w.store hk o ho (BitVec.ofInt 32 x)
-  exact ⟨s', e, m.setW hS, hS.sameBelow (by simp)⟩
+  exact ⟨s', e, m.setW hS, hS.sameBelow (by simp) (by simp)⟩
 
 theorem Mem3.storeP {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 s a H W P)
     {k : Nat} (hk : k < 516) (o : BitVec 64) (ho : o.toNat = 4 * k) (x : Int) :
     ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 2⟩, o⟩) (.value (BitVec.ofInt 32 x))) : EffectM Unit) s =
       .value ((), s') ∧ Mem3 s' a H W (Function.update P k x) ∧ Same s s' a := by
   obtain ⟨s', e, hS⟩ := m.p.store hk o ho (BitVec.ofInt 32 x)
-  exact ⟨s', e, m.setP hS, hS.sameBelow (by simp)⟩
+  exact ⟨s', e, m.setP hS, hS.sameBelow (by simp) (by simp)⟩
 
 /-! ### The three `alloca`s of the entry block -/
 
@@ -244,25 +246,27 @@ theorem mem3_alloc3 (s : GlobalState) :
     simp only [allocState_next, ne_eq, BlockId.mk.injEq] <;> omega
 
 /-- The entry block keeps the blocks below `a`. -/
-theorem same_alloc3 (s : GlobalState) (b : BlockId) (hb : b.id < s.alloc.nextFreeBlock) :
+theorem same_alloc3 (s : GlobalState) (b : BlockId)
+    (hb : b.id < s.alloc.nextFreeBlock ∨ s.alloc.nextFreeBlock + 3 ≤ b.id) :
     (alloc3 s).mem.mem[b]? = s.mem.mem[b]? := by
-  have ne : ∀ j, b ≠ ⟨s.alloc.nextFreeBlock + j⟩ := fun j e => by
+  have ne : ∀ j, j < 3 → b ≠ ⟨s.alloc.nextFreeBlock + j⟩ := fun j hj e => by
     have := congrArg BlockId.id e
     simp only at this
     omega
   unfold alloc3
-  rw [allocState_ne _ _ _ (by simpa using ne 2), allocState_ne _ _ _ (by simpa using ne 1),
-    allocState_ne _ _ _ (by simpa using ne 0)]
+  rw [allocState_ne _ _ _ (by simpa using ne 2 (by omega)),
+    allocState_ne _ _ _ (by simpa using ne 1 (by omega)),
+    allocState_ne _ _ _ (by simpa using ne 0 (by omega))]
 
 theorem Bits.alloc3 {s : GlobalState} {b : BlockId} {off w : Nat} {v : BitVec w}
     (h : Bits s b off w v) (hb : b.id < s.alloc.nextFreeBlock) : Bits (alloc3 s) b off w v := by
   obtain ⟨n, B, h1, h2, h3⟩ := h
-  exact ⟨n, B, (same_alloc3 s b hb).trans h1, h2, h3⟩
+  exact ⟨n, B, (same_alloc3 s b (Or.inl hb)).trans h1, h2, h3⟩
 
 theorem Live.alloc3 {s : GlobalState} {p : Pointer} {m : Nat} (h : Live s p m)
     (hb : p.id.id < s.alloc.nextFreeBlock) : Live (alloc3 s) p m := by
   obtain ⟨n, B, h1, h2⟩ := h
-  exact ⟨n, B, (same_alloc3 s p.id hb).trans h1, h2⟩
+  exact ⟨n, B, (same_alloc3 s p.id (Or.inl hb)).trans h1, h2⟩
 
 theorem Words.alloc3 {s : GlobalState} {p : Pointer} {n : Nat} {v : Array Int}
     (h : Words s p n v) (hb : p.id.id < s.alloc.nextFreeBlock) : Words (alloc3 s) p n v :=

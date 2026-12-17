@@ -249,7 +249,7 @@ theorem pass_len_size (W L : Array Nat) (α maxLen : Nat) :
 /-- The outer loop (`huffman.c:82-147`) from block 5 to the return (block 53), by strong
 induction on the leaves' total count `leafSum`: a trip that finds a length above `maxLen` (with
 `maxLen ≥ 15`) makes it smaller (`pass_spec`, `flatten_dec`). The lengths at the return are the
-model's `outerLoop`'s. -/
+model's `outerLoop`'s, and there are `alphaSize` of them. -/
 theorem outer_run {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
     (sN α T maxLen : Nat) (hα : 1 ≤ α) (hα258 : α ≤ 258) (hT : T + α ≤ 2 ^ 23)
@@ -261,6 +261,7 @@ theorem outer_run {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       Wm.length = 516 → Hm.length = 260 → Pm.length = 516 →
       Rel Wm (W.set! 0 0) α → Hm[0]! = 0#32 → L.size = α → Lb.length = α →
       (∀ (Lb' : List (BitVec 8)) (Wm' Hm' Pm' : List (BitVec 32)), Lb'.length = α →
+        (outerLoop α maxLen W L).2.size = α →
         (∀ k, k < α → Lb'[k]! = BitVec.ofNat 8 (outerLoop α maxLen W L).2[k]!) →
         Wm'.length = 516 → Hm'.length = 260 → Pm'.length = 516 →
         (FnSpecAt onExit (cfg.symAddr 1) (memsetSpec sN) ∗
@@ -286,7 +287,8 @@ theorem outer_run {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       hWrel hH0 hLs hLb R hchk ?_ ?_
     · intro htl Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3
       rw [outerLoop_done α maxLen W L htl] at hk
-      exact hk Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3
+      exact hk Lb' Wm' Hm' Pm' hLb' (by show (pass W α maxLen L).2.1.size = α
+                                        rw [pass_len_size, hLs]) hrel' l1 l2 l3
     · intro htl Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3 hrelW hH0'
       rw [outerLoop_next α maxLen W L htl] at hk
       obtain ⟨i, hi1, hi2, hi⟩ := hbig htl h15

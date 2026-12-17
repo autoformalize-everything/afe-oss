@@ -58,5 +58,5 @@ result's `debug`.
 
 This task was held from 2026-12-04 to 2026-12-17: `tools/verify.sh` failed on master, in no file of
 this task, because `tests/Png/Test/DecoderZlib.lean` and `SpecZlib.lean` declared the same names at the
-root (`lean_audit.py` imports every module together). Each is now in its own namespace. Run the
+root (`lean_audit.py` imports every module together). Each is now in its own namespace (afe-oss#191). Run the
 task as written; an earlier attempt's PR may hold work to reuse.

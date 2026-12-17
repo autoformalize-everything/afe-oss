@@ -44,14 +44,17 @@ Definition stream_state (sh : share) (stream state : val) : mpred :=
   (field_at_ sh stream_type [StructField _next_in] stream *
    field_at sh stream_type [StructField _state] state stream)%logic.
 
-Definition state_owner (v : reptype estate_type) : val :=
-  proj_reptype estate_type [StructField _strm] v.
-Definition state_arr1 (v : reptype estate_type) : val :=
-  proj_reptype estate_type [StructField _arr1] v.
-Definition state_arr2 (v : reptype estate_type) : val :=
-  proj_reptype estate_type [StructField _arr2] v.
-Definition state_ftab (v : reptype estate_type) : val :=
-  proj_reptype estate_type [StructField _ftab] v.
+(** Compute the generated struct's representation and four projections once.
+    This keeps symbolic execution from repeatedly reducing the composite table. *)
+Definition estate_contents := Eval vm_compute in (reptype estate_type).
+Definition state_owner :=
+  Eval vm_compute in (fun v : estate_contents => proj_reptype estate_type [StructField _strm] v).
+Definition state_arr1 :=
+  Eval vm_compute in (fun v : estate_contents => proj_reptype estate_type [StructField _arr1] v).
+Definition state_arr2 :=
+  Eval vm_compute in (fun v : estate_contents => proj_reptype estate_type [StructField _arr2] v).
+Definition state_ftab :=
+  Eval vm_compute in (fun v : estate_contents => proj_reptype estate_type [StructField _ftab] v).
 
 (** The witnesses needed for the three parameter errors and for teardown. *)
 Inductive end_call :=
@@ -59,7 +62,7 @@ Inductive end_call :=
 | null_state (sh : share) (stream : val)
 | wrong_stream (sh owner_sh : share) (stream state owner : val) (a : alloc)
 | close_stream (sh : share) (stream state callback opaque : val)
-    (contents : reptype estate_type) (n1 n2 nf : Z)
+    (contents : estate_contents) (n1 n2 nf : Z)
     (a : alloc).
 
 Definition stream_arg (call : end_call) : val :=

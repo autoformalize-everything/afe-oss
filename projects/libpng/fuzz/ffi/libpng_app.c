@@ -4,17 +4,18 @@
    libpng is driven as the PLAN says:
 
    1. A read struct and an info struct in the default configuration, so that benign errors are
-      warnings (pngread.c:61-62). The error function `longjmp`s to the setjmp in
-      libpng_app_decode; the warning function drops the warning. libpng's progressive reader gets
-      the whole input in one png_process_data call (pngpread.c:49-62).
+      warnings (pngread.c:61-62, pngerror.c:308-319). The error function jumps back to
+      libpng_app_decode. The warning function counts warnings for this decode. They do not
+      affect the outcome. The progressive reader gets the whole input in one png_process_data
+      call (pngpread.c:49-62).
    2. The info callback, the first time it runs (a late IDAT makes libpng call it again,
       pngpread.c:269-278, and a second png_start_read_image is an error: png_app_error,
       pngread.c:209-215, is a warning only after png_set_benign_errors, which this application
       does not call: pngset.c:1936-1938, pngerror.c:350-361): png_get_IHDR, then
       png_start_read_image once. No png_set_* transform is called, so rows arrive as stored, in
       the compact form of their pass for an interlaced image (png_push_process_row,
-      pngpread.c:608-836, expands them only under PNG_INTERLACE, which png_set_interlace_handling
-      sets).
+      pngpread.c:654-661, pngpread.c:830-835, expands them only under PNG_INTERLACE, which
+      png_set_interlace_handling sets in pngtrans.c:127-134).
    3. The row callback: a row with `new_row` NULL is ignored (libpng gives NULL only for the rows
       png_set_interlace_handling asks it to expand: pngpread.c:654-829); any other row is kept.
    4. The end callback (IEND, pngpread.c:249-256): png_get_PLTE and png_get_tRNS.
@@ -51,6 +52,7 @@ typedef struct {
     int have_info; /* the info callback has run */
     int have_end;  /* the end callback has run */
     int failed;    /* the application failed (out of memory): there is no outcome to give */
+    size_t warnings;
 
     /* The header, as png_get_IHDR gave it at the first info callback. */
     png_uint_32 width, height;
@@ -120,8 +122,23 @@ static void app_error(png_structp png_ptr, png_const_charp message)
 
 static void app_warning(png_structp png_ptr, png_const_charp message)
 {
-    (void)png_ptr;
+    app_state *a = png_get_error_ptr(png_ptr);
     (void)message;
+    a->warnings++;
+}
+
+/* Samples per pixel (png-3.md §11.2.1, pngrutil.c:943-963). Invalid types claim no samples
+   for the skip check. png_check_IHDR rejects them (png.c:2051-2056, png.c:2120-2121). */
+static unsigned channels_of(int color_type)
+{
+    switch (color_type) {
+    case PNG_COLOR_TYPE_GRAY:
+    case PNG_COLOR_TYPE_PALETTE: return 1;
+    case PNG_COLOR_TYPE_RGB: return 3;
+    case PNG_COLOR_TYPE_GRAY_ALPHA: return 2;
+    case PNG_COLOR_TYPE_RGB_ALPHA: return 4;
+    default: return 0;
+    }
 }
 
 static void info_callback(png_structp png_ptr, png_infop info_ptr)
@@ -135,14 +152,9 @@ static void info_callback(png_structp png_ptr, png_infop info_ptr)
     a->have_info = 1;
     png_get_IHDR(png_ptr, info_ptr, &width, &height, &bit_depth, &color_type, &interlace_type,
                  NULL, NULL);
-    switch (color_type) {
-    case PNG_COLOR_TYPE_GRAY: a->channels = 1; break;
-    case PNG_COLOR_TYPE_RGB: a->channels = 3; break;
-    case PNG_COLOR_TYPE_PALETTE: a->channels = 1; break;
-    case PNG_COLOR_TYPE_GRAY_ALPHA: a->channels = 2; break;
-    case PNG_COLOR_TYPE_RGB_ALPHA: a->channels = 4; break;
-    default: png_error(png_ptr, "colour type"); /* png_check_IHDR has rejected it */
-    }
+    a->channels = channels_of(color_type);
+    if (a->channels == 0)
+        png_error(png_ptr, "colour type");
     a->width = width;
     a->height = height;
     a->bit_depth = bit_depth;
@@ -208,8 +220,9 @@ static void end_callback(png_structp png_ptr, png_infop info_ptr)
             a->palette[3 * i + 2] = palette[i].blue;
         }
     }
-    /* png_get_tRNS (pngget.c:1211-1254): the alpha values of a palette image, the colour of a
-       grey or truecolour one; no other colour type has a tRNS chunk (png_handle_tRNS drops it). */
+    /* png_get_tRNS returns palette alpha values or a grey or truecolour key
+       (pngget.c:1211-1254). For images with an alpha channel, png_handle_tRNS
+       discards the chunk (pngrutil.c:1758-1763). */
     if (png_get_tRNS(png_ptr, info_ptr, &trans_alpha, &num_trans, &trans_color) != 0) {
         if (a->color_type == PNG_COLOR_TYPE_PALETTE) {
             if (trans_alpha != NULL && num_trans > 0 && num_trans <= 256) {
@@ -244,7 +257,7 @@ static void put32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)v;
 }
 
-/* Sample `k` of a row of `bit_depth`-bit samples, packed from the most significant bit. */
+/* Sample `k` of a row packed from the most significant bit (png-3.md §7.2). */
 static unsigned sample_of(const uint8_t *row, size_t k, int bit_depth)
 {
     if (bit_depth == 16)
@@ -343,7 +356,7 @@ int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *o
     a = calloc(1, sizeof *a);
     if (a == NULL)
         return LIBPNG_APP_FAILED;
-    png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, app_error, app_warning);
+    png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, a, app_error, app_warning);
     info_ptr = png_ptr != NULL ? png_create_info_struct(png_ptr) : NULL;
     if (info_ptr == NULL) {
         png_destroy_read_struct(&png_ptr, NULL, NULL);
@@ -400,25 +413,19 @@ int libpng_app_skip(const uint8_t *data, size_t size)
         uint32_t length = get32(data + pos);
         size_t room = size - pos - 8;
 
-        if (memcmp(data + pos + 4, "IHDR", 4) == 0) {
-            uint64_t channels, h;
-            if (length != 13 || room < 13)
-                return 0;
-            switch (data[pos + 17]) { /* the colour type */
-            case PNG_COLOR_TYPE_GRAY: channels = 1; break;
-            case PNG_COLOR_TYPE_RGB: channels = 3; break;
-            case PNG_COLOR_TYPE_PALETTE: channels = 1; break;
-            case PNG_COLOR_TYPE_GRAY_ALPHA: channels = 2; break;
-            case PNG_COLOR_TYPE_RGB_ALPHA: channels = 4; break;
-            default: return 0;
-            }
-            /* width * height * channels > L (L = 2^24) without overflow: h = height * channels
-               is below 2^34, and width * h > L exactly when width > L / h (integer division). */
-            h = (uint64_t)get32(data + pos + 12) * channels;
-            return h != 0 && get32(data + pos + 8) > LIBPNG_APP_MAX_SAMPLES / h;
-        }
+        /* The progressive reader needs the full IHDR, including its four CRC bytes,
+           before it handles the chunk (pngpread.c:27-29, pngpread.c:240-246). */
         if (length > 0x7fffffffu || (uint64_t)length + 4 > room)
             return 0;
+        if (memcmp(data + pos + 4, "IHDR", 4) == 0) {
+            uint64_t h;
+            if (length != 13)
+                return 0;
+            /* width * height * channels > L (L = 2^24) without overflow: h = height * channels
+               is below 2^34, and width * h > L exactly when width > L / h (integer division). */
+            h = (uint64_t)get32(data + pos + 12) * channels_of(data[pos + 17]);
+            return h != 0 && get32(data + pos + 8) > LIBPNG_APP_MAX_SAMPLES / h;
+        }
         pos += 12 + (size_t)length;
     }
     return 0;

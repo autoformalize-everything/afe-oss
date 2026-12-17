@@ -1,8 +1,6 @@
-/* The reference application over libpng (docs/PLAN.md, "The reference application"): what
-   "libpng's outcome" for a datastream is. libpng does not decode a PNG, it calls an application
-   back; this is the small application whose callbacks define the outcome, in C over the library.
-   It exists twice: here, and in Lean over the oracle's events (Png.Oracle.App.assemble). The
-   `read` harness compares the two on every input.
+/* The reference application over libpng (docs/PLAN.md, "The reference application").
+   It assembles the progressive reader's callbacks into a single outcome for comparison
+   with the planned Lean assembly of the oracle's events (Png.Oracle.App.assemble).
 
    The outcome is returned as the canonical bytes of Png.Spec.Outcome.encode (docs/PLAN.md, "How
    the decoder and the oracle meet"):
@@ -39,18 +37,17 @@ extern "C" {
 #define LIBPNG_APP_MAX_SAMPLES ((uint64_t)1 << 24)
 
 /* Runs libpng's progressive reader (`png_process_data`, the whole input in one call) on the
-   datastream `data[0..size)`, in libpng's default configuration (benign errors are warnings:
-   pngread.c:61-62, the user limits 1,000,000 by 1,000,000, no transform), and returns the outcome
-   in the canonical bytes: on LIBPNG_APP_OK `*out` is a malloc'd buffer of `*out_size` (at least
-   one) bytes, which the caller releases with `free`. On any other status `*out` is NULL and
-   `*out_size` 0.
+   datastream `data[0..size)`, in libpng's default configuration with no transforms. Benign
+   errors are warnings (pngread.c:61-62, pngerror.c:308-319). On LIBPNG_APP_OK `*out` holds
+   the canonical bytes in a malloc'd buffer of `*out_size` (at least one) bytes, which the
+   caller releases with `free`. On failure, if both output arguments are valid, `*out` is NULL
+   and `*out_size` is 0.
 
-   The outcome is an image only if libpng raised no error (errors `longjmp` to the application;
-   warnings are dropped), the info callback ran, the end callback ran and every row of the image
-   arrived (its height for a non-interlaced image, the rows of the non-empty Adam7 passes for an
-   interlaced one: "every row arrived" is the application's rule and not libpng's, which can end
-   without error having delivered fewer: docs/PLAN.md). Rows are delivered as stored, pass by pass
-   for an interlaced image, and the application places each pixel itself (png-3.md §8.1).
+   Warnings are counted per decode and omitted from the outcome. Errors `longjmp` to the
+   application. The outcome is an image only if libpng raised no error, both the info and end
+   callbacks ran and every row arrived. The application requires one row per scanline for a
+   non-interlaced image and every row of each non-empty pass for Adam7. It places each pixel
+   itself (png-3.md §8.1).
 
    The application never allocates by the header's claim: it keeps the rows as they arrive and
    builds the output only once all have. (libpng's own row buffers are libpng's: they follow the
@@ -62,10 +59,10 @@ int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *o
 /* Whether the harnesses should skip this input: whether the first IHDR chunk of the datastream
    claims more than LIBPNG_APP_MAX_SAMPLES samples (width * height * channels, with the channels
    of its colour type: 1, 3, 1, 2, 4 for the types 0, 2, 3, 4, 6; an invalid colour type claims
-   none). The chunks are walked by their length fields from byte 8, as libpng reads them; the
-   walk ends at the first chunk that does not lie whole inside the input, and an IHDR that is not
-   13 bytes long or is cut short claims nothing (libpng rejects the first and never reads the
-   second). The signature is not checked. Returns 1 to skip, 0 to run. */
+   none). Walk chunks by length from byte 8, stopping at the first incomplete chunk. The
+   progressive reader requires 13 IHDR data bytes and all four CRC bytes before handling IHDR
+   (pngpread.c:27-29, pngpread.c:240-246). A short or wrong-length IHDR claims nothing.
+   The guard checks neither the signature nor the CRC value. Returns 1 to skip, 0 to run. */
 int libpng_app_skip(const uint8_t *data, size_t size);
 
 #ifdef __cplusplus

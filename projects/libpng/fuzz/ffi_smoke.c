@@ -548,7 +548,10 @@ static void put_chunk(buf *png, const char *type, const buf *data)
     buf_be32(png, (uint32_t)data->n);
     buf_put(png, type, 4);
     buf_put(png, data->p, data->n);
-    crc = crc32(crc, data->p, (uInt)data->n);
+    /* Empty chunks keep the CRC of the type (png-3.md §5.3). A NULL buffer would
+       ask crc32 for its initial value. */
+    if (data->n != 0)
+        crc = crc32(crc, data->p, (uInt)data->n);
     buf_be32(png, (uint32_t)crc);
 }
 
@@ -674,6 +677,11 @@ static int check_images(void)
                          interlaced ? "Adam7" : "not interlaced");
                 make_image(&png, &want, sizes[s][0], sizes[s][1], types[t][1], types[t][0],
                            interlaced);
+                /* The progressive reader only warns about a bad IEND CRC
+                   (pngrutil.c:1098-1103, pngrutil.c:342-353). Check the chunk itself. */
+                if (png.n < 12 || memcmp(png.p + png.n - 12,
+                                         data_minimal + sizeof data_minimal - 12, 12) != 0)
+                    fail("%s: wrong IEND chunk", name);
                 check_app(name, png.p, png.n, want.p, want.n);
                 free(png.p);
                 free(want.p);
@@ -684,10 +692,9 @@ static int check_images(void)
 
 /* A header, as libpng_app_skip reads it: the signature, then an IHDR chunk (and a chunk before
    it, when `before` is not zero) for the given dimensions and colour type. */
-static int skip_of(uint32_t w, uint32_t h, int ctype, uint32_t ihdr_length, int before)
+static buf make_header(uint32_t w, uint32_t h, int ctype, uint32_t ihdr_length, int before)
 {
     buf b = {0};
-    int skip;
 
     buf_put(&b, "\x89PNG\r\n\x1a\n", 8);
     if (before) {
@@ -706,7 +713,13 @@ static int skip_of(uint32_t w, uint32_t h, int ctype, uint32_t ihdr_length, int 
     buf_u8(&b, 0);
     buf_u8(&b, 0);
     buf_be32(&b, 0);
-    skip = libpng_app_skip(b.p, b.n);
+    return b;
+}
+
+static int skip_of(uint32_t w, uint32_t h, int ctype, uint32_t ihdr_length, int before)
+{
+    buf b = make_header(w, h, ctype, ihdr_length, before);
+    int skip = libpng_app_skip(b.p, b.n);
     free(b.p);
     return skip;
 }
@@ -734,6 +747,12 @@ static void check_skips(void)
     check_skip("small after a chunk before the IHDR", skip_of(50, 50, 0, 13, 1), 0);
     check_skip("no input", libpng_app_skip(NULL, 0), 0);
     check_skip("eight bytes", libpng_app_skip((const uint8_t *)"\x89PNG\r\n\x1a\n", 8), 0);
+
+    buf large = make_header(4096, 4097, 0, 13, 0);
+    for (size_t n = 0; n < large.n; n++)
+        check_skip("incomplete IHDR", libpng_app_skip(large.p, n), 0);
+    check_skip("complete IHDR", libpng_app_skip(large.p, large.n), 1);
+    free(large.p);
 }
 
 static void check_apps(void)

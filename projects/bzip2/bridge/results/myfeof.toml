@@ -8,9 +8,13 @@ theorems = [
 ]
 oracle = ""
 preconditions = [
-  "For the stream pointer f and initial memory m, the environment's fgetc(f) returns a 32-bit integer c and memory m1 without stopping (bzlib.c:908).",
-  "Only if c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 returns a 32-bit integer and memory m2 without stopping (bzlib.c:909-910). The integer may itself be EOF. Neither call has to preserve memory.",
-  "For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument and the same stdio assumptions.",
+  """For the stream pointer f and initial memory m, the environment's fgetc(f) returns \
+  a 32-bit integer c and memory m1 normally (bzlib.c:908).""",
+  """If c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 must return \
+  a 32-bit integer and memory m2 normally (bzlib.c:909-910). Its result may be EOF. \
+  When c is EOF there is no assumption on ungetc. Neither call has to preserve memory.""",
+  """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
+  and the same stdio assumptions.""",
 ]
 uses = []
 blocked = ""

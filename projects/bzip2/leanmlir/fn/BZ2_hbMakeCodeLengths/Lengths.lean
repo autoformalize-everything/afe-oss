@@ -3,7 +3,7 @@ import BZ2_hbMakeCodeLengths.MergeLoop
 /-!
 # `BZ2_hbMakeCodeLengths`: the lengths loop (`huffman.c:114-121`, nodes 41 to 44)
 
-For each leaf `i` the C walks up `parent` (nodes 42 and 43, `huffman.c:117-118`) and stores the
+For each leaf `i` the C walks up `parent` (nodes 42 and 43, `huffman.c:118`) and stores the
 number of steps in `len[i-1]` (node 44, `huffman.c:119-120`). `walk_loop` follows the Oracle's
 `Chain.Reaches`, which `Walk.walkLoop_spec` gives for the Oracle's walk; `lengths_loop` is the
 fold of `Walk.lengthStep` (`Walk.lengthsLoop_eq`).
@@ -28,7 +28,7 @@ theorem reaches_le {p : Array Nat} {N : Nat} (hv : ∀ x : Nat, p[x]! ≠ 0 → 
     have := ih this.2
     omega
 
-/-- The `while` of the lengths loop (nodes 42 and 43, `huffman.c:117-118`): from node `k`
+/-- The `while` of the lengths loop (nodes 42 and 43, `huffman.c:118`): from node `k`
 with `j` steps so far, the C reaches node 44 at the root `r`, `d` steps further, as
 `Reaches p k r d` says. -/
 theorem walk_loop (a N : Nat) (p : Array Nat) (P : Nat → Int) (hN : N < 516)

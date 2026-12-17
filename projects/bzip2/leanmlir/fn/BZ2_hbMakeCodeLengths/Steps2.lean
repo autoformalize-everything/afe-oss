@@ -56,7 +56,8 @@ theorem off_one :
     ((0 : BitVec 64) + BitVec.signExtend 64 (BitVec.ofInt 32 1) * BitVec.ofInt 64 4).toNat =
       4 * 1 := by decide
 
-theorem lo_byte (w : Nat) : BitVec.ofNat 32 w &&& BitVec.ofInt 32 255 = BitVec.ofNat 32 (w % 256) := by
+theorem lo_byte (w : Nat) :
+    BitVec.ofNat 32 w &&& BitVec.ofInt 32 255 = BitVec.ofNat 32 (w % 256) := by
   rw [c255, and_ofNat]
   have : (0xff : Nat) = 2 ^ 8 - 1 := by decide
   rw [this, Nat.and_two_pow_sub_one_eq_mod]
@@ -122,11 +123,11 @@ theorem step19 (st : St) (s : GlobalState) (yy n : Nat) (hyy : yy < 2 ^ 31) (hn 
   simp only [node19, op]; mcl_denote
   by_cases hc : yy < n
   · simp only [slt_true (x := (yy : Int)) (y := (n : Int)) (R32.of_nat hyy) (R32.of_nat hn)
-      (by omega), not_true1, ite_true, ite_false, if_pos hc, hvector_head_cons, hvector_tail_cons,
+      (by omega), not_true1, ite_true, ite_false, ite_eq_left hc, hvector_head_cons, hvector_tail_cons,
       getOrUB_value, write_cons, write_nil, pure_run, PoisonOr.value_bind]
     rfl
   · simp only [slt_false (x := (yy : Int)) (y := (n : Int)) (R32.of_nat hyy) (R32.of_nat hn)
-      (by omega), not_false1, Bool.false_eq_true, ite_true, ite_false, if_neg hc,
+      (by omega), not_false1, Bool.false_eq_true, ite_true, ite_false, ite_eq_right hc,
       hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons, write_nil, pure_run,
       PoisonOr.value_bind]
     rfl
@@ -161,8 +162,8 @@ theorem step20 (st : St) (s : GlobalState) (a yy c1 c2 : Nat) {H W P : Nat → I
   simp only [node20, op]; mcl_denote
   simp only [saddOverflow_one_nat (i := yy) (by omega), add_one_nat, Bool.false_eq_true,
     ite_false, ptradd_val, l1, l2, l3, l4, PoisonOr.value_bind, slt_ofInt hr1 hr2,
-    decide_eq_true_eq, and_false, hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons, write_nil,
-    pure_run]
+    decide_eq_true_eq, and_false, hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons,
+    write_nil, pure_run]
   split_ifs <;> rfl
 
 /-- `bb120`: `weight[tmp] < weight[heap[yy]]` decides between `bb138` (break) and `bb132`. -/
@@ -274,11 +275,11 @@ theorem step25 (st : St) (s : GlobalState) (yy n : Nat) (hyy : yy < 2 ^ 31) (hn 
   simp only [node25, op]; mcl_denote
   by_cases hc : yy < n
   · simp only [slt_true (x := (yy : Int)) (y := (n : Int)) (R32.of_nat hyy) (R32.of_nat hn)
-      (by omega), not_true1, ite_true, ite_false, if_pos hc, hvector_head_cons, hvector_tail_cons,
+      (by omega), not_true1, ite_true, ite_false, ite_eq_left hc, hvector_head_cons, hvector_tail_cons,
       getOrUB_value, write_cons, write_nil, pure_run, PoisonOr.value_bind]
     rfl
   · simp only [slt_false (x := (yy : Int)) (y := (n : Int)) (R32.of_nat hyy) (R32.of_nat hn)
-      (by omega), not_false1, Bool.false_eq_true, ite_true, ite_false, if_neg hc,
+      (by omega), not_false1, Bool.false_eq_true, ite_true, ite_false, ite_eq_right hc,
       hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons, write_nil, pure_run,
       PoisonOr.value_bind]
     rfl
@@ -312,8 +313,8 @@ theorem step26 (st : St) (s : GlobalState) (a yy c1 c2 : Nat) {H W P : Nat → I
   simp only [node26, op]; mcl_denote
   simp only [saddOverflow_one_nat (i := yy) (by omega), add_one_nat, Bool.false_eq_true,
     ite_false, ptradd_val, l1, l2, l3, l4, PoisonOr.value_bind, slt_ofInt hr1 hr2,
-    decide_eq_true_eq, and_false, hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons, write_nil,
-    pure_run]
+    decide_eq_true_eq, and_false, hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons,
+    write_nil, pure_run]
   split_ifs <;> rfl
 
 /-- `bb174`: `weight[tmp] < weight[heap[yy]]` decides between `bb192` (break) and `bb186`. -/

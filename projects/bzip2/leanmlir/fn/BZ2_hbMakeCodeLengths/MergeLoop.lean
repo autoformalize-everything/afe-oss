@@ -23,14 +23,14 @@ theorem mloop_yield (b : MState) (hn : 1 < b.2.2.1) :
       forIn (m := Id) Lean.Loop.mk (mergeStep b.1 b.2.1 b.2.2.1 b.2.2.2.1 b.2.2.2.2) mergeBody := by
   conv => lhs; rw [forIn_loop_unfold]
   unfold mergeBody
-  rw [if_pos hn]
+  rw [ite_eq_left hn]
   rfl
 
 theorem mloop_done (b : MState) (hn : ¬ 1 < b.2.2.1) :
     forIn (m := Id) Lean.Loop.mk b mergeBody = b := by
   rw [forIn_loop_unfold]
   unfold mergeBody
-  rw [if_neg hn]
+  rw [ite_eq_right hn]
   rfl
 
 /-- The merge loop (nodes 16 to 35, `huffman.c:100-110`): from node 16 the C passes the

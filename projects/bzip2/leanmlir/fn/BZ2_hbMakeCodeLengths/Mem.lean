@@ -174,7 +174,8 @@ theorem Stored.of_storeState (s : GlobalState) (b : BlockId) (n : Nat) (B : BitV
     (hb : s.mem.mem[b]? = some (.live ⟨n, B⟩)) (off w : Nat) (v : BitVec w)
     (hin : off + w ≤ 8 * n) : Stored s (storeState s b n B off v) b off w v := by
   refine ⟨⟨n, storeBits B off v, storeState_self _ _ _ _ _ _, hin,
-    extract_storeBits_same _ _ _ hin⟩, fun b' off' w' u hu hd => ?_, Frame.storeState s b n B hb off v⟩
+    extract_storeBits_same _ _ _ hin⟩, fun b' off' w' u hu hd => ?_,
+    Frame.storeState s b n B hb off v⟩
   obtain ⟨n', B', hb', hin', hx⟩ := hu
   by_cases hbb : b' = b
   · subst hbb

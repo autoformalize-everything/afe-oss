@@ -342,8 +342,8 @@ theorem step16 (st : St) (s : GlobalState) (n : Nat) (hn : n < 2 ^ 31) (h9 : st 
     (R32.of_nat hn), decide_eq_true_eq, hvector_head_cons, hvector_tail_cons, getOrUB_value,
     write_nil, pure_run, PoisonOr.value_bind]
   by_cases h1 : 1 < n
-  · rw [if_pos (by omega : (1 : Int) < (n : Int)), if_pos h1]; rfl
-  · rw [if_neg (by omega : ¬ (1 : Int) < (n : Int)), if_neg h1]; rfl
+  · rw [ite_eq_left (by omega : (1 : Int) < (n : Int)), ite_eq_left h1]; rfl
+  · rw [ite_eq_right (by omega : ¬ (1 : Int) < (n : Int)), ite_eq_right h1]; rfl
 
 end
 

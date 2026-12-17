@@ -44,7 +44,7 @@ theorem allocState_ne (s : GlobalState) (w : Nat) (b : BlockId)
     (h : b ≠ ⟨s.alloc.nextFreeBlock⟩) :
     (allocState s w).mem.mem[b]? = s.mem.mem[b]? := by
   simp only [allocState, Std.HashMap.getElem?_insert, beq_iff_eq]
-  rw [if_neg (Ne.symm h)]
+  rw [ite_eq_right (Ne.symm h)]
 
 /-! ### Arrays of words in a block -/
 
@@ -204,15 +204,17 @@ theorem Mem3.storeH {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 
 
 theorem Mem3.storeW {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 s a H W P)
     {k : Nat} (hk : k < 516) (o : BitVec 64) (ho : o.toNat = 4 * k) (x : Int) :
-    ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 1⟩, o⟩) (.value (BitVec.ofInt 32 x))) : EffectM Unit) s =
-      .value ((), s') ∧ Mem3 s' a H (Function.update W k x) P ∧ Same s s' a := by
+    ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 1⟩, o⟩) (.value (BitVec.ofInt 32 x))) :
+      EffectM Unit) s = .value ((), s') ∧ Mem3 s' a H (Function.update W k x) P ∧
+      Same s s' a := by
   obtain ⟨s', e, hS⟩ := m.w.store hk o ho (BitVec.ofInt 32 x)
   exact ⟨s', e, m.setW hS, hS.sameBelow (by simp) (by simp)⟩
 
 theorem Mem3.storeP {s : GlobalState} {a : Nat} {H W P : Nat → Int} (m : Mem3 s a H W P)
     {k : Nat} (hk : k < 516) (o : BitVec 64) (ho : o.toNat = 4 * k) (x : Int) :
-    ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 2⟩, o⟩) (.value (BitVec.ofInt 32 x))) : EffectM Unit) s =
-      .value ((), s') ∧ Mem3 s' a H W (Function.update P k x) ∧ Same s s' a := by
+    ∃ s', (liftM (SLLVM.store (.value ⟨⟨a + 2⟩, o⟩) (.value (BitVec.ofInt 32 x))) :
+      EffectM Unit) s = .value ((), s') ∧ Mem3 s' a H W (Function.update P k x) ∧
+      Same s s' a := by
   obtain ⟨s', e, hS⟩ := m.p.store hk o ho (BitVec.ofInt 32 x)
   exact ⟨s', e, m.setP hS, hS.sameBelow (by simp) (by simp)⟩
 

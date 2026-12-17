@@ -64,8 +64,8 @@ theorem outer_loop (al a : Nat) (ln fr : Pointer) (mx : Nat) (s0 : GlobalState)
     rw [ite_of_false (by omega)] at e46
     rw [← flatten_eq] at m2
     obtain ⟨st3, s3, hS3, hlo3, hat3⟩ :=
-      ih (mu al (flatten (pass w al mx len).1 al, (pass w al mx len).2.1)) (by rw [← hbd]; exact hlt)
-        _ rfl hinv' (flatten_lt _ al hwb1) (by omega) st2 s2 H1 P1 hX2 m2
+      ih (mu al (flatten (pass w al mx len).1 al, (pass w al mx len).2.1))
+        (by rw [← hbd]; exact hlt) _ rfl hinv' (flatten_lt _ al hwb1) (by omega) st2 s2 H1 P1 hX2 m2
         (hlo1.same hs2 hln)
     exact ⟨st3, s3, hS1.trans ((Steps.of_step e45).trans (hS2.trans ((Steps.of_step e46).trans
       hS3))), hlo3, hat3⟩

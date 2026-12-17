@@ -5,8 +5,8 @@ import BZ2_hbMakeCodeLengths.Bound
 
 One trip of `while (nHeap > 1)` is the Oracle's `Merge.mergeStep`: `merge_step` runs the C from
 node 16 back to node 16 and shows the new state stands for `mergeStep`'s, with `MI` (`Bound`)
-for the bounds the C needs. `merge_loop` repeats it, by the number of roots, as the Oracle's
-`mergeLoop` (`Merge.mergeLoop_eq`), until `nHeap = 1`.
+for the bounds the C needs. `merge_loop` (`MergeLoop.lean`) repeats it, by the number of roots,
+as the Oracle's `mergeLoop` (`Merge.mergeLoop_eq`), until `nHeap = 1`.
 -/
 
 namespace Bzip2LeanMLIR.Fn.BZ2_hbMakeCodeLengths
@@ -67,7 +67,8 @@ theorem dres_pos (w : Array Nat) (n tmp : Nat) :
   rw [dres_yield w n tmp hh zz (by omega) h2]
   have hm := minChild_ge hh w n zz
   have hmn := (Heap.Down.minChild_spec hh w n zz (by omega)).2.2.1
-  have := ih _ (by omega) (Heap.Down.minChild hh w n zz) (hh.set! zz hh[Heap.Down.minChild hh w n zz]!) rfl (by omega)
+  have := ih _ (by omega) (Heap.Down.minChild hh w n zz)
+    (hh.set! zz hh[Heap.Down.minChild hh w n zz]!) rfl (by omega)
   omega
 
 theorem downHeap_dres (hh w : Array Nat) (n : Nat) (h : 1 < hh.size) (x : Nat) :
@@ -79,7 +80,8 @@ theorem downHeap_dres (hh w : Array Nat) (n : Nat) (h : 1 < hh.size) (x : Nat) :
   rfl
 
 theorem upHeap_ures (hh w : Array Nat) (k x : Nat) (h : k < hh.size) :
-    upHeap (hh.set! k x) w k = (ures w x (hh.set! k x) k).1.set! (ures w x (hh.set! k x) k).2 x := by
+    upHeap (hh.set! k x) w k =
+      (ures w x (hh.set! k x) k).1.set! (ures w x (hh.set! k x) k).2 x := by
   rw [upHeap_eq]
   have : (hh.set! k x)[k]! = x := by rw [getElem!_set!, ite_of_true ⟨rfl, h⟩]
   rw [this]
@@ -216,7 +218,7 @@ theorem merge_step (al a : Nat) (ln fr : Pointer) (mx T : Nat) (w0 : Array Nat)
   have hw's : w'.size = 2 * al + 2 := by rw [hw'def, Array.size_set!, hwsz]
   -- node 16: `nHeap > 1`
   have e16 := step16 (env X) st s n (by omega) h9
-  rw [if_pos hn] at e16
+  rw [ite_eq_left hn] at e16
   -- node 17: `n1 = heap[1]; heap[1] = heap[nHeap]; nHeap--`
   obtain ⟨s1, e17, m1, hs1⟩ := step17 (env X) st s a n m (by omega) (by omega) h9 hX.s23
   have hH1 : H 1 = (hh[1]! : Int) := hag 1 (by omega)

@@ -31,15 +31,15 @@ theorem dres_done (w : Array Nat) (n tmp : Nat) (hh : Array Nat) (zz : Nat)
   unfold dres
   rw [forIn_loop_unfold, Heap.Down.step_eq]
   rcases h with h | ⟨h1, h2⟩
-  · rw [if_pos (by simpa using h)]
-  · rw [if_neg (by simp; omega), if_pos h2]
+  · rw [ite_eq_left (by simpa using h)]
+  · rw [ite_eq_right (by simp; omega), ite_eq_left h2]
 
 theorem dres_yield (w : Array Nat) (n tmp : Nat) (hh : Array Nat) (zz : Nat) (h1 : zz * 2 ≤ n)
     (h2 : ¬ w[tmp]! < w[hh[Heap.Down.minChild hh w n zz]!]!) :
     dres w n tmp hh zz = dres w n tmp (hh.set! zz hh[Heap.Down.minChild hh w n zz]!)
       (Heap.Down.minChild hh w n zz) := by
   conv => lhs; unfold dres
-  rw [forIn_loop_unfold, Heap.Down.step_eq, if_neg (by simp; omega), if_neg h2]
+  rw [forIn_loop_unfold, Heap.Down.step_eq, ite_eq_right (by simp; omega), ite_eq_right h2]
   rfl
 
 theorem ures_done (w : Array Nat) (tmp : Nat) (hh : Array Nat) (zz : Nat)
@@ -47,7 +47,7 @@ theorem ures_done (w : Array Nat) (tmp : Nat) (hh : Array Nat) (zz : Nat)
   unfold ures
   rw [forIn_loop_unfold]
   unfold upBody
-  rw [if_neg h]
+  rw [ite_eq_right h]
   rfl
 
 theorem ures_yield (w : Array Nat) (tmp : Nat) (hh : Array Nat) (zz : Nat)
@@ -56,7 +56,7 @@ theorem ures_yield (w : Array Nat) (tmp : Nat) (hh : Array Nat) (zz : Nat)
   conv => lhs; unfold ures
   rw [forIn_loop_unfold]
   unfold upBody
-  rw [if_pos h]
+  rw [ite_eq_left h]
   rfl
 
 /-- The C's choice of the child (nodes 19 and 20) is `minChild`. -/
@@ -86,11 +86,11 @@ theorem down1_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
   have e18 := step18 (env X) st s zz n (by omega) (by omega) h11 h28
   by_cases hc1 : n < zz * 2
   · -- `yy > nHeap`: the loop stops
-    rw [if_pos hc1] at e18
+    rw [ite_eq_left hc1] at e18
     rw [dres_done w n tmp hh zz (Or.inl hc1)]
     refine ⟨_, s, H, Steps.of_step e18, by simp [h11], fun k h1 h2 h3 => by simp [h3], m, hag,
       Same.refl _ _, hz1, hzM, rfl, hsm⟩
-  rw [if_neg hc1] at e18
+  rw [ite_eq_right hc1] at e18
   set st1 := Function.update st 27 (v32 (zz * 2 : Nat)) with hst1
   set mc := Heap.Down.minChild hh w n zz with hmc
   have hmc1 := minChild_ge hh w n zz
@@ -103,7 +103,7 @@ theorem down1_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
     have e19 := step19 (env X) st1 s (zz * 2) n (by omega) (by omega) (by simp [hst1, h28])
       (by simp [hst1])
     by_cases hc2 : zz * 2 < n
-    · rw [if_pos hc2, if_pos hc2] at e19
+    · rw [ite_eq_left hc2, ite_eq_left hc2] at e19
       have hag1 : H (zz * 2 + 1) = (hh[zz * 2 + 1]! : Int) := hag _ (by omega)
       have hag2 : H (zz * 2) = (hh[zz * 2]! : Int) := hag _ (by omega)
       have e20 := step20 (env X) (Function.update st1 12 (st1 12)) s a (zz * 2)
@@ -114,13 +114,13 @@ theorem down1_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
           else v32 ((zz * 2 : Nat) : Int)) = v32 (mc : Int) := by
         simp only [wf, Nat.cast_lt, hmc, Heap.Down.minChild]
         by_cases hw : w[hh[zz * 2 + 1]!]! < w[hh[zz * 2]!]!
-        · rw [if_pos hw, if_pos ⟨hc2, hw⟩]
-        · rw [if_neg hw, if_neg (fun h => hw h.2)]
+        · rw [ite_eq_left hw, ite_eq_left ⟨hc2, hw⟩]
+        · rw [ite_eq_right hw, ite_eq_right (fun h => hw h.2)]
       rw [hv] at e20
       refine ⟨_, (Steps.of_step e19).trans (Steps.of_step e20), by simp, by simp⟩
-    · rw [if_neg hc2, if_neg hc2] at e19
+    · rw [ite_eq_right hc2, ite_eq_right hc2] at e19
       have hmc' : mc = zz * 2 := by
-        simp only [hmc, Heap.Down.minChild]; rw [if_neg (fun h => hc2 h.1)]
+        simp only [hmc, Heap.Down.minChild]; rw [ite_eq_right (fun h => hc2 h.1)]
       refine ⟨_, Steps.of_step e19, by simp [hmc'], by simp⟩
   -- node 21: `weight[tmp] < weight[heap[yy]]`
   have hagc : H mc = (hh[mc]! : Int) := hag _ (by omega)
@@ -129,13 +129,13 @@ theorem down1_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
     (by rw [hst3]; simp [hst1, h22]) (by rw [hst3]; simp [hst1, h23])
   simp only [wf, Nat.cast_lt] at e21
   by_cases hc3 : w[tmp]! < w[hh[mc]!]!
-  · rw [if_pos hc3] at e21
+  · rw [ite_eq_left hc3] at e21
     rw [dres_done w n tmp hh zz (Or.inr ⟨by omega, hc3⟩)]
     refine ⟨st3, s, H, (Steps.of_step e18).trans (hR3.trans (Steps.of_step e21)), ?_, ?_, m,
       hag, Same.refl _ _, hz1, hzM, rfl, hsm⟩
     · rw [hst3]; simp [hst1, h11]
     · intro k h1 h2 h3; rw [hst3]; simp [hst1, h2, h3]
-  · rw [if_neg hc3] at e21
+  · rw [ite_eq_right hc3] at e21
     obtain ⟨s4, e22, m4, hs4⟩ := step22 (env X) st3 s a mc zz m (by omega) (by omega) h12
       (by rw [hst3]; simp [hst1, h11]) (by rw [hst3]; simp [hst1, h23])
     rw [dres_yield w n tmp hh zz (by omega) hc3]
@@ -176,11 +176,11 @@ theorem down2_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
   have e24 := step24 (env X) st s zz n (by omega) (by omega) h13 h31
   by_cases hc1 : n < zz * 2
   · -- `yy > nHeap`: the loop stops
-    rw [if_pos hc1] at e24
+    rw [ite_eq_left hc1] at e24
     rw [dres_done w n tmp hh zz (Or.inl hc1)]
     refine ⟨_, s, H, Steps.of_step e24, by simp [h13], fun k h1 h2 h3 => by simp [h3], m, hag,
       Same.refl _ _, hz1, hzM, rfl, hsm⟩
-  rw [if_neg hc1] at e24
+  rw [ite_eq_right hc1] at e24
   set st1 := Function.update st 30 (v32 (zz * 2 : Nat)) with hst1
   set mc := Heap.Down.minChild hh w n zz with hmc
   have hmc1 := minChild_ge hh w n zz
@@ -193,7 +193,7 @@ theorem down2_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
     have e25 := step25 (env X) st1 s (zz * 2) n (by omega) (by omega) (by simp [hst1, h31])
       (by simp [hst1])
     by_cases hc2 : zz * 2 < n
-    · rw [if_pos hc2, if_pos hc2] at e25
+    · rw [ite_eq_left hc2, ite_eq_left hc2] at e25
       have hag1 : H (zz * 2 + 1) = (hh[zz * 2 + 1]! : Int) := hag _ (by omega)
       have hag2 : H (zz * 2) = (hh[zz * 2]! : Int) := hag _ (by omega)
       have e26 := step26 (env X) (Function.update st1 14 (st1 14)) s a (zz * 2)
@@ -204,13 +204,13 @@ theorem down2_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
           else v32 ((zz * 2 : Nat) : Int)) = v32 (mc : Int) := by
         simp only [wf, Nat.cast_lt, hmc, Heap.Down.minChild]
         by_cases hw : w[hh[zz * 2 + 1]!]! < w[hh[zz * 2]!]!
-        · rw [if_pos hw, if_pos ⟨hc2, hw⟩]
-        · rw [if_neg hw, if_neg (fun h => hw h.2)]
+        · rw [ite_eq_left hw, ite_eq_left ⟨hc2, hw⟩]
+        · rw [ite_eq_right hw, ite_eq_right (fun h => hw h.2)]
       rw [hv] at e26
       refine ⟨_, (Steps.of_step e25).trans (Steps.of_step e26), by simp, by simp⟩
-    · rw [if_neg hc2, if_neg hc2] at e25
+    · rw [ite_eq_right hc2, ite_eq_right hc2] at e25
       have hmc' : mc = zz * 2 := by
-        simp only [hmc, Heap.Down.minChild]; rw [if_neg (fun h => hc2 h.1)]
+        simp only [hmc, Heap.Down.minChild]; rw [ite_eq_right (fun h => hc2 h.1)]
       refine ⟨_, Steps.of_step e25, by simp [hmc'], by simp⟩
   -- node 27: `weight[tmp] < weight[heap[yy]]`
   have hagc : H mc = (hh[mc]! : Int) := hag _ (by omega)
@@ -219,13 +219,13 @@ theorem down2_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
     (by rw [hst3]; simp [hst1, h22]) (by rw [hst3]; simp [hst1, h23])
   simp only [wf, Nat.cast_lt] at e27
   by_cases hc3 : w[tmp]! < w[hh[mc]!]!
-  · rw [if_pos hc3] at e27
+  · rw [ite_eq_left hc3] at e27
     rw [dres_done w n tmp hh zz (Or.inr ⟨by omega, hc3⟩)]
     refine ⟨st3, s, H, (Steps.of_step e24).trans (hR3.trans (Steps.of_step e27)), ?_, ?_, m,
       hag, Same.refl _ _, hz1, hzM, rfl, hsm⟩
     · rw [hst3]; simp [hst1, h13]
     · intro k h1 h2 h3; rw [hst3]; simp [hst1, h2, h3]
-  · rw [if_neg hc3] at e27
+  · rw [ite_eq_right hc3] at e27
     obtain ⟨s4, e28, m4, hs4⟩ := step28 (env X) st3 s a mc zz m (by omega) (by omega) h14
       (by rw [hst3]; simp [hst1, h13]) (by rw [hst3]; simp [hst1, h23])
     rw [dres_yield w n tmp hh zz (by omega) hc3]
@@ -245,8 +245,8 @@ theorem down2_loop (a M n tmp : Nat) (w : Array Nat) (hwb : ∀ j : Nat, w[j]! <
     rw [hk5 k h1 h2 h3, Function.update_of_ne h1, hst3]
     simp [hst1, h2, h3]
 
-/-- The merge's `UPHEAP` loop (nodes 33 and 34), from `zz` with the node `tmp`: the C reaches node 35 with
-`zz` where the Oracle's loop `upBody` stops, and the same heap. -/
+/-- The merge's `UPHEAP` loop (nodes 33 and 34), from `zz` with the node `tmp`: the C reaches
+node 35 with `zz` where the Oracle's loop `upBody` stops, and the same heap. -/
 theorem up2_loop (a M tmp : Nat) (w : Array Nat) (hw0 : w[0]! = 0) (hwb : ∀ j : Nat, w[j]! < 2 ^ 31)
     (htmp : tmp < 516) (hM : M < 260) :
     ∀ (zz : Nat) (hh : Array Nat) (st : St) (s : GlobalState) (H P : Nat → Int),
@@ -278,12 +278,12 @@ theorem up2_loop (a M tmp : Nat) (w : Array Nat) (hw0 : w[0]! = 0) (hwb : ∀ j 
       have : zz / 2 = 0 := by omega
       rw [this, hh0, hw0] at hc
       omega
-    rw [if_pos hc] at e33
+    rw [ite_eq_left hc] at e33
     obtain ⟨s1, e34, m1, hs1⟩ := step34 (env X) st s a zz m (by omega) h16 h23
     have hag1 : Agree (Function.update H zz (H (zz / 2))) (hh.set! zz hh[zz / 2]!) M := by
       rw [hzh]; exact hag.set (by omega) _
     have hb : upBody w tmp (hh, zz) = ForInStep.yield (hh.set! zz hh[zz / 2]!, zz / 2) := by
-      unfold upBody; rw [if_pos hc]; rfl
+      unfold upBody; rw [ite_eq_left hc]; rfl
     simp only [hb]
     obtain ⟨s2, H2, hR, m2, hag2, hs2, r1, r2, r3, r4, r5⟩ := ih (zz / 2) (by omega)
       (hh.set! zz hh[zz / 2]!) (Function.update st 16 (v32 (zz / 2 : Nat))) s1 _ P
@@ -296,9 +296,9 @@ theorem up2_loop (a M tmp : Nat) (w : Array Nat) (hw0 : w[0]! = 0) (hwb : ∀ j 
     rw [Function.update_idem] at hR
     refine ⟨s2, H2, (Steps.of_step e33).trans ((Steps.of_step e34).trans hR), m2, hag2,
       hs1.trans hs2, r1, r2, by rw [r3]; simp, r4, r5⟩
-  · rw [if_neg hc] at e33
+  · rw [ite_eq_right hc] at e33
     have hb : upBody w tmp (hh, zz) = ForInStep.done (hh, zz) := by
-      unfold upBody; rw [if_neg hc]; rfl
+      unfold upBody; rw [ite_eq_right hc]; rfl
     simp only [hb]
     refine ⟨s, H, ?_, m, hag, Same.refl _ _, hz1, hzM, by simp, hh0, hsm⟩
     have : Function.update st 16 (v32 (zz : Nat)) = st := by

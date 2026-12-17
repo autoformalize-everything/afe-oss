@@ -76,14 +76,14 @@ theorem step41 (st : St) (s : GlobalState) (al i : Nat) (hal : al < 2 ^ 31) (hi 
   simp only [node41, op]; mcl_denote
   by_cases hc : i ≤ al
   · simp only [sle_true (x := (i : Int)) (y := (al : Int)) (R32.of_nat hi) (R32.of_nat hal)
-      (by omega), if_pos hc, and_false, ite_true, ite_false, hvector_head_cons, hvector_tail_cons,
+      (by omega), ite_eq_left hc, and_false, ite_true, ite_false, hvector_head_cons, hvector_tail_cons,
       getOrUB_value, write_cons, write_nil, pure_run, PoisonOr.value_bind]
     rfl
   · simp only [sle_false (x := (i : Int)) (y := (al : Int)) (R32.of_nat hi) (R32.of_nat hal)
-      (by omega), if_neg hc, and_false, Bool.false_eq_true, ite_true, ite_false,
+      (by omega), ite_eq_right hc, and_false, Bool.false_eq_true, ite_true, ite_false,
       hvector_head_cons, hvector_tail_cons, getOrUB_value, write_cons, write_nil, pure_run,
       PoisonOr.value_bind]
-    cases h19 : st 19 <;> cases h20 : st 20 <;> rfl
+    cases h19 : st 19; cases h20 : st 20; rfl
 
 /-- `bb272`: `parent[k] >= 0` decides between `bb277` and `bb282`. -/
 theorem step42 (st : St) (s : GlobalState) (a k : Nat) {H W P : Nat → Int} (m : Mem3 s a H W P)
@@ -147,10 +147,10 @@ theorem step44 (st : St) (s : GlobalState) (i j mx : Nat) (ln : Pointer) (hi1 : 
     saddOverflow_one_nat (i := i) (by omega), add_one_nat, hvector_head_cons, hvector_tail_cons,
     getOrUB_value, write_cons, write_nil]
   by_cases hc : mx < j
-  · simp only [if_pos hc, ite_true]
+  · simp only [ite_eq_left hc, ite_true]
     rfl
-  · simp only [if_neg hc, ite_false]
-    cases h17 : st 17 <;> rfl
+  · simp only [ite_eq_right hc, ite_false]
+    cases h17 : st 17; rfl
 
 /-- `bb292`: `tooLong` decides between `bb296` (with `i = 1`) and `bb311`. -/
 theorem step45 (st : St) (s : GlobalState) (b : Bool) (h17 : st 17 = f8 b) :
@@ -166,7 +166,7 @@ theorem step45 (st : St) (s : GlobalState) (b : Bool) (h17 : st 17 = f8 b) :
     have : (BitVec.ofInt 8 0 != BitVec.ofInt 8 0) = false := by decide
     simp only [this, Bool.false_eq_true, ite_false, hvector_head_cons, hvector_tail_cons,
       getOrUB_value, write_cons, write_nil, pure_run, PoisonOr.value_bind]
-    cases h21 : st 21 <;> rfl
+    cases h21 : st 21; rfl
   · simp only [ite_true, and_false]
     have : (BitVec.ofInt 8 1 != BitVec.ofInt 8 0) = true := by decide
     simp only [this, ite_true, ite_false, hvector_head_cons, hvector_tail_cons, getOrUB_value,

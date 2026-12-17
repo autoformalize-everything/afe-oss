@@ -27,8 +27,8 @@ theorem Agree.set {H : Nat → Int} {hh : Array Nat} {M : Nat} (h : Agree H hh M
   intro j hj
   rw [Function.update_apply, getElem!_set!]
   by_cases e : j = k
-  · subst e; rw [if_pos rfl, ite_of_true ⟨rfl, hk⟩]
-  · rw [if_neg e, ite_of_false (fun h' => e h'.1.symm)]; exact h j hj
+  · subst e; rw [ite_eq_left rfl, ite_of_true ⟨rfl, hk⟩]
+  · rw [ite_eq_right e, ite_of_false (fun h' => e h'.1.symm)]; exact h j hj
 
 theorem Agree.mono {H : Nat → Int} {hh : Array Nat} {M M' : Nat} (h : Agree H hh M)
     (hM : M' ≤ M) : Agree H hh M' := fun j hj => h j (by omega)
@@ -83,12 +83,12 @@ theorem up1_loop (a M tmp : Nat) (w : Array Nat) (hw0 : w[0]! = 0) (hwb : ∀ j 
       have : zz / 2 = 0 := by omega
       rw [this, hh0, hw0] at hc
       omega
-    rw [if_pos hc] at e8
+    rw [ite_eq_left hc] at e8
     obtain ⟨s1, e9, m1, hs1⟩ := step9 (env X) st s a zz m (by omega) h8 h23
     have hag1 : Agree (Function.update H zz (H (zz / 2))) (hh.set! zz hh[zz / 2]!) M := by
       rw [hzh]; exact hag.set (by omega) _
     have hb : upBody w tmp (hh, zz) = ForInStep.yield (hh.set! zz hh[zz / 2]!, zz / 2) := by
-      unfold upBody; rw [if_pos hc]; rfl
+      unfold upBody; rw [ite_eq_left hc]; rfl
     simp only [hb]
     obtain ⟨s2, H2, hR, m2, hag2, hs2, r1, r2, r3, r4, r5⟩ := ih (zz / 2) (by omega)
       (hh.set! zz hh[zz / 2]!) (Function.update st 8 (v32 (zz / 2 : Nat))) s1 _ P
@@ -101,9 +101,9 @@ theorem up1_loop (a M tmp : Nat) (w : Array Nat) (hw0 : w[0]! = 0) (hwb : ∀ j 
     rw [Function.update_idem] at hR
     refine ⟨s2, H2, (Steps.of_step e8).trans ((Steps.of_step e9).trans hR), m2, hag2,
       hs1.trans hs2, r1, r2, by rw [r3]; simp, r4, r5⟩
-  · rw [if_neg hc] at e8
+  · rw [ite_eq_right hc] at e8
     have hb : upBody w tmp (hh, zz) = ForInStep.done (hh, zz) := by
-      unfold upBody; rw [if_neg hc]; rfl
+      unfold upBody; rw [ite_eq_right hc]; rfl
     simp only [hb]
     refine ⟨s, H, ?_, m, hag, Same.refl _ _, hz1, hzM, by simp, hh0, hsm⟩
     have : Function.update st 8 (v32 (zz : Nat)) = st := by
@@ -117,8 +117,8 @@ theorem Agree.push {H : Nat → Int} {hh : Array Nat} {k : Nat} (h : Agree H hh 
   intro j hj
   rw [Function.update_apply, getElem!_set!]
   by_cases e : j = k + 1
-  · subst e; rw [if_pos rfl, ite_of_true ⟨rfl, hk⟩]
-  · rw [if_neg e, ite_of_false (fun h' => e h'.1.symm)]; exact h j (by omega)
+  · subst e; rw [ite_eq_left rfl, ite_of_true ⟨rfl, hk⟩]
+  · rw [ite_eq_right e, ite_of_false (fun h' => e h'.1.symm)]; exact h j (by omega)
 
 /-- The entries `0 .. k` of the heap after `k` leaves are at most `k`. -/
 theorem fold_small (w : Array Nat) (al k : Nat) (hw0 : w[0]! = 0) (hk : k ≤ al) :
@@ -164,7 +164,7 @@ theorem build_loop (al a : Nat) (ln fr : Pointer) (mx : Nat) (w : Array Nat)
     have hfs := fold_small w al k hw0 (by omega)
     set b := (List.range' 1 k).foldl (heapStep w) (0, Array.replicate (al + 2) 0) with hbdef
     have e6 := step6 (env X) st s al (k + 1) (by omega) (by omega) hX'.s2 h6'
-    rw [if_pos (by omega)] at e6
+    rw [ite_eq_left (by omega)] at e6
     obtain ⟨s1, e7, m1, hs1⟩ := step7 (env X) st s a (k + 1) k m (by omega) (by omega) h6' h7'
       hX'.s23 hX'.s24
     set st1 := Function.update (Function.update (Function.update st 8 (v32 (k + 1 : Nat))) 25

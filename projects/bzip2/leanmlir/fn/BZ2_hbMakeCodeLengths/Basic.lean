@@ -78,7 +78,8 @@ theorem ssubOverflow_ofInt {x y : Int} (hx : R32 x) (hy : R32 y) (hxy : R32 (x -
 theorem add_ofInt (x y : Int) : BitVec.ofInt 32 x + BitVec.ofInt 32 y = BitVec.ofInt 32 (x + y) :=
   (BitVec.ofInt_add x y).symm
 
-theorem sub_ofInt (x y : Int) : BitVec.ofInt 32 x - BitVec.ofInt 32 y = BitVec.ofInt 32 (x - y) := by
+theorem sub_ofInt (x y : Int) :
+    BitVec.ofInt 32 x - BitVec.ofInt 32 y = BitVec.ofInt 32 (x - y) := by
   rw [Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, BitVec.sub_eq_add_neg]
 
 theorem shl_ofInt_one (x : Int) :

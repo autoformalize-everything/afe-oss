@@ -1,0 +1,8 @@
+function = "makeMaps_d"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.makeMaps_d.makeMaps_d_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/makeMaps_d/Decomp.lean (241 lines), 5 LowIR blocks of the 17 instructions of makeMaps_dAtom (objects/build/decompress.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

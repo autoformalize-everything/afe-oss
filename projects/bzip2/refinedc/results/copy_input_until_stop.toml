@@ -1,0 +1,8 @@
+function = "copy_input_until_stop"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: two block-scoped locals with the same name (RefinedC puts all locals of a function in one scope). refinedc check: Not implemented: Variable name collision with [zchh]."
+notes = "L0 sweep by setup; error at fn/copy_input_until_stop/copy_input_until_stop.c:136:19-23. Only the first error is known: later constructs are not reached."

@@ -1,0 +1,8 @@
+function = "fallbackQSort3"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:92-180: 37 blocks, bridge/fn/fallbackQSort3/Lifted.lean."

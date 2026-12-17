@@ -1,0 +1,8 @@
+function = "bz_config_ok"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/bz_config_ok/Program.lean, Bzip2LeanMLIR.Fn.bz_config_ok.fn (and .sem), from upstream/bzlib.c:90-97."

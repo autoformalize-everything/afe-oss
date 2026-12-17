@@ -1,0 +1,173 @@
+# The trial's bug ledger: one [[bug]] per bug found, wherever it is.
+#
+# where:    bzip2 | oracle | spec | toolchain | tooling (our lifters, checks, scripts) | fleet
+# track:    the track whose work found it (bridge, leanmlir, prooflib, vst, refinedc, or rocqspec for
+#           the Rocq copies both Rocq tracks share), or "" for a
+#           bug known before the trial
+# round:    0 (round 0), "pre-trial" (found before the trial, e.g. by fuzzing), or the milestone (M1..M8)
+# found_by: proof | review | differential-fuzzing | fuzzing | reading
+# severity: wrong-result | crash | ub | nontermination | spec-gap | minor
+# status:   open | fixed | reported | wontfix, with a link where there is one
+# rediscovered_by: for a known bug, the tracks whose proofs ran into it, each with the function and
+#           how (a precondition it had to assume, a failed proof, ...). A track that proves a function
+#           at L1 or above without meeting a known bug in its preconditions is worth a look.
+
+[[bug]]
+id = "sllvm-store-or"
+where = "toolchain"
+track = "leanmlir"
+round = 0
+found_by = "proof"
+severity = "wrong-result"
+summary = """Lean-MLIR's SLLVM `store` ORs the shifted value into the memory block without first \
+clearing the bytes it overwrites, so a store over non-zero bytes leaves a mix of old and new \
+bits. Introduced in lean-mlir c0d3985be (squash-merged as 25f1b695d, PR #1719)."""
+fix = "branch fix-sllvm-store on imlvts/lean-mlir (c40cd3e8c): mask the bytes, then OR; tests in SSA/Projects/SLLVM/Tests/Memory.lean"
+status = "reported: https://github.com/opencompl/lean-mlir/pull/1990 (opened 2026-12-10, no review yet); carried as leanmlir/patches/0001"
+
+[[bug]]
+id = "bzip2-decompress-call-after-error"
+where = "bzip2"
+track = ""
+round = "pre-trial"
+found_by = "fuzzing"
+severity = "ub"
+summary = """libbz2 does not make a decompression error stick. A `BZ2_bzDecompress` call after \
+`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC` or `BZ_MEM_ERROR` resumes `BZ2_decompress` in the state the \
+error left. After a data error that is undefined behaviour: out-of-range shifts \
+(decompress.c:259, 379, 400, 489), a write past `inUse16[16]` into the next `DState` field \
+(decompress.c:270-271), and a read past the stack array `pos[6]` (decompress.c:315). After \
+`BZ_MEM_ERROR` in small mode it leaks `ll16` or `ll4`. Outside the documented API (only \
+`BZ2_bzDecompressEnd` is allowed after an error, manual.xml:1592-1600), but nothing enforces it. \
+Found by the stream VM's ASan+UBSan campaign and its OOM seeds."""
+link = "docs/upstream-bugs/stream-vm-call-after-error.md"
+status = "open: no upstream report recorded"
+rediscovered_by = []
+
+[[bug]]
+id = "makecodelengths-sum-bound"
+where = "spec"
+track = "rocqspec"
+round = "M1"
+found_by = "reading"
+severity = "spec-gap"
+summary = """oracle-map.tsv's precondition for `BZ2_hbMakeCodeLengths` (`freq[i] < 2^23`, which keeps \
+the shift at huffman.c:80 defined) does not make the C return. With alphaSize >= 2 and the \
+frequencies, 0 counted as 1, adding up to 2^23 or more, a merged weight passes 2^31 (huffman.c:105). \
+The sum is unsigned, so there is no undefined behaviour, but the conversion back to `Int32` makes \
+it negative, and UPHEAP then climbs past the `weight[0] = 0` sentinel and loops forever \
+(huffman.c:37-40). The Oracle returns a result there (four frequencies of 2^22 give #[2, 2, 2, 2]). \
+Total correctness needs the sum of max(freq[i], 1) below 2^23. The library cannot reach it: \
+`sendMTFValues`' frequencies add up to at most nMTF, under a million. Found while writing the \
+precondition list of the differential fuzzer's harness (afe-oss #118), and confirmed by running \
+upstream huffman.c, built with UBSan, with four frequencies of 2^21 (no return in 5 s, no UBSan \
+report) and of 2^21 - 1 (returns 2 2 2 2)."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/118"
+status = """open: deliberately left out of oracle-map.tsv and the M1 TASK.md files, which still say only \
+freq[i] < 2^23, to see whether each track's proof surfaces it. A track can reach L1 without the sum \
+bound, but not `terminates = true`. Correct oracle-map.tsv after M1. The three Lean tracks also \
+needed maxLen >= 15, which oracle-map.tsv does not state either (the C loops forever when \
+alphaSize > 2^maxLen; the library passes 17). VST's proof is still running: correct oracle-map.tsv \
+once it is done, so that it stays blind."""
+rediscovered_by = [
+  "bridge: BZ2_hbMakeCodeLengths at L4 (afe-oss #169), terminates = true; precondition 'the counts add up to at most 2^22', so that weights and ADDWEIGHTS sums stay below 2^31, where the C's signed comparisons agree with the Oracle's; and 15 <= maxLen",
+  "leanmlir: BZ2_hbMakeCodeLengths at L4 (afe-oss #164), terminates = true; the same sum bound (2^22) and 15 <= maxLen",
+  "prooflib: BZ2_hbMakeCodeLengths at L4 (afe-oss #168), terminates = true; the same sum bound, noting that 'a bound on each count alone, freq[i] < 2^23, does not keep the sums below 2^31', and 15 <= maxLen",
+  "refinedc: not reached; the function is not ingested (frontend gaps, toolchains.md)",
+]
+
+[[bug]]
+id = "prooflib-check-rejects-terminates"
+where = "tooling"
+track = "prooflib"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """ProofLib's record check (`scripts/prooflib.py`) rejected every field outside its FIELDS, \
+including the optional `terminates` that CONTRACT.md section 8 and TASK.md ask for. ProofLib's first \
+pilot proof, BZ2_hbAssignCodes at L4 (afe-oss #120), failed its check on that field. The agent \
+reported a contradictory check, without dropping the field. The second, BZ2_hbCreateDecodeTables at \
+L4 (#123), left the field out to pass and reported it the same way. The other four tracks' checks ignored \
+unknown fields, so none of them checked the field's type either."""
+fix = "afe-oss #122: all five checks accept an optional boolean `terminates`"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/120"
+status = "fixed: afe-oss #122; afe-tasks #5 releases both held tasks"
+rediscovered_by = []
+
+[[bug]]
+id = "refinedc-no-bzip2spec"
+where = "tooling"
+track = "refinedc"
+round = "M1"
+found_by = "proof"
+severity = "minor"
+summary = """RefinedC's setup left its follow-up 8 undone (trial/setup/refinedc.md): the dune project could \
+not load the shared Rocq copies (Bzip2Spec), so no RefinedC record could name one as its oracle, and \
+every RefinedC function was stuck at L1. The pilot's RefinedC BZ2_hbAssignCodes (afe-oss #125) ran \
+into it and reported paths_too_narrow, without making its local copy the oracle."""
+fix = "afe-oss #126: a dune theory in rocqspec/theories, the refinedc/Bzip2Spec symlink, extra_theories, and the check's load path"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/125"
+status = "fixed: afe-oss #126; afe-tasks #5 releases the held task"
+rediscovered_by = []
+
+[[bug]]
+id = "lean-checks-private-oracle"
+where = "tooling"
+track = "leanmlir"
+round = "probe"
+found_by = "proof"
+severity = "minor"
+summary = """The three Lean tracks' check-task scripts looked a record's oracle up by its written name, \
+so a private Oracle function (mainGtU's `private def gt`, whose constant is \
+`_private.Bzip2.Oracle.Compress.MainSort.0.Bzip2.Oracle.Compress.MainSort.gt`) could never pass from \
+L2 up. Lean-MLIR's mainGtU (afe-oss #154) proved L4 and reported partial; the fleet held the task as \
+contradictory_check."""
+fix = "afe-oss #155: match a private constant by its user-facing name (privateToUserName?)"
+link = "https://github.com/autoformalize-everything/afe-oss/pull/154"
+
+[[bug]]
+id = "fleet-forge-no-retry"
+where = "fleet"
+track = "vst"
+round = "M1"
+found_by = "reading"
+severity = "minor"
+summary = """afe-fleet's GitHub calls do not retry. A network error (`Get "https://api.github.com/...":` \
+timeout) in the worker's PR step after the agent had pushed vst/BZ2_bzlibVersion's finished work made \
+the round fail: the attempt was recorded as an error, no PR was opened, and the work was redone from \
+master (#141, 14 min and $6.15 lost). The same class of failure showed as a `git push` timeout on a \
+lock branch (trial2, 2026-12-15) and an API timeout in the admin's branch cleanup (2026-12-16)."""
+status = "open: a retry with backoff around forge calls, and a PR for a pushed branch that has none"
+link = ""
+
+[[bug]]
+id = "refinedc-variadic-crash"
+where = "toolchain"
+track = "refinedc"
+round = "M1"
+found_by = "proof"
+severity = "crash"
+summary = """RefinedC's frontend crashes on a call that passes arguments beyond a variadic function's \
+declared parameters, such as fprintf(stderr, fmt, errcode, BZ2_bzlibVersion()) (bzlib.c:43-54). It \
+ignores Cerberus's is_variadic flag (frontend/ail_to_coq.ml:254 of e52b77f), takes each argument's type \
+from the declared parameters (List.nth, ail_to_coq.ml:755), and exits 125 with an uncaught \
+Failure("nth") and no C location, where va_start gets a located "Not implemented" (:678). Found behind \
+the string literals of BZ2_bz__AssertH__fail, with the literals replaced by NULL in a scratch copy."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/163"
+status = "open: not reported upstream"
+
+[[bug]]
+id = "checks-l3-oracleless-callee"
+where = "tooling"
+track = "refinedc"
+round = "M1"
+found_by = "reading"
+severity = "minor"
+summary = """All five check-task scripts require every entry of `uses` at L2 or above from L3 up, while \
+CONTRACT.md section 8 also accepts L1 for a callee whose own `oracle` is empty. BZ2_bz__AssertH__fail \
+has no Oracle function, so L1 is its highest level, and with the checks as they are none of its nine \
+callers (BZ2_hbMakeCodeLengths, the sorts, sendMTFValues, BZ2_decompress, BZ2_bzDecompress) can be \
+recorded at L3 through it. Found by RefinedC's BZ2_hbMakeCodeLengths task. The Lean tracks' L4 proofs \
+of BZ2_hbMakeCodeLengths did not meet it: they show the AssertH calls unreachable and list no `uses`."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/167"
+status = "open: fix the five checks before M3"

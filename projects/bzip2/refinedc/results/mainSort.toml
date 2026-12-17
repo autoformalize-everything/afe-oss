@@ -1,0 +1,8 @@
+function = "mainSort"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/mainSort/mainSort.c:479:24-70. The string literals are in VPrintf (verbose output). With -DBZ_NO_STDIO the next blocker is 'Forbidden: nested postfix decrement' (a side effect inside an expression). Only the first error is known: later constructs are not reached."

@@ -1,0 +1,8 @@
+function = "mmed3"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:581-592: 1 blocks, bridge/fn/mmed3/Lifted.lean."

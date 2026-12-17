@@ -1,0 +1,8 @@
+function = "BZ2_bzRead"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzRead.bzRead_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzRead/Decomp.lean (1470 lines), 48 LowIR blocks of the 113 instructions of bZ2_bzReadAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 6 call26. Calls: ferror x2, myfeof x2, fread, BZ2_bzDecompress. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

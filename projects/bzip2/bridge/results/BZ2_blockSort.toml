@@ -1,0 +1,8 @@
+function = "BZ2_blockSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:1031-1089: 16 blocks, bridge/fn/BZ2_blockSort/Lifted.lean."

@@ -1,0 +1,8 @@
+function = "bsPutUInt32"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/bsPutUInt32/Program.lean, Bzip2LeanMLIR.Fn.bsPutUInt32.fn (and .sem), from upstream/compress.c:82-89."

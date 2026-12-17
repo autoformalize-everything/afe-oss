@@ -1,0 +1,38 @@
+function = "myfeof"
+level = "L1"
+theorems = [
+  "bzip2rc.fn.myfeof.myfeof.generated_proof_myfeof.type_myfeof",
+  "bzip2rc.fn.myfeof.myfeof.stdio_model.myfeof_linked",
+]
+oracle = ""
+preconditions = [
+  "f points to the FILE object of an open stdio stream that the caller lends to myfeof for the call (rc::args p @ &own<input_stream>, fn/myfeof/proofs/myfeof/stdio.v) and to which the program may apply a byte input function at that point: for the C standard, a stream open for input, not wide-oriented and, if it is open for update, not last written to without an fflush or a file positioning call since (N1570 7.21.3p4, 7.21.7.1p2, 7.21.2p5, 7.21.5.3p7). In the proof this is an abstract predicate (open_for_input, class stdioG): the theorem holds for every choice of it under which the next two assumptions hold",
+  "libc's fgetc meets type_of_fgetc (stdio.v): called on such a stream it has no undefined behaviour, and if it returns, it returns EOF (-1) or a value in 0..255 and gives the stream back (N1570 7.21.7.1p2-3)",
+  "libc's ungetc meets type_of_ungetc (stdio.v): called with a character in 0..255 and such a stream it has no undefined behaviour, and if it returns, it returns an int and gives the stream back (N1570 7.21.7.10p2-6). Nothing is assumed about which int, so the pushback may fail",
+]
+uses = []
+terminates = false
+blocked = ""
+notes = """
+Statement (type_myfeof, the lemma refinedc check generates for the spec in fn/myfeof/myfeof.c:172-175): for any stream and memory meeting the preconditions, no execution of myfeof (bzlib.c:906-912) reaches undefined behaviour in Caesium, and if it returns, it returns True or False (1 or 0 as an unsigned char: rc::returns boolean<u8>) and the caller has the stream back, still fit for input. It calls ungetc only with a character: type_of_ungetc asks for 0 <= c <= 255, which the proof gets from fgetc's range and the test c == EOF (bzlib.c:909). The spec does not say which Bool is returned, or which characters the stream holds afterwards: L1 is safety only.
+
+Level: L1 is myfeof's highest level, because no Oracle function corresponds to it (trial/oracle-map.tsv:49), so nothing is blocked.
+
+Termination not proved (terminates = false): RefinedC proves partial correctness (AGENTS.md:93-96). myfeof has no loop, so it returns if fgetc and ungetc do, but no theorem says so. Nor does every execution return in Caesium, where any call may fail to allocate its stack frame and then loops forever (CallFailS and AllocFailedStep, theories/caesium/lang.v:473-478 and 544-546 of RefinedC e52b77f).
+
+fgetc and ungetc are libc's, so they are not in `uses` (trial/targets.tsv:49 lists no library callee). Their prototypes are in Cerberus's <stdio.h>, which a task cannot annotate, so stdio.v gives their specs as the Rocq constants that RefinedC's generated proof asks for, type_of_fgetc and type_of_ungetc, imported with //@rc::import. They are the terms RefinedC generates from the annotations quoted above them in stdio.v (compared by reflexivity in a scratch project, not committed). //@rc::context puts the class stdioG in the context of the spec and the proof, as RefinedC's own malloc header does with mallocG (include/refinedc_malloc.h:13).
+
+The two assumptions can be met (stdio_model.v): myfeof_linked takes an in-memory stdio, two Caesium functions over streams of at most one character, proves that they meet type_of_fgetc and type_of_ungetc, and concludes that myfeof linked with them meets its spec with no assumption on its callees left. So type_myfeof is not vacuous. It says nothing about a real libc.
+
+The caller meets the precondition. In libbz2 only BZ2_bzRead calls myfeof (bzlib.c:1192, 1207), on bzf->handle, once it has checked that bzf->writing is false (bzlib.c:1178-1179). Such a BZFILE is BZ2_bzReadOpen's (it sets writing to False, bzlib.c:1122; BZ2_bzWriteOpen sets it to True, 945), whose handle is the f that its own caller gave it (bzlib.c:1120), not NULL (bzlib.c:1103) and, by the manual, a file opened for reading (manual.xml:1710-1713). Besides myfeof, BZ2_bzRead applies only ferror and fread to that stream (bzlib.c:1189, 1193, 1195), so from one call of myfeof to the next the stream stays fit for input. On this track BZ2_bzRead is at L0, so no proof uses this spec yet.
+
+How it is proved: RefinedC's automation proves type_myfeof from the four annotation lines, with no rc::tactics. Tests that the spec constrains the code, in a scratch project (not committed): refinedc check fails when ungetc is called before the test c == EOF (0 <= c is left unproved), when the spec does not ask for the stream (fgetc's precondition is left), when the code closes the stream on EOF (it cannot be given back), and when type_of_fgetc promises no range.
+
+Print Assumptions: both theorems are closed under the global context (check-task prints it).
+"""
+followups = [
+  "stdio.v belongs in the track's shared library: BZ2_bzWriteOpen, BZ2_bzWrite, BZ2_bzWriteClose64, BZ2_bzReadOpen, BZ2_bzRead, bzopen_or_bzdopen and BZ2_bzclose call libc's stdio too (ferror, fread, fwrite, fflush, fopen, fdopen, fclose). open_for_input covers input only: output streams, and the right to close a stream (bzlib.c:1450, 1533), need predicates of their own. Until then BZ2_bzRead can take it from here, with //@rc::require bzip2rc.fn.myfeof.myfeof, //@rc::import stdio from bzip2rc.fn.myfeof.myfeof and //@rc::context `{!stdioG Σ}, and copy myfeof's four annotation lines: tried in a scratch copy of the project, where fnskel.py spec BZ2_bzRead myfeof passes and the two type_of_myfeof are the same Rocq term.",
+  "AGENTS.md could say how to give a libc callee a spec, which the functions above need: define type_of_<g> in the function's own Rocq file and import it. AGENTS.md:56-57 lists //@rc::import, //@rc::require and //@rc::inlined as the comment annotations; //@rc::context is needed too when the spec is over an abstract predicate.",
+  "AGENTS.md:74 gives bzFile's layout as struct___cerbty_unnamed_tag_1125 in every file. The number depends on what the file declares before the struct: it is 1107 in myfeof's generated_code.v, 1108 in BZ2_bzRead's and 1111 in BZ2_bzWriteOpen's. The other three names in that table (863, 981, 1036) are the same in every bzlib.c function that RefinedC ingests.",
+  "trial/toolchains.md:35 (the row for FILE* and stdio) can now say, for refinedc: assumed (fgetc and ungetc are hypotheses over an abstract ownership predicate for the stream).",
+]

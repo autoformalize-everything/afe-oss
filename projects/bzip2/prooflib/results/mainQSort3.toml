@@ -1,0 +1,8 @@
+function = "mainQSort3"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.mainQSort3.mainQSort3_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/mainQSort3/Decomp.lean (2157 lines), 51 LowIR blocks of the 258 instructions of mainQSort3Atom (objects/build/blocksort.o), each kernel-checked against the bytes. Relocations: 3 call26. Calls: mainSimpleSort, BZ2_bz__AssertH__fail, mmed3. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

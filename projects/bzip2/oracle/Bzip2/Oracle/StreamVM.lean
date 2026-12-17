@@ -48,7 +48,9 @@ What the machine settles, following `fuzz/stream_vm.c` where `fuzz/VM_FORMAT.md`
   lanes are out of lockstep and `quirk:unreported-output` when they are not (the only ways they
   then differ are fast mode leaving its last output of a corrupt block unreported, and fast mode
   reporting `BZ_DATA_ERROR` for a cut-off run in an earlier call than small mode does,
-  `bzlib.c:633-634`, which `Decompress.Output` models).
+  `bzlib.c:633-634`, which `Decompress.Output` models). If `d_end` comes before small mode has
+  found such a run, each later `d_step` up to the next `d_init` that makes its calls shows
+  `BZ_DATA_ERROR/BZ_PARAM_ERROR`: `d0` is skipped, `d1` has no stream.
 * **The end.** After at most 256 operations, steps numbered 256 end `c` if it has state and
   then the `d` lanes if either has.
 * **Lines.** With every field at its widest (a `d_step:skip:after-error` line with both

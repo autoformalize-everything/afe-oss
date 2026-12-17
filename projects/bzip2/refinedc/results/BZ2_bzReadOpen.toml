@@ -1,0 +1,8 @@
+function = "BZ2_bzReadOpen"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: integer + pointer (`1 + (UChar*)p`), which RefinedC only accepts as pointer + integer. refinedc check: Invalid use of binary operation [+]."
+notes = "L0 sweep by setup; error at fn/BZ2_bzReadOpen/BZ2_bzReadOpen.c:1041:24-50. RefinedC reports line 1041; the expression is at line 228 (bzlib.c:1129), column as reported: a wrong line number in this error. Only the first error is known: later constructs are not reached."

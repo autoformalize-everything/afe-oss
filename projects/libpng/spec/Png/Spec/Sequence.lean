@@ -204,9 +204,12 @@ def State.hasPlte (q : Quirks) (s : State) : Bool :=
 abbrev Step := Option (State × Option Chunk)
 
 /-- The CRC rule of a chunk (`png-3.md §13.1`): `none` when the datastream is rejected, `some
-true` when the chunk goes on, `some false` when it is dropped. `plteKind` is the colour type of
-the image, known once the IHDR is read. An unknown critical chunk with a wrong CRC rejects
-(`png_crc_finish`, `pngrutil.c:2959`). -/
+true` when the chunk goes on, `some false` when it is dropped. `colorType` is the colour type of
+the image, known once the IHDR is read. An unknown critical chunk with a wrong CRC rejects: in
+the default configuration (`PNG_READ_UNKNOWN_CHUNKS_SUPPORTED`,
+`scripts/pnglibconf.h.prebuilt:86`) `png_handle_unknown` does not cache it and calls
+`png_crc_finish` (`pngrutil.c:2886-2887`), which handles the CRC as critical
+(`pngrutil.c:359-362`), so the error is `png_chunk_error` (`pngrutil.c:345-351`). -/
 def crcRule (q : Quirks) (colorType : Option Nat) (c : Chunk) : Option Bool :=
   if c.crcOk then some true
   else if c.type = name "IHDR" ∨ c.type = IDAT then none

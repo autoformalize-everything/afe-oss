@@ -25,9 +25,10 @@
    - row and prev_row hold rowbytes bytes: every routine reads and writes up to rowbytes bytes
      (pngrutil.c:3973-3977, 3989-3993, 4006-4020, 4027-4122);
    - rowbytes is at least bpp = (pixel_depth + 7) / 8: png_read_filter_row_avg computes
-     istop = rowbytes - bpp as an unsigned size_t (pngrutil.c:4004), the Paeth routines
-     rp_end + (rowbytes - bpp) likewise (pngrutil.c:4091), and the multibyte Paeth routine
-     reads bpp bytes before the row and before the previous row (pngrutil.c:4097-4099);
+     istop = rowbytes - bpp as an unsigned size_t (pngrutil.c:4004),
+     png_read_filter_row_paeth_multibyte_pixel computes rp_end + (rowbytes - bpp) likewise
+     (pngrutil.c:4091) and reads bpp bytes before the row and before the previous row
+     (pngrutil.c:4097-4099);
    - rowbytes is at least 1: png_read_filter_row_paeth_1byte_pixel reads the first byte before
      it tests the row's end (pngrutil.c:4031-4033).
    The previous row is never written by the routines; the harness checks that too. */

@@ -49,7 +49,8 @@ def exportRow (params row prev : ByteArray) : ByteArray :=
 #guard readRow 1 8 3 3 ⟨#[1, 2, 3]⟩ ⟨#[9, 9, 9]⟩ == ⟨#[1, 3, 6]⟩
 -- Up: row plus previous row, modulo 256 (`pngrutil.c:3989-3993`).
 #guard readRow 2 8 3 3 ⟨#[1, 2, 255]⟩ ⟨#[4, 5, 6]⟩ == ⟨#[5, 7, 5]⟩
--- Average: the first byte takes half of the one above (`pngrutil.c:4006-4012`).
+-- Average: the first byte takes half of the one above (`pngrutil.c:4006-4012`), the next half
+-- the sum of the one above and the one to its left, rounded down (`pngrutil.c:4014-4020`).
 #guard readRow 3 8 2 2 ⟨#[1, 1]⟩ ⟨#[4, 4]⟩ == ⟨#[3, 4]⟩
 -- Paeth: with an all-zero previous row it is Sub (`pngrutil.c:4024-4073`).
 #guard readRow 4 8 3 3 ⟨#[1, 2, 3]⟩ ⟨#[0, 0, 0]⟩ == ⟨#[1, 3, 6]⟩

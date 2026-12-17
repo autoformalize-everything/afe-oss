@@ -206,7 +206,10 @@ An `Admitted` lemma shows up as an axiom and fails the check.
 
 - **`goto`:** VST cannot verify a reachable `goto`. The rule `semax_goto` in
   `VST/floyd/SeparationLogicAsLogic.v` has precondition `FF`, and `semax_Sgoto_inv` shows any
-  proof of an `Sgoto` needs one. The six functions whose Clight has gotos are recorded at L0
+  proof of an `Sgoto` needs one. No added rule can change this. VST's triple must hold inside any
+  running function, and in a function without the label a `goto` is stuck. So `semax_body` is
+  false for a function whose `goto` is reached (`goto/README.md`, proved in Rocq for a function
+  with one `goto`). The six functions whose Clight has gotos are recorded at L0
   with `blocked` set: `mainSort` (1), `unRLE_obuf_to_output_FAST` (5), `BZ2_bzCompress` (2),
   `BZ2_bzBuffToBuffCompress` (2), `BZ2_bzBuffToBuffDecompress` (2), `BZ2_decompress` (127, most
   from `-funstructured-switch`). Their callers can still reach L1 and L2 with a stated spec of

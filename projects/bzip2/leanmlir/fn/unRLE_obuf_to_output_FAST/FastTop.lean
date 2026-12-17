@@ -168,4 +168,25 @@ theorem plain_ends {f0 : Fl} {o : State} (hc : c.Ok) (G : c.Good) (hM : M c rb s
 
 end
 
+/-- The argument `(s)`: the `DState` pointer. -/
+def args (p : Pointer) : HVector TyDenote.toType fn.argTys :=
+  (show SLLVM.Ptr from PoisonOr.value p) ::ₕ .nil
+
+theorem init_0 (X : Env) (p : Pointer) :
+    fn.init X (args p) 0 = (PoisonOr.value p : SLLVM.Ptr) := rfl
+
+theorem init_62 (X : Env) (p : Pointer) :
+    fn.init X (args p) 62 = X.global "BZ2_crc32Table" := rfl
+
+/-- On a block that is not randomised, `sem X` returns (no UB, and it terminates: `Fn.run` is UB
+on a run that does not return) with what `Post` says for the Oracle's
+`Output.run false o avail_out`. This is half of the function: the randomised loop
+(`bzlib.c:540-587`) is not proved, so it is not the record's top theorem. -/
+theorem plain_refines (X : Env) (s : GlobalState) (c : Ctx) (rb : BitVec 8) (f0 : Fl) (o : State)
+    (hc : c.Ok) (G : c.Good) (hM : M c rb s s f0) (hH : Holds c rb f0 o)
+    (ho : o.randomised = false) (hT : X.global "BZ2_crc32Table" = PoisonOr.value c.pc) :
+    ∃ ret s', (sem X (args c.ps) : StateT GlobalState PoisonOr _) s = .value (ret, s') ∧
+      Post c rb s f0 false (Bzip2.Oracle.Stream.Decompress.Output.run false o c.av) ret s' :=
+  sem_of_ends (plain_ends hc G hM hH ho (init_0 X c.ps) (by rw [init_62]; exact hT))
+
 end Bzip2LeanMLIR.Fn.unRLE_obuf_to_output_FAST

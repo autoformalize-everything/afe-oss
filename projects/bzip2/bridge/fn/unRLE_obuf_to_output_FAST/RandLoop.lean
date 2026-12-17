@@ -195,7 +195,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
         simp only [dR]
         rw [run_jump (rbb115 h bs hbs hbsv _ ht1 _ _ _ _ _ _ _ _ _)]
 
-/-- The randomised loop (`bzlib.c:556-587`) against `smallLoop`, by induction on its fuel. -/
+/-- The randomised loop (`bzlib.c:542-587`) against `smallLoop`, by induction on its fuel. -/
 theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 8 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))

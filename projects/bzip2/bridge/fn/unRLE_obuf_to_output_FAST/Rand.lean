@@ -3,7 +3,7 @@ import fn.unRLE_obuf_to_output_FAST.Fast
 /-!
 # `unRLE_obuf_to_output_FAST`: the randomised branch, values and the output bytes
 
-The branch for a randomised block (`bzlib.c:546-588`) keeps every register in the `DState` and
+The branch for a randomised block (`bzlib.c:540-587`) keeps every register in the `DState` and
 the `bz_stream`, so its memory during the loop is `MR r`: the `DState`'s fields from the
 registers `r` (`dR r`), the `bz_stream`'s from the bytes written so far (`zR r`), and the bytes.
 
@@ -28,7 +28,7 @@ theorem flip_byte (b : UInt8) (c : Bool) :
     rw [BitVec.setWidth_setWidth_of_le _ (by norm_num), BitVec.setWidth_eq]
     rfl
 
-/-- `s->k0 ^= BZ_RAND_MASK` on the `Int32` `k0` (`bzlib.c:585`). -/
+/-- `s->k0 ^= BZ_RAND_MASK` on the `Int32` `k0` (`bzlib.c:586`). -/
 theorem flip_k0 (b : UInt8) (c : Bool) :
     BitVec.ofNat 32 b.toNat ^^^ (if c = true then (1 : BitVec 32) else 0) =
       BitVec.ofNat 32 (if c = true then b ^^^ 1 else b).toNat := by

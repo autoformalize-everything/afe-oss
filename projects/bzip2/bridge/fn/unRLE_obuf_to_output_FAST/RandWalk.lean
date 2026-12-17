@@ -9,7 +9,7 @@ import fn.unRLE_obuf_to_output_FAST.RandBlocks
   s->nblock_used++;` (`bzlib.c:565-566`) are the Oracle's `Walk.next`.
 * `grp_bb128`, `grp_bb202`, `grp_bb276`: with the tests that follow (`bzlib.c:567-568`), the three
   ways `smallLoop` goes on after each of the first three bytes of a run.
-* `grp4`: the count and the next `k0` (`bzlib.c:579-585`).
+* `grp4`: the count and the next `k0` (`bzlib.c:582-586`).
 -/
 
 namespace Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST
@@ -218,7 +218,7 @@ theorem walk_bb276 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb311 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb128` (`bzlib.c:565-567`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb128` (`bzlib.c:563-568`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb128 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
@@ -262,7 +262,7 @@ theorem grp_bb128 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (rbb193 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb202` (`bzlib.c:565-567`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb202` (`bzlib.c:570-574`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb202 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
@@ -306,7 +306,7 @@ theorem grp_bb202 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (rbb267 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb276` (`bzlib.c:565-567`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb276` (`bzlib.c:576-580`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb276 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
@@ -351,7 +351,7 @@ theorem grp_bb276 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
       rw [run_jump (rbb341 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
 /-- The fourth `BZ_GET_FAST` with its mask, the count `s->state_out_len = ((Int32)k1) + 4` and the
-bound check of the fifth (`bzlib.c:577-581`), from `bb349` to `bb409`. -/
+bound check of the fifth (`bzlib.c:582-585`), from `bb349` to `bb409`. -/
 theorem walk_bb349 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -407,7 +407,7 @@ theorem walk_bb349 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     rw [run_jump (rbb384 h bs hbs hbsv (tt[t]! >>> 8).toNat (by omega) _ x u (by omega) hx hu
       _ _ _ _ _ _ _)]
 
-/-- The fifth `BZ_GET_FAST` into `k0`, its mask and `nblock_used++` (`bzlib.c:582-585`), from
+/-- The fifth `BZ_GET_FAST` into `k0`, its mask and `nblock_used++` (`bzlib.c:585-586`), from
 `bb409` back to the top of the loop. -/
 theorem walk_bb409 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
@@ -458,7 +458,7 @@ theorem walk_bb409 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb446 h _ x u (by omega) hx hu _ _ _ _ _ _ _)]
 
-/-- The count and the next `k0` (`bzlib.c:577-585`): `smallLoop`'s last two `Walk.next`. -/
+/-- The count and the next `k0` (`bzlib.c:582-586`): `smallLoop`'s last two `Walk.next`. -/
 theorem grp4 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))

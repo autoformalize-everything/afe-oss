@@ -197,7 +197,7 @@ theorem hi_ult (lo hi : BitVec 32) (n : Nat) (hn : n < 2 ^ 32) :
 section run
 variable {E : Env} {m : Mem} {L : Lay} {o : State} {A : Nat} {lo hi : BitVec 32}
 
-/-- The entry block: the test of `s->blockRandomised` (`bzlib.c:546`). -/
+/-- The entry block: the test of `s->blockRandomised` (`bzlib.c:540`). -/
 theorem bb_run (h : LayOk E.glob m L) {ds : List (Nat × List Byte)} (hc : Clear ds 20 1)
     {v : BitVec 8} (hv : readBytes L.os.bytes (L.so + 20) 1 = [.val v])
     (zs : List (Nat × List Byte)) (out : List UInt8) :

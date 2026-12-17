@@ -3,8 +3,8 @@ import fn.unRLE_obuf_to_output_FAST.Rand
 /-!
 # `unRLE_obuf_to_output_FAST`: the randomised branch, block by block
 
-One lemma per block of the randomised loop (`bzlib.c:556-587`), at the `DState` the proof
-gives it (`cur m L (randDs d)`); generated from one template per kind of block:
+One lemma per block of the randomised loop after its writes (`bzlib.c:557-586`), at the `DState`
+the proof gives it (`cur m L (randDs d)`); generated from one template per kind of block:
 
 * `BZ_GET_FAST` (`bzlib_private.h:444-449`): the bound check (`rbb115`, `rbb193`, `rbb267`,
   `rbb341`, `rbb384`) and the read of `tt` (`rbb128`, `rbb202`, `rbb276`, `rbb349`, `rbb409`);
@@ -398,7 +398,7 @@ theorem rbb338 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
     store_k0_r h]
   rfl
 
-/-- The bound check of the fourth `BZ_GET_FAST` (`bzlib.c:577`). -/
+/-- The bound check of the fourth `BZ_GET_FAST` (`bzlib.c:582`). -/
 theorem rbb341 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
@@ -463,7 +463,7 @@ theorem rbb381 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
   rfl
 
 /-- `k1 ^= BZ_RAND_MASK; s->nblock_used++; s->state_out_len = ((Int32)k1) + 4;` and the bound
-check of the fifth `BZ_GET_FAST` (`bzlib.c:579-581`). -/
+check of the fifth `BZ_GET_FAST` (`bzlib.c:583-585`). -/
 theorem rbb384 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (b : UInt8) (x u : Nat) (hx1 : 1 ≤ x)
@@ -541,7 +541,7 @@ theorem rbb443 (h : LayOk E.glob m L) (ch : BitVec 8) (len rn rt tp k0 used crc 
   simp only [step, bb443, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
-/-- `s->k0 ^= BZ_RAND_MASK; s->nblock_used++;` (`bzlib.c:584-585`). -/
+/-- `s->k0 ^= BZ_RAND_MASK; s->nblock_used++;` (`bzlib.c:586`). -/
 theorem rbb446 (h : LayOk E.glob m L) (b : UInt8) (x u : Nat) (hx1 : 1 ≤ x) (hx : x < 2 ^ 31)
     (hu : u + 1 < 2 ^ 31) (ch : BitVec 8) (len rt tp crc : BitVec 32) (zs : List (Nat × List Byte))
         (out : List UInt8) :

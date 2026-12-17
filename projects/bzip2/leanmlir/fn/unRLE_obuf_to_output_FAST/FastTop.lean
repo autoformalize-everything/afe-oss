@@ -69,7 +69,7 @@ buffer starts with bytes `out` that are not reported (the Oracle has none); othe
 hold `Fl.res`. `total_out_lo32` and `total_out_hi32` are left free (the Oracle does not model them).
 In both cases `M`'s frame is `W c n`, `n` the bytes written (`out.size` or `res.bytes.size`):
 nothing else changed, and in particular the output buffer past those bytes holds what it held
-before the call (`Post.tail`). -/
+before the call (`M.tail`; `Post.tail` says it of the bytes reported). -/
 def Post (c : Ctx) (rb : BitVec 8) (s0 : GlobalState) (f0 : Fl) (rnd : Bool) (res : Result)
     (ret : Ret) (s' : GlobalState) : Prop :=
   ret = .cons (PoisonOr.value (if res.corrupt then BitVec.ofInt 8 1 else BitVec.ofInt 8 0)) .nil ∧

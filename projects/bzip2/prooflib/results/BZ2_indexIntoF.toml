@@ -1,0 +1,8 @@
+function = "BZ2_indexIntoF"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_indexIntoF.indexIntoF_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_indexIntoF/Decomp.lean (190 lines), 3 LowIR blocks of the 13 instructions of bZ2_indexIntoFAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

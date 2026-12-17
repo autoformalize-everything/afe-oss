@@ -1,0 +1,8 @@
+function = "isempty_RL"
+level = "L0"
+theorems = ["Bzip2VST.Fn.isempty_RL.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_isempty_RL (clight/bzlib.v), from upstream/bzlib.c:138-144."

@@ -1,0 +1,22 @@
+function = "myfeof"
+level = "L1"
+theorems = ["Bzip2ProofLib.Fn.myfeof.myfeof_safe"]
+oracle = ""
+preconditions = [
+  "The persistent context supplies the loaded myfeof code atom and any aligned, loaded call veneers for the given link placement.",
+  "The caller follows AAPCS64 and supplies at least 32 bytes below its aligned stack pointer plus a common stack budget for the two libc calls.",
+  "For the FILE pointer in x0, the caller supplies the abstract ownership resource fileOwn f for the stream and its associated libc state.",
+  "In the same context, the linked fgetc satisfies a one-argument, one-result call contract. Given fileOwn f it returns normally within the libc stack budget, with an unrestricted result register and the potentially updated fileOwn f.",
+  "In the same context, the linked ungetc satisfies a two-argument, one-result call contract. Given fileOwn f, f in x1, and a low 32-bit int other than -1 in x0, it returns normally within the libc stack budget with the potentially updated fileOwn f. Its result is unrestricted, allowing pushback failure.",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = """
+The proof uses the certified AArch64 blocks. It returns stream ownership on both branches.
+The low 32 bits of the fgetc result select the EOF path or establish the ungetc
+precondition (bzlib.c:908-911). The C discards the pushback result (bzlib.c:910-911).
+BZ2_bzReadOpen stores f in bzf->handle (bzlib.c:1120), and BZ2_bzRead passes that
+field directly to myfeof at both call sites (bzlib.c:1192, bzlib.c:1207).
+L1 is the highest level because the trial has no Oracle function for myfeof.
+"""

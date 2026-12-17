@@ -1,0 +1,8 @@
+function = "copy_output_until_stop"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:333-356: 7 blocks, bridge/fn/copy_output_until_stop/Lifted.lean."

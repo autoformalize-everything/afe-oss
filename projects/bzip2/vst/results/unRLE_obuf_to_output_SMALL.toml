@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_SMALL"
+level = "L0"
+theorems = ["Bzip2VST.Fn.unRLE_obuf_to_output_SMALL.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_unRLE_obuf_to_output_SMALL (clight/bzlib.v), from upstream/bzlib.c:705-804."

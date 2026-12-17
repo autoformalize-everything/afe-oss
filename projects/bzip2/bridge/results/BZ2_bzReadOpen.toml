@@ -1,0 +1,8 @@
+function = "BZ2_bzReadOpen"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks, bridge/fn/BZ2_bzReadOpen/Lifted.lean."

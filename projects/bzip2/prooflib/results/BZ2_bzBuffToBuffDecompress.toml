@@ -1,0 +1,8 @@
+function = "BZ2_bzBuffToBuffDecompress"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzBuffToBuffDecompress.bzBuffToBuffDecompress_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzBuffToBuffDecompress/Decomp.lean (561 lines), 13 LowIR blocks of the 60 instructions of bZ2_bzBuffToBuffDecompressAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 5 call26. Calls: BZ2_bzDecompressInit, BZ2_bzDecompress, BZ2_bzDecompressEnd x3. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

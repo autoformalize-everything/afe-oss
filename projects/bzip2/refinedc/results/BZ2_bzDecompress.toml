@@ -1,0 +1,8 @@
+function = "BZ2_bzDecompress"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/BZ2_bzDecompress/BZ2_bzDecompress.c:183:33-90. The string literal is in VPrintf (verbose output). With -DBZ_NO_STDIO RefinedC ingests it. Only the first error is known: later constructs are not reached."

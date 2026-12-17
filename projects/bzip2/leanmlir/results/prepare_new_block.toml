@@ -1,0 +1,8 @@
+function = "prepare_new_block"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/prepare_new_block/Program.lean, Bzip2LeanMLIR.Fn.prepare_new_block.fn (and .sem), from upstream/bzlib.c:116-126."

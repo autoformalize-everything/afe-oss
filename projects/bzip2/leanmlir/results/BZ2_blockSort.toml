@@ -1,0 +1,8 @@
+function = "BZ2_blockSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_blockSort/Program.lean, Bzip2LeanMLIR.Fn.BZ2_blockSort.fn (and .sem), from upstream/blocksort.c:1031-1089."

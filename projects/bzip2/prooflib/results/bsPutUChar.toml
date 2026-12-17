@@ -1,0 +1,8 @@
+function = "bsPutUChar"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.bsPutUChar.bsPutUChar_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/bsPutUChar/Decomp.lean (138 lines), 1 LowIR blocks of the 3 instructions of bsPutUCharAtom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: 1 jump26. Calls: bsW (tail). Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

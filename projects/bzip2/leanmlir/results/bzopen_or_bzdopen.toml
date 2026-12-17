@@ -1,0 +1,8 @@
+function = "bzopen_or_bzdopen"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/bzopen_or_bzdopen/Program.lean, Bzip2LeanMLIR.Fn.bzopen_or_bzdopen.fn (and .sem), from upstream/bzlib.c:1385-1454."

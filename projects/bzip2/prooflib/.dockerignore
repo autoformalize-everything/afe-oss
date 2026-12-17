@@ -1,0 +1,3 @@
+# The image (images/bzip2-prooflib) needs only lean-toolchain from this directory.
+*
+!lean-toolchain

@@ -1,0 +1,8 @@
+function = "flush_RL"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/flush_RL/Program.lean, Bzip2LeanMLIR.Fn.flush_RL.fn (and .sem), from upstream/bzlib.c:251-256."

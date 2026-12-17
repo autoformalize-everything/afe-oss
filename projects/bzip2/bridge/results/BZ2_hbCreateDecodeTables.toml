@@ -1,0 +1,32 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L4"
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_spec",
+  "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_refines",
+  "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.entry_spec",
+]
+oracle = "Bzip2.Oracle.Decompress.Huffman.createDecodeTables"
+preconditions = [
+  "any Env (the function calls nothing and reads no global)",
+  "alphaSize = L.size, the number of lengths, with 1 <= alphaSize <= 258",
+  "every length L[i] is in 1..20 (Spec.Huffman.Legal; decompress.c:327 rejects any other)",
+  "minLen and maxLen are the least and the greatest length (Spec.Huffman.minLen and maxLen, as decompress.c:339-344 computes them)",
+  "limit points at byte oL of object bL, a live, writable object with at least oL + 92 bytes (23 Int32s), oL a multiple of 4; the arrays may lie at any offset of any objects, the same object or several (BZ2_decompress passes rows of one DState)",
+  "base points at byte oB of object bB, with the same conditions as limit",
+  "perm points at byte oP of object bP, a live, writable object with at least oP + 4 * alphaSize bytes, oP a multiple of 4",
+  "length points at byte oN of object bN, a live object whose bytes oN .. oN + alphaSize - 1 are the lengths L (initialised bytes)",
+  "limit's 92 bytes and base's 92 bytes do not overlap (different objects or disjoint byte ranges)",
+  "the alphaSize length bytes overlap none of limit's 92 bytes, base's 92 bytes and perm's 4 * alphaSize bytes (perm may overlap limit or base)",
+  "hbCreateDecodeTables_refines and entry_spec only, in place of the conditions above on alphaSize, the lengths, minLen and maxLen: alphaSize <= 258, every length <= 21 (base[length[i]+1], huffman.c:186), maxLen <= 21 (base[i+1], huffman.c:194), minLen a natural number below 2^31 - 1 (minLen + 1, huffman.c:198), minLen and maxLen otherwise arbitrary; perm needs room only for nPerm entries, the number of symbols whose length is in minLen..maxLen",
+  "entry_spec only: fuel >= 24000",
+]
+uses = []
+blocked = ""
+notes = """
+hbCreateDecodeTables_refines (L2): under Pre (Proof.lean), the lifted function returns without UB within 24000 blocks and leaves exactly tablesMem: m with the Oracle's limit and base (createDecodeTables L minLen maxLen, all 23 entries of each) and the first nPerm entries of its perm written as little-endian Int32s over the three regions, every other byte of every object unchanged. hbCreateDecodeTables_spec (L4): on a stream's table, chained with Bzip2.Proofs.Huffman.DecodeTables.tablesOf_eq_spec, the regions hold Spec.Huffman.limit and Spec.Huffman.base for n < 23 and Spec.Huffman.perm (specMem). entry_spec: entry meets Spec (Spec.lean, in AGENTS.md's form) with 24000 blocks of fuel or more, for BZ2_decompress's L3; CallPost holds for every reading of the arguments that meets Pre (tablesMem_of_callArgs). L3 does not apply (no callees).
+
+The perm entries past nPerm are not written, as in C (the Oracle has 0 there): the statement says they keep their bytes. One condition is more than the C needs: the lengths must not overlap limit, though they are last read before limit is first written; DState's len and limit are separate fields, so BZ2_decompress meets it. The proof has one lemma per loop (Loops.lean), stated with the Oracle's own folds pass by pass (Folds.lean), on a memory written as three regions over the base memory (Layout.lean). No add nsw or sub nsw overflows, by bounds proved in Folds.lean (counts and prefix sums in 0..alphaSize, vec at most 258 * 2^22); the two shl have no nsw flag and shift by 1.
+
+Followups (outside this task's files): Mem.lean's general lemmas belong in the shared library, bridge/Bzip2/Bridge/Proofs/ (putBytes and its lemmas, enc32s, writeBytes_get!, readBytes_encode32, decode_encode32, the BitVec ofNat/ofInt overflow and arithmetic lemmas, run_sub_nsw next to Ops.lean's run_add_nsw, Apart), and so do Layout.lean's load and store lemmas for arrays at an offset once a second function needs them, and Spec.lean's run_asPtr and run_asInt32. Not provided by the setup, as AGENTS.md says: fuel monotonicity, which a lemma that Library.link meets the callees' Specs would need.
+"""

@@ -1,0 +1,8 @@
+function = "generateMTFValues"
+level = "L0"
+theorems = ["Bzip2VST.Fn.generateMTFValues.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_generateMTFValues (clight/compress.v), from upstream/compress.c:119-231."

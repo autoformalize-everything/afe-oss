@@ -1,0 +1,29 @@
+function = "unRLE_obuf_to_output_FAST"
+level = "L1"
+theorems = ["Bzip2ProofLib.Fn.unRLE_obuf_to_output_FAST.unRLE_obuf_to_output_FAST_safe"]
+oracle = ""
+preconditions = [
+  "An AAPCS64 call with the code atom loaded at any link placement pl, x0 = s, return address in x30, sp aligned to 16 bytes and StackBelow for any capacity (stackNeed = 0). The theorem holds for every onExit.",
+  "Full ownership of these DState fields at s (byte offsets in parentheses), with pointers and 32-bit words little-endian. strm (0), blockRandomised (20), blockSize100k (40), tt (0xc50) and save_nblock (0xfa50) hold the Input parameters strm, rnd, size, tt and saved.",
+  "Also fully owned in DState are state_out_ch (12), state_out_len (16), rNToGo (24), rTPos (28), tPos (60), k0 (64), nblock_used (0x444) and calculatedBlockCRC (0xc70). Contents arbitrary except that if rnd is nonzero the unsigned value of rTPos must be below 512.",
+  "Full ownership of the bz_stream fields at strm. next_out (24) = out, avail_out (32) = avail, and total_out_lo32 (36) and total_out_hi32 (40) hold arbitrary words.",
+  "Full ownership of avail bytes at out, with any initial contents. Zero space is allowed.",
+  "At tt, a readable byte list table under fraction dt, of length at least 4 times the unsigned 32-bit product of size and 100000. No constraints on the links or the initial tPos.",
+  "At pl.symAddr BZ2_crc32Table and pl.symAddr BZ2_rNums, readable byte lists crc and nums under fractions dc and dr, at least 1024 and 2048 bytes respectively. The table values are arbitrary.",
+  "All memory above is held together by separating conjunction (ptsTo). Each fully owned region is disjoint from all the others. The three read fractions may be chosen independently subject to compatible ownership.",
+]
+uses = []
+terminates = true
+blocked = """
+L2 needs a simulation of Bzip2.Oracle.Stream.Decompress.Output.run false (oracle/Bzip2/Oracle/Stream/Decompress/Output.lean:222-232). The safety invariants forget the written bytes, CRC, run and walk values and return flag. The simulation must relate the two machine loops to smallLoop and fastLoop, including their fuel and grouped writes. It also needs decoded-block link bounds to rule out the extra tt guard exits, and the actual CRC and randomisation table contents. Walk.next reads tt directly (oracle/Bzip2/Oracle/Decompress/Block.lean:103-110).
+On plain corruption, earlier stores (bzlib.c:615, bzlib.c:626) can affect the buffer even though bzlib.c:633-634 returns before the state save at bzlib.c:664-678. The Oracle reports no bytes then. On the randomised path the stream advances with each write (bzlib.c:547-553). The refinement must distinguish the bytes in memory from the reported output. This is missing proof work.
+"""
+notes = """
+Proof.lean lifts the proof over all 70 LowIR blocks through liftFn_abiCallOk_decompiled_noCallRelocs. Both table symbols are resolved through the placement. There are no calls. Spec.lean returns the same memory footprint, preserving the tables and fixed fields, the random-index invariant and the original output extent. Other mutable contents and the return value are unspecified.
+
+Termination follows from AbiCallOk for arbitrary onExit, including one that permits no process exit (ProofLib/Logic/ABI.lean:271-281 and ProofLib/Logic/Core.lean:2241-2244). In randomLoop the back edge to block 4 consumes one byte of space in block 31. In plainLoop the inner induction at block 39 decreases the remaining space after the run prefix. To revisit the new-run test in block 44, the code must first write the last byte in block 43. The initial entry to block 36 gets one extra unit of fuel so an empty pending run can go straight to block 44.
+
+BZ2_bzDecompress selects FAST in the output state with smallDecompress false (bzlib.c:819-823). The decoder checks blockSize100k and allocates tt with 100000 words per unit (decompress.c:206-219). It initialises the randomisation mask on the randomised path (decompress.c:574-577). BZ_RAND_INIT_MASK and BZ_RAND_UPD_MASK start rTPos at zero and wrap it at 512 (bzlib_private.h:137-149). The globals have 256 and 512 words (crctable.c:31, randtable.c:26). No valid-stream or positive-output assumption is needed.
+
+Followups for the shared library from Memory.lean include entry for scaled word loads, the paired word access lemmas (joinPos, splitPos, storedPos, joinCount, storedCount), outputByte for a writable byte with restoration of the buffer, and the CRC and randomisation bounds for other output routines.
+"""

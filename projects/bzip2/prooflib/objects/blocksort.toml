@@ -1,0 +1,16 @@
+# `rust-obj2lean` configuration: the code and data atoms of `blocksort.o` (objects/build.sh) as
+# Bzip2ProofLib/Atoms/Blocksort.lean (`scripts/prooflib.py atoms blocksort`). One atom per section
+# (-ffunction-sections -fdata-sections); every defined symbol is exported.
+obj_name = "bzip2_blocksort"
+title = "`projects/bzip2/prooflib/objects` (blocksort.o)"
+namespace_prefix = "Bzip2ProofLib.Atoms.Blocksort"
+hashed_inputs = ["build.sh", "../../upstream/blocksort.c"]
+c_objects = ["build/blocksort.o"]
+
+[atoms]
+atoms_file = "Bzip2ProofLib/Atoms/Blocksort.lean"
+prefix = "blocksort"
+exports = ["BZ2_blockSort", "fallbackQSort3", "fallbackSimpleSort", "fallbackSort", "mainGtU", "mainQSort3", "mainSimpleSort", "mainSort", "mmed3"]
+bind_strong_exports = false
+inline_bytes_threshold = 4096
+cone_only = true

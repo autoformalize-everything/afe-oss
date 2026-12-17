@@ -1,0 +1,8 @@
+function = "handle_compress"
+level = "L0"
+theorems = ["Bzip2VST.Fn.handle_compress.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_handle_compress (clight/bzlib.v), from upstream/bzlib.c:360-403."

@@ -1,0 +1,8 @@
+function = "handle_compress"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.handle_compress.handle_compress_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/handle_compress/Decomp.lean (771 lines), 19 LowIR blocks of the 78 instructions of handle_compressAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 7 call26. Calls: copy_output_until_stop, isempty_RL x2, prepare_new_block, copy_input_until_stop, flush_RL, BZ2_compressBlock. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

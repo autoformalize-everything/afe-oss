@@ -1,0 +1,10 @@
+# dune's builds: refinedc check (_build), check-task.sh (_build_check/<f>, and its logs)
+_build/
+_build_check/
+runs_tmp/
+# what refinedc check generates next to the hand-written Rocq files
+fn/*/proofs/*/generated_*
+fn/*/proofs/*/dune
+fn/*/proofs/*/proof_files
+.lia.cache
+.nia.cache

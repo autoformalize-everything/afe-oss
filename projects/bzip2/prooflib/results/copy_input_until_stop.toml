@@ -1,0 +1,8 @@
+function = "copy_input_until_stop"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.copy_input_until_stop.copy_input_until_stop_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/copy_input_until_stop/Decomp.lean (2191 lines), 56 LowIR blocks of the 245 instructions of copy_input_until_stopAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 4 addLo12, 4 adrpHi21, 4 call26. Calls: add_pair_to_block x4. Data: BZ2_crc32Table x8. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

@@ -1,0 +1,8 @@
+function = "init_RL"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:130-135: 1 blocks, bridge/fn/init_RL/Lifted.lean."

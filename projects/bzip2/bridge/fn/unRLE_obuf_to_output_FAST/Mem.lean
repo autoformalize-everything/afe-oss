@@ -277,7 +277,7 @@ theorem put_self (bs : Array Byte) (base : Nat) (fs : List (Nat × List Byte)) (
         -- the field that covers `p`
         have : ∃ f ∈ fs, f.1 ≤ p - base ∧ p - base < f.1 + f.2.length := by
           by_contra hn
-          push_neg at hn
+          push Not at hn
           rw [fieldAt_none fs _ (fun f hf hc => by have := hn f hf hc.1; omega)] at hfa
           cases hfa
         obtain ⟨⟨o, v⟩, hf, ho1, ho2⟩ := this

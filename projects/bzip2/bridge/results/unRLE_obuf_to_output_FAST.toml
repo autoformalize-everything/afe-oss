@@ -7,45 +7,108 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stream.Decompress.Output.run"
 preconditions = [
-  "any Env E: the function calls nothing; it reads the globals BZ2_crc32Table and, in a randomised block, BZ2_rNums at E.glob (the two preconditions on E.glob below)",
-  "s points at byte so, a multiple of 8, of a live, writable object holding at least so + 64084 bytes (the DState up to save_nblock, bytes so + 64080 to so + 64083)",
-  "s->strm (bytes so to so + 7) points at byte zo, a multiple of 8, of a live, writable object other than s's, holding at least zo + 44 bytes (the bz_stream up to total_out_hi32)",
-  "strm->avail_out (bytes zo + 32 to zo + 35) holds a number A < 2^32, and strm->next_out (bytes zo + 24 to zo + 31) points at byte oo of a live, writable object other than s's and strm's, with room for A bytes: oo + A <= its size; what those bytes hold does not matter (the function only writes them)",
-  "strm->total_out_lo32 and strm->total_out_hi32 (bytes zo + 36 to zo + 43) hold any lo and hi",
-  "the DState holds an Oracle state o (Bzip2.Oracle.Stream.Decompress.Output.State), as trial/oracle-map.tsv maps it: blockRandomised (byte so + 20) holds 1 if o.randomised and 0 otherwise; save_nblock (bytes so + 64080 to so + 64083) holds o.nblock; state_out_ch (byte so + 12) holds o.stateOutCh; and, as 32-bit integers, state_out_len (so + 16) holds o.stateOutLen, tPos (so + 60) o.walk.tPos, k0 (so + 64) the byte o.k0, nblock_used (so + 1092) o.walk.used, calculatedBlockCRC (so + 3184) o.crc, and in a randomised block rNToGo (so + 24) and rTPos (so + 28) hold o.walk.rand.rNToGo and o.walk.rand.rTPos",
-  "s->tt (bytes so + 3152 to so + 3159) points at byte tof, a multiple of 4, of a live object other than s's, strm's and the output buffer's, whose 4 * o.nblock bytes from tof hold o.tt[0], ..., o.tt[o.nblock - 1] as 32-bit integers, and every link o.tt[i] >> 8 (i < o.nblock) is below o.nblock (TT, fn/unRLE_obuf_to_output_FAST/Fast.lean)",
-  "blockSize100k (bytes so + 40 to so + 43) holds a number bs <= 9 with o.nblock <= 100000 * bs",
-  "bounds on the state: o.nblock + 8 < 2^31, o.walk.tPos < o.nblock, o.walk.used <= o.nblock + 2, o.stateOutLen < 2^31, and in a randomised block o.walk.rand.rNToGo < 2^31 and o.walk.rand.rTPos < 512",
-  "E.glob 'BZ2_crc32Table' is byte co, a multiple of 4, of a live object other than s's, strm's and the output buffer's, whose 1024 bytes from co hold the 256 entries of the Oracle's table Bzip2.Oracle.Crc.table, 32-bit little-endian (LayOk, fn/unRLE_obuf_to_output_FAST/Layout.lean)",
-  "in a randomised block only: E.glob 'BZ2_rNums' is byte ro, a multiple of 4, of a live object other than s's, strm's and the output buffer's, whose 2048 bytes from ro hold the 512 entries of the Oracle's Bzip2.Oracle.Decompress.Block.Rand.rNums, 32-bit little-endian (RandOk, Layout.lean)",
-  "entry_spec only: fuel >= fuelBound = 2^40 blocks (unRLE_obuf_to_output_FAST_refines and _safe need no fuel hypothesis: they give a k <= fuelBound that suffices with any fuel on top, at most 3 * A + 60 * nblock + 126 blocks for a plain block and 5 * A + 40 * nblock + 121 for a randomised one)",
+  "Any Env E, subject to the global table hypotheses below. No hypotheses on E.call.",
+  "In memory m the layout L names the objects at the indicated IDs and their byte offsets. s points to offset so, a multiple of 8, in a live writable object sb with at least so + 64084 bytes (DState through save_nblock).",
+  "s->strm at so points to offset zo, a multiple of 8, in a live writable object zb with at least zo + 44 bytes (bz_stream through total_out_hi32).",
+  "The stream holds next_out at zo + 24, avail_out A < 2^32 at zo + 32, and arbitrary 32-bit total_out_lo32 and total_out_hi32 values lo and hi at zo + 36 and zo + 40. next_out points to offset oo in a live writable object ob with oo + A <= L.limit <= its byte size. Initial output bytes are unrestricted.",
+  "s->tt at so + 3152 points to offset tof, a multiple of 4, in a live object tb with at least tof + 4 * o.nblock bytes. For each i < o.nblock, the 32-bit word there at tof + 4 * i equals o.tt[i]! and its upper 24 bits give a link below o.nblock.",
+  "The four half-open byte ranges sb[so, so + 64084), zb[zo, zo + 44), ob[oo, L.limit) and tb[tof, tof + 4 * o.nblock) are pairwise disjoint. They may share any allocation IDs, including all four equal. L.limit can be oo + A. See Apart, LayOk and TT in Layout.lean.",
+  "For Oracle Output.State o, DState offsets relative to so hold the following values. Bytes 12 and 20 hold o.stateOutCh and the 0/1 encoding of o.randomised. The 32-bit fields at 16, 60, 64, 1092, 3184 and 64080 hold o.stateOutLen, o.walk.tPos, o.k0 widened to 32 bits, o.walk.used, o.crc and o.nblock respectively. In a randomised block the 32-bit fields at 24 and 28 also hold o.walk.rand.rNToGo and o.walk.rand.rTPos.",
+  "The 32-bit blockSize100k at so + 40 holds a natural number bs <= 9 with o.nblock <= 100000 * bs.",
+  "o.nblock + 8 < 2^31, o.walk.tPos < o.nblock, o.walk.used <= o.nblock + 2, o.stateOutLen < 2^31. In a randomised block o.walk.rand.rNToGo < 2^31 and o.walk.rand.rTPos < 512.",
+  "E.glob 'BZ2_crc32Table' points to offset co, a multiple of 4, of a live object distinct from sb, zb and ob. The 1024 bytes there hold the 256 32-bit little-endian entries of Bzip2.Oracle.Crc.table.",
+  "In a randomised block E.glob 'BZ2_rNums' points to offset ro, a multiple of 4, of a live object distinct from sb, zb and ob. The 2048 bytes there hold the 512 32-bit little-endian entries of Bzip2.Oracle.Decompress.Block.Rand.rNums.",
+  "Only entry_spec requires fuel >= fuelBound = 2^40. Its Pre requires a single pointer argument s and some layout and values satisfying the above hypotheses (Hyps). The refinement and safety theorems supply sufficient fuel themselves.",
 ]
 uses = []
 terminates = true
-blocked = "L4: proofs/ has no Oracle ⊑ Spec theorem for Bzip2.Oracle.Stream.Decompress.Output.run. Bzip2.Proofs.StreamInvariance.Output.run_spec (proofs/Bzip2/Proofs/StreamInvariance/Output.lean:456) describes one call by Output.rem (the same file, line 124), the Oracle's own list of the bytes still to write, and Bzip2.Proofs.StreamInvariance.Single.output_pass (proofs/Bzip2/Proofs/StreamInvariance/Single.lean:175) relates a call that finishes a block to the Oracle's Block.output; neither mentions a Bzip2.Spec constant, so by bridge/AGENTS.md:153-156 the function stops at L3."
+blocked = """
+L4 requires an existing theorem relating Output.run to Bzip2.Spec (bridge/AGENTS.md:153-156).
+There is none in proofs/. StreamInvariance/Output.lean:456 in proofs/Bzip2/Proofs gives
+run_spec for non-corrupt calls in terms of rem (line 124), a list and corruption flag
+defined using the Oracle. StreamInvariance/Single.lean:175 gives output_pass for an
+initialised block that finishes without corruption and passes its CRC check. Its target
+is the Oracle's Block.output. Neither supplies the required refinement to Bzip2.Spec."""
 notes = '''
-Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:535-682: 67 blocks, bridge/fn/unRLE_obuf_to_output_FAST/Lifted.lean.
+The 67 lifted blocks implement `bzlib.c:535-682`. There are no E.call instructions or library
+callees (trial/targets.tsv:33), so the refinement is modular with uses = [].
 
-Statements (fn/unRLE_obuf_to_output_FAST/Proof.lean and Spec.lean). The preconditions above, but for entry_spec's fuel, are the structure Hyps E.glob m L o A lo hi (Proof.lean): L is the layout (Lay, Layout.lean: the objects and offsets of the DState, the bz_stream, the output buffer, tt and the two tables, with the objects m holds for them; s = .mem L.sb L.so), o the Oracle state, A the room, lo and hi the counts in total_out. In any Env E:
-- unRLE_obuf_to_output_FAST_refines (L2): there is a k <= fuelBound = 2^40 such that for every fuel, (lifted E (fuel + k) (.mem L.sb L.so)).run m = .ok (if (Output.run false o A).corrupt then 1 else 0, after m L o A lo hi). So: no undefined behaviour, the function returns, its result is True exactly when the Oracle's Output.run with small = false reports the block corrupt, and the memory it leaves is after (Proof.lean), m with three objects changed: the DState's state_out_ch, state_out_len, tPos, k0, nblock_used and calculatedBlockCRC (and rNToGo and rTPos in a randomised block) hold (Output.run false o A).state as the preconditions read them (dS); the bz_stream's next_out is advanced by the n = (Output.run false o A).bytes.size bytes the Oracle reports, avail_out holds (Output.run false o A).avail, and total_out_lo32 and total_out_hi32 hold lo + n and hi plus the carry (zOut); and the output buffer holds written o A from byte oo. Every other byte of the three objects, and every byte of every other object, is unchanged (cur, Layout.lean, writes only those fields and bytes). written o A is the Oracle's bytes, (Output.run false o A).bytes, but for a plain block found corrupt (bzlib.c:633-634): there the C function has already written the call's bytes into the buffer (bzlib.c:615, 626) and returns before it saves its registers and total_out (bzlib.c:663-679). Output.run then gives back the state o, no bytes and the room A (oracle/Bzip2/Oracle/Stream/Decompress/Output.lean:231), as the oracle-map's fit says, so the DState and the bz_stream are as they were, and written is the bytes of the Oracle's own fastLoop from the call's registers, which the Oracle does not report. The statement applies Output.run itself to o.
-- unRLE_obuf_to_output_FAST_safe (L1): under the same hypotheses, there is a k such that every fuel + k runs to .ok (from _refines).
-- entry_spec: with fuel >= fuelBound, entry E fuel meets Spec E.glob (Spec.lean), what a caller may assume of E.call "unRLE_obuf_to_output_FAST", in the form AGENTS.md gives (forall args m, Pre glob args m -> exists r m', run = .ok (r, m') and Post glob args m r m'). Pre: the arguments are callArgs sb so = [.ptr (.mem sb so)], as BZ2_bzDecompress's lifted code passes them (E.call "unRLE_obuf_to_output_FAST" [.ptr i6], fn/BZ2_bzDecompress/Lifted.lean:295), and Hyps holds for some L with L.sb = sb and L.so = so, and some o, A, lo, hi. Post: for every such reading of the arguments and memory, r = .int 8 (1 if the Oracle reports the block corrupt, else 0) and the memory is after m L o A lo hi. Spec takes glob, unlike AGENTS.md's form, because the function reads BZ2_crc32Table and BZ2_rNums, as add_pair_to_block's Spec does (follow-up 5).
+Proof.lean proves that under Hyps E.glob m L o A lo hi the lifted run on s = .mem L.sb L.so
+returns 1 exactly when (Output.run false o A).corrupt, otherwise 0. It leaves exactly
+after m L o A lo hi. There is a k <= 2^40 for which this holds for every fuel + k, excluding
+undefined behaviour and fuel exhaustion. The respective bounds are 3 * A + 60 * o.nblock + 126
+for a plain block and 5 * A + 40 * o.nblock + 121 for a randomised one. The safety theorem
+follows from refinement.
 
-How the callers meet the preconditions. The only caller is BZ2_bzDecompress (trial/targets.tsv:45), which calls the function with s = strm->state when s->state is BZ_X_OUTPUT and s->smallDecompress is False (bzlib.c:819-822).
-- s and strm: BZ2_bzDecompressInit BZALLOCs the DState (bzlib.c:508), so so = 0 in a live, writable heap object of sizeof(DState) bytes (bzlib_private.h:347-438; in the IR's layout save_nblock is bytes 64080 to 64083 and more fields follow), and sets s->strm = strm (bzlib.c:510), which BZ2_bzDecompress checks before the call (bzlib.c:815). strm is the application's bz_stream (bzlib.h:57-75), which holds pointers and so has 8-byte alignment; the library's own users pass a local variable (BZ2_bzBuffToBuffDecompress, bzlib.c:1310, 1330) or the strm field of a malloc'd bzFile (BZ2_bzRead, bzlib.c:892-902, 1113, 1202). Neither is the DState's object.
-- next_out and avail_out (bzlib.h:64-65; avail_out is an unsigned int, so A < 2^32): the application's buffer of avail_out bytes. BZ2_bzRead passes its caller's buf with len > 0 bytes (bzlib.c:1175-1185) and BZ2_bzBuffToBuffDecompress passes dest, which is not NULL, with *destLen bytes (bzlib.c:1313, 1326-1328). After a call the function leaves next_out advanced by the bytes it reports and avail_out lowered by as many (zOut), so the room is still there on the next call. total_out (bzlib.h:66-67) may hold anything; BZ2_bzDecompressInit sets it to 0 (bzlib.c:518-519).
-- tt: BZ2_decompress BZALLOCs it when smallDecompress is False, with blockSize100k * 100000 * 4 bytes (decompress.c:218), so tof = 0 in a heap object of its own. Its first nblock entries hold the block's bytes (decompress.c:418, 486), and decompress.c:566-570 or's the links in: for every i < nblock, tt[cftab[uc]] |= i << 8 with cftab[uc] moving up through the slots of the byte uc, after the checks that origPtr < nblock (decompress.c:497) and that cftab is within 0 .. nblock and non-descending (decompress.c:502-522). So each tt[j] >> 8 with j < nblock is some i < nblock, as the Oracle's own tt is (oracle/Bzip2/Oracle/Stream/Decompress/Output.lean:16-23).
-- save_nblock and blockSize100k: BZ2_decompress saves nblock into save_nblock whenever it returns (RETURN, decompress.c:40-41, jumps to save_state_and_return, decompress.c:619-632). nblock <= nblockMAX = 100000 * blockSize100k (decompress.c:358; every nblock++ comes after a check nblock >= nblockMAX -> RETURN(BZ_DATA_ERROR), decompress.c:410, 417, 427), and blockSize100k is between 1 and 9 (decompress.c:206-209). So bs = blockSize100k <= 9, nblock <= 900000 and nblock + 8 < 2^31.
-- blockRandomised is one bit of the stream (decompress.c:251), 0 or 1.
-- the state's fields: at the end of a block BZ2_decompress sets state_out_len = 0, state_out_ch = 0 and calculatedBlockCRC = 0xffffffff (decompress.c:524-526, BZ_INITIALISE_CRC at bzlib_private.h:157-160), tPos to the link of origPtr, nblock_used to 1 after one BZ_GET_FAST into k0, and in a randomised block rNToGo and rTPos by BZ_RAND_INIT_MASK and one BZ_RAND_UPD_MASK (decompress.c:572-580, bzlib_private.h:137-149). These are the fields the oracle-map says hold Output.State; after each call the DState holds (Output.run false o A).state (after), the o of the next call.
-- the bounds: tPos < nblock, since decompress.c:572 sets it to the link of origPtr < nblock and every BZ_GET_FAST sets it to a link (bzlib_private.h:447-449). nblock_used <= nblock + 2: it is 1 after decompress.c:576 or 579; the function returns when it finds nblock_used >= nblock + 1 before it starts a new run (bzlib.c:557-561, 633-639), and within a pass it tests nblock_used == nblock + 1 after each increment but the last two (bzlib.c:582-586, 658-660). state_out_len <= 255 + 4 (bzlib.c:584, 659). rTPos < 512 and rNToGo < 999 (BZ_RAND_UPD_MASK, bzlib_private.h:143-149; the entries of BZ2_rNums are between 50 and 999, randtable.c:26-79).
-- the tables: BZ2_crc32Table (crctable.c) and BZ2_rNums (randtable.c:26) are only read in libbz2 (BZ_UPDATE_CRC, bzlib_private.h:167-172; BZ_RAND_UPD_MASK, bzlib_private.h:145), so they keep their initial bytes. For BZ2_crc32Table, round 0's fn/add_pair_to_block/CrcTable.lean (table_of_obj) proves the same 256 entries for the linked library's global; a function's directory may not import it (follow-up 2). Nothing proves yet that the lifted BZ2_rNums holds Rand.rNums (follow-up 2).
+Layout.lean defines cur byte by byte. On the state and stream ranges it selects the fields
+overlaid on their original bytes. On the output range it selects the bytes written over the
+original buffer. It keeps all remaining bytes and all object metadata. cur_store proves that
+changing a view is exactly the corresponding store on the current object, including when
+another range in it has already changed. cur_read_s and cur_read_z recover the two structures'
+fields. cur_tb preserves every table entry without requiring the rest of its object to be
+unchanged. Fast.lean follows fastLoop with registers local until the normal exit. Rand.lean,
+RandBlocks.lean, RandWalk.lean and RandLoop.lean follow smallLoop with the mask and updates in
+memory. The table links keep tPos below nblock, hence below 100000 * bs, at both guard sites
+(`bzlib_private.h:446`, `bzlib_private.h:453`).
 
-No undefined behaviour in the bridge's semantics of the -O0 + mem2reg IR: every gep, load and store is in bounds of a live object and aligned (the DState's fields between so and so + 64083 with so a multiple of 8; the bz_stream's at zo + 24 to zo + 43 with zo a multiple of 8; tt's entries at tof + 4 * tPos with tPos < nblock; the tables' entries; the output bytes below oo + A, one per unit of room); the counters stay below 2^31 (nblock + 8 < 2^31, state_out_len is decremented only when it is at least 1, k1 + 4 <= 259, rTPos + 1 <= 512), so no signed add overflows; and 100000 * blockSize100k <= 900000. The tests tPos >= 100000 * blockSize100k in BZ_GET_FAST and BZ_GET_FAST_C (bzlib_private.h:446, 453) never succeed, as tPos < nblock <= 100000 * blockSize100k, so the only corrupt result is the Oracle's (a run cut off by the end of the block, bzlib.c:560-561, 633-634).
+For R = Output.run false o A, after stores the fields of R.state listed by dS, including the
+two mask fields only for randomised blocks. It advances next_out and the two-word total_out
+by R.bytes.size with carry and stores R.avail. Fits proves R.bytes.size + R.avail = A and
+(written o A).size <= A. Spec.lean's after_output reads back all of written o A from oo.
+These are R.bytes except on plain corruption. The plain branch writes at `bzlib.c:615` and
+`bzlib.c:626` but can return at `bzlib.c:633-634` before saving anything at `bzlib.c:663-679`.
+Then R gives the original state, no bytes and all A bytes of room
+(oracle/Bzip2/Oracle/Stream/Decompress/Output.lean:231). The stream and state remain unchanged
+and written gives the unreported bytes from fastLoop. Randomised writes advance the stream
+immediately (`bzlib.c:547-553`).
 
-The proof runs the IR against a memory shape cur (Layout.lean): the DState's written fields as values (put over the object's bytes), the bz_stream's four fields, and the output buffer with the bytes written so far. The entry block (bzlib.c:540) branches on blockRandomised. The plain branch (Fast.lean): bb461 loads the registers (bzlib.c:592-606), fast_loop follows the Oracle's fastLoop by induction on its fuel, entry by entry (.top is bb489, .oneLeft bb511, .newRun bb525), reading tt through TT as the Oracle's Walk.next, and exit_run saves the registers and total_out (bb615, bzlib.c:663-679). The randomised branch (Rand.lean, RandBlocks.lean, RandWalk.lean, RandLoop.lean): rwrite_loop writes the pending run byte by byte (bzlib.c:544-554), grp_bb128, grp_bb202, grp_bb276 and grp4 take the four reads of a pass with the mask (bzlib.c:563-586; Walk.next with Rand.next), and rand_loop follows the Oracle's smallLoop by induction on nblock + 3 - nblock_used. Fuel: 3 * A + 60 * nblock + 126 blocks (plain) and 5 * A + 40 * nblock + 121 (randomised) are enough, below 2^40 for A < 2^32 and nblock < 2^31.
+entry_spec proves Spec E.glob (entry E fuel) at sufficient fuel. Post gives Fits, the byte
+result and exact memory for every interpretation satisfying Pre. A caller can assume
+Spec E.glob (E.call "unRLE_obuf_to_output_FAST"). The extra glob parameter accounts for
+the table addresses, as in fn/add_pair_to_block/Spec.lean:53.
 
-L3: the function calls nothing (its lifted code has no E.call, and trial/targets.tsv:33 lists no callee), so uses = [] and the theorems assume nothing of E.call.
+Why callers can meet Hyps
 
-Follow-ups, outside this task's files: (1) For the shared library (bridge/Bzip2/Bridge/Proofs/Ops.lean), from fn/unRLE_obuf_to_output_FAST/Mem.lean: the byte lemmas (writeBytes_size, writeBytes_get!, writeBytes_append, readBytes_eq, readBytes_congr, readBytes_of_get!, decode_encode32, decodePtr_encodePtr), the op lemmas (run_loadPtr, run_storePtr, run_lshr, run_add, run_sub, run_mul), the 32-bit integer lemmas (toInt_ofNat32, slt_ofNat32, ule_ofNat32, ult_ofNat32, saddOverflow_ofNat32, ofNat_add32, ofNat_add_one32, ofNat_sub_one32, ...), and the struct-field machinery (fieldAt, put, Disj, setField, put_self and their lemmas: a struct's scalar fields inside an object, as add_pair_to_block's est is for the EState); Layout.lean's lt_size_of_get? and set!_self. Several are duplicated in other functions' directories (fn/add_pair_to_block/Mem.lean, fn/BZ2_hbCreateDecodeTables/Mem.lean, fn/BZ2_hbAssignCodes/Proof.lean). Fast.lean's idx_lt, idx_eq and crc_step are copies of fn/add_pair_to_block/Proof.lean's. (2) Also for the shared library: fn/add_pair_to_block/CrcTable.lean, which gives this function's LayOk.c_entries for the linked library's BZ2_crc32Table, and a like check that the lifted BZ2_rNums holds the Oracle's Rand.rNums (RandOk.r_entries); unRLE_obuf_to_output_SMALL and BZ2_decompress read the same tables. (3) For proofs/: a theorem that the Oracle's output states meet the bounds Hyps asks (links below nblock, tPos < nblock, used <= nblock + 2, stateOutLen, rNToGo and rTPos), for the state the Oracle's decoder makes at the end of a block and kept by Output.run; the notes above argue them from the C. (4) For L4, an Oracle ⊑ Spec theorem for Output.run in proofs/, relating the bytes of a call (Output.rem) to a Bzip2.Spec constant. (5) For bridge/AGENTS.md: its Spec form, Spec (call : List Val -> M Val), has no place for the addresses of the globals a function reads; this Spec is Spec glob call, like fn/add_pair_to_block/Spec.lean's, so BZ2_bzDecompress's L3 hypothesis would be Fn.unRLE_obuf_to_output_FAST.Spec E.glob (E.call "unRLE_obuf_to_output_FAST"). (6) As AGENTS.md says, no lemma yet shows that Library.link meets the callees' Specs (fuel monotonicity); entry_spec gives the fuel this function needs, fuelBound = 2^40. (7) For the Oracle: Output.Result has no place for the bytes a corrupt plain block leaves in the buffer (bzlib.c:633-634); written (Proof.lean) gives them from fastLoop's registers.
+* BZ2_bzDecompress reads s from strm->state, checks the back pointer and calls this function
+  in BZ_X_OUTPUT with smallDecompress false (`bzlib.c:808-823`, fn/BZ2_bzDecompress/Lifted.lean:295).
+  BZ2_bzDecompressInit selects a default allocator only if none was supplied and allocates
+  sizeof(DState) through BZALLOC (`bzlib.c:505-511`, `bzlib_private.h:102`). The fast decoder
+  allocates tt the same way for 100000 * blockSize100k words (`decompress.c:211-219`).
+  A custom allocator can return aligned slices of one arena. Neither offset has to be zero.
+  A caller can also place bz_stream and the output array in neighbouring fields of one
+  struct. Even a single object for all four works with disjoint ranges. Choose its ID and
+  original object for each of the four views, their actual offsets, and limit = oo + A.
+  The prefixes cover the fields used here (`bzlib_private.h:347-438`, `bzlib.h:57-75`).
+* BZ2_bzRead supplies buf and len (`bzlib.c:1175-1185`, `bzlib.c:1202`). The buffer wrapper
+  uses a local stream and a non-null dest with *destLen bytes (`bzlib.c:1310-1330`).
+  The initial totals are zero (`bzlib.c:518-519`). The proof allows arbitrary totals and
+  zero room, including next_out one past the buffer. Fits accounts for the remaining room.
+* The header gives blockSize100k in 1..9 and one randomisation bit (`decompress.c:206-209`,
+  `decompress.c:251`). The decoder checks the block bound before appending bytes
+  (`decompress.c:358`, `decompress.c:416-427`, `decompress.c:483-487`) and saves nblock at
+  `decompress.c:632`. The byte counts determine cumulative starting slots after the origPtr
+  and count checks (`decompress.c:497-522`). Inserting each index i < nblock into the next
+  slot for its byte puts links below nblock into the upper bits (`decompress.c:566-570`).
+* The decoder initialises the run, CRC and walk (`decompress.c:524-527`, `decompress.c:572-580`,
+  `bzlib_private.h:157-160`). The initial read leaves used = 1. A pass starts another run only
+  with used <= nblock. The first three reads stop extending the run at nblock + 1, and the
+  last two can take used to nblock + 2. The count byte gives at most 259 pending copies
+  (`bzlib.c:557-586`, `bzlib.c:633-660`). The mask wraps at 512 and reloads a positive count
+  at most 999 (`bzlib_private.h:137-149`, `randtable.c:26-79`).
+* The globals are separate tables (`crctable.c:31`, `randtable.c:26`) read by the CRC and mask
+  macros (`bzlib_private.h:167-172`, `bzlib_private.h:143-149`). Table contents are hypotheses
+  on the current memory. The proof is for any such environment.
+
+Follow-ups outside this function
+
+* Share Mem.lean's byte, struct field, operation and 32-bit arithmetic lemmas, Layout.lean's
+  lt_size_of_get? and range separation predicate Apart, and Fast.lean's idx_lt, idx_eq and
+  crc_step in bridge/Bzip2/Bridge/Proofs. The CRC lemmas also occur in add_pair_to_block.
+* Share the lifted CRC table check (fn/add_pair_to_block/CrcTable.lean:84,111) and provide
+  the analogous connection from the lifted randomisation table to Rand.rNums.
+* Prove the decoder's initial and resumed state bounds in proofs/ and connect Output.run
+  to Bzip2.Spec. The caller argument above is informal. The Oracle could separately expose
+  physical writes on plain corruption.
+* Document the glob parameter for specs that read globals and prove the fuel monotonicity
+  needed to instantiate specs with Library.link (bridge/AGENTS.md:158-160).
 '''

@@ -131,6 +131,17 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
     (ofBitVec a).signExtend n = ofBitVec (a.signExtend n) := by
   simp [Bits.signExtend, ofBitVec, signExtend_mask (Nat.succ_pos w)]
 
+/-- Widening an `i1`: `1` for true, `0` for false. -/
+@[bits_simp] theorem setWidth_ofBool (c : Bool) (n : Nat) :
+    (ofBool c).setWidth n = ofBitVec (if c = true then (1 : BitVec n) else 0) := by
+  show (ofBitVec (BitVec.ofBool c)).setWidth n = _
+  rw [setWidth_ofBitVec]
+  congr 1
+  cases c
+  · simp [BitVec.ofBool]
+  · ext i hi
+    simp [BitVec.getElem_setWidth, BitVec.getLsbD_one]
+
 @[bits_simp] theorem eq_ofBitVec (a b : BitVec w) :
     Bits.eq (ofBitVec a) (ofBitVec b) = ofBool (a == b) := by
   simp [Bits.eq, icmp, ofBitVec]

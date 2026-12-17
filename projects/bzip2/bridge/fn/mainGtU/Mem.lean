@@ -16,7 +16,7 @@ proofs rewrite with facts that carry no side conditions.
 Several lemmas here are general and belong in the shared library (`Bzip2/Bridge/Proofs/`):
 `writeBytes_size`, `writeBytes_get!`, `writeBytes_writeBytes`, `readBytes_writeBytes`,
 `writeBytes_of_readBytes`, `decode_encode16`, `decode_encode32`, `decode8_val`,
-`set!_set!_same`, `toInt_ofInt32`, `run_sub_nsw`.
+`set!_set!_same`, `toInt_ofInt32`.
 -/
 
 namespace Bzip2.Bridge.Fn.mainGtU
@@ -155,20 +155,15 @@ theorem ofNat_sub32 (a b : Nat) (h : b ≤ a) (ha : a < 2 ^ 32) :
     Nat.mod_eq_of_lt (show a - b < 2 ^ 32 by omega)]
   omega
 
-theorem run_sub_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.ssubOverflow a b) :
-    (sub true false a b).run m = .ok (a - b, m) := by
-  simp [sub, h]
-  rfl
-
 theorem run_add_plain {w : Nat} {a b : BitVec w} {m : Mem} :
-    (add false false a b).run m = .ok (a + b, m) := by
-  simp [add]
-  rfl
+    (add false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
+      .ok (Bits.ofBitVec (a + b), m) :=
+  run_add (by simp) (by simp)
 
 theorem run_sub_plain {w : Nat} {a b : BitVec w} {m : Mem} :
-    (sub false false a b).run m = .ok (a - b, m) := by
-  simp [sub]
-  rfl
+    (sub false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
+      .ok (Bits.ofBitVec (a - b), m) :=
+  run_sub (by simp) (by simp)
 
 /-! ## Bytes -/
 
@@ -384,7 +379,7 @@ theorem load_bud (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i
 
 theorem store_bud (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i2 budget)
     (B B' : Int) :
-    (store (BitVec.ofInt 32 B') (.mem kd od) 4).run (withBudget m kd od obd B) =
+    (store (Bits.ofBitVec (BitVec.ofInt 32 B')) (.mem kd od) 4).run (withBudget m kd od obd B) =
       .ok ((), withBudget m kd od obd B') := by
   have hs := h.bud_size
   have hal := h.bud_align

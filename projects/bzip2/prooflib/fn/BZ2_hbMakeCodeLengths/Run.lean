@@ -230,4 +230,74 @@ theorem pass_run {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
      ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗ ptsTo lenp .full Lb ∗ R) hchk h8)
   iFrame
 
+
+theorem lenFold_size (P : Array Nat) (maxLen : Nat) : ∀ (n s : Nat) (b : Array Nat × Bool),
+    ((List.range' s n).foldl (lenStep P maxLen) b).1.size = b.1.size := by
+  intro n
+  induction n with
+  | zero => intro s b; rfl
+  | succ n ih =>
+    intro s b
+    rw [List.range'_succ, List.foldl_cons, ih]
+    simp [lenStep]
+
+theorem pass_len_size (W L : Array Nat) (α maxLen : Nat) :
+    (pass W α maxLen L).2.1.size = L.size := by
+  show (lengthsLoop _ _ _ _).1.size = _
+  rw [lengthsLoop_eq, lenFold_size]
+
+/-- The outer loop (`huffman.c:82-147`) from block 5 to the return (block 53), by strong
+induction on the leaves' total count `leafSum`: a trip that finds a length above `maxLen` (with
+`maxLen ≥ 15`) makes it smaller (`pass_spec`, `flatten_dec`). The lengths at the return are the
+model's `outerLoop`'s. -/
+theorem outer_run {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (sN α T maxLen : Nat) (hα : 1 ≤ α) (hα258 : α ≤ 258) (hT : T + α ≤ 2 ^ 23)
+    (hmax : maxLen < 2 ^ 31) (h15 : 15 ≤ maxLen)
+    (lenp x22 : BitVec 64) (hx22 : BitVec.truncate 32 x22 = 0xffffffff#32) (R : SepProp)
+    (hchk : cfg.checkCall (some 1) 3 1 (memsetSpec sN).sig false (cfg.symSimdSig 1).1 0 = true) :
+    ∀ d (W L : Array Nat) (Wm Hm Pm : List (BitVec 32)) (Lb : List (BitVec 8)),
+      leafSum W α = d → OK α T W →
+      Wm.length = 516 → Hm.length = 260 → Pm.length = 516 →
+      Rel Wm (W.set! 0 0) α → Hm[0]! = 0#32 → L.size = α → Lb.length = α →
+      (∀ (Lb' : List (BitVec 8)) (Wm' Hm' Pm' : List (BitVec 32)), Lb'.length = α →
+        (∀ k, k < α → Lb'[k]! = BitVec.ofNat 8 (outerLoop α maxLen W L).2[k]!) →
+        Wm'.length = 516 → Hm'.length = 260 → Pm'.length = 516 →
+        (FnSpecAt onExit (cfg.symAddr 1) (memsetSpec sN) ∗
+         ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm') ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗
+         ptsTo (allocaBase 0) .full (wordsBytes Pm') ∗ ptsTo lenp .full Lb' ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 53 [] tailPost) →
+      (FnSpecAt onExit (cfg.symAddr 1) (memsetSpec sN) ∗
+       ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+       ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗
+       ptsTo (allocaBase 0) .full (wordsBytes Pm) ∗ ptsTo lenp .full Lb ∗ R) ⊢
+        VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 5
+          [.i64 (BitVec.ofNat 64 (4 * α)), .i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α),
+           .i64 (BitVec.ofNat 64 α), .i64 lenp, .i64 (BitVec.ofNat 64 maxLen),
+           .i64 (BitVec.ofNat 64 (α + 1)), .i64 x22, .i64 (BitVec.ofNat 64 (4 * (α + 1)))]
+          tailPost := by
+  intro d
+  induction d using Nat.strongRecOn with
+  | _ d ih =>
+    intro W L Wm Hm Pm Lb hd hok hWm hHm hPm hWrel hH0 hLs hLb hk
+    obtain ⟨_, _, hokp, hleaves, hbig⟩ := pass_spec α T maxLen W L hα hα258 hT hok
+    refine pass_run sN α T maxLen W L hα hα258 hT hok hmax lenp x22 hx22 Wm Hm Pm Lb hWm hHm hPm
+      hWrel hH0 hLs hLb R hchk ?_ ?_
+    · intro htl Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3
+      rw [outerLoop_done α maxLen W L htl] at hk
+      exact hk Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3
+    · intro htl Lb' Wm' Hm' Pm' hLb' hrel' l1 l2 l3 hrelW hH0'
+      rw [outerLoop_next α maxLen W L htl] at hk
+      obtain ⟨i, hi1, hi2, hi⟩ := hbig htl h15
+      have hdec : leafSum (flatten (pass W α maxLen L).1 α) α < d := by
+        have := flatten_dec α T (pass W α maxLen L).1 hokp i hi1 hi2
+          (by rw [hleaves i hi1 hi2]; exact hi)
+        have heq : leafSum (pass W α maxLen L).1 α = leafSum W α := by
+          unfold leafSum
+          exact rsum_congr _ _ α (fun x h1 h2 => by rw [hleaves x h1 h2])
+        omega
+      exact ih _ hdec (flatten (pass W α maxLen L).1 α) (pass W α maxLen L).2.1 Wm' Hm' Pm' Lb'
+        rfl (flatten_ok α T _ hokp) l1 l2 l3 hrelW hH0' (by rw [pass_len_size, hLs]) hLb' hk
+
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

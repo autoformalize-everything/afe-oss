@@ -6,10 +6,10 @@
       25 bytes checks/spec/outcome.lean shows; on the 21 quirk witnesses of
       checks/spec/quirks.lean and on `unusedInFinalIdat`: the libpng outcomes of
       checks/spec/decode.lean (the tables below are copied from those two files by a script,
-      not typed); and on images this program builds, with every colour
-      type, bit depth, interlace method and a few sizes, against the samples they were built
-      from, so that the placement of the pixels of every Adam7 pass is checked against the
-      standard's own 8x8 pattern (png-3.md §8.1), and not against the application's tables.
+      not typed); and on images this program builds, with every colour type, bit depth,
+      interlace method and a few sizes, against the samples they were built from, so that the
+      placement of the pixels of every Adam7 pass is checked against the standard's own 8x8
+      pattern (png-3.md §8.1), and not against the application's tables.
    2. libpng_app_skip, on headers that claim few and many samples.
    3. zlib behind the two abstract interfaces: Png.Ffi.Zlib.real and Png.Ffi.Zlib.inflate (their
       Lean side, Png.Ffi.Smoke, runs a schedule of calls on them) against zlib called directly
@@ -17,10 +17,9 @@
       stored blocks, and on streams that zlib rejects (each is first run through zlib once, and
       must end with the return code and the message it is named for); and the stored-block
       references (Png.Oracle.Zlib.stored, Png.Decoder.Zlib.stored) against zlib on the stored
-      ones. A
-      schedule is a list of calls, each with the length of the input window offered and the room
-      for output (Png/Ffi/Smoke.lean says how a run goes and what a record holds). Also reset, and
-      two continuations of one state (the interfaces are pure).
+      ones. A schedule is a list of calls, each with the length of the input window offered and
+      the room for output (Png/Ffi/Smoke.lean says how a run goes and what a record holds). Also
+      reset, and two continuations of one state (the interfaces are pure).
    4. The same comparisons on 300 pseudo-random streams (a fixed seed), damaged or not, with
       random schedules.
    5. The words of Png.Ffi.Unit.Bytes against the C helpers of unit/unit.h. */

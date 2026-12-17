@@ -23,13 +23,13 @@
    - pp->pixel_depth and row_info->pixel_depth are the same (the routines read the latter, the
      table is chosen from the former);
    - row and prev_row hold rowbytes bytes: every routine reads and writes up to rowbytes bytes
-     (pngrutil.c:3973-3977, 3989-3993, 4006-4020, 4074-4122);
+     (pngrutil.c:3973-3977, 3989-3993, 4006-4020, 4027-4122);
    - rowbytes is at least bpp = (pixel_depth + 7) / 8: png_read_filter_row_avg computes
-     istop = rowbytes - bpp as an unsigned size_t (pngrutil.c:3997-4004), the Paeth routines
-     rp_end + (rowbytes - bpp) likewise (pngrutil.c:4120), and the multibyte Paeth routine
-     reads bpp bytes before the row (pngrutil.c:4084-4088, 4099-4101);
+     istop = rowbytes - bpp as an unsigned size_t (pngrutil.c:4004), the Paeth routines
+     rp_end + (rowbytes - bpp) likewise (pngrutil.c:4091), and the multibyte Paeth routine
+     reads bpp bytes before the row and before the previous row (pngrutil.c:4097-4099);
    - rowbytes is at least 1: png_read_filter_row_paeth_1byte_pixel reads the first byte before
-     it tests the row's end (pngrutil.c:4078-4082).
+     it tests the row's end (pngrutil.c:4031-4033).
    The previous row is never written by the routines; the harness checks that too. */
 /* pngpriv.h (build/upstream/, on the include path) comes first: it refuses to follow png.h
    (pngpriv.h:33-35) and includes png.h and pngstruct.h itself. */

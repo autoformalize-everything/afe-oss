@@ -16,7 +16,7 @@ filter type (`filter`, the argument of `png_read_filter_row`; 0 and 5 and above 
 `pngrutil.c:4170`), `pixel_depth`, `rowbytes` and `width` of the `png_row_info`; then the `row`
 and `prev` byte strings (the row to unfilter and the previous row, neither with a filter byte). It
 returns the oracle's row, the size of `row`. `colorType`, `bitDepth` and `channels` of the
-`RowInfo` are 0: no filter routine reads them (`pngrutil.c:3962-4123` use `rowbytes` and
+`RowInfo` are 0: no filter routine reads them (`pngrutil.c:3963-4122` use `rowbytes` and
 `pixel_depth` only).
 -/
 
@@ -51,7 +51,7 @@ def exportRow (params row prev : ByteArray) : ByteArray :=
 #guard readRow 2 8 3 3 ⟨#[1, 2, 255]⟩ ⟨#[4, 5, 6]⟩ == ⟨#[5, 7, 5]⟩
 -- Average: the first byte takes half of the one above (`pngrutil.c:4006-4012`).
 #guard readRow 3 8 2 2 ⟨#[1, 1]⟩ ⟨#[4, 4]⟩ == ⟨#[3, 4]⟩
--- Paeth: with an all-zero previous row it is Sub (`pngrutil.c:4041-4063`).
+-- Paeth: with an all-zero previous row it is Sub (`pngrutil.c:4024-4073`).
 #guard readRow 4 8 3 3 ⟨#[1, 2, 3]⟩ ⟨#[0, 0, 0]⟩ == ⟨#[1, 3, 6]⟩
 -- `run` reads its words in the order of the header comment.
 #guard run (Bytes.ofNats #[2, 8, 3, 3]) ⟨#[1, 2, 255]⟩ ⟨#[4, 5, 6]⟩ == ⟨#[5, 7, 5]⟩

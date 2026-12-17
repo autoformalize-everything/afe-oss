@@ -809,10 +809,9 @@ static void crun_fork(crun *to, crun *from)
         die("inflateCopy failed");
 }
 
-/* The record of a call: for the oracle's interface the return code (as a byte), the input used,
-   the output, and `msg`; for the spec's and the decoder's the status (0 for the end of the
-   stream, 1 for a call that stopped unfinished, 2 for corrupt data), the input used and the
-   output. */
+/* Both records contain the input used and the output. The oracle's record includes the return
+   code and `msg`. The decoder's includes the status (0 for the end of the stream, 1 for a call
+   that stopped unfinished, 2 for corrupt data). */
 static void crun_calls(crun *r, const uint8_t *z, size_t zn, const uint32_t *sched, size_t from,
                        size_t to, int decoder, buf *log)
 {

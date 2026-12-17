@@ -16,7 +16,8 @@
 extern "C" {
 #endif
 
-/* A new stream: `inflateInit2(strm, 0)` (pngrutil.c:491-501, window bits 0: pngrutil.c:462-476).
+/* A new stream uses `inflateInit2(strm, 0)`, as in the default progressive reader with the
+   system zlib (pngrutil.c:462-476, pngrutil.c:491-501).
    `unit` is the boxed `Unit` argument, which stands for no argument. */
 lean_object *png_zlib_init(lean_object *unit);
 
@@ -24,7 +25,7 @@ lean_object *png_zlib_init(lean_object *unit);
    shared (`lean_is_exclusive`), on an `inflateCopy` of it otherwise. */
 lean_object *png_zlib_reset(lean_object *stream);
 
-/* One `inflate(strm, Z_SYNC_FLUSH)` call (pngpread.c:541) with the borrowed ByteArray `input` as
+/* One direct `inflate(strm, Z_SYNC_FLUSH)` call with the borrowed ByteArray `input` as
    the input window and room for the borrowed Nat `room` bytes of output (each cut to what an
    `unsigned int` holds, as `avail_in` and `avail_out`): in place when `stream` is not shared,
    on an `inflateCopy` of it otherwise. Returns the pair of the stream after the call and the

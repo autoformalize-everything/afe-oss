@@ -24,7 +24,7 @@ Layout (every path is relative to `projects/libpng/fuzz/`):
     unit/unit.h            the unit harnesses' helpers
     unit/NAME_diff.c       the unit harnesses
     vm/*.c                 more C that every program links, if a task adds any (by glob)
-    corpus/seed/           the 191 PNG files of upstream/ (committed)
+    corpus/seed/           the 191 distinct PNG files of upstream/ (committed)
     seeds/png/             seeds this project made, written by make_seeds.py (committed)
     build/                 everything that is built, and build/artifacts/NAME/ (ignored by git)
     corpus/NAME/           what run.sh grows for a harness (ignored by git)
@@ -39,8 +39,7 @@ From the repository root:
     projects/libpng/fuzz/build/ffi_smoke
     projects/libpng/fuzz/run.sh NAME 60
 
-`build.sh` works from any directory (`CC` names the compiler, clang by default) and builds
-everything each time, in about 20 seconds once Lake has built the libraries. `ffi_smoke` exits 0
+`build.sh` works from any directory (`CC` names the compiler, clang by default). `ffi_smoke` exits 0
 when every check passes (see "The smoke test"). `run.sh NAME SECONDS` runs `build/NAME_diff` on
 `corpus/NAME/`, which it creates and grows, and prints libFuzzer's final `stat::` lines. It builds
 first when the harness is missing or a source (the harness, `ffi/`, the Lean libraries, libpng,
@@ -63,7 +62,7 @@ What `build.sh` builds, in this order:
 
 1. **libpng**, from `upstream/*.c` and `upstream/*.h` copied to `build/upstream/`, with the prebuilt
    default configuration of `upstream/scripts/` as libpng's configuration header (libpng 1.6.59,
-   default configuration: benign errors are warnings, `pngread.c:61-62`). It is compiled with
+   benign read errors are warnings, `pngread.c:61-62`, `pngerror.c:308-319`). It is compiled with
    `-fsanitize=address,undefined,fuzzer-no-link` and with the portable C filters: every
    `PNG_*_OPT` is set to 0 (`pngpriv.h:118-209`; SSE is off unless `PNG_INTEL_SSE` is defined,
    `pngpriv.h:211-227`), so what runs is the code of the top-level directory, and the same on
@@ -84,14 +83,8 @@ What `build.sh` builds, in this order:
    (a loop over the glob: a harness is added by adding its files, and no list names them). The
    harnesses link libFuzzer (`-fsanitize=address,undefined,fuzzer`).
 
-Every program is linked `-no-pie`: clang 14's ASan crashes at startup (a bare `SIGSEGV`, before
-`main`, with no output) in some runs of a position-independent executable. Measured with clang
-14.0.6 on the host kernel 7.0.0-31-generic: 8 of 40 starts of `ffi_smoke` linked that way crashed
-(exit status 139), and none of 40 linked `-no-pie`; a program whose first statement writes a line
-to stderr, built with `-fsanitize=address,undefined -pie`, crashed in 10 of 60 starts, none of
-which printed it. `projects/bzip2/fuzz/README.md` attributes the crash to kernels that randomise
-`mmap` with 32 bits, which was not investigated here (`vm.mmap_rnd_bits` is not readable from the
-image).
+Every program links with `-no-pie` because clang 14's ASan can crash before `main` in
+position-independent executables (see `projects/bzip2/fuzz/README.md`).
 
 ## Unit harnesses
 
@@ -149,67 +142,63 @@ comparing anything. `libpng/tests/golden` records its vectors this way, on one i
 
 ## The reference application
 
-libpng does not decode a PNG, it calls an application back; what "libpng's outcome" is, is defined
-by one small application (`docs/PLAN.md`, "The reference application"), which exists twice: in C
-over the library, here, and in Lean over the oracle's events (`Png.Oracle.App`). The harnesses
-that compare outcomes call it:
+The reference application turns progressive reader callbacks into a single outcome for comparison
+with the oracle (`docs/PLAN.md`, "The reference application"). It exposes two functions.
 
 - `libpng_app_decode(data, size, &out, &out_size)` runs libpng's progressive reader
   (`png_process_data`, the whole input in one call, libpng's default configuration, no transform)
   and returns the canonical bytes of `Png.Spec.Outcome.encode` in a `malloc`ed buffer
-  (`ffi/libpng_app.h` has the encoding; the 2x2 grey image of `docs/PLAN.md` is the 25 bytes
-  `checks/spec/outcome.lean` shows). The outcome is an image only if libpng raised no error, the
-  info and end callbacks ran and every row of the image arrived (the application's rule, not
-  libpng's); otherwise it is the error, the one byte `00`. It keeps the rows as they arrive and
-  never allocates by the header's claim.
-- `libpng_app_skip(data, size)` says whether the first IHDR claims more than 2^24 samples; the
-  harnesses skip those inputs (neither side's memory is what is being tested).
+  (see `ffi/libpng_app.h` for the encoding and `checks/spec/outcome.lean` for the 25-byte
+  example). The application requires both info and end callbacks, every expected row and
+  no libpng error. Otherwise it returns the single error byte `00`. It counts warnings per
+  decode and omits them from the outcome. It keeps rows as they arrive and allocates the
+  image result only once all rows have arrived.
+- `libpng_app_skip(data, size)` tells harnesses to skip inputs whose first IHDR claims more than
+  2^24 samples. The guard requires all 13 data bytes and all four CRC bytes, like the progressive
+  reader (`pngpread.c:27-29`, `pngpread.c:240-246`). It does not validate the checksum.
 
-An error of libpng is not a failure of the application: it is the outcome. `libpng_app_decode`
-returns `LIBPNG_APP_FAILED` only for what the outcome cannot say (no memory, an argument that
-cannot be a datastream).
+`libpng_app_decode` returns `LIBPNG_APP_OK` for either outcome. It returns `LIBPNG_APP_FAILED`
+if the application cannot allocate memory or the caller supplies invalid arguments.
 
 ## zlib behind the abstract interfaces
 
-The oracle takes `Png.Oracle.Zlib.Impl` and the spec and the decoder take
-`Png.Decoder.Zlib.Inflate`: an abstract incremental `inflate`, so that nothing in the formalization
-depends on a zlib (`docs/PLAN.md`, section 4). `Png.Ffi.Zlib` is where the real one comes in:
-`real` and `inflate` are the same stream and the same call, `inflate(strm, Z_SYNC_FLUSH)` with an
-input window and room for output, read as zlib's return code, `used`, the output and `msg` (for the
-oracle) or as `streamEnd`, `needMore` or `dataError` (for the spec and the decoder). `init` is
-`inflateInit2(strm, 0)` and `reset` `inflateReset2(strm, 0)`, as libpng starts and restarts its
-stream (`pngrutil.c:462-501`). The state is an external object holding the `z_stream`
-(`ffi/zlib_shim.c`); the interface is pure, so a call is made in place when nothing else refers to
-the state (`lean_is_exclusive`: a run that uses each state once copies nothing) and on an
-`inflateCopy` of it otherwise. Neither library is proved to be zlib: the smoke test compares them
-with zlib called directly.
+`Png.Ffi.Zlib.real` implements the oracle's `Png.Oracle.Zlib.Impl`. It reports zlib's return code,
+input consumed, output bytes and `msg`. `Png.Ffi.Zlib.inflate` implements the decoder's
+`Png.Decoder.Zlib.Inflate`, which has the same call semantics as the spec's separate
+`Png.Spec.Zlib.Inflate` type (`docs/PLAN.md`, section 4). The decoder gets the input count,
+output bytes and a status of `streamEnd`, `needMore` or `dataError`.
+
+Both interfaces use `inflateInit2(strm, 0)` and the oracle's reset uses `inflateReset2(strm, 0)`,
+matching the default progressive reader with the system zlib (`pngrutil.c:462-501`). Each step
+in `ffi/zlib_shim.c` makes one direct `inflate(strm, Z_SYNC_FLUSH)` call. The IDAT reader uses
+this flush mode (`pngpread.c:541`, `pngpriv.h:1725-1729`) through a wrapper that can reject the
+first byte before calling zlib (`pngrutil.c:530-545`). The shim leaves that check to the reader.
+
+Each Lean external object owns a `z_stream`. The shim updates an exclusive object in place
+(`lean_is_exclusive`) and uses `inflateCopy` for a shared state, including the initial constant.
+This lets two runs continue independently from the same state.
 
 ## The smoke test
 
-`build/ffi_smoke` calls each entry point and exits 0 when every check passes; each failed check
-prints a line `ffi_smoke: FAILED: ...` and the exit status is 1. It checks:
+`build/ffi_smoke` exits 0 when every check passes. It reports each disagreement with
+`ffi_smoke: FAILED: ...` and exits 1 if it found any. The checks cover the following cases.
 
-- the reference application on the 2x2 grey image (the 25 bytes), on inputs that are not images,
-  and on the 21 quirk witnesses of `checks/spec/quirks.lean` and `unusedInFinalIdat`: the outcomes
-  are the libpng outcomes that `checks/spec/decode.lean` states for them (the tables are copied
-  from those files); on 120 images the program builds itself (the 15 colour type and bit depth
-  pairs, four sizes, plain and Adam7), whose samples are known; and `libpng_app_skip` on headers
-  either side of 2^24 samples;
-- `Png.Ffi.Zlib.real` and `Png.Ffi.Zlib.inflate`, on a compressed stream, on its re-encoding in
-  stored blocks, and on seven streams zlib rejects (a wrong Adler-32, a wrong header check, an
-  unknown method, an invalid window size, invalid stored block lengths, an invalid block type, a
-  preset dictionary), each with seven schedules of calls (the whole stream at once, byte by byte,
-  13 bytes in and 5 out, 16 bytes of room, no room at first, empty windows, a run that stops
-  early): the record of every call (return code, input used, output, `msg`) must equal that of
-  zlib called directly from C with the same schedule. Each stream is also run through zlib once,
-  to check that it ends with the return code and message it is named for. It also checks `reset`
-  (the same schedule again on the stream a run ended in) and that two schedules that share their
-  first calls and continue from one state do not see each other;
-- `Png.Oracle.Zlib.stored` and `Png.Decoder.Zlib.stored` against the same records, on the streams
-  of stored blocks and on those they reject as zlib does;
-- the same comparisons on 300 pseudo-random streams (a fixed seed): random stored blocks or
-  zlib's output for random data, whole, cut, or with a byte changed, with random windows and room;
-- the words of `Png.Ffi.Unit.Bytes` against `unit/unit.h`.
+- The reference application must produce the expected bytes for the 2x2 grey image, invalid
+  inputs, the 21 quirk witnesses of `checks/spec/quirks.lean` and `unusedInFinalIdat`. The
+  tables in `ffi_smoke.c` use the libpng outcomes from `checks/spec/decode.lean`.
+- The test builds 120 images covering all 15 colour type and bit depth pairs, four sizes,
+  plain and Adam7. It checks the final IEND chunk and the decoded samples. The guard tests
+  cover the 2^24 sample limit and every prefix of a header claiming too many samples.
+- Both zlib interfaces run seven schedules on a compressed stream, its stored-block encoding,
+  six malformed streams and one requesting a preset dictionary. Each record must match the
+  corresponding fields from a direct C call to zlib. The schedules include empty input windows,
+  zero output room and an early stop. Other checks cover reset and two independent continuations
+  from a shared state.
+- The stored-block references `Png.Oracle.Zlib.stored` and `Png.Decoder.Zlib.stored` must
+  match the same records on the stored stream and the seven exceptional cases.
+- A fixed seed gives 300 more comparisons with varying input windows and output room. The
+  streams include whole, truncated and modified data.
+- The words of `Png.Ffi.Unit.Bytes` must match those of `unit/unit.h`.
 
 `Png.Ffi.Smoke` (the Lean half) says how a schedule is run and what a record holds.
 

@@ -1,3 +1,5 @@
+import Png.Oracle.Zlib
+import Png.Decoder.Zlib
 import Png.Ffi.Zlib
 import Png.Ffi.Unit.Bytes
 
@@ -14,9 +16,9 @@ and the module whose initializer `ffi_smoke` starts (`png_ffi_init`).
 The words (`Png.Ffi.Unit.Bytes`) of a `ByteArray`, in pairs: the length of the input window the
 call is offered and the room for its output. Call `i` is offered `z[pos, pos + n)` of the stream
 `z` (as much of that as there is), where `pos` is the sum of the input the earlier calls used: what
-a call leaves unused is offered again, as libpng offers the rest of an IDAT chunk
-(`pngpread.c:515-541`). The run stops after a call that ends the stream or fails: one whose return
-code is not `Z_OK` or `Z_BUF_ERROR`, or in the spec's terms whose status is not `needMore`.
+a call leaves unused is offered again. The default progressive reader also loops while it has
+IDAT input and the stream has yet to end (`pngpread.c:515-516`). The smoke schedule continues
+on `Z_OK` or `Z_BUF_ERROR`, both of which map to the decoder's `needMore`.
 
 ## The records
 
@@ -25,7 +27,7 @@ One record per call, appended to the log (numbers are 32-bit little-endian words
 * the oracle's interface (`Png.Oracle.Zlib.Impl`): the return code as a byte (`Code.toInt` modulo
   256), the input used, the length of the output and the output, then `0` if `z_stream.msg` is
   `NULL`, else `1`, the length of the text and the text;
-* the spec's and the decoder's (`Png.Decoder.Zlib.Inflate`): the status as a byte (`0` for
+* the decoder's interface (`Png.Decoder.Zlib.Inflate`): the status as a byte (`0` for
   `streamEnd`, `1` for `needMore`, `2` for `dataError`), the input used, the length of the output
   and the output.
 
@@ -65,7 +67,7 @@ def oracleRecord (r : Png.Oracle.Zlib.Step) : ByteArray :=
   | none => rec'.push 0
   | some m => Bytes.pushWord (rec'.push 1) m.utf8ByteSize ++ m.toUTF8
 
-/-- The record of a call in the spec's terms: the status, the input used and the output. -/
+/-- The record of a decoder call includes the status, the input used and the output. -/
 def decoderRecord (r : Png.Decoder.Zlib.Inflated) : ByteArray :=
   let status : UInt8 :=
     match r.status with
@@ -114,8 +116,8 @@ def oracleCall (I : Png.Oracle.Zlib.Impl) (s : I.State) (input : ByteArray) (roo
   let (r, s') := I.inflate s input room
   (oracleRecord r, r.used, r.code == .ok || r.code == .bufError, s')
 
-/-- One call of the spec's interface `I`: its record, the input used, and whether the run goes on
-(`needMore`). -/
+/-- One call of the decoder's interface `I` gives a record, the input used and whether the run
+goes on (`needMore`), along with the new state. -/
 def decoderCall (I : Png.Decoder.Zlib.Inflate) (s : I.State) (input : ByteArray) (room : Nat) :
     ByteArray × Nat × Bool × I.State :=
   let (r, s') := I.step s input.toList room
@@ -125,7 +127,7 @@ def decoderCall (I : Png.Decoder.Zlib.Inflate) (s : I.State) (input : ByteArray)
 def oracleStart (I : Png.Oracle.Zlib.Impl) : Run I.State :=
   { log := ByteArray.empty, state := I.init, pos := 0, going := true }
 
-/-- A run of no calls on a new stream of the spec's interface `I`. -/
+/-- A run of no calls on a new stream of the decoder's interface `I`. -/
 def decoderStart (I : Png.Decoder.Zlib.Inflate) : Run I.State :=
   { log := ByteArray.empty, state := I.init, pos := 0, going := true }
 
@@ -134,7 +136,7 @@ def oracleLog (I : Png.Oracle.Zlib.Impl) (z schedule : ByteArray) : ByteArray :=
   let cs := calls schedule
   (Run.calls (oracleCall I) z cs 0 cs.size (oracleStart I)).log
 
-/-- The log of the schedule `schedule` run on the stream `z` through the spec's interface `I`. -/
+/-- The log of `schedule` run on stream `z` through the decoder's interface `I`. -/
 def decoderLog (I : Png.Decoder.Zlib.Inflate) (z schedule : ByteArray) : ByteArray :=
   let cs := calls schedule
   (Run.calls (decoderCall I) z cs 0 cs.size (decoderStart I)).log
@@ -182,7 +184,7 @@ def oracleBranch (I : Png.Oracle.Zlib.Impl) (z a b : ByteArray) (k : Nat) : Byte
   let rb := Run.calls (oracleCall I) z cb k cb.size base
   Bytes.pushWord ByteArray.empty ra.log.size ++ ra.log ++ rb.log
 
-/-- As `oracleBranch`, through the spec's interface `I`. -/
+/-- As `oracleBranch`, through the decoder's interface `I`. -/
 def decoderBranch (I : Png.Decoder.Zlib.Inflate) (z a b : ByteArray) (k : Nat) : ByteArray :=
   let ca := calls a
   let cb := calls b

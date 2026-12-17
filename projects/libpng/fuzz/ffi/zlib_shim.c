@@ -1,19 +1,15 @@
 /* The C half of Png.Ffi.Zlib (fuzz/ffi/Png/Ffi/Zlib.lean): the system zlib behind the abstract
    inflate of the oracle and the decoder, and the start of the Lean runtime (png_ffi_init).
 
-   A stream is an external object holding a z_stream. libpng drives zlib's inflate with an input
-   window, an output window and the return code (png_process_IDAT_data, pngpread.c:515-598), so
-   the shim makes the same call and keeps what libpng reads after it: the return code, the input
-   consumed (`avail_in`, from which `used` follows) and the bytes written (`avail_out`, from
-   which the output follows), and `msg`, which the handlers of the iCCP, zTXt and iTXt chunks
-   report (pngrutil.c:1507-1534, pngrutil.c:2559, pngrutil.c:2675).
+   The default progressive reader requests Z_SYNC_FLUSH (pngpread.c:541). Its PNG_INFLATE
+   wrapper can reject the first byte before calling zlib (pngpriv.h:1725-1729,
+   pngrutil.c:530-545). The shim calls zlib directly and computes the input consumed and
+   output written from the changes in avail_in and avail_out. It also exposes the return
+   code and z_stream.msg. Png.Ffi.Zlib documents where the reader uses these fields.
 
-   The Lean interfaces are pure: a state may be used again after a call made from it, and then
-   gives the same results. The call is made in place on the z_stream when the object is not
-   shared (lean_is_exclusive: a run that uses each state once copies nothing) and on an
-   inflateCopy of it when it is. `init` is one object shared by every user (a constant of
-   Png.Ffi.Zlib, marked persistent), so the first call from it copies a stream that has read
-   nothing. */
+   Each stream is a Lean external object. To keep the interfaces pure, own() copies shared
+   streams with inflateCopy and updates exclusive streams in place. The first call copies
+   the shared initial state. Further calls in a linear run reuse the resulting stream. */
 
 #include "zlib_shim.h"
 

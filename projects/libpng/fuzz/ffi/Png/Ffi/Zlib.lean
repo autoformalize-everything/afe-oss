@@ -4,64 +4,53 @@ import Png.Decoder.Zlib
 /-!
 # Real zlib behind the oracle's and the decoder's abstract inflate
 
-The oracle (`Png.Oracle.Zlib.Impl`) and the spec and the decoder (`Png.Decoder.Zlib.Inflate`) take
-an abstract incremental `inflate` (`docs/PLAN.md`, "zlib"); this module is the one place where the
-system zlib comes in, through the C shim `fuzz/ffi/zlib_shim.c`. Nothing here is proved, and no
-executable that `lake test` runs imports it: it is built with `lake build PngFfi:static` for the
-fuzzers (`fuzz/build.sh`).
+This module implements `Png.Oracle.Zlib.Impl` and `Png.Decoder.Zlib.Inflate` with the system zlib
+through `fuzz/ffi/zlib_shim.c`. The spec defines a separate type, `Png.Spec.Zlib.Inflate`, with
+the same call semantics as the decoder's interface (`docs/PLAN.md`, "zlib"). Only the FFI build
+(`lake build PngFfi:static` in `fuzz/build.sh`) needs the shim.
 
 ## What the shim does
 
-`Stream` is an external object holding a zlib `z_stream` (its `inflate_state` with it). The four
-calls the abstract interfaces need are:
+`Stream` is an external object holding a `z_stream`. With the default configuration and system
+zlib, libpng's progressive reader uses zero window bits (`pngrutil.c:461-475`), starting with
+`inflateInit2` and resetting with `inflateReset2` (`pngrutil.c:482-501`). The shim does the same.
 
-* `init`: `inflateInit2(strm, 0)`, which is how libpng starts the stream (`pngrutil.c:482-501`,
-  with `window_bits` 0: `pngrutil.c:462-475`);
-* `reset`: `inflateReset2(strm, 0)`, how libpng starts it again (`pngrutil.c:482-489`);
-* `inflate`/`step`: one `inflate(strm, Z_SYNC_FLUSH)` call, as `png_process_IDAT_data` makes it
-  (`pngpread.c:541`, through `PNG_INFLATE`, `pngpriv.h:1729`), with the input and the room for
-  output it is given.
+Each `inflate` or `step` calls `inflate(strm, Z_SYNC_FLUSH)` directly once. The progressive IDAT
+loop requests this flush mode through `PNG_INFLATE` (`pngpread.c:541`, `pngpriv.h:1725-1729`).
+Its wrapper checks the first byte and can return `Z_DATA_ERROR` before calling zlib if the high
+nibble exceeds seven (`pngrutil.c:530-545`). That libpng check is outside the shim.
 
-The interfaces are pure: a state may be used again after a call has been made from it, and then
-gives the same results. The shim makes the call in place on the stream when the state object is not
-shared (`lean_is_exclusive`: a run that uses each state once, as the oracle's does, copies nothing)
-and on an `inflateCopy` of it when it is, so no call changes the state another reference sees.
-`init` is one object that every use shares (a constant of this module), so the first call from it
-copies a stream that has read nothing yet.
+The reader tests `avail_in` to continue the loop and to detect leftover input
+(`pngpread.c:515-516`, `pngpread.c:604-605`). It checks the return code for failure
+(`pngpread.c:544-567`), then uses `next_out` and `avail_out` to detect output and a complete row
+(`pngpread.c:569-592`). The shim subtracts the remaining `avail_in` and `avail_out` from the
+original window sizes to get the input consumed and output written. It returns the output as a
+`ByteArray` and exposes the return code, input count and `z_stream.msg` through `Stream.ret`,
+`Stream.used` and `Stream.msg`. For example, libpng reports `msg` on a failed IDAT stream claim
+(`pngrutil.c:4684-4685`) and on zTXt decompression failure (`pngrutil.c:2559-2563`).
 
-What a call did is what libpng reads of the `z_stream` afterwards: the return code, `avail_in`
-(the input used: the input window minus what is left) and `avail_out` (the bytes written: the room
-minus what is left), as the IDAT loop reads them (`pngpread.c:541-598`), and `msg`, which the
-iCCP handler (`pngrutil.c:1507-1534`), the zTXt handler (`pngrutil.c:2559`) and the iTXt handler
-(`pngrutil.c:2675`) report, as does a failed `png_inflate_claim` (`pngrutil.c:4684-4685`). The shim
-keeps the return code and the input used in the stream object, and gives the output as a
-`ByteArray`; `Stream.ret`, `Stream.used` and `Stream.msg` read them back.
+To keep both interfaces pure, the shim updates an exclusive stream in place
+(`lean_is_exclusive`) and uses `inflateCopy` for a shared state. The initial state is a shared
+constant, so a linear run copies the empty stream once and reuses its own stream thereafter.
 
 ## The two interfaces
 
 * `real : Png.Oracle.Zlib.Impl` reports the call as zlib does: `Code` is the return code
   (`codeOfInt`), `used`, `out`, and `msg` as the `z_stream` says them.
-* `inflate : Png.Decoder.Zlib.Inflate` reads the same call as the spec's `Status`: `Z_STREAM_END`
-  is `streamEnd`, `Z_OK` and `Z_BUF_ERROR` (a call that made no progress) are `needMore`, and every
-  other return code, `Z_NEED_DICT` included, is `dataError`. The input and the output are lists.
+* `inflate : Png.Decoder.Zlib.Inflate` maps `Z_STREAM_END` to `streamEnd` and both `Z_OK` and
+  `Z_BUF_ERROR` (no progress) to `needMore`. Every other return code, including `Z_NEED_DICT`,
+  becomes `dataError`. The input and output are lists.
 
 ## Choices
 
-* The input window and the room are cut to `unsigned int` (`avail_in`, `avail_out`). libpng casts
-  what it gives zlib to `uInt` as well (`pngpread.c:510` for the input, `pngpread.c:528-529` for
-  the room), which wraps at `2^32`, where the shim clips; the two differ only for a window above
-  `2^32 - 1` bytes, and libpng gives none: a call gets at most what is left of the chunk, a
-  `png_uint_32` (`pngpread.c:460-478`), and a chunk holds at most `2^31 - 1` bytes
-  (`png-3.md §5.3`). A caller of the shim that gives more than `2^32 - 1` bytes gets the call on
-  the first `2^32 - 1`, and one that asks for room for more has it clipped to that. The shim
-  allocates the room it is given, so the callers ask for no more than the image needs.
-* A return value that is no zlib return code is `Code.streamError` in `codeOfInt`, as
-  `Z_STREAM_ERROR` is; `inflate` gives neither `Z_ERRNO` nor `Z_VERSION_ERROR`, which are in the
-  table all the same, and no value outside it.
-* An allocation failure (of the stream object, or `Z_MEM_ERROR` from `inflateInit2` or
-  `inflateCopy`) ends the process (`lean_internal_panic_out_of_memory`, and `lean_internal_panic`
-  for `inflateInit2`), and so does a failure of `inflateReset2`, which cannot happen on a stream
-  that was initialized: the interfaces have no way to report either.
+* The shim clips each window to `UINT_MAX` to fit zlib's `avail_in` and `avail_out` and allocates
+  the requested output room up to that limit. The progressive reader casts the input size and
+  row buffer size to `uInt` (`pngpread.c:510`, `pngpread.c:528-529`). Its current input window
+  fits because the reader limits it to the remaining IDAT bytes (`pngpread.c:460-478`) and a
+  chunk holds at most `2^31 - 1` bytes (`png-3.md §5.3`).
+* `codeOfInt` covers all zlib return codes and treats an unknown value as `Code.streamError`.
+* The interfaces have no way to report failure to allocate, initialize, copy or reset a stream.
+  The shim ends the process in those cases. A failure returned by `inflate` itself is a result.
 -/
 
 namespace Png.Ffi.Zlib
@@ -89,7 +78,7 @@ shared, on a copy otherwise. -/
 @[extern "png_zlib_reset"]
 opaque Stream.reset (s : Stream) : Stream
 
-/-- One `inflate(strm, Z_SYNC_FLUSH)` call (`pngpread.c:541`) on the stream, with the input `input`
+/-- One direct `inflate(strm, Z_SYNC_FLUSH)` call on the stream, with the input `input`
 and room for `room` bytes of output: the stream after the call, and the bytes the call wrote. In
 place if the object is not shared, on an `inflateCopy` otherwise. What else the call did is read
 from the stream it returns with `Stream.ret`, `Stream.used` and `Stream.msg`. -/
@@ -137,7 +126,7 @@ def real : Impl where
   reset := Stream.reset
   inflate := step
 
-/-- The spec's `Status` of a zlib return code: `Z_STREAM_END` ended the stream, `Z_OK` and
+/-- The decoder's `Status` for a zlib return code. `Z_STREAM_END` ended the stream, `Z_OK` and
 `Z_BUF_ERROR` (no progress) stopped it unfinished, and any other return code is corrupt data. -/
 def statusOfCode (c : Code) : Status :=
   match c with
@@ -145,8 +134,8 @@ def statusOfCode (c : Code) : Status :=
   | .ok | .bufError => .needMore
   | _ => .dataError
 
-/-- zlib as the spec's and the decoder's `Png.Decoder.Zlib.Inflate`: the same stream and the same
-`inflate(strm, Z_SYNC_FLUSH)` call as `real`, its result read as `Inflated`. -/
+/-- The decoder's `Inflate` implementation uses the same stream and the same
+`inflate(strm, Z_SYNC_FLUSH)` call as `real`, with the result expressed as `Inflated`. -/
 def inflate : Inflate where
   State := Stream
   init := Stream.new ()

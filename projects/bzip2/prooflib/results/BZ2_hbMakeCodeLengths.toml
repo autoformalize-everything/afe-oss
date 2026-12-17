@@ -6,7 +6,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Compress.Huffman.makeCodeLengths"
 preconditions = [
-  "an AAPCS64 call of the function's code atom, loaded at any placement (hcode: ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl): return address in x30, sp 16-byte aligned with at least 5296 + sN bytes of stack below it (the function's 5296-byte frame and sN bytes for memset); x0 = len, x1 = freq, alphaSize and maxLen in the low 32 bits of x2 and x3",
+  "an AAPCS64 call of the function's code atom, loaded at any placement (hcode: ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl, for a persistent context ctx, which also carries hven and hmemset below): return address in x30, sp 16-byte aligned with at least 5296 + sN bytes of stack below it (the function's 5296-byte frame and sN bytes for memset); x0 = len, x1 = freq, alphaSize and maxLen in the low 32 bits of x2 and x3",
   "the linker's veneers for the function's three calls (bl memset, and bl BZ2_bz__AssertH__fail twice), if the link adds any, are loaded (hven: ctx ⊢ AtomVeneersLoaded bZ2_hbMakeCodeLengthsAtom pl)",
   "the C library's memset, at the address the link gives its symbol, meets memsetSpec sN (fn/BZ2_hbMakeCodeLengths/Head.lean; hmemset: ctx ⊢ FnSpecAt onExit (pl.symAddr \"memset\") (memsetSpec sN)): memset(s, c, n), with the n bytes at s owned (any contents), writes n copies of the low byte of c there and returns, using at most sN bytes of stack. memset has no code in this repository, so this stays an assumption (AGENTS.md, L3: C library callees stay hypotheses with a spec you write)",
   "alphaSize is the number of counts F (alphaSize = F.size), and 1 <= alphaSize <= 258",

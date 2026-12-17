@@ -23,7 +23,10 @@ How each track handled a C feature when a function first needed it:
 | Initialised global tables (`BZ2_crc32Table`) | M2 (`add_pair_to_block`) | ok (contents proved by `decide`) | assumed (no initializers in the semantics) | ok (the object's data bytes proved by `decide +kernel`) | ok (`clightgen`'s initializer proved by `vm_compute`) | assumed (owned as a precondition) |
 | Unsigned wrap-around (`blockCRC << 8`) | M2 (`add_pair_to_block`) | ok | ok | ok | ok | work (RefinedC's `<<` rule forbids wrap; the agent proved a wrapping rule from Caesium, `apb_shl.v`) |
 | String literals, pointers to read-only data | M1 (`BZ2_bzlibVersion`) | ok | ok (the address only: no initializers, so not the string's bytes) | ok | ok | no (not translated; Caesium has no read-only memory) |
-| Assertion failure path: varargs `fprintf`, `exit` | M1 (`BZ2_hbMakeCodeLengths`) | – | – | – | – | – |
+| Assertion failure path: varargs `fprintf`, `exit` | M1 (`BZ2_bz__AssertH__fail`) | ok (`exit` ends the run, `Stop.exit 3`; `fprintf` a hypothesis) | no (every call returns: nothing models `noreturn`) | ok (`exit`'s contract has postcondition `False`; `fprintf`, `fwrite` hypotheses) | no (Clight has no step for a variadic call, so no VST rule can cover it) | no (string literals; behind them the variadic call crashes the frontend) |
+| Same-named locals in nested blocks (`UPHEAP`/`DOWNHEAP` expanded 4 times) | M1 (`BZ2_hbMakeCodeLengths`) | ok | ok | ok | ok | no (the frontend hoists locals by printed name: "Variable name collision") |
+| Assignment inside an expression (`a = b = c`) | M1 (`BZ2_hbMakeCodeLengths`) | ok | ok | ok | ok | no ("Forbidden: nested assignment") |
+| Out-of-range conversion to an unsigned type | M1 (`len[i-1] = j`) | ok | ok | ok | – | no (Caesium's cast is stuck there: a proof must show the value fits) |
 | Recursion-free explicit stacks, large locals | M3/M4 | – | – | – | – | – |
 | `goto` | M4 (`mainSort`), M6 | – | – | – | – | – |
 | Resumable state machine (`switch` into loops, 85 `goto`s) | M6 (`BZ2_decompress`) | – | – | – | – | – |
@@ -52,6 +55,7 @@ How each track handled a C feature when a function first needed it:
 | License | Apache-2.0 (`LICENSE`; GitHub API says NOASSERTION) |
 | Global initializers (probe) | **None in the semantics**: `ir.ll` declares a table such as `BZ2_crc32Table` as an external global, so its contents are a hypothesis of every proof that reads it (`add_pair_to_block`'s `hTab`). The track cannot discharge it; at L3 it moves up to the callers and ends up as an assumption about the whole compressor, sound only by the bridge's proof of the table. Every global table (`BZ2_rNums`, the CRC table in decompression) will do the same |
 | Simplifier gaps (probe) | `CFG.lean`'s `sllvm_denote` does not unfold `select` or `xor`; `add_pair_to_block` does it locally, and memory lemmas are repeated per function (follow-ups of #143) |
+| Calls that do not return (M1) | **No `noreturn`**: an Env call returns a value or is UB, so `BZ2_bz__AssertH__fail`, whose last act is `exit(3)`, runs on past it into `unreachable`, which is UB. It stays at L0; callers can still assume its spec |
 | Lag | **None against the project, but ours to carry**: upstream is on `nightly-2025-12-01` (~10 Lean minor versions behind) and inactive, so every future Lean/Mathlib bump of the repo needs our patches 0005-0006 redone or extended. The port (setup/leanmlir.md, "Lean 4.36 port") took ~1 h; most of the breakage was one Lean 4.36 default (`backward.isDefEq.respectTransparency`), turned back off in the lakefiles. The Oracle, Spec and Proofs are imported (L2 without copies; L4 unblocked) |
 | Translator in the trusted base | `leanmlir/tools/import_c.py` (clang-19 IR to SLLVM CFG) and `Bzip2LeanMLIR/CFG.lean`, written in setup |
 | Patches carried | 6 (1 773 patch lines, `leanmlir/patches/`): 0001-0004 (515 lines; the `store` fix, round 0's scf types, pointers in memory), 0005 build files for v4.36 and the subset only (488 lines, mostly the two Lake manifests), 0006 the port (770 lines: 42+/36- lines of fixes in 13 files, the rest 190 lines of `ScfFunctor` examples moved, unported, to a module the track does not build); none upstream |
@@ -81,6 +85,7 @@ How each track handled a C feature when a function first needed it:
 | License | ? (VST and CompCert to check: CompCert is not all under an open-source license) |
 | Translator in the trusted base | `clightgen` (CompCert's front end, unverified up to Clight) |
 | Patches carried | 0 |
+| Variadic calls (M1) | **Not verifiable**: Clight's `step_call` evaluates arguments against the declared parameters only, so a call with extra arguments (`fprintf(stderr, fmt, errcode, ...)`) has no step, and Floyd's call rule fails its typecheck (`wrong_signature`). `BZ2_bz__AssertH__fail` stays at L0. A fix needs a Clight semantics for variadic arguments and a new soundness proof, not a rule. M8's stdio layer will meet it again |
 | Known gaps | spec is a Rocq copy of the Oracle |
 | Resources (round 0) | image 3.0 GB, ~20 min to build; check ~10 s of `coqc`, ~19 s wall |
 
@@ -97,4 +102,5 @@ How each track handled a C feature when a function first needed it:
 | Known gaps | spec is a Rocq copy of the Oracle; the C carries annotations (`check_source.py` allows nothing else) |
 | Resources (round 0) | image 4.6 GB; check ~14 s |
 | Silent non-termination (M1) | The automation's `simpl` can unfold spec functions over fixed index ranges without bound: `refinedc check` ran 3.5 h on `BZ2_hbCreateDecodeTables` with no error, until killed. The agent found the cause only by stepping Lithium by hand. Workaround: `Global Opaque` and sealed definitions (AGENTS.md, "Recipes from M1"). Cost: 3 attempts and about 6 h of agent time, against 0.5–1.1 h on the Lean tracks. |
+| Frontend gaps (M1) | `ail_to_coq.ml` rejects valid C that M1 already uses, and an annotation cannot get past it: string literals ("expr str"); same-named locals in nested blocks, which it hoists to one scope by printed name; assignments inside expressions; variadic calls, which crash it (`Failure("nth")`, no location). So `BZ2_hbMakeCodeLengths` and the assertion path are not ingested, and the same limits stop `fallbackQSort3`, `mainQSort3`, `copy_input_until_stop`, `sendMTFValues` and `BZ2_decompress`. Caesium's integer cast is stuck on an out-of-range conversion to an unsigned type, which C defines as wrapping |
 | Setup gap (M1) | Could not load the shared Rocq copies (`Bzip2Spec`) until afe-oss #126 |

@@ -65,8 +65,16 @@ report) and of 2^21 - 1 (returns 2 2 2 2)."""
 link = "https://github.com/autoformalize-everything/afe-oss/pull/118"
 status = """open: deliberately left out of oracle-map.tsv and the M1 TASK.md files, which still say only \
 freq[i] < 2^23, to see whether each track's proof surfaces it. A track can reach L1 without the sum \
-bound, but not `terminates = true`. Correct oracle-map.tsv after M1."""
-rediscovered_by = []
+bound, but not `terminates = true`. Correct oracle-map.tsv after M1. The three Lean tracks also \
+needed maxLen >= 15, which oracle-map.tsv does not state either (the C loops forever when \
+alphaSize > 2^maxLen; the library passes 17). VST's proof is still running: correct oracle-map.tsv \
+once it is done, so that it stays blind."""
+rediscovered_by = [
+  "bridge: BZ2_hbMakeCodeLengths at L4 (afe-oss #169), terminates = true; precondition 'the counts add up to at most 2^22', so that weights and ADDWEIGHTS sums stay below 2^31, where the C's signed comparisons agree with the Oracle's; and 15 <= maxLen",
+  "leanmlir: BZ2_hbMakeCodeLengths at L4 (afe-oss #164), terminates = true; the same sum bound (2^22) and 15 <= maxLen",
+  "prooflib: BZ2_hbMakeCodeLengths at L4 (afe-oss #168), terminates = true; the same sum bound, noting that 'a bound on each count alone, freq[i] < 2^23, does not keep the sums below 2^31', and 15 <= maxLen",
+  "refinedc: not reached; the function is not ingested (frontend gaps, toolchains.md)",
+]
 
 [[bug]]
 id = "prooflib-check-rejects-terminates"
@@ -131,3 +139,35 @@ master (#141, 14 min and $6.15 lost). The same class of failure showed as a `git
 lock branch (trial2, 2026-12-15) and an API timeout in the admin's branch cleanup (2026-12-16)."""
 status = "open: a retry with backoff around forge calls, and a PR for a pushed branch that has none"
 link = ""
+
+[[bug]]
+id = "refinedc-variadic-crash"
+where = "toolchain"
+track = "refinedc"
+round = "M1"
+found_by = "proof"
+severity = "crash"
+summary = """RefinedC's frontend crashes on a call that passes arguments beyond a variadic function's \
+declared parameters, such as fprintf(stderr, fmt, errcode, BZ2_bzlibVersion()) (bzlib.c:43-54). It \
+ignores Cerberus's is_variadic flag (frontend/ail_to_coq.ml:254 of e52b77f), takes each argument's type \
+from the declared parameters (List.nth, ail_to_coq.ml:755), and exits 125 with an uncaught \
+Failure("nth") and no C location, where va_start gets a located "Not implemented" (:678). Found behind \
+the string literals of BZ2_bz__AssertH__fail, with the literals replaced by NULL in a scratch copy."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/163"
+status = "open: not reported upstream"
+
+[[bug]]
+id = "checks-l3-oracleless-callee"
+where = "tooling"
+track = "refinedc"
+round = "M1"
+found_by = "reading"
+severity = "minor"
+summary = """All five check-task scripts require every entry of `uses` at L2 or above from L3 up, while \
+CONTRACT.md section 8 also accepts L1 for a callee whose own `oracle` is empty. BZ2_bz__AssertH__fail \
+has no Oracle function, so L1 is its highest level, and with the checks as they are none of its nine \
+callers (BZ2_hbMakeCodeLengths, the sorts, sendMTFValues, BZ2_decompress, BZ2_bzDecompress) can be \
+recorded at L3 through it. Found by RefinedC's BZ2_hbMakeCodeLengths task. The Lean tracks' L4 proofs \
+of BZ2_hbMakeCodeLengths did not meet it: they show the AssertH calls unreachable and list no `uses`."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/167"
+status = "open: fix the five checks before M3"

@@ -405,7 +405,7 @@ theorem gep_code (h : Hyps m cb co lb lo oc ol L mn mx) (w : Nat → Bool) (v : 
 
 theorem store_code (h : Hyps m cb co lb lo oc ol L mn mx) (w : Nat → Bool) (v : Nat → Nat)
     (j x : Nat) (hj : j < L.size) :
-    (store (BitVec.ofNat 32 x) (.mem cb ((co + 4 * j : Nat) : Int)) 4).run
+    (store (Bits.ofBitVec (BitVec.ofNat 32 x)) (.mem cb ((co + 4 * j : Nat) : Int)) 4).run
         (mk m cb oc (putSlots oc.bytes co L.size w v)) =
       .ok ((), mk m cb oc (putSlots oc.bytes co L.size (fun i => i == j || w i)
         (fun i => if i = j then x else v i))) := by
@@ -443,7 +443,7 @@ theorem inner (h : Hyps m cb co lb lo oc ol L mn mx) (n : Nat) (hmn : mn ≤ n) 
     subst hj'
     refine ⟨1, le_refl _, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb9, slt_ofNat32 L.size L.size ha ha, lt_irrefl, decide_false,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step, bb9, slt_ofNat32 L.size L.size ha ha, lt_irrefl, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure]
     rfl
   | succ r ih =>
@@ -469,7 +469,7 @@ theorem inner (h : Hyps m cb co lb lo oc ol L mn mx) (n : Nat) (hmn : mn ≤ n) 
           · rw [ite_neg hij, ite_neg (Ne.symm hij)]
       refine ⟨k + 4, by omega, fun fuel => ?_⟩
       rw [show fuel + (k + 4) = fuel + k + 1 + 1 + 1 + 1 by omega]
-      simp only [run_step_succ, step, bb9, slt_ofNat32 j L.size (by omega) ha, hja, decide_true,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb9, slt_ofNat32 j L.size (by omega) ha, hja, decide_true,
         ↓reduceIte, run_pure, bb11, run_bind,
         gep_len h _ _ j hja, load_len h _ _ j hja,
         byte_eq _ n (h.len_lt j hja) hn, hb, bb17,
@@ -488,7 +488,7 @@ theorem inner (h : Hyps m cb co lb lo oc ol L mn mx) (n : Nat) (hmn : mn ≤ n) 
         · omega
       refine ⟨k + 3, by omega, fun fuel => ?_⟩
       rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega]
-      simp only [run_step_succ, step, bb9, slt_ofNat32 j L.size (by omega) ha, hja, decide_true,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb9, slt_ofNat32 j L.size (by omega) ha, hja, decide_true,
         ↓reduceIte, run_pure, bb11, run_bind,
         gep_len h _ _ j hja, load_len h _ _ j hja,
         byte_eq _ n (h.len_lt j hja) hn, hne', Bool.false_eq_true, bb22,
@@ -523,7 +523,7 @@ theorem outer (h : Hyps m cb co lb lo oc ol L mn mx) :
     subst hn'
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb7, sle_ofNat32 (mx + 1) mx (by omega) (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step, bb7, sle_ofNat32 (mx + 1) mx (by omega) (by omega),
       show ¬ mx + 1 ≤ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
     rfl
   | succ s ih =>
@@ -554,10 +554,10 @@ theorem outer (h : Hyps m cb co lb lo oc ol L mn mx) :
       omega
     rw [show fuel + (k2 + 1 + k1 + 1) = fuel + k2 + 1 + k1 + 1 by omega]
     rw [run_step_succ]
-    simp only [step, bb7, sle_ofNat32 n mx (by omega) (by omega), show n ≤ mx by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step, bb7, sle_ofNat32 n mx (by omega) (by omega), show n ≤ mx by omega,
       decide_true, ↓reduceIte, run_pure, zero32]
     rw [hkf1 (fuel + k2 + 1)]
-    simp only [run_step_succ, step, bb24, run_bind,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb24, run_bind,
       run_shl (show (1 : BitVec 32).toNat < 32 by decide),
       ofNat_shl_one32, run_add_nsw (by rw [saddOverflow_one n (by omega)]; simp),
       ofNat_add_one32, run_pure]
@@ -606,9 +606,9 @@ theorem run_bounded (h : Hyps m cb co lb lo oc ol L mn mx) :
         rw [outerFold_eq_assignLoop, assignCodes_eq_loop]
     conv_lhs => rw [← mk_self h.code_obj, ← hstart]
     rw [show fuel + (k + 1 + 1) = fuel + 1 + k + 1 by omega]
-    simp only [lifted, run_step_succ, step, bb, run_pure, zero32]
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, lifted, run_step_succ, step, bb, run_pure, zero32]
     rw [hkf (fuel + 1), run_step_succ]
-    simp only [step, bb28, run_pure, hend]
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step, bb28, run_pure, hend]
     simp [mk, Array.set!]
   · refine ⟨3, by unfold fuelBound; omega, fun fuel => ?_⟩
     have hnone : putSlots oc.bytes co L.size (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx))
@@ -619,7 +619,7 @@ theorem run_bounded (h : Hyps m cb co lb lo oc ol L mn mx) :
       omega
     rw [hnone]
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega]
-    simp only [lifted, run_step_succ, step, bb, run_pure, zero32, bb7,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, lifted, run_step_succ, step, bb, run_pure, zero32, bb7,
       sle_ofNat32 mn mx hmn (by omega), hle, decide_false, Bool.false_eq_true, ↓reduceIte,
       bb28]
     have := mk_self (m := m) (cb := cb) (oc := oc) h.code_obj

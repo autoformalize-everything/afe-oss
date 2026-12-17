@@ -127,9 +127,9 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
   simp [BitVec.msb_eq_getLsbD_last]
   omega
 
-@[bits_simp] theorem signExtend_ofBitVec (h : 0 < w) (a : BitVec w) (n : Nat) :
+@[bits_simp] theorem signExtend_ofBitVec (a : BitVec (w + 1)) (n : Nat) :
     (ofBitVec a).signExtend n = ofBitVec (a.signExtend n) := by
-  simp [Bits.signExtend, ofBitVec, signExtend_mask h]
+  simp [Bits.signExtend, ofBitVec, signExtend_mask (Nat.succ_pos w)]
 
 @[bits_simp] theorem eq_ofBitVec (a b : BitVec w) :
     Bits.eq (ofBitVec a) (ofBitVec b) = ofBool (a == b) := by

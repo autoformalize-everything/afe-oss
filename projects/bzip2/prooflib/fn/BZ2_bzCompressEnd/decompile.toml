@@ -16,3 +16,5 @@ namespace = "Bzip2ProofLib.Decomp.BZ2_bzCompressEnd"
 atom_import = "Bzip2ProofLib.Atoms.Bzlib"
 args = ["x0"]
 ret = ["x0"]
+# Each BLR calls bzfree(opaque, address) (bzlib_private.h:103, bzlib.c:476-479).
+indirect_sigs = ["0x44:2:0", "0x58:2:0", "0x6c:2:0", "0x84:2:0"]

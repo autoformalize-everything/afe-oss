@@ -101,7 +101,7 @@ private def bzCompressEnd_blkBytes_6 : List (BitVec 8) :=
   { startOff := 64,
     insts := [
       { inst := .ldp .W64 false (.gpr 8#5) (.gpr 0#5) (.Offset (.gpr 0#5) 0x40#64) },
-      { inst := .blr (.gpr 8#5), reloc := .blr 1 0 },
+      { inst := .blr (.gpr 8#5), reloc := .blr 2 0 },
       { inst := .logicalShift .W64 .ORR (.gpr 0#5) (.xzr) (.gpr 19#5) .LSL 0 }
     ],
     term := none }
@@ -123,7 +123,7 @@ private def bzCompressEnd_blkBytes_8 : List (BitVec 8) :=
   { startOff := 84,
     insts := [
       { inst := .ldp .W64 false (.gpr 8#5) (.gpr 0#5) (.Offset (.gpr 0#5) 0x40#64) },
-      { inst := .blr (.gpr 8#5), reloc := .blr 1 0 },
+      { inst := .blr (.gpr 8#5), reloc := .blr 2 0 },
       { inst := .logicalShift .W64 .ORR (.gpr 0#5) (.xzr) (.gpr 19#5) .LSL 0 }
     ],
     term := none }
@@ -145,7 +145,7 @@ private def bzCompressEnd_blkBytes_10 : List (BitVec 8) :=
   { startOff := 104,
     insts := [
       { inst := .ldp .W64 false (.gpr 8#5) (.gpr 0#5) (.Offset (.gpr 0#5) 0x40#64) },
-      { inst := .blr (.gpr 8#5), reloc := .blr 1 0 },
+      { inst := .blr (.gpr 8#5), reloc := .blr 2 0 },
       { inst := .logicalShift .W64 .ORR (.gpr 0#5) (.xzr) (.gpr 19#5) .LSL 0 }
     ],
     term := none }
@@ -194,11 +194,11 @@ private def bzCompressEnd_blkBytes_12 : List (BitVec 8) :=
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [], hasFlags := false },
       { spOff := 0, symLocs := [(.gpr 19#5, .savedCallee .x19), (.gpr 20#5, .savedCallee .x20), (.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.gpr 29#5, .savedCallee .x29), (.gpr 30#5, .savedCallee .x30)], ssaLocs := [], hasFlags := false },
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 20#5, .i64), (.gpr 0#5, .i64)], hasFlags := false },
-      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 19#5, .i64), (.gpr 20#5, .i64)], hasFlags := false },
+      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 1#5, .i64), (.gpr 19#5, .i64), (.gpr 20#5, .i64)], hasFlags := false },
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 20#5, .i64), (.gpr 0#5, .i64), (.gpr 19#5, .i64)], hasFlags := false },
-      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 19#5, .i64), (.gpr 20#5, .i64)], hasFlags := false },
+      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 1#5, .i64), (.gpr 19#5, .i64), (.gpr 20#5, .i64)], hasFlags := false },
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 20#5, .i64), (.gpr 0#5, .i64), (.gpr 19#5, .i64)], hasFlags := false },
-      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 19#5, .i64)], hasFlags := false },
+      { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64), (.gpr 1#5, .i64), (.gpr 19#5, .i64)], hasFlags := false },
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64)], hasFlags := false },
       { spOff := (-32), symLocs := [(.gpr 21#5, .savedCallee .x21), (.gpr 22#5, .savedCallee .x22), (.gpr 23#5, .savedCallee .x23), (.gpr 24#5, .savedCallee .x24), (.gpr 25#5, .savedCallee .x25), (.gpr 26#5, .savedCallee .x26), (.gpr 27#5, .savedCallee .x27), (.gpr 28#5, .savedCallee .x28), (.slot 0, .savedCallee .x29), (.slot 1, .savedCallee .x30), (.slot 2, .savedCallee .x20), (.slot 3, .savedCallee .x19)], ssaLocs := [(.gpr 0#5, .i64)], hasFlags := false }
     ],
@@ -259,18 +259,18 @@ private def bzCompressEnd_blkBytes_12 : List (BitVec 8) :=
       .pure (.const64 0x0#64) [],  -- %5
       .pure .or64 [0, 4]  -- %6
     ],
-    term := .condBr (.eqZero64 2) 7 [6, 5, 0] 6 [5, 0, 6] }
+    term := .condBr (.eqZero64 2) 7 [6, 5, 0] 6 [5, 2, 0, 6] }
 
--- Block 6 (%0=x0, %1=x19, %2=x20)
+-- Block 6 (%0=x0, %1=x1, %2=x19, %3=x20)
 @[expose] def bzCompressEnd_ir_6 : BasicBlock :=
-  { params := [.i64, .i64, .i64],
+  { params := [.i64, .i64, .i64, .i64],
     ops := [
-      .pure (.const64 0x40#64) [],  -- %3
-      .pure .add64 [3, 0],  -- %4
-      .loadPair64 0,  -- %5..%6
-      .callIndirect 1 [0] 0,  -- call (void)
-      .pure (.const64 0x0#64) [],  -- %7
-      .pure .or64 [0, 6]  -- %8
+      .pure (.const64 0x40#64) [],  -- %4
+      .pure .add64 [4, 0],  -- %5
+      .loadPair64 0,  -- %6..%7
+      .callIndirect 1 [0, 6] 0,  -- call (void)
+      .pure (.const64 0x0#64) [],  -- %8
+      .pure .or64 [0, 6]  -- %9
     ],
     term := .jump 7 [6, 0, 7] }
 
@@ -282,18 +282,18 @@ private def bzCompressEnd_blkBytes_12 : List (BitVec 8) :=
       .pure .add64 [3, 0],  -- %4
       .load .X64 false true 0  -- %5
     ],
-    term := .condBr (.eqZero64 0) 9 [5, 4, 3] 8 [4, 3, 5] }
+    term := .condBr (.eqZero64 0) 9 [5, 4, 3] 8 [4, 0, 3, 5] }
 
--- Block 8 (%0=x0, %1=x19, %2=x20)
+-- Block 8 (%0=x0, %1=x1, %2=x19, %3=x20)
 @[expose] def bzCompressEnd_ir_8 : BasicBlock :=
-  { params := [.i64, .i64, .i64],
+  { params := [.i64, .i64, .i64, .i64],
     ops := [
-      .pure (.const64 0x40#64) [],  -- %3
-      .pure .add64 [3, 0],  -- %4
-      .loadPair64 0,  -- %5..%6
-      .callIndirect 1 [0] 0,  -- call (void)
-      .pure (.const64 0x0#64) [],  -- %7
-      .pure .or64 [0, 6]  -- %8
+      .pure (.const64 0x40#64) [],  -- %4
+      .pure .add64 [4, 0],  -- %5
+      .loadPair64 0,  -- %6..%7
+      .callIndirect 1 [0, 6] 0,  -- call (void)
+      .pure (.const64 0x0#64) [],  -- %8
+      .pure .or64 [0, 6]  -- %9
     ],
     term := .jump 9 [6, 0, 7] }
 
@@ -305,18 +305,18 @@ private def bzCompressEnd_blkBytes_12 : List (BitVec 8) :=
       .pure .add64 [3, 0],  -- %4
       .load .X64 false true 0  -- %5
     ],
-    term := .condBr (.eqZero64 0) 11 [4] 10 [4, 3] }
+    term := .condBr (.eqZero64 0) 11 [4] 10 [4, 0, 3] }
 
--- Block 10 (%0=x0, %1=x19)
+-- Block 10 (%0=x0, %1=x1, %2=x19)
 @[expose] def bzCompressEnd_ir_10 : BasicBlock :=
-  { params := [.i64, .i64],
+  { params := [.i64, .i64, .i64],
     ops := [
-      .pure (.const64 0x40#64) [],  -- %2
-      .pure .add64 [2, 0],  -- %3
-      .loadPair64 0,  -- %4..%5
-      .callIndirect 1 [0] 0,  -- call (void)
-      .pure (.const64 0x0#64) [],  -- %6
-      .pure .or64 [0, 5]  -- %7
+      .pure (.const64 0x40#64) [],  -- %3
+      .pure .add64 [3, 0],  -- %4
+      .loadPair64 0,  -- %5..%6
+      .callIndirect 1 [0, 5] 0,  -- call (void)
+      .pure (.const64 0x0#64) [],  -- %7
+      .pure .or64 [0, 5]  -- %8
     ],
     term := .jump 11 [0] }
 

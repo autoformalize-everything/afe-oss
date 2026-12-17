@@ -16,7 +16,7 @@ every join point causes:
   `if`;
 * `Reads W H s`: the fields of the read struct that the tests read, which no `png_warning` changes
   (a warning only adds an event): the user limits `W` and `H` (`png.c:2012`, `png.c:2034`) and
-  the `PNG_HAVE_PNG_SIGNATURE` bit of `mode` (`png.c:2089`, `png.c:2097`);
+  the `PNG_HAVE_PNG_SIGNATURE` bit of `mode` (`png.c:2089`, `png.c:2097`, `png.c:2105`);
 * `Cont W H K G`: the continuation `K`, run on a state that `Reads W H` with the flag `e`, ends
   without an error exactly when `e` is clear and `G` holds;
 * `Cont.base`, `Cont.stage`, `Cont.stage_width` and `Cont.stage_height`: the end of the chain

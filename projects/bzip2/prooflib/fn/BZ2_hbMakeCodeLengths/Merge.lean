@@ -1507,4 +1507,74 @@ theorem merge_step {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApply (hd h28)
     iFrame
 
+
+/-- A pass of the merge loop when there are two roots or more. -/
+theorem mergeLoop_next (W : Array Nat) (N n : Nat) (H P : Array Nat) (hn : 1 < n) :
+    mergeLoop W N n H P = mergeLoop (mergeStep W N n H P).1 (N + 1) (n - 1)
+      (mergeStep W N n H P).2.2.2.1 (mergeStep W N n H P).2.2.2.2 := by
+  have e : n - 1 = (mergeStep W N n H P).2.2.1 := by rw [mergeStep_nHeap]; omega
+  rw [e, mergeLoop_eq, mergeLoop_eq]
+  exact forIn_loop_yield _ _ _ (by simp only [mergeBody, gt_iff_lt, hn, ↓reduceIte]; rfl)
+
+/-- The merge loop stops at one root. -/
+theorem mergeLoop_done (W : Array Nat) (N n : Nat) (H P : Array Nat) (hn : n ≤ 1) :
+    mergeLoop W N n H P = (W, N, n, H, P) := by
+  rw [mergeLoop_eq]
+  exact forIn_loop_done _ _ _ (by
+    simp only [mergeBody, gt_iff_lt, show ¬ 1 < n by omega, ↓reduceIte]; rfl)
+
+/-- The merge loop, `huffman.c:100-115`, from its head (block 18) with the invariant `MInv` and
+`nHeap = n ≥ 2` to its exit (block 43) with the model's `mergeLoop`: by induction on `nHeap`,
+one `merge_step` a pass. Block 43 gets the `nNodes` of before the last pass. -/
+theorem merge_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (x22 x21 x19 x26 x28 s1 x23 x20 s0 : BitVec 64)
+    (hx22 : BitVec.truncate 32 x22 = 0xffffffff#32)
+    (α T : Nat) (w0 : Array Nat) (hα258 : α ≤ 258) (hT : T + α ≤ 2 ^ 23) (R : SepProp) :
+    ∀ d (W : Array Nat) (N n : Nat) (H P : Array Nat) (Wm Hm Pm : List (BitVec 32)),
+      n = d → MInv α T w0 W N n H P → 2 ≤ n →
+      Wm.length = 516 → Hm.length = 260 → Pm.length = 516 →
+      Rel Wm W N → Rel Hm H n → ParRel Pm P N →
+      (∀ Wm' Hm' Pm' : List (BitVec 32), Wm'.length = 516 → Hm'.length = 260 →
+        Pm'.length = 516 →
+        Rel Wm' (mergeLoop W N n H P).1 (mergeLoop W N n H P).2.1 →
+        Rel Hm' (mergeLoop W N n H P).2.2.2.1 1 →
+        ParRel Pm' (mergeLoop W N n H P).2.2.2.2 (mergeLoop W N n H P).2.1 →
+        (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm') ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗
+         ptsTo (allocaBase 0) .full (wordsBytes Pm') ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 43
+            [.i64 (BitVec.ofNat 64 ((mergeLoop W N n H P).2.1 - 1)), .i64 x21, .i64 x19,
+             .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0, .i64 x22] tailPost) →
+      (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+       ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗
+       ptsTo (allocaBase 0) .full (wordsBytes Pm) ∗ R) ⊢
+        VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 18
+          [.i64 (BitVec.ofNat 64 n), .i64 (BitVec.ofNat 64 N), .i64 x22, .i64 x21, .i64 x19,
+           .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost := by
+  intro d
+  induction d with
+  | zero =>
+    intro W N n H P Wm Hm Pm hd _ hn
+    omega
+  | succ d ih =>
+    intro W N n H P Wm Hm Pm hd h hn hWm hHm hPm hWrel hHrel hPrel hk
+    have hinv := mergeStep_inv α T w0 W N n H P hα258 hT h (by omega) (mergeStep W N n H P).1
+      (mergeStep W N n H P).2.1 (mergeStep W N n H P).2.2.1 (mergeStep W N n H P).2.2.2.1
+      (mergeStep W N n H P).2.2.2.2 rfl
+    have e1 : (mergeStep W N n H P).2.1 = N + 1 := rfl
+    have e2 : (mergeStep W N n H P).2.2.1 = n - 1 := by rw [mergeStep_nHeap]; omega
+    rw [e1, e2] at hinv
+    rw [mergeLoop_next W N n H P (by omega)] at hk
+    refine merge_step x22 x21 x19 x26 x28 s1 x23 x20 s0 hx22 α T w0 hα258 hT W N n H P h hn
+      Wm Hm Pm hWm hHm hPm hWrel hHrel hPrel R ?_ ?_
+    · intro h2 Wm' Hm' Pm' l1 l2 l3 r1 r2 r3
+      exact ih _ _ _ _ _ Wm' Hm' Pm' (by omega) hinv h2 l1 l2 l3 r1 r2 r3 hk
+    · intro h1 Wm' Hm' Pm' l1 l2 l3 r1 r2 r3
+      rw [mergeLoop_done (mergeStep W N n H P).1 (N + 1) (n - 1) (mergeStep W N n H P).2.2.2.1
+        (mergeStep W N n H P).2.2.2.2 h1] at hk
+      have := hk Wm' Hm' Pm' l1 l2 l3 r1 (r2.mono (by omega)) r3
+      simp only [Nat.add_sub_cancel] at this
+      exact this
+
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

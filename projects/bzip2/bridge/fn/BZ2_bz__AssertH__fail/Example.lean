@@ -78,7 +78,8 @@ def outcome (fuel : Nat) (arg : BitVec 32) : Option Stop :=
 /-- In the layout of the differential test (`bridge/tests/RunLibrary.lean`: the globals at
 `globalAddr Globals.all fun _ => .null`), `stderr` is null, so the run is undefined behaviour at
 its first instruction. That test does not model the C library's stdio (its `fprintf` is
-undefined behaviour too), and none of its runs reaches this function. -/
+undefined behaviour too), so a run of it that reached this function would stop there with
+undefined behaviour instead of `exit(3)`. -/
 theorem test_layout_ub (E : Env) (hglob : E.glob = globalAddr Globals.all fun _ => .null)
     (arg : BitVec 32) (m : Mem) (fuel : Nat) :
     (lifted E (fuel + 1) arg).run m = .error (.ub "access through the null pointer") :=

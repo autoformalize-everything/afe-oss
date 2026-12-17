@@ -8,9 +8,9 @@ import Bzip2.Bridge.Lifted.Globals
 
 `Bzip2.Bridge.Fn.BZ2_bz__AssertH__fail.lifted` is `BZ2_bz__AssertH__fail` (`bzlib.c:41-85`) as
 `bridge/tools/lift_llvm.py` lifts it from Clang's LLVM IR, in three blocks:
-* `bb` loads `stderr`, calls `BZ2_bzlibVersion`, calls `fprintf` with the report's format string,
-  `errcode` for its `%d` and the version for its `%s` (`bzlib.c:43-54`), and branches on
-  `errcode == 1007` (`bzlib.c:56`);
+* `bb` loads `stderr`, calls `BZ2_bzlibVersion`, calls `fprintf` on the stream `stderr` holds,
+  with the report's format string, `errcode` for its `%d` and the version for its `%s`
+  (`bzlib.c:43-54`), and branches on `errcode == 1007` (`bzlib.c:56`);
 * `bb4` loads `stderr` again and calls `fprintf` with the note on error 1007 (`bzlib.c:57-81`);
 * `bb7` calls `exit(3)` (`bzlib.c:84`), then is `unreachable`.
 
@@ -54,6 +54,7 @@ def StderrHolds (glob : String → Ptr) (m : Mem) (s : Ptr) : Prop :=
     obj.live = true ∧ 0 ≤ o ∧ o + 8 ≤ obj.bytes.size ∧ o % 8 = 0 ∧
     readBytes obj.bytes o.toNat 8 = encodePtr s
 
+/-- The eight fragments of a stored pointer hold that pointer. -/
 theorem decodePtr_encodePtr (p : Ptr) : decodePtr (encodePtr p) = some p := by
   simp [encodePtr, decodePtr, List.range_succ]
 
@@ -89,6 +90,7 @@ theorem run_loadPtr_stderr {glob : String → Ptr} {m : Mem} {s : Ptr} (h : Stde
   rw [hg]
   exact run_loadPtr hb hl h0 hn ha hs
 
+/-- Undefined behaviour stops the run, from any memory. -/
 theorem run_ub {α : Type} (w : String) (m : Mem) : (ub w : M α).run m = .error (.ub w) := rfl
 
 /-- An access that has no undefined behaviour is one that `run_access` describes: into a live

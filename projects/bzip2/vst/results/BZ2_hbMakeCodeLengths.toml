@@ -1,8 +1,34 @@
 function = "BZ2_hbMakeCodeLengths"
-level = "L0"
-theorems = ["Bzip2VST.Fn.BZ2_hbMakeCodeLengths.L0.ingested"]
-oracle = ""
-preconditions = []
+level = "L3"
+theorems = ["Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Verif.body_BZ2_hbMakeCodeLengths",
+            "Bzip2VST.Fn.BZ2_hbMakeCodeLengths.L0.ingested",
+            "Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Weights.init_shift_fits",
+            "Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Down.down_shift_fits",
+            "Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Scale.scale_shift_fits",
+            "Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Up.up3_doomed_semax"]
+oracle = "Bzip2Spec.MakeCodeLengths.make_code_lengths"
+preconditions = [
+  "len points to alphaSize bytes under a writable share (writable_share shl); what they hold before the call does not matter (data_at_)",
+  "freq points to alphaSize ints holding the frequencies F under a readable share (readable_share shf); alphaSize = Zlength F",
+  "len and freq are disjoint (two separate data_at in SEP)",
+  "0 < alphaSize <= 258 (BZ_MAX_ALPHA_SIZE: huffman.c:75-77 size the local arrays heap[260], weight[516] and parent[516] for it)",
+  "every frequency is in 0 .. 2^23 - 1: huffman.c:80 shifts it (0 counted as 1) left by 8 in an Int32, which C11 6.5.7p4 leaves undefined for a negative value or one of 2^23 or more",
+  "maxLen is an Int32 (Int.min_signed <= mx <= Int.max_signed), as the argument's type says",
+]
 uses = []
 blocked = ""
-notes = "Clight: Bzip2VST.Clight.huffman.f_BZ2_hbMakeCodeLengths (clight/huffman.v), from upstream/huffman.c:63-148."
+notes = """
+Statement (fn/BZ2_hbMakeCodeLengths/Spec.v, BZ2_hbMakeCodeLengths_spec): with F the frequencies freq holds (alphaSize = length F) and mx = maxLen, when the function returns, len[0..alphaSize) holds len_bytes (make_code_lengths F mx), each length as the byte len[i-1] = j stores it (huffman.c:119: the Int32 j converted to UChar), freq is unchanged, and every length is in 0..mx (so for maxLen <= 255, as sendMTFValues' 17 at compress.c:450-451, each byte is the length itself). make_code_lengths is Bzip2Spec.MakeCodeLengths.make_code_lengths (rocqspec/theories/MakeCodeLengths.v), the Rocq copy of the Oracle function Bzip2.Oracle.Compress.Huffman.makeCodeLengths, used in the postcondition directly.
+
+Partial correctness (VST), so there is no terminates field, and the C does not return on every input the preconditions allow. (1) If a merged weight reaches 2^31 (frequencies with a large sum), the C's weight[nNodes] (huffman.c:105) is negative and the UPHEAP after it (huffman.c:109) never ends: Up.v's up3_doomed_semax proves that loop's postcondition False, and Merge.v's merge_pass uses it for that case. So no precondition bounds the sum of the frequencies (the bridge track's record of this function has one): the statement holds for every input on which the C returns. (2) The outer loop (huffman.c:82-147) goes round until no length is above maxLen; for a maxLen too small for alphaSize (maxLen = 0 with alphaSize >= 2, say) it never ends. The copy stops after 33 rounds (mcl_rounds = 32 after the first) and returns that round's lengths; the C has no such bound. The proof keeps the copy's rounds left, n, in the outer loop's invariant (make_code_lengths F mx = mcl_loop alphaSize mx n w lo), with leaf weights c * 256, 1 <= c <= 1 + 2^n (bridge.v, leaf_ok); once n is 0, c is 1 or 2 and the rescaling leaves every leaf weight as it is (leaf_ok_stable), so each later round of the C is the copy's last round again: if the C returns, it returns the copy's lengths.
+
+No undefined behaviour in Clight, as VST checks it: every access to heap[260], weight[516] and parent[516] is in bounds (heap positions up to nHeap <= alphaSize, nodes up to nNodes <= 2 * alphaSize - 1 <= 515, the walk of huffman.c:118 over parents that are nodes numbered higher: bridge.v, walk_bound), the loads read initialized values, no signed + or - overflows, and j / 2 (huffman.c:144) divides a value at least 0 by 2. The signed left shifts, which Clight defines as wrapping so that VST does not check them, are each turned into a product through Defs.shl_fits with a bound proved for it (C11 6.5.7p4): Weights.init_shift_fits for (freq[i] == 0 ? 1 : freq[i]) << 8 (huffman.c:80), Down.down_shift_fits for yy = zz << 1 in both expansions of DOWNHEAP (huffman.c:49, from 101 and 102; zz <= 258), Scale.scale_shift_fits for j << 8 (huffman.c:145; j = 1 + c / 2 with c < 2^23). ADDWEIGHTS (huffman.c:29-31) adds in unsigned (0xffffff00 is an unsigned constant), and the sum of two weights below 2^31 is below 2^32 (bridge.v, addweights_bounds), so it does not wrap; storing it in the Int32 weight[nNodes] converts it, which C11 6.3.1.3p3 leaves implementation-defined above 2^31 - 1 (Clight keeps the bits): that is case (1) above. The >> shifts are of values at least 0.
+
+AssertH (huffman.c:98, 112) is proved to hold, not assumed: after the heap is built nHeap = alphaSize <= 258 < 260, and after the merges nNodes = 2 * alphaSize - 1 <= 515 < 516. So the body never calls BZ2_bz__AssertH__fail (its VST record is L0, blocked by the variadic fprintf), that function is not in Gprog (with_library prog [BZ2_hbMakeCodeLengths_spec]), and no precondition stands for the assertions.
+
+L3: the only callee, BZ2_bz__AssertH__fail, is never called, so the proof uses no callee spec: uses = []. L2, and so L3, counts in the trial once the differential fuzzer (trial/difffuzz/BZ2_hbMakeCodeLengths.c) has run its quota on Bzip2Spec.MakeCodeLengths. L4 is not defined for the VST track (AGENTS.md), so L3 is its highest level and nothing is blocked. Theorems: Print Assumptions (check-task) lists only the allowed axioms.
+
+Proof layout (fn/BZ2_hbMakeCodeLengths/): bridge.v states the copy's functions pass by pass in the terms the C's loops use (mcl_downheap_eq, mcl_upheap_eq, pop, mcl_merge_step_eq, mcl_len_step_eq, mcl_loop_done, mcl_loop_again) and the facts the invariants need (heap_ok, weights_ok, parent_ok, leaf_ok, lens_ok). Each loop is a semax lemma about its statement, taken out of f_BZ2_hbMakeCodeLengths by matching (so each lemma is about that statement itself), in the type context start_function leaves (Defs.v, mcl_Delta); Defs.v also holds the Int32 lemmas and the loops' facts as records. Weights.v proves the weights' initialisation, Build.v the heap-building loop with its UPHEAP, Down.v the two DOWNHEAP loops of the merge pass, Up.v its UPHEAP loop (and the case where it never ends), Merge.v one pass of the merge loop, Lens.v the lengths' loop, Scale.v the rescaling loop; Verif.v puts them together in the outer loop and returns. Before the return it weakens the three local arrays to data_at_ (data_at_data_at_): left as data_at of their contents, the final forward took about 65 s and the cancel after it more than 4 minutes, so that the previous Verif.v, which also proved the first two loops itself, took over 6 minutes. Now each file builds in at most about 70 s (Merge.v; Verif.v about 30 s), and a cold check-task takes about 4.5 minutes.
+
+Follow-ups, outside this task's files, for the shared library: Defs.v's lemmas on C arrays and Int32 values (agree, agree_upd, Znth_ints, lt_repr_eq, shl_repr, shl_fits, shr_repr, divs2_repr), Merge.v's and_repr_nonneg, or_repr_nonneg and weightof_repr, Up.v's shr1_repr and signed_repr_neg, Down.v's shl1_repr, the load tactic that Down.v, Up.v, Merge.v, Lens.v and Scale.v each define, and bridge.v's bit lemmas (lor_lt_pow2, land_le_l, land_bounds). For AGENTS.md, two recipes for long functions: the way the proof is split (a semax lemma about a statement matched out of the Clight body, in the context with_Delta_specs DS (func_tycontext f Vprog nil nil) that start_function leaves for a function that calls nothing), and, at the return of a function with local arrays, sep_apply data_at_data_at_ on each before forward, which made the return's entailment with stackframe_of take about 3 s instead of over 5 minutes here.
+"""

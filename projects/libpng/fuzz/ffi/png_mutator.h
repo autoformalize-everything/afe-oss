@@ -48,6 +48,10 @@ typedef struct {
    correct CRCs at the place of the first IDAT chunk. The other chunks are copied as they are
    (their CRCs too) in order, and so are the bytes after the last chunk that lies inside.
 
+   Precondition: `data` holds `max_size` bytes (libFuzzer's custom-mutator contract), of which
+   the first `size` are the datastream; the result is written in place over the first
+   result-size of them, at most `max_size` (png_mutator.c:442-447).
+
    The result is at most `max_size` bytes, and `data` is changed only when the result is
    written: when it would not fit, or there is no IDAT chunk, or no IDAT data inflates (an error
    before any output, a preset dictionary, or more than the cap), `data` is unchanged and `size`

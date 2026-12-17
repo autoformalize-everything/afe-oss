@@ -17,8 +17,10 @@
       (png-3.md §5.3), stopping at the first that does not.
 
    2. png_mutate_idat_report(data, size, max_size, seed, &report) on a buffer of exactly
-      `max_size` bytes (png_mutate_idat's precondition: the buffer holds `max_size` bytes, and
-      `size` of them are the datastream; ASan sees a write past it). The result is at most
+      `max_size` bytes (png_mutate_idat's precondition, png_mutator.h:51-53: the buffer holds
+      `max_size` bytes, and `size` of them are the datastream; it comes from
+      png_mutator.c:442-447, where the result, up to `max_size` bytes, is copied into `data`,
+      so ASan sees a write past a shorter buffer). The result is at most
       `max_size` bytes, and either the input unchanged (report.mutated is 0, and it is when
       the input has no IDAT chunk) or a datastream whose IDAT chunks all have the CRC the
       oracle computes, which are at the place of the first IDAT chunk of the input, whose

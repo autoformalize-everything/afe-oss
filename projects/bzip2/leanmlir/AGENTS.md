@@ -127,7 +127,8 @@ namespace `Bzip2LeanMLIR.Fn.<f>`. List every hypothesis of the top theorem, in w
   defined in a `Bzip2.Oracle.*` module.
 - **L3 modular.** The proof of `<f>` uses its callees' L2 theorems, not their code: step over a
   `.call "g"` node with `g`'s theorem (about `Fn.g.sem X`), meeting its preconditions. List the
-  callees in `uses`; each needs its own record at L2 or above.
+  callees in `uses`; each needs its own record at L2 or above, or at L1 for a callee with no Oracle
+  function in `trial/oracle-map.tsv`, such as `BZ2_bz__AssertH__fail`.
 - **L4 end to end.** Chain to `Spec` through the `Oracle ⊑ Spec` theorem. `Bzip2.Spec.*` and
   `Bzip2.Proofs.*` are importable the same way as the Oracle (same toolchain; the first import
   builds them in `../.lake/build`).

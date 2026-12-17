@@ -72,9 +72,9 @@ Ltac sidecond_hook ::= try solve [mgt_solve].
 (** Lithium tries to close each branch of an [if] by deriving [False] with [solve_goal]
     (lithium/interpreter.v, [liCase]), in the whole context of the path. Every branch of
     mainGtU can be taken (the bytes, quadrant values and places compared are arbitrary), so
-    that never succeeds, and on a long path it is the larger part of the time Lithium takes. The
-    hook below declines [False] and keeps [solve_goal] for the other goals given to
-    [can_solve]. *)
+    that never succeeds, and each attempt is a [solve_goal] in the whole context of the path
+    (the effect of this hook and of [liTrace_hook] below is measured there). The hook below
+    declines [False] and keeps [solve_goal] for the other goals given to [can_solve]. *)
 Ltac can_solve_hook ::= lazymatch goal with |- False => fail | _ => solve_goal end.
 
 (** * The context along a path

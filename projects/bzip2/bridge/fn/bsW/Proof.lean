@@ -85,7 +85,7 @@ theorem loop (h : Hyps m sb so zb zo os oz Z buff live n v) :
     rw [show D.length + 0 = D.length from rfl, Nat.mul_zero, BitVec.shiftLeft_zero,
       Nat.mod_eq_of_lt (by omega), topBytes, List.append_nil,
       show fuel + (2 * 0 + 1) = fuel + 1 by rfl, run_step_succ]
-    simp only [step, bb3, run_bind, gep_s h 644 (by norm_num) (by norm_num), load_live h,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, step, bb3, run_bind, gep_s h 644 (by norm_num) (by norm_num), load_live h,
       sle_eight l (by omega), hl8, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro D b l hl hl32 hD hDr fuel
@@ -96,7 +96,7 @@ theorem loop (h : Hyps m sb so zb zo os oz Z buff live n v) :
       show D.length + 1 + r = D.length + (r + 1) by omega,
       show (l - 8) % 8 = l % 8 by omega] at e
     rw [show fuel + (2 * (r + 1) + 1) = fuel + (2 * r + 1) + 1 + 1 by ring]
-    simp only [run_step_succ, step, bb3, run_bind, gep_s h 644 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_step_succ, step, bb3, run_bind, gep_s h 644 (by norm_num) (by norm_num),
       load_live h, sle_eight l (by omega), hl8, decide_true, ↓reduceIte, run_pure,
       bb6, gep_s h 640 (by norm_num) (by norm_num), load_buff h,
       run_lshr (show (24 : BitVec 32).toNat < 32 by decide),
@@ -140,12 +140,12 @@ theorem run_eq (h : Hyps m sb so zb zo os oz Z buff live n v) (fuel : Nat) :
   conv_lhs => rw [← cur_start h]
   -- the entry block
   rw [run_step_succ]
-  simp only [step, bb, run_pure]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, step, bb, run_pure]
   -- `compress.c:60-66`
   rw [hloop]
   -- `compress.c:76-77`
   rw [run_step_succ]
-  simp only [step, bb26, run_bind, gep_s h 644 (by norm_num) (by norm_num), load_live h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, step, bb26, run_bind, gep_s h 644 (by norm_num) (by norm_num), load_live h,
     run_sub_nsw (a := (32 : BitVec 32)) (b := BitVec.ofNat 32 (live % 8))
       (by rw [ssubOverflow_thirtytwo (live % 8) (by omega)]; simp),
     thirtytwo_sub32 (live % 8) (by omega),

@@ -81,7 +81,6 @@ def env : Env where
   call _ _ := ub "no call"
   addr _ := 0
   arb _ := 0
-  junk _ _ := 0
 
 /-- The memory after running the lifted code on the call, with enough fuel. -/
 def run : Option Mem :=

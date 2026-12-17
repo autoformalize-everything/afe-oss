@@ -13,6 +13,10 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! Third lookahead byte, count and next k0 (bzlib.c:576-586). Blocks
+29, 33 and 34 save a differing byte after the first, second or third
+comparison (bzlib.c:568, bzlib.c:574, bzlib.c:580). -/
+
 theorem step17 (c : Context) (n : Nat) (h67 : At67 c) (h18 : At18 c n) : At17 c n := by
   unfold At17
   intro i a t x14 x5 x16 x3 x18 x1 x13 room fuel random
@@ -56,7 +60,9 @@ theorem step19 (c : Context) (n : Nat) (h20 : At20 c n) : At19 c n := by
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
   iDestruct hr as ⟨%r, %hrange, hr⟩
   have lt := hrange random
-  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by have := c.u.hr; omega
+  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by
+    have := c.u.hr
+    omega
   iDestruct (entry _ _ _ r hbnd) with [hrn] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
   rw [randExtend r lt]
@@ -74,7 +80,7 @@ theorem step20 (c : Context) (n : Nat) (h30 : At30 c n) (h21 : At21 c n) : At20 
   intro i a t x5 x16 x3 x18 x6 x1 x13 x14 room fuel random
   unfold go mem memory fields wordCell
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hu as ⟨%u, hu⟩
   wp_steps
   iDestruct (hideW _ _) with [hn] as hn
@@ -138,7 +144,9 @@ theorem step24 (c : Context) (n : Nat) (h25 : At25 c n) : At24 c n := by
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
   iDestruct hr as ⟨%r, %hrange, hr⟩
   have lt := hrange random
-  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by have := c.u.hr; omega
+  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by
+    have := c.u.hr
+    omega
   iDestruct (entry _ _ _ r hbnd) with [hrn] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
   rw [randExtend r lt]
@@ -156,7 +164,7 @@ theorem step25 (c : Context) (n : Nat) (h67 : At67 c) (h26 : At26 c n) : At25 c 
   intro i a t x4 x2 x16 x13 x14 room fuel random
   unfold go mem memory fields wordCell
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hu as ⟨%u, hu⟩
   iDestruct hl as ⟨%l, hl⟩
   wp_steps
@@ -199,7 +207,9 @@ theorem step27 (c : Context) (n : Nat) (h28 : At28 c n) : At27 c n := by
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
   iDestruct hr as ⟨%r, %hrange, hr⟩
   have lt := hrange random
-  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by have := c.u.hr; omega
+  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by
+    have := c.u.hr
+    omega
   iDestruct (entry _ _ _ r hbnd) with [hrn] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
   rw [randExtend r lt]
@@ -217,7 +227,7 @@ theorem step28 (c : Context) (n : Nat) (h30 : At30 c n) : At28 c n := by
   intro i a x1 x16 x8 x13 x14 room fuel random
   unfold go mem memory fields wordCell
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hu as ⟨%u, hu⟩
   iDestruct hk as ⟨%k, hk⟩
   wp_steps

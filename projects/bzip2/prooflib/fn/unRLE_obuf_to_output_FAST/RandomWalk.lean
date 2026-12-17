@@ -13,6 +13,10 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! Start a run and read the first two lookahead bytes (bzlib.c:557-574).
+The tt bound comes from the preceding compare. Each optional reload of
+the randomisation mask uses the bound carried by randomIndex. -/
+
 theorem step5 (c : Context) (n : Nat) (h61 : At61 c) (h6 : At6 c n) : At5 c n := by
   unfold At5
   intro i a x13 x14 room fuel random
@@ -69,7 +73,7 @@ theorem step8 (c : Context) (n : Nat) (h10 : At10 c n) (h9 : At9 c n) : At8 c n 
   intro i a t x16 x18 x1 x13 x14 room fuel random bound
   unfold go mem memory fixed fields wordCell
   iStart as ⟨⟨hs, hf, hz, hptr, hsave⟩, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hp as ⟨%p, hp⟩
   iDestruct (entry _ _ _ t bound) with [ht] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
@@ -92,7 +96,9 @@ theorem step9 (c : Context) (n : Nat) (h10 : At10 c n) : At9 c n := by
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
   iDestruct hr as ⟨%r, %hrange, hr⟩
   have lt := hrange random
-  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by have := c.u.hr; omega
+  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by
+    have := c.u.hr
+    omega
   iDestruct (entry _ _ _ r hbnd) with [hrn] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
   rw [randExtend r lt]
@@ -110,7 +116,7 @@ theorem step10 (c : Context) (n : Nat) (h30 : At30 c n) (h11 : At11 c n) : At10 
   intro i a t x2 x16 x18 x4 x1 x13 x14 room fuel random
   unfold go mem memory fields wordCell
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hu as ⟨%u, hu⟩
   wp_steps
   iDestruct (hideW _ _) with [hn] as hn
@@ -178,7 +184,9 @@ theorem step14 (c : Context) (n : Nat) (h15 : At15 c n) : At14 c n := by
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
   iDestruct hr as ⟨%r, %hrange, hr⟩
   have lt := hrange random
-  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by have := c.u.hr; omega
+  have hbnd : 4 * r.toNat + 4 ≤ c.u.nums.length := by
+    have := c.u.hr
+    omega
   iDestruct (entry _ _ _ r hbnd) with [hrn] as ⟨%bs, %hlen, he, hback⟩
   wp_steps
   rw [randExtend r lt]
@@ -196,7 +204,7 @@ theorem step15 (c : Context) (n : Nat) (h30 : At30 c n) (h16 : At16 c n) : At15 
   intro i a t x5 x16 x2 x18 x6 x1 x14 x13 room fuel random
   unfold go mem memory fields wordCell
   iStart as ⟨hf, ⟨hb, hl, hn, hr, hp, hk, hu, hc, hlo, hhi⟩, hnext, ha, ho, ht, hrn, hct⟩
-  iDestruct hn as ⟨%n, hn⟩
+  iDestruct hn as ⟨%toGo, hn⟩
   iDestruct hu as ⟨%u, hu⟩
   wp_steps
   iDestruct (hideW _ _) with [hn] as hn

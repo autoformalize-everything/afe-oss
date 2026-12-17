@@ -13,6 +13,10 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! Write one byte on the randomised path (bzlib.c:545-553). Both the
+carry and no-carry edges of the total_out update reach block 3 with one
+less byte of space. Only a nonzero remaining count returns to block 4. -/
+
 theorem step3 (c : Context) (n : Nat) (h61 : At61 c) (h4 : ∀ m < n, At4 c m) : At3 c n := by
   unfold At3
   intro i a x8 x13 x14 room fuel random
@@ -23,10 +27,7 @@ theorem step3 (c : Context) (n : Nat) (h61 : At61 c) (h4 : ∀ m < n, At4 c m) :
   wp_branch hbr
   · iApply (h61 (cursor c.u i) a)
     iFrame
-  · have pos : 0 < a.toNat := by
-      apply Classical.byContradiction; intro h
-      have e : a = 0#32 := BitVec.eq_of_toNat_eq (by change _ = 0; omega)
-      rw [e] at hbr; simp at hbr
+  · have pos := roomPositive a (by intro e; rw [e] at hbr; simp at hbr)
     iApply (h4 a.toNat fuel i a _ _ _ room (Nat.le_refl _) random pos)
     iFrame
 
@@ -52,10 +53,7 @@ theorem step30 (c : Context) (n : Nat) (h66 : At66 c) (h31 : At31 c n) : At30 c 
   · iApply (h66 (cursor c.u i) a _)
     unfold mem memory
     iFrame
-  · have pos : 0 < a.toNat := by
-      apply Classical.byContradiction; intro h
-      have e : a = 0#32 := BitVec.eq_of_toNat_eq (by change _ = 0; omega)
-      rw [e] at hbr; simp at hbr
+  · have pos := roomPositive a (by intro e; rw [e] at hbr; simp at hbr)
     iApply (h31 i a _ _ room fuel random pos)
     unfold mem memory
     iFrame
@@ -72,7 +70,6 @@ theorem step31 (c : Context) (n : Nat) (h3 : At3 c n) (h32 : At32 c n) : At31 c 
   iDestruct (outputByte c.u i (by omega)) with [ho] as ⟨%bs, %hlen, hout, hput⟩
   iDestruct (entry _ _ _ _ (crcBound c.u (b.zeroExtend 32) crc (byteBound b)))
     with [hct] as ⟨%cs, %hclen, he, hback⟩
-  wp_steps
   wp_steps
   iApplyWand hback he as hct
   iSpecialize hput with b

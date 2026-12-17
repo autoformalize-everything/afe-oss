@@ -13,6 +13,11 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! Decode a run in registers (bzlib.c:633-660). Each new link is
+checked before the next load. A differing first byte leads directly to
+the last-byte write or the no-room exit. The other back edges supply
+positive lengths to block 36, including the count byte plus four. -/
+
 theorem step44 (c : Context) (n : Nat) (h67 : At67 c) (h45 : At45 c n) : At44 c n := by
   unfold At44
   intro i a x2 x1 x15 x16 x8 x9 x10 x14 room fuel
@@ -97,10 +102,7 @@ theorem step50 (c : Context) (n : Nat) (h43 : At43 c n) (h51 : At51 c) : At50 c 
   wp_steps
   simp only [VDec.IR.truncate32_zeroExtend64]
   wp_branch hbr
-  · have pos : 0 < a.toNat := by
-      apply Classical.byContradiction; intro h
-      have e : a = 0#32 := BitVec.eq_of_toNat_eq (by change _ = 0; omega)
-      rw [e] at hbr; simp at hbr
+  · have pos := roomPositive a (by intro e; rw [e] at hbr; simp at hbr)
     iApply (h43 i a ch _ _ _ _ _ _ _ room fuel pos byte)
     iFrame
   · iApply (h51 _ _ _ _ _ _ _ _)

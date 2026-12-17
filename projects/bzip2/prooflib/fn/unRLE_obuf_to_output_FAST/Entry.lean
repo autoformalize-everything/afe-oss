@@ -13,6 +13,10 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! Dispatch on blockRandomised (bzlib.c:540). With no initial run, the
+plain path can reach the new-run test without writing. Starting its
+induction at avail_out + 1 allows exactly that initial transition. -/
+
 theorem step0 (c : Context) (h35 : At35 c) (h1 : At1 c) : At0 c := by
   unfold At0
   unfold go initial mem memory fixed
@@ -38,10 +42,7 @@ theorem step1 (c : Context) (h66 : At66 c) (h2 : At2 c) : At1 c := by
   · iApply (h66 c.u.out c.u.avail _)
     unfold mem memory fixed
     iFrame
-  · have pos : 0 < c.u.avail.toNat := by
-      apply Classical.byContradiction; intro h
-      have e : c.u.avail = 0#32 := BitVec.eq_of_toNat_eq (by change _ = 0; omega)
-      rw [e] at hbr; simp at hbr
+  · have pos := roomPositive c.u.avail (by intro e; rw [e] at hbr; simp at hbr)
     iApply (h2 random pos)
     unfold initial mem memory fixed
     iFrame
@@ -81,7 +82,8 @@ theorem step35 (c : Context) (h36 : ∀ n, At36 c n) : At35 c := by
   wp_jump
   rw [show c.u.out = cursor c.u 0 by simp [cursor],
     show (34464#32 &&& 65535#32 ||| 65536#32) = 100000#32 by rfl]
-  iApply (h36 (c.u.avail.toNat + 1) 0 c.u.avail (b.zeroExtend 32) l _ _ _ _ _ _ _ (by omega) (by omega) (byteBound b) (.inr (by omega)))
+  iApply (h36 (c.u.avail.toNat + 1) 0 c.u.avail (b.zeroExtend 32) l _ _ _ _ _ _ _
+    (by omega) (by omega) (byteBound b) (.inr (by omega)))
   unfold initial mem memory fixed fields wordCell byteCell
   iFrame
 

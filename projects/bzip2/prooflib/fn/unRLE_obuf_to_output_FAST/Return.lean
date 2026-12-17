@@ -13,6 +13,10 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.unRLE_obuf_to_output_FAST
 
+/-! The three return sites accept arbitrary cursor values. The plain
+success path first updates the totals and saves the local state
+(bzlib.c:663-679). Corruption at bzlib.c:633-634 bypasses those stores. -/
+
 theorem step61 (c : Context) : At61 c := by
   unfold At61
   intro p a

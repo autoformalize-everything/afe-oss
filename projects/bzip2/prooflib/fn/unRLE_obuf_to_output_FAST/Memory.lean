@@ -76,6 +76,8 @@ theorem joinCount (p : X) (a lo : W) :
   rw [ptsTo_append (by simp), BitVec.add_assoc]
   exact Entails.rfl
 
+/-- After the paired store the next iteration needs the exact low
+word (avail_out). The other word (total_out_lo32) may be hidden. -/
 theorem storedCount (p : X) (a lo : W) :
     ptsTo (p + 32#64) .full (leBytes64 (a.zeroExtend 64 ||| lo.zeroExtend 64 <<< 32)) ⊢
     (ptsTo (p + 32#64) .full (leBytes32 a) ∗ wordCell (p + 36#64)) := by
@@ -146,6 +148,7 @@ theorem randExtend (x : W) (h : x.toNat < 512) : x.signExtend 64 = x.zeroExtend 
   rw [BitVec.msb_eq_decide, decide_eq_false_iff_not]
   omega
 
+/-- The conditional increment after loading BZ2_rNums wraps 511 to zero. -/
 theorem randNext (x : W) (h : x.toNat < 512) (p : X) (flag : B) :
     ptsTo p .full (leBytes32
       (if ConditionHolds .EQ (subPState (x + 1#32) 512#32) then 0#32 else x + 1#32)) ⊢
@@ -182,6 +185,10 @@ theorem crcBound (u : Input) (ch crc : W) (h : ch.toNat < 256) :
   have := u.hc
   omega
 
+theorem roomPositive (a : W) (hne : a ≠ 0#32) : 0 < a.toNat := by
+  apply Nat.pos_of_ne_zero
+  exact fun h => hne (BitVec.eq_of_toNat_eq h)
+
 theorem predRoom (a : W) (h : 0 < a.toNat) : (a - 1#32).toNat + 1 = a.toNat := by
   rw [BitVec.toNat_sub, show (1#32).toNat = 1 from rfl]; omega
 
@@ -190,13 +197,6 @@ theorem skipRoom (a : W) (j : Nat) (h : j < a.toNat) :
   rw [BitVec.toNat_sub, BitVec.toNat_ofNat]
   have := a.isLt
   omega
-
-theorem cursorAdd (u : Input) (i j : Nat) :
-    cursor u i + BitVec.ofNat 64 j = cursor u (i + j) := by
-  rw [cursor, cursor, BitVec.add_assoc, BitVec.ofNat_add]
-
-theorem cursorSucc (u : Input) (i : Nat) :
-    cursor u i + 1#64 = cursor u (i + 1) := cursorAdd u i 1
 
 theorem longRun (x : W) :
     ((x &&& 255#32) + 4#32).slt 1#32 = false := by

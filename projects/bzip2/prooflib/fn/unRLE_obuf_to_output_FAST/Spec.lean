@@ -20,6 +20,9 @@ abbrev X := BitVec 64
 abbrev W := BitVec 32
 abbrev B := BitVec 8
 
+/-- Parameters fixed by the caller. The capacity calculation wraps in
+32 bits before conversion to a byte length. All three tables may be
+shared with readers. Their contents are immaterial to safety. -/
 structure Input where
   strm : X
   tt : X
@@ -46,7 +49,11 @@ structure Input where
 @[expose] def buffer (u : Input) : SepProp :=
   ∃ₛ (bs : List B), ⌜bs.length = u.avail.toNat⌝ ∗ ptsTo u.out .full bs
 
-/-- The two 32-bit pairs accessed by ldp/stp also have individual accesses. -/
+/-- Mutable scalars, in address order within each struct. In DState these
+are state_out_ch, state_out_len, rNToGo, rTPos, tPos, k0, nblock_used
+and calculatedBlockCRC. The last two words belong to bz_stream and hold
+the low and high halves of total_out. The randomisation cursor is bounded
+only on paths that use it (decompress.c:574-580). -/
 @[expose] def fields (s : X) (u : Input) : SepProp :=
   byteCell (s + 12#64) ∗ wordCell (s + 16#64) ∗ wordCell (s + 24#64) ∗
   randomIndex (s + 28#64) u.rnd ∗ wordCell (s + 60#64) ∗ wordCell (s + 64#64) ∗
@@ -59,6 +66,9 @@ structure Input where
   ptsTo (s + 40#64) .full (leBytes32 u.size) ∗ ptsTo (s + 0xc50#64) .full (leBytes64 u.tt) ∗
   ptsTo (s + 0xfa50#64) .full (leBytes32 u.saved)
 
+/-- p and a are the current next_out and avail_out in memory. The output
+slice always covers the original extent, including any unreported bytes
+written before a plain-path corruption return (bzlib.c:633-634). -/
 @[expose] def memory (s : X) (u : Input) (rn ct p : X) (a : W) : SepProp :=
   fixed s u ∗ fields s u ∗ ptsTo (u.strm + 24#64) .full (leBytes64 p) ∗
   ptsTo (u.strm + 32#64) .full (leBytes32 a) ∗ buffer u ∗

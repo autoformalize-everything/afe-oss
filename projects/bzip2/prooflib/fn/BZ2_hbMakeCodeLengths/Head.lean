@@ -136,4 +136,65 @@ theorem block5 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     iApply (hk)
     iFrame
 
+
+/-- Blocks 12, 14 and 15 after the heap build: `AssertH(nHeap < 260, 2001)` holds (block 12; the
+call, block 13, is not made) since `nHeap = alphaSize ≤ 258`; then `nHeap > 1` (block 14) decides
+between the merge loop's head (block 18, through block 15) and the lengths loop (block 45). -/
+theorem block12 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (α : Nat) (hα : 1 ≤ α) (hα258 : α ≤ 258) (lenp x19 x26 x22 x28 s1 : BitVec 64) (M : SepProp)
+    (h45 : α < 2 → M ⊢ VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 45
+      [.i64 lenp, .i64 x19, .i64 x26, .i64 x28, .i64 s1, .i64 (BitVec.ofNat 64 α),
+       .i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α), .i64 x22] tailPost)
+    (h18 : 2 ≤ α → M ⊢ VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 18
+      [.i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α), .i64 x22, .i64 lenp, .i64 x19,
+       .i64 x26, .i64 x28, .i64 s1, .i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α),
+       .i64 (BitVec.ofNat 64 α)] tailPost) :
+    M ⊢ VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 12
+      [.i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α), .i64 (BitVec.ofNat 64 α), .i64 lenp,
+       .i64 x19, .i64 x26, .i64 x22, .i64 x28, .i64 s1] tailPost := by
+  iStart as hM
+  wp_steps
+  wp_branch hbr
+  · wp_steps
+    wp_branch hbr2
+    · rw [conditionHolds_LT_subPState, trunc_ofNat64,
+        show (2#32 : BitVec 32) = BitVec.ofNat 32 2 from rfl,
+        slt_ofNat32 α 2 (by omega) (by omega)] at hbr2
+      iApply (h45 (of_decide_eq_true hbr2))
+      iExact hM
+    · rw [conditionHolds_LT_subPState, trunc_ofNat64,
+        show (2#32 : BitVec 32) = BitVec.ofNat 32 2 from rfl,
+        slt_ofNat32 α 2 (by omega) (by omega)] at hbr2
+      have h2 : 2 ≤ α := by have := of_decide_eq_false hbr2; omega
+      wp_steps
+      wp_jump
+      iApply (h18 h2)
+      iExact hM
+  · rw [conditionHolds_CC_subPState_toNat, trunc_ofNat64] at hbr
+    simp only [BitVec.toNat_ofNat] at hbr
+    have := of_decide_eq_false hbr
+    omega
+
+/-- Block 43, after the merge loop: `AssertH(nNodes < 516, 2002)` holds (the call, block 44, is
+not made) since the last pass started from `nNodes = N < 515`. -/
+theorem block43 {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (N : Nat) (hN : N < 515) (lenp x19 x26 x28 s1 x23 x20 s0 x22 : BitVec 64) (M : SepProp)
+    (h45 : M ⊢ VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 45
+      [.i64 lenp, .i64 x19, .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0, .i64 x22]
+      tailPost) :
+    M ⊢ VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 43
+      [.i64 (BitVec.ofNat 64 N), .i64 lenp, .i64 x19, .i64 x26, .i64 x28, .i64 s1, .i64 x23,
+       .i64 x20, .i64 s0, .i64 x22] tailPost := by
+  iStart as hM
+  wp_steps
+  wp_branch hbr
+  · iApply (h45)
+    iExact hM
+  · rw [conditionHolds_LT_subPState, show (515#64 : BitVec 64) = BitVec.ofNat 64 515 from rfl,
+      slt_ofNat64 N 515 (by omega) (by omega)] at hbr
+    have := of_decide_eq_false hbr
+    omega
+
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

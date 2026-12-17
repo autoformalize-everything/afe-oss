@@ -28,6 +28,12 @@ and the task was reported as broken (`spec_broken`) so that its definition can b
   which is sealed. Outside it they are abstract constants, and the only bridges to veric are
   `semax_prog_sound` and `semax_prog_rule`, both for whole programs. So a library outside VST
   cannot turn a Floyd triple for a goto-free piece into a veric triple either.
+- The task also asks for a soundness proof against veric's definitions and `Clight_core`'s
+  `step`, resting only on the axioms in `tools/check_task.py`'s `ALLOWED`. Those two requirements
+  conflict. `Print Assumptions` of `Clight_core.step`, or of veric's `semax_prog.semax_body`,
+  lists CompCert's parameters `Events.external_functions_sem` and `Events.inline_assembly_sem`,
+  and `ALLOWED` has neither. Floyd's `semax_body` does not rest on them, so the function proofs
+  pass the check.
 
 ## The proof (`refutation/`)
 
@@ -61,7 +67,8 @@ result is `-1` if `x < 0`, and `x` otherwise, which the function does.
 
 Both rest on the six axioms the check allows (AGENTS.md), plus `Eqdep.Eq_rect_eq.eq_rect_eq` and
 CompCert's `Events.external_functions_sem` and `Events.inline_assembly_sem`. The last two are
-CompCert's parameters for the semantics of external calls. VST's soundness proof uses all three.
+CompCert's parameters for the semantics of external functions and inline assembly. VST's
+soundness proof uses all three.
 
 The proof is for this function, but the argument above is not specific to it. Only the five steps
 to the `goto` and the spec are specific.
@@ -84,3 +91,6 @@ to the `goto` and the spec are specific.
 3. **A judgement of its own for functions with `goto`**, with a theorem that whole programs proved
    with it, and with `semax_func` for the other functions, are safe. The conclusion is then not
    `semax_body`, and L1 and L3 would have to accept it.
+
+Each of these needs a theorem about `step`, so the check of that theorem has to allow the two
+`Events` parameters (see "Why").

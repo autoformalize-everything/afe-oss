@@ -29,11 +29,12 @@ namespace Bzip2LeanMLIR.Fn.unRLE_obuf_to_output_FAST
 
 open LeanMLIR Bzip2LeanMLIR.CFG
 
-/-- Unfold a node's denotation into `EffectM` code (`sllvm_denote`, plus `select` and `xor`, as
-`mainGtU`'s `gtu_denote`). -/
+/-- Unfold a node's denotation into `EffectM` code: `sllvm_denote`, plus `select` and `xor` (as
+`mainGtU`'s `gtu_denote`) and `and`, which upstream are compositions like `icmp`. -/
 macro "un_denote" : tactic => `(tactic|(
   simp -failIfUnchanged only [SLLVM.Op.icmp, InstCombine.LLVM.Op.icmp, SLLVM.Op.select,
-    InstCombine.LLVM.Op.select, SLLVM.Op.xor, InstCombine.LLVM.Op.xor, Function.comp_apply]
+    InstCombine.LLVM.Op.select, SLLVM.Op.xor, InstCombine.LLVM.Op.xor, SLLVM.Op.and,
+    InstCombine.LLVM.Op.and, Function.comp_apply]
   simp_peephole
   simp -failIfUnchanged only [bind_map_left, map_bind, Ctxt.Valuation.ofHVector_cons,
     Ctxt.Valuation.ofHVector_nil]

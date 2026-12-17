@@ -25,22 +25,22 @@ theorem toNat_add_lit' (o : BitVec 64) (k : Nat) (h : o.toNat + k < 2 ^ 64) :
 /-- Two bit ranges that do not overlap: the same block at disjoint offsets, or sub-ranges of two
 of the call's ranges that `Ctx.Ok` keeps apart. -/
 macro "disj" hc:term : tactic => `(tactic| first
-  | exact Disj.of_le (by omega)
-  | exact Disj.mono ($hc).dZ (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dZ.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dO (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dO.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).zO (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).zO.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dT.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).zT.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).oT.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dC.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).zC.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).oC.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).dR.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).zR.symm (by omega) (by omega) (by omega) (by omega)
-  | exact Disj.mono ($hc).oR.symm (by omega) (by omega) (by omega) (by omega))
+  | (refine Disj.of_le ?_; omega)
+  | (refine Disj.mono ($hc).dZ ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dZ.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dO ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dO.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).zO ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).zO.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dT.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).zT.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).oT.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dC.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).zC.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).oC.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).dR.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).zR.symm ?_ ?_ ?_ ?_ <;> omega)
+  | (refine Disj.mono ($hc).oR.symm ?_ ?_ ?_ ?_ <;> omega))
 
 /-- A store keeps the bits of a range it does not overlap. -/
 theorem rd_keep {s : GlobalState} {b : BlockId} {off w : Nat} (v : BitVec w) {b' : BlockId}

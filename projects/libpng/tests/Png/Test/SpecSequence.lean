@@ -153,15 +153,21 @@ private def only (f : Quirks → Quirks) : Quirks := f Quirks.strict
 #guard effective .libpng [ihdr2, plte, plte, idat, iend] == some [ihdr2, plte, idat, iend]
 #guard effective .libpng [ihdr2, plte, idat, plte, iend] == some [ihdr2, plte, idat, iend]
 #guard effective .strict [ihdr2, plte, idat, plte, iend] == none
--- an invalid first PLTE blocks no later one (libpng records only what it accepted)
+-- an invalid first PLTE is dropped (libpng) or rejects, and blocks no later one
 #guard effective .libpng [ihdr2, mk "PLTE" [1, 2], plte, idat, iend] ==
-  some [ihdr2, mk "PLTE" [1, 2], plte, idat, iend]
+  some [ihdr2, plte, idat, iend]
+#guard effective .strict [ihdr2, mk "PLTE" [1, 2], idat, iend] == none
+#guard effective .libpng [ihdr2, mk "PLTE" [1, 2], idat, iend] == some [ihdr2, idat, iend]
 #guard effective (only ({ · with ignoreInvalidPlteInRgb := true }))
-    [ihdr2, mk "PLTE" [1, 2], plte, idat, iend] == none
--- grey: PLTE is the decoder's, dropped or rejected there; here only its position
-#guard effective .libpng [ihdr0, plte, plte, idat, iend] == some [ihdr0, plte, plte, idat, iend]
-#guard effective .strict [ihdr0, plte, idat, iend] == some [ihdr0, plte, idat, iend]
-#guard effective .libpng [ihdr0, plte, idat, plte, iend] == some [ihdr0, plte, idat, iend]
+    [ihdr2, mk "PLTE" [1, 2], plte, idat, iend] == some [ihdr2, plte, idat, iend]
+-- grey: a PLTE is dropped by libpng and rejected by the standard; never kept twice
+#guard effective .libpng [ihdr0, plte, plte, idat, iend] == some [ihdr0, idat, iend]
+#guard effective .strict [ihdr0, plte, idat, iend] == none
+#guard effective .libpng [ihdr0, plte, idat, plte, iend] == some [ihdr0, idat, iend]
+-- an unknown critical chunk with a wrong CRC rejects, an ancillary one is dropped (libpng)
+#guard effective .libpng [ihdr0, mk "ZzZz" [] false, idat, iend] == none
+#guard effective .libpng [ihdr0, mk "zzZz" [] false, idat, iend] == some [ihdr0, idat, iend]
+#guard effective .strict [ihdr0, mk "zzZz" [] false, idat, iend] == none
 
 -- tRNS in an indexed image is measured against the palette: an invalid one stays and blocks nothing
 #guard effective .strict [ihdr3, plte, mk "tRNS" [128, 1], idat, iend] ==
@@ -186,7 +192,7 @@ private def only (f : Quirks → Quirks) : Quirks := f Quirks.strict
 #guard effective .libpng [ihdr2, mk "tRNS" [0, 1, 0, 2, 0, 3] false, plte, idat, iend] ==
   some [ihdr2, plte, idat, iend]
 #guard effective .libpng [ihdr0, mk "tRNS" [0, 1], plte, idat, iend] ==
-  some [ihdr0, mk "tRNS" [0, 1], plte, idat, iend]
+  some [ihdr0, mk "tRNS" [0, 1], idat, iend]
 #guard effective .libpng [ihdr2, mk "bKGD" [0, 5, 0, 0, 0, 0], plte, idat, iend] ==
   some [ihdr2, mk "bKGD" [0, 5, 0, 0, 0, 0], idat, iend]
 #guard effective .libpng [ihdr2, mk "bKGD" [0, 5, 0], plte, idat, iend] ==

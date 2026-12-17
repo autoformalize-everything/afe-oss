@@ -205,7 +205,8 @@ abbrev Step := Option (State × Option Chunk)
 
 /-- The CRC rule of a chunk (`png-3.md §13.1`): `none` when the datastream is rejected, `some
 true` when the chunk goes on, `some false` when it is dropped. `plteKind` is the colour type of
-the image, known once the IHDR is read. -/
+the image, known once the IHDR is read. An unknown critical chunk with a wrong CRC rejects
+(`png_crc_finish`, `pngrutil.c:2959`). -/
 def crcRule (q : Quirks) (colorType : Option Nat) (c : Chunk) : Option Bool :=
   if c.crcOk then some true
   else if c.type = name "IHDR" ∨ c.type = IDAT then none
@@ -215,7 +216,7 @@ def crcRule (q : Quirks) (colorType : Option Nat) (c : Chunk) : Option Bool :=
     | some 2 | some 6 => if q.useBadCrcPlteInRgb then some true else none
     | some 3 => none
     | _ => if q.ignoreAncillaryCrc then some false else none
-  else if q.ignoreAncillaryCrc then some false else none
+  else if isAncillary c.type && q.ignoreAncillaryCrc then some false else none
 
 /-- Whether a chunk of row `r` is out of place in state `s`, with the header `h` of the image. -/
 def misplaced (q : Quirks) (s : State) (h : Header) (r : Row) : Bool :=
@@ -244,24 +245,26 @@ def plteStep (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
                        palette := some pal }, some c)
       | _ => none
   else
-    let accepted := match disp with | .keep _ => true | _ => false
-    let kept : Step :=
-      some ({ s with seen := nm :: s.seen,
-                     accepted := if accepted then nm :: s.accepted else s.accepted,
-                     palette := match disp with | .keep pal => some pal | _ => s.palette }, some c)
     let dropped : Step := some (s, none)
-    -- a repeat: libpng's "duplicate" is for an accepted first copy
-    if s.seen.contains nm && !(q.allowDuplicateAncillary && !s.accepted.contains nm) then
+    -- a repeat: only a PLTE that was kept is in `seen`, so this is libpng's "duplicate"
+    if s.seen.contains nm then
       if q.allowDuplicateAncillary then dropped else none
     else if s.phase != .before then
       if q.allowMisplacedAncillary then dropped else none
     else if (h.colorType == 2 || h.colorType == 6) &&
-        (s.seen.contains (name "tRNS") || s.seen.contains (name "bKGD")) then
-      if q.allowMisplacedAncillary then
-        (if s.accepted.contains (name "tRNS") || s.accepted.contains (name "bKGD")
-         then dropped else kept)
-      else none
-    else kept
+        (s.seen.contains (name "tRNS") || s.seen.contains (name "bKGD")) &&
+        (!q.allowMisplacedAncillary ||
+          s.accepted.contains (name "tRNS") || s.accepted.contains (name "bKGD")) then
+      -- by name it is misplaced; libpng only notices a tRNS or bKGD it accepted
+      if q.allowMisplacedAncillary then dropped else none
+    else
+      -- the content: a PLTE `Palette.plte` does not keep is dropped or rejected, never kept
+      match disp with
+      | .keep pal =>
+        some ({ s with seen := nm :: s.seen, accepted := nm :: s.accepted,
+                       palette := some pal }, some c)
+      | .drop => dropped
+      | .reject => none
 
 /-- The chunk `c` of an image of header `h` that is not IHDR, IDAT, IEND or PLTE, and has passed the
 CRC rule: its position and multiplicity (`png-3.md §5.6`), and for tRNS and bKGD whether libpng
@@ -344,8 +347,8 @@ def go (q : Quirks) (s : State) : List Chunk → Option (List Chunk)
 /-- The chunks that take part in decoding, in order, of the chunks `cs` of a datastream
 (`Png.Spec.Chunk.parse`), or `none` when the datastream is rejected: the rules of the module
 doc, for the quirks `q`. The result ends with IEND and has an IHDR, the first chunk that is not
-an unknown ancillary one; its IDAT chunks are consecutive, at least one; a PLTE comes at most
-once before them, and for every indexed image. -/
+an unknown ancillary one; its IDAT chunks are consecutive, at least one; at most one PLTE is kept,
+before them, and one for every indexed image. -/
 def effective (q : Quirks) (cs : List Chunk) : Option (List Chunk) :=
   go q State.init cs
 

@@ -22,8 +22,15 @@ DEFLATE itself is outside the formalization (`docs/PLAN.md`, section 4): both si
 parameterised by an abstract `Inflate`, and the last theorem holds for all of them at once.
 
 This module follows no C source of its own. The C code behind `readImage` on both sides is libpng's
-progressive reader, `png_process_IDAT_data` (`pngpread.c:496-606`), which `Png.Spec.Zlib` cites;
-what is proved here is that the decoder's definitions are the spec's, and nothing about libpng.
+progressive reader, entered through `png_process_data` (`pngpread.c:49-62`) with the whole
+datastream in one call (`docs/PLAN.md`, section 3), in the default `pnglibconf.h` build: the reader
+is compiled only when `PNG_PROGRESSIVE_READ_SUPPORTED` is defined (`pngpread.c:15`), and
+`scripts/pnglibconf.h.prebuilt` (the default configuration, as `pnglibconf.h`) defines it (line 53).
+Its part for the IDAT data is `png_process_IDAT_data` (`pngpread.c:496-606`), which `Png.Spec.Zlib`
+cites. The sequential reader (`png_read_info`, `png_read_row`) and the simplified API
+(`png_image_finish_read`) are not modelled (`docs/PLAN.md`, section 5). That qualifies the C
+reference only: what is proved here is that the decoder's definitions are the spec's, for every
+`Quirks` and every `Inflate`, and nothing about libpng.
 
 ## `toSpec`
 
@@ -53,8 +60,9 @@ and `bad` end the call, `copy` writes it when there is room (`Stored.related_cop
 modes that read a field it joins the field (`Stored.related_field`), which it completes in the way
 of that mode (`Stored.related_head`, `Stored.related_dictid`, `Stored.related_type`,
 `Stored.related_lens`, `Stored.related_check`) with the lemmas of `Zlib/Fields.lean` (the header
-checks, `BFINAL` and `BTYPE`, `LEN` and `NLEN`, the check value). `decoder_stored_eq_spec` follows
-by induction on the calls (`Stored.feedFrom_related`) from the new streams being related.
+checks, `BFINAL` and `BTYPE`, `LEN` and `NLEN`, and the number that the bytes of a field make).
+`decoder_stored_eq_spec` follows by induction on the calls (`Stored.feedFrom_related`) from the new
+streams being related.
 The edge cases are the ones of the stored reference: a call that stops inside a field has consumed
 its bytes, a stored byte is only copied when there is room, a block of length 0 is over as soon as
 its `NLEN` is read, the stream stays `done` or `bad` once it is, and a compressed block is `bad`.
@@ -231,8 +239,8 @@ theorem related_copy {d : Decoder.Zlib.Stored.State} {s : Spec.Zlib.Stored.State
     exact hA
 
 
-/-- The bytes held, as the decoder holds them, are below `2 ^ 24` when a field of at most four
-bytes has yet to be completed. -/
+/-- While the byte to come is at most the fourth of its field (`d.count + 1 ≤ 4`), the bytes held,
+as the decoder holds them in a word, are below `2 ^ 24`: shifting a byte in loses nothing. -/
 theorem hold_lt {d : Decoder.Zlib.Stored.State} {s : Spec.Zlib.Stored.State}
     (h : Related d s) (hc : d.count + 1 ≤ 4) : d.hold.toNat < 2 ^ 24 := by
   have hb := Fields.be_lt s.hold
@@ -657,7 +665,7 @@ theorem call_toSpec (i : Decoder.Zlib.Inflate) (s : i.State) (input : List UInt8
   rfl
 
 
-/-- A list is not empty. -/
+/-- The decoder's `!l.isEmpty` holds exactly when the spec's `l ≠ []` does. -/
 theorem not_isEmpty_eq_true_iff (l : List UInt8) : (!l.isEmpty) = true ↔ l ≠ [] := by
   cases l <;> simp
 
@@ -802,8 +810,8 @@ theorem readLoop_eq (i : Decoder.Zlib.Inflate) (full total lastStart : Nat) :
 
 end Read
 
-/-- libpng's reading of the IDAT payloads is the same in both, up to the names of the
-outcomes. -/
+/-- `readImage`, libpng's progressive reading of the IDAT payloads (the module doc says which
+reader and which build), is the same in both, up to the names of the outcomes. -/
 theorem readImage_eq (i : Decoder.Zlib.Inflate) (rows : List Nat) (full : Nat)
     (idat : List (List UInt8)) :
     (Decoder.Zlib.readImage i rows full idat).map (fun r => (r.1, afterToSpec r.2)) =

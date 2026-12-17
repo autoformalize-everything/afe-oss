@@ -24,7 +24,8 @@ induction on the bytes goes through, and the start `a = 1`, `b = 0` is below 655
 sum is the start value packed); `Png.Proofs.Zlib.decoder_adler32_eq_spec` states it for the two
 modules. `adlerStep_pack` is also what the proof of the stored-blocks reference
 (`Png.Proofs.Zlib.decoder_stored_eq_spec`) uses for each byte it copies, since that reference keeps
-the sums apart on the decoder's side and packed on the spec's.
+the sums apart on the decoder's side and packed on the spec's. The module follows no C source: both
+sides are Lean definitions of RFC 1950's algorithm.
 -/
 
 namespace Png.Proofs.Zlib.Adler

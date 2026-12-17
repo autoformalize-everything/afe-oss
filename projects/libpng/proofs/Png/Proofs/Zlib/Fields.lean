@@ -8,13 +8,18 @@ The stored-blocks reference reads each field of a zlib stream (the two header by
 byte, `LEN` and `NLEN`, the four bytes of a dictionary identifier or of the Adler-32 check value)
 from the bytes that arrive one at a time. The decoder's (`Png.Decoder.Zlib.Stored`) shifts them into
 one `UInt32` and tests it with shifts and masks; the spec's (`Png.Spec.Zlib.Stored`) keeps them in a
-list and tests them with `Nat` arithmetic: `be` for a number and `headerOk` for the header, whose
-rules are `png-3.md §10.1`'s. The rest is DEFLATE's (RFC 1951): `% 2` and `/ 2 % 4` for the `BFINAL`
-and `BTYPE` bits of a block header, the first bit and the next two (section 3.2.3), packed from the
-byte's least-significant bit (section 3.1.1); and `l0 + 256 * l1` for a stored block's `LEN`, `NLEN`
-being its one's complement (section 3.2.4), both least-significant byte first (section 3.1). The
-lemmas here say that the two readings of a field agree, one lemma per test the decoder makes, in
-the form the decoder's source has, so that a proof about the decoder can use them as they stand:
+list and tests them with `Nat` arithmetic: `be` for a number, `headerOk` for the header and
+`flg.toNat / 32 % 2` for its `FDICT` bit. The header's rules are `png-3.md §10.1`'s (method 8, a
+window of at most 32768 bytes, no preset dictionary) and RFC 1950's check bits (section 2.2:
+`FCHECK` makes `CMF * 256 + FLG` a multiple of 31), in the layout of that section: `CM` the low
+nibble of `CMF`, `CINFO` the high one, `FDICT` bit 5 of `FLG`. The rest is DEFLATE's (RFC 1951):
+`% 2` and `/ 2 % 4` for the `BFINAL` and `BTYPE` bits of a block header, the first bit and the next
+two (section 3.2.3), packed from the byte's least-significant bit (section 3.1.1); and
+`l0 + 256 * l1` for a stored block's `LEN`, `NLEN` being its one's complement (section 3.2.4),
+both least-significant byte first (section 3.1). The module follows no C source: both readings are
+Lean definitions. Its lemmas say that the two readings of a field agree, one lemma per test the
+decoder makes, in the form the decoder's source has, so that a proof about the decoder can use them
+as they stand:
 
 * `toNat_push`: shifting a byte into the word is `n * 256 + byte` while the word has room;
 * `head_ok`, `head_dict`: the header's checks (`headerOk`) and its `FDICT` bit;

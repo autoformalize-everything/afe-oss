@@ -1,0 +1,8 @@
+function = "BZ2_decompress"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_decompress.decompress_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_decompress/Decomp.lean (32676 lines), 669 LowIR blocks of the 4414 instructions of bZ2_decompressAtom (objects/build/decompress.o), each kernel-checked against the bytes. Relocations: 3 addLo12, 6 adrpHi21, 9 call26, 1 ldst32Lo12, 2 ldst64Lo12. Calls: BZ2_bz__AssertH__fail x2, fprintf, BZ2_hbCreateDecodeTables, memset, makeMaps_d, BZ2_indexIntoF x2, fwrite. Data: stderr x4, str1_1_off0 x2, BZ2_rNums x4, str1_1_off14 x2. Indirect calls (blr): 3. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

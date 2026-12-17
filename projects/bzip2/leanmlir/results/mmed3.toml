@@ -1,0 +1,8 @@
+function = "mmed3"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/mmed3/Program.lean, Bzip2LeanMLIR.Fn.mmed3.fn (and .sem), from upstream/blocksort.c:581-592."

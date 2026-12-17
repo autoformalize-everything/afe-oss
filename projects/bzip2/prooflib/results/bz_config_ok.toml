@@ -1,0 +1,8 @@
+function = "bz_config_ok"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "no object code: clang folds the function (its result depends only on sizeof checks) into the constant 1 at its two call sites (BZ2_bzCompressInit, BZ2_bzDecompressInit, which contain no call to it), even with -fno-inline, so there is nothing to decompile"
+notes = ""

@@ -1,0 +1,8 @@
+function = "mainQSort3"
+level = "L0"
+theorems = ["Bzip2VST.Fn.mainQSort3.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.blocksort.f_mainQSort3 (clight/blocksort.v), from upstream/blocksort.c:620-717."

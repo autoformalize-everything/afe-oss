@@ -1,0 +1,8 @@
+function = "prepare_new_block"
+level = "L0"
+theorems = ["Bzip2VST.Fn.prepare_new_block.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_prepare_new_block (clight/bzlib.v), from upstream/bzlib.c:116-126."

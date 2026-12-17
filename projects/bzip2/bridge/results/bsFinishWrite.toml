@@ -1,0 +1,8 @@
+function = "bsFinishWrite"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:45-54: 4 blocks, bridge/fn/bsFinishWrite/Lifted.lean."

@@ -8,6 +8,8 @@ corner of the module doc, with a toy inflate that holds a byte when it has no ro
 
 open Png.Spec Png.Spec.Zlib
 
+namespace Png.Test.SpecZlib
+
 -- The check values of RFC 1950: the empty string, a byte, and the example of Wikipedia.
 #guard adler32 [] == 1
 #guard adler32 [0] == 0x00010001
@@ -267,3 +269,5 @@ trailing byte in an earlier one is `allowTrailingIdatData`'s alone. -/
 #guard decompress .strict stored rows 3 [zMore] == none
 #guard decompress .strict stored [3, 3, 1] 3 [zMore] == none
 #guard decompress .strict stored rows 3 [z7] == none
+
+end Png.Test.SpecZlib

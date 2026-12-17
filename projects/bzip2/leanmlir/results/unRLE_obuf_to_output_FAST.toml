@@ -1,0 +1,8 @@
+function = "unRLE_obuf_to_output_FAST"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/unRLE_obuf_to_output_FAST/Program.lean, Bzip2LeanMLIR.Fn.unRLE_obuf_to_output_FAST.fn (and .sem), from upstream/bzlib.c:535-682."

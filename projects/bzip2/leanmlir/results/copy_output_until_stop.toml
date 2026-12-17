@@ -1,0 +1,8 @@
+function = "copy_output_until_stop"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/copy_output_until_stop/Program.lean, Bzip2LeanMLIR.Fn.copy_output_until_stop.fn (and .sem), from upstream/bzlib.c:333-356."

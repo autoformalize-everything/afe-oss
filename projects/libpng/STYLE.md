@@ -6,8 +6,10 @@ reviewers check the rest and should not ask for anything beyond these rules and 
 ## Files and names
 
 - One module per part. A module's declarations live in the namespace named after it:
-  `spec/Png/Spec/Filter.lean` declares in `Png.Spec.Filter`. The exception is
-  `Spec/Quirks.lean`, which declares `Png.Spec.Quirks`. [style]
+  `spec/Png/Spec/Filter.lean` declares in `Png.Spec.Filter`. The exceptions are
+  `Spec/Quirks.lean`, which declares `Png.Spec.Quirks`, and `Spec/Header.lean`, which declares
+  the structure `Png.Spec.Header` (in `namespace Png.Spec`) and its functions in
+  `Png.Spec.Header` (`Png.Spec.Header.Header` would trip Mathlib's `linter.dupNamespace`). [style]
 - Add your own files; do not edit a file another task owns, and never the root modules
   `Png/Spec.lean`, `Png/Oracle.lean`, `Png/Proofs.lean`. [sources] Import the modules you
   need directly.

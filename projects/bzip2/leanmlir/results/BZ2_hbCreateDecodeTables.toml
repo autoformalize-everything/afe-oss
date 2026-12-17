@@ -1,0 +1,33 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L4"
+theorems = [
+  "Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_spec",
+  "Bzip2LeanMLIR.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_refines",
+]
+oracle = "Bzip2.Oracle.Decompress.Huffman.createDecodeTables"
+preconditions = [
+  "any Env X: the function calls nothing and reads no global (env X = X)",
+  "no argument is poison: limit, base, perm and length are pointers (block id, byte offset); minLen, maxLen and alphaSize are the Int32s of natural numbers",
+  "the alphaSize bytes from length are in a live block (Bytes s len L: they hold the lengths L), and length.offset + alphaSize <= 2^64",
+  "limit and base each point at 23 32-bit words (BZ_MAX_CODE_LEN, bzlib_private.h:116) inside a live block: offset + 4 * 23 <= the block's length in bytes, and <= 2^64",
+  "perm points at nPerm 32-bit words inside a live block (offset + 4 * nPerm <= the block's length in bytes, and <= 2^64): nPerm = alphaSize in hbCreateDecodeTables_spec; in hbCreateDecodeTables_refines, nPerm is the number of j < alphaSize with minLen <= length[j] <= maxLen, the entries huffman.c:183 writes",
+  "no two of the regions limit[0..23), base[0..23), perm[0..nPerm) and length[0..alphaSize) overlap: different blocks, or disjoint byte ranges of one block (BZ2_decompress passes &s->limit[t][0], &s->base[t][0], &s->perm[t][0] and &s->len[t][0], four fields of one DState, decompress.c:345-351, bzlib_private.h:404-408)",
+  "hbCreateDecodeTables_spec (the top theorem): 0 < alphaSize <= 258 (BZ2_decompress passes alphaSize = nInUse + 2, decompress.c:284, with 1 <= nInUse <= 256: decompress.c:283 and makeMaps_d, decompress.c:30-35)",
+  "hbCreateDecodeTables_spec: every length[i], i < alphaSize, is in 1..20 (BZ2_decompress stores only such lengths, decompress.c:327 and 333)",
+  "hbCreateDecodeTables_spec: minLen and maxLen are the least and the greatest of length[0..alphaSize) (Spec.Huffman.minLen and maxLen of the lengths), as BZ2_decompress computes them (decompress.c:339-344)",
+  "hbCreateDecodeTables_refines only: alphaSize <= 258; every length[i], i < alphaSize, is <= 21 (huffman.c:186 increments base[length[i]+1], inside base[0..23) only then); minLen + 1 < 2^31 (huffman.c:198 computes minLen + 1 with nsw); maxLen < 2^31; and maxLen <= 21 when minLen <= maxLen (huffman.c:194-195 read base[maxLen+1] and write limit[maxLen])",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = """Proved for the imported program: the theorems are about sem X = fn.run (env X), with fn the CFG in fn/BZ2_hbCreateDecodeTables/Program.lean (imported by tools/import_c.py from ir.ll, huffman.c:170-200).
+
+What they say. hbCreateDecodeTables_refines (L2): sem X on args limit base perm length minLen maxLen alphaSize returns .value (.nil, s') (no UB, and it terminates: Fn.run is UB on a run that never returns), where s' keeps s's allocator and every block, live ones with the same length and the same bits outside limit[0..23), base[0..23) and perm[0..nPerm) (Frame), and limit[0..23) and base[0..23) hold, as Int32s, the limit and base of the Oracle's createDecodeTables L minLen maxLen (L the alphaSize bytes at length), and perm[0..nPerm) its perm[0..nPerm). hbCreateDecodeTables_spec (L4) applies it with minLen and maxLen the least and greatest length, lengths in 1..20 and 0 < alphaSize <= 258, as BZ2_decompress calls it: then nPerm = alphaSize, and through Bzip2.Proofs.Huffman.DecodeTables.tablesOf_eq_spec limit[n] and base[n] (n < 23) are the Spec's Huffman.limit and Huffman.base of the lengths and perm[0..alphaSize) is the Spec's Huffman.perm, which has alphaSize entries. L3: the function has no library callees (uses = []).
+
+perm past nPerm: the C leaves those entries as they were (Frame says so) and the Oracle's array has 0 there; the theorems compare perm[0..nPerm) only. limit and base: the C writes entries 0..22 (huffman.c:185, 190) of arrays that BZ2_decompress sizes BZ_MAX_ALPHA_SIZE, and the Oracle's arrays have maxCodeLen = 23 entries. No overflow: the counts are at most alphaSize (countLoop_bound), and vec at most 2^21 * 258 before each shift (Folds.lean, limAt_bound), so the add nsw and sub nsw of huffman.c:186-199 (ir.ll) never give poison and the shl (no flags) of huffman.c:196 and 199 does not wrap.
+
+The four regions may lie anywhere in live blocks, also in one block, as long as no two overlap (BZ2_decompress's are fields of one DState).
+
+Files: Basic.lean (cdt_denote, Int32 facts, Steps: runFuel composition), Mem.lean (Bits, Frame, Stored, loads and stores at any offset, Disj, Live, Words, Bytes, Syms), Steps.lean (one Fn.step lemma per node of fn), Folds.lean (the Oracle's loops as partial folds cntAt, sumAt, limAt, fixAt, with their values and bounds), Loops.lean (the seven loops of huffman.c:180-199, by induction: the perm loops, zeroing base, the counts, the prefix sums, zeroing limit, the limit loop and the base fix-up), Refines.lean (L2), EndToEnd.lean (L4), Spec.lean (imports both, for callers).
+
+Follow-ups for the shared library (Bzip2LeanMLIR/): (1) CFG.lean's sllvm_denote unfolds icmp but not select and xor, which are also compositions (Lean-MLIR's LeanMLIR/LeanMLIR/Dialects/LLVM/Basic.lean:298 and 301: MOp.xor ∘ .concrete, MOp.select ∘ .concrete), and the imported program uses both (the branches' select and xor in Program.lean): Basic.lean's cdt_denote is sllvm_denote plus SLLVM.Op.select, InstCombine.LLVM.Op.select, SLLVM.Op.xor and InstCombine.LLVM.Op.xor; BZ2_hbAssignCodes's hb_denote is the same. (2) General lemmas written here that belong in CFG.lean or Bits.lean: Steps (refl, trans, of_step, code) and runFuel_ret's pattern; the Int32 facts R32, toInt_ofInt32, slt_ofInt, sle_ofInt, ofInt_eq_ofInt_iff, saddOverflow_ofInt, ssubOverflow_ofInt, add_ofInt, sub_ofInt, shl_ofInt_one, zext_byte, sext_nat, offset_byte, offset_word, ptradd_value (Basic.lean); and the memory model of Mem.lean (Bits, Frame, Stored, load_at, store_at, Disj, Live, Words, Bytes), which allows any number of regions in one block. (3) Folds.lean's partial folds of the Oracle's countLoop, sumLoop, limitLoop and fixLoop with their values (sumLoop_get', limAt_get, fixAt_get_ge) and bounds (countLoop_bound, limAt_bound), and Loops.lean's permLoop_get, belong next to Bzip2.Proofs.Huffman.DecodeTables."""

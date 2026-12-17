@@ -1,0 +1,8 @@
+function = "mainQSort3"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: two block-scoped locals with the same name (RefinedC puts all locals of a function in one scope). refinedc check: Not implemented: Variable name collision with [yyp1]."
+notes = "L0 sweep by setup; error at fn/mainQSort3/mainQSort3.c:268:72-76. Only the first error is known: later constructs are not reached."

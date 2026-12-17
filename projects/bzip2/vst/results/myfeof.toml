@@ -1,0 +1,21 @@
+function = "myfeof"
+level = "L1"
+terminates = false
+theorems = ["Bzip2VST.Fn.myfeof.Verif.body_myfeof",
+            "Bzip2VST.Fn.myfeof.L0.ingested"]
+oracle = ""
+preconditions = [
+  "The FILE * argument f belongs to inputs, the list of live streams open for byte input (In f inputs). The caller owns the external state has_ext inputs.",
+  "The caller holds a writable share sh of the FILE object at f (data_at_ sh (Tstruct __IO_FILE noattr) f). This storage is separate from the external state and the caller's framed writable memory. No particular contents, position or status flags are required.",
+]
+uses = []
+blocked = ""
+notes = """
+body_myfeof proves partial correctness of the generated Clight f_myfeof (bzlib.c:906-912). On return the result is 0 or 1 and the caller recovers input_stream sh inputs f. Termination is unproved. L1 is the highest level because trial/oracle-map.tsv:49 lists no Oracle for myfeof.
+
+The two external specs in Spec.v are trusted. Both preserve the registry of input handles and writable FILE storage, with libc's internal buffers abstracted away. fgetc (bzlib.c:908) returns EOF (-1 in clight/bzlib.v:11951-11952) or a byte. EOF can include a read error. The proof uses the test at bzlib.c:909 to establish the byte precondition for ungetc (bzlib.c:910). Its int result is ignored. Neither successful pushback nor an unchanged stream position is assumed.
+
+BZ2_bzReadOpen stores the supplied stream at bzlib.c:1120. BZ2_bzRead can pass that stream resource at both calls (bzlib.c:1192 and bzlib.c:1207) while framing the bzFile and output buffer.
+
+Follow-up for the shared library is to consolidate input_stream and the trusted stdio specs across the M8 proofs.
+"""

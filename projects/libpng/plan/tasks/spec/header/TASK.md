@@ -2,9 +2,10 @@
 
 Define, in `projects/libpng/spec/Png/Spec/Header.lean` (module `Png.Spec.Header`):
 
-- `structure Header` with `width height bitDepth colorType compressionMethod filterMethod interlaceMethod : Nat`
+- `structure Header`, declared in `namespace Png.Spec` so that it is `Png.Spec.Header` (not
+  `Png.Spec.Header.Header`, which Mathlib's `linter.dupNamespace` rejects; STYLE.md), with `width height bitDepth colorType compressionMethod filterMethod interlaceMethod : Nat`
   (`deriving DecidableEq, Repr`);
-- `parse : List UInt8 → Option Header`: the 13 data bytes of an IHDR chunk (`png-3.md §11.2.1`: width and
+- in `namespace Png.Spec.Header` (the structure's own namespace): `parse : List UInt8 → Option Header`: the 13 data bytes of an IHDR chunk (`png-3.md §11.2.1`: width and
   height four bytes each, then the five one-byte fields), accepted exactly when the chunk is valid: 13
   bytes, width and height in `1 .. 2^31 - 1` (`png-3.md §7.1`), a colour type and bit depth that go
   together (the table of `§11.2.1`: type 0 with 1, 2, 4, 8, 16; type 2 with 8, 16; type 3 with 1, 2, 4, 8;

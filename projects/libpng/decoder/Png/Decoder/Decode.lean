@@ -59,13 +59,16 @@ other ancillary chunks are not interpreted (`docs/PLAN.md`, scope of v1).
 
 The spec has no limit on the size of an image beyond the four-byte integers of the header
 (`png-3.md §7.1`: below `2 ^ 31`). libpng's default configuration has one, which `Limits` carries
-and `decodeWith` checks against the header: a width or height above its user limit is an invalid
-IHDR (`png_check_IHDR`, `png.c:2010-2040`; the limits of a new read structure are set in
-`png_create_png_struct`, `png.c:276-277`, to `PNG_USER_WIDTH_MAX` and `PNG_USER_HEIGHT_MAX`,
-1,000,000 in the default `pnglibconf.h`). `decode` is `decodeWith Limits.libpng`, since the
-oracle's whole-input run, `Png.Oracle.App.decodeAll`, reads with those default limits. With limits
-of `2 ^ 31 - 1`, which no header exceeds (`Png.Decoder.Header.parse`), `decodeWith` is the spec's
-`decode`: that is the statement `libpng/proofs/decode` makes.
+and `decodeWith` checks against the header. In libpng's progressive reader an IHDR chunk goes to
+`png_handle_chunk` (`pngpread.c:240-247`) and `png_handle_IHDR` has `png_set_IHDR` validate it
+(`pngrutil.c:975-976`): `png_check_IHDR` (`png.c:2010-2040`) makes a width or height above its user
+limit an invalid IHDR, the error "Invalid IHDR data" (`png.c:2121`). The limits of a new read
+structure are set in `png_create_png_struct` (`png.c:276-277`) to `PNG_USER_WIDTH_MAX` and
+`PNG_USER_HEIGHT_MAX`, 1,000,000 in the default `pnglibconf.h`. `decode` is
+`decodeWith Limits.libpng`, since the oracle's whole-input run, `Png.Oracle.App.decodeAll`, reads
+with those default limits. With limits of `2 ^ 31 - 1`, which no header exceeds
+(`Png.Decoder.Header.parse`), `decodeWith` is the spec's `decode`: that is the statement
+`libpng/proofs/decode` makes.
 
 ## Memory
 

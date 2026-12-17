@@ -89,11 +89,12 @@ share an abstract resource `IO`, whatever state the C library's stdio needs (the
 not look into `IO`: it only hands it from call to call. Each of the three may use up to `sN`
 bytes of stack.
 
-`assertHFailSpec` is the function's own contract, the L1 form of `AGENTS.md`: the memory it
-reads (the variable `stderr`, read only), the stdio state it hands to the C library, and, as
-postcondition, `False`: it never returns. With `AbiCallOk`'s `Reaches`, that means every run ends
-with the process exiting, in an outcome `onExit` accepts; `exitSpec` is where that outcome comes
-from.
+`assertHFailSpec` is the function's own contract. Its precondition has the L1 form of
+`AGENTS.md`: the memory it reads (the variable `stderr`, read only) and the stdio state it hands
+to the C library. Its postcondition is `False`, because it never returns: there is no memory to
+give back, and `False` entails any postcondition that would give it back. With `AbiCallOk`'s
+`Reaches`, a postcondition `False` means that every run ends with the process exiting, in an
+outcome `onExit` accepts; `exitSpec` is where that outcome comes from.
 -/
 
 public section

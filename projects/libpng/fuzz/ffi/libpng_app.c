@@ -324,7 +324,10 @@ static uint8_t *build_image(const app_state *a, size_t *size)
 
 int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *out_size)
 {
-    app_state a;
+    /* On the heap: the callbacks change what it holds between the setjmp below and the longjmp
+       of an error, and an automatic variable changed in between has an indeterminate value after
+       the longjmp (C11 7.13.2.1). */
+    app_state *a;
     png_structp png_ptr;
     png_infop info_ptr;
     int errored;
@@ -337,14 +340,17 @@ int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *o
     if (data == NULL && size != 0)
         return LIBPNG_APP_FAILED;
 
-    memset(&a, 0, sizeof a);
+    a = calloc(1, sizeof *a);
+    if (a == NULL)
+        return LIBPNG_APP_FAILED;
     png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, app_error, app_warning);
     info_ptr = png_ptr != NULL ? png_create_info_struct(png_ptr) : NULL;
     if (info_ptr == NULL) {
         png_destroy_read_struct(&png_ptr, NULL, NULL);
+        free(a);
         return LIBPNG_APP_FAILED;
     }
-    png_set_progressive_read_fn(png_ptr, &a, info_callback, row_callback, end_callback);
+    png_set_progressive_read_fn(png_ptr, a, info_callback, row_callback, end_callback);
 
     if (setjmp(png_jmpbuf(png_ptr)) != 0) {
         errored = 1;
@@ -355,10 +361,10 @@ int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *o
     }
     png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
 
-    if (a.failed) {
+    if (a->failed) {
         status = LIBPNG_APP_FAILED;
-    } else if (!errored && a.have_info && a.have_end && a.pass == DONE_PASS) {
-        *out = build_image(&a, out_size);
+    } else if (!errored && a->have_info && a->have_end && a->pass == DONE_PASS) {
+        *out = build_image(a, out_size);
         if (*out == NULL)
             status = LIBPNG_APP_FAILED;
     } else {
@@ -370,7 +376,8 @@ int libpng_app_decode(const uint8_t *data, size_t size, uint8_t **out, size_t *o
             *out_size = 1;
         }
     }
-    free(a.rows);
+    free(a->rows);
+    free(a);
     if (status != LIBPNG_APP_OK) {
         free(*out);
         *out = NULL;

@@ -61,16 +61,18 @@
        does not touch them): rTPos in 0..511, rNToGo mostly 0..999, sometimes up to 2^31 - 1.
      - 0 <= avail <= 2^32 - 1, an unsigned int, with avail writable bytes at s->strm->next_out,
        apart from *s, *s->strm and s->tt. avail is drawn in 0..1, 0..7, 0..255, 0..65535, or
-       is 2^32 - 1, and then cut (room_cap) to at most 15 for a large block, 63 for
-       nblock > 512, and 255 for nblock > 64 or state_out_len > 259. The cuts are for the Rocq
-       side's time: about 6 us a byte written (its CRC step, crc_update_byte of
+       is 2^32 - 1, and then cut (cut_room): to at most 63 for nblock > 512, and 255 for
+       nblock > 64 or state_out_len > 259; for a large block it is set to state_out_len (0 if
+       that is over 259) + 1 + avail % 63, room for the pending run and 1..63 bytes more, so
+       that the walk takes steps, in links past 2^16 (what a large block is for). The cuts are
+       for the Rocq side's time: about 6 us a byte written (its CRC step, crc_update_byte of
        AddPairToBlock.v, works on binary numbers), and a step of the walk that reads tt[i]
        walks the list to entry i. A call writes at most state_out_len + 52 * (nblock + 2)
        bytes (a walk takes at most nblock + 2 steps, and writes at most 259 bytes per 5 of
        them: four equal bytes and a count), so an uncut call (nblock <= 64, state_out_len <=
-       259) writes at most 259 + 52 * 66 < 4096 bytes. The C side gets a buffer of
-       min(avail, 4096) bytes of its own, so AddressSanitizer reports a write past the
-       room.
+       259) writes at most 259 + 52 * 66 < 4096 bytes, and a large block's call at most
+       259 + 63. The C side gets a buffer of min(avail, 4096) bytes of its own, so
+       AddressSanitizer reports a write past the room.
      - s->strm points to a bz_stream; total_out_lo32 and total_out_hi32 are any values (not
        modelled; their sums wrap as unsigned ints, bzlib.c:552-553, 664-667). Drawn as any.
    The Oracle and the copy are defined outside these too, but no input is drawn there.
@@ -113,9 +115,10 @@
               4           v[0..3], two bits per byte
      links, for mode's bits 2-3 = 3: 2 bytes each (4 for a large block), % nblock
      the state, by mode2's bits 0-1:
-              0, 1  1 byte o: origPtr = nblock - 1 if o is odd (with the cycle, the walk then
-                    starts at entry 0 and reads the pattern from its start), else 2 bytes (4
-                    for a large block) % nblock; then 4 bytes, storedBlockCRC. rNToGo and rTPos
+              0, 1  1 byte o: origPtr = nblock - 1 if o is odd and the block is not large (with
+                    the cycle, the walk then starts at entry 0 and reads the pattern from its
+                    start; a large block's would stay below 2^16), else 2 bytes (4 for a large
+                    block) % nblock; then 4 bytes, storedBlockCRC. rNToGo and rTPos
                     as BZ_RAND_INIT_MASK and the first step leave them (618 and 1 for a
                     randomised block, 0 and 0 for another)
               2, 3  nblock_used: 1 byte b, nblock + 2 - b % 8 (2), or 2 bytes (4 for a large
@@ -129,7 +132,7 @@
      8 bytes  total_out_lo32 and total_out_hi32
      per call, the room, by mode2's bits 2-4: 0, 1 byte % 8; 1, 1 byte; 2, 2 bytes; 3, 2^32 - 1
               (unlimited); 4, 1 byte % 2; 5..7, 1 byte c and, by c % 4: 0, (c >> 2) % 8; 1, 1
-              byte; 2, 2 bytes; 3, unlimited. Then cut to room_cap (above).
+              byte; 2, 2 bytes; 3, unlimited. Then cut (cut_room, above).
 
    Checks, each printing the case and the values, then `AFE-FUZZ: unRLE_obuf_to_output_FAST:
    ...`, on a disagreement:
@@ -388,7 +391,7 @@ static void fresh_state(difffuzz_input *in, out_st *st, int large)
 {
     uint8_t o = difffuzz_u8(in);
     uint32_t nb = st->nblock;
-    uint32_t orig = o & 1 ? nb - 1 : below(in, nb, large);
+    uint32_t orig = o & 1 && !large ? nb - 1 : below(in, nb, large);
     uint32_t e = tt[tt[orig] >> 8];
     st->tpos = e >> 8;
     st->k0 = e & 0xff;
@@ -438,16 +441,18 @@ static void drawn_state(difffuzz_input *in, out_st *st, int near_end, int large)
     st->rtpos = m & 0x40 ? 511 : difffuzz_u16(in) % 512;
 }
 
-/* The most room a call gets here (header): what it writes is the Rocq side's cost. */
-static uint32_t room_cap(const out_case *c, int large)
+/* The room a call gets here, from the drawn avail (header): what it writes is the Rocq side's
+   cost, and a large block's call gets past the pending run. */
+static uint32_t cut_room(const out_case *c, int large, uint32_t avail)
 {
+    uint32_t cap = UNLIMITED;
     if (large)
-        return 15;
+        return (c->st.len <= 259 ? c->st.len : 0) + 1 + avail % 63;
     if (c->nblock > 512)
-        return 63;
-    if (c->nblock > 64 || c->st.len > 259)
-        return 255;
-    return UNLIMITED;
+        cap = 63;
+    else if (c->nblock > 64 || c->st.len > 259)
+        cap = 255;
+    return avail < cap ? avail : cap;
 }
 
 static uint32_t draw_avail(difffuzz_input *in, int how)
@@ -687,10 +692,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     c.ncalls = large ? 1 : nb > 512 ? 1 + (c.mode2 >> 5) % 2 : 1 + (c.mode2 >> 5);
     for (c.call = 0; c.call < c.ncalls; c.call++) {
-        uint32_t avail = draw_avail(&in, (c.mode2 >> 2) & 7);
-        uint32_t cap = room_cap(&c, large);
-        if (avail > cap)
-            avail = cap;
+        uint32_t avail = cut_room(&c, large, draw_avail(&in, (c.mode2 >> 2) & 7));
         if (!one_call(&c, c_tt, (int32_t)c.bs100k, avail, total_lo, total_hi))
             break;
         total_lo = strm.total_out_lo32;

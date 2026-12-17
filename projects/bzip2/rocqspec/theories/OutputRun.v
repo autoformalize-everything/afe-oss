@@ -122,9 +122,10 @@ Local Open Scope Z_scope.
 (** [Z.to_nat z] ([out_to_nat_eq]), counted up by [Pos.iter S]: where the Lean has a [Nat] that
     the copy holds as a [Z] and needs as a [nat] (a list index, the number of bytes [emit]
     writes, the loops' fuel). Not [Z.to_nat] itself for the extraction's sake: it goes through
-    [Pos.iter_op Nat.add], whose [Nat.add] recurses as deep as its first argument, [2 ^ 21] calls
-    for the fuel of a block of 900000 bytes, more than OCaml's stack holds; [Pos.iter] recurses
-    as deep as the number of bits. The lemmas below state everything with [Z.to_nat]. *)
+    [Pos.iter_op Nat.add], whose [Nat.add] recurses as deep as its first argument, [2 ^ 20] calls
+    deep for the fuel of a block of 900000 bytes ([3 * 900000 + 12]), more than OCaml's stack
+    holds; [Pos.iter] recurses as deep as the number of bits. The lemmas below state everything
+    with [Z.to_nat]. *)
 Definition out_to_nat (z : Z) : nat :=
   match z with
   | Zpos p => Pos.iter S O p

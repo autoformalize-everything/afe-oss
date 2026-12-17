@@ -233,9 +233,9 @@ Record up_doomed (F : list Z) (nn nh : Z) (hc wc : list val) : Prop := {
   ud_A : Zlength F <= 258;
   ud_nh : 1 <= nh <= Zlength F;
   ud_nn : 1 <= nn < 516;
-  ud_heap : forall p, 0 <= p < nh -> exists q, 0 <= q < nn /\ Znth p hc = Vint (Int.repr q);
+  ud_heap : forall p, 0 <= p < nh -> exists q, 0 <= q < nn /\ @Znth val Vundef p hc = Vint (Int.repr q);
   ud_hcl : Zlength hc = 260;
-  ud_wc : forall q, 0 <= q < nn -> exists x, 0 <= x <= Int.max_signed /\ Znth q wc = Vint (Int.repr x);
-  ud_neg : exists x, Int.max_signed < x <= Int.max_unsigned /\ Znth nn wc = Vint (Int.repr x);
+  ud_wc : forall q, 0 <= q < nn -> exists x, 0 <= x <= Int.max_signed /\ @Znth val Vundef q wc = Vint (Int.repr x);
+  ud_neg : exists x, Int.max_signed < x <= Int.max_unsigned /\ @Znth val Vundef nn wc = Vint (Int.repr x);
   ud_wcl : Zlength wc = 516
 }.

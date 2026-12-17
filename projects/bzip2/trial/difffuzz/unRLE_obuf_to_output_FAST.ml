@@ -67,6 +67,13 @@ let output_run (tt : int array) (fields : int array) : int array =
 (* rand_nums: the copy of the Oracle's Rand.rNums. The argument is ignored. *)
 let rand_nums (_ : int) : int array = of_list of_z OutputRun.rand_nums
 
+(* No automatic compaction of the OCaml heap (max_overhead 1000000 turns it off), so the heap only
+   grows, to the largest call's need. With compaction a smaller call let the heap shrink and the
+   next larger one allocated it again; libFuzzer reruns every input that calls malloc more often
+   than free and, if the rerun does too, scans the process for leaks (-detect_leaks, on by
+   default), and the harness ran 98 inputs a second instead of 340 (same seed, 26 s). In a
+   2-minute run (38325 inputs, 9 of them large blocks) the process peaked at 825 MB. *)
 let () =
+  Gc.set { (Gc.get ()) with Gc.max_overhead = 1000000 };
   Callback.register "unRLE_obuf_to_output_FAST.output_run" output_run;
   Callback.register "unRLE_obuf_to_output_FAST.rand_nums" rand_nums

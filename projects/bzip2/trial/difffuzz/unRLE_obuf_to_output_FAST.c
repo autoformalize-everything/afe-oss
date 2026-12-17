@@ -30,11 +30,11 @@
        s->blockSize100k (the decoder stops a block at nblockMAX, decompress.c:358, 410-427, and
        needs origPtr < nblock, decompress.c:497-498): nblock is drawn in 1..16, 1..64, 1..512
        or 1..4096, or, for one input in 4096 (by a hash of it), in 65536..262143, where links
-       and tPos take 17 or 18 of the 24 bits a link has; blockSize100k in the levels that hold
-       nblock. Not up to 900000: the Rocq side holds tt as a list of binary numbers, and with
-       nblock up to 900000 an input took up to 8.7 s and the process 1.5 GB (libFuzzer stops
-       at 2 GB), while nothing in the C, the Oracle or the copy depends on the size between
-       2^16 and 900000 (UInt32 tPos, 24-bit links, Nat, Z).
+       and tPos go past 16 bits (up to 18 of the 24 bits a link has); blockSize100k in the
+       levels that hold nblock. Not up to 900000: the Rocq side holds tt as a list of binary
+       numbers, and with nblock up to 900000 an input took up to 8.7 s and the process 1.5 GB
+       (libFuzzer stops at 2 GB), while nothing in the C, the Oracle or the copy depends on
+       the size between 2^16 and 900000 (UInt32 tPos, 24-bit links, Nat, Z).
      - s->tt points to at least nblock UInt32s, the first nblock of which are out_tt st, so
        length (out_tt st) = nblock (the decoder allocates 100000 * blockSize100k,
        decompress.c:218). The C side gets exactly nblock, in an allocation of their own, so

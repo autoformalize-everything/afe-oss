@@ -756,7 +756,8 @@ theorem merge_tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
     (x22 x21 x19 x26 x28 s1 x23 x20 s0 : BitVec 64)
     (hx22 : BitVec.truncate 32 x22 = 0xffffffff#32)
-    (W P Hd : Array Nat) (N n n1 n2 zz tmp : Nat) (Wm Pm Hm : List (BitVec 32))
+    (W P Hd H4 : Array Nat) (N n n1 n2 zz tmp : Nat) (Wm Pm Hm : List (BitVec 32))
+    (eH4 : H4 = Hd.set! zz tmp)
     (hn : 2 ≤ n) (hn259 : n < 259) (hN : N + 1 < 516)
     (hWs : N + 1 < W.size) (hPs : N + 1 < P.size) (hHs : n < Hd.size)
     (hWm : Wm.length = 516) (hPm : Pm.length = 516) (hHm : Hm.length = 260)
@@ -769,7 +770,7 @@ theorem merge_tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     (hk18 : 2 ≤ n - 1 → ∀ Wm' Hm' Pm' : List (BitVec 32), Wm'.length = 516 →
       Hm'.length = 260 → Pm'.length = 516 →
       Rel Wm' (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (N + 1) →
-      Rel Hm' (upHeap ((Hd.set! zz tmp).set! (n - 1) (N + 1))
+      Rel Hm' (upHeap (H4.set! (n - 1) (N + 1))
         (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (n - 1)) (n - 1) →
       ParRel Pm' ((P.set! n1 (N + 1)).set! n2 (N + 1)) (N + 1) →
       (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm') ∗
@@ -781,7 +782,7 @@ theorem merge_tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
     (hk43 : n - 1 ≤ 1 → ∀ Wm' Hm' Pm' : List (BitVec 32), Wm'.length = 516 →
       Hm'.length = 260 → Pm'.length = 516 →
       Rel Wm' (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (N + 1) →
-      Rel Hm' (upHeap ((Hd.set! zz tmp).set! (n - 1) (N + 1))
+      Rel Hm' (upHeap (H4.set! (n - 1) (N + 1))
         (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (n - 1)) (n - 1) →
       ParRel Pm' ((P.set! n1 (N + 1)).set! n2 (N + 1)) (N + 1) →
       (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm') ∗
@@ -798,6 +799,7 @@ theorem merge_tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
          .i64 (BitVec.ofNat 64 tmp), .i64 (BitVec.ofNat 64 (n - 1)), .i64 (BitVec.ofNat 64 N),
          .i64 x22, .i64 (BitVec.ofNat 64 n), .i64 x21, .i64 x19, .i64 x26, .i64 x28, .i64 s1,
          .i64 x23, .i64 x20, .i64 s0] tailPost := by
+  subst eH4
   have hzm : zz < 260 := by omega
   have hwl1 := hWlt n1
   have hwl2 := hWlt n2
@@ -1024,6 +1026,199 @@ theorem merge_tail {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
       (fun Hm' hHm' hrel' => h17 Hm' hHm' hrel')
     rw [hW'N] at hup
     iApply (hup)
+    iFrame
+
+
+/-- `downHeap` from the hole 1 is its loop and the final write. -/
+theorem downHeap_loop (H W : Array Nat) (n : Nat) :
+    downHeap H W n 1 = (downLoop W n H[1]! H 1).1.set! (downLoop W n H[1]! H 1).2 H[1]! := by
+  rw [downHeap_eq]
+  rfl
+
+/-- `downHeap` of a heap of at most one element, from the hole 1, writes the hole back. -/
+theorem downHeap_small (H W : Array Nat) (n : Nat) (hn : n ≤ 1) :
+    downHeap H W n 1 = H.set! 1 H[1]! := by
+  rw [downHeap_loop]
+  have hdone : downLoop W n H[1]! H 1 = (H, 1) :=
+    forIn_loop_done _ _ _ (by rw [downStep_eq]; simp only [show 1 * 2 > n by omega, ↓reduceIte])
+  rw [hdone]
+
+/-- Block 28 and what follows it up to block 39 (`huffman.c:101-102`): the first `DOWNHEAP`'s
+last write `heap[zz1] = tmp1`, the second root `n2 = heap[1]` taken out with
+`heap[1] = heap[nHeap]`, and the second `DOWNHEAP` (blocks 29, or 30-38 through `down2_loop`),
+for `nHeap = n ≥ 3`; then `merge_tail`. -/
+theorem merge_mid {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (x22 x21 x19 x26 x28 s1 x23 x20 s0 : BitVec 64)
+    (hx22 : BitVec.truncate 32 x22 = 0xffffffff#32)
+    (W P Hd1 H2 H3 : Array Nat) (N n n1 n2 zz1 tmp1 : Nat) (Wm Pm Hm : List (BitVec 32))
+    (eH2 : H2 = Hd1.set! zz1 tmp1) (en2 : n2 = H2[1]!) (eH3 : H3 = H2.set! 1 H2[n - 1]!)
+    (hn : 3 ≤ n) (hn259 : n < 259) (hN : N + 1 < 516)
+    (hWs : N + 1 < W.size) (hPs : N + 1 < P.size) (hHs : n < Hd1.size)
+    (hWm : Wm.length = 516) (hPm : Pm.length = 516) (hHm : Hm.length = 260)
+    (hWlt : ∀ k : Nat, W[k]! < 2 ^ 31) (hW0 : W[0]! = 0)
+    (h1 : 1 ≤ n1 ∧ n1 ≤ N) (h2 : 1 ≤ n2 ∧ n2 ≤ N) (hPN : P[N + 1]! = 0)
+    (hz1 : 1 ≤ zz1) (hzn : zz1 ≤ n - 1) (htmp : tmp1 ≤ N)
+    (hH0 : Hd1[0]! = 0) (hHN : ∀ k, k ≤ n - 1 → Hd1[k]! ≤ N)
+    (hwc : addWeights W[n1]! W[n2]! < 2 ^ 31)
+    (hWrel : Rel Wm W N) (hPrel : ParRel Pm P N) (hHrel : Rel Hm Hd1 (n - 1)) (R : SepProp)
+    (hk18 : ∀ Wm' Hm' Pm' : List (BitVec 32), Wm'.length = 516 →
+      Hm'.length = 260 → Pm'.length = 516 →
+      Rel Wm' (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (N + 1) →
+      Rel Hm' (upHeap ((downHeap H3 W (n - 2) 1).set!  (n - 1) (N + 1))
+        (W.set! (N + 1) (addWeights W[n1]! W[n2]!)) (n - 1)) (n - 1) →
+      ParRel Pm' ((P.set! n1 (N + 1)).set! n2 (N + 1)) (N + 1) →
+      (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm') ∗
+       ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗
+       ptsTo (allocaBase 0) .full (wordsBytes Pm') ∗ R) ⊢
+        VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 18
+          [.i64 (BitVec.ofNat 64 (n - 1)), .i64 (BitVec.ofNat 64 (N + 1)), .i64 x22, .i64 x21,
+           .i64 x19, .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost) :
+    (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+     ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗
+     ptsTo (allocaBase 0) .full (wordsBytes Pm) ∗ R) ⊢
+      VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 28
+        [.i64 (BitVec.ofNat 64 zz1), .i64 (BitVec.ofNat 64 tmp1), .i64 (BitVec.ofNat 64 n),
+         .i64 (BitVec.ofNat 64 (n - 1)), .i64 (BitVec.ofNat 64 (n - 2)), .i64 (BitVec.ofNat 64 n1),
+         .i64 (BitVec.ofNat 64 N), .i64 x22, .i64 x21, .i64 x19, .i64 x26, .i64 x28, .i64 s1,
+         .i64 x23, .i64 x20, .i64 s0] tailPost := by
+  have hrel2 : Rel (Hm.set zz1 (BitVec.ofNat 32 tmp1)) H2 (n - 1) := by
+    rw [eH2]; exact hHrel.set zz1 tmp1 (by omega) (by omega)
+  have hH2s : H2.size = Hd1.size := by rw [eH2]; simp
+  have hH2N : ∀ k, k ≤ n - 1 → H2[k]! ≤ N := by
+    intro k hk
+    rw [eH2, getElem!_set!]
+    split
+    · exact htmp
+    · exact hHN k hk
+  have hH20 : H2[0]! = 0 := by
+    rw [eH2, getElem!_set!, if_neg (fun h => by omega)]; exact hH0
+  have htmp2 := hH2N (n - 1) (Nat.le_refl _)
+  have hrel3 : Rel ((Hm.set zz1 (BitVec.ofNat 32 tmp1)).set 1 (BitVec.ofNat 32 H2[n - 1]!)) H3
+      (n - 1) := by
+    rw [eH3]; exact hrel2.set 1 H2[n - 1]! (by omega) (by simp; omega)
+  have hH3s : H3.size = Hd1.size := by rw [eH3, Array.size_set!, hH2s]
+  have hH3N : ∀ k, k ≤ n - 1 → H3[k]! ≤ N := by
+    intro k hk
+    rw [eH3, getElem!_set!]
+    split
+    · exact htmp2
+    · exact hH2N k hk
+  have hH30 : H3[0]! = 0 := by
+    rw [eH3, getElem!_set!, if_neg (fun h => by omega)]; exact hH20
+  have hH31 : H3[1]! = H2[n - 1]! := by
+    rw [eH3, getElem!_set!, if_pos ⟨rfl, by omega⟩]
+  have htail := fun (Hd : Array Nat) (zz : Nat) (Hm4 : List (BitVec 32)) (eH4 : downHeap H3 W (n - 2) 1 = Hd.set! zz H2[n - 1]!) (hz1 : 1 ≤ zz) (hzn : zz ≤ n - 2 ∨ zz = 1) (hHs4 : n < Hd.size) (hHm4 : Hm4.length = 260) (hH04 : Hd[0]! = 0) (hHN4 : ∀ k, k ≤ n - 2 → Hd[k]! ≤ N) (hrel4 : Rel Hm4 Hd (n - 2)) =>
+    merge_tail (onExit := onExit) (cfg := cfg) (allocaBase := allocaBase) (post := post)
+      (tailPost := tailPost) x22 x21 x19 x26 x28 s1 x23 x20 s0 hx22 W P Hd
+      (downHeap H3 W (n - 2) 1) N n n1 n2 zz H2[n - 1]! Wm Pm Hm4 eH4 (by omega) hn259 hN hWs hPs
+      hHs4 hWm hPm hHm4 hWlt hW0 h1 h2 hPN hz1 hzn htmp2 hH04 hHN4 hwc hWrel hPrel hrel4 R
+      (fun _ => hk18) (fun h => absurd h (by omega))
+  iStart as ⟨hWr, hHr, hPr, hR⟩
+  wp_steps
+  -- the first `DOWNHEAP`'s last write, `heap[zz1] = tmp1`
+  simp only [trunc_ofNat64, sext_ofNat32 zz1 (by omega), ofNat_shl2, addr_merge]
+  iFocus hHr at 4 * zz1, 4 as [hh hhback]
+  · rw [wordsBytes_length]; omega
+  rw [wordsBytes_get! Hm zz1 (by omega)]
+  simp only [addr_merge]
+  wp_steps
+  iSpecialize hhback with (leBytes32 (BitVec.ofNat 32 tmp1)) %(leBytes32_length _) hh
+  rw [wordsBytes_set Hm zz1 _ (by omega)]
+  -- `heap[nHeap]` and `n2 = heap[1]`
+  simp only [ofNat_shl2, addr_merge]
+  iFocusRo hhback at 4 * (n - 1), 4 as [hh hhback]
+  · rw [wordsBytes_length, List.length_set]; omega
+  rw [wordsBytes_get! _ (n - 1) (by rw [List.length_set]; omega), hrel2 (n - 1) (Nat.le_refl _)]
+  simp only [addr_merge]
+  wp_step
+  iApplyWand hhback hh as hHr
+  wp_steps
+  iFocusRo hHr at 4 * 1, 4 as [hh hhback]
+  · rw [wordsBytes_length, List.length_set]; omega
+  rw [wordsBytes_get! _ 1 (by rw [List.length_set]; omega), hrel2 1 (by omega)]
+  simp only [addr_merge, Nat.reduceMul, Nat.reduceAdd]
+  wp_step
+  iApplyWand hhback hh as hHr
+  wp_steps
+  -- `heap[1] = heap[nHeap]`
+  iFocus hHr at 4 * 1, 4 as [hh hhback]
+  · rw [wordsBytes_length, List.length_set]; omega
+  rw [wordsBytes_get! _ 1 (by rw [List.length_set]; omega)]
+  simp only [addr_merge, Nat.reduceMul, Nat.reduceAdd]
+  wp_steps
+  iSpecialize hhback with (leBytes32 (BitVec.ofNat 32 H2[n - 1]!)) %(leBytes32_length _) hh
+  rw [wordsBytes_set _ 1 _ (by rw [List.length_set]; omega)]
+  have hn2N := hH2N 1 (by omega)
+  simp only [zext_ofNat32 _ (show H2[n - 1]! < 2 ^ 32 by omega),
+    zext_ofNat32 _ (show H2[1]! < 2 ^ 32 by omega)]
+  rw [← en2]
+  wp_branch hbr
+  · -- `nHeap ≠ 3`: the second `DOWNHEAP` runs (blocks 30-38)
+    rw [conditionHolds_NE_subPState] at hbr
+    have hn3 : n ≠ 3 := by
+      intro h
+      subst h
+      exact absurd hbr (by decide)
+    have h38 : ∀ Hm' : List (BitVec 32), Hm'.length = 260 →
+        Rel Hm' (downLoop W (n - 2) H2[n - 1]! H3 1).1 (n - 2) →
+        (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗
+         ptsTo (allocaBase 0) .full (wordsBytes Pm) ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 38
+            [.i64 (BitVec.ofNat 64 (downLoop W (n - 2) H2[n - 1]! H3 1).2),
+             .i64 (BitVec.ofNat 64 n1), .i64 (BitVec.ofNat 64 n2), .i64 (BitVec.ofNat 64 H2[n - 1]!),
+             .i64 (BitVec.ofNat 64 (n - 1)), .i64 (BitVec.ofNat 64 N), .i64 x22,
+             .i64 (BitVec.ofNat 64 n), .i64 x21, .i64 x19, .i64 x26, .i64 x28, .i64 s1, .i64 x23,
+             .i64 x20, .i64 s0] tailPost := by
+      intro Hm' hHm' hrel'
+      obtain ⟨d1, d2, d3, d4, d5⟩ := downLoop_facts W (n - 2) H2[n - 1]! N (n - 2 - 1) 1 H3 rfl
+        (Nat.le_refl _) (by omega) (by omega) (fun k hk => hH3N k (by omega))
+      have heq : downHeap H3 W (n - 2) 1 = (downLoop W (n - 2) H2[n - 1]! H3 1).1.set!
+          (downLoop W (n - 2) H2[n - 1]! H3 1).2 H2[n - 1]! := by
+        rw [downHeap_loop, hH31]
+      iStart as ⟨hWr, hHr, hPr, hR⟩
+      wp_steps
+      simp only [sbfm_ofNat _ (show (downLoop W (n - 2) H2[n - 1]! H3 1).2 < 2 ^ 31 by omega)]
+      wp_jump
+      iApply (htail _ _ Hm' heq (by omega) (Or.inl d5) (by rw [d1]; omega) hHm' (by rw [d2]; exact hH30)
+        d3 hrel')
+      iFrame
+    wp_steps
+    have hq := hH2N (n - 1) (Nat.le_refl _)
+    simp only [trunc_ofNat64, sext_ofNat32 _ (show H2[n - 1]! < 2 ^ 31 by omega), ofNat_shl2,
+      addr_merge]
+    iFocusRo hWr at 4 * H2[n - 1]!, 4 as [hw hwback]
+    · rw [wordsBytes_length]; omega
+    rw [wordsBytes_get! Wm _ (by omega), hWrel _ hq]
+    simp only [addr_merge]
+    wp_step
+    iApplyWand hwback hw as hWr
+    wp_steps
+    simp only [zext_ofNat32 _ (show W[H2[n - 1]!]! < 2 ^ 32 by have := hWlt H2[n - 1]!; omega)]
+    wp_jump
+    rw [show BitVec.zeroExtend 64 2#32 = BitVec.ofNat 64 (2 * 1) from by decide,
+      show BitVec.zeroExtend 64 1#32 = BitVec.ofNat 64 1 from by decide]
+    iApply (down2_loop (BitVec.ofNat 64 n1) (BitVec.ofNat 64 n2) (BitVec.ofNat 64 (n - 1))
+      (BitVec.ofNat 64 N) x22 (BitVec.ofNat 64 n) x21 x19 x26 x28 s1 x23 x20 s0 W Wm (n - 2) N
+      H2[n - 1]! hWm (by omega) (fun k _ => hWlt k) hWrel hq (by omega)
+      (ptsTo (allocaBase 0) .full (wordsBytes Pm) ∗ R) 1 H3
+      ((Hm.set zz1 (BitVec.ofNat 32 tmp1)).set 1 (BitVec.ofNat 32 H2[n - 1]!)) (Nat.le_refl _)
+      (by omega) (by omega) (by simp [hHm]) (fun k hk => hH3N k (by omega)) (hrel3.mono (by omega))
+      h38)
+    iFrame
+  · -- `nHeap = 3`: the second `DOWNHEAP` has one element (block 29)
+    rw [conditionHolds_NE_subPState] at hbr
+    have hn3 : n = 3 := by
+      have := of_decide_eq_false (show decide (BitVec.ofNat 64 n ≠ 3#64) = false by
+        simp only [ne_eq] at hbr ⊢; simpa using hbr)
+      exact ofNat64_inj n 3 (by omega) (by omega) (by simpa using this)
+    wp_steps
+    wp_jump
+    rw [show BitVec.zeroExtend 64 1#32 = BitVec.ofNat 64 1 from by decide]
+    iApply (htail H3 1 _ (by rw [downHeap_small H3 W (n - 2) (by omega), hH31])
+      (Nat.le_refl _) (Or.inr rfl) (by omega) (by simp [hHm]) hH30
+      (fun k hk => hH3N k (by omega)) (hrel3.mono (by omega)))
     iFrame
 
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

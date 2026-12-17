@@ -130,7 +130,8 @@ theorem down1_child (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (H W P : Nat → Nat
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega]
     simp only [run_step_succ, step, bb97, bb101, bb103, run_bind, run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
-      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
+      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false,
+      Bool.false_eq_true, ↓reduceIte,
       run_add_one32 (zz * 2) _ (by omega), toInt_signExtend_ofNat32 (zz * 2 + 1) (by omega),
       gepH_St (zz * 2 + 1) (by omega), loadH_St (zz * 2 + 1) (by omega), hH1,
       toInt_signExtend_ofNat32 hh[zz * 2 + 1]! (by omega), gepW_St hh[zz * 2 + 1]! (by omega),
@@ -148,7 +149,8 @@ theorem down1_child (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (H W P : Nat → Nat
     rw [show fuel + 2 = fuel + 1 + 1 by omega]
     simp only [run_step_succ, step, bb97, bb101, run_bind, run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
-      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true,
+      ↓reduceIte]
     unfold minChild
     simp only [hlt, false_and, ↓reduceIte]
 
@@ -312,7 +314,8 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega]
     simp only [run_step_succ, step, bb151, bb155, bb157, run_bind, run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
-      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
+      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false,
+      Bool.false_eq_true, ↓reduceIte,
       run_add_one32 (zz * 2) _ (by omega), toInt_signExtend_ofNat32 (zz * 2 + 1) (by omega),
       gepH_St (zz * 2 + 1) (by omega), loadH_St (zz * 2 + 1) (by omega), hH1,
       toInt_signExtend_ofNat32 hh[zz * 2 + 1]! (by omega), gepW_St hh[zz * 2 + 1]! (by omega),
@@ -330,7 +333,8 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
     rw [show fuel + 2 = fuel + 1 + 1 by omega]
     simp only [run_step_succ, step, bb151, bb155, run_bind, run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
-      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+      slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true,
+      ↓reduceIte]
     unfold minChild
     simp only [hlt, false_and, ↓reduceIte]
 

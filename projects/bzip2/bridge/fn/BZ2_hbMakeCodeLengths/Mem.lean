@@ -54,7 +54,8 @@ theorem saddOverflow_ofNat32 (a b : Nat) (h : a + b < 2 ^ 31) :
   simp
   omega
 
-theorem ofNat_add32 (a b : Nat) : BitVec.ofNat 32 a + BitVec.ofNat 32 b = BitVec.ofNat 32 (a + b) := by
+theorem ofNat_add32 (a b : Nat) :
+    BitVec.ofNat 32 a + BitVec.ofNat 32 b = BitVec.ofNat 32 (a + b) := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_add]
 

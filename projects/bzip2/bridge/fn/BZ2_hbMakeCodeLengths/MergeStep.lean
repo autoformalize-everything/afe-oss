@@ -55,7 +55,8 @@ theorem gepH4_St {H W P : Nat → Nat} :
 /-- `bb84` and `bb86` (`huffman.c:100-101`): `n1 = heap[1]; heap[1] = heap[nHeap]; nHeap--`,
 up to the first `DOWNHEAP`'s loop. -/
 theorem blk86 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N h1 hn : Nat)
-    (hn1 : 1 < n) (hn2 : n < 260) (eH1 : H 1 = h1) (eHn : H n = hn) (hhn : hn < 2 ^ 32) (fuel : Nat) :
+    (hn1 : 1 < n) (hn2 : n < 260) (eH1 : H 1 = h1) (eHn : H n = hn) (hhn : hn < 2 ^ 32)
+    (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB H W P) =

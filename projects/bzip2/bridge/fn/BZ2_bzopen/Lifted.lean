@@ -38,8 +38,8 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg1 : Ptr) : M (Step Label Ptr) := do
-  let i ← E.call "bzopen_or_bzdopen" [.ptr arg, .int 32 (BitVec.ofInt 32 (-1)), .ptr arg1, .int 32
-    (0 : BitVec 32)] >>= Val.asPtr
+  let i ← E.call "bzopen_or_bzdopen" [.ptr arg, .int 32 (Bits.ofBitVec (BitVec.ofInt 32 (-1))), .ptr
+    arg1, .int 32 (Bits.ofBitVec (0 : BitVec 32))] >>= Val.asPtr
   pure (.ret i)
 
 /-- One block of `BZ2_bzopen`. -/

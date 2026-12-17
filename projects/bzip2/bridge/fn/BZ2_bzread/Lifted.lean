@@ -52,47 +52,47 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bzread`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32)
-  | bb8 (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (i : Ptr)
-  | bb17 (x_0 : BitVec 32)
+  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32)
+  | bb8 (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (i : Ptr)
+  | bb17 (x_0 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) : M (Step Label (BitVec 32)) := do
-  let i ← alloca E 4
+def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
+  let i ← alloca 4
   let i3 := arg
   let i4 ← gep i3 [5096]
   let i5 ← load 32 i4 8
-  let i6 := (i5 == (4 : BitVec 32))
-  if i6 then
-    pure (.jump (.bb17 (0 : BitVec 32)))
+  let i6 := (Bits.eq i5 (Bits.ofBitVec (4 : BitVec 32)))
+  if (← i6.branch) then
+    pure (.jump (.bb17 (Bits.ofBitVec (0 : BitVec 32))))
   else
     pure (.jump (.bb8 arg arg1 arg2 i))
 
 /-- Block `bb8`. -/
-def bb8 (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (i : Ptr)
-    : M (Step Label (BitVec 32)) := do
+def bb8 (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (i : Ptr)
+    : M (Step Label (Bits 32)) := do
   let i9 ← E.call "BZ2_bzRead" [.ptr i, .ptr arg, .ptr arg1, .int 32 arg2] >>= Val.asInt 32
   let i10 ← load 32 i 4
-  let i11 := (i10 == (0 : BitVec 32))
+  let i11 := (Bits.eq i10 (Bits.ofBitVec (0 : BitVec 32)))
   let i13 ← load 32 i 4
-  let i14 := (i13 == (4 : BitVec 32))
-  let or_cond := (if i11 then true else i14)
-  let spec_select := (if or_cond then i9 else (BitVec.ofInt 32 (-1)))
-  pure (.jump (.bb17 spec_select))
+  let i14 := (Bits.eq i13 (Bits.ofBitVec (4 : BitVec 32)))
+  let or_cond ← Bits.select i11 (Bits.ofBool true) i14
+  let spec_select ← Bits.select or_cond i9 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
+  pure (.jump (.bb17 (Bits.phi spec_select)))
 
 /-- Block `bb17`. -/
-def bb17 (E : Env) (x_0 : BitVec 32) : M (Step Label (BitVec 32)) := do
+def bb17 (E : Env) (x_0 : Bits 32) : M (Step Label (Bits 32)) := do
   pure (.ret x_0)
 
 /-- One block of `BZ2_bzread`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 32))
+def step (E : Env) : Label → M (Step Label (Bits 32))
   | .bb arg arg1 arg2 => bb E arg arg1 arg2
   | .bb8 arg arg1 arg2 i => bb8 E arg arg1 arg2 i
   | .bb17 x_0 => bb17 E x_0
 
 /-- `BZ2_bzread`, lifted: run from the entry block with `fuel` block steps.
 Its stack objects die when it returns. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) : M (BitVec 32) :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) : M (Bits 32) :=
   frame <| Step.run (step E) fuel (.bb arg arg1 arg2)
 
 /-- `BZ2_bzread` as `Env.call` calls it: the arguments and result as `Val`s. -/

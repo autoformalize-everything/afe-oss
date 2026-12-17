@@ -38,24 +38,24 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bzwrite`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32)
+  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) : M (Step Label (BitVec 32)) := do
-  let i ← alloca E 4
+def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
+  let i ← alloca 4
   let _ ← E.call "BZ2_bzWrite" [.ptr i, .ptr arg, .ptr arg1, .int 32 arg2]
   let i3 ← load 32 i 4
-  let i4 := (i3 == (0 : BitVec 32))
-  let arg2_ := (if i4 then arg2 else (BitVec.ofInt 32 (-1)))
+  let i4 := (Bits.eq i3 (Bits.ofBitVec (0 : BitVec 32)))
+  let arg2_ ← Bits.select i4 arg2 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   pure (.ret arg2_)
 
 /-- One block of `BZ2_bzwrite`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 32))
+def step (E : Env) : Label → M (Step Label (Bits 32))
   | .bb arg arg1 arg2 => bb E arg arg1 arg2
 
 /-- `BZ2_bzwrite`, lifted: run from the entry block with `fuel` block steps.
 Its stack objects die when it returns. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) : M (BitVec 32) :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) : M (Bits 32) :=
   frame <| Step.run (step E) fuel (.bb arg arg1 arg2)
 
 /-- `BZ2_bzwrite` as `Env.call` calls it: the arguments and result as `Val`s. -/

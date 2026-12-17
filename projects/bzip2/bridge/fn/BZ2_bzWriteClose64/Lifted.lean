@@ -337,66 +337,50 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bzWriteClose64`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-      (arg6 : Ptr)
+  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
   | bb8 (arg : Ptr) (i : Ptr)
   | bb10 (arg : Ptr) (i : Ptr)
   | bb11 (i : Ptr)
   | bb13 (i : Ptr)
-  | bb16 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
+  | bb16 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
   | bb20 (arg : Ptr) (i : Ptr)
   | bb22 (arg : Ptr) (i : Ptr)
   | bb23 (i : Ptr)
   | bb25 (i : Ptr)
-  | bb28 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb30 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
+  | bb28 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb30 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
   | bb35 (arg : Ptr) (i : Ptr)
   | bb37 (arg : Ptr) (i : Ptr)
   | bb38 (i : Ptr)
   | bb40 (i : Ptr)
-  | bb43 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb45 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb46 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb48 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb49 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb51 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb52 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb54 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb55 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb57 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb62 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
-  | bb74 (arg : Ptr) (i : Ptr) (i70 : BitVec 32)
-  | bb76 (arg : Ptr) (i : Ptr) (i70 : BitVec 32)
-  | bb77 (i : Ptr) (i70 : BitVec 32)
-  | bb79 (i : Ptr) (i70 : BitVec 32)
-  | bb82 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr) (i70 : BitVec 32)
-  | bb87 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr) (i70 : BitVec 32)
-  | bb100 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr) (i70 : BitVec 32)
+  | bb43 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb45 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb46 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb48 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb49 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb51 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb52 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb54 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb55 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb57 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb62 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+  | bb74 (arg : Ptr) (i : Ptr) (i70 : Bits 32)
+  | bb76 (arg : Ptr) (i : Ptr) (i70 : Bits 32)
+  | bb77 (i : Ptr) (i70 : Bits 32)
+  | bb79 (i : Ptr) (i70 : Bits 32)
+  | bb82 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+      (i70 : Bits 32)
+  | bb87 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+      (i70 : Bits 32)
+  | bb100 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+      (i70 : Bits 32)
   | bb105 (arg : Ptr) (i : Ptr)
   | bb107 (arg : Ptr) (i : Ptr)
   | bb108 (i : Ptr)
   | bb110 (i : Ptr)
-  | bb114 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr) (i70 : BitVec 32)
-  | bb119 (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
-      (i : Ptr)
+  | bb114 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
+      (i70 : Bits 32)
+  | bb119 (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
   | bb121 (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
   | bb126 (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
   | bb134 (arg : Ptr) (i : Ptr)
@@ -419,32 +403,32 @@ inductive Label where
   | bb178
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
+def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
     (arg6 : Ptr) : M (Step Label Unit) := do
   let i := arg1
-  let i7 := (i == Ptr.null)
-  if i7 then
+  let i7 ← ptrEq i Ptr.null
+  if (← i7.branch) then
     pure (.jump (.bb8 arg i))
   else
     pure (.jump (.bb16 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb8`. -/
 def bb8 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i9 := (arg != Ptr.null)
-  if i9 then
+  let i9 ← ptrNe arg Ptr.null
+  if (← i9.branch) then
     pure (.jump (.bb10 arg i))
   else
     pure (.jump (.bb11 i))
 
 /-- Block `bb10`. -/
 def bb10 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg 4
+  store (Bits.ofBitVec (0 : BitVec 32)) arg 4
   pure (.jump (.bb11 i))
 
 /-- Block `bb11`. -/
 def bb11 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i12 := (i != Ptr.null)
-  if i12 then
+  let i12 ← ptrNe i Ptr.null
+  if (← i12.branch) then
     pure (.jump (.bb13 i))
   else
     pure (.jump .bb178)
@@ -452,37 +436,37 @@ def bb11 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb13`. -/
 def bb13 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i14 ← gep i [5096]
-  store (0 : BitVec 32) i14 8
+  store (Bits.ofBitVec (0 : BitVec 32)) i14 8
   pure (.jump .bb178)
 
 /-- Block `bb16`. -/
-def bb16 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
+def bb16 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
   let i17 ← gep i [5012]
   let i18 ← load 8 i17 4
-  let i19 := (i18 != (0 : BitVec 8))
-  if i19 then
+  let i19 := (Bits.ne i18 (Bits.ofBitVec (0 : BitVec 8)))
+  if (← i19.branch) then
     pure (.jump (.bb28 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb20 arg i))
 
 /-- Block `bb20`. -/
 def bb20 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i21 := (arg != Ptr.null)
-  if i21 then
+  let i21 ← ptrNe arg Ptr.null
+  if (← i21.branch) then
     pure (.jump (.bb22 arg i))
   else
     pure (.jump (.bb23 i))
 
 /-- Block `bb22`. -/
 def bb22 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (BitVec.ofInt 32 (-1)) arg 4
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-1))) arg 4
   pure (.jump (.bb23 i))
 
 /-- Block `bb23`. -/
 def bb23 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i24 := (i != Ptr.null)
-  if i24 then
+  let i24 ← ptrNe i Ptr.null
+  if (← i24.branch) then
     pure (.jump (.bb25 i))
   else
     pure (.jump .bb178)
@@ -490,47 +474,47 @@ def bb23 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb25`. -/
 def bb25 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i26 ← gep i [5096]
-  store (BitVec.ofInt 32 (-1)) i26 8
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-1))) i26 8
   pure (.jump .bb178)
 
 /-- Block `bb28`. -/
-def bb28 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i29 := (arg2 != (0 : BitVec 32))
-  if i29 then
+def bb28 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i29 := (Bits.ne arg2 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i29.branch) then
     pure (.jump (.bb43 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb30 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb30`. -/
-def bb30 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
+def bb30 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
   let i31 ← gep i []
   let i32 ← loadPtr i31 8
-  let i33 ← E.call "ferror" [.ptr i32] >>= Val.asInt 32
-  let i34 := (i33 != (0 : BitVec 32))
-  if i34 then
+  let i33 ← callExt E "ferror" [.ptr i32] >>= Val.asInt 32
+  let i34 := (Bits.ne i33 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i34.branch) then
     pure (.jump (.bb35 arg i))
   else
     pure (.jump (.bb43 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb35`. -/
 def bb35 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i36 := (arg != Ptr.null)
-  if i36 then
+  let i36 ← ptrNe arg Ptr.null
+  if (← i36.branch) then
     pure (.jump (.bb37 arg i))
   else
     pure (.jump (.bb38 i))
 
 /-- Block `bb37`. -/
 def bb37 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (BitVec.ofInt 32 (-6)) arg 4
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) arg 4
   pure (.jump (.bb38 i))
 
 /-- Block `bb38`. -/
 def bb38 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i39 := (i != Ptr.null)
-  if i39 then
+  let i39 ← ptrNe i Ptr.null
+  if (← i39.branch) then
     pure (.jump (.bb40 i))
   else
     pure (.jump .bb178)
@@ -538,198 +522,200 @@ def bb38 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb40`. -/
 def bb40 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i41 ← gep i [5096]
-  store (BitVec.ofInt 32 (-6)) i41 8
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) i41 8
   pure (.jump .bb178)
 
 /-- Block `bb43`. -/
-def bb43 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i44 := (arg3 != Ptr.null)
-  if i44 then
+def bb43 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i44 ← ptrNe arg3 Ptr.null
+  if (← i44.branch) then
     pure (.jump (.bb45 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb46 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb45`. -/
-def bb45 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg3 4
+def bb45 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  store (Bits.ofBitVec (0 : BitVec 32)) arg3 4
   pure (.jump (.bb46 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb46`. -/
-def bb46 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i47 := (arg4 != Ptr.null)
-  if i47 then
+def bb46 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i47 ← ptrNe arg4 Ptr.null
+  if (← i47.branch) then
     pure (.jump (.bb48 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb49 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb48`. -/
-def bb48 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg4 4
+def bb48 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  store (Bits.ofBitVec (0 : BitVec 32)) arg4 4
   pure (.jump (.bb49 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb49`. -/
-def bb49 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i50 := (arg5 != Ptr.null)
-  if i50 then
+def bb49 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i50 ← ptrNe arg5 Ptr.null
+  if (← i50.branch) then
     pure (.jump (.bb51 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb52 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb51`. -/
-def bb51 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg5 4
+def bb51 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  store (Bits.ofBitVec (0 : BitVec 32)) arg5 4
   pure (.jump (.bb52 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb52`. -/
-def bb52 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i53 := (arg6 != Ptr.null)
-  if i53 then
+def bb52 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i53 ← ptrNe arg6 Ptr.null
+  if (← i53.branch) then
     pure (.jump (.bb54 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb55 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb54`. -/
-def bb54 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg6 4
+def bb54 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  store (Bits.ofBitVec (0 : BitVec 32)) arg6 4
   pure (.jump (.bb55 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb55`. -/
-def bb55 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let cond := (arg2 == (0 : BitVec 32))
-  if cond then
+def bb55 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let cond := (Bits.eq arg2 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← cond.branch) then
     pure (.jump (.bb57 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb143 arg arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb57`. -/
-def bb57 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
+def bb57 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
   let i58 ← gep i [5096]
   let i59 ← load 32 i58 8
-  let i60 := (i59 == (0 : BitVec 32))
-  if i60 then
+  let i60 := (Bits.eq i59 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i60.branch) then
     pure (.jump (.bb62 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb119 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb62`. -/
-def bb62 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
+def bb62 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
   let i63 ← gep i [5016]
   let i64 ← gep i63 [32]
-  store (5000 : BitVec 32) i64 8
+  store (Bits.ofBitVec (5000 : BitVec 32)) i64 8
   let i65 ← gep i [8]
   let i66 ← gep i65 []
   let i67 ← gep i [5016]
   let i68 ← gep i67 [24]
   storePtr i66 i68 8
   let i69 ← gep i [5016]
-  let i70 ← E.call "BZ2_bzCompress" [.ptr i69, .int 32 (2 : BitVec 32)] >>= Val.asInt 32
-  if i70 == (3 : BitVec 32) then
+  let i70 ← E.call "BZ2_bzCompress" [.ptr i69, .int 32 (Bits.ofBitVec (2 : BitVec 32))] >>=
+    Val.asInt 32
+  let swv ← i70.switch
+  if swv == (3 : BitVec 32) then
     pure (.jump (.bb82 arg arg2 arg3 arg4 arg5 arg6 i i70))
-  else if i70 == (4 : BitVec 32) then
+  else if swv == (4 : BitVec 32) then
     pure (.jump (.bb82 arg arg2 arg3 arg4 arg5 arg6 i i70))
   else
     pure (.jump (.bb74 arg i i70))
 
 /-- Block `bb74`. -/
-def bb74 (E : Env) (arg : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
-  let i75 := (arg != Ptr.null)
-  if i75 then
+def bb74 (E : Env) (arg : Ptr) (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
+  let i75 ← ptrNe arg Ptr.null
+  if (← i75.branch) then
     pure (.jump (.bb76 arg i i70))
   else
     pure (.jump (.bb77 i i70))
 
 /-- Block `bb76`. -/
-def bb76 (E : Env) (arg : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
+def bb76 (E : Env) (arg : Ptr) (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
   store i70 arg 4
   pure (.jump (.bb77 i i70))
 
 /-- Block `bb77`. -/
-def bb77 (E : Env) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
-  let i78 := (i != Ptr.null)
-  if i78 then
+def bb77 (E : Env) (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
+  let i78 ← ptrNe i Ptr.null
+  if (← i78.branch) then
     pure (.jump (.bb79 i i70))
   else
     pure (.jump .bb178)
 
 /-- Block `bb79`. -/
-def bb79 (E : Env) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
+def bb79 (E : Env) (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
   let i80 ← gep i [5096]
   store i70 i80 8
   pure (.jump .bb178)
 
 /-- Block `bb82`. -/
-def bb82 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
+def bb82 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
   let i83 ← gep i [5016]
   let i84 ← gep i83 [32]
   let i85 ← load 32 i84 8
-  let i86 := (BitVec.ult i85 (5000 : BitVec 32))
-  if i86 then
+  let i86 := (Bits.ult i85 (Bits.ofBitVec (5000 : BitVec 32)))
+  if (← i86.branch) then
     pure (.jump (.bb87 arg arg2 arg3 arg4 arg5 arg6 i i70))
   else
     pure (.jump (.bb114 arg arg2 arg3 arg4 arg5 arg6 i i70))
 
 /-- Block `bb87`. -/
-def bb87 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
+def bb87 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
   let i88 ← gep i [5016]
   let i89 ← gep i88 [32]
   let i90 ← load 32 i89 8
-  let i91 ← sub false false (5000 : BitVec 32) i90
+  let i91 ← sub false false (Bits.ofBitVec (5000 : BitVec 32)) i90
   let i92 ← gep i [8]
   let i93 ← gep i92 []
   let i94 := (i91.signExtend 64)
   let i95 ← gep i []
   let i96 ← loadPtr i95 8
-  let i97 ← E.call "fwrite" [.ptr i93, .int 64 (1 : BitVec 64), .int 64 i94, .ptr i96] >>= Val.asInt
-    64
+  let i97 ← callExt E "fwrite" [.ptr i93, .int 64 (Bits.ofBitVec (1 : BitVec 64)), .int 64 i94, .ptr
+    i96] >>= Val.asInt 64
   let i98 := (i97.setWidth 32)
-  let i99 := (i91 != i98)
-  if i99 then
+  let i99 := (Bits.ne i91 i98)
+  if (← i99.branch) then
     pure (.jump (.bb105 arg i))
   else
     pure (.jump (.bb100 arg arg2 arg3 arg4 arg5 arg6 i i70))
 
 /-- Block `bb100`. -/
-def bb100 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
+def bb100 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
   let i101 ← gep i []
   let i102 ← loadPtr i101 8
-  let i103 ← E.call "ferror" [.ptr i102] >>= Val.asInt 32
-  let i104 := (i103 != (0 : BitVec 32))
-  if i104 then
+  let i103 ← callExt E "ferror" [.ptr i102] >>= Val.asInt 32
+  let i104 := (Bits.ne i103 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i104.branch) then
     pure (.jump (.bb105 arg i))
   else
     pure (.jump (.bb114 arg arg2 arg3 arg4 arg5 arg6 i i70))
 
 /-- Block `bb105`. -/
 def bb105 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i106 := (arg != Ptr.null)
-  if i106 then
+  let i106 ← ptrNe arg Ptr.null
+  if (← i106.branch) then
     pure (.jump (.bb107 arg i))
   else
     pure (.jump (.bb108 i))
 
 /-- Block `bb107`. -/
 def bb107 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (BitVec.ofInt 32 (-6)) arg 4
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) arg 4
   pure (.jump (.bb108 i))
 
 /-- Block `bb108`. -/
 def bb108 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i109 := (i != Ptr.null)
-  if i109 then
+  let i109 ← ptrNe i Ptr.null
+  if (← i109.branch) then
     pure (.jump (.bb110 i))
   else
     pure (.jump .bb178)
@@ -737,23 +723,23 @@ def bb108 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb110`. -/
 def bb110 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i111 ← gep i [5096]
-  store (BitVec.ofInt 32 (-6)) i111 8
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) i111 8
   pure (.jump .bb178)
 
 /-- Block `bb114`. -/
-def bb114 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) (i70 : BitVec 32) : M (Step Label Unit) := do
-  let i115 := (i70 == (4 : BitVec 32))
-  if i115 then
+def bb114 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) (i70 : Bits 32) : M (Step Label Unit) := do
+  let i115 := (Bits.eq i70 (Bits.ofBitVec (4 : BitVec 32)))
+  if (← i115.branch) then
     pure (.jump (.bb119 arg arg2 arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb62 arg arg2 arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb119`. -/
-def bb119 (E : Env) (arg : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr)
-    (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i120 := (arg2 != (0 : BitVec 32))
-  if i120 then
+def bb119 (E : Env) (arg : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr)
+    (i : Ptr) : M (Step Label Unit) := do
+  let i120 := (Bits.ne arg2 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i120.branch) then
     pure (.jump (.bb143 arg arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb121 arg arg3 arg4 arg5 arg6 i))
@@ -763,9 +749,9 @@ def bb121 (E : Env) (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : P
     : M (Step Label Unit) := do
   let i122 ← gep i []
   let i123 ← loadPtr i122 8
-  let i124 ← E.call "ferror" [.ptr i123] >>= Val.asInt 32
-  let i125 := (i124 != (0 : BitVec 32))
-  if i125 then
+  let i124 ← callExt E "ferror" [.ptr i123] >>= Val.asInt 32
+  let i125 := (Bits.ne i124 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i125.branch) then
     pure (.jump (.bb143 arg arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb126 arg arg3 arg4 arg5 arg6 i))
@@ -775,33 +761,33 @@ def bb126 (E : Env) (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : P
     : M (Step Label Unit) := do
   let i127 ← gep i []
   let i128 ← loadPtr i127 8
-  let i129 ← E.call "fflush" [.ptr i128] >>= Val.asInt 32
+  let i129 ← callExt E "fflush" [.ptr i128] >>= Val.asInt 32
   let i130 ← gep i []
   let i131 ← loadPtr i130 8
-  let i132 ← E.call "ferror" [.ptr i131] >>= Val.asInt 32
-  let i133 := (i132 != (0 : BitVec 32))
-  if i133 then
+  let i132 ← callExt E "ferror" [.ptr i131] >>= Val.asInt 32
+  let i133 := (Bits.ne i132 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i133.branch) then
     pure (.jump (.bb134 arg i))
   else
     pure (.jump (.bb143 arg arg3 arg4 arg5 arg6 i))
 
 /-- Block `bb134`. -/
 def bb134 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i135 := (arg != Ptr.null)
-  if i135 then
+  let i135 ← ptrNe arg Ptr.null
+  if (← i135.branch) then
     pure (.jump (.bb136 arg i))
   else
     pure (.jump (.bb137 i))
 
 /-- Block `bb136`. -/
 def bb136 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (BitVec.ofInt 32 (-6)) arg 4
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) arg 4
   pure (.jump (.bb137 i))
 
 /-- Block `bb137`. -/
 def bb137 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i138 := (i != Ptr.null)
-  if i138 then
+  let i138 ← ptrNe i Ptr.null
+  if (← i138.branch) then
     pure (.jump (.bb139 i))
   else
     pure (.jump .bb178)
@@ -809,14 +795,14 @@ def bb137 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb139`. -/
 def bb139 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i140 ← gep i [5096]
-  store (BitVec.ofInt 32 (-6)) i140 8
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-6))) i140 8
   pure (.jump .bb178)
 
 /-- Block `bb143`. -/
 def bb143 (E : Env) (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
     : M (Step Label Unit) := do
-  let i144 := (arg3 != Ptr.null)
-  if i144 then
+  let i144 ← ptrNe arg3 Ptr.null
+  if (← i144.branch) then
     pure (.jump (.bb145 arg arg3 arg4 arg5 arg6 i))
   else
     pure (.jump (.bb149 arg arg4 arg5 arg6 i))
@@ -833,8 +819,8 @@ def bb145 (E : Env) (arg : Ptr) (arg3 : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : P
 /-- Block `bb149`. -/
 def bb149 (E : Env) (arg : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
     : M (Step Label Unit) := do
-  let i150 := (arg4 != Ptr.null)
-  if i150 then
+  let i150 ← ptrNe arg4 Ptr.null
+  if (← i150.branch) then
     pure (.jump (.bb151 arg arg4 arg5 arg6 i))
   else
     pure (.jump (.bb155 arg arg5 arg6 i))
@@ -850,8 +836,8 @@ def bb151 (E : Env) (arg : Ptr) (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr)
 
 /-- Block `bb155`. -/
 def bb155 (E : Env) (arg : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i156 := (arg5 != Ptr.null)
-  if i156 then
+  let i156 ← ptrNe arg5 Ptr.null
+  if (← i156.branch) then
     pure (.jump (.bb157 arg arg5 arg6 i))
   else
     pure (.jump (.bb161 arg arg6 i))
@@ -866,8 +852,8 @@ def bb157 (E : Env) (arg : Ptr) (arg5 : Ptr) (arg6 : Ptr) (i : Ptr) : M (Step La
 
 /-- Block `bb161`. -/
 def bb161 (E : Env) (arg : Ptr) (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i162 := (arg6 != Ptr.null)
-  if i162 then
+  let i162 ← ptrNe arg6 Ptr.null
+  if (← i162.branch) then
     pure (.jump (.bb163 arg arg6 i))
   else
     pure (.jump (.bb167 arg i))
@@ -882,21 +868,21 @@ def bb163 (E : Env) (arg : Ptr) (arg6 : Ptr) (i : Ptr) : M (Step Label Unit) := 
 
 /-- Block `bb167`. -/
 def bb167 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i168 := (arg != Ptr.null)
-  if i168 then
+  let i168 ← ptrNe arg Ptr.null
+  if (← i168.branch) then
     pure (.jump (.bb169 arg i))
   else
     pure (.jump (.bb170 i))
 
 /-- Block `bb169`. -/
 def bb169 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  store (0 : BitVec 32) arg 4
+  store (Bits.ofBitVec (0 : BitVec 32)) arg 4
   pure (.jump (.bb170 i))
 
 /-- Block `bb170`. -/
 def bb170 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i171 := (i != Ptr.null)
-  if i171 then
+  let i171 ← ptrNe i Ptr.null
+  if (← i171.branch) then
     pure (.jump (.bb172 i))
   else
     pure (.jump (.bb174 i))
@@ -904,7 +890,7 @@ def bb170 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 /-- Block `bb172`. -/
 def bb172 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i173 ← gep i [5096]
-  store (0 : BitVec 32) i173 8
+  store (Bits.ofBitVec (0 : BitVec 32)) i173 8
   pure (.jump (.bb174 i))
 
 /-- Block `bb174`. -/
@@ -912,7 +898,7 @@ def bb174 (E : Env) (i : Ptr) : M (Step Label Unit) := do
   let i175 ← gep i [5016]
   let i176 ← E.call "BZ2_bzCompressEnd" [.ptr i175] >>= Val.asInt 32
   let i177 := i
-  let _ ← E.call "free" [.ptr i177]
+  let _ ← callExt E "free" [.ptr i177]
   pure (.jump .bb178)
 
 /-- Block `bb178`. -/
@@ -983,7 +969,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb178 => bb178 E
 
 /-- `BZ2_bzWriteClose64`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr)
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr)
     (arg4 : Ptr) (arg5 : Ptr) (arg6 : Ptr) : M Unit :=
   Step.run (step E) fuel (.bb arg arg1 arg2 arg3 arg4 arg5 arg6)
 

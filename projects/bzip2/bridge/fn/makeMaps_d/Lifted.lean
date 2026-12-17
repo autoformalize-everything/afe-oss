@@ -70,57 +70,59 @@ open Bzip2.Bridge
 the values live into it. -/
 inductive Label where
   | bb (arg : Ptr)
-  | bb1 (x_0 : BitVec 32) (arg : Ptr)
-  | bb3 (arg : Ptr) (x_0 : BitVec 32)
-  | bb9 (arg : Ptr) (x_0 : BitVec 32)
-  | bb20 (arg : Ptr) (x_0 : BitVec 32)
+  | bb1 (x_0 : Bits 32) (arg : Ptr)
+  | bb3 (arg : Ptr) (x_0 : Bits 32)
+  | bb9 (arg : Ptr) (x_0 : Bits 32)
+  | bb20 (arg : Ptr) (x_0 : Bits 32)
   | bb22
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← gep arg [3192]
-  store (0 : BitVec 32) i 8
-  pure (.jump (.bb1 (0 : BitVec 32) arg))
+  store (Bits.ofBitVec (0 : BitVec 32)) i 8
+  pure (.jump (.bb1 (Bits.ofBitVec (0 : BitVec 32)) arg))
 
 /-- Block `bb1`. -/
-def bb1 (E : Env) (x_0 : BitVec 32) (arg : Ptr) : M (Step Label Unit) := do
-  let i2 := (BitVec.slt x_0 (256 : BitVec 32))
-  if i2 then
+def bb1 (E : Env) (x_0 : Bits 32) (arg : Ptr) : M (Step Label Unit) := do
+  let i2 := (Bits.slt x_0 (Bits.ofBitVec (256 : BitVec 32)))
+  if (← i2.branch) then
     pure (.jump (.bb3 arg x_0))
   else
     pure (.jump .bb22)
 
 /-- Block `bb3`. -/
-def bb3 (E : Env) (arg : Ptr) (x_0 : BitVec 32) : M (Step Label Unit) := do
+def bb3 (E : Env) (arg : Ptr) (x_0 : Bits 32) : M (Step Label Unit) := do
   let i4 ← gep arg [3196]
   let i5 := (x_0.signExtend 64)
-  let i6 ← gep i4 [i5.toInt]
+  let i6_ix1 ← i5.index
+  let i6 ← gep i4 [i6_ix1]
   let i7 ← load 8 i6 1
-  let i8 := (i7 != (0 : BitVec 8))
-  if i8 then
+  let i8 := (Bits.ne i7 (Bits.ofBitVec (0 : BitVec 8)))
+  if (← i8.branch) then
     pure (.jump (.bb9 arg x_0))
   else
     pure (.jump (.bb20 arg x_0))
 
 /-- Block `bb9`. -/
-def bb9 (E : Env) (arg : Ptr) (x_0 : BitVec 32) : M (Step Label Unit) := do
+def bb9 (E : Env) (arg : Ptr) (x_0 : Bits 32) : M (Step Label Unit) := do
   let i10 := (x_0.setWidth 8)
   let i11 ← gep arg [3468]
   let i12 ← gep arg [3192]
   let i13 ← load 32 i12 8
   let i14 := (i13.signExtend 64)
-  let i15 ← gep i11 [i14.toInt]
+  let i15_ix1 ← i14.index
+  let i15 ← gep i11 [i15_ix1]
   store i10 i15 1
   let i16 ← gep arg [3192]
   let i17 ← load 32 i16 8
-  let i18 ← add true false i17 (1 : BitVec 32)
+  let i18 ← add true false i17 (Bits.ofBitVec (1 : BitVec 32))
   store i18 i16 8
   pure (.jump (.bb20 arg x_0))
 
 /-- Block `bb20`. -/
-def bb20 (E : Env) (arg : Ptr) (x_0 : BitVec 32) : M (Step Label Unit) := do
-  let i21 ← add true false x_0 (1 : BitVec 32)
-  pure (.jump (.bb1 i21 arg))
+def bb20 (E : Env) (arg : Ptr) (x_0 : Bits 32) : M (Step Label Unit) := do
+  let i21 ← add true false x_0 (Bits.ofBitVec (1 : BitVec 32))
+  pure (.jump (.bb1 (Bits.phi i21) arg))
 
 /-- Block `bb22`. -/
 def bb22 (E : Env) : M (Step Label Unit) := do

@@ -108,50 +108,51 @@ open Bzip2.Bridge
 the values live into it. -/
 inductive Label where
   | bb (arg : Ptr)
-  | bb1 (x_0 : BitVec 8) (arg : Ptr)
-  | bb7 (arg : Ptr) (x_0 : BitVec 8)
+  | bb1 (x_0 : Bits 8) (arg : Ptr)
+  | bb7 (arg : Ptr) (x_0 : Bits 8)
   | bb14 (arg : Ptr)
   | bb49 (arg : Ptr)
   | bb55 (arg : Ptr)
-  | bb56 (x_0 : BitVec 8)
+  | bb56 (x_0 : Bits 8)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
-  pure (.jump (.bb1 (0 : BitVec 8) arg))
+def bb (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
+  pure (.jump (.bb1 (Bits.ofBitVec (0 : BitVec 8)) arg))
 
 /-- Block `bb1`. -/
-def bb1 (E : Env) (x_0 : BitVec 8) (arg : Ptr) : M (Step Label (BitVec 8)) := do
+def bb1 (E : Env) (x_0 : Bits 8) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i ← gep arg []
   let i2 ← loadPtr i 8
   let i3 ← gep i2 [32]
   let i4 ← load 32 i3 8
-  let i5 := (i4 == (0 : BitVec 32))
-  if i5 then
+  let i5 := (Bits.eq i4 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i5.branch) then
     pure (.jump (.bb56 x_0))
   else
     pure (.jump (.bb7 arg x_0))
 
 /-- Block `bb7`. -/
-def bb7 (E : Env) (arg : Ptr) (x_0 : BitVec 8) : M (Step Label (BitVec 8)) := do
+def bb7 (E : Env) (arg : Ptr) (x_0 : Bits 8) : M (Step Label (Bits 8)) := do
   let i8 ← gep arg [120]
   let i9 ← load 32 i8 8
   let i10 ← gep arg [116]
   let i11 ← load 32 i10 4
-  let i12 := (BitVec.sle i11 i9)
-  if i12 then
+  let i12 := (Bits.sle i11 i9)
+  if (← i12.branch) then
     pure (.jump (.bb56 x_0))
   else
     pure (.jump (.bb14 arg))
 
 /-- Block `bb14`. -/
-def bb14 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
+def bb14 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i15 ← gep arg [80]
   let i16 ← loadPtr i15 8
   let i17 ← gep arg [120]
   let i18 ← load 32 i17 8
   let i19 := (i18.signExtend 64)
-  let i20 ← gep i16 [i19.toInt]
-  let i21 ← load 8 i20 1
+  let i20_ix0 ← i19.index
+  let i20 ← gep i16 [i20_ix0]
+  let i21 ← loadByte i20 1
   let i22 ← gep arg []
   let i23 ← loadPtr i22 8
   let i24 ← gep i23 [24]
@@ -159,13 +160,13 @@ def bb14 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
   store i21 i25 1
   let i26 ← gep arg [120]
   let i27 ← load 32 i26 8
-  let i28 ← add true false i27 (1 : BitVec 32)
+  let i28 ← add true false i27 (Bits.ofBitVec (1 : BitVec 32))
   store i28 i26 8
   let i29 ← gep arg []
   let i30 ← loadPtr i29 8
   let i31 ← gep i30 [32]
   let i32 ← load 32 i31 8
-  let i33 ← add false false i32 (BitVec.ofInt 32 (-1))
+  let i33 ← add false false i32 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   store i33 i31 8
   let i34 ← gep arg []
   let i35 ← loadPtr i34 8
@@ -177,38 +178,38 @@ def bb14 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
   let i40 ← loadPtr i39 8
   let i41 ← gep i40 [36]
   let i42 ← load 32 i41 4
-  let i43 ← add false false i42 (1 : BitVec 32)
+  let i43 ← add false false i42 (Bits.ofBitVec (1 : BitVec 32))
   store i43 i41 4
   let i44 ← gep arg []
   let i45 ← loadPtr i44 8
   let i46 ← gep i45 [36]
   let i47 ← load 32 i46 4
-  let i48 := (i47 == (0 : BitVec 32))
-  if i48 then
+  let i48 := (Bits.eq i47 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i48.branch) then
     pure (.jump (.bb49 arg))
   else
     pure (.jump (.bb55 arg))
 
 /-- Block `bb49`. -/
-def bb49 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
+def bb49 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i50 ← gep arg []
   let i51 ← loadPtr i50 8
   let i52 ← gep i51 [40]
   let i53 ← load 32 i52 8
-  let i54 ← add false false i53 (1 : BitVec 32)
+  let i54 ← add false false i53 (Bits.ofBitVec (1 : BitVec 32))
   store i54 i52 8
   pure (.jump (.bb55 arg))
 
 /-- Block `bb55`. -/
-def bb55 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
-  pure (.jump (.bb1 (1 : BitVec 8) arg))
+def bb55 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
+  pure (.jump (.bb1 (Bits.ofBitVec (1 : BitVec 8)) arg))
 
 /-- Block `bb56`. -/
-def bb56 (E : Env) (x_0 : BitVec 8) : M (Step Label (BitVec 8)) := do
+def bb56 (E : Env) (x_0 : Bits 8) : M (Step Label (Bits 8)) := do
   pure (.ret x_0)
 
 /-- One block of `copy_output_until_stop`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 8))
+def step (E : Env) : Label → M (Step Label (Bits 8))
   | .bb arg => bb E arg
   | .bb1 x_0 arg => bb1 E x_0 arg
   | .bb7 arg x_0 => bb7 E arg x_0
@@ -218,7 +219,7 @@ def step (E : Env) : Label → M (Step Label (BitVec 8))
   | .bb56 x_0 => bb56 E x_0
 
 /-- `copy_output_until_stop`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (BitVec 8) :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (Bits 8) :=
   Step.run (step E) fuel (.bb arg)
 
 /-- `copy_output_until_stop` as `Env.call` calls it: the arguments and result as `Val`s. -/

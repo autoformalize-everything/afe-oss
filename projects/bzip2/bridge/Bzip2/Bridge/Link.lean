@@ -60,15 +60,16 @@ def globalMem (gs : List Global) (ext : String → Ptr) : Mem :=
 
 namespace Libc
 
-/-- `malloc(n)` that always succeeds: a fresh heap object of `n` bytes, whose values are
-`junk`'s (indeterminate in C). A theorem that should also cover a failing `malloc` takes the
-`Env`'s `malloc` as a hypothesis instead. -/
-def malloc (junk : Nat → Nat → BitVec 8) (n : BitVec 64) : M Ptr := do
+/-- `malloc(n)` that always succeeds: a fresh heap object of `n` bytes, no bit of which is
+defined. A theorem that should also cover a failing `malloc` takes the `Env`'s `malloc` as a
+hypothesis instead. -/
+def malloc (n : BitVec 64) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.ofFn (n := n.toNat) fun i => .val (junk m.size i), kind := .heap })
+  set (m.push { bytes := Array.replicate n.toNat .undef, kind := .heap })
   pure (.mem m.size 0)
 
-/-- `free(p)`: UB unless `p` is null or the start of a live heap object. -/
+/-- `free(p)`: UB unless `p` is null or the start of a live heap object (C11 7.22.3.3p2; a
+pointer into an object that was already freed is indeterminate, C11 6.2.4p2). -/
 def free (p : Ptr) : M Unit :=
   match p with
   | .null => pure ()
@@ -79,13 +80,15 @@ def free (p : Ptr) : M Unit :=
       else ub "free of a pointer malloc did not return, or twice"
     | none => ub "free of a pointer to no object"
   | .fn _ => ub "free of a function pointer"
+  | .noprov => ub "free of a pointer without provenance (inttoptr)"
+  | .invalid => ub "free of an invalid pointer (changed in place)"
 
-/-- `malloc`, `free` and `exit` as above; every other function is `other`'s. -/
-def ext (junk : Nat → Nat → BitVec 8) (other : String → List Val → M Val) :
-    String → List Val → M Val
-  | "malloc", [a] => do pure (.ptr (← malloc junk (← a.asInt 64)))
+/-- `malloc`, `free` and `exit` as above; every other function is `other`'s. Their arguments must
+be defined (`callExt` checks them before an `Env` sees them; a direct call is checked here). -/
+def ext (other : String → List Val → M Val) : String → List Val → M Val
+  | "malloc", [a] => do pure (.ptr (← malloc (← (← a.asInt 64).defd "malloc's size")))
   | "free", [a] => do free (← a.asPtr); pure .void
-  | "exit", [a] => do throw (.exit (← a.asInt 32).toInt)
+  | "exit", [a] => do throw (.exit (← (← a.asInt 32).defd "exit's status").toInt)
   | f, args => other f args
 
 end Libc

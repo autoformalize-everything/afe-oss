@@ -62,44 +62,45 @@ open Bzip2.Bridge
 the values live into it. -/
 inductive Label where
   | bb (arg : Ptr)
-  | bb4 (x_0 : BitVec 32) (arg : Ptr)
-  | bb6 (arg : Ptr) (x_0 : BitVec 32)
+  | bb4 (x_0 : Bits 32) (arg : Ptr)
+  | bb6 (arg : Ptr) (x_0 : Bits 32)
   | bb12 (arg : Ptr)
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← gep arg [108]
-  store (0 : BitVec 32) i 4
+  store (Bits.ofBitVec (0 : BitVec 32)) i 4
   let i1 ← gep arg [116]
-  store (0 : BitVec 32) i1 4
+  store (Bits.ofBitVec (0 : BitVec 32)) i1 4
   let i2 ← gep arg [120]
-  store (0 : BitVec 32) i2 8
+  store (Bits.ofBitVec (0 : BitVec 32)) i2 8
   let i3 ← gep arg [648]
-  store (BitVec.ofInt 32 (-1)) i3 8
-  pure (.jump (.bb4 (0 : BitVec 32) arg))
+  store (Bits.ofBitVec (BitVec.ofInt 32 (-1))) i3 8
+  pure (.jump (.bb4 (Bits.ofBitVec (0 : BitVec 32)) arg))
 
 /-- Block `bb4`. -/
-def bb4 (E : Env) (x_0 : BitVec 32) (arg : Ptr) : M (Step Label Unit) := do
-  let i5 := (BitVec.slt x_0 (256 : BitVec 32))
-  if i5 then
+def bb4 (E : Env) (x_0 : Bits 32) (arg : Ptr) : M (Step Label Unit) := do
+  let i5 := (Bits.slt x_0 (Bits.ofBitVec (256 : BitVec 32)))
+  if (← i5.branch) then
     pure (.jump (.bb6 arg x_0))
   else
     pure (.jump (.bb12 arg))
 
 /-- Block `bb6`. -/
-def bb6 (E : Env) (arg : Ptr) (x_0 : BitVec 32) : M (Step Label Unit) := do
+def bb6 (E : Env) (arg : Ptr) (x_0 : Bits 32) : M (Step Label Unit) := do
   let i7 ← gep arg [128]
   let i8 := (x_0.signExtend 64)
-  let i9 ← gep i7 [i8.toInt]
-  store (0 : BitVec 8) i9 1
-  let i11 ← add true false x_0 (1 : BitVec 32)
-  pure (.jump (.bb4 i11 arg))
+  let i9_ix1 ← i8.index
+  let i9 ← gep i7 [i9_ix1]
+  store (Bits.ofBitVec (0 : BitVec 8)) i9 1
+  let i11 ← add true false x_0 (Bits.ofBitVec (1 : BitVec 32))
+  pure (.jump (.bb4 (Bits.phi i11) arg))
 
 /-- Block `bb12`. -/
 def bb12 (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i13 ← gep arg [660]
   let i14 ← load 32 i13 4
-  let i15 ← add true false i14 (1 : BitVec 32)
+  let i15 ← add true false i14 (Bits.ofBitVec (1 : BitVec 32))
   store i15 i13 4
   pure (.ret ())
 

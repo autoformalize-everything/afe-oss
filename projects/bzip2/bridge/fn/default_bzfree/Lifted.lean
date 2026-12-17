@@ -47,15 +47,15 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg1 : Ptr) : M (Step Label Unit) := do
-  let i := (arg1 != Ptr.null)
-  if i then
+  let i ← ptrNe arg1 Ptr.null
+  if (← i.branch) then
     pure (.jump (.bb2 arg1))
   else
     pure (.jump .bb3)
 
 /-- Block `bb2`. -/
 def bb2 (E : Env) (arg1 : Ptr) : M (Step Label Unit) := do
-  let _ ← E.call "free" [.ptr arg1]
+  let _ ← callExt E "free" [.ptr arg1]
   pure (.jump .bb3)
 
 /-- Block `bb3`. -/

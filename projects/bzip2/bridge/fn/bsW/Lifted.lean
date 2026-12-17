@@ -81,57 +81,58 @@ open Bzip2.Bridge
 /-- The basic blocks of `bsW`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32)
-  | bb3 (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32)
-  | bb6 (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32)
-  | bb26 (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32)
+  | bb (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32)
+  | bb3 (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32)
+  | bb6 (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32)
+  | bb26 (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M (Step Label Unit) := do
+def bb (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label Unit) := do
   pure (.jump (.bb3 arg arg1 arg2))
 
 /-- Block `bb3`. -/
-def bb3 (E : Env) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M (Step Label Unit) := do
+def bb3 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label Unit) := do
   let i ← gep arg [644]
   let i4 ← load 32 i 4
-  let i5 := (BitVec.sle (8 : BitVec 32) i4)
-  if i5 then
+  let i5 := (Bits.sle (Bits.ofBitVec (8 : BitVec 32)) i4)
+  if (← i5.branch) then
     pure (.jump (.bb6 arg arg1 arg2))
   else
     pure (.jump (.bb26 arg arg1 arg2))
 
 /-- Block `bb6`. -/
-def bb6 (E : Env) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M (Step Label Unit) := do
+def bb6 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label Unit) := do
   let i7 ← gep arg [640]
   let i8 ← load 32 i7 8
-  let i9 ← lshr i8 (24 : BitVec 32)
+  let i9 ← lshr i8 (Bits.ofBitVec (24 : BitVec 32))
   let i10 := (i9.setWidth 8)
   let i11 ← gep arg [80]
   let i12 ← loadPtr i11 8
   let i13 ← gep arg [116]
   let i14 ← load 32 i13 4
   let i15 := (i14.signExtend 64)
-  let i16 ← gep i12 [i15.toInt]
+  let i16_ix0 ← i15.index
+  let i16 ← gep i12 [i16_ix0]
   store i10 i16 1
   let i17 ← gep arg [116]
   let i18 ← load 32 i17 4
-  let i19 ← add true false i18 (1 : BitVec 32)
+  let i19 ← add true false i18 (Bits.ofBitVec (1 : BitVec 32))
   store i19 i17 4
   let i20 ← gep arg [640]
   let i21 ← load 32 i20 8
-  let i22 ← shl false false i21 (8 : BitVec 32)
+  let i22 ← shl false false i21 (Bits.ofBitVec (8 : BitVec 32))
   store i22 i20 8
   let i23 ← gep arg [644]
   let i24 ← load 32 i23 4
-  let i25 ← sub true false i24 (8 : BitVec 32)
+  let i25 ← sub true false i24 (Bits.ofBitVec (8 : BitVec 32))
   store i25 i23 4
   pure (.jump (.bb3 arg arg1 arg2))
 
 /-- Block `bb26`. -/
-def bb26 (E : Env) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M (Step Label Unit) := do
+def bb26 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label Unit) := do
   let i27 ← gep arg [644]
   let i28 ← load 32 i27 4
-  let i29 ← sub true false (32 : BitVec 32) i28
+  let i29 ← sub true false (Bits.ofBitVec (32 : BitVec 32)) i28
   let i30 ← sub true false i29 arg1
   let i31 ← shl false false arg2 i30
   let i32 ← gep arg [640]
@@ -152,7 +153,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb26 arg arg1 arg2 => bb26 E arg arg1 arg2
 
 /-- `bsW`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M Unit :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M Unit :=
   Step.run (step E) fuel (.bb arg arg1 arg2)
 
 /-- `bsW` as `Env.call` calls it: the arguments and result as `Val`s. -/

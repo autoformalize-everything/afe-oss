@@ -81,8 +81,8 @@ def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
 def bb1 (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← gep arg [644]
   let i2 ← load 32 i 4
-  let i3 := (BitVec.slt (0 : BitVec 32) i2)
-  if i3 then
+  let i3 := (Bits.slt (Bits.ofBitVec (0 : BitVec 32)) i2)
+  if (← i3.branch) then
     pure (.jump (.bb4 arg))
   else
     pure (.jump .bb24)
@@ -91,26 +91,27 @@ def bb1 (E : Env) (arg : Ptr) : M (Step Label Unit) := do
 def bb4 (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i5 ← gep arg [640]
   let i6 ← load 32 i5 8
-  let i7 ← lshr i6 (24 : BitVec 32)
+  let i7 ← lshr i6 (Bits.ofBitVec (24 : BitVec 32))
   let i8 := (i7.setWidth 8)
   let i9 ← gep arg [80]
   let i10 ← loadPtr i9 8
   let i11 ← gep arg [116]
   let i12 ← load 32 i11 4
   let i13 := (i12.signExtend 64)
-  let i14 ← gep i10 [i13.toInt]
+  let i14_ix0 ← i13.index
+  let i14 ← gep i10 [i14_ix0]
   store i8 i14 1
   let i15 ← gep arg [116]
   let i16 ← load 32 i15 4
-  let i17 ← add true false i16 (1 : BitVec 32)
+  let i17 ← add true false i16 (Bits.ofBitVec (1 : BitVec 32))
   store i17 i15 4
   let i18 ← gep arg [640]
   let i19 ← load 32 i18 8
-  let i20 ← shl false false i19 (8 : BitVec 32)
+  let i20 ← shl false false i19 (Bits.ofBitVec (8 : BitVec 32))
   store i20 i18 8
   let i21 ← gep arg [644]
   let i22 ← load 32 i21 4
-  let i23 ← sub true false i22 (8 : BitVec 32)
+  let i23 ← sub true false i22 (Bits.ofBitVec (8 : BitVec 32))
   store i23 i21 4
   pure (.jump (.bb1 arg))
 

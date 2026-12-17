@@ -169,223 +169,225 @@ open Bzip2.Bridge
 /-- The basic blocks of `bzopen_or_bzdopen`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg10 : BitVec 32) (arg11 : Ptr) (arg12 : BitVec 32)
-  | bb19 (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32) (arg : Ptr)
-      (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-  | bb22 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-  | bb26 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-  | bb27 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr)
-  | bb28 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-  | bb39 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_08 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-  | bb44 (x_19 : BitVec 32) (x_2 : BitVec 32) (x_1 : BitVec 32) (arg : Ptr) (arg10 : BitVec 32)
-      (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_03 : Ptr)
-  | bb46 (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-      (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32)
-  | bb55 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32)
-      (x_01 : BitVec 32)
-  | bb57 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32)
-      (x_01 : BitVec 32)
-  | bb60 (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32)
-  | bb68 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32)
-      (x_01 : BitVec 32)
-  | bb72 (arg10 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32)
-      (x_01 : BitVec 32)
-  | bb75 (x_15 : Ptr) (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32)
-  | bb78 (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32) (x_15 : Ptr)
-  | bb80 (i : Ptr) (x_06 : BitVec 32) (x_15 : Ptr)
-  | bb88 (i : Ptr) (i13 : Ptr) (x_01 : BitVec 32) (x_15 : Ptr)
+  | bb (arg : Ptr) (arg10 : Bits 32) (arg11 : Ptr) (arg12 : Bits 32)
+  | bb19 (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) (arg : Ptr)
+      (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+  | bb22 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32)
+  | bb26 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32)
+  | bb27 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr)
+  | bb28 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32)
+  | bb39 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_08 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32)
+  | bb44 (x_19 : Bits 32) (x_2 : Bits 32) (x_1 : Bits 32) (arg : Ptr) (arg10 : Bits 32)
+      (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_03 : Ptr)
+  | bb46 (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+      (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32)
+  | bb55 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+      (x_01 : Bits 32)
+  | bb57 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+      (x_01 : Bits 32)
+  | bb60 (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32)
+  | bb68 (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+      (x_01 : Bits 32)
+  | bb72 (arg10 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+      (x_01 : Bits 32)
+  | bb75 (x_15 : Ptr) (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32)
+  | bb78 (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32) (x_15 : Ptr)
+  | bb80 (i : Ptr) (x_06 : Bits 32) (x_15 : Ptr)
+  | bb88 (i : Ptr) (i13 : Ptr) (x_01 : Bits 32) (x_15 : Ptr)
   | bb91 (x_02 : Ptr) (x_15 : Ptr)
   | bb93 (x_15 : Ptr)
   | bb99 (x_15 : Ptr)
   | bb103 (x_0 : Ptr)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg11 : Ptr) (arg12 : BitVec 32)
+def bb (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg11 : Ptr) (arg12 : Bits 32)
     : M (Step Label Ptr) := do
-  let i ← alloca E 4
-  let i13 ← alloca E 5000
-  let i14 ← alloca E 10
+  let i ← alloca 4
+  let i13 ← alloca 5000
+  let i14 ← alloca 10
   let i15 := i14
-  let _ ← memset i15 (0 : BitVec 8) (10 : BitVec 64)
-  let i16 := (arg11 == Ptr.null)
-  if i16 then
+  let _ ← memset i15 (Bits.ofBitVec (0 : BitVec 8)) (Bits.ofBitVec (10 : BitVec 64))
+  let i16 ← ptrEq arg11 Ptr.null
+  if (← i16.branch) then
     pure (.jump (.bb103 Ptr.null))
   else
-    pure (.jump (.bb19 (0 : BitVec 32) (9 : BitVec 32) arg11 (0 : BitVec 32) arg arg10 arg12 i i13
-      i14))
+    pure (.jump (.bb19 (Bits.ofBitVec (0 : BitVec 32)) (Bits.ofBitVec (9 : BitVec 32)) arg11
+      (Bits.ofBitVec (0 : BitVec 32)) arg arg10 arg12 i i13 i14))
 
 /-- Block `bb19`. -/
-def bb19 (E : Env) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32) (arg : Ptr)
-    (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
-    : M (Step Label Ptr) := do
+def bb19 (E : Env) (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) (arg : Ptr)
+    (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) : M (Step Label Ptr) := do
   let i20 ← load 8 x_03 1
-  let i21 := (i20 != (0 : BitVec 8))
-  if i21 then
+  let i21 := (Bits.ne i20 (Bits.ofBitVec (0 : BitVec 8)))
+  if (← i21.branch) then
     pure (.jump (.bb22 arg arg10 arg12 i i13 i14 x_08 x_06 x_03 x_01))
   else
     pure (.jump (.bb46 arg arg10 arg12 i i13 i14 x_08 x_06 x_01))
 
 /-- Block `bb22`. -/
-def bb22 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-    : M (Step Label Ptr) := do
+def bb22 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) : M (Step Label Ptr) := do
   let i23 ← load 8 x_03 1
   let i24 := (i23.signExtend 32)
-  if i24 == (114 : BitVec 32) then
-    pure (.jump (.bb44 (0 : BitVec 32) x_06 x_01 arg arg10 arg12 i i13 i14 x_03))
-  else if i24 == (119 : BitVec 32) then
+  let swv ← i24.switch
+  if swv == (114 : BitVec 32) then
+    pure (.jump (.bb44 (Bits.ofBitVec (0 : BitVec 32)) (Bits.phi x_06) (Bits.phi x_01) arg arg10
+      arg12 i i13 i14 x_03))
+  else if swv == (119 : BitVec 32) then
     pure (.jump (.bb26 arg arg10 arg12 i i13 i14 x_06 x_03 x_01))
-  else if i24 == (115 : BitVec 32) then
+  else if swv == (115 : BitVec 32) then
     pure (.jump (.bb27 arg arg10 arg12 i i13 i14 x_08 x_06 x_03))
   else
     pure (.jump (.bb28 arg arg10 arg12 i i13 i14 x_08 x_06 x_03 x_01))
 
 /-- Block `bb26`. -/
-def bb26 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32) : M (Step Label Ptr) := do
-  pure (.jump (.bb44 (1 : BitVec 32) x_06 x_01 arg arg10 arg12 i i13 i14 x_03))
+def bb26 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) : M (Step Label Ptr) := do
+  pure (.jump (.bb44 (Bits.ofBitVec (1 : BitVec 32)) (Bits.phi x_06) (Bits.phi x_01) arg arg10 arg12
+    i i13 i14 x_03))
 
 /-- Block `bb27`. -/
-def bb27 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) : M (Step Label Ptr) := do
-  pure (.jump (.bb44 x_08 x_06 (1 : BitVec 32) arg arg10 arg12 i i13 i14 x_03))
+def bb27 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) : M (Step Label Ptr) := do
+  pure (.jump (.bb44 (Bits.phi x_08) (Bits.phi x_06) (Bits.ofBitVec (1 : BitVec 32)) arg arg10 arg12
+    i i13 i14 x_03))
 
 /-- Block `bb28`. -/
-def bb28 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32)
-    : M (Step Label Ptr) := do
-  let i29 ← E.call "__ctype_b_loc" [] >>= Val.asPtr
+def bb28 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_08 : Bits 32) (x_06 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) : M (Step Label Ptr) := do
+  let i29 ← callExt E "__ctype_b_loc" [] >>= Val.asPtr
   let i30 ← loadPtr i29 8
   let i31 ← load 8 x_03 1
   let i32 := (i31.setWidth 32)
   let i33 := (i32.signExtend 64)
-  let i34 ← gep i30 [i33.toInt * 2]
+  let i34_ix0 ← i33.index
+  let i34 ← gep i30 [i34_ix0 * 2]
   let i35 ← load 16 i34 2
   let i36 := (i35.setWidth 32)
-  let i37 := (i36 &&& (2048 : BitVec 32))
-  let i38 := (i37 != (0 : BitVec 32))
-  if i38 then
+  let i37 := (i36 &&& (Bits.ofBitVec (2048 : BitVec 32)))
+  let i38 := (Bits.ne i37 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i38.branch) then
     pure (.jump (.bb39 arg arg10 arg12 i i13 i14 x_08 x_03 x_01))
   else
-    pure (.jump (.bb44 x_08 x_06 x_01 arg arg10 arg12 i i13 i14 x_03))
+    pure (.jump (.bb44 (Bits.phi x_08) (Bits.phi x_06) (Bits.phi x_01) arg arg10 arg12 i i13 i14
+      x_03))
 
 /-- Block `bb39`. -/
-def bb39 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_08 : BitVec 32) (x_03 : Ptr) (x_01 : BitVec 32) : M (Step Label Ptr) := do
+def bb39 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_08 : Bits 32) (x_03 : Ptr) (x_01 : Bits 32) : M (Step Label Ptr) := do
   let i40 ← load 8 x_03 1
   let i41 := (i40.signExtend 32)
-  let i42 ← sub true false i41 (48 : BitVec 32)
-  pure (.jump (.bb44 x_08 i42 x_01 arg arg10 arg12 i i13 i14 x_03))
+  let i42 ← sub true false i41 (Bits.ofBitVec (48 : BitVec 32))
+  pure (.jump (.bb44 (Bits.phi x_08) (Bits.phi i42) (Bits.phi x_01) arg arg10 arg12 i i13 i14 x_03))
 
 /-- Block `bb44`. -/
-def bb44 (E : Env) (x_19 : BitVec 32) (x_2 : BitVec 32) (x_1 : BitVec 32) (arg : Ptr)
-    (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_03 : Ptr)
-    : M (Step Label Ptr) := do
+def bb44 (E : Env) (x_19 : Bits 32) (x_2 : Bits 32) (x_1 : Bits 32) (arg : Ptr) (arg10 : Bits 32)
+    (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_03 : Ptr) : M (Step Label Ptr) := do
   let i45 ← gep x_03 [1]
-  pure (.jump (.bb19 x_19 x_2 i45 x_1 arg arg10 arg12 i i13 i14))
+  pure (.jump (.bb19 (Bits.phi x_19) (Bits.phi x_2) i45 (Bits.phi x_1) arg arg10 arg12 i i13 i14))
 
 /-- Block `bb46`. -/
-def bb46 (E : Env) (arg : Ptr) (arg10 : BitVec 32) (arg12 : BitVec 32) (i : Ptr) (i13 : Ptr)
-    (i14 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32) : M (Step Label Ptr) := do
+def bb46 (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg12 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr)
+    (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32) : M (Step Label Ptr) := do
   let i47 ← gep i14 []
-  let i48 := (x_08 != (0 : BitVec 32))
-  let i49 := (if i48 then 1 else 0 : BitVec 64)
-  let i50 := (if i48 then (E.glob "bzlib.c:.str.6") else (E.glob "bzlib.c:.str.7"))
-  let i51 ← E.call "strcat" [.ptr i47, .ptr i50] >>= Val.asPtr
+  let i48 := (Bits.ne x_08 (Bits.ofBitVec (0 : BitVec 32)))
+  let i49 := (i48.setWidth 64)
+  let i50 ← select i48 (E.glob "bzlib.c:.str.6") (E.glob "bzlib.c:.str.7")
+  let i51 ← callExt E "strcat" [.ptr i47, .ptr i50] >>= Val.asPtr
   let i52 ← gep i14 []
-  let i53 ← E.call "strcat" [.ptr i52, .ptr (E.glob "bzlib.c:.str.8")] >>= Val.asPtr
-  let i54 := (arg12 == (0 : BitVec 32))
-  if i54 then
+  let i53 ← callExt E "strcat" [.ptr i52, .ptr (E.glob "bzlib.c:.str.8")] >>= Val.asPtr
+  let i54 := (Bits.eq arg12 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i54.branch) then
     pure (.jump (.bb55 arg i i13 i14 x_08 x_06 x_01))
   else
     pure (.jump (.bb72 arg10 i i13 i14 x_08 x_06 x_01))
 
 /-- Block `bb55`. -/
-def bb55 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32)
-    (x_06 : BitVec 32) (x_01 : BitVec 32) : M (Step Label Ptr) := do
-  let i56 := (arg == Ptr.null)
-  if i56 then
+def bb55 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+    (x_01 : Bits 32) : M (Step Label Ptr) := do
+  let i56 ← ptrEq arg Ptr.null
+  if (← i56.branch) then
     pure (.jump (.bb60 i i13 x_08 x_06 x_01))
   else
     pure (.jump (.bb57 arg i i13 i14 x_08 x_06 x_01))
 
 /-- Block `bb57`. -/
-def bb57 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32)
-    (x_06 : BitVec 32) (x_01 : BitVec 32) : M (Step Label Ptr) := do
-  let i58 ← E.call "strcmp" [.ptr arg, .ptr (E.glob "bzlib.c:.str.9")] >>= Val.asInt 32
-  let i59 := (i58 == (0 : BitVec 32))
-  if i59 then
+def bb57 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+    (x_01 : Bits 32) : M (Step Label Ptr) := do
+  let i58 ← callExt E "strcmp" [.ptr arg, .ptr (E.glob "bzlib.c:.str.9")] >>= Val.asInt 32
+  let i59 := (Bits.eq i58 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i59.branch) then
     pure (.jump (.bb60 i i13 x_08 x_06 x_01))
   else
     pure (.jump (.bb68 arg i i13 i14 x_08 x_06 x_01))
 
 /-- Block `bb60`. -/
-def bb60 (E : Env) (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32)
+def bb60 (E : Env) (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32)
     : M (Step Label Ptr) := do
-  let i61 := (x_08 != (0 : BitVec 32))
+  let i61 := (Bits.ne x_08 (Bits.ofBitVec (0 : BitVec 32)))
   let i63 ← loadPtr (E.glob "stdout") 8
   let i65 ← loadPtr (E.glob "stdin") 8
-  let i67 := (if i61 then i63 else i65)
+  let i67 ← select i61 i63 i65
   pure (.jump (.bb75 i67 i i13 x_08 x_06 x_01))
 
 /-- Block `bb68`. -/
-def bb68 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32)
-    (x_06 : BitVec 32) (x_01 : BitVec 32) : M (Step Label Ptr) := do
+def bb68 (E : Env) (arg : Ptr) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+    (x_01 : Bits 32) : M (Step Label Ptr) := do
   let i69 ← gep i14 []
-  let i70 ← E.call "fopen" [.ptr arg, .ptr i69] >>= Val.asPtr
+  let i70 ← callExt E "fopen" [.ptr arg, .ptr i69] >>= Val.asPtr
   pure (.jump (.bb75 i70 i i13 x_08 x_06 x_01))
 
 /-- Block `bb72`. -/
-def bb72 (E : Env) (arg10 : BitVec 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : BitVec 32)
-    (x_06 : BitVec 32) (x_01 : BitVec 32) : M (Step Label Ptr) := do
+def bb72 (E : Env) (arg10 : Bits 32) (i : Ptr) (i13 : Ptr) (i14 : Ptr) (x_08 : Bits 32)
+    (x_06 : Bits 32) (x_01 : Bits 32) : M (Step Label Ptr) := do
   let i73 ← gep i14 []
-  let i74 ← E.call "fdopen" [.int 32 arg10, .ptr i73] >>= Val.asPtr
+  let i74 ← callExt E "fdopen" [.int 32 arg10, .ptr i73] >>= Val.asPtr
   pure (.jump (.bb75 i74 i i13 x_08 x_06 x_01))
 
 /-- Block `bb75`. -/
-def bb75 (E : Env) (x_15 : Ptr) (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32)
-    (x_01 : BitVec 32) : M (Step Label Ptr) := do
-  let i76 := (x_15 == Ptr.null)
-  if i76 then
+def bb75 (E : Env) (x_15 : Ptr) (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32)
+    (x_01 : Bits 32) : M (Step Label Ptr) := do
+  let i76 ← ptrEq x_15 Ptr.null
+  if (← i76.branch) then
     pure (.jump (.bb103 Ptr.null))
   else
     pure (.jump (.bb78 i i13 x_08 x_06 x_01 x_15))
 
 /-- Block `bb78`. -/
-def bb78 (E : Env) (i : Ptr) (i13 : Ptr) (x_08 : BitVec 32) (x_06 : BitVec 32) (x_01 : BitVec 32)
+def bb78 (E : Env) (i : Ptr) (i13 : Ptr) (x_08 : Bits 32) (x_06 : Bits 32) (x_01 : Bits 32)
     (x_15 : Ptr) : M (Step Label Ptr) := do
-  let i79 := (x_08 != (0 : BitVec 32))
-  if i79 then
+  let i79 := (Bits.ne x_08 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i79.branch) then
     pure (.jump (.bb80 i x_06 x_15))
   else
     pure (.jump (.bb88 i i13 x_01 x_15))
 
 /-- Block `bb80`. -/
-def bb80 (E : Env) (i : Ptr) (x_06 : BitVec 32) (x_15 : Ptr) : M (Step Label Ptr) := do
-  let i81 := (BitVec.slt x_06 (1 : BitVec 32))
-  let spec_select := (if i81 then (1 : BitVec 32) else x_06)
-  let i84 := (BitVec.slt (9 : BitVec 32) spec_select)
-  let x_4 := (if i84 then (9 : BitVec 32) else spec_select)
-  let i87 ← E.call "BZ2_bzWriteOpen" [.ptr i, .ptr x_15, .int 32 x_4, .int 32 (0 : BitVec 32), .int
-    32 (30 : BitVec 32)] >>= Val.asPtr
+def bb80 (E : Env) (i : Ptr) (x_06 : Bits 32) (x_15 : Ptr) : M (Step Label Ptr) := do
+  let i81 := (Bits.slt x_06 (Bits.ofBitVec (1 : BitVec 32)))
+  let spec_select ← Bits.select i81 (Bits.ofBitVec (1 : BitVec 32)) x_06
+  let i84 := (Bits.slt (Bits.ofBitVec (9 : BitVec 32)) spec_select)
+  let x_4 ← Bits.select i84 (Bits.ofBitVec (9 : BitVec 32)) spec_select
+  let i87 ← E.call "BZ2_bzWriteOpen" [.ptr i, .ptr x_15, .int 32 x_4, .int 32 (Bits.ofBitVec (0 :
+    BitVec 32)), .int 32 (Bits.ofBitVec (30 : BitVec 32))] >>= Val.asPtr
   pure (.jump (.bb91 i87 x_15))
 
 /-- Block `bb88`. -/
-def bb88 (E : Env) (i : Ptr) (i13 : Ptr) (x_01 : BitVec 32) (x_15 : Ptr) : M (Step Label Ptr) := do
+def bb88 (E : Env) (i : Ptr) (i13 : Ptr) (x_01 : Bits 32) (x_15 : Ptr) : M (Step Label Ptr) := do
   let i89 ← gep i13 []
-  let i90 ← E.call "BZ2_bzReadOpen" [.ptr i, .ptr x_15, .int 32 (0 : BitVec 32), .int 32 x_01, .ptr
-    i89, .int 32 (0 : BitVec 32)] >>= Val.asPtr
+  let i90 ← E.call "BZ2_bzReadOpen" [.ptr i, .ptr x_15, .int 32 (Bits.ofBitVec (0 : BitVec 32)),
+    .int 32 x_01, .ptr i89, .int 32 (Bits.ofBitVec (0 : BitVec 32))] >>= Val.asPtr
   pure (.jump (.bb91 i90 x_15))
 
 /-- Block `bb91`. -/
 def bb91 (E : Env) (x_02 : Ptr) (x_15 : Ptr) : M (Step Label Ptr) := do
-  let i92 := (x_02 == Ptr.null)
-  if i92 then
+  let i92 ← ptrEq x_02 Ptr.null
+  if (← i92.branch) then
     pure (.jump (.bb93 x_15))
   else
     pure (.jump (.bb103 x_02))
@@ -393,18 +395,18 @@ def bb91 (E : Env) (x_02 : Ptr) (x_15 : Ptr) : M (Step Label Ptr) := do
 /-- Block `bb93`. -/
 def bb93 (E : Env) (x_15 : Ptr) : M (Step Label Ptr) := do
   let i94 ← loadPtr (E.glob "stdin") 8
-  let i95 := (x_15 != i94)
+  let i95 ← ptrNe x_15 i94
   let i97 ← loadPtr (E.glob "stdout") 8
-  let i98 := (x_15 != i97)
-  let or_cond := (if i95 then i98 else false)
-  if or_cond then
+  let i98 ← ptrNe x_15 i97
+  let or_cond ← Bits.select i95 i98 (Bits.ofBool false)
+  if (← or_cond.branch) then
     pure (.jump (.bb99 x_15))
   else
     pure (.jump (.bb103 Ptr.null))
 
 /-- Block `bb99`. -/
 def bb99 (E : Env) (x_15 : Ptr) : M (Step Label Ptr) := do
-  let i100 ← E.call "fclose" [.ptr x_15] >>= Val.asInt 32
+  let i100 ← callExt E "fclose" [.ptr x_15] >>= Val.asInt 32
   pure (.jump (.bb103 Ptr.null))
 
 /-- Block `bb103`. -/
@@ -446,7 +448,7 @@ def step (E : Env) : Label → M (Step Label Ptr)
 
 /-- `bzopen_or_bzdopen`, lifted: run from the entry block with `fuel` block steps.
 Its stack objects die when it returns. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg10 : BitVec 32) (arg11 : Ptr) (arg12 : BitVec 32)
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg10 : Bits 32) (arg11 : Ptr) (arg12 : Bits 32)
     : M Ptr :=
   frame <| Step.run (step E) fuel (.bb arg arg10 arg11 arg12)
 

@@ -46,33 +46,31 @@ open Bzip2.Bridge
 /-- The basic blocks of `mmed3`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : BitVec 8) (arg2 : BitVec 8) (arg3 : BitVec 8)
+  | bb (arg : Bits 8) (arg2 : Bits 8) (arg3 : Bits 8)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : BitVec 8) (arg2 : BitVec 8) (arg3 : BitVec 8)
-    : M (Step Label (BitVec 8)) := do
+def bb (E : Env) (arg : Bits 8) (arg2 : Bits 8) (arg3 : Bits 8) : M (Step Label (Bits 8)) := do
   let i := (arg.setWidth 32)
   let i4 := (arg2.setWidth 32)
-  let i5 := (BitVec.slt i4 i)
-  let spec_select := (if i5 then arg else arg2)
-  let spec_select18 := (if i5 then arg2 else arg)
+  let i5 := (Bits.slt i4 i)
+  let spec_select ← Bits.select i5 arg arg2
+  let spec_select18 ← Bits.select i5 arg2 arg
   let i8 := (spec_select.setWidth 32)
   let i9 := (arg3.setWidth 32)
-  let i10 := (BitVec.slt i9 i8)
+  let i10 := (Bits.slt i9 i8)
   let i12 := (spec_select18.setWidth 32)
   let i13 := (arg3.setWidth 32)
-  let i14 := (BitVec.slt i13 i12)
-  let spec_select19 := (if i14 then spec_select18 else arg3)
-  let x_2 := (if i10 then spec_select19 else spec_select)
+  let i14 := (Bits.slt i13 i12)
+  let spec_select19 ← Bits.select i14 spec_select18 arg3
+  let x_2 ← Bits.select i10 spec_select19 spec_select
   pure (.ret x_2)
 
 /-- One block of `mmed3`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 8))
+def step (E : Env) : Label → M (Step Label (Bits 8))
   | .bb arg arg2 arg3 => bb E arg arg2 arg3
 
 /-- `mmed3`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : BitVec 8) (arg2 : BitVec 8) (arg3 : BitVec 8)
-    : M (BitVec 8) :=
+def lifted (E : Env) (fuel : Nat) (arg : Bits 8) (arg2 : Bits 8) (arg3 : Bits 8) : M (Bits 8) :=
   Step.run (step E) fuel (.bb arg arg2 arg3)
 
 /-- `mmed3` as `Env.call` calls it: the arguments and result as `Val`s. -/

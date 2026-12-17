@@ -42,9 +42,9 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← gep arg [92]
-  store (256 : BitVec 32) i 4
+  store (Bits.ofBitVec (256 : BitVec 32)) i 4
   let i1 ← gep arg [96]
-  store (0 : BitVec 32) i1 8
+  store (Bits.ofBitVec (0 : BitVec 32)) i1 8
   pure (.ret ())
 
 /-- One block of `init_RL`. -/

@@ -50,12 +50,13 @@ def bb (E : Env) (arg : Ptr) (arg1 : Ptr) : M (Step Label Ptr) := do
   let i := arg
   let i2 ← gep i [5096]
   let i3 ← load 32 i2 8
-  let i4 := (BitVec.slt (0 : BitVec 32) i3)
-  let spec_select := (if i4 then (0 : BitVec 32) else i3)
+  let i4 := (Bits.slt (Bits.ofBitVec (0 : BitVec 32)) i3)
+  let spec_select ← Bits.select i4 (Bits.ofBitVec (0 : BitVec 32)) i3
   store spec_select arg1 4
-  let i7 ← mul true false spec_select (BitVec.ofInt 32 (-1))
+  let i7 ← mul true false spec_select (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   let i8 := (i7.signExtend 64)
-  let i9 ← gep (E.glob "bzlib.c:bzerrorstrings") [i8.toInt * 8]
+  let i9_ix1 ← i8.index
+  let i9 ← gep (E.glob "bzlib.c:bzerrorstrings") [i9_ix1 * 8]
   let i10 ← loadPtr i9 8
   pure (.ret i10)
 

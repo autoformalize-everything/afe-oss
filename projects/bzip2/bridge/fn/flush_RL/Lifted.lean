@@ -52,8 +52,8 @@ inductive Label where
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← gep arg [92]
   let i1 ← load 32 i 4
-  let i2 := (BitVec.ult i1 (256 : BitVec 32))
-  if i2 then
+  let i2 := (Bits.ult i1 (Bits.ofBitVec (256 : BitVec 32)))
+  if (← i2.branch) then
     pure (.jump (.bb3 arg))
   else
     pure (.jump (.bb4 arg))

@@ -36,13 +36,13 @@ open Bzip2.Bridge
 /-- The basic blocks of `default_bzalloc`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg1 : BitVec 32) (arg2 : BitVec 32)
+  | bb (arg1 : Bits 32) (arg2 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg1 : BitVec 32) (arg2 : BitVec 32) : M (Step Label Ptr) := do
+def bb (E : Env) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label Ptr) := do
   let i ← mul true false arg1 arg2
   let i3 := (i.signExtend 64)
-  let i4 ← E.call "malloc" [.int 64 i3] >>= Val.asPtr
+  let i4 ← callExt E "malloc" [.int 64 i3] >>= Val.asPtr
   pure (.ret i4)
 
 /-- One block of `default_bzalloc`. -/
@@ -50,7 +50,7 @@ def step (E : Env) : Label → M (Step Label Ptr)
   | .bb arg1 arg2 => bb E arg1 arg2
 
 /-- `default_bzalloc`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : BitVec 32) (arg2 : BitVec 32) : M Ptr :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M Ptr :=
   Step.run (step E) fuel (.bb arg1 arg2)
 
 /-- `default_bzalloc` as `Env.call` calls it: the arguments and result as `Val`s. -/

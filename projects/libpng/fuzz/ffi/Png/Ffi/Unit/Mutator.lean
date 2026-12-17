@@ -54,9 +54,10 @@ def chunks (data : ByteArray) : Array (Nat × Nat × UInt32) := Id.run do
 def exportChunks (data : ByteArray) : ByteArray :=
   Bytes.ofNats ((chunks data).foldl (fun acc (pos, len, crc) => acc ++ #[pos, len, crc.toNat]) #[])
 
--- The IEND chunk: length 0, the type, and the CRC of the four bytes of the type.
+/-- The IEND chunk: length 0, the type, and the CRC of the four bytes of the type. -/
 private def iend : ByteArray := ⟨#[0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]⟩
 
+/-- The PNG signature (`png-3.md §5.2`). -/
 private def sig : ByteArray := ⟨#[137, 80, 78, 71, 13, 10, 26, 10]⟩
 
 -- A signature and the IEND chunk: one chunk, at offset 8, whose CRC is 0xae426082.

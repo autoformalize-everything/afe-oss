@@ -3,7 +3,8 @@
    Input: any bytes. The first four, little-endian, are the `seed` the mutator is given (so the
    input is a datastream whose first bytes the seed shares: a corpus of PNG files gives the
    signature's seed, and the fuzzer varies it by changing them); the input is the datastream
-   as it is, and an input of fewer than 8 bytes, which has no chunk, is skipped. `max_size` for
+   as it is. An input of fewer than 8 bytes, which has no chunk, is skipped, and so is one of more
+   than 128 KiB (keeps each execution fast and the buffers small). `max_size` for
    png_mutate_idat is the input's size in one case in four, and 0 to 16383 bytes more
    otherwise, from a hash of the seed and the size.
 

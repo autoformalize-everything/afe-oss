@@ -49,9 +49,10 @@ typedef struct {
    (their CRCs too) in order, and so are the bytes after the last chunk that lies inside.
 
    The result is at most `max_size` bytes, and `data` is changed only when the result is
-   written: when it would not fit, or the IDAT data does not inflate to a byte (so there is
-   nothing to mutate, or no IDAT chunk), `data` is unchanged and `size` is returned. Returns the
-   new size. */
+   written: when it would not fit, or there is no IDAT chunk, or no IDAT data inflates (an error
+   before any output, a preset dictionary, or more than the cap), `data` is unchanged and `size`
+   is returned. A stream that ends with no output (`compress("")`) is mutated like any other.
+   Returns the new size. */
 size_t png_mutate_idat(uint8_t *data, size_t size, size_t max_size, unsigned seed);
 
 /* png_mutate_idat, and in `*report` (not NULL) what it did: the way a test sees the mutated

@@ -9,15 +9,15 @@ theorems = [
 oracle = "Bzip2.Oracle.Stream.Compress.close"
 preconditions = [
   "The parameter-error theorem accepts a null stream, a readable null state field, or a readable nonnull state field and a readable state backpointer unequal to the stream argument. Each read requires a live object and an aligned, in-bounds slot containing the encoded pointer.",
-  "On success the live, writable stream object may contain the stream at an aligned interior offset. Its readable state, bzfree and opaque slots contain the EState allocation base, a function address and the callback argument, respectively.",
-  "The live EState has readable slots for the backpointer to the stream and for arr1, arr2 and ftab. Each workspace pointer is null or an allocation base. The state and present workspaces are distinct live heap allocations separate from the stream object.",
-  "For the stored opaque argument and any live heap allocation base, the stored bzfree callback returns void and marks only the target object dead, preserving its bytes and the rest of memory.",
-  "The Oracle equality applies when all three workspaces are present, as after successful Init. The allocator view counts live heap objects and carries the same arbitrary pending allocation failure on both sides.",
+  "The first state read gives the EState address, and its backpointer gives the stream address. At each guarded free, the current workspace slot contains null or its allocation address. The final state read gives the EState address. All these slots are live, aligned, in bounds and readable where accessed. The final state slot is live, aligned, in bounds and writable after the last callback.",
+  "The initial memory and allocator ownership satisfy the supplied representation predicate, and the list of outstanding allocation addresses has no duplicates. Addresses include byte offsets and can share a backing object.",
+  "At each actual free, the target belongs to the current ownership list. Given the representation predicate, the callback and opaque pointer are readable in the current stream, and invoking that callback with the opaque pointer and target returns void with the supplied memory effect. That effect preserves the predicate with the target removed and the pending allocation failure unchanged.",
+  "Clearing the stream state slot preserves the allocator representation after the frees. The Oracle equality applies when all three workspaces are present, as after successful Init. Its allocator view counts the outstanding allocation addresses and carries the pending allocation failure.",
   "The lifted theorems allow arbitrary extra fuel above four blocks for parameter errors and eleven blocks for success. The entry contract requires at least eleven blocks.",
 ]
 uses = []
 blocked = "L4 requires an existing Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Compress.close. The proofs tree has no such theorem for allocator teardown."
-notes = "All three BZ_PARAM_ERROR exits preserve memory (bzlib.c:471-474). The success theorem covers skipped null workspace pointers, the ordered frees, clearing strm->state, and BZ_OK (bzlib.c:476-483). With all four allocations from successful Init (bzlib.c:168-187 and bzlib.c:203), the allocator view refines Compress.close. The C function calls the stored callback through BZFREE (bzlib_private.h:103). The proof uses that callback's contract."
+notes = "All three BZ_PARAM_ERROR exits preserve memory (bzlib.c:471-474). On success, the proof composes the ordered callback effects, skipping null workspaces, then clears strm->state and returns BZ_OK (bzlib.c:476-483). BZFREE reads the callback and opaque argument from the stream (bzlib_private.h:103). The callback may update allocator bookkeeping, including bytes in objects holding stream or state fields, as long as the later accesses and allocation ownership meet their contracts. With all four allocations from successful Init (bzlib.c:168-187 and bzlib.c:203), the allocator view refines Compress.close."
 followups = [
-  "Move the reusable pointer load and field-address lemmas into Bzip2.Bridge.Proofs.Ops.",
+  "Move the reusable slot predicates, pointer load, field-address and Array.modify lemmas into Bzip2.Bridge.Proofs.Ops.",
 ]

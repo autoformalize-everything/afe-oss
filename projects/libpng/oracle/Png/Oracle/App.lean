@@ -170,8 +170,9 @@ def passRows (height pass : Nat) : Nat :=
 
 /-- The number of rows an image has, which is how many rows the application waits for: the height
 of an image that is not interlaced; for an interlaced image the sum over the seven passes of the
-rows of those that have pixels, as the reader skips the others (`pngpread.c:853-878`): an empty
-pass has no data (`png-3.md §8.1`). -/
+rows of those that have pixels, as the reader skips the others (`pngpread.c:853-878`): some passes
+of a small image are empty (`png-3.md §8.1`), and no filter type bytes are present in an empty
+pass (`png-3.md §9.1`), so it has no data. -/
 def Header.rowCount (h : Header) : Nat :=
   if h.interlaced then
     (List.range 7).foldl

@@ -21,24 +21,22 @@ cp "$project/upstream/scripts/pnglibconf.h.prebuilt" "$build/upstream/pnglibconf
 cc=${CC:-clang}
 sanitizers='-fsanitize=address,undefined,fuzzer-no-link'
 
-# libpng, without SIMD: pngpriv.h turns each optimisation on from the compiler's target
-# (PNG_ARM_NEON_OPT and the five others, pngpriv.h:118-209) and the Intel one only when
-# PNG_INTEL_SSE is defined (pngpriv.h:211-227); none is wanted, and the
-# directories that hold their code (arm/, intel/, ...) are not built, so each is switched off.
+# Build only the portable C filters. NEON, MSA, VSX and LSX can be enabled by target features
+# (pngpriv.h:138-144, pngpriv.h:173-180, pngpriv.h:195-209). RVV defaults to zero
+# (pngpriv.h:146-158), while MMI and SSE also require PNG_MIPS_MMI and PNG_INTEL_SSE
+# respectively (pngpriv.h:182-193, pngpriv.h:211-227). Disable all seven explicitly.
 # The library is the sources of the top-level directory, less the test program and the example.
-simd='-DPNG_ARM_NEON_OPT=0 -DPNG_MIPS_MSA_OPT=0 -DPNG_MIPS_MMI_OPT=0 -DPNG_POWERPC_VSX_OPT=0'
-simd="$simd -DPNG_RISCV_RVV_OPT=0 -DPNG_LOONGARCH_LSX_OPT=0 -DPNG_INTEL_SSE_OPT=0"
-libpng_objects=
+set --
 for source in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset \
               pngtrans pngwio pngwrite pngwtran pngwutil; do
-    # shellcheck disable=SC2086
-    "$cc" -std=gnu99 -O1 -g -fno-omit-frame-pointer $sanitizers $simd \
+    "$cc" -std=gnu99 -O1 -g -fno-omit-frame-pointer "$sanitizers" \
+        -DPNG_ARM_NEON_OPT=0 -DPNG_MIPS_MSA_OPT=0 -DPNG_MIPS_MMI_OPT=0 -DPNG_POWERPC_VSX_OPT=0 \
+        -DPNG_RISCV_RVV_OPT=0 -DPNG_LOONGARCH_LSX_OPT=0 -DPNG_INTEL_SSE_OPT=0 \
         -I"$build/upstream" -c "$build/upstream/$source.c" -o "$build/$source.o"
-    libpng_objects="$libpng_objects $build/$source.o"
+    set -- "$@" "$build/$source.o"
 done
 rm -f "$build/libpng.a"
-# shellcheck disable=SC2086
-ar rcs "$build/libpng.a" $libpng_objects
+ar rcs "$build/libpng.a" "$@"
 
 # The Lean libraries: PngFfi (fuzz/ffi/Png/Ffi/: zlib, the smoke test and the unit harnesses'
 # modules), the oracle and the decoder it uses, and the spec library, of which the link needs
@@ -46,53 +44,50 @@ ar rcs "$build/libpng.a" $libpng_objects
 cd "$project"
 lake build PngFfi:static PngOracle:static PngDecoder:static PngSpec:static
 lean_prefix=$(lean --print-prefix)
-lean_libs=".lake/build/lib/liblibpng_PngFfi.a .lake/build/lib/liblibpng_PngOracle.a"
-lean_libs="$lean_libs .lake/build/lib/liblibpng_PngDecoder.a .lake/build/lib/liblibpng_PngSpec.a"
 
 # Our own C, compiled once and linked into every program: fuzz/ffi/*.c and fuzz/vm/*.c, by glob,
 # so that a task adds its C files without editing this script.
-cflags="-std=gnu11 -O1 -g -fno-omit-frame-pointer -Wall -Wextra $sanitizers"
-includes="-I$project/fuzz/unit -I$project/fuzz/ffi -I$build/upstream -I$lean_prefix/include"
-rm -rf "$build/obj"
+compile() { # SOURCE OBJECT
+    "$cc" -std=gnu11 -O1 -g -fno-omit-frame-pointer -Wall -Wextra "$sanitizers" \
+        -I"$project/fuzz/unit" -I"$project/fuzz/ffi" -I"$build/upstream" -I"$lean_prefix/include" \
+        -c "$1" -o "$2"
+}
+set --
 mkdir -p "$build/obj/ffi" "$build/obj/vm" "$build/obj/unit"
 for dir in ffi vm; do
     for source in fuzz/$dir/*.c; do
         [ -e "$source" ] || continue
         name=$(basename "$source" .c)
-        # shellcheck disable=SC2086
-        "$cc" $cflags $includes -c "$source" -o "$build/obj/$dir/$name.o"
+        compile "$source" "$build/obj/$dir/$name.o"
+        set -- "$@" "$build/obj/$dir/$name.o"
     done
 done
 
 # clang 14's ASan crashes at startup in some position-independent executables when the kernel
 # randomises mmap with 32 bits (vm.mmap_rnd_bits), so every program is linked -no-pie.
-link() { # OUTPUT SANITIZERS OBJECT
+link() { # OUTPUT SANITIZERS OBJECT...
     out=$1
     sanitize=$2
-    object=$3
-    set --
-    for o in "$build"/obj/ffi/*.o "$build"/obj/vm/*.o; do
-        if [ -e "$o" ]; then set -- "$@" "$o"; fi
-    done
-    # shellcheck disable=SC2086
-    "$cc" -no-pie -o "$out" $sanitize \
+    shift 2
+    "$cc" -no-pie -o "$out" "$sanitize" \
         -L"$lean_prefix/lib" -L"$lean_prefix/lib/lean" \
-        -Wl,--start-group "$object" "$@" $lean_libs "$build/libpng.a" \
+        -Wl,--start-group "$@" \
+        .lake/build/lib/liblibpng_PngFfi.a .lake/build/lib/liblibpng_PngOracle.a \
+        .lake/build/lib/liblibpng_PngDecoder.a .lake/build/lib/liblibpng_PngSpec.a \
+        "$build/libpng.a" \
         -lStd -lInit -lleanrt -lcadical -Wl,--end-group \
         -Wl,-Bstatic -lc++ -lc++abi -lunwind -Wl,-Bdynamic \
         -lz -lgmp -luv -lpthread -ldl -lm
 }
 
-# shellcheck disable=SC2086
-"$cc" $cflags $includes -c fuzz/ffi_smoke.c -o "$build/obj/ffi_smoke.o"
-link "$build/ffi_smoke" "$sanitizers" "$build/obj/ffi_smoke.o"
+compile fuzz/ffi_smoke.c "$build/obj/ffi_smoke.o"
+link "$build/ffi_smoke" "$sanitizers" "$build/obj/ffi_smoke.o" "$@"
 
 # Unit harnesses (README.md, "Unit harnesses"): every fuzz/unit/NAME_diff.c is built into
 # build/NAME_diff, so a harness is added by adding its files, and no list here names them.
 for source in fuzz/unit/*_diff.c; do
     [ -e "$source" ] || continue
     name=$(basename "$source" .c)
-    # shellcheck disable=SC2086
-    "$cc" $cflags $includes -c "$source" -o "$build/obj/unit/$name.o"
-    link "$build/$name" "-fsanitize=address,undefined,fuzzer" "$build/obj/unit/$name.o"
+    compile "$source" "$build/obj/unit/$name.o"
+    link "$build/$name" "-fsanitize=address,undefined,fuzzer" "$build/obj/unit/$name.o" "$@"
 done

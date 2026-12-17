@@ -26,9 +26,11 @@ FORBIDDEN = [
     (re.compile(r"\bset_option\s+linter\.[\w.]+\s+false\b"), "a linter is switched off: fix what it reports"),
     (re.compile(r"\bnative_decide\b"), "native_decide trusts the compiler: use decide, or #guard in a test"),
 ]
-# The oracle's API modules declare in Png.Oracle, Quirks in Png.Spec (it is `Png.Spec.Quirks`);
-# executables' roots and tests declare freely.
-NAMESPACE_OF = {"spec/Png/Spec/Quirks.lean": "Png.Spec"}
+# The oracle's API modules declare in Png.Oracle, Quirks in Png.Spec (it is `Png.Spec.Quirks`),
+# Header in Png.Spec (the structure is `Png.Spec.Header`, its functions in `Png.Spec.Header`:
+# `Png.Spec.Header.Header` would trip Mathlib's linter.dupNamespace); executables' roots and
+# tests declare freely.
+NAMESPACE_OF = {"spec/Png/Spec/Quirks.lean": "Png.Spec", "spec/Png/Spec/Header.lean": "Png.Spec"}
 FREE = re.compile(r"^(oracle/Png/Cli\.lean|tests/|fuzz/)")
 # A doc comment, then a `#` command other than #guard_msgs: Lean rejects it ("unexpected token").
 DOC_BEFORE_COMMAND = re.compile(r"/--(?:(?!-/).)*-/\s*(#(?!guard_msgs\b)\w+)", re.S)

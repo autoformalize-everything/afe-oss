@@ -25,6 +25,7 @@ open Bzip2.Oracle.Stream.Decompress.Output (Regs)
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
+set_option linter.unnecessarySeqFocus false
 
 /-- The facts about the block that keep the walk inside `tt` and the counts in 31 bits. -/
 structure Ctx.Good (c : Ctx) : Prop where
@@ -146,6 +147,239 @@ theorem e50 {t u : Nat} {k : UInt8} (hc : c.Ok) (hM : M c rb s0 s f) (G : c.Good
     exact k52 h _ (by un_slot) (by un_slot) (by un_slot) (keeps_write _ _ _)
   · un_br [zext_eq, eq_false h]
     exact k51 h _ (by un_slot) (by un_slot) (by un_slot) (keeps_write _ _ _)
+
+theorem i32_2 : BitVec.ofInt 32 2 = BitVec.ofNat 32 2 := by decide
+theorem i32_3 : BitVec.ofInt 32 3 = BitVec.ofNat 32 3 := by decide
+
+/-- Node 51, `bb546`: `c_k0 = k1; goto s_state_out_len_eq_one;` (`bzlib.c:643`). -/
+theorem e51 {r' : Regs} (hF : FK c st)
+    (h47 : st 47 = PoisonOr.value r'.k0.toBitVec)
+    (h49 : st 49 = PoisonOr.value (BitVec.ofNat 32 r'.walk.tPos))
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h48 : st 48 = PoisonOr.value (BitVec.ofNat 32 r'.walk.used))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail))
+    (k : ∀ st', FK c st' → P45 c st' r' → Ends env 45 st' s Q) :
+    Ends env 51 st s Q := by
+  un_step 51 [h47, h49, h21, h48, h60, h25, h26]
+  un_br [zext_byte]
+  refine k _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    un_slot <;> first | rfl | assumption
+
+/-- Node 52, `bb548`: `if (c_nblock_used == s_save_nblockPP) goto s_state_out_len_eq_one;`
+(`bzlib.c:645-646`). -/
+theorem e52 {r' : Regs} (hF : FK c st) (hu : r'.walk.used < 2 ^ 31) (hnb : c.nb + 1 < 2 ^ 31)
+    (h48 : st 48 = PoisonOr.value (BitVec.ofNat 32 r'.walk.used))
+    (h49 : st 49 = PoisonOr.value (BitVec.ofNat 32 r'.walk.tPos))
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h22 : st 22 = PoisonOr.value (BitVec.ofNat 32 r'.k0.toNat))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail))
+    (k45 : r'.walk.used = c.nb + 1 → ∀ st', FK c st' → P45 c st' r' → Ends env 45 st' s Q)
+    (k53 : r'.walk.used ≠ c.nb + 1 → ∀ st', Keeps st st' [13, 14, 15, 16, 17, 18, 19] →
+      Ends env 53 st' s Q) :
+    Ends env 52 st s Q := by
+  un_step 52 [hF.nb1, h48, h49, h21, h22, h60, h25, h26]
+  by_cases h : r'.walk.used = c.nb + 1
+  · un_br [eq32 r'.walk.used (c.nb + 1) (by omega) (by omega),
+      beq32 r'.walk.used (c.nb + 1) (by omega) (by omega), eq_true h]
+    refine k45 h _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      un_slot <;> first | rfl | assumption
+  · un_br [eq32 r'.walk.used (c.nb + 1) (by omega) (by omega),
+      beq32 r'.walk.used (c.nb + 1) (by omega) (by omega), eq_false h]
+    exact k53 h _ (keeps_write _ _ _)
+
+/-- Node 53, `bb551`: the bound check of `BZ_GET_FAST_C(k1)` (`bzlib.c:648`), which does not
+fire. -/
+theorem e53 {t : Nat} (G : c.Good) (hF : FK c st)
+    (h49 : st 49 = PoisonOr.value (BitVec.ofNat 32 t)) (ht : t < c.tt.size)
+    (k : ∀ st', Keeps st st' [35] → Ends env 54 st' s Q) :
+    Ends env 53 st s Q := by
+  un_step 53 [hF.bs, h49]
+  un_br [bound_ok G ht]
+  exact k _ (keeps_write _ _ _)
+
+/-- Node 54, `bb555`: `BZ_GET_FAST_C(k1); c_nblock_used++;
+if (c_nblock_used == s_save_nblockPP) continue;` (`bzlib.c:648-649`). -/
+theorem e54 {t u : Nat} {r' : Regs} (hc : c.Ok) (hM : M c rb s0 s f) (G : c.Good)
+    (hF : FK c st) (h49 : st 49 = PoisonOr.value (BitVec.ofNat 32 t))
+    (h48 : st 48 = PoisonOr.value (BitVec.ofNat 32 u)) (ht : t < c.tt.size)
+    (hu : u + 1 < 2 ^ 31) (hnb : c.nb + 1 < 2 ^ 31)
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h22 : st 22 = PoisonOr.value (BitVec.ofNat 32 r'.k0.toNat))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail))
+    (htp : r'.walk.tPos = (c.tt[t]! >>> 8).toNat) (hus : r'.walk.used = u + 1)
+    (hl : r'.len = 2)
+    (k41 : u + 1 = c.nb + 1 → ∀ st', FK c st' → P41 c st' r' → Ends env 41 st' s Q)
+    (k55 : u + 1 ≠ c.nb + 1 → ∀ st',
+      st' 51 = PoisonOr.value (c.tt[t]! &&& 0xff).toUInt8.toBitVec →
+      st' 52 = PoisonOr.value (BitVec.ofNat 32 (c.tt[t]! >>> 8).toNat) →
+      st' 50 = PoisonOr.value (BitVec.ofNat 32 (u + 1)) →
+      Keeps st st' [1, 2, 3, 4, 5, 6, 7, 8, 51, 52, 50] → Ends env 55 st' s Q) :
+    Ends env 54 st s Q := by
+  un_step 54 [h49, hF.tt, h48, hF.nb1, h21, h22, h60, h25, h26]
+  simp only [get_tt hc hM G ht, PoisonOr.value_bind, low_byte, ge32_8, link_bits,
+    saddOverflow_one u hu, add_one32, Bool.false_eq_true, ↓reduceIte]
+  by_cases h : u + 1 = c.nb + 1
+  · un_br [eq32 (u + 1) (c.nb + 1) (by omega) (by omega),
+      beq32 (u + 1) (c.nb + 1) (by omega) (by omega), eq_true h]
+    refine k41 h _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      un_slot <;> simp only [htp, hus, hl, i32_2] <;> first | rfl | assumption
+  · un_br [eq32 (u + 1) (c.nb + 1) (by omega) (by omega),
+      beq32 (u + 1) (c.nb + 1) (by omega) (by omega), eq_false h]
+    exact k55 h _ (by un_slot) (by un_slot) (by un_slot) (keeps_write _ _ _)
+
+/-- Node 55, `bb565`: `if (k1 != c_k0) { c_k0 = k1; continue; };` (`bzlib.c:650`). -/
+theorem e55 {b k : UInt8} (h51 : st 51 = PoisonOr.value b.toBitVec)
+    (h22 : st 22 = PoisonOr.value (BitVec.ofNat 32 k.toNat))
+    (k56 : b ≠ k → Ends env 56 st s Q) (k57 : b = k → Ends env 57 st s Q) :
+    Ends env 55 st s Q := by
+  un_step 55 [h51, h22]
+  by_cases h : b = k
+  · un_br [zext_eq, eq_true h, write_nil]
+    exact k57 h
+  · un_br [zext_eq, eq_false h, write_nil]
+    exact k56 h
+
+/-- Node 56, `bb568`: `c_k0 = k1; continue;` with `c_state_out_len = 2` (`bzlib.c:650`). -/
+theorem e56 {r' : Regs} (hF : FK c st)
+    (h51 : st 51 = PoisonOr.value r'.k0.toBitVec)
+    (h52 : st 52 = PoisonOr.value (BitVec.ofNat 32 r'.walk.tPos))
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h50 : st 50 = PoisonOr.value (BitVec.ofNat 32 r'.walk.used))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail)) (hl : r'.len = 2)
+    (k : ∀ st', FK c st' → P41 c st' r' → Ends env 41 st' s Q) :
+    Ends env 56 st s Q := by
+  un_step 56 [h51, h52, h21, h50, h60, h25, h26]
+  un_br [zext_byte]
+  refine k _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    un_slot <;> (try simp only [hl, i32_2]) <;> first | rfl | assumption
+
+/-- Node 57, `bb570`: the bound check of `BZ_GET_FAST_C(k1)` (`bzlib.c:652`). -/
+theorem e57 {t : Nat} (G : c.Good) (hF : FK c st)
+    (h52 : st 52 = PoisonOr.value (BitVec.ofNat 32 t)) (ht : t < c.tt.size)
+    (k : ∀ st', Keeps st st' [35] → Ends env 58 st' s Q) :
+    Ends env 57 st s Q := by
+  un_step 57 [hF.bs, h52]
+  un_br [bound_ok G ht]
+  exact k _ (keeps_write _ _ _)
+
+/-- Node 58, `bb574`: `BZ_GET_FAST_C(k1); c_nblock_used++;
+if (c_nblock_used == s_save_nblockPP) continue;` (`bzlib.c:652-653`). -/
+theorem e58 {t u : Nat} {r' : Regs} (hc : c.Ok) (hM : M c rb s0 s f) (G : c.Good)
+    (hF : FK c st) (h52 : st 52 = PoisonOr.value (BitVec.ofNat 32 t))
+    (h50 : st 50 = PoisonOr.value (BitVec.ofNat 32 u)) (ht : t < c.tt.size)
+    (hu : u + 1 < 2 ^ 31) (hnb : c.nb + 1 < 2 ^ 31)
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h22 : st 22 = PoisonOr.value (BitVec.ofNat 32 r'.k0.toNat))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail))
+    (htp : r'.walk.tPos = (c.tt[t]! >>> 8).toNat) (hus : r'.walk.used = u + 1)
+    (hl : r'.len = 3)
+    (k41 : u + 1 = c.nb + 1 → ∀ st', FK c st' → P41 c st' r' → Ends env 41 st' s Q)
+    (k59 : u + 1 ≠ c.nb + 1 → ∀ st',
+      st' 54 = PoisonOr.value (c.tt[t]! &&& 0xff).toUInt8.toBitVec →
+      st' 55 = PoisonOr.value (BitVec.ofNat 32 (c.tt[t]! >>> 8).toNat) →
+      st' 53 = PoisonOr.value (BitVec.ofNat 32 (u + 1)) →
+      Keeps st st' [1, 2, 3, 4, 5, 6, 7, 8, 54, 55, 53] → Ends env 59 st' s Q) :
+    Ends env 58 st s Q := by
+  un_step 58 [h52, hF.tt, h50, hF.nb1, h21, h22, h60, h25, h26]
+  simp only [get_tt hc hM G ht, PoisonOr.value_bind, low_byte, ge32_8, link_bits,
+    saddOverflow_one u hu, add_one32, Bool.false_eq_true, ↓reduceIte]
+  by_cases h : u + 1 = c.nb + 1
+  · un_br [eq32 (u + 1) (c.nb + 1) (by omega) (by omega),
+      beq32 (u + 1) (c.nb + 1) (by omega) (by omega), eq_true h]
+    refine k41 h _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      un_slot <;> simp only [htp, hus, hl, i32_3] <;> first | rfl | assumption
+  · un_br [eq32 (u + 1) (c.nb + 1) (by omega) (by omega),
+      beq32 (u + 1) (c.nb + 1) (by omega) (by omega), eq_false h]
+    exact k59 h _ (by un_slot) (by un_slot) (by un_slot) (keeps_write _ _ _)
+
+/-- Node 59, `bb584`: `if (k1 != c_k0) { c_k0 = k1; continue; };` (`bzlib.c:654`). -/
+theorem e59 {b k : UInt8} (h54 : st 54 = PoisonOr.value b.toBitVec)
+    (h22 : st 22 = PoisonOr.value (BitVec.ofNat 32 k.toNat))
+    (k60 : b ≠ k → Ends env 60 st s Q) (k61 : b = k → Ends env 61 st s Q) :
+    Ends env 59 st s Q := by
+  un_step 59 [h54, h22]
+  by_cases h : b = k
+  · un_br [zext_eq, eq_true h, write_nil]
+    exact k61 h
+  · un_br [zext_eq, eq_false h, write_nil]
+    exact k60 h
+
+/-- Node 60, `bb587`: `c_k0 = k1; continue;` with `c_state_out_len = 3` (`bzlib.c:654`). -/
+theorem e60 {r' : Regs} (hF : FK c st)
+    (h54 : st 54 = PoisonOr.value r'.k0.toBitVec)
+    (h55 : st 55 = PoisonOr.value (BitVec.ofNat 32 r'.walk.tPos))
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h53 : st 53 = PoisonOr.value (BitVec.ofNat 32 r'.walk.used))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail)) (hl : r'.len = 3)
+    (k : ∀ st', FK c st' → P41 c st' r' → Ends env 41 st' s Q) :
+    Ends env 60 st s Q := by
+  un_step 60 [h54, h55, h21, h53, h60, h25, h26]
+  un_br [zext_byte]
+  refine k _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    un_slot <;> (try simp only [hl, i32_3]) <;> first | rfl | assumption
+
+/-- Node 61, `bb589`: the bound check of `BZ_GET_FAST_C(k1)` (`bzlib.c:656`). -/
+theorem e61 {t : Nat} (G : c.Good) (hF : FK c st)
+    (h55 : st 55 = PoisonOr.value (BitVec.ofNat 32 t)) (ht : t < c.tt.size)
+    (k : ∀ st', Keeps st st' [35] → Ends env 62 st' s Q) :
+    Ends env 61 st s Q := by
+  un_step 61 [hF.bs, h55]
+  un_br [bound_ok G ht]
+  exact k _ (keeps_write _ _ _)
+
+/-- Node 62, `bb593`: `BZ_GET_FAST_C(k1); c_nblock_used++; c_state_out_len = ((Int32)k1) + 4;`
+and the bound check of `BZ_GET_FAST_C(c_k0)` (`bzlib.c:656-659`). -/
+theorem e62 {t u : Nat} (hc : c.Ok) (hM : M c rb s0 s f) (G : c.Good) (hF : FK c st)
+    (h55 : st 55 = PoisonOr.value (BitVec.ofNat 32 t))
+    (h53 : st 53 = PoisonOr.value (BitVec.ofNat 32 u)) (ht : t < c.tt.size)
+    (hu : u + 1 < 2 ^ 31)
+    (k : ∀ st', st' 56 = PoisonOr.value (BitVec.ofNat 32 (c.tt[t]! >>> 8).toNat) →
+      st' 57 = PoisonOr.value (BitVec.ofNat 32 (u + 1)) →
+      st' 59 = PoisonOr.value (BitVec.ofNat 32 ((c.tt[t]! &&& 0xff).toUInt8.toNat + 4)) →
+      Keeps st st' [35, 56, 57, 59] → Ends env 63 st' s Q) :
+    Ends env 62 st s Q := by
+  have hb := (c.tt[t]! &&& 0xff).toUInt8.toNat_lt
+  un_step 62 [h55, hF.tt, h53, hF.bs]
+  simp only [get_tt hc hM G ht, PoisonOr.value_bind, low_byte, ge32_8, link_bits,
+    saddOverflow_one u hu, add_one32, zext_byte,
+    saddOverflow_four _ (show (c.tt[t]! &&& 0xff).toUInt8.toNat + 4 < 2 ^ 31 by omega),
+    add_four32, Bool.false_eq_true, ↓reduceIte]
+  un_br [bound_ok G (G.links t ht)]
+  exact k _ (by un_slot) (by un_slot) (by un_slot) (keeps_write _ _ _)
+
+/-- Node 63, `bb606`: `BZ_GET_FAST_C(c_k0); c_nblock_used++;` (`bzlib.c:659-660`), back to the
+top of the loop. -/
+theorem e63 {t u : Nat} {r' : Regs} (hc : c.Ok) (hM : M c rb s0 s f) (G : c.Good)
+    (hF : FK c st) (h56 : st 56 = PoisonOr.value (BitVec.ofNat 32 t))
+    (h57 : st 57 = PoisonOr.value (BitVec.ofNat 32 u)) (ht : t < c.tt.size)
+    (hu : u + 1 < 2 ^ 31)
+    (h21 : st 21 = PoisonOr.value (outp c r'.out.size))
+    (h59 : st 59 = PoisonOr.value (BitVec.ofNat 32 r'.len))
+    (h60 : st 60 = PoisonOr.value r'.ch.toBitVec)
+    (h25 : st 25 = PoisonOr.value r'.crc.toBitVec)
+    (h26 : st 26 = PoisonOr.value (BitVec.ofNat 32 r'.avail))
+    (htp : r'.walk.tPos = (c.tt[t]! >>> 8).toNat) (hus : r'.walk.used = u + 1)
+    (hk0 : r'.k0 = (c.tt[t]! &&& 0xff).toUInt8)
+    (k41 : ∀ st', FK c st' → P41 c st' r' → Ends env 41 st' s Q) :
+    Ends env 63 st s Q := by
+  un_step 63 [h56, hF.tt, h57, h21, h59, h60, h25, h26]
+  simp only [get_tt hc hM G ht, PoisonOr.value_bind, low_byte, ge32_8, link_bits,
+    saddOverflow_one u hu, add_one32, zext_byte, Bool.false_eq_true, ↓reduceIte]
+  un_br [ite_true]
+  refine k41 _ (hF.keep (keeps_write _ _ _) (by decide)) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    un_slot <;> (try simp only [htp, hus, hk0]) <;> first | rfl | assumption
 
 end
 

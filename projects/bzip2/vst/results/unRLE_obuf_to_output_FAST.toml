@@ -4,5 +4,20 @@ theorems = ["Bzip2VST.Fn.unRLE_obuf_to_output_FAST.L0.ingested"]
 oracle = ""
 preconditions = []
 uses = []
-blocked = "L1: VST cannot verify a reachable goto. Its rule semax_goto (VST/floyd/SeparationLogicAsLogic.v) has precondition FF and semax_Sgoto_inv shows every proof of Sgoto needs one; this function's Clight has 5 reachable goto(s). Lifting this needs a toolchain change (a goto rule in VST, or restructured C), which is not a function task."
-notes = "Clight: Bzip2VST.Clight.bzlib.f_unRLE_obuf_to_output_FAST (clight/bzlib.v), from upstream/bzlib.c:535-682."
+blocked = """
+L1 requires verifying reachable Sgoto statements in the non-randomised branch. Floyd's
+semax_goto rule (VST/floyd/SeparationLogicAsLogic.v:264) has precondition FF, and
+semax_Sgoto_inv (VST/floyd/SeparationLogicAsLogic.v:851-852) requires a view shift to FF
+from the precondition together with the type-environment and function-identifier assertions.
+The fast decompression caller reaches the jumps at `bzlib.c:646` and `bzlib.c:638` on a
+one-byte block with one byte of output space. They compile to Sgoto in clight/bzlib.v:7529
+and clight/bzlib.v:7463, respectively.
+"""
+notes = """
+L0 establishes that the program defines Bzip2VST.Clight.bzlib.f_unRLE_obuf_to_output_FAST
+as generated from `bzlib.c:535-682`. A coverage run on the vendored C compressed the byte
+A with BZ2_bzBuffToBuffCompress, then called BZ2_bzDecompress after initialization with
+verbosity = 0 and small = 0. The call returned BZ_STREAM_END, wrote A, and executed the
+fast call at `bzlib.c:822` and both cited jumps once.
+"""
+followups = ["Extend the VST toolchain with a Floyd rule for reachable Clight goto statements."]

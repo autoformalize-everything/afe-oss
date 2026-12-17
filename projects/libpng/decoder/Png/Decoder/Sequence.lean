@@ -21,8 +21,14 @@ by default (`pngread.c:61-62`).
 
 * **IHDR** (`png-3.md §11.2.1`) comes first and once, and its 13 bytes are a valid header
   (`Png.Decoder.Header.parse`). With `q.allowUnknownBeforeIhdr` unknown ancillary chunks may come
-  before it (`png_handle_chunk`, `pngrutil.c:3132-3144`: the APNG chunks acTL, fcTL and fdAT
-  count as unknown there); any other chunk before it is an error.
+  before it; any other chunk before it is an error. This is the task's model of Table 7: a type
+  that is not a row of `placement` is unknown, and the APNG chunks acTL, fcTL and fdAT are unknown
+  to a decoder of static images (`png-3.md §13.1`). libpng's dispatcher (`png_handle_chunk`,
+  `pngrutil.c:3132-3144`) sends a type without a handler to `png_handle_unknown`, and any type with
+  a handler to the "missing IHDR" error. In the default build that includes oFFs, pCAL and sCAL
+  (handlers `pngrutil.c:2120-2123`, `pngrutil.c:2146-2150`, `pngrutil.c:2270-2274`; dispatch rows
+  `pngrutil.c:3082-3090`, `pngpriv.h:985-989`), which this model, having no row for them, keeps
+  before IHDR under the quirk although libpng rejects them.
 * **PLTE** (`png-3.md §11.2.2`) comes before the first IDAT, once, and whether it may be there at
   all and what it holds is `Png.Decoder.Palette.plte`'s. An indexed image needs one before its
   first IDAT, and a PLTE that is out of place, repeated or invalid is an error there. In an
@@ -38,8 +44,10 @@ by default (`pngread.c:61-62`).
   consecutive run of at least one chunk. A chunk of another type ends the run, and an IDAT after
   that is an error, or with `q.ignoreLateIdat` is dropped. The progressive reader reports a benign
   error (`png_push_read_chunk`, `pngpread.c:228-229`) and requires the compressed stream to have
-  ended before handling an intervening chunk (`pngpread.c:420-427`). A wrong CRC in an IDAT is an
-  error.
+  ended before handling an intervening chunk (`pngpread.c:420-427`); the payload of the late IDAT
+  is then skipped, as the loop of `png_process_IDAT_data` runs only while the stream has not ended
+  (`pngpread.c:508-516`), and its CRC is still checked (`pngpread.c:486-493`). A wrong CRC in an
+  IDAT is an error.
 * **IEND** (`png-3.md §11.2.4`) comes last and once, after an IDAT, with no data, or with
   `q.ignoreIendData` with data (`png_handle_IEND`, `pngrutil.c:1091-1105`). A wrong CRC is an
   error, or with `q.ignoreIendCrc` it is not (`pngrutil.c:1101`).
@@ -58,9 +66,12 @@ by default (`pngread.c:61-62`).
   fdAT. Libpng has no handlers for them (`pngrutil.c:2980-2982`) and dispatches them through
   `png_handle_unknown` before checking placement or multiplicity (`pngrutil.c:3132-3136`).
 * **The CRC** of an ancillary chunk: a wrong one is an error, or with `q.ignoreAncillaryCrc` the
-  chunk is dropped as if absent (for example, `png_handle_bKGD`, `pngrutil.c:1816-1817`), and then a
-  later copy is no repeat and a PLTE after it is in place. The PLTE of a truecolour image with a
-  wrong CRC is used with `q.useBadCrcPlteInRgb` (`pngrutil.c:1048-1051`) and an error without;
+  chunk is dropped as if absent (`png-3.md §13.1`: a CRC mismatch in an ancillary chunk may be
+  ignored). libpng's CRC check returns the mismatch after a warning for an ancillary chunk with the
+  default flags (`png_crc_finish`, `pngrutil.c:342-354`) and the handler then drops the chunk (for
+  example, `png_handle_bKGD`, `pngrutil.c:1816-1817`). A later copy is
+  no repeat and a PLTE after it is in place. The PLTE of a truecolour image with a wrong CRC is
+  used with `q.useBadCrcPlteInRgb` (`pngrutil.c:1048-1051`) and an error without;
   the PLTE of an indexed image, IHDR and IDAT are an error (`png-3.md §13.1`: a CRC mismatch may
   be regarded as fatal).
 
@@ -72,7 +83,14 @@ by default (`pngread.c:61-62`).
 * The sequence retains tRNS chunks that pass the sequence and CRC checks. The image decoder
   applies `Png.Decoder.Palette.trns` to their payloads. The sequence drops a bKGD when
   `Png.Decoder.Palette.bkgd` returns `false`. With duplicate recovery enabled, only accepted
-  tRNS and bKGD payloads occupy a slot, following libpng's seen set (`pngrutil.c:3219-3222`).
+  tRNS and bKGD payloads occupy a slot, following libpng's seen set, which records only chunks that
+  were handled (`pngrutil.c:3204-3222`). The seen set is a model of that for these two rows only:
+  for the other ancillary rows a slot is taken by any chunk that passes placement and CRC, whereas
+  libpng checks the minimum length first (`pngrutil.c:3060`, `pngrutil.c:3163-3164`), so an empty
+  gAMA occupies the slot here and not there. For an indexed bKGD, `Png.Decoder.Palette.bkgd` tests
+  only the length, as its contract requires, whereas libpng's handler rejects an index beyond the
+  palette before recording the chunk (`pngrutil.c:1824-1834`, `pngrutil.c:3219-3222`); with a
+  one-entry palette this model keeps index 1 and drops a later index 0 as a duplicate.
   With duplicate recovery disabled, the single-chunk limit counts occurrences by type.
 * Table 7 is data: `placement`, an `Array` of one `Placement` per chunk of the table, found by
   its type bytes. The chunks of the table seen so far are a bit set, `UInt64`, by row index.
@@ -120,7 +138,8 @@ private def row (s : String) (multiple : Multiple := .no)
 
 /-- Table 7 of `png-3.md §5.6`, the ancillary chunks (`id="table53"` in `standard/png-3.html`),
 in the order of the table. The rows of the APNG chunks acTL, fcTL and fdAT are there for fidelity
-to the table, but `step` never consults them: libpng treats those chunks as unknown (`isApng`). -/
+to the table, but `step` never consults them: this decoder reads static images, so those chunks are
+unknown to it and `png-3.md §13.1` has it keep an unknown ancillary chunk (`isApng`). -/
 def placement : Array Placement := #[
   row "acTL" (beforeIdat := true),
   row "cHRM" (beforePlte := true) (beforeIdat := true),
@@ -151,9 +170,10 @@ def placementRow (type : List UInt8) : Option (Nat × Placement) :=
   | some i => placement[i]?.map (i, ·)
   | none => none
 
-/-- Whether libpng has no reader for the type, so that it is an unknown chunk to it, with no
-placement or multiplicity check: acTL, fcTL and fdAT, the APNG chunks (`pngrutil.c:2980-2982`,
-`pngrutil.c:3132-3136`). They are not placed by `placement` in `step`. -/
+/-- Whether the type is one of the APNG chunks acTL, fcTL and fdAT, which a decoder of static
+images treats as unknown, with no placement or multiplicity check (`png-3.md §13.1`; libpng does
+the same, `pngrutil.c:2980-2982`, `pngrutil.c:3132-3136`). They are not placed by `placement` in
+`step`. -/
 def isApng (type : List UInt8) : Bool :=
   type == [97, 99, 84, 76] || type == [102, 99, 84, 76] || type == [102, 100, 65, 84]
 
@@ -201,7 +221,8 @@ structure State where
 abbrev Step := Option (State × Bool)
 
 /-- The chunk is dropped, with the state unchanged, as if it were absent; with a wrong CRC and
-`q.ignoreAncillaryCrc` off it is an error (`pngrutil.c:311-357`). -/
+`q.ignoreAncillaryCrc` off it is an error (`png-3.md §13.1`). With the quirk, libpng warns and
+returns the mismatch (`pngrutil.c:342-354`). -/
 def dropChunk (q : Quirks) (st : State) (c : Chunk) : Step :=
   if !c.crcOk && !q.ignoreAncillaryCrc then none else some (st, false)
 
@@ -293,7 +314,9 @@ def step (q : Quirks) (st : State) (c : Chunk) : Step :=
           | some h => some ({ st with header := some h }, true)
     else match st.header with
       | none =>
-        -- before IHDR (`pngrutil.c:3132-3144`)
+        -- before IHDR: only unknown ancillary chunks, a type outside Table 7 or an APNG chunk
+        -- (`q.allowUnknownBeforeIhdr`; libpng, `pngrutil.c:3132-3144`, also rejects oFFs, pCAL
+        -- and sCAL here, which this model treats as unknown)
         if q.allowUnknownBeforeIhdr && !isCritical c.type &&
             (isApng c.type || (placementRow c.type).isNone) then
           readUnknown q st c
@@ -301,8 +324,8 @@ def step (q : Quirks) (st : State) (c : Chunk) : Step :=
       | some h =>
         if c.type == idatType then readIdat q st c
         else if c.type == plteType then readPlte q st h c
-        -- acTL, fcTL and fdAT have no reader in libpng: unknown, kept at any place
-        -- (`pngrutil.c:2980-2982`, `pngrutil.c:3132-3136`)
+        -- acTL, fcTL and fdAT are unknown to a decoder of static images: kept at any place
+        -- (`png-3.md §13.1`)
         else if isApng c.type then readUnknown q st c
         else match placementRow c.type with
           | some (i, p) => readAncillary q st h c i p

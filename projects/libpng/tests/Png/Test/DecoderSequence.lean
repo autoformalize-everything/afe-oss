@@ -1,3 +1,4 @@
+import Png.Decoder.Chunk
 import Png.Decoder.Sequence
 import Png.Spec.Quirks
 

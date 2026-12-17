@@ -10,7 +10,7 @@ state with the walk), the bytes `r.out` written, and the counters `total_out` at
 Nodes here: 1 `bb34` (the top of `while (True)`), 2 `bb35` (`if (s->strm->avail_out == 0) return
 False;`, `bzlib.c:545`), 3 (`if (s->state_out_len == 0) break;`, `bzlib.c:546`), 4 (one byte,
 `bzlib.c:547-552`), 5 and 6 (`if (s->strm->total_out_lo32 == 0) s->strm->total_out_hi32++;`,
-`bzlib.c:553`), 7 (back to 2). `rinner` is the inner loop, by induction on the bytes it writes.
+`bzlib.c:553`), 7 (back to 2). `rinner` is the inner loop, by induction on `state_out_len`.
 
 `un_run2` rewrites with `value_bind_p`, a copy of `PoisonOr.value_bind` whose proof is not `rfl`.
 With the `rfl` lemma `simp` records no step for a `bind` it removes, and the kernel then has to

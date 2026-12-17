@@ -29,7 +29,7 @@ set_option linter.unnecessarySeqFocus false
 
 /-- The facts about the block that keep the walk inside `tt` and the counts in 31 bits. -/
 structure Ctx.Good (c : Ctx) : Prop where
-  /-- `blockSize100k ≤ 9` (`decompress.c:149-151` keeps it in `1..9`). -/
+  /-- `blockSize100k ≤ 9` (`decompress.c:207-209` keeps it in `1..9`). -/
   bs : c.bs ≤ 9
   /-- `tt` has room for the block: `tt` is `blockSize100k * 100000` words (`decompress.c:218`),
   and the Oracle's `tt` is its first `nblock` words. -/

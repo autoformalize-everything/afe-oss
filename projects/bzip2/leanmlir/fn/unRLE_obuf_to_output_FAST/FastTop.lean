@@ -24,7 +24,7 @@ set_option linter.unusedSimpArgs false
 1 or 0); `next_out` is the output buffer `c.po`, `avail_out` its size `c.av`. The walk is inside
 `tt` and at most two steps past the block's end, `state_out_len` is an `Int32`, and in a
 randomised block `rNToGo` and `rTPos` hold the mask's state (they are not set for other blocks,
-`decompress.c:579-583`). -/
+`decompress.c:574-577`). -/
 structure Holds (c : Ctx) (rb : BitVec 8) (f0 : Fl) (o : State) : Prop where
   tt : c.tt = o.tt
   nb : c.nb = o.nblock
@@ -180,8 +180,8 @@ theorem init_62 (X : Env) (p : Pointer) :
 
 /-- On a block that is not randomised, `sem X` returns (no UB, and it terminates: `Fn.run` is UB
 on a run that does not return) with what `Post` says for the Oracle's
-`Output.run false o avail_out`. This is half of the function: the randomised loop
-(`bzlib.c:540-587`) is not proved, so it is not the record's top theorem. -/
+`Output.run false o avail_out`. This is the plain half of the function; `refines`
+(`RandTop.lean`) adds the randomised loop (`bzlib.c:540-587`) and is the record's top theorem. -/
 theorem plain_refines (X : Env) (s : GlobalState) (c : Ctx) (rb : BitVec 8) (f0 : Fl) (o : State)
     (hc : c.Ok) (G : c.Good) (hM : M c rb s s f0) (hH : Holds c rb f0 o)
     (ho : o.randomised = false) (hT : X.global "BZ2_crc32Table" = PoisonOr.value c.pc) :

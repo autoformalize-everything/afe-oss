@@ -16,11 +16,11 @@ import ProofLib.IPM
 /-!
 # `BZ2_hbMakeCodeLengths` (`huffman.c:63-148`) over its AArch64 machine code, model level
 
-`hbMakeCodeLengths_model` is `AbiCallOk` for the 1428 bytes clang emits for the function, with
-`modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`, the Oracle's
-`makeCodeLengths` copied), `freq` is unchanged. `Proof.lean` shows `mcl` is the Oracle's
-function and so derives the result for `Spec.hbMakeCodeLengthsSpec`. (The Oracle is not a Lean
-`module`, so it cannot be imported here.)
+`hbMakeCodeLengths_model` is `AbiCallOk` for the 960 bytes (240 instructions) clang emits for the
+function, with `modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`,
+the Oracle's `makeCodeLengths` copied), `freq` is unchanged. `Proof.lean` shows `mcl` is the
+Oracle's function and so derives the result for `Spec.hbMakeCodeLengthsSpec`. (The Oracle is not
+a Lean `module`, so it cannot be imported here.)
 
 The blocks are put together here from the lemmas of the other files:
 
@@ -28,14 +28,17 @@ The blocks are put together here from the lemmas of the other files:
   0), `weight` (`Int32[516]`, offset 2064), `heap` (`Int32[260]`, offset 4128) and 8 bytes it
   never touches; the arrays are given any contents (`iMaterialize`, `exists_wordsBytes`) and
   handed back uninitialised at the return (`ptsTo_uninit_of_full`);
-* 0 to 4 (`Entry.lean`, `entry`): `huffman.c:79-80`, then the outer loop's head, block 5;
+* 0 to 4 (`Entry.lean`, `entry`): `huffman.c:79-80` and the sentinels of `huffman.c:87-89`
+  (hoisted by clang), then the outer loop's head, block 5;
 * 5 to 52 (`Run.lean`, `outer_run`): the outer loop `huffman.c:82-147`, by strong induction on
   the leaves' total count, then block 53;
 * 53 (`ret53`): `huffman.c:148`, the return.
 
-`memset` (block 5, `huffman.c:86-89` compiled to a call) is the one callee that runs: the two
-`AssertH` calls (`huffman.c:98`, `112`) are unreachable when `1 ≤ alphaSize ≤ 258`
-(`Head.lean`: `block12`, `block43`, and blocks 14 and 15 inside `pass_run`).
+`memset` (block 5: clang's form of `parent[i] = -1`, `huffman.c:92`, for `i = 1 .. alphaSize`) is
+the one callee that runs: the two `AssertH` calls (`huffman.c:98`, `112`) are unreachable when
+`1 ≤ alphaSize ≤ 258` (`Head.lean`: from block 12 the run never reaches the call of block 13,
+nor from block 43 the call of block 44), so the proof needs no contract for
+`BZ2_bz__AssertH__fail`.
 -/
 
 public section
@@ -48,7 +51,7 @@ open Arm64 Arm64.Process AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.IR VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Huffman Bzip2ProofLib.Decomp.BZ2_hbMakeCodeLengths
 
-/-- `UChar len[]` holding the lengths `L`, each mod `2 ^ 8` (`len[i-1] = j`, `huffman.c:122`). -/
+/-- `UChar len[]` holding the lengths `L`, each mod `2 ^ 8` (`len[i-1] = j`, `huffman.c:119`). -/
 @[expose] def lenBytes (L : Array Nat) : List (BitVec 8) := L.toList.map (BitVec.ofNat 8)
 
 /-- `void BZ2_hbMakeCodeLengths(UChar *len, Int32 *freq, Int32 alphaSize, Int32 maxLen)` in
@@ -73,8 +76,9 @@ part of `AbiCallOk`. -/
 
 /-! ## The frame -/
 
-/-- clang's alloca (`hbMakeCodeLengthsIR.allocas = [5176]`): `parent` at 0, `weight` at 2064,
-`heap` at 4128 (the offsets of Block 2's, 8's and 5's addresses), 8 bytes unused. -/
+/-- clang's alloca (`hbMakeCodeLengthsIR.allocas = [5176]`): `parent` (2064 bytes) at 0,
+`weight` (2064 bytes) at 2064, `heap` (1040 bytes) at 4128, the addresses the blocks use, and 8
+bytes no block touches. -/
 theorem frame_split (b : BitVec 64) :
     ptsToUninit b 5176 = (ptsToUninit b 2064 ∗ ptsToUninit (b + 2064#64) 2064 ∗
       ptsToUninit (b + 4128#64) 1040 ∗ ptsToUninit (b + 5168#64) 8) := by

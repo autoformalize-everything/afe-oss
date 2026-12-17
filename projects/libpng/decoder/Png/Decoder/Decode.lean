@@ -17,7 +17,8 @@ import Png.Decoder.Zlib
 The names and types are those of the spec's module, and `libpng/proofs/decode` proves
 `decodeWith` equal to it, stage by stage; nothing is proved here. The decoder is written from the
 standard: it follows `png-3.md`, and where libpng's behaviour differs from it, the `Quirks`
-argument says so, through the part that reads the datastream there (`docs/DEVIATIONS.md`).
+argument says so (`docs/DEVIATIONS.md`). The parts below take the `Quirks` they need; this module
+passes it on and reads one field itself, `allowIndexBeyondPalette`.
 
 ## The pipeline
 
@@ -40,8 +41,8 @@ argument says so, through the part that reads the datastream there (`docs/DEVIAT
    `Png.Decoder.Filter.unfilter` (`png-3.md §9.2`: filters work on bytes, not pixels, and the
    scanline before the first of a reduced image is zeros), with the bytes per pixel of
    `Png.Decoder.Filter.bytesPerPixel`, and unpacked by `Png.Decoder.Scanline.unpackRow` into
-   `width * channels` samples a row (`png-3.md §7.2`). An empty pass has no scanlines and no filter
-   type bytes (`png-3.md §9.1`, `png-3.md §13.10`).
+   `width * channels` samples a row (`png-3.md §7.2`). An empty pass has no filter type bytes, so it
+   takes no bytes of the data (`png-3.md §9.1`, `png-3.md §13.10`).
 7. A non-interlaced image is its one pass; an Adam7 image is put back together by
    `Png.Decoder.Adam7.deinterlace` from the seven reduced images of pixels (`png-3.md §8.1`), a
    pixel being the list of its samples.
@@ -60,10 +61,11 @@ The spec has no limit on the size of an image beyond the four-byte integers of t
 (`png-3.md §7.1`: below `2 ^ 31`). libpng's default configuration has one, which `Limits` carries
 and `decodeWith` checks against the header: a width or height above its user limit is an invalid
 IHDR (`png_check_IHDR`, `png.c:2010-2040`; the limits of a new read structure are set in
-`png_create_png_struct`, `png.c:276-277`). `decode` is `decodeWith Limits.libpng`, since the
-comparison with the oracle runs libpng in its default configuration. With limits of `2 ^ 31 - 1`,
-which no header exceeds, `decodeWith` is the spec's `decode`: that is the statement
-`libpng/proofs/decode` makes.
+`png_create_png_struct`, `png.c:276-277`, to `PNG_USER_WIDTH_MAX` and `PNG_USER_HEIGHT_MAX`,
+1,000,000 in the default `pnglibconf.h`). `decode` is `decodeWith Limits.libpng`, since the
+oracle's whole-input run, `Png.Oracle.App.decodeAll`, reads with those default limits. With limits
+of `2 ^ 31 - 1`, which no header exceeds (`Png.Decoder.Header.parse`), `decodeWith` is the spec's
+`decode`: that is the statement `libpng/proofs/decode` makes.
 
 ## Memory
 
@@ -88,7 +90,9 @@ and de-interlaced, a pass at a time.
   (generic in the pixel type, linear in time, `Array` rows written in place). A non-interlaced
   image has no pixel lists.
 * The loops are tail recursive; the lists they build are in reverse in an accumulator, or made by
-  `List.map`, `List.flatMap`, `List.filterMap` and `List.take`, which run in constant stack.
+  `List.map`, `List.flatMap`, `List.flatten`, `List.filterMap`, `List.replicate` and `List.take`,
+  which compile to tail-recursive versions (the `@[csimp]` lemmas of Lean core), so run in
+  constant stack.
 -/
 
 namespace Png.Decoder.Decode
@@ -110,7 +114,8 @@ structure Limits where
   maxHeight : Nat
   deriving DecidableEq, Repr
 
-/-- libpng's default user limits: 1,000,000 columns and 1,000,000 rows (`png.c:276-277`). -/
+/-- libpng's default user limits, `PNG_USER_WIDTH_MAX` and `PNG_USER_HEIGHT_MAX` of a new read
+structure (`png.c:276-277`): 1,000,000 columns and 1,000,000 rows. -/
 def Limits.libpng : Limits :=
   { maxWidth := 1000000, maxHeight := 1000000 }
 

@@ -49,8 +49,9 @@ structure Image where
   /-- The PLTE entries kept as red, green, blue; for an indexed image at most `2 ^ bitDepth`
   of them, empty when there is none or it was dropped. -/
   palette : List (UInt8 × UInt8 × UInt8)
-  /-- The tRNS data kept, as the chunk's bytes: one alpha byte per palette entry for colour
-  type 3, two bytes for grey, six for truecolour. -/
+  /-- The tRNS data kept, as the chunk's bytes: for colour type 3 one alpha byte for each of the
+  first palette entries (at most as many as the palette has), two bytes for grey, six for
+  truecolour. -/
   trns : Option (List UInt8)
   /-- The `width * height * channels` samples, row by row, pixel by pixel, de-interlaced, each
   below `2 ^ bitDepth`, without padding bits. -/

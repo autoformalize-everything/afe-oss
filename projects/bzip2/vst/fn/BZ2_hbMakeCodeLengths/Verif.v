@@ -1,78 +1,45 @@
+(** The VST proof of [BZ2_hbMakeCodeLengths] (upstream/huffman.c:63-148) against
+    [BZ2_hbMakeCodeLengths_spec] (Spec.v): when the C returns, [len] holds the Rocq copy's
+    [make_code_lengths F maxLen].
+
+    The weights' initialisation (huffman.c:79-80) and the heap-building loop (huffman.c:91-96)
+    are proved here; the merge loop's body (huffman.c:101-109) is Merge.v's [merge_pass], the
+    lengths' loop (huffman.c:115-121) Lens.v's [lens_semax], the rescaling (huffman.c:142-146)
+    Scale.v's [scale_semax].
+
+    The outer loop [while (True)] (huffman.c:82-147) keeps [n], the rounds the copy has left,
+    and the copy's weights [w] and lengths [lo] with [make_code_lengths F mx = mcl_loop A mx n w
+    lo]. A round whose lengths are all at most [maxLen] ends the loop with them (huffman.c:123,
+    [mcl_loop_done]). Otherwise the C rescales; with [n > 0] so does the copy
+    ([mcl_loop_again]); with [n = 0] the copy has stopped, and the C goes on with leaf weights
+    that the rescaling left as they were ([leaf_ok 0], [leaf_ok_stable], bridge.v), so the same
+    [w] and [lo] still describe it: if it ever returns, it returns the copy's lengths.
+
+    Neither [AssertH] (huffman.c:98, 112) can fail: [nHeap = alphaSize <= 258] after the heap
+    is built and [nNodes = 2 * alphaSize - 1 <= 515] after the merges, so the body calls no
+    function and [Gprog] holds only this function's spec. *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.huffman_env.
 From Bzip2Spec Require Import MakeCodeLengths.
 Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.bridge.
 Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Spec.
+Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Defs.
+Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Merge.
+Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Lens.
+Require Import Bzip2VST.Fn.BZ2_hbMakeCodeLengths.Scale.
 
 Definition Gprog : funspecs := ltac:(with_library prog [BZ2_hbMakeCodeLengths_spec]).
 
-(** * C arrays and the copy's lists *)
-
-Definition agree (lo hi : Z) (c : list val) (o : list Z) : Prop :=
-  forall i, lo <= i <= hi -> @Znth val Vundef i c = Vint (Int.repr (mcl_get o i)).
-
-Lemma agree_get lo hi c o i :
-  agree lo hi c o -> lo <= i <= hi -> @Znth val Vundef i c = Vint (Int.repr (mcl_get o i)).
-Proof. intros H Hi. apply H. exact Hi. Qed.
-
-Lemma agree_sub lo hi lo' hi' c o :
-  agree lo hi c o -> lo <= lo' -> hi' <= hi -> agree lo' hi' c o.
-Proof. intros H H1 H2 i Hi. apply H. lia. Qed.
-
-Lemma agree_upd lo hi lo' hi' c o i x :
-  agree lo hi c o -> 0 <= lo' -> hi' < Zlength c -> 0 <= i < Zlength c ->
-  (Z.to_nat i < length o)%nat ->
-  (forall j, lo' <= j <= hi' -> j <> i -> lo <= j <= hi) ->
-  agree lo' hi' (upd_Znth i c (Vint (Int.repr x))) (mcl_set o i x).
-Proof.
-  intros H Hlo Hhi Hi Hl Hr j Hj. destruct (Z.eq_dec j i) as [->|Hne].
-  - rewrite upd_Znth_same by lia. rewrite mcl_get_set_eq by exact Hl. reflexivity.
-  - rewrite upd_Znth_diff by lia. rewrite mcl_get_set_ne by lia. apply H, Hr; assumption.
-Qed.
-
-Definition cpar (x : Z) : Z := if x =? 0 then -1 else x.
-
-(** [parent] holds the copy's parent, -1 for none (the copy's 0). *)
-Definition pagree (lo hi : Z) (c : list val) (o : list Z) : Prop :=
-  forall i, lo <= i <= hi -> @Znth val Vundef i c = Vint (Int.repr (cpar (mcl_get o i))).
-
-Lemma Znth_ints l i : 0 <= i < Zlength l -> Znth i (ints l) = Vint (Int.repr (Znth i l)).
-Proof.
-  intros. unfold ints. rewrite Znth_map by (rewrite Zlength_map; lia).
-  rewrite Znth_map by lia. reflexivity.
-Qed.
-
-(** * [Int32] arithmetic on the values the C computes with *)
-
-Lemma lt_repr_eq x y :
-  Int.min_signed <= x <= Int.max_signed -> Int.min_signed <= y <= Int.max_signed ->
-  Int.lt (Int.repr x) (Int.repr y) = (x <? y).
-Proof.
-  intros Hx Hy. unfold Int.lt. rewrite !Int.signed_repr by lia.
-  destruct (zlt x y); symmetry; [apply Z.ltb_lt | apply Z.ltb_ge]; lia.
-Qed.
-
-Lemma shl_repr x n :
-  0 <= x <= Int.max_unsigned -> 0 <= n < 32 ->
-  Int.shl (Int.repr x) (Int.repr n) = Int.repr (Z.shiftl x n).
-Proof. intros. unfold Int.shl. rewrite !Int.unsigned_repr by rep_lia. reflexivity. Qed.
-
-Lemma shr_repr x n :
-  0 <= x <= Int.max_signed -> 0 <= n < 32 ->
-  Int.shr (Int.repr x) (Int.repr n) = Int.repr (Z.shiftr x n).
-Proof.
-  intros. unfold Int.shr. rewrite Int.signed_repr by rep_lia.
-  rewrite Int.unsigned_repr by rep_lia. reflexivity.
-Qed.
-
-Lemma divs2_repr x :
-  0 <= x <= Int.max_signed -> Int.divs (Int.repr x) (Int.repr 2) = Int.repr (x / 2).
-Proof.
-  intros. unfold Int.divs. rewrite !Int.signed_repr by rep_lia.
-  rewrite Z.quot_div_nonneg by lia. reflexivity.
-Qed.
-
 (** * The weights' initialisation (huffman.c:79-80) *)
+
+(** [(freq[i] == 0 ? 1 : freq[i]) << 8] (huffman.c:80) shifts an [Int32] left; with the
+    frequency in [0 .. 2^23) the result fits (C11 6.5.7p4: the shift is defined). *)
+Lemma init_shift_fits f :
+  0 <= f < 2 ^ 23 -> 0 <= (if f =? 0 then 1 else f) * 2 ^ 8 <= Int.max_signed.
+Proof.
+  intros H. change (2 ^ 23) with 8388608 in H. change (2 ^ 8) with 256.
+  destruct (Z.eqb_spec f 0); rep_lia.
+Qed.
 
 Lemma init_val_eq F i :
   0 <= i < Zlength F -> Forall (fun f => 0 <= f < 2 ^ 23) F ->
@@ -80,8 +47,10 @@ Lemma init_val_eq F i :
   Int.repr (init_val (mcl_get F i)).
 Proof.
   intros Hi HF. rewrite mcl_get_Znth by lia. unfold init_val.
-  assert (0 <= Znth i F < 2 ^ 23) by (eapply Forall_Znth; [exact HF | lia]).
-  destruct (Z.eqb_spec (Znth i F) 0); apply shl_repr; rep_lia.
+  assert (HFi : 0 <= Znth i F < 2 ^ 23) by (eapply Forall_Znth; [exact HF | lia]).
+  pose proof (init_shift_fits _ HFi) as Hfit.
+  destruct (Z.eqb_spec (Znth i F) 0); cbv iota in *;
+    rewrite shl_fits by lia; rewrite Z.shiftl_mul_pow2 by lia; reflexivity.
 Qed.
 
 Lemma init_step F i wc :
@@ -109,6 +78,8 @@ Proof.
   - apply leaf_ok_init. rewrite mcl_get_Znth by lia. eapply Forall_Znth; [exact HF | lia].
   - apply H. lia.
 Qed.
+
+(** * The function *)
 
 Lemma body_BZ2_hbMakeCodeLengths :
   semax_body Vprog Gprog f_BZ2_hbMakeCodeLengths BZ2_hbMakeCodeLengths_spec.
@@ -259,7 +230,6 @@ forward_loop
         pose proof (leaf_ok_bounds n (mcl_get w j) (Hleaf j ltac:(lia))). lia. }
     assert (HWleaf : forall j, 1 <= j <= Zlength F -> mcl_get (ms_weight st0) j = mcl_get w j).
     { subst st0. cbn [ms_weight mcl_start]. intros j Hj. apply mcl_get_set_ne; lia. }
-    clear Hst0.
     (* huffman.c:91-96: the heap *)
     forward_loop
       (EX i : Z, EX hc' : list val, EX pc' : list val,
@@ -474,43 +444,19 @@ forward_loop
         apply Int.one_not_zero. exact Hc. }
       { forward. entailer!. }
       Intros.
-      (* huffman.c:100-110: the merge loop *)
-      forward_loop
-        (EX st : mcl_state, EX hc2 : list val, EX wc2 : list val, EX pc2 : list val,
-          PROP (mcl_merge_loop st = mcl_merge_loop stb;
-                1 <= ms_nheap st <= Zlength F; (ms_nheap st + ms_nnodes st = 2 * Zlength F)%Z;
-                heap_ok (ms_heap st) (ms_nheap st) (ms_nnodes st);
-                weights_ok (ms_weight st) (ms_nnodes st);
-                parent_ok (ms_parent st) (ms_nnodes st);
-                forall j, 1 <= j <= Zlength F -> mcl_get (ms_weight st) j = mcl_get w j;
-                length (ms_heap st) = (length F + 2)%nat;
-                length (ms_weight st) = (length F * 2 + 2)%nat;
-                length (ms_parent st) = (length F * 2 + 2)%nat;
-                agree 0 (Zlength F) hc2 (ms_heap st);
-                agree 0 (ms_nnodes st) wc2 (ms_weight st);
-                pagree 1 (ms_nnodes st) pc2 (ms_parent st);
-                Zlength hc2 = 260; Zlength wc2 = 516; Zlength pc2 = 516)
-          LOCAL (temp _nHeap (Vint (Int.repr (ms_nheap st)));
-                 temp _nNodes (Vint (Int.repr (ms_nnodes st)));
-                 lvar _parent (tarray tint 516) v_parent; lvar _weight (tarray tint 516) v_weight;
-                 lvar _heap (tarray tint 260) v_heap; temp _len lenp; temp _freq freqp;
-                 temp _alphaSize (Vint (Int.repr (Zlength F))); temp _maxLen (Vint (Int.repr mx)))
-          SEP (data_at Tsh (tarray tint 516) pc2 v_parent;
-               data_at Tsh (tarray tint 516) wc2 v_weight;
-               data_at Tsh (tarray tint 260) hc2 v_heap;
-               data_at shl (tarray tuchar (Zlength F)) lc lenp;
-               data_at shf (tarray tint (Zlength F)) (ints F) freqp))
+      (* huffman.c:100-110: the merge loop, its body Merge.v's [merge_pass] *)
+      forward_loop (merge_inv F mx w stb shl shf lc lenp freqp v_heap v_weight v_parent)
         break:
-        (EX st : mcl_state, EX hc2 : list val, EX wc2 : list val, EX pc2 : list val,
-          PROP (st = mcl_merge_loop stb; ms_nnodes st = 2 * Zlength F - 1;
-                parent_ok (ms_parent st) (ms_nnodes st);
-                forall j, 1 <= j <= Zlength F -> mcl_get (ms_weight st) j = mcl_get w j;
-                length (ms_weight st) = (length F * 2 + 2)%nat;
-                length (ms_parent st) = (length F * 2 + 2)%nat;
-                agree 0 (ms_nnodes st) wc2 (ms_weight st);
-                pagree 1 (ms_nnodes st) pc2 (ms_parent st);
+        (EX hc2 : list val, EX wc2 : list val, EX pc2 : list val,
+          PROP (ms_nnodes (mcl_merge_loop stb) = 2 * Zlength F - 1;
+                parent_ok (ms_parent (mcl_merge_loop stb)) (ms_nnodes (mcl_merge_loop stb));
+                forall j, 1 <= j <= Zlength F -> mcl_get (ms_weight (mcl_merge_loop stb)) j = mcl_get w j;
+                length (ms_weight (mcl_merge_loop stb)) = (length F * 2 + 2)%nat;
+                length (ms_parent (mcl_merge_loop stb)) = (length F * 2 + 2)%nat;
+                agree 0 (ms_nnodes (mcl_merge_loop stb)) wc2 (ms_weight (mcl_merge_loop stb));
+                pagree 1 (ms_nnodes (mcl_merge_loop stb)) pc2 (ms_parent (mcl_merge_loop stb));
                 Zlength hc2 = 260; Zlength wc2 = 516; Zlength pc2 = 516)
-          LOCAL (temp _nNodes (Vint (Int.repr (ms_nnodes st)));
+          LOCAL (temp _nNodes (Vint (Int.repr (ms_nnodes (mcl_merge_loop stb))));
                  lvar _parent (tarray tint 516) v_parent; lvar _weight (tarray tint 516) v_weight;
                  lvar _heap (tarray tint 260) v_heap; temp _len lenp; temp _freq freqp;
                  temp _alphaSize (Vint (Int.repr (Zlength F))); temp _maxLen (Vint (Int.repr mx)))
@@ -535,19 +481,126 @@ forward_loop
           reflexivity. }
         assert (F8 : ms_nheap stb = Zlength F) by (rewrite Hbh, Hst0h; lia).
         assert (F9 : ms_nnodes stb = Zlength F) by (rewrite Hbn, Hst0n; reflexivity).
-        Exists stb hcb (upd_Znth 0 wc (Vint (Int.repr 0))) pcb.
-        rewrite F8, F9 in *.
-        entailer!.
+        assert (MO : merge_ok F w stb stb hcb (upd_Znth 0 wc (Vint (Int.repr 0))) pcb).
+        { rewrite F9 in F1, F2, F6, F7.
+          constructor; rewrite ?F8, ?F9, ?Zlength_upd_Znth; first [reflexivity | lia | assumption]. }
+        unfold merge_inv. Exists stb hcb (upd_Znth 0 wc (Vint (Int.repr 0))) pcb.
+        rewrite F8, F9. entailer!.
       -- (* a pass *)
-        Intros st hc2 wc2 pc2.
+        unfold merge_inv. Intros st hc2 wc2 pc2.
+        match goal with H : merge_ok _ _ _ _ _ _ _ |- _ => rename H into MO end.
+        pose proof MO as MO'.
+        destruct MO' as [Mloop Mnh Msum Mheap Mw Mp Mleaves Mhl Mwl Mpl Mhc Mwc Mpc Mhcl Mwcl Mpcl].
         forward_if.
-        ++ Show.
-           admit.
-        ++ forward.
-           Exists st hc2 wc2 pc2.
-           Show.
-           admit.
-      -- Show.
-         admit.
-  + admit.
-Admitted.
+        ++ (* nHeap > 1 *)
+          assert (Hgt : ms_nheap st > 1).
+          { first [ lia
+                  | match goal with H : Int.lt _ _ = true |- _ =>
+                      rewrite lt_repr_eq in H by rep_lia; apply Z.ltb_lt in H; lia end ]. }
+          eapply semax_pre; [| apply (merge_pass Delta_specs F mx w stb st hc2 wc2 pc2 lc
+                                  shl shf lenp freqp v_heap v_weight v_parent ltac:(lia) MO Hgt)].
+          entailer!.
+        ++ (* nHeap <= 1: the loop ends *)
+          assert (Hle : ms_nheap st <= 1).
+          { first [ lia
+                  | match goal with H : Int.lt _ _ = false |- _ =>
+                      rewrite lt_repr_eq in H by rep_lia; apply Z.ltb_ge in H; lia end ]. }
+          forward.
+          rewrite <- Mloop, mcl_merge_loop_done by lia.
+          Exists hc2 wc2 pc2. entailer!.
+      -- (* AssertH(nNodes < 516, 2002), huffman.c:112: it holds *)
+        Intros hcm wcm pcm.
+        remember (mcl_merge_loop stb) as stm eqn:Hstm.
+        match goal with H : ms_nnodes stm = _ |- _ => rename H into Hnnm end.
+        match goal with H : parent_ok (ms_parent stm) _ |- _ => rename H into Hpm end.
+        match goal with H : forall j, _ -> mcl_get (ms_weight stm) j = _ |- _ => rename H into Hleafm end.
+        match goal with H : length (ms_weight stm) = _ |- _ => rename H into Hwlm end.
+        match goal with H : length (ms_parent stm) = _ |- _ => rename H into Hplm end.
+        match goal with H : agree 0 _ wcm _ |- _ => rename H into Hwcm end.
+        match goal with H : pagree 1 _ pcm _ |- _ => rename H into Hpcm end.
+        forward_if True.
+        { (* nNodes = 2 * alphaSize - 1 <= 515 *)
+          exfalso.
+          match goal with H : Int.repr (Z.b2z (Int.lt _ _)) = Int.zero |- _ => rename H into Hc end.
+          rewrite ?mul_repr, ?add_repr, lt_repr_eq in Hc by rep_lia.
+          destruct (Z.ltb_spec (ms_nnodes stm) (258 * 2)); [|lia].
+          apply Int.one_not_zero. exact Hc. }
+        { forward. entailer!. }
+        Intros.
+        (* huffman.c:114-121: the lengths, Lens.v's [lens_semax] *)
+        forward. (* tooLong = False *)
+        replace (Int.zero_ext 8 (Int.zero_ext 8 (Int.repr 0))) with (Int.repr 0) by reflexivity.
+        apply seq_assoc1. unfold Sfor at 1. apply seq_assoc1.
+        forward. (* i = 1 *)
+        eapply semax_seq'.
+        { eapply semax_pre; [| apply (lens_semax Delta_specs F mx (ms_parent stm) lo (ms_nnodes stm) pcm wcm hcm lc
+                                  shl shf lenp freqp v_heap v_weight v_parent ltac:(assumption)
+                                  ltac:(assumption) ltac:(lia) Hnnm Hpm Hplm Hpcm ltac:(assumption)
+                                  Hlolen ltac:(assumption))].
+          entailer!. }
+        Intros lc'.
+        remember (mcl_lens (ms_parent stm) mx (length F) (lo, false)) as LT eqn:Elens.
+        destruct LT as [l' tl]. cbn [fst snd] in *.
+        try match goal with H : lc' = len_bytes l' |- _ => subst lc' end.
+        match goal with H : lens_ok mx (l', tl) _ |- _ => rename H into Hlok end.
+        assert (Hround : mcl_round (length F) mx w lo = (stm, (l', tl))).
+        { rewrite mcl_round_eq, <- Hst0, <- Hstb, <- Hstm, <- Elens. reflexivity. }
+        assert (Hl'len : length l' = length F).
+        { pose proof (mcl_lens_length (ms_parent stm) mx (length F) (lo, false)) as Hll.
+          rewrite <- Elens in Hll. cbn [fst] in Hll. rewrite Hll. exact Hlolen. }
+        forward_if.
+        ++ (* tooLong unset: the loop ends with this round's lengths (huffman.c:123) *)
+          match goal with H : Int.repr (Z.b2z tl) = Int.zero |- _ => rename H into Hz end.
+          assert (Htl : tl = false).
+          { destruct tl; [|reflexivity]. exfalso. apply Int.one_not_zero. exact Hz. }
+          subst tl.
+          assert (Hres : make_code_lengths F mx = l')
+            by (rewrite Hloop; eapply mcl_loop_done; exact Hround).
+          assert (Hall : Forall (fun x => 0 <= x <= mx) l')
+            by (apply (lens_ok_all mx l' (Zlength F)); [exact Hlok | lia]).
+          forward. (* break *)
+          Exists wcm hcm pcm. rewrite Hres. entailer!.
+        ++ (* tooLong set: the rescaling, Scale.v's [scale_semax] (huffman.c:142-146) *)
+          match goal with H : Int.repr (Z.b2z tl) <> Int.zero |- _ => rename H into Hz end.
+          assert (Htl : tl = true).
+          { destruct tl; [reflexivity|]. exfalso. apply Hz. reflexivity. }
+          subst tl.
+          unfold Sfor. forward. (* i = 1 *)
+          assert (Hagw : agree 1 (Zlength F) wcm w).
+          { intros j Hj. rewrite (agree_get _ _ _ _ j Hwcm) by lia. rewrite Hleafm by lia. reflexivity. }
+          eapply semax_post'; [| eapply semax_pre; [| apply (scale_semax Delta_specs F mx w n wcm pcm hcm
+                                   (len_bytes l') shl shf lenp freqp v_heap v_weight v_parent ltac:(lia)
+                                   ltac:(assumption) Hagw Hleaf)]].
+          ** (* the next round *)
+            Intros wc'.
+            match goal with H : forall j, 1 <= j <= Zlength F -> Znth j wc' = _ |- _ => rename H into Hsc end.
+            assert (Hlcl : Zlength (len_bytes l') = Zlength F)
+              by (unfold len_bytes; rewrite Zlength_map, !Zlength_correct, Hl'len; reflexivity).
+            destruct n as [|n'].
+            --- (* the copy has stopped; rescaling leaves its leaf weights as they are *)
+              assert (Hag' : agree 1 (Zlength F) wc' w).
+              { intros j Hj. rewrite Hsc by exact Hj.
+                rewrite leaf_ok_stable by (apply Hleaf; exact Hj). reflexivity. }
+              Exists 0%nat w lo wc' hcm pcm (len_bytes l'). entailer!.
+            --- (* the copy rescales too, huffman.c:142-146 *)
+              set (w' := mcl_scale (length F) (ms_weight stm)).
+              assert (Hw'get : forall j, 1 <= j <= Zlength F -> mcl_get w' j = scale_val (mcl_get w j)).
+              { intros j Hj. unfold w'. rewrite mcl_scale_get by lia.
+                replace ((1 <=? j) && (j <=? Z.of_nat (length F)))%bool with true
+                  by (symmetry; apply andb_true_iff; split; apply Z.leb_le; lia).
+                rewrite Hleafm by exact Hj. reflexivity. }
+              assert (Hloop' : make_code_lengths F mx = mcl_loop (length F) mx n' w' l').
+              { rewrite Hloop. apply (mcl_loop_again _ _ _ _ _ stm). exact Hround. }
+              assert (Hw'len : length w' = (length F * 2 + 2)%nat)
+                by (unfold w'; rewrite mcl_scale_length; exact Hwlm).
+              assert (Hleaf' : forall j, 1 <= j <= Zlength F -> leaf_ok n' (mcl_get w' j)).
+              { intros j Hj. rewrite Hw'get by exact Hj. apply leaf_ok_scale. apply Hleaf. exact Hj. }
+              assert (Hag' : agree 1 (Zlength F) wc' w').
+              { intros j Hj. rewrite Hsc by exact Hj. rewrite Hw'get by exact Hj. reflexivity. }
+              Exists n' w' l' wc' hcm pcm (len_bytes l'). entailer!.
+          ** entailer!.
+  + (* the outer loop ends: the function returns *)
+    Intros wcf hcf pcf. forward.
+    (* the frame: the three local arrays, whatever they hold *)
+    cancel.
+Qed.

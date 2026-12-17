@@ -13,7 +13,8 @@
     VST proves partial correctness: if the call returns, this holds. The C loops forever on some
     inputs, and those are not excluded here: with [maxLen] below what the weights allow (the
     outer loop never ends), or with frequencies whose sum makes a merged weight reach [2 ^ 31]
-    (huffman.c:105; the [UPHEAP] after it then never ends, Verif.v).
+    (huffman.c:105; the [UPHEAP] after it then never ends: Up.v's [up3_doomed_semax], used in
+    Merge.v's [merge_pass]).
 
     The preconditions:
     - [0 < alphaSize <= 258] ([BZ_MAX_ALPHA_SIZE], the size of the C's local arrays,

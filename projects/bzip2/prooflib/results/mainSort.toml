@@ -1,0 +1,8 @@
+function = "mainSort"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.mainSort.mainSort_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/mainSort/Decomp.lean (3235 lines), 74 LowIR blocks of the 469 instructions of mainSortAtom (objects/build/blocksort.o), each kernel-checked against the bytes. Relocations: 4 addLo12, 8 adrpHi21, 8 call26, 1 jump26, 4 ldst64Lo12. Calls: memset, mainQSort3, fprintf, BZ2_bz__AssertH__fail x3, fwrite x2, fprintf (tail). Data: stderr x8, str1_1_offeb x2, str1_1_offc9 x2, str1_1_off5c x2, str1_1_off11b x2. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

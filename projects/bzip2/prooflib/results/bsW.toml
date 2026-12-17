@@ -1,0 +1,46 @@
+function = "bsW"
+level = "L4"
+theorems = ["Bzip2ProofLib.Fn.bsW.bsW_refines"]
+oracle = "Bzip2.Oracle.BitIO.BitWriter.writeBits"
+preconditions = [
+  "an AAPCS64 call (AbiCallOk) of the function's code atom, loaded at any placement (CodeAtomLoaded): return address in x30, sp 16-byte aligned (no stack is used: stackNeed = 0); x0 = s, and n and v in the low 32 bits of x1 and x2 (the upper halves are arbitrary)",
+  "s owns the bit writer's four EState fields, at the offsets the code uses: zbits (0x50) = zp under any fraction (read only), numZ (0x74) = Z.length, bsBuff (0x280) = buff and bsLive (0x284) = live (bzlib_private.h:219, 232, 241, 242)",
+  "zp points to Z ++ R, owned: Z = zbits[0 .. numZ), the bytes written so far, then R, the room after them, of at least live / 8 bytes (the bytes bsNEEDW writes, compress.c:60-66); zbits and the four fields are separate resources, hence disjoint",
+  "the writer is well formed (bsBuffOk buff live): bsLive <= 32, and the bits of bsBuff below its top bsLive bits are zero",
+  "bsLive % 8 + n <= 32: the bits bsNEEDW leaves in bsBuff and the n new ones fit in its 32 bits (n <= 25 is enough)",
+  "v < 2^n: compress.c:76 ors v into bsBuff unmasked, where the Oracle's writeBits keeps the low n bits",
+  "numZ + live / 8 < 2^31: numZ is an Int32 and indexes zbits sign-extended (strb w8, [x9, w10, sxtw]), so every byte goes to a non-negative index and numZ++ does not overflow",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = """
+L2: bsW_refines (fn/bsW/Proof.lean) is an AbiCallOk contract for the 112 bytes of .text.bsW (bsWAtom, compress.o) with Spec.bsWSpec (fn/bsW/Spec.lean) as pre- and postcondition. After the call the bit writer (zbits[0 .. numZ), bsBuff, bsLive) stands for the Oracle's writeBits n v of the writer it stood for before: writerOf Z' buff' live' = (writerOf Z buff live).writeBits n v. The writer is well formed again (bsBuffOk). Z' = Z ++ D, with D written over the first D.length bytes of R and the rest of R unchanged. The zbits field is unchanged; all other memory, sp and the callee-saved registers are preserved; no stack is used.
+
+The abstraction (trial/oracle-map.tsv: abstract EState to the bits zbits[0..numZ) ++ top bsLive bits of bsBuff): writerOf Z buff live (Spec.lean) is the Oracle BitWriter whose bytes are Z then the live / 8 whole bytes at the top of bsBuff, with the live % 8 bits below them pending. It holds exactly those bits: Writer.view_writerOf, view (writerOf Z buff live) = Model.cBits Z buff live, the bits of zbits[0 .. numZ), most significant first, then the top bsLive bits of bsBuff. It is the only well-formed Oracle writer that does (Writer.view_inj). The C moves whole bytes out of bsBuff only when a write needs the room (bsNEEDW, compress.c:58-67), the Oracle at once; writerOf absorbs that difference.
+
+How it is proved. Machine.lean: bsW_model, the call over the six blocks of Decomp.lean, for every property P of the state the C code leaves (Model.bsWModelSpec P). bsNEEDW's loop (block 2, compress.c:60-66) is done by induction on the iterations left (body, loop). The tail (block 5, compress.c:76-77) computes the shift amount 32 - bsLive - n as -(bsLive + n), which LSLV takes mod 32 (tail). Bits.lean: the bits of that state are the bits before, then the n bits of v (bsW_cBits), and it is well formed (bsW_bsBuffOk). Writer.lean: writeBits appends the n bits of its value (writeBits_spec), and a well-formed writer is determined by its bits (view_inj), so the state the C code leaves stands for writeBits (writerOf_bsW). Proof.lean: bsWSpec is bsWModelSpec at that P (bsWSpec_eq, by rfl).
+
+The callers can meet the preconditions (bsPutUInt32, bsPutUChar, sendMTFValues and BZ2_compressBlock call bsW; targets.tsv).
+- Well formed: BZ2_bsInitWrite sets bsLive = bsBuff = 0 (compress.c:39-40), and bsW's postcondition keeps the writer well formed. BZ2_compressBlock initialises the writer for the first block only (compress.c:622-623) and resets numZ for later ones (compress.c:609), so pending bits carry across blocks under the same invariant until bsFinishWrite (compress.c:665).
+- Fitting bits: every call passes n <= 24 (compress.c:650 is the largest), so bsLive % 8 + n <= 7 + 24.
+- v < 2^n, shown by a caller's proof at each call: single bits, 2 and 3 in 2 bits, nGroups <= BZ_N_GROUPS = 6 in 3, nSelectors <= BZ_MAX_SELECTORS = 18002 < 2^15 in 15, a length in 5, origPtr in 24, bytes in 8 (bsPutUChar; bsPutUInt32 masks with 0xff), and the Huffman codes in their lengths (compress.c:564-566, 584-586).
+- Room: zbits = &arr2[nblock] (compress.c:619, arr2 from bzlib.c:178). In Oracle terms the room and Int32 conditions are (writerOf Z buff live).buf.size <= the length of Z ++ R, and < 2^31.
+
+One behaviour of the code: with n = 0 and bsLive % 8 = 0 the C shifts v by 32 (compress.c:76, undefined in C). The compiled code shifts by 0 (LSLV takes the amount mod 32), and v = 0 then, so the result is the Oracle's. No call passes n = 0.
+
+terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is, for every 16-byte-aligned sp, a Reaches judgment from the entry to x30. The engine documents Reaches as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:2241-2244), and its runs are SafeRunTrace (ProofLib/Core/Model.lean:508), an inductive predicate: finitely many steps, each of which exists (no fault). bsW_refines holds for every onExit, including one that allows no exit, so every run returns to x30. The code makes no calls.
+
+L3: bsW calls no function. targets.tsv lists no callees, Decomp.lean has no bl or blr, and the atom has no relocations (Decomp.bsW_relocs_eq). So there are no callee specs to use: uses = [].
+
+L4, by name (../proofs is Lean 4.36 + Mathlib and cannot be imported into this Lean 4.35 package, so the chain is not one kernel check). The Oracle-to-Spec theorem is Bzip2.Proofs.Compress.Writer.writeBits_spec (proofs/Bzip2/Proofs/Compress/Writer.lean:156): for a well-formed writer w and n <= 32, view (w.writeBits n v) = view w ++ written n v.toNat. There view w is Spec.Format.bits of w's bytes (spec/Bzip2/Spec/Format.lean:81, the bit stream the Spec's decoder reads) then its pending bits, and written n v is the low n bits of v, most significant first. Its hypotheses hold at w = writerOf Z buff live: that writer is well formed (Writer.wf_writerOf), and n <= 32. So, in the Spec's bit order, the C writer holds after the call the bits it held before, then the n bits of v. Bzip2.Proofs.Compress.Parse.reads_readNat (proofs/Bzip2/Proofs/Compress/Parse.lean:122) says that the Spec's readNat n (spec/Bzip2/Spec/Format.lean:92) reads those n bits back as v, for v < 2^n (a precondition here). Writer.lean carries copies of view, WF and writeBits_spec (the proof ported to Lean 4.35 without Mathlib), which the L2 proof needs.
+
+Follow-ups, outside this task's files (shared library):
+(1) The Oracle bit writer's lemmas in Writer.lean (view, WF, writeBits_spec, view_inj, written_inj) and the abstraction writerOf (Spec.lean) with view_writerOf and wf_writerOf. bsPutUInt32, bsPutUChar, bsFinishWrite, sendMTFValues and BZ2_compressBlock will state their results through them.
+(2) The oraclePrivate% elaborator (Writer.lean, a copy of proofs/Bzip2/Proofs/Rle/Private.lean). Any proof that unfolds a private Oracle helper (here BitWriter.flush) needs it.
+(3) The Int32 register facts in Machine.lean (toInt_ofNat32, sle_ofNat32, slt_ofNat32, sext_ofNat32, setWidth_zeroExtend), which repeat fn/BZ2_hbCreateDecodeTables/Arith.lean's.
+
+Layout: Model.lean, Bits.lean and Machine.lean are modules, because the machine-code proof needs them: the IPM tactics fail in plain files (fn/BZ2_hbAssignCodes/Spec.lean:22-24). Spec.lean, Writer.lean and Proof.lean are plain files, because they import the Oracle, whose files are not modules. For the callers (bsPutUChar and bsPutUInt32 tail-call or call the .text.bsW atom with x0 = s, w1 = 8, w2 = the byte; sendMTFValues 91 times, BZ2_compressBlock twice): a caller's machine proof, a module, cannot import Spec.lean, but it can take the call in the form Model.bsWModelSpec P, and its plain file can discharge that with bsW_refines through Proof.bsWSpec_eq (bsWSpec is bsWModelSpec at the Oracle's P, by rfl).
+
+L0: fn/bsW/Decomp.lean (313 lines), 6 LowIR blocks of the 28 instructions of bsWAtom (objects/build/compress.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded).
+"""

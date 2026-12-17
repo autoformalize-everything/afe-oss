@@ -1,0 +1,30 @@
+function = "BZ2_hbAssignCodes"
+level = "L4"
+theorems = [
+  "Bzip2LeanMLIR.Fn.BZ2_hbAssignCodes.hbAssignCodes_spec",
+  "Bzip2LeanMLIR.Fn.BZ2_hbAssignCodes.hbAssignCodes_refines",
+]
+oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
+preconditions = [
+  "any Env X: the function calls nothing and reads no global (env X = X)",
+  "no argument is poison: code and length are pointers (block id, byte offset); minLen, maxLen and alphaSize are the Int32s of natural numbers",
+  "code's block is live in the memory s, and the alphaSize 32-bit words from code lie inside it: code.offset + 4 * alphaSize <= the block's length in bytes, and <= 2^64",
+  "length's block is live in s, and the alphaSize bytes from length lie inside it: length.offset + alphaSize <= the block's length in bytes, and <= 2^64",
+  "the two regions do not overlap: different blocks, or disjoint byte ranges of one block (sendMTFValues passes s->code[t] and s->len[t], two fields of one EState, compress.c:490)",
+  "alphaSize <= 258",
+  "hbAssignCodes_spec (the top theorem): minLen and maxLen are the least and the greatest of length[0..alphaSize) (32 and 0 when alphaSize = 0), as sendMTFValues computes them (compress.c:482-487)",
+  "hbAssignCodes_spec: maxLen <= 20 (sendMTFValues asserts maxLen <= 17 before the call, compress.c:488)",
+  "hbAssignCodes_refines only: minLen < 2^31, maxLen <= 20, and every length[i], i < alphaSize, is in [minLen, maxLen]",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = """Proved for the imported program: the theorems are about sem X = fn.run (env X), with fn the CFG in fn/BZ2_hbAssignCodes/Program.lean (imported by tools/import_c.py from ir.ll, huffman.c:152-166), not about round 0's hand transcription.
+
+What they say: sem X returns (no UB, and it terminates: Fn.run is UB on a run that never returns) a memory s' with the same allocator, every block other than code's unchanged, code[0..alphaSize) (unsigned 32-bit little-endian words, `words`) equal to Bzip2.Oracle.Compress.Huffman.assignCodes of length[0..alphaSize) (bytes, `bytes`) and minLen, maxLen, and every other bit of code's block unchanged: the whole memory afterwards. hbAssignCodes_spec (L4) adds that those codes are the Spec's Bzip2.Spec.Huffman.code of each symbol, through Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec. L3: the function has no library callees (uses = []).
+
+code and length may point anywhere in live blocks, also into one block, as long as the regions do not overlap; round 0 and the bridge track assume two distinct blocks at offset 0, which sendMTFValues (the only caller, compress.c:490) does not meet.
+
+Files: Steps.lean (one Fn.step lemma per node; load/store on a live block at any offset; Reach, which composes runFuel), Loops.lean (the inner and outer loops are innerFold/outerFold, by induction, with round 0's overflow bound (vec + 2 alphaSize) 2^t <= alphaSize 2^22), Refines.lean (L2), EndToEnd.lean (L4), Spec.lean (imports both, for callers). From RoundZero/ only the pure modules Folds.lean and OracleLoops.lean are imported (the Oracle's loops as folds, and outerFold_eq_assignCodes); RoundZero's HandProgram and its proof are not used and are left as setup made them.
+
+Follow-ups for the shared library (Bzip2LeanMLIR/): (1) CFG.lean's sllvm_denote unfolds icmp but not select and xor, which are also compositions (MOp.select ∘ .concrete; Lean-MLIR's LeanMLIR/LeanMLIR/Dialects/LLVM/Basic.lean:295-306, with and, not, neg, copy, freeze, urem, srem): with sllvm_denote, the denotation of a node with a select stays a stuck match. Steps.lean's hb_denote is sllvm_denote plus select and xor. (2) General lemmas written here that belong in CFG.lean/Bits.lean: load_live, store_live, ptradd_value, Reach (refl, trans, step) and runFuel_ret's pattern, the Int32 facts toInt_ofNat32, sle_ofNat32, slt_ofNat32, saddOverflow_one, add_one32, shl_one32, toNat_sext64, zext_eq_ofNat, offset_add_sext, offset_add_sext4 (Steps.lean), and getLsbD_storeBits_out (Loops.lean). (3) Folds.lean and OracleLoops.lean are this proof's Oracle lemmas: if RoundZero/ is retired they should move out of it."""

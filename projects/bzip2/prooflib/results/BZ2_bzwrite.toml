@@ -1,0 +1,8 @@
+function = "BZ2_bzwrite"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzwrite.bzwrite_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzwrite/Decomp.lean (164 lines), 1 LowIR blocks of the 15 instructions of bZ2_bzwriteAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 call26. Calls: BZ2_bzWrite. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

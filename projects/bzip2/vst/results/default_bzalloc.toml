@@ -1,0 +1,8 @@
+function = "default_bzalloc"
+level = "L0"
+theorems = ["Bzip2VST.Fn.default_bzalloc.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_default_bzalloc (clight/bzlib.v), from upstream/bzlib.c:101-106."

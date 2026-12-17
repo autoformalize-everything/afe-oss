@@ -1,0 +1,8 @@
+function = "default_bzfree"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/default_bzfree/Program.lean, Bzip2LeanMLIR.Fn.default_bzfree.fn (and .sem), from upstream/bzlib.c:108-112."

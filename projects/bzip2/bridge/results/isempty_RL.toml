@@ -1,0 +1,8 @@
+function = "isempty_RL"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:138-144: 4 blocks, bridge/fn/isempty_RL/Lifted.lean."

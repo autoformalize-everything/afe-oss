@@ -1,0 +1,27 @@
+function = "myfeof"
+level = "L1"
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.myfeof.myfeof_safe",
+  "Bzip2.Bridge.Fn.myfeof.myfeof_returns",
+  "Bzip2.Bridge.Fn.myfeof.entry_spec",
+]
+oracle = ""
+preconditions = [
+  """For the stream pointer f and initial memory m, the environment's fgetc(f) returns \
+  a 32-bit integer c and memory m1 normally (bzlib.c:908).""",
+  """If c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 must return \
+  a 32-bit integer and memory m2 normally (bzlib.c:909-910). Its result may be EOF. \
+  When c is EOF there is no assumption on ungetc. Neither call has to preserve memory.""",
+  """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
+  and the same stdio assumptions.""",
+]
+uses = []
+blocked = ""
+notes = '''
+Three blocks suffice for myfeof (bzlib.c:906-912). If fgetc returns EOF, the result is 1
+with memory m1. Otherwise the result is 0 with the memory left by ungetc. The lifted
+function never dereferences f itself, so Callees leaves stream validity to the environment.
+Spec describes both outcomes for BZ2_bzRead (bzlib.c:1192, bzlib.c:1207).
+L1 is the highest level because trial/oracle-map.tsv:49 gives myfeof no Oracle function.
+'''

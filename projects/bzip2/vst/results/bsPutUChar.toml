@@ -1,0 +1,8 @@
+function = "bsPutUChar"
+level = "L0"
+theorems = ["Bzip2VST.Fn.bsPutUChar.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_bsPutUChar (clight/compress.v), from upstream/compress.c:93-97."

@@ -1,0 +1,8 @@
+function = "fallbackSimpleSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:30-59: 17 blocks, bridge/fn/fallbackSimpleSort/Lifted.lean."

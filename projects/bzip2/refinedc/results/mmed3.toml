@@ -1,0 +1,8 @@
+function = "mmed3"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0 by setup (L0 sweep): RefinedC translates the function and Rocq builds the generated Caesium code."

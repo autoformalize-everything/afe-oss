@@ -1,0 +1,16 @@
+# `rust-obj2lean` configuration: the code and data atoms of `huffman.o` (objects/build.sh) as
+# Bzip2ProofLib/Atoms/Huffman.lean (`scripts/prooflib.py atoms huffman`). One atom per section
+# (-ffunction-sections -fdata-sections); every defined symbol is exported.
+obj_name = "bzip2_huffman"
+title = "`projects/bzip2/prooflib/objects` (huffman.o)"
+namespace_prefix = "Bzip2ProofLib.Atoms.Huffman"
+hashed_inputs = ["build.sh", "../../upstream/huffman.c"]
+c_objects = ["build/huffman.o"]
+
+[atoms]
+atoms_file = "Bzip2ProofLib/Atoms/Huffman.lean"
+prefix = "huffman"
+exports = ["BZ2_hbAssignCodes", "BZ2_hbCreateDecodeTables", "BZ2_hbMakeCodeLengths"]
+bind_strong_exports = false
+inline_bytes_threshold = 4096
+cone_only = true

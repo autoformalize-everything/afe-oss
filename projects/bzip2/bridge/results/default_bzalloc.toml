@@ -1,0 +1,8 @@
+function = "default_bzalloc"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:101-106: 1 blocks, bridge/fn/default_bzalloc/Lifted.lean."

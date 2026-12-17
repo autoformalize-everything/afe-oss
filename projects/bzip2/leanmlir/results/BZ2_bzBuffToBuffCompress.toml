@@ -1,0 +1,8 @@
+function = "BZ2_bzBuffToBuffCompress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_bzBuffToBuffCompress/Program.lean, Bzip2LeanMLIR.Fn.BZ2_bzBuffToBuffCompress.fn (and .sem), from upstream/bzlib.c:1250-1298."

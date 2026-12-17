@@ -1,0 +1,51 @@
+# The five tracks as the fleet and tools/collect.py see them. One table per track:
+#
+# dir:      the track's directory under projects/bzip2/
+# image:    the fleet image its tasks run in (images/bzip2-<track>/Dockerfile, CONTRACT.md section 1)
+# prepare:  run in the worktree before the agent and before a measured check, or [] for none
+# fn_dir:   where a function's own files live, `{f}` standing for the function name
+# sources:  file suffixes counted as the function's proof, spec and annotation lines
+# top:      the highest level the track can reach (CONTRACT.md section 8: no L4 for Rocq)
+#
+# Values from the track setups (trial/setup/<track>.md). Every check-task.sh is executable and runs
+# from any directory (CONTRACT.md section 8); prepare runs from the repository root.
+
+[track.bridge]
+dir = "bridge"
+top = "L4"
+image = "afe-bzip2-bridge:dev"
+prepare = ["sh", "projects/bzip2/tools/use-image-packages.sh"]
+fn_dir = "bridge/fn/{f}"
+sources = [".lean"]
+
+[track.leanmlir]
+dir = "leanmlir"
+top = "L4"
+image = "afe-bzip2-leanmlir:dev"
+prepare = ["sh", "projects/bzip2/leanmlir/tools/prepare.sh"]
+fn_dir = "leanmlir/fn/{f}"
+sources = [".lean"]
+
+[track.prooflib]
+dir = "prooflib"
+top = "L4"
+image = "afe-bzip2-prooflib:dev"
+prepare = ["sh", "-c", "cd projects/bzip2/prooflib && scripts/use-image-packages.sh"]
+fn_dir = "prooflib/fn/{f}"
+sources = [".lean"]
+
+[track.vst]
+dir = "vst"
+top = "L3"
+image = "afe-bzip2-vst:dev"
+prepare = []
+fn_dir = "vst/fn/{f}"
+sources = [".v"]
+
+[track.refinedc]
+dir = "refinedc"
+top = "L3"
+image = "afe-bzip2-refinedc:dev"
+prepare = []
+fn_dir = "refinedc/fn/{f}"
+sources = [".v", ".c", ".h"]

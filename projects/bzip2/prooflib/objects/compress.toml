@@ -1,0 +1,16 @@
+# `rust-obj2lean` configuration: the code and data atoms of `compress.o` (objects/build.sh) as
+# Bzip2ProofLib/Atoms/Compress.lean (`scripts/prooflib.py atoms compress`). One atom per section
+# (-ffunction-sections -fdata-sections); every defined symbol is exported.
+obj_name = "bzip2_compress"
+title = "`projects/bzip2/prooflib/objects` (compress.o)"
+namespace_prefix = "Bzip2ProofLib.Atoms.Compress"
+hashed_inputs = ["build.sh", "../../upstream/compress.c"]
+c_objects = ["build/compress.o"]
+
+[atoms]
+atoms_file = "Bzip2ProofLib/Atoms/Compress.lean"
+prefix = "compress"
+exports = ["bsFinishWrite", "bsPutUChar", "bsPutUInt32", "bsW", "BZ2_bsInitWrite", "BZ2_compressBlock", "generateMTFValues", "makeMaps_e", "sendMTFValues"]
+bind_strong_exports = false
+inline_bytes_threshold = 4096
+cone_only = true

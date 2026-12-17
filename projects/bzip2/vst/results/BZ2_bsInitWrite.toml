@@ -1,0 +1,8 @@
+function = "BZ2_bsInitWrite"
+level = "L0"
+theorems = ["Bzip2VST.Fn.BZ2_bsInitWrite.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_BZ2_bsInitWrite (clight/compress.v), from upstream/compress.c:37-41."

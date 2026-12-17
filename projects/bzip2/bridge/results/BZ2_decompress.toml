@@ -1,0 +1,8 @@
+function = "BZ2_decompress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean."

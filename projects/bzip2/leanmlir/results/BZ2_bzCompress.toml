@@ -1,0 +1,8 @@
+function = "BZ2_bzCompress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/BZ2_bzCompress/Program.lean, Bzip2LeanMLIR.Fn.BZ2_bzCompress.fn (and .sem), from upstream/bzlib.c:407-464."

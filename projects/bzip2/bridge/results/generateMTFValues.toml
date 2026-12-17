@@ -1,0 +1,8 @@
+function = "generateMTFValues"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean."

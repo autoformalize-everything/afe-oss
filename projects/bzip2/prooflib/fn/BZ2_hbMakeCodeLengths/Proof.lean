@@ -66,4 +66,18 @@ theorem hbMakeCodeLengths_refines (onExit : ProcessOutcome → Prop) (pl : LinkP
   exact hbMakeCodeLengths_model onExit pl ctx F maxLen sN dq hα hα258 hsum h15 hmax hcode hven
     hmemset
 
+/-- `hbMakeCodeLengths_refines` with the limit the compressor passes (`compress.c:450-451`: 17,
+the Oracle's `maxCodeLen`, which the Oracle's `choose` passes too): the case of the
+`Oracle ⊑ Spec` theorem `Bzip2.Proofs.Huffman.Tables.table_lengths` of `../proofs`. -/
+theorem hbMakeCodeLengths_refines_maxCodeLen (onExit : ProcessOutcome → Prop)
+    (pl : LinkPlacement) (ctx : SepProp) [SepPersistent ctx] (F : Array Nat) (sN : Nat)
+    (dq : Dfrac) (hα : 1 ≤ F.size) (hα258 : F.size ≤ 258) (hsum : F.toList.sum ≤ 2 ^ 22)
+    (hcode : ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl)
+    (hven : ctx ⊢ AtomVeneersLoaded bZ2_hbMakeCodeLengthsAtom pl)
+    (hmemset : ctx ⊢ FnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
+    AbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
+      (hbMakeCodeLengthsSpec F maxCodeLen sN dq).toAbiSpec :=
+  hbMakeCodeLengths_refines onExit pl ctx F maxCodeLen sN dq hα hα258 hsum (by decide)
+    (by decide) hcode hven hmemset
+
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

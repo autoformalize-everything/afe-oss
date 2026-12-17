@@ -101,3 +101,11 @@ by = "claude"
 hours = 0.2
 what = "makeCodeLengths' termination gap reproduced on upstream huffman.c with UBSan (bugs.toml makecodelengths-sum-bound); difffuzz campaigns added for the createDecodeTables and makeCodeLengths copies (afe-tasks #4)"
 measured = false
+
+[[intervention]]
+track = "vst"
+round = "M1"
+by = "fleet"
+hours = 1.5
+what = "setup task bzip2/toolchain/vst-goto: no goto library. Proved in Rocq that VST's semax_body is false for a function with one forward goto to a label at its end (vst/goto/refutation): VST's triple must hold inside any running function, and in one without the label a goto is stuck. Task reported as spec_broken"
+measured = false

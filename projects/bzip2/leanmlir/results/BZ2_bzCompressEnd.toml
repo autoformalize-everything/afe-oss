@@ -13,8 +13,8 @@ preconditions = [
 uses = []
 terminates = true
 blocked = """L4 needs an existing Oracle-to-Spec theorem about the allocator returned by
-Compress.close. There is no such theorem or corresponding allocator specification in Bzip2.Spec.
-Bzip2/Proofs/StreamInvariance/RunChunks/Calls.lean:136-145 uses close to express the last step
+Compress.close. The project has no such theorem or allocator specification in Bzip2.Spec.
+proofs/Bzip2/Proofs/StreamInvariance/RunChunks/Calls.lean:136-145 uses close to express the last step
 of Compress.run. Its run_spec at lines 159-167 proves the last status and a property of output,
 without a Spec result for the live allocations."""
 notes = """The theorem runs sem X of the imported CFG (bzlib.c:468-484). It proves termination
@@ -25,11 +25,15 @@ memories and proves the count drops by exactly four. With failIn carried unchang
 Alloc equals Compress.close on the original Alloc for every compressor state
 (oracle/Bzip2/Oracle/Stream/Compress.lean:250-253).
 
-The initialized case follows bzlib.c:165-187 and bzlib.c:203. Both library callers select
-the default callbacks at initialization (bzlib.c:946-954 and bzlib.c:1270-1275). The stream may
-be a field of bzFile (bzlib.c:1084) or a local (bzlib.c:1288-1296). L3 has no direct library
-callees. BZFREE calls through a function pointer (bzlib_private.h:103). Steps.lean and Safe.lean
-use FreeSpec at each call, proving that its argument is still live. The model covers the effect
+Initialization installs the default callbacks when passed null (bzlib.c:165-166), allocates
+the state and arrays (bzlib.c:168-187) and sets strm->state (bzlib.c:203). The stdio layer
+initializes the embedded stream with null callbacks (bzlib.c:898, bzlib.c:946-954) and closes
+it at bzlib.c:1084. The buffer wrapper does the same with a local stream (bzlib.c:1259,
+bzlib.c:1270-1275, bzlib.c:1288-1296).
+
+BZ2_bzCompressEnd has no direct library callees. BZFREE calls through a function pointer
+(bzlib_private.h:103). Steps.lean and Safe.lean use FreeSpec at each call, proving that
+its argument is still live. The model covers the effect
 of ordinary free (default_bzfree at bzlib.c:109-112). Custom callbacks that write other blocks
 are outside this contract.
 

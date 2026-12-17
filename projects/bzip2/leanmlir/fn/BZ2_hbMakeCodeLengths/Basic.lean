@@ -5,9 +5,9 @@ import Bzip2LeanMLIR.Bits
 # `BZ2_hbMakeCodeLengths`: tools for the proof
 
 * `mcl_denote`: the track's `sllvm_denote` (`Bzip2LeanMLIR/CFG.lean`), which also unfolds
-  `select` and `xor`. Upstream, `InstCombine.LLVM.Op.select` and `.xor` are compositions
-  (`MOp.select ∘ .concrete`), like `icmp`, and the denotation's `match` does not reduce until they
-  are unfolded. (A candidate for the shared library.)
+  `select`, `xor` and `and`. Upstream, `InstCombine.LLVM.Op.select`, `.xor` and `.and` are
+  compositions (`MOp.select ∘ .concrete`), like `icmp`, and the denotation's `match` does not reduce
+  until they are unfolded. (A candidate for the shared library.)
 * 32-bit arithmetic on values `BitVec.ofInt 32 z`: comparisons, `nsw` overflow, shifts, and the
   64-bit byte offsets of `getelementptr`.
 * `Steps`: from one node and state, some fuel reaches another node and state, with no UB.
@@ -17,10 +17,12 @@ namespace Bzip2LeanMLIR.Fn.BZ2_hbMakeCodeLengths
 
 open LeanMLIR Bzip2LeanMLIR.CFG
 
-/-- Unfold a node's denotation into `EffectM` code (`sllvm_denote`, plus `select` and `xor`). -/
+/-- Unfold a node's denotation into `EffectM` code (`sllvm_denote`, plus `select`, `xor` and
+`and`). -/
 macro "mcl_denote" : tactic => `(tactic|(
   simp -failIfUnchanged only [SLLVM.Op.icmp, InstCombine.LLVM.Op.icmp, SLLVM.Op.select,
-    InstCombine.LLVM.Op.select, SLLVM.Op.xor, InstCombine.LLVM.Op.xor, Function.comp_apply]
+    InstCombine.LLVM.Op.select, SLLVM.Op.xor, InstCombine.LLVM.Op.xor, SLLVM.Op.and,
+    InstCombine.LLVM.Op.and, Function.comp_apply]
   simp_peephole
   simp -failIfUnchanged only [bind_map_left, map_bind, Ctxt.Valuation.ofHVector_cons,
     Ctxt.Valuation.ofHVector_nil]

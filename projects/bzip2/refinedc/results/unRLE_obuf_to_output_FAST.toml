@@ -5,24 +5,31 @@ oracle = ""
 preconditions = []
 uses = []
 blocked = """
-L1 still needs a typing proof for both branches. RefinedC's generated proof
-calls split_blocks before symbolic execution (frontend/coq_pp.ml:1450-1460).
-Its liRIntroduceTypedStmt tactic pushes local-variable substitution through the
-entire block map by repeatedly rewriting fmap_insert
-(theories/typing/automation.v:191-194, 360-361).
+L1 still needs a typing proof for both branches. The generated proof calls
+split_blocks before symbolic execution (frontend/coq_pp.ml:1450-1460).
+In a scratch copy with an owned-pointer argument and an unsigned-byte return
+type, Rocq 9.3.0 reported "Error: Timeout!" at the generated split_blocks
+call with tactic caps of 12 and 55 seconds.
 
-On Rocq 9.3.0, a scratch goal of the form
+The slowdown is reproducible with just the function's 146 generated blocks
+and symbolic stack locations. Start with
   ⊢ introduce_typed_stmt (impl_unRLE_obuf_to_output_FAST crc rand) [l0; ...; l14] R
-reproduced the stall with the function's 146 generated blocks and symbolic
-stack locations. After the split_blocks introduction steps, Rocq reported
-"Error: Timeout!" for the rewrite alone:
-  Timeout 45 iEval (rw /introduce_typed_stmt !fmap_insert fmap_empty).
+and run iStartProof, cbn -[union] in * |-, and liRSplitBlocksIntro. Unfolding
+introduce_typed_stmt and applying two single fmap_insert rewrites succeeds.
+Then Rocq reports "Error: Timeout!" at
+  Timeout 12 iEval (rw !fmap_insert fmap_empty).
+This is the eager substitution of locals through the block map in
+liRIntroduceTypedStmt (theories/typing/function.v:5-8,
+theories/typing/automation.v:191-194, 360-361).
 
-The frontend generates both C labels. The remaining safety proof must track
-the live output pointer and remaining writable space across the loops and into
-the single-byte write (bzlib.c:621-630, 642-646), and relate the local registers
-to the state and stream fields at the save path (bzlib.c:613, 624, 637-638,
-663-678).
+The generated map contains s_state_out_len_eq_one and return_notr
+(bzlib.c:621, 663). In a separate scratch goal, lookup_fmap and reflexivity
+resolved each named block with symbolic substitution in under a second.
+The remaining safety proof must track the output pointer and writable
+space across the loops (bzlib.c:544-553, 612-620) and through the plain
+branch's final-byte write (bzlib.c:621-630, 642-646). It must also relate
+the plain branch's local registers to the state and stream fields at its
+save path (bzlib.c:663-678).
 """
 notes = """
 RefinedC translates the upstream function and Rocq checks the generated Caesium
@@ -37,5 +44,5 @@ by the stream totals (bzlib.c:552-553, 664-667). Print Assumptions reports
 """
 followups = [
   "Move type_add_u32_wrap from fast_counters.v into the shared RefinedC arithmetic rules when stream-total proofs use it.",
-  "Investigate substituting locals at block lookup in RefinedC instead of rewriting the entire map in liRIntroduceTypedStmt.",
+  "Investigate applying lookup_fmap when resolving a block so RefinedC can substitute locals into the selected statement on demand.",
 ]

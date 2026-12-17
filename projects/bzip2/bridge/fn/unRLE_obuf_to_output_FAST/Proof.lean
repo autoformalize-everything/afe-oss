@@ -18,10 +18,10 @@ is false).
 * `unRLE_obuf_to_output_FAST_refines`: from `m`, `lifted` returns `1` exactly when the Oracle
   reports the block corrupt, and leaves `after`, within `fuelBound` blocks.
 
-On a plain block found corrupt (`bzlib.c:633-634`) the C function has written the bytes of the
-cut-off run to the output buffer but returns without saving its registers: `written` is then
-`fastLoop`'s bytes, which the Oracle does not report, and the `DState` and `bz_stream` are as
-they were (`(run false o A).state = o`, no bytes, `A` left).
+On a plain block found corrupt (`bzlib.c:633-634`) the C function has already written this call's
+bytes to the output buffer (`bzlib.c:615`, `626`) but returns without saving its registers:
+`written` is then `fastLoop`'s bytes, which the Oracle does not report, and the `DState` and
+`bz_stream` are as they were (`(run false o A).state = o`, no bytes, `A` left).
 -/
 
 namespace Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST
@@ -50,8 +50,8 @@ def regs0 (o : State) (A : Nat) : Regs :=
 /-- The fields the call writes: in a randomised block also the mask's. -/
 def dsOf (rnd : Bool) (d : DSv) : List (Nat × List Byte) := if rnd then randDs d else fastDs d
 
-/-- The bytes the call leaves from `next_out`: the Oracle's, but for a plain block found corrupt,
-where the C function has written the bytes of the cut-off run (`bzlib.c:633-634`). -/
+/-- The bytes the call leaves from `next_out`: the Oracle's, but for a plain block found corrupt
+(`bzlib.c:633-634`), where they are all the bytes `fastLoop` wrote in this call, unreported. -/
 def written (o : State) (A : Nat) : ByteArray :=
   if !o.randomised && (run false o A).corrupt then
     (fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o A)).1.out
@@ -318,8 +318,8 @@ end run
 for the Oracle state `o`, the room `A` and `total_out` = `hi * 2 ^ 32 + lo`, the lifted function
 returns `1` exactly when `Output.run false o A` reports the block corrupt, and leaves `after`:
 the `DState` holding the Oracle's state, the `bz_stream` advanced by the Oracle's bytes, the
-output buffer holding `written o A` (the Oracle's bytes, but those of the cut-off run on a
-corrupt plain block), every other byte as it was; within `fuelBound` blocks. -/
+output buffer holding `written o A` (the Oracle's bytes, but on a corrupt plain block all the
+bytes `fastLoop` wrote, unreported), every other byte as it was; within `fuelBound` blocks. -/
 theorem unRLE_obuf_to_output_FAST_refines (E : Env) {m : Mem} {L : Lay} {o : State} {A : Nat}
     {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) :
     ∃ k, k ≤ fuelBound ∧ ∀ fuel,

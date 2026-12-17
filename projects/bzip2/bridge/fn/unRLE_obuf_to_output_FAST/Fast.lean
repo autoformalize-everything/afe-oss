@@ -13,7 +13,7 @@ and `bb615`-`bb637` save the registers and advance `total_out` (`bzlib.c:663-681
 * `lab e r` is the label of `fastLoop`'s entry `e` with the registers `r` (`.top` is `bb489`,
   `.oneLeft` is `bb511`, `.newRun` is `bb525`); `exitL r` is `return_notr` (`bb615`).
 * `fast_loop`: by induction on `fastLoop`'s fuel, from `lab e r` the lifted run either returns
-  `1` with the bytes `fastLoop` wrote (a cut-off run, `bzlib.c:633-634`) or reaches
+  `1` with the bytes `fastLoop` wrote (corrupt, `bzlib.c:633-634`) or reaches
   `exitL` with `fastLoop`'s registers, within `3 * avail + 20 * μ e r` blocks.
 
 The CRC lemmas `idx_lt`, `idx_eq` and `crc_step` are copies of round 0's

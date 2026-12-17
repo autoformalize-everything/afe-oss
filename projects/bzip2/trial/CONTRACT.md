@@ -108,9 +108,10 @@ These settle questions the track setups raised (`trial/setup/<t>.md`). They bind
   (`Bzip2Spec`), once that copy's differential fuzzer has run its quota. A transcription, a
   restatement or a relation written for the proof does not count; a function proved against one
   of those stays at L1.
-- **Callees without an Oracle function.** A function whose record has `oracle = ""` (no Oracle
-  function exists for it) can only reach L1. For L3, an entry of `uses` must be at L2, or at L1
-  when its own `oracle` is empty.
+- **Callees without an Oracle function.** A function that `oracle-map.tsv` gives no Oracle
+  function (its record has `oracle = ""`) can only reach L1. For L3, an entry of `uses` must be at
+  L2, or at L1 when `oracle-map.tsv` gives it no Oracle function. The checks read the map, not
+  the callee's record, whose `oracle` is also empty while it is below L2.
 - **Termination is recorded separately.** A results record may carry `terminates = true` when the
   proof also shows that the function returns. Without the field, termination is not shown. VST
   and RefinedC prove partial correctness ("if it returns, ..."); the bridge and ProofLib prove

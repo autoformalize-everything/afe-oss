@@ -3,6 +3,8 @@
    with prototypes of the callees. The only changes allowed are annotation lines:
    [[rc::...]] attributes and //@ comments. */
 #include <refinedc.h>
+//@rc::import CompressClose from Bzip2Spec
+//@rc::import compress_end from bzip2rc.fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd
 
 /*-------------------------------------------------------------*/
 /*--- Library top-level functions.                          ---*/
@@ -111,6 +113,14 @@
 
 
 /*---------------------------------------------------*/
+[[rc::parameters("p : loc", "s : loc", "free : loc", "opaque : loc", "frame : stream_frame")]]
+[[rc::parameters("b1 : {option (loc * layout)}", "b2 : {option (loc * layout)}", "ft : {option (loc * layout)}")]]
+[[rc::parameters("pool : {alloc → iProp Σ}", "ticket : {loc → layout → iProp Σ}", "a : alloc")]]
+[[rc::args("p @ &own<{close_stream frame (s @ &own (close_estate p b1 b2 ft)) (free @ function_ptr (close_free pool ticket opaque)) (close_ptr opaque)}>")]]
+[[rc::requires("[close_pool pool a]", "[close_ticket ticket s estate_layout]", "[buffer_ticket ticket b1]", "[buffer_ticket ticket b2]", "[buffer_ticket ticket ft]")]]
+[[rc::returns("{0} @ int<i32>")]]
+[[rc::ensures("own p : {close_stream frame null (free @ function_ptr (close_free pool ticket opaque)) (close_ptr opaque)}")]]
+[[rc::ensures("[close_pool pool (if bool_decide (is_Some b1 ∧ is_Some b2 ∧ is_Some ft) then compress_close a else alloc_give (give_buffer ft (give_buffer b2 (give_buffer b1 a))))]")]]
 int BZ_API(BZ2_bzCompressEnd)  ( bz_stream *strm )
 {
    EState* s;

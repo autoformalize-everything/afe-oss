@@ -1,8 +1,31 @@
 function = "BZ2_bzCompressEnd"
-level = "L0"
-theorems = ["Bzip2ProofLib.Decomp.BZ2_bzCompressEnd.bzCompressEnd_decompiled"]
-oracle = ""
-preconditions = []
+level = "L3"
+theorems = ["Bzip2ProofLib.Fn.BZ2_bzCompressEnd.bzCompressEnd_refines"]
+oracle = "Bzip2.Oracle.Stream.Compress.close"
+preconditions = [
+  "The BZ2_bzCompressEnd code atom is loaded at its address for the given link placement.",
+  "The caller follows AAPCS64 and owns at least 32 bytes of stack below the aligned stack pointer plus the specified bzfree stack budget.",
+  "A null stream requires no data resources. Otherwise the caller owns the stream's state pointer field and, when that pointer is nonnull, the EState's stream backlink field.",
+  "When the nonnull EState points back to this stream, all three buffer pointers are nonnull, as on successful Init (bzlib.c:168-186, bzlib.c:203-210). The caller separately owns the three pointer fields, the remaining state allocation resource, the three buffer allocation resources, the stream's bzfree and opaque fields, and the allocator resource at the starting Oracle Alloc.",
+  "On that success path, the loaded bzfree address satisfies four two-argument void call contracts, one for each of arr1, arr2, ftab, and state, in that order. Each contract takes the loaded opaque value, the indicated pointer, the corresponding allocation resource, and the allocator resource before the free. Each call returns normally using at most the specified stack budget, consumes its allocation resource, and yields the allocator resource after one Alloc.give transition.",
+]
 uses = []
-blocked = ""
-notes = "L0: fn/BZ2_bzCompressEnd/Decomp.lean (465 lines), 13 LowIR blocks of the 39 instructions of bZ2_bzCompressEndAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 4. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."
+terminates = true
+blocked = """
+L4 requires an Oracle-to-Spec refinement for Bzip2.Oracle.Stream.Compress.close. The current
+Spec has no compressor allocator state or close operation to refine. The Spec must model the
+live allocation count and the pending allocation-failure schedule (Alloc.failIn), and express
+that closing an initialized compressor releases four allocations and preserves that schedule.
+"""
+notes = """
+The relocation-free AArch64 atom is verified for all three BZ_PARAM_ERROR paths (bzlib.c:471-474)
+and the successful close of an initialized compressor in any mode. The successful path returns
+BZ_OK, clears strm->state, and yields the allocator resource at Compress.close s alloc
+(bzlib.c:476-483). The four indirect bzfree calls (bzlib_private.h:103) use the supplied
+FnSpecAt contracts. The loaded address can be the default callback installed by Init
+(bzlib.c:166), subject to those same contracts.
+
+Followups
+- Specify the compressor allocator and its close operation in projects/bzip2/spec, then prove
+  the refinement for Compress.close in projects/bzip2/proofs.
+"""

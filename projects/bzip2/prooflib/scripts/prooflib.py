@@ -31,6 +31,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 TARGETS = HERE.parent / "trial" / "targets.tsv"
 LEVELS = ["L0", "L1", "L2", "L3", "L4"]
+TRIAL_DIR = HERE.parent / "trial"
+
+
+def oracleless(f: str) -> bool:
+    """trial/oracle-map.tsv gives f no Oracle function. CONTRACT.md section 8: such a function can
+    only reach L1, and L1 is then enough for its callers' L3. The map decides, not f's record,
+    whose `oracle` is also empty while f is below L2."""
+    for line in (TRIAL_DIR / "oracle-map.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if cols[0] == f:
+            return len(cols) < 2 or not cols[1].strip()
+    return False
+
+
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
 # optional (trial/CONTRACT.md section 8): true when the proof also shows the function returns
@@ -223,8 +237,10 @@ def record(fn: str) -> int:
         for u in rec["uses"]:
             p = HERE / "results" / f"{u}.toml"
             ulevel = tomllib.loads(p.read_text()).get("level") if p.exists() else None
-            if ulevel not in LEVELS[2:]:
-                fails.append(f"uses {u}, whose record is at {ulevel or 'no record'} (L3 needs L2 or above)")
+            # CONTRACT.md section 8: L2, or L1 for a callee with no Oracle function (oracle-map.tsv)
+            need = 1 if oracleless(u) else 2
+            if ulevel not in LEVELS[need:]:
+                fails.append(f"uses {u}, whose record is at {ulevel or 'no record'} (L3 needs L{need} or above)")
     for f in fails:
         print(f"check-task: FAIL {fn}: {f}")
     obj = targets().get(fn, {}).get("object", "")

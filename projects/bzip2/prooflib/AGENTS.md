@@ -56,7 +56,8 @@ sources; that `<f>`'s object recompiles to the pinned bytes; that the atoms and 
 regenerate to what is committed; that every module under `fn/<f>/` builds; no `sorry`, `admit`
 or `axiom`; and that each theorem in `theorems` is declared under `fn/<f>/`, rests only on
 `propext`, `Classical.choice` and `Quot.sound`, mentions `<f>`'s code atom, has the form its
-level needs (below), involves `oracle` from L2, and that `uses` are at L2+ from L3. It takes
+level needs (below), involves `oracle` from L2, and that `uses` are at L2+ from L3 (L1+ for a callee with no Oracle
+function in `trial/oracle-map.tsv`). It takes
 15 to 30 s for most functions (most of it is `lake build`); `BZ2_decompress`'s blocks take
 about 90 s (eight shards in parallel).
 
@@ -90,7 +91,8 @@ theorem in `fn/<f>/Proof.lean`, namespace `Bzip2ProofLib.Fn.<f>` (round 0 predat
   `ctx ⊢ FnSpecAt onExit (pl.symAddr "callee") calleeSpec` (or `pl.atomAddr calleeAtom.id` for a
   static callee called through `.atom`); at L1 and L2 these are assumptions listed in
   `preconditions`. At L3 every libbz2 callee's hypothesis is discharged by that callee's own L2
-  theorem (import `fn.<callee>.Proof`; `fnSpecAt_of_abiCallOk_*`), so your proof meets the
+  theorem, or its L1 theorem for a callee with no Oracle function in `trial/oracle-map.tsv` (import
+  `fn.<callee>.Proof`; `fnSpecAt_of_abiCallOk_*`), so your proof meets the
   callee's preconditions at each call, and `uses` lists those callees. C library callees
   (`memset`, `malloc`, `fprintf`, ...) have no code here: they stay hypotheses with a spec you
   write, listed in `preconditions`.

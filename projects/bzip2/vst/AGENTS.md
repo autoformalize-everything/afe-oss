@@ -109,7 +109,8 @@ on the copy (`trial/README.md`); that is outside your task.
 **L3, modular.** VST always calls through funspecs: `forward_call` uses the callee's entry in
 `Gprog`, never its code. So L1 and L2 proofs of a function with callees already assume their
 callees' specs. L3 means those assumptions are discharged: every callee in `uses` has a results
-record at L2 or above, and `Gprog` contains that callee's proved spec itself (the constant from
+record at L2 or above (L1 for a callee with no Oracle function in `trial/oracle-map.tsv`, such as
+`BZ2_bz__AssertH__fail`), and `Gprog` contains that callee's proved spec itself (the constant from
 its `semax_body` theorem: `Bzip2VST.Fn.<callee>.Spec.<callee>_spec`), not a restatement.
 Check-task checks both. A callee you cannot list (blocked, or below L2) keeps you at L2;
 say which in `blocked`.

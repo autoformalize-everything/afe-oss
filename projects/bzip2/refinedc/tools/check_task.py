@@ -16,7 +16,8 @@ Checks, in order (each failure is printed on a line starting with `check-task: F
 5. from L1: `type_<f>`, the lemma RefinedC generates, is among `theorems`; each theorem exists and
    `Print Assumptions` shows only allowed axioms (ALLOWED_AXIOMS);
 6. from L2: `oracle` is a Rocq constant that exists, and <f>'s own annotations mention it;
-7. from L3: `uses` is <f>'s callees (targets.tsv), each with a record at L2 or above, and the spec
+7. from L3: `uses` is <f>'s callees (targets.tsv), each with a record at L2 or above (L1 if
+   oracle-map.tsv gives it no Oracle function), and the spec
    of each in fn/<f>/<f>.c is a copy of the one it was proved with (fnskel.py spec);
 8. L4 is not defined for this track yet: it fails.
 """
@@ -39,6 +40,20 @@ import fnskel  # noqa: E402
 
 HERE = fnskel.HERE
 LEVELS = ["none", "L0", "L1", "L2", "L3", "L4"]
+TRIAL_DIR = HERE.parent / "trial"
+
+
+def oracleless(f: str) -> bool:
+    """trial/oracle-map.tsv gives f no Oracle function. CONTRACT.md section 8: such a function can
+    only reach L1, and L1 is then enough for its callers' L3. The map decides, not f's record,
+    whose `oracle` is also empty while f is below L2."""
+    for line in (TRIAL_DIR / "oracle-map.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if cols[0] == f:
+            return len(cols) < 2 or not cols[1].strip()
+    return False
+
+
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
 COQ_ROOT = "bzip2rc"
@@ -266,8 +281,10 @@ def check_uses(f: str, rec: dict, build: Path) -> None:
             lvl = tomllib.loads(p.read_text())["level"]
         except (OSError, tomllib.TOMLDecodeError, KeyError):
             lvl = "none"
-        if lvl not in LEVELS or LEVELS.index(lvl) < LEVELS.index("L2"):
-            fail(f"callee {g} is at {lvl}, below L2")
+        # CONTRACT.md section 8: L2, or L1 for a callee with no Oracle function (oracle-map.tsv)
+        need = "L1" if oracleless(g) else "L2"
+        if lvl not in LEVELS or LEVELS.index(lvl) < LEVELS.index(need):
+            fail(f"callee {g} is at {lvl}, below {need}")
         if fnskel.spec(f, g) != 0:
             fail(f"the spec of {g} in fn/{f}/{f}.c is not the one fn/{g}/{g}.c proves")
             continue

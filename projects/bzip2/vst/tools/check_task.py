@@ -22,7 +22,8 @@ Exits 0 only if every check passes; prints each failure on a line starting with
     L1  a theorem has the form  semax_body Vprog Gprog f_<f> spec  with f_<f>, Vprog and the
         compspecs those of clight/<source>.v and clight/<source>_env.v;
     L2  and `oracle` names a Rocq constant that occurs in that spec's definition;
-    L3  and each entry of `uses` has a results record at L2 or higher, whose semax_body spec
+    L3  and each entry of `uses` has a results record at L2 or higher (L1 if oracle-map.tsv
+        gives it no Oracle function), whose semax_body spec
         occurs in this theorem's Gprog (the callee's proved spec, not a restatement);
     L4  not defined for this track yet (AGENTS.md): fails.
 
@@ -48,6 +49,20 @@ ROCQSPEC = PROJ / "rocqspec" / "theories"
 TARGETS = PROJ / "trial" / "targets.tsv"
 BUILD = HERE / "_build"
 LEVELS = ["L0", "L1", "L2", "L3", "L4"]
+TRIAL_DIR = PROJ / "trial"
+
+
+def oracleless(f: str) -> bool:
+    """trial/oracle-map.tsv gives f no Oracle function. CONTRACT.md section 8: such a function can
+    only reach L1, and L1 is then enough for its callers' L3. The map decides, not f's record,
+    whose `oracle` is also empty while f is below L2."""
+    for line in (TRIAL_DIR / "oracle-map.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if cols[0] == f:
+            return len(cols) < 2 or not cols[1].strip()
+    return False
+
+
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str,
           "preconditions": list, "uses": list, "blocked": str, "notes": str}
 # The axioms every VST 2.17 / CompCert 3.18 proof rests on (README.md, "What is trusted").
@@ -340,8 +355,10 @@ def check_theorems(f: str, src: str, rec: dict, records: dict[str, dict]) -> Non
     checks = ""
     for u in rec["uses"]:
         ur = records.get(u)
-        if ur is None or ur.get("level") not in LEVELS or LEVELS.index(ur["level"]) < 2:
-            fail(f, f"L3: callee {u} has no results record at L2 or above")
+        # CONTRACT.md section 8: L2, or L1 for a callee with no Oracle function (oracle-map.tsv)
+        need = 1 if oracleless(u) else 2
+        if ur is None or ur.get("level") not in LEVELS or LEVELS.index(ur["level"]) < need:
+            fail(f, f"L3: callee {u} has no results record at L{need} or above")
             continue
         uthms = ur.get("theorems", [])
         if not uthms:

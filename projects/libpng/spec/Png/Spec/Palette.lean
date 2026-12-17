@@ -12,9 +12,19 @@ the chunk's data field (its length is `data.length`) and says what becomes of th
 CRC rules belong to `libpng/spec/sequence`; the palette index check (`allowIndexBeyondPalette`)
 belongs to `libpng/spec/decode`.
 
-It follows the progressive reader's handlers `png_handle_PLTE` (`pngrutil.c:988-1082`),
-`png_handle_tRNS` (`pngrutil.c:1696-1774`) and `png_handle_bKGD` (`pngrutil.c:1781-1885`), which
-the sequential reader shares (`png_handle_chunk`, `pngrutil.c:3163-3164`).
+It follows libpng's `pngrutil.c` chunk handlers `png_handle_PLTE` (`pngrutil.c:988-1082`),
+`png_handle_tRNS` (`pngrutil.c:1696-1774`) and `png_handle_bKGD` (`pngrutil.c:1781-1885`). Both
+the progressive reader (`png_process_data`, through `png_push_read_chunk`, `pngpread.c:281-285`)
+and the sequential reader (`png_read_info`, `pngread.c:164-165`) reach them through
+`png_handle_chunk`, which dispatches to `read_chunks[...].handler` (`pngrutil.c:3196-3199`).
+
+The behaviour is that of libpng's default configuration (`scripts/pnglibconf.h.prebuilt`, as in
+`Png.Spec.Header` and `Png.Spec.Quirks`). There `PNG_BENIGN_READ_ERRORS_SUPPORTED` is defined, so
+a reader sets `PNG_FLAG_BENIGN_ERRORS_WARN` (`pngread.c:61-62`) and `png_chunk_benign_error`
+only warns (`pngerror.c:463-464`): that is what makes each of libpng's "benign errors" here a
+`drop`. `mng_features_permitted` starts at 0 (the struct is zeroed, `png.c:273`) and lacks
+`PNG_FLAG_MNG_EMPTY_PLTE` unless the application calls `png_permit_mng_features`
+(`pngset.c:1564`), so an empty PLTE is fatal in `png_set_PLTE` (`pngset.c:777-785`).
 
 ## Choices
 

@@ -12,7 +12,7 @@ Section counters.
     ⊢ typed_bin_op v1 (v1 ◁ᵥ n1 @ int u32) v2 (v2 ◁ᵥ n2 @ int u32)
         AddOp (IntOp u32) (IntOp u32) T.
   Proof.
-    iIntros "HT". rewrite /typed_bin_op. iIntros "Hv1 Hv2".
+    iIntros "HT". rw /typed_bin_op. iIntros "Hv1 Hv2".
     unfold int; simpl_type. iDestruct "Hv1" as %Hv1. iDestruct "Hv2" as %Hv2.
     iIntros (Φ) "HΦ".
     have Hin : ((n1 + n2) `mod` int_modulus u32) ∈ u32
@@ -23,7 +23,7 @@ Section counters.
       - inversion 1; simplify_eq/=. by simplify_eq.
       - move => ->. eapply ArithOpII; [reflexivity|exact Hv1|exact Hv2|exact Hv].
     }
-    iIntros "!>". rewrite /i2v Hv /=. iApply ("HΦ" with "[] HT").
+    iIntros "!>". rw /i2v Hv /=. iApply ("HΦ" with "[] HT").
     simpl_type. iPureIntro. by apply: val_to_of_Z.
   Qed.
 End counters.

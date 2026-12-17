@@ -10,14 +10,15 @@ preconditions = [
   "Any Env E, subject to the global table hypotheses below. No hypotheses on E.call.",
   "In memory m the layout L names the objects at the indicated IDs and their byte offsets. s points to offset so, a multiple of 8, in a live writable object sb with at least so + 64084 bytes (DState through save_nblock).",
   "s->strm at so points to offset zo, a multiple of 8, in a live writable object zb with at least zo + 44 bytes (bz_stream through total_out_hi32).",
-  "The stream holds next_out at zo + 24, avail_out A < 2^32 at zo + 32, and arbitrary 32-bit total_out_lo32 and total_out_hi32 values lo and hi at zo + 36 and zo + 40. next_out points to offset oo in a live writable object ob with oo + A <= L.limit <= its byte size. Initial output bytes are unrestricted.",
+  "The stream holds the original pointer value L.nextOut at zo + 24, avail_out A < 2^32 at zo + 32, and arbitrary 32-bit total_out_lo32 and total_out_hi32 values lo and hi at zo + 36 and zo + 40.",
+  "L.limit = oo + A. When A > 0, L.nextOut points to offset oo in a live writable object ob of at least L.limit bytes. Initial output bytes are unrestricted. At A = 0 the output range is empty and L.nextOut can be any pointer value.",
   "s->tt at so + 3152 points to offset tof, a multiple of 4, in a live object tb with at least tof + 4 * o.nblock bytes. For each i < o.nblock, the 32-bit word there at tof + 4 * i equals o.tt[i]! and its upper 24 bits give a link below o.nblock.",
-  "The four half-open byte ranges sb[so, so + 64084), zb[zo, zo + 44), ob[oo, L.limit) and tb[tof, tof + 4 * o.nblock) are pairwise disjoint. They may share any allocation IDs, including all four equal. L.limit can be oo + A. See Apart, LayOk and TT in Layout.lean.",
+  "The four half-open byte ranges sb[so, so + 64084), zb[zo + 24, zo + 44), ob[oo, L.limit) and tb[tof, tof + 4 * o.nblock) are pairwise disjoint. They may share any allocation IDs, including all four equal. See Apart, LayOk and TT in Layout.lean.",
   "For Oracle Output.State o, DState offsets relative to so hold the following values. Bytes 12 and 20 hold o.stateOutCh and the 0/1 encoding of o.randomised. The 32-bit fields at 16, 60, 64, 1092, 3184 and 64080 hold o.stateOutLen, o.walk.tPos, o.k0 widened to 32 bits, o.walk.used, o.crc and o.nblock respectively. In a randomised block the 32-bit fields at 24 and 28 also hold o.walk.rand.rNToGo and o.walk.rand.rTPos.",
   "The 32-bit blockSize100k at so + 40 holds a natural number bs <= 9 with o.nblock <= 100000 * bs.",
   "o.nblock + 8 < 2^31, o.walk.tPos < o.nblock, o.walk.used <= o.nblock + 2, o.stateOutLen < 2^31. In a randomised block o.walk.rand.rNToGo < 2^31 and o.walk.rand.rTPos < 512.",
-  "E.glob 'BZ2_crc32Table' points to offset co, a multiple of 4, of a live object distinct from sb, zb and ob. The 1024 bytes there hold the 256 32-bit little-endian entries of Bzip2.Oracle.Crc.table.",
-  "In a randomised block E.glob 'BZ2_rNums' points to offset ro, a multiple of 4, of a live object distinct from sb, zb and ob. The 2048 bytes there hold the 512 32-bit little-endian entries of Bzip2.Oracle.Decompress.Block.Rand.rNums.",
+  "E.glob 'BZ2_crc32Table' points to offset co, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 1024 bytes there hold the 256 32-bit little-endian entries of Bzip2.Oracle.Crc.table.",
+  "In a randomised block E.glob 'BZ2_rNums' points to offset ro, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 2048 bytes there hold the 512 32-bit little-endian entries of Bzip2.Oracle.Decompress.Block.Rand.rNums.",
   "Only entry_spec requires fuel >= fuelBound = 2^40. Its Pre requires a single pointer argument s and some layout and values satisfying the above hypotheses (Hyps). The refinement and safety theorems supply sufficient fuel themselves.",
 ]
 uses = []
@@ -42,7 +43,8 @@ follows from refinement.
 
 Layout.lean defines cur byte by byte. On the state and stream ranges it selects the fields
 overlaid on their original bytes. On the output range it selects the bytes written over the
-original buffer. It keeps all remaining bytes and all object metadata. cur_store proves that
+original buffer, which may include stream padding outside the four output fields.
+It keeps all remaining bytes and all object metadata. cur_store proves that
 changing a view is exactly the corresponding store on the current object, including when
 another range in it has already changed. cur_read_s and cur_read_z recover the two structures'
 fields. cur_tb preserves every table entry without requiring the rest of its object to be
@@ -54,7 +56,8 @@ memory. The table links keep tPos below nblock, hence below 100000 * bs, at both
 For R = Output.run false o A, after stores the fields of R.state listed by dS, including the
 two mask fields only for randomised blocks. It advances next_out and the two-word total_out
 by R.bytes.size with carry and stores R.avail. Fits proves R.bytes.size + R.avail = A and
-(written o A).size <= A. Spec.lean's after_output reads back all of written o A from oo.
+(written o A).size <= A. At A = 0 the output range is empty and next_out keeps its input value.
+For A > 0, Spec.lean's after_output reads back all of written o A from oo.
 These are R.bytes except on plain corruption. The plain branch writes at `bzlib.c:615` and
 `bzlib.c:626` but can return at `bzlib.c:633-634` before saving anything at `bzlib.c:663-679`.
 Then R gives the original state, no bytes and all A bytes of room
@@ -78,11 +81,18 @@ Why callers can meet Hyps
   A caller can also place bz_stream and the output array in neighbouring fields of one
   struct. Even a single object for all four works with disjoint ranges. Choose its ID and
   original object for each of the four views, their actual offsets, and limit = oo + A.
-  The prefixes cover the fields used here (`bzlib_private.h:347-438`, `bzlib.h:57-75`).
+  The DState prefix covers its fields (`bzlib_private.h:347-438`). The stream view starts at
+  next_out and ends at total_out_hi32 (`bzlib.h:64-67`). The stream accesses in the fast function
+  are at `bzlib.c:545-553`, `bzlib.c:599-600`, `bzlib.c:664-667` and `bzlib.c:677-678`.
+  On the lifted layout, stream bytes 20 through 23 are padding before next_out and may be
+  used for output.
 * BZ2_bzRead supplies buf and len (`bzlib.c:1175-1185`, `bzlib.c:1202`). The buffer wrapper
-  uses a local stream and a non-null dest with *destLen bytes (`bzlib.c:1310-1330`).
-  The initial totals are zero (`bzlib.c:518-519`). The proof allows arbitrary totals and
-  zero room, including next_out one past the buffer. Fits accounts for the remaining room.
+  passes zero *destLen with a non-null dest through to BZ2_bzDecompress
+  (`bzlib.c:1313-1330`) and returns BZ_OUTBUFF_FULL when more output is pending
+  (`bzlib.c:1339-1345`). Each output store is guarded by a room check
+  (`bzlib.c:545-547`, `bzlib.c:613-615`, `bzlib.c:623-626`). At zero room the proof therefore
+  permits next_out to be a read-only pointer, a one-past pointer, or any other pointer value.
+  The initial totals are zero (`bzlib.c:518-519`) and the proof allows arbitrary totals.
 * The header gives blockSize100k in 1..9 and one randomisation bit (`decompress.c:206-209`,
   `decompress.c:251`). The decoder checks the block bound before appending bytes
   (`decompress.c:358`, `decompress.c:416-427`, `decompress.c:483-487`) and saves nblock at

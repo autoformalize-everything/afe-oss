@@ -335,26 +335,30 @@ theorem loadPtr_next (h : LayOk glob m L) (z : ZSv) (ds : List (Nat × List Byte
     (loadPtr (.mem L.zb ((L.zo : Int) + 24)) 8).run (cur m L ds (zsF z) out) =
       .ok (z.next, cur m L ds (zsF z) out) := by
   have := h.z_align
-  exact loadPtr_z h (zsF_disj z) (c := 24) (by simp [zsF]) (by norm_num) (by omega) ds out
+  exact loadPtr_z h (zsF_disj z) (c := 24) (by simp [zsF]) (by decide) (by decide)
+    (by omega) ds out
 
 theorem load_avail (h : LayOk glob m L) (z : ZSv) (ds : List (Nat × List Byte))
     (out : List UInt8) :
     (load 32 (.mem L.zb ((L.zo : Int) + 32)) 8).run (cur m L ds (zsF z) out) =
       .ok (z.avail, cur m L ds (zsF z) out) := by
   have := h.z_align
-  exact load_z32 h (zsF_disj z) (c := 32) (by simp [zsF]) (by norm_num) (by omega) ds out
+  exact load_z32 h (zsF_disj z) (c := 32) (by simp [zsF]) (by decide) (by decide)
+    (by omega) ds out
 
 theorem load_lo (h : LayOk glob m L) (z : ZSv) (ds : List (Nat × List Byte)) (out : List UInt8) :
     (load 32 (.mem L.zb ((L.zo : Int) + 36)) 4).run (cur m L ds (zsF z) out) =
       .ok (z.lo, cur m L ds (zsF z) out) := by
   have := h.z_align
-  exact load_z32 h (zsF_disj z) (c := 36) (by simp [zsF]) (by norm_num) (by omega) ds out
+  exact load_z32 h (zsF_disj z) (c := 36) (by simp [zsF]) (by decide) (by decide)
+    (by omega) ds out
 
 theorem load_hi (h : LayOk glob m L) (z : ZSv) (ds : List (Nat × List Byte)) (out : List UInt8) :
     (load 32 (.mem L.zb ((L.zo : Int) + 40)) 8).run (cur m L ds (zsF z) out) =
       .ok (z.hi, cur m L ds (zsF z) out) := by
   have := h.z_align
-  exact load_z32 h (zsF_disj z) (c := 40) (by simp [zsF]) (by norm_num) (by omega) ds out
+  exact load_z32 h (zsF_disj z) (c := 40) (by simp [zsF]) (by decide) (by decide)
+    (by omega) ds out
 
 theorem storePtr_next (h : LayOk glob m L) (z : ZSv) (p : Ptr) (ds : List (Nat × List Byte))
     (out : List UInt8) :
@@ -362,7 +366,7 @@ theorem storePtr_next (h : LayOk glob m L) (z : ZSv) (p : Ptr) (ds : List (Nat �
       .ok ((), cur m L ds (zsF { z with next := p }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 24) (v := encodePtr z.next) (w := encodePtr p)
-    (by simp [zsF]) (by simp) (by simp [zsF]) (by simp) (a := 8) (by omega) ds out
+    (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 8) (by omega) ds out
   rw [show setField (zsF z) 24 (encodePtr p) = zsF { z with next := p } by
     simp [setField, zsF]] at e
   exact e
@@ -373,7 +377,7 @@ theorem store_avail (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (N
       .ok ((), cur m L ds (zsF { z with avail := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 32) (v := encode 32 z.avail) (w := encode 32 v)
-    (by simp [zsF]) (by simp) (by simp [zsF]) (by simp) (a := 8) (by omega) ds out
+    (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 8) (by omega) ds out
   rw [show setField (zsF z) 32 (encode 32 v) = zsF { z with avail := v } by
     simp [setField, zsF]] at e
   exact e
@@ -384,7 +388,7 @@ theorem store_lo (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (Nat 
       .ok ((), cur m L ds (zsF { z with lo := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 36) (v := encode 32 z.lo) (w := encode 32 v)
-    (by simp [zsF]) (by simp) (by simp [zsF]) (by simp) (a := 4) (by omega) ds out
+    (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 4) (by omega) ds out
   rw [show setField (zsF z) 36 (encode 32 v) = zsF { z with lo := v } by
     simp [setField, zsF]] at e
   exact e
@@ -395,7 +399,7 @@ theorem store_hi (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (Nat 
       .ok ((), cur m L ds (zsF { z with hi := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 40) (v := encode 32 z.hi) (w := encode 32 v)
-    (by simp [zsF]) (by simp) (by simp [zsF]) (by simp) (a := 8) (by omega) ds out
+    (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 8) (by omega) ds out
   rw [show setField (zsF z) 40 (encode 32 v) = zsF { z with hi := v } by
     simp [setField, zsF]] at e
   exact e

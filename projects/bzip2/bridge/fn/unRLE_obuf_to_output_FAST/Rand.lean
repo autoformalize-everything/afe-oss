@@ -84,7 +84,6 @@ theorem store_npR (h : LayOk E.glob m L) (ds zs : List (Nat × List Byte)) (out 
       .ok ((), cur m L ds zs (out.push x).data.toList) := by
   have e := store_out h out.data.toList (by simpa using hn) x ds zs
   simp only [Array.length_toList, ByteArray.size_data] at e
-  unfold np
   rw [ByteArray.data_push, Array.toList_push]
   exact e
 

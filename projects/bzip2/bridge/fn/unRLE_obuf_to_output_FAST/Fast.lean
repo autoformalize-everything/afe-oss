@@ -106,9 +106,6 @@ theorem run_ret {n : Nat} {l : Label} {X X' : Mem} {v : BitVec 8}
 def XF (m : Mem) (L : Lay) (d0 : DSv) (z0 : ZSv) (out : ByteArray) : Mem :=
   cur m L (fastDs d0) (zsF z0) out.data.toList
 
-/-- `next_out` after `n` bytes. -/
-def np (L : Lay) (n : Nat) : Ptr := .mem L.ob ((L.oo + n : Nat) : Int)
-
 theorem gep_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray) (n : Nat)
     (hn : L.oo + n + 1 ≤ L.limit) :
     (gep (np L n) [1]).run (XF m L d0 z0 out) = .ok (np L (n + 1), XF m L d0 z0 out) :=
@@ -120,7 +117,7 @@ theorem store_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray)
       .ok ((), XF m L d0 z0 (out.push x)) := by
   have e := store_out h out.data.toList (by simpa using hn) x (fastDs d0) (zsF z0)
   simp only [Array.length_toList, ByteArray.size_data] at e
-  unfold XF np
+  unfold XF
   rw [ByteArray.data_push, Array.toList_push]
   exact e
 

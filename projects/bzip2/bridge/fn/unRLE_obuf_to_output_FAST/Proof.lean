@@ -13,7 +13,8 @@ is false).
   `tt` array (`TT`). These ranges and the output range can share an object. `Apart` separates
   their bytes, including for a stream embedded next to its buffer and a `bzalloc` that
   supplies both `DState` and `tt` from one arena (`bzlib.c:505-510`, `decompress.c:218`,
-  `bzlib_private.h:102`).
+  `bzlib_private.h:102`). The stream view covers its four output fields. At zero capacity
+  the output range is empty and `L.nextOut` holds the original pointer value.
 * `after m L o A lo hi`: the memory the call leaves: `m` with the `DState`'s fields holding
   `(run false o A).state` (`dS`), the `bz_stream`'s `next_out`, `avail_out` and `total_out`
   advanced by the bytes reported (`zOut`), and the output buffer holding `written o A` from
@@ -38,7 +39,7 @@ def dS (s : State) : DSv :=
     BitVec.ofNat 32 s.walk.used, s.crc.toBitVec⟩
 
 /-- The `bz_stream`'s fields after `n` bytes are reported with `a` bytes of room left, from
-`next_out` at the buffer's byte `L.oo` and `total_out` = `hi * 2 ^ 32 + lo`. -/
+`next_out` originally `L.nextOut` and `total_out` = `hi * 2 ^ 32 + lo`. -/
 def zOut (L : Lay) (lo hi : BitVec 32) (n a : Nat) : ZSv :=
   ⟨np L n, BitVec.ofNat 32 a, lo + BitVec.ofNat 32 n,
     hi + BitVec.ofNat 32 ((lo.toNat + n) / 2 ^ 32)⟩
@@ -94,12 +95,12 @@ structure Hyps (glob : String → Ptr) (m : Mem) (L : Lay) (o : State) (A : Nat)
   k0 : readBytes L.os.bytes (L.so + 64) 4 = encode 32 (BitVec.ofNat 32 o.k0.toNat)
   used : readBytes L.os.bytes (L.so + 1092) 4 = encode 32 (BitVec.ofNat 32 o.walk.used)
   crc : readBytes L.os.bytes (L.so + 3184) 4 = encode 32 o.crc.toBitVec
-  next : readBytes L.oz.bytes (L.zo + 24) 8 = encodePtr (.mem L.ob L.oo)
+  next : readBytes L.oz.bytes (L.zo + 24) 8 = encodePtr L.nextOut
   avail : readBytes L.oz.bytes (L.zo + 32) 4 = encode 32 (BitVec.ofNat 32 A)
   lo : readBytes L.oz.bytes (L.zo + 36) 4 = encode 32 lo
   hi : readBytes L.oz.bytes (L.zo + 40) 4 = encode 32 hi
   A32 : A < 2 ^ 32
-  room : L.oo + A ≤ L.limit
+  room : L.oo + A = L.limit
   tposLt : o.walk.tPos < o.nblock
   usedLe : o.walk.used ≤ o.nblock + 2
   lenLt : o.stateOutLen < 2 ^ 31
@@ -135,7 +136,9 @@ theorem cur_self {glob : String → Ptr} {m : Mem} {L : Lay} (h : LayOk glob m L
       split_ifs with hs hz hb
       · rw [same h.s_obj hs.1]
       · rw [same h.z_obj hz.1]
-      · rw [same h.b_obj hb.1]; rfl
+      · obtain ⟨hi, hl, hu⟩ := hb
+        rw [same (h.b_obj (by omega)) hi]
+        rfl
       · rfl
     rw [cur_obj ho, he]
 
@@ -265,7 +268,7 @@ theorem rand_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = true) 
   have hI : InvR o.nblock A (regs0 o A) :=
     ⟨h.tposLt, h.usedLe, h.lenLt, h.rnLt hp, h.rtLt hp, by simp [regs0]⟩
   obtain ⟨hav, k, hk, hg⟩ := rand_loop (E := E) h.lay (h.rnums hp) h.tt hnb h.nbv bs hbs hbsv hnbs
-    (zIn L A lo hi) A h.A32 h.room (o.nblock + 4) (regs0 o A) hI
+    (zIn L A lo hi) A h.A32 h.room.le (o.nblock + 4) (regs0 o A) hI
     (by show o.nblock + 3 - o.walk.used ≤ o.nblock + 4; omega)
   simp only [regs0] at hk
   rcases heq : smallLoop o.tt true o.nblock (o.nblock + 4) (regs0 o A) with ⟨rf, c⟩
@@ -300,7 +303,7 @@ theorem plain_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = false
   have hA := h.A32
   have hI : Inv o.nblock A (regs0 o A) := ⟨h.tposLt, h.usedLe, h.lenLt, by simp [regs0]⟩
   obtain ⟨hinv, k, hk, hg⟩ := fast_loop (E := E) h.lay (dS o) (zIn L A lo hi) h.tt hnb hbs hnbs
-    h.room h.A32 (3 * o.nblock + 12) .top (regs0 o A) hI
+    h.room.le h.A32 (3 * o.nblock + 12) .top (regs0 o A) hI
     (by simp only [μ, regs0]; omega)
   simp only [μ, regs0] at hk
   rcases heq : fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o A) with ⟨rf, c⟩

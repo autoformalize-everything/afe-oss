@@ -488,3 +488,63 @@ Proof.
   rewrite Hw, Hn, H0. replace (0 + Z.of_nat (Z.to_nat (i - 1)) + 1) with i by lia.
   rewrite mcl_upheap_eq. rewrite mcl_get_set_eq by exact Hl. reflexivity.
 Qed.
+
+(** * The lengths (huffman.c:114-121) *)
+
+Lemma mcl_walk_ge parent n k j : j <= mcl_walk parent n k j.
+Proof.
+  revert k j. induction n as [|n IH]; intros k j; simpl; [lia|].
+  case_bool_decide; [specialize (IH (mcl_get parent k) (j + 1)); lia | lia].
+Qed.
+
+Lemma mcl_lens_length parent mx k st : length (mcl_lens parent mx k st).1 = length st.1.
+Proof.
+  induction k as [|k IH]; simpl; [reflexivity|].
+  unfold mcl_len_step. simpl. rewrite mcl_set_length. exact IH.
+Qed.
+
+(** What the lengths' loop has written when the C's [i] is [k + 1]: entries [0..k) are depths
+    (at least 0), and at most [mx] while [tooLong] is unset. *)
+Definition lens_ok (mx : Z) (st : list Z * bool) (k : Z) : Prop :=
+  forall q, 0 <= q < k -> 0 <= mcl_get st.1 q /\ (st.2 = false -> mcl_get st.1 q <= mx).
+
+Lemma lens_ok_0 mx st : lens_ok mx st 0.
+Proof. intros q Hq. lia. Qed.
+
+Lemma lens_ok_step parent mx st i :
+  1 <= i -> (Z.to_nat (i - 1) < length st.1)%nat ->
+  lens_ok mx st (i - 1) -> lens_ok mx (mcl_len_step parent mx st i) i.
+Proof.
+  intros Hi Hl H q Hq. rewrite mcl_len_step_eq. cbn [fst snd].
+  pose proof (mcl_walk_ge parent (length parent) i 0) as Hw.
+  rewrite mcl_get_set by lia. destruct (Z.eqb_spec (i - 1) q) as [<-|Hne].
+  - split; [lia|]. intros Hf. apply orb_false_iff in Hf as [_ Hf]. apply Z.ltb_ge in Hf. lia.
+  - destruct (H q ltac:(lia)) as [H1 H2]. split; [exact H1|].
+    intros Hf. apply orb_false_iff in Hf as [Hf _]. apply H2. exact Hf.
+Qed.
+
+Lemma lens_ok_all mx l k :
+  lens_ok mx (l, false) k -> Z.of_nat (length l) <= k -> Forall (fun x => 0 <= x <= mx) l.
+Proof.
+  intros H Hk. apply List.Forall_forall. intros x Hx.
+  apply (In_nth l x 0) in Hx as (q & Hq & <-).
+  destruct (H (Z.of_nat q) ltac:(lia)) as [H1 H2]. cbn [fst snd] in H1, H2.
+  rewrite mcl_get_nth, Nat2Z.id in H1, H2. specialize (H2 eq_refl). lia.
+Qed.
+
+(** The walk from a leaf [i] to the root (huffman.c:118), over parents that are none (0) or a
+    node numbered higher, at most [nn]: with [nn + 1 - k] passes left, its result is reached. *)
+Lemma walk_bound parent nn i :
+  parent_ok parent nn -> 1 <= i <= nn -> (Z.to_nat nn < length parent)%nat ->
+  0 <= mcl_walk parent (length parent) i 0 <= nn - i.
+Proof.
+  intros [H1 _] Hi Hl.
+  assert (Hgen : forall n k j, 1 <= k <= nn -> 0 <= j -> nn + 1 - k <= Z.of_nat n ->
+            j <= mcl_walk parent n k j <= j + nn - k).
+  { induction n as [|n IH]; intros k j Hk Hj Hn; [lia|]. simpl.
+    destruct (H1 k Hk) as [E|E].
+    - rewrite bool_decide_false by (intros C; exact (C E)). lia.
+    - rewrite bool_decide_true by lia.
+      specialize (IH (mcl_get parent k) (j + 1) ltac:(lia) ltac:(lia) ltac:(lia)). lia. }
+  specialize (Hgen (length parent) i 0 Hi ltac:(lia) ltac:(lia)). lia.
+Qed.

@@ -97,7 +97,7 @@ theorem rbb128 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry, 
+    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -208,7 +208,7 @@ theorem rbb202 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry, 
+    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -319,7 +319,7 @@ theorem rbb276 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry, 
+    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -429,7 +429,7 @@ theorem rbb349 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry, 
+    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]

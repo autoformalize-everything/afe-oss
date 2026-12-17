@@ -69,6 +69,17 @@ srcDir = "tests"
 roots = ["Png.Test"]
 globs = ["Png.Test.+"]
 
+# C-callable zlib and the unit harnesses' Lean modules, for fuzz/build.sh: `lake build PngFfi:static`
+# produces the archive it links. Not a default target, so `lake build` (tools/verify.sh) does not
+# build it. The unit harnesses' modules (fuzz/ffi/Png/Ffi/Unit/) are built by glob, like the
+# libraries above: a harness is added by adding its file.
+[[lean_lib]]
+name = "PngFfi"
+srcDir = "fuzz/ffi"
+roots = ["Png.Ffi.Zlib", "Png.Ffi.Smoke"]
+globs = ["Png.Ffi.Zlib", "Png.Ffi.Smoke", "Png.Ffi.Unit.+"]
+defaultFacets = ["static"]
+
 # `lake test`: the golden vectors (task libpng/tests/golden replaces tests/Png/Tests.lean).
 [[lean_exe]]
 name = "libpng_tests"

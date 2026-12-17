@@ -143,58 +143,59 @@ theorem step17 (hp : st 0 = ptr p) (h : Field s p 48 e) :
   rfl
 
 variable {fp ctx base : Pointer} {pool : List BlockId}
+  {Valid : GlobalState → Prop} {writes : FreeWrites}
 
 /-- Reading the callback, context and argument, then calling `bzfree` with both arguments.
 Slots 0 and 2 survive each pair of steps. -/
 theorem step_free (i : FreeSite p e pc base d)
     (hp : st 0 = ptr p) (he : st 2 = ptr e) (hf : Field s p 64 fp)
-    (hc : Field s p 72 ctx) (h : Field s base d q) (hX : FreeSpec X pool fp ctx)
-    (ha : Allocation s pool q) :
-    ∃ st' : St, Next X pc st s (pc + 1) st' s ∧
-      Next X (pc + 1) st' s (pc + 2) st' (release s q) ∧
-      st' 0 = ptr p ∧ st' 2 = ptr e := by
+    (hc : Field s p 72 ctx) (h : Field s base d q) (hX : FreeSpec X pool fp ctx Valid writes)
+    (hv : Valid s) (ha : Allocation s pool q) :
+    ∃ (st' : St) (t : GlobalState), Next X pc st s (pc + 1) st' s ∧
+      Next X (pc + 1) st' s (pc + 2) st' t ∧
+      st' 0 = ptr p ∧ st' 2 = ptr e ∧ Valid t ∧ FreeEffect writes s q t := by
   obtain ⟨_, lf, wf⟩ := hf.load
   obtain ⟨_, lc, wc⟩ := hc.load
   obtain ⟨_, lq, wq⟩ := h.load
   norm_cast at lf lc
-  have call := hX.call s q ha
-  have invoke (t : St) (n : Nat) :
+  obtain ⟨t, call, ht, effect⟩ := hX.call s q hv ha
+  have invoke (slots : St) (n : Nat) :
       ((do
         let vs ← X.callPtr (ptr fp) [.ptr, .ptr] [] (.cons (ptr ctx) (.cons (ptr q) .nil))
-        pure (.inl (n, write t [] vs))) :
+        pure (.inl (n, write slots [] vs))) :
           EffectM ((Nat × St) ⊕ HVector TyDenote.toType fn.retTys)) s =
-        .value (.inl (n, t), release s q) := by
+        .value (.inl (n, slots), t) := by
     simp only [EffectM.bind_eq, call]
     rfl
   cases i
   case' arr1 =>
-    let t : St := Function.update (Function.update (Function.update st 5 (ptr fp))
+    let slots : St := Function.update (Function.update (Function.update st 5 (ptr fp))
       3 (ptr ctx)) 4 (ptr q)
-    refine ⟨t, ?_, invoke t 6, hp, he⟩
+    refine ⟨slots, t, ?_, invoke slots 6, hp, he, ht, effect⟩
     unfold Next
     rw [Fn.step_code _ fn
       (show fn.nodes[4]? = some (.code [0, 2] [5, 3, 4] node4) from rfl)]
     simp only [pick_cons, pick_nil, hp, he, node4, op]
   case' arr2 =>
-    let t : St := Function.update (Function.update (Function.update st 8 (ptr fp))
+    let slots : St := Function.update (Function.update (Function.update st 8 (ptr fp))
       6 (ptr ctx)) 7 (ptr q)
-    refine ⟨t, ?_, invoke t 10, hp, he⟩
+    refine ⟨slots, t, ?_, invoke slots 10, hp, he, ht, effect⟩
     unfold Next
     rw [Fn.step_code _ fn
       (show fn.nodes[8]? = some (.code [0, 2] [8, 6, 7] node8) from rfl)]
     simp only [pick_cons, pick_nil, hp, he, node8, op]
   case' ftab =>
-    let t : St := Function.update (Function.update (Function.update st 11 (ptr fp))
+    let slots : St := Function.update (Function.update (Function.update st 11 (ptr fp))
       9 (ptr ctx)) 10 (ptr q)
-    refine ⟨t, ?_, invoke t 14, hp, he⟩
+    refine ⟨slots, t, ?_, invoke slots 14, hp, he, ht, effect⟩
     unfold Next
     rw [Fn.step_code _ fn
       (show fn.nodes[12]? = some (.code [0, 2] [11, 9, 10] node12) from rfl)]
     simp only [pick_cons, pick_nil, hp, he, node12, op]
   case' state =>
-    let t : St := Function.update (Function.update (Function.update st 14 (ptr fp))
+    let slots : St := Function.update (Function.update (Function.update st 14 (ptr fp))
       12 (ptr ctx)) 13 (ptr q)
-    refine ⟨t, ?_, invoke t 17, hp, he⟩
+    refine ⟨slots, t, ?_, invoke slots 17, hp, he, ht, effect⟩
     unfold Next
     rw [Fn.step_code _ fn
       (show fn.nodes[15]? = some (.code [0] [14, 12, 13] node15) from rfl)]

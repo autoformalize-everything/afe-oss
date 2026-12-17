@@ -7,22 +7,24 @@ preconditions = [
   "The EState at e holds the back pointer p at byte offset 0, and arr1, arr2 and ftab pointers a, b and c at offsets 24, 32 and 40. Each Field in either structure is an eight-byte SLLVM pointer encoding in a live block. Its end relative to the block is at most the block length and at most 2^64.",
   "All three arrays are non-null. Each of a, b, c and e is the base (offset zero) of a live block with nonzero id. These four ids and the id of the stream block are pairwise distinct.",
   "The caller's allocator pool is a duplicate-free list of block ids containing all four allocations. Other tracked blocks may be live or dead.",
-  "FreeSpec on Env X requires non-null fp. In any memory, for each live nonzero block in the pool with base q, X.callPtr at fp with the two pointer arguments ctx and q returns void, marking only that block dead and preserving the fresh id counter. There is no restriction on ctx, which may be null.",
+  "The caller supplies an allocator validity predicate Valid and a footprint of allocator-writable bits. The initial memory satisfies Valid.",
+  "FreeSpec on Env X requires non-null fp. In every valid memory, for each live nonzero allocation in the pool at base q, X.callPtr at fp with arguments ctx and q returns void and reestablishes Valid. It marks q's block dead, preserves the fresh id counter and the liveness and size of other blocks, preserves dead and absent entries, and preserves all other live-block bits outside the footprint. The context ctx may be null.",
+  "The allocator footprint excludes the stream's state, bzfree and opaque fields and EState's arr2 and ftab fields. Bookkeeping may occupy other bytes in the same block as the stream.",
   "The Oracle compressor state and the allocator's pending failure schedule failIn are arbitrary.",
 ]
 uses = []
 terminates = true
-blocked = """L4 needs an existing Oracle-to-Spec theorem about the allocator returned by
-Compress.close. The project has no such theorem or allocator specification in Bzip2.Spec.
-proofs/Bzip2/Proofs/StreamInvariance/RunChunks/Calls.lean:136-145 uses close to express the last step
-of Compress.run. Its run_spec at lines 159-167 proves the last status and a property of output,
-without a Spec result for the live allocations."""
+blocked = """L4 needs an existing allocator specification and Oracle-to-Spec theorem for
+Compress.close. The available run_eq in proofs/Bzip2/Proofs/StreamInvariance/RunChunks/Calls.lean:136-145
+uses close to express the last step of Compress.run. Its run_spec at lines 159-167 relates
+the last status and the output to the compression specification."""
 notes = """The theorem runs sem X of the imported CFG (bzlib.c:468-484). It proves termination
-without UB, BZ_OK, and the whole final memory. The callbacks retire arr1, arr2, ftab and EState
-in order (bzlib.c:476-479), then the store clears only strm->state (bzlib.c:481). Field proves
-that the new pointer decodes to null. Refines.lean counts live blocks in the same pool in both
-memories and proves the count drops by exactly four. With failIn carried unchanged, the resulting
-Alloc equals Compress.close on the original Alloc for every compressor state
+without UB and returns BZ_OK. The callbacks retire arr1, arr2, ftab and EState in order
+(bzlib.c:476-479) and preserve the allocator invariant and the specified frame. The final
+store clears strm->state in the memory returned by the last callback (bzlib.c:481).
+Refines.lean proves the live count in the allocator pool drops by exactly four. With the
+external failIn parameter carried unchanged, the resulting Alloc equals Compress.close on
+the original Alloc for every compressor state
 (oracle/Bzip2/Oracle/Stream/Compress.lean:250-253).
 
 Initialization installs the default callbacks when passed null (bzlib.c:165-166), allocates
@@ -33,15 +35,23 @@ bzlib.c:1270-1275, bzlib.c:1288-1296).
 
 BZ2_bzCompressEnd has no direct library callees. BZFREE calls through a function pointer
 (bzlib_private.h:103). Steps.lean and Safe.lean use FreeSpec at each call, proving that
-its argument is still live. The model covers the effect
-of ordinary free (default_bzfree at bzlib.c:109-112). Custom callbacks that write other blocks
-are outside this contract.
+its argument is still live. Memory.lean provides the empty-footprint instance for ordinary
+free (default_bzfree at bzlib.c:109-112).
+
+StreamVM.lean proves the contract for the external effect of vm_free, which decrements
+the signed long allocs through opaque and frees the allocation (stream_vm.c:181-195).
+The instantiated footprint contains those eight counter bytes in the block that also
+contains the stream (stream_vm.c:153-165, stream_vm.c:459). The lane pool tracks malloc
+allocations (stream_vm.c:167-178). vm_close_refines shows the counter still represents the
+live count after the final null store, where check_end reads it (stream_vm.c:316-321,
+stream_vm.c:459-463). The model uses SLLVM counter operations and single-block retirement
+for the external libc free.
 
 Safe.lean also proves safe for any subset of null arrays, skipping their frees, and param_error
 for a null stream, a null state or a mismatched back pointer (bzlib.c:471-474). The error cases
 need only the fields read before rejection and return BZ_PARAM_ERROR with unchanged memory for
-any X. These extra cases are outside Compress.close. Spec.lean supplies callee_eq for callers.
-
-Follow-ups for the shared library include the Field load and store lemmas and single-block
-release model in Memory.lean, CFG step composition (Next.returns), unfolding select in
-sllvm_denote as in Steps.lean, and the live-block counting lemmas in Refines.lean."""
+any X. Spec.lean supplies callee_eq for callers."""
+followups = [
+  "Move the in-bounds word loads and stores, callback frame and single-block retirement lemmas from Memory.lean into the shared library when needed by other allocator proofs.",
+  "Move CFG step composition (Next.returns), select unfolding in sllvm_denote and the live-block counting lemmas into the shared library.",
+]

@@ -1,5 +1,6 @@
 (** RefinedC glue for [mainGtU] (upstream/blocksort.c:345-469). *)
 From refinedc.typing Require Import typing.
+From lithium Require Import hooks.
 From bzip2rc.fn.mainGtU.mainGtU Require Export mgt_tac.
 
 (** The automation must treat the Oracle function and the loop states as values: Lithium's
@@ -32,3 +33,72 @@ Section mgt_array.
     [instance simplify_hyp_own_array_norm with 0%N].
   Global Existing Instance simplify_hyp_own_array_norm_inst.
 End mgt_array.
+
+(** * Side conditions
+
+    RefinedC proves each side condition with [solve_goal], in the context of the point of the
+    C where it arose: on a long path (up to 28 comparisons and 56 reads before a [return])
+    that is hundreds of facts, which [solve_goal] first passes through [simpl in *] and
+    [clear_unused_vars] and then gives to [lia]. [sidecond_hook], which RefinedC calls on every
+    side condition before [solve_goal] (typing/automation.v), tries [mgt_solve] first; it works
+    in a context cut down to what the side condition can use ([mgt_thin], mgt_tac.v). A side
+    condition it does not prove goes on to [solve_goal] as before. *)
+Ltac mgt_thin_rc ::=
+  repeat match goal with
+  | H := _ |- _ => clear H
+  end;
+  repeat match goal with
+  | H : CASE_DISTINCTION_INFO _ _ |- _ => clear H
+  | H : CURRENT_LOCATION _ _ |- _ => clear H
+  | H : (min_int _ ≤ _ + 1)%Z |- _ => clear H
+  | H : (_ + 1 ≤ max_int _)%Z |- _ => clear H
+  end.
+
+Ltac mgt_int_facts ::=
+  try (unfold elem_of, int_elem_of_it; cbv beta);
+  pose proof (eq_refl : min_int u8 = 0%Z);
+  pose proof (eq_refl : max_int u8 = 255%Z);
+  pose proof (eq_refl : min_int u16 = 0%Z);
+  pose proof (eq_refl : max_int u16 = 65535%Z);
+  pose proof (eq_refl : min_int u32 = 0%Z);
+  pose proof (eq_refl : max_int u32 = 4294967295%Z);
+  pose proof (eq_refl : min_int i32 = (-2147483648)%Z);
+  pose proof (eq_refl : max_int i32 = 2147483647%Z).
+
+Ltac sidecond_hook ::= try solve [mgt_solve].
+
+(** Lithium tries to close each branch of an [if] by deriving [False] with [solve_goal]
+    (lithium/interpreter.v, [liCase]), in the whole context of the path. Every branch of
+    mainGtU can be taken (the bytes, quadrant values and places compared are arbitrary), so
+    that never succeeds, and on a long path it is the larger part of the time Lithium takes. The
+    hook below declines [False] and keeps [solve_goal] for the other goals given to
+    [can_solve]. *)
+Ltac can_solve_hook ::= lazymatch goal with |- False => fail | _ => solve_goal end.
+
+(** * The context along a path
+
+    Every step of Lithium looks through the whole context (to close side conditions with
+    [done], to introduce facts, to look for contradictions), and the context grows by about
+    twenty facts per comparison of the C. Most of them follow from others, and no later step
+    needs them: [Z.to_nat i < length l] for each read, the [UInt32] range of each new [i1] and
+    [i2] (from the parameters' bounds), and the [Int32] range of a byte or quadrant value,
+    which has its [UInt8] or [UInt16] range too. [mgt_step_thin] clears them, at the start of
+    each branch of an [if] ([liTrace_hook], which RefinedC calls there with the branch taken;
+    typing/automation.v uses it to record that branch, as before). A side condition that
+    needed one would be left for [mgt_solve], which works from the parameters' bounds. *)
+Ltac mgt_small_range y :=
+  lazymatch goal with
+  | _ : (min_int u8 ≤ y)%Z |- _ => idtac
+  | _ : (min_int u16 ≤ y)%Z |- _ => idtac
+  end.
+
+Ltac mgt_step_thin :=
+  repeat match goal with
+  | H : (Z.to_nat _ < length _)%nat |- _ => clear H
+  | H : (min_int _ ≤ _ + 1)%Z |- _ => clear H
+  | H : (_ + 1 ≤ max_int _)%Z |- _ => clear H
+  | H : (min_int i32 ≤ ?y)%Z |- _ => is_var y; mgt_small_range y; clear H
+  | H : (?y ≤ max_int i32)%Z |- _ => is_var y; mgt_small_range y; clear H
+  end.
+
+Ltac liTrace_hook info ::= add_case_distinction_info info; mgt_step_thin.

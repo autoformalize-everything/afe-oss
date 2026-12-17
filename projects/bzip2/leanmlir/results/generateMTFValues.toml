@@ -1,0 +1,8 @@
+function = "generateMTFValues"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/generateMTFValues/Program.lean, Bzip2LeanMLIR.Fn.generateMTFValues.fn (and .sem), from upstream/compress.c:119-231."

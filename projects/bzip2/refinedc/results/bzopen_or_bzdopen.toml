@@ -1,0 +1,8 @@
+function = "bzopen_or_bzdopen"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "not ingested: a string literal, which RefinedC's frontend does not translate. refinedc check: Not implemented: expr str"
+notes = "L0 sweep by setup; error at fn/bzopen_or_bzdopen/bzopen_or_bzdopen.c:286:47-49. Mode strings (\"rb\", \"wb\") and strcat into a mode buffer. Only the first error is known: later constructs are not reached."

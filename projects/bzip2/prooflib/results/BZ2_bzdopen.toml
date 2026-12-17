@@ -1,0 +1,8 @@
+function = "BZ2_bzdopen"
+level = "L0"
+theorems = ["Bzip2ProofLib.Decomp.BZ2_bzdopen.bzdopen_decompiled"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "L0: fn/BZ2_bzdopen/Decomp.lean (145 lines), 1 LowIR blocks of the 5 instructions of bZ2_bzdopenAtom (objects/build/bzlib.o), each kernel-checked against the bytes. Relocations: 1 jump26. Calls: bzopen_or_bzdopen (tail). Data: none. Indirect calls (blr): 0. No GOT (-fno-pic); no veneers in the object (a link may add them: AtomVeneersLoaded)."

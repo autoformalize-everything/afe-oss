@@ -1,0 +1,103 @@
+# Effort spent outside the fleet: setup, toolchain work, fixes made by hand.
+#
+# track:    bridge | leanmlir | prooflib | vst | refinedc | all
+# by:       who did it (a person, or "claude" for direct agent sessions outside the fleet)
+# hours:    wall-clock hours of work, as best known
+# measured: true when hours come from a log or timer, false for an estimate
+
+# Round 0 (BZ2_hbAssignCodes) was done directly, before the trial's rules existed. Its effort is
+# recorded from each experiment's README and is not comparable with fleet tasks.
+
+[[intervention]]
+track = "bridge"
+round = 0
+by = "claude"
+what = "stage 0-1: lift_llvm.py, Semantics.lean, BZ2_hbAssignCodes proved from its LLVM IR (PR #62)"
+measured = false
+
+[[intervention]]
+track = "refinedc"
+round = 0
+by = "claude"
+what = "toolchain image afe-refinedc:e52b77f (dune pinned to 3.23.1 to build Cerberus); 8 runs of refinedc check to a passing proof (PR #83)"
+measured = false
+
+[[intervention]]
+track = "vst"
+round = 0
+by = "claude"
+what = "toolchain image afe-vst:2.17 (~20 min build); 17 coqc runs on the proof, 7 on the spec port and bridge (PR #103)"
+measured = false
+
+[[intervention]]
+track = "prooflib"
+round = 0
+by = "claude"
+what = "vendored code-verification at 72cffaef, AArch64 build of huffman.o, decompilation and proof (PR #104)"
+measured = false
+
+[[intervention]]
+track = "leanmlir"
+round = 0
+by = "claude"
+hours = 1.0
+what = "hand transcription to scf/SLLVM, 4 patches (~200 lines) to Lean-MLIR, proof (PR #105)"
+measured = false
+
+[[intervention]]
+track = "leanmlir"
+round = 0
+by = "claude"
+what = "SLLVM store fix and tests on imlvts/lean-mlir fix-sllvm-store (bug sllvm-store-or)"
+measured = false
+
+[[intervention]]
+track = "leanmlir"
+round = 1
+by = "claude"
+hours = 3.5
+what = "phase-1 setup (setup/leanmlir.md): C importer tools/import_c.py (1300 lines), CFG semantics (276 lines), patch 0004 (SLLVM pointers in memory, ptr/int casts, +95 lines), store fix carried as patch 0001, image afe-bzip2-leanmlir:dev (Mathlib from source, 2 h 09 min), check-task/verify; 64/64 functions at L0"
+measured = true
+
+[[intervention]]
+track = "leanmlir"
+round = 1
+by = "claude"
+hours = 0.2
+what = "toolchain-patch evaluation: port of the Lean-MLIR subset the track imports (62 modules, 12.9k lines) from nightly-2025-12-01 to Lean v4.36.0 + Mathlib v4.36.0; reached 16 modules, ~85 distinct error sites, estimated 1.5-2.5 days for the subset plus round 0's proofs; not done, nightly pin kept (setup/leanmlir.md)"
+measured = true
+
+[[intervention]]
+track = "leanmlir"
+round = 1
+by = "claude"
+hours = 0.9
+what = "toolchain patch: Lean-MLIR subset (62 modules) and the track ported from nightly-2025-12-01 to Lean v4.36.0 + Mathlib v4.36.0 (patches 0005-0006, 1258 patch lines, 42+/36- lines of real fixes plus moved examples; most breakage was one default, backward.isDefEq.respectTransparency); round 0 proofs 6 edits; Oracle imported, copy deleted; image on afe-bzip2-lean:dev's prebuilt Mathlib (11.4 GB, 3 min build); verify.sh 64/64 (setup/leanmlir.md, Lean 4.36 port)"
+measured = true
+
+# Phase 2, the M1 pilot: fixes made directly while the fleet ran, each after a task reported its
+# definition broken (bugs.toml has the bugs themselves). Hours are estimates of direct agent time.
+
+[[intervention]]
+track = "prooflib"
+round = "M1"
+by = "claude"
+hours = 0.3
+what = "check fix: scripts/prooflib.py accepts an optional boolean `terminates` (the other four checks type-check it); tested on #120 merged with it (ok, L4); two held tasks released by editing their TASK.md (afe-oss #122, afe-tasks #5)"
+measured = false
+
+[[intervention]]
+track = "refinedc"
+round = "M1"
+by = "claude"
+hours = 0.4
+what = "setup follow-up 8 done late: Bzip2Spec as a dune theory (rocqspec/theories/dune, refinedc/Bzip2Spec symlink, extra_theories, the check's load path); tested on #125 merged with it plus the remaining import switch (ok at L3); held task released (afe-oss #126, afe-tasks #5)"
+measured = false
+
+[[intervention]]
+track = "all"
+round = "M1"
+by = "claude"
+hours = 0.2
+what = "makeCodeLengths' termination gap reproduced on upstream huffman.c with UBSan (bugs.toml makecodelengths-sum-bound); difffuzz campaigns added for the createDecodeTables and makeCodeLengths copies (afe-tasks #4)"
+measured = false

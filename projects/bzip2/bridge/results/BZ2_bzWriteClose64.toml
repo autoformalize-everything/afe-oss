@@ -1,0 +1,8 @@
+function = "BZ2_bzWriteClose64"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1021-1086: 60 blocks, bridge/fn/BZ2_bzWriteClose64/Lifted.lean."

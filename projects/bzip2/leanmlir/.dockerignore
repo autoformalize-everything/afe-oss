@@ -1,0 +1,3 @@
+# docker build context for images/bzip2-leanmlir: only the patches
+*
+!patches/

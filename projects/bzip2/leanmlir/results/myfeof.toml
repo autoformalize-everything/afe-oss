@@ -1,0 +1,13 @@
+function = "myfeof"
+level = "L1"
+theorems = ["Bzip2LeanMLIR.Fn.myfeof.myfeof_safe"]
+oracle = ""
+preconditions = [
+  "The argument is a non-poison stream pointer f.",
+  "In the initial state, the external fgetc(f) call returns without UB with a concrete 32-bit value c and a state sRead.",
+  "If c differs from the imported EOF sentinel (-1), the external ungetc(c, f) call on sRead returns without UB. Its return value is unrestricted, so pushback may fail.",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = "The imported myfeof (bzlib.c:906-912) returns 1 with the state from fgetc when c is -1, and 0 with the state from ungetc otherwise. L1 is the highest level because there is no Oracle function."

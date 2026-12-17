@@ -1,0 +1,32 @@
+function = "BZ2_hbCreateDecodeTables"
+level = "L4"
+theorems = ["Bzip2ProofLib.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_refines"]
+oracle = "Bzip2.Oracle.Decompress.Huffman.createDecodeTables"
+preconditions = [
+  "an AAPCS64 call (AbiCallOk) of the function's code atom, loaded at any placement (CodeAtomLoaded): return address in x30, sp 16-byte aligned with at least 48 bytes of owned stack below it (StackBelow; stackNeed = 48)",
+  "x0 = limit, x1 = base, x2 = perm, x3 = length; the low 32 bits of x4, x5, x6 are minLen, maxLen, alphaSize (the upper halves are arbitrary); alphaSize is the number of lengths L (alphaSize = L.size)",
+  "minLen < 2^31, i.e. a non-negative Int32 (decompress.c:339-344 passes the least length, 1..20)",
+  "maxLen <= 21 (decompress.c:339-344 passes the greatest length, at most 20)",
+  "alphaSize <= 258 (BZ_MAX_ALPHA_SIZE; decompress.c:284 sets nInUse + 2)",
+  "every length[i], i < alphaSize, is at most 21: huffman.c:186 increments base[length[i] + 1], and base has 23 entries (decompress.c:327 allows 1..20)",
+  "limit and base each own 23 Int32 entries (92 bytes), any contents (the decompressor's limit[t] and base[t] have 258 each, bzlib_private.h:406-407)",
+  "perm owns at least alphaSize Int32 entries, any contents P (the decompressor's perm[t] has 258, bzlib_private.h:408)",
+  "length holds the alphaSize lengths L, one byte each, under any fraction (read only)",
+  "limit, base, perm and length are separate resources, hence disjoint (the decompressor's are separate DState fields, bzlib_private.h:404-408)",
+]
+uses = []
+terminates = true
+blocked = ""
+notes = """hbCreateDecodeTables_refines (fn/BZ2_hbCreateDecodeTables/Proof.lean) is AbiCallOk for the 588 bytes of .text.BZ2_hbCreateDecodeTables with Spec.hbCreateDecodeTablesSpec: total correctness (no fault, termination, return to x30, callee-saved registers and sp preserved, all other memory unchanged); after the call limit and base hold the Oracle's createDecodeTables L minLen maxLen tables (mod 2^32), length is unchanged, and perm holds permAfter: the Oracle's entries for the permCount symbols whose length is in minLen..maxLen (the ones huffman.c:183 writes), the old entries after them (the Oracle has zeros there).
+
+terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is, for every 16-byte-aligned sp and stack of at least stackNeed bytes, a Reaches judgment from the entry to x30, which the engine documents as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:2241-2244). Its execution anchor ExecAtRaw (ProofLib/Core/Model.lean:728) requires SafeRunTrace (Model.lean:508), an inductive predicate: every run takes finitely many steps, each of which exists (no fault), before the process exits (which onExit must allow) or the run reaches the continuation, here x30 with the postcondition. hbCreateDecodeTables_refines holds for every onExit, including one that allows no exit, so every run returns to x30. The code makes no calls, so this rests on no callee.
+
+How it is proved. Machine.lean proves hbCreateDecodeTables_model, the same contract with the tables as the folds of Model.lean (a module cannot import the Oracle), and blocks 0 (from0: cmp w4, w5; b.le, whether the loop of huffman.c:181 runs) and 19 (ret19: the return, huffman.c:200). The other block lemmas are Perm.lean (blocks 5-11, huffman.c:180-183), Count.lean (1-4 and 12, huffman.c:185-186), Tables.lean (13, huffman.c:188-190) and Tail.lean (14-18, huffman.c:191-199). Proof.lean shows that createDecodeTables's loops are those folds (limit_eq, base_eq, perm_eq), and that the perm loops write the same entries whatever perm held before (permOuter_sim) and stop at pp = permCount (permOuter_snd, permCount_eq). spec_eq rewrites the contract to the Oracle's.
+
+L3: there are no callees (Decomp.lean: no calls, no relocations), so uses = [] and nothing is assumed.
+
+L4: proofs/ has the Oracle-to-Spec theorem Bzip2.Proofs.Huffman.DecodeTables.tablesOf_eq_spec (proofs/Bzip2/Proofs/Huffman/DecodeTables.lean:651). It covers createDecodeTables with minLen and maxLen the least and greatest length (tablesOf, DecodeTables.lean:643; what decompress.c:339-351 passes), for 1 to 258 lengths each in 1..20. Under those conditions minLen, limit, base (below 23) and the perm entries of every symbol are Spec.Huffman's. Those conditions give the pure preconditions above (minLen <= 20 < 2^31, maxLen <= 20, every length <= 20, alphaSize <= 258), and with every length in minLen..maxLen permCount = alphaSize, so the perm entries that hbCreateDecodeTables_refines gives as the Oracle's are all alphaSize of them, one per symbol of Spec.Huffman.perm (perm_length, DecodeTables.lean:481). The chain is by name: proofs/ is Lean 4.36 + Mathlib and cannot be imported here.
+
+Followups (shared library): the Int32 register facts in Arith.lean (toInt_ofNat32, slt/sle_ofNat32, ofNat32_inj, sxtw_ofNat, sbfiz2_ofNat, zext_ofNat32, addr_back4); the array encodings and their lemmas in Bytes.lean (wordsBytes, intBytes, natBytes, lenBytes); Mem.lean's split of a 23-word array into the paired ldp/stp pieces (ptsTo_intBytes23) and its assembly of the array from the four q0 stores that zero it (limit_mid, limit_merge); Perm.lean's addr_perm (sign-extended, scaled index); Proof.lean's Oracle-loop lemmas (ite_pure_yield', foldl_rel, getElem!_setIfInBounds', ext_getElem!).
+
+L0: fn/BZ2_hbCreateDecodeTables/Decomp.lean (1123 lines), 20 LowIR blocks of the 147 instructions of bZ2_hbCreateDecodeTablesAtom (objects/build/huffman.o), each kernel-checked against the bytes. Relocations: none. Calls: none. Data: none. Indirect calls (blr): 0. No GOT (-fno-pic, objects/build.sh:32) and no veneers (no relocations): the bridge is liftFn_abiCallOk_decompiled_noRelocs."""

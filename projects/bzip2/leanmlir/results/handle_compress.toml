@@ -1,0 +1,8 @@
+function = "handle_compress"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/handle_compress/Program.lean, Bzip2LeanMLIR.Fn.handle_compress.fn (and .sem), from upstream/bzlib.c:360-403."

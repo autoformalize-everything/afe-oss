@@ -1,0 +1,8 @@
+function = "bz_config_ok"
+level = "L0"
+theorems = ["Bzip2VST.Fn.bz_config_ok.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.bzlib.f_bz_config_ok (clight/bzlib.v), from upstream/bzlib.c:90-97."

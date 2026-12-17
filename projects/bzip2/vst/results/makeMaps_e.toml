@@ -1,0 +1,8 @@
+function = "makeMaps_e"
+level = "L0"
+theorems = ["Bzip2VST.Fn.makeMaps_e.L0.ingested"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Clight: Bzip2VST.Clight.compress.f_makeMaps_e (clight/compress.v), from upstream/compress.c:105-115."

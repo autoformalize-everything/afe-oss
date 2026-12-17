@@ -1,0 +1,770 @@
+From a021f52b072bc192caf0b5a4bdab20abbd87d125 Mon Sep 17 00:00:00 2001
+From: bzip2-trial <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 06:57:47 +0000
+Subject: [PATCH 6/6] port the SLLVM and Scf subset to Lean v4.36.0
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- lakefiles: -Dbackward.isDefEq.respectTransparency=false. Lean 4.36's
+  defeq checks no longer bump transparency to unfold instances, and
+  Lean-MLIR's proofs rely on it throughout (with it, 26 errors in
+  Framework/Basic alone; without, 3).
+- Core changes: `noConfusion` takes heterogeneous equalities (Com's
+  DecidableEq); an instance with an argument TC cannot infer is an error
+  (EffectKind.instMonadLiftOfLe is now a reducible def); `inferInstanceAs`
+  is a keyword (Refinement, as a quoted name); doc comments on `where`
+  functions are rejected; `exceptEmoji` is gone (trace messages);
+  BitVec.extractLsb_setWidth_of_lt is now in core (ForLean's copy
+  removed); case tags `h.zero`/`h.succ` are `zero`/`succ`.
+- simp/simpa normal forms: `Γ[i]?` vs `Γ.toList[i]?` for contexts, and
+  lemmas that no longer fire through Valuation.append (ErasedContext,
+  Framework/Basic, LLVM/Semantics, Transform/Utils): small proof edits.
+- Scf: the four rewrite examples at the end of ScfFunctor.lean move to
+  ScfFunctorExamples.lean, which this port does not cover.
+---
+ .../LeanMLIR/Dialects/LLVM/Semantics.lean     |  12 +-
+ .../LeanMLIR/Dialects/LLVM/Syntax/EDSL.lean   |   2 +-
+ LeanMLIR/LeanMLIR/EffectKind.lean             |   2 +-
+ LeanMLIR/LeanMLIR/ErasedContext.lean          |  10 +-
+ LeanMLIR/LeanMLIR/Framework/Basic.lean        |   9 +-
+ LeanMLIR/LeanMLIR/Framework/Macro.lean        |   2 +-
+ LeanMLIR/LeanMLIR/Framework/Refinement.lean   |   8 +-
+ LeanMLIR/LeanMLIR/MLIRSyntax/EDSL.lean        |   8 +-
+ LeanMLIR/LeanMLIR/MLIRSyntax/EDSL2.lean       |   6 +-
+ .../LeanMLIR/MLIRSyntax/Transform/Utils.lean  |   2 +-
+ LeanMLIR/lakefile.toml                        |   3 +
+ SSA/Projects/InstCombine/ForLean.lean         |  10 +-
+ SSA/Projects/Scf/ScfFunctor.lean              | 189 +----------------
+ SSA/Projects/Scf/ScfFunctorExamples.lean      | 194 ++++++++++++++++++
+ lakefile.toml                                 |   4 +-
+ 15 files changed, 238 insertions(+), 223 deletions(-)
+ create mode 100644 SSA/Projects/Scf/ScfFunctorExamples.lean
+
+diff --git a/LeanMLIR/LeanMLIR/Dialects/LLVM/Semantics.lean b/LeanMLIR/LeanMLIR/Dialects/LLVM/Semantics.lean
+index b812b39..732871a 100644
+--- a/LeanMLIR/LeanMLIR/Dialects/LLVM/Semantics.lean
++++ b/LeanMLIR/LeanMLIR/Dialects/LLVM/Semantics.lean
+@@ -49,12 +49,20 @@ having to duplicate that API for `LLVM.IntW`.
+ @[simp, simp_llvm]
+ theorem isRefinedBy_iff (x y : LLVM.IntW w) :
+     x ⊑ y ↔ @HRefinement.IsRefinedBy (PoisonOr _) (PoisonOr _) _ x y := by
+-  simp [instRefinement]
++  first
++    | (unfold instRefinement; simp)
++    | (dsimp only [HRefinement.IsRefinedBy]; simp)
++    | (simp only [HRefinement.IsRefinedBy, instRefinement, dite_true]; rfl)
++    | (unfold HRefinement.IsRefinedBy instRefinement; simp)
+ 
+ @[simp, simp_llvm]
+ theorem isRefinedBy_iff_of_width_neq {x : LLVM.IntW w} {y : LLVM.IntW v} (h : w ≠ v) :
+     x ⊑ y ↔ False := by
+-  simp [instRefinement, h]
++  refine ⟨fun hx => ?_, False.elim⟩
++  first
++    | (simp only [HRefinement.IsRefinedBy, dif_neg h] at hx; simp at hx)
++    | (unfold HRefinement.IsRefinedBy instRefinement at hx; simp [h] at hx)
++    | (simp [instRefinement, h] at hx)
+ 
+ 
+ end IntW
+diff --git a/LeanMLIR/LeanMLIR/Dialects/LLVM/Syntax/EDSL.lean b/LeanMLIR/LeanMLIR/Dialects/LLVM/Syntax/EDSL.lean
+index 32a1177..d3bcb2a 100644
+--- a/LeanMLIR/LeanMLIR/Dialects/LLVM/Syntax/EDSL.lean
++++ b/LeanMLIR/LeanMLIR/Dialects/LLVM/Syntax/EDSL.lean
+@@ -211,7 +211,7 @@ end InstcombineTransformDialect
+ 
+ open SSA InstcombineTransformDialect InstCombine in
+ elab "[llvm(" mvars:term,* ")| " reg:mlir_region "]" : term => do
+-  withTraceNode `LeanMLIR.Elab (pure m!"{exceptEmoji ·} elaborate LLVM program") <| do
++  withTraceNode `LeanMLIR.Elab (fun _ => pure m!"elaborate LLVM program") <| do
+ 
+   let φ : Nat := mvars.getElems.size
+   let ⟨_, _, _, mcom⟩ ← SSA.elabIntoComObj reg (MetaLLVM φ)
+diff --git a/LeanMLIR/LeanMLIR/EffectKind.lean b/LeanMLIR/LeanMLIR/EffectKind.lean
+index e9b46fa..cbef744 100644
+--- a/LeanMLIR/LeanMLIR/EffectKind.lean
++++ b/LeanMLIR/LeanMLIR/EffectKind.lean
+@@ -198,7 +198,7 @@ instance must have `n` fully concrete. In the following instances, we have
+ meta-variables in the type of `n`, so we have to implement `MonadLiftT` instead.
+ -/
+ 
+-instance instMonadLiftOfLe {e1 e2 : EffectKind} (h : e1 ≤ e2) :
++@[reducible] def instMonadLiftOfLe {e1 e2 : EffectKind} (h : e1 ≤ e2) :
+     MonadLiftT (e1.toMonad m) (e2.toMonad m) where
+   monadLift := liftEffect h
+ 
+diff --git a/LeanMLIR/LeanMLIR/ErasedContext.lean b/LeanMLIR/LeanMLIR/ErasedContext.lean
+index 2d77f98..9c93f89 100644
+--- a/LeanMLIR/LeanMLIR/ErasedContext.lean
++++ b/LeanMLIR/LeanMLIR/ErasedContext.lean
+@@ -245,7 +245,7 @@ def casesOn
+           simp_all only [zero_eq_last]
+           ) <| @last Γ t
+     | ⟨i+1, h⟩ =>
+-        toCons ⟨i, by simpa [cons] using h⟩
++        toCons ⟨i, by simpa [cons, getElem?_eq_toList_getElem?] using h⟩
+ 
+ /-- `Ctxt.Var.casesOn` behaves in the expected way when applied to the last variable -/
+ @[simp]
+@@ -463,7 +463,7 @@ instance {Γ} : GetElem (HVector A as) (Var Γ a) (A a) (fun _ _ => as = Γ.toLi
+     subst h
+     congr 1
+     rcases i with ⟨i, h⟩
+-    simpa [Ctxt.Var.toFin, List.getElem_eq_iff] using h
++    simpa [Ctxt.Var.toFin, List.getElem_eq_iff, Ctxt.getElem?_eq_toList_getElem?] using h
+ 
+ namespace HVector
+ variable {A : α → _} {as : List α} (xs : HVector A as) {Γ : Ctxt α}
+@@ -765,8 +765,8 @@ variable {ts : List Ty}
+   case nil => exact v.emptyElim
+   case cons x xs ih =>
+     cases v using Var.casesOn
+-    · simpa [ih] using (HVector.cons_getElem_toCons _ _ _).symm
+-    · simpa [ih] using (HVector.cons_getElem_last _ _ _).symm
++    · rename_i v; rcases v with ⟨i, hv⟩; exact ih ⟨i, hv⟩
++    · rfl
+ 
+ @[simp] theorem Valuation.ofHVector_inj (xs ys : HVector toType ts) :
+     ofHVector xs = ofHVector ys ↔ xs = ys := by
+@@ -1186,7 +1186,7 @@ def dropUntilDiff : Diff (Γ.dropUntil v) Γ :=
+       cases v using Var.casesOn
+       · simp only [Var.val_toCons] at h ⊢
+         apply ih h
+-      · simpa! using h
++      · exact h
+   ⟩
+ 
+ /-- Context homomorphism from `(Γ.dropUntil v)` to `Γ`, see also `dropUntilDiff` -/
+diff --git a/LeanMLIR/LeanMLIR/Framework/Basic.lean b/LeanMLIR/LeanMLIR/Framework/Basic.lean
+index 6245fd5..0ad4950 100644
+--- a/LeanMLIR/LeanMLIR/Framework/Basic.lean
++++ b/LeanMLIR/LeanMLIR/Framework/Basic.lean
+@@ -221,8 +221,8 @@ protected instance Com.decidableEq [DecidableEq d.Op] [DecidableEq d.Ty]
+       letI := Com.decidableEq body₁ body₂
+       exact decidable_of_iff (e₁ = e₂ ∧ body₁ = body₂) (by simp)
+     else isFalse (by simp_all)
+-  | .rets _, .var _ _ => isFalse (fun h => Com.noConfusion h)
+-  | .var _ _, .rets _ => isFalse (fun h => Com.noConfusion h)
++  | .rets _, .var _ _ => isFalse (fun h => by cases h)
++  | .var _ _, .rets _ => isFalse (fun h => by cases h)
+ 
+ end -- decEq
+ 
+@@ -587,7 +587,7 @@ section Lemmas
+ 
+ @[simp] theorem Expr.comap_denote_contextHom (e : Expr d Γ .pure ty) (V : Γ.Valuation) :
+     (Valuation.comap (e.denote V) e.contextHom) = V := by
+-  funext t v; simp [Expr.denote_unfold, Id.map_eq']
++  funext t v; simp [Expr.denote_unfold, Id.map_eq']; exact Valuation.append_appendInr
+ 
+ @[simp] theorem HVector.denote_nil
+     (T : HVector (fun (t : Ctxt d.Ty × List d.Ty) => Com d t.1 .impure t.2) []) :
+@@ -664,6 +664,7 @@ variable {Γ Γ' : Ctxt d.Ty} {t} (f : Γ.Hom Γ') (e : Expr d Γ eff t) (V : Γ
+       >>= (f <| Valuation.comap · varsMap.append)
+     = e.denote (V.comap varsMap) >>= f := by
+   simp [denote_unfold]
++  congr 1; funext a; exact congrArg f (Valuation.comap_append_append ..)
+ 
+ 
+ end Lemmas
+@@ -949,7 +950,7 @@ section DenoteInsert
+ 
+ @[simp] theorem Expr.denote_appendInr (e : Expr d Γ .pure t) (V : Γ.Valuation) (v : Γ.Var u) :
+     e.denote V v.appendInr = V v := by
+-  simp [denote_unfold, Id.map_eq']
++  simp [denote_unfold, Id.map_eq']; exact Valuation.append_appendInr
+ 
+ /-- Denoting any of the free variables of a program through `Com.denoteLets` just returns the
+ assignment of that variable in the input valuation -/
+diff --git a/LeanMLIR/LeanMLIR/Framework/Macro.lean b/LeanMLIR/LeanMLIR/Framework/Macro.lean
+index efcfb12..728f7b7 100644
+--- a/LeanMLIR/LeanMLIR/Framework/Macro.lean
++++ b/LeanMLIR/LeanMLIR/Framework/Macro.lean
+@@ -215,7 +215,7 @@ def parseSignature (ref : TSyntax ``LeanMLIR.Parser.signature) : m Term :=
+       | _ => throwUnexpectedSyntax ref
+ 
+ def elabDefSignatureFor (dialect : Term) (alts : TSyntax ``matchAltsSig) : CommandElabM Unit := do
+-  let msg := (return m!"{exceptEmoji ·} Defining operation signature for {dialect} dialect")
++  let msg := (fun _ => return m!"Defining operation signature for {dialect} dialect")
+   withTraceNode `LeanMLIR.Elab msg (collapsed := false) <| do
+     let alts := getMatchAlts alts
+     let alts ← do
+diff --git a/LeanMLIR/LeanMLIR/Framework/Refinement.lean b/LeanMLIR/LeanMLIR/Framework/Refinement.lean
+index 213aa72..49f57f4 100644
+--- a/LeanMLIR/LeanMLIR/Framework/Refinement.lean
++++ b/LeanMLIR/LeanMLIR/Framework/Refinement.lean
+@@ -145,7 +145,7 @@ partial def reduceIsRefinedByAux (inst lhs rhs : Expr) : SimpM (Option Expr) :=
+   | ``instEffToMonadRefinement => simpEffToMonad instArgs
+   | ``Id.instRefinement => simpId instArgs
+   | ``inferInstance   => simpInfer instArgs
+-  | ``inferInstanceAs => simpInfer instArgs
++  | ``«inferInstanceAs» => simpInfer instArgs
+   | _ => return none
+ where
+   loop (e : Expr) (returnArgOnFail := true) : SimpM (Option Expr) :=
+@@ -169,7 +169,7 @@ where
+   isRefinedByAppOptM args : SimpM _ := do
+     let e ← mkAppOptM ``HRefinement.IsRefinedBy args
+     loop e
+-  /--
++  /-
+   Simplifier for `instEffToMonadRefinement`.
+   -/
+   simpEffToMonad instArgs := do
+@@ -178,7 +178,7 @@ where
+     let lhs' := mkApp5 (mkConst ``EffectKind.coe_toMonad) m α instPureM eff₁ lhs
+     let rhs' := mkApp5 (mkConst ``EffectKind.coe_toMonad) n β instPureN eff₂ rhs
+     isRefinedByAppN #[m.app α, n.app β, instRef, lhs', rhs']
+-  /--
++  /-
+   Simplifier for `Id.instRefinement`
+   -/
+   simpId instArgs := do
+@@ -186,7 +186,7 @@ where
+     let #[_α, _β, _self] := instArgs | throwUnexpectedArgs
+     isRefinedByAppN (instArgs ++ #[lhs, rhs])
+ 
+-  /--
++  /-
+   Simplifier for `inferInstance` & `inferInstanceAs`
+   -/
+   simpInfer instArgs := do
+diff --git a/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL.lean b/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL.lean
+index 27e11e2..fa9f8bd 100644
+--- a/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL.lean
++++ b/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL.lean
+@@ -68,14 +68,14 @@ def elabIntoCom (region : TSyntax `mlir_region) (d : Q(Dialect)) {φ : Q(Nat)}
+     (_transformReturn  : Q(TransformReturn $d $φ) := by exact q(by infer_instance)) :
+     TermElabM Expr := do
+   let com : Q(ExceptM $d (Σ Γ' eff ty, Com $d Γ' eff ty)) ←
+-    withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} building `Com` expression") <| do
++    withTraceNode `LeanMLIR.Elab (fun _ => return m!"building `Com` expression") <| do
+     let ast_stx ← `([mlir_region| $region])
+     let ast ← elabTermEnsuringTypeQ ast_stx q(Region $φ)
+     return q(MLIR.AST.mkCom $ast)
+-  withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} synthesizingMVars") <|
++  withTraceNode `LeanMLIR.Elab (fun _ => return m!"synthesizingMVars") <|
+     synthesizeSyntheticMVarsNoPostponing
+ 
+-  withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} unwrapping `Com` expression") <| do
++  withTraceNode `LeanMLIR.Elab (fun _ => return m!"unwrapping `Com` expression") <| do
+     /- Now we repeatedly call `whnf` and then match on the resulting expression, to extract an
+       expression of type `Com ..` -/
+     let com : Q(ExceptM $d (Σ Γ' eff ty, Com $d Γ' eff ty)) ← whnf com
+@@ -92,7 +92,7 @@ def elabIntoCom (region : TSyntax `mlir_region) (d : Q(Dialect)) {φ : Q(Nat)}
+                 /- Finally, use `comNf` to ensure the resulting expression is of the form
+                     `Com.var (Expr.mk ...) <| Com.var (Expr.mk ...) ... <| Com.rete _`,
+                   where the arguments to `Expr.mk` are not reduced -/
+-                withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} reducing `Com` expression") <|
++                withTraceNode `LeanMLIR.Elab (fun _ => return m!"reducing `Com` expression") <|
+                   comNf com
+             | .none => throwError "Expected (Sigma.mk _ _), found {expr}"
+           | .none => throwError "Expected (Sigma.mk _ _), found {expr}"
+diff --git a/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL2.lean b/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL2.lean
+index cce97ec..d2b1064 100644
+--- a/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL2.lean
++++ b/LeanMLIR/LeanMLIR/MLIRSyntax/EDSL2.lean
+@@ -70,11 +70,11 @@ def elabIntoComObj (region : TSyntax `mlir_region) (d : Dialect) {φ : Nat}
+     [DialectSignature d] [Repr d.Ty]
+     [TransformTy d φ] [TransformExpr d φ] [TransformReturn d φ] :
+     TermElabM (Σ Γ eff ty, Com d Γ eff ty) := withRef region <| do
+-  withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} elaborating MLIR DSL") <| do
++  withTraceNode `LeanMLIR.Elab (fun _ => return m!"elaborating MLIR DSL") <| do
+   trace[LeanMLIR.Elab] "syntax: {region}"
+ 
+   let ast : Region φ ←
+-    withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} evaluating AST expression") <| do
++    withTraceNode `LeanMLIR.Elab (fun _ => return m!"evaluating AST expression") <| do
+     let stx  ← `([mlir_region| $region])
+     let expr ← elabTermEnsuringTypeQ stx q(Region $φ)
+     synthesizeSyntheticMVarsNoPostponing
+@@ -83,7 +83,7 @@ def elabIntoComObj (region : TSyntax `mlir_region) (d : Dialect) {φ : Nat}
+     trace[LeanMLIR.Elab] "{repr reg}"
+     pure reg
+ 
+-  withTraceNode `LeanMLIR.Elab (return m!"{exceptEmoji ·} parsing AST") <| do
++  withTraceNode `LeanMLIR.Elab (fun _ => return m!"parsing AST") <| do
+     let res ← match mkCom ast with
+       | .error (e : TransformError) => throwError (repr e)
+       | .ok res => pure res
+diff --git a/LeanMLIR/LeanMLIR/MLIRSyntax/Transform/Utils.lean b/LeanMLIR/LeanMLIR/MLIRSyntax/Transform/Utils.lean
+index 6762b07..41ec894 100644
+--- a/LeanMLIR/LeanMLIR/MLIRSyntax/Transform/Utils.lean
++++ b/LeanMLIR/LeanMLIR/MLIRSyntax/Transform/Utils.lean
+@@ -177,7 +177,7 @@ def mkExprOf (Γ : Ctxt d.Ty) (parsedOp : d.Op)
+       rfl,
+       EffectKind.le_refl _,
+       ← args.withSignature _,
+-      have : DialectSignature.regSig parsedOp = [] := by simpa using h_noRegions
++      have : DialectSignature.regSig parsedOp = [] := by have h := h_noRegions; simp at h; exact h
+       this ▸ .nil
+     ⟩⟩
+ 
+diff --git a/LeanMLIR/lakefile.toml b/LeanMLIR/lakefile.toml
+index 92f5a4f..ce94197 100644
+--- a/LeanMLIR/lakefile.toml
++++ b/LeanMLIR/lakefile.toml
+@@ -1,6 +1,9 @@
+ name = "LeanMLIR"
+ version = "0.1.0"
+ defaultTargets = ["LeanMLIR"]
++# Lean 4.36 no longer bumps transparency to unfold instances in defeq checks; Lean-MLIR's proofs,
++# written for nightly-2025-12-01, rely on it throughout.
++moreLeanArgs = ["-Dbackward.isDefEq.respectTransparency=false"]
+ 
+ [[lean_lib]]
+ name = "LeanMLIR"
+diff --git a/SSA/Projects/InstCombine/ForLean.lean b/SSA/Projects/InstCombine/ForLean.lean
+index 5746607..bb17f90 100644
+--- a/SSA/Projects/InstCombine/ForLean.lean
++++ b/SSA/Projects/InstCombine/ForLean.lean
+@@ -523,13 +523,6 @@ theorem extractLsb'_ofInt_eq_ofInt_ofNat {x : Nat} {w w' : Nat} {h : w ≤ w'} :
+   apply extractLsb'_ofInt_eq_ofInt
+   exact h
+ 
+-theorem extractLsb_setWidth_of_lt (x : BitVec w) (hi lo v : Nat) (hilo : lo < hi) (hhi : hi < v):
+-    BitVec.extractLsb hi lo (BitVec.setWidth v x) = BitVec.extractLsb hi lo x := by
+-  simp only [BitVec.extractLsb]
+-  ext k
+-  simp
+-  omega
+-
+ theorem setWidth_signExtend_eq_self {w w' : Nat} {x : BitVec w} (h : w ≤ w') : (x.signExtend w').setWidth w = x := by
+   ext i hi
+   simp  [hi, BitVec.getLsbD_signExtend]
+@@ -541,8 +534,7 @@ namespace Bool
+ 
+ theorem xor_decide (p q : Prop) [dp : Decidable p] [Decidable q] :
+     (decide p).xor (decide q) = decide (p ≠ q) := by
+-  rcases dp with pt | pt
+-  <;> simp [pt]
++  by_cases p <;> by_cases q <;> simp [*]
+ 
+ @[simp]
+ theorem xor_not_xor {a b : Bool} : ((!(a ^^ b)) ^^ b) = !a := by
+diff --git a/SSA/Projects/Scf/ScfFunctor.lean b/SSA/Projects/Scf/ScfFunctor.lean
+index 7c8e28d..f96d184 100644
+--- a/SSA/Projects/Scf/ScfFunctor.lean
++++ b/SSA/Projects/Scf/ScfFunctor.lean
+@@ -217,9 +217,9 @@ theorem constant_iterate {α : Type} (k : ℕ) (δ : Int) :
+     fun (args : ℤ × α) => (args.fst + k * δ, args.snd) := by
+   funext ⟨i, v⟩
+   induction k generalizing i v
+-  case h.zero =>
++  case zero =>
+     simp
+-  case h.succ n ihn =>
++  case succ n ihn =>
+     simp only [Function.iterate_succ, Function.comp_apply, constant, ihn, Nat.cast_add,
+       Nat.cast_one, Prod.mk.injEq, and_true]
+     linarith
+@@ -490,190 +490,5 @@ rhs
+ ----
+   out = k0 + increment * nsteps
+ -/
+-namespace ForAddToMul
+-
+-def lhs (vincrement : ℤ) : Com ScfArith ⟨[/- nsteps -/ .nat, /- vstart -/ .int]⟩ .impure .int :=
+-  /- c0 = -/ Com.letPure (cst 0) <|
+-  /- loop_step = -/ Com.letPure  (cst 1) <|
+-  /- v1 = -/ Com.var (for_ (t := .int)
+-                        ⟨/- c0 -/ 1, rfl⟩
+-                        ⟨/- loop_step -/ 0, rfl⟩
+-                        ⟨/- nsteps -/ 2, rfl⟩
+-                        ⟨/- vstart -/ 3, rfl⟩ (
+-      Com.letPure (cst vincrement) <|
+-      Com.letPure (add ⟨0, rfl⟩ ⟨2, rfl⟩) -- fun v => (v + increment)
+-      <| Com.ret ⟨0, rfl⟩)) <|
+-  Com.ret ⟨0, rfl⟩
+-
+-def rhs (vincrement : ℤ) : Com ScfArith ⟨[/- nsteps -/ .nat, /- vstart -/ .int]⟩ .pure .int :=
+-  Com.var (cst vincrement) <|
+-  Com.var (axpy ⟨0, rfl⟩ ⟨1, rfl⟩ ⟨2, rfl⟩) <|
+-  Com.ret ⟨0, rfl⟩
+-
+-abbrev instHadd : HAdd ⟦ScfFunctor.Arith.Ty.int⟧ ⟦ScfFunctor.Arith.Ty.int⟧
+-  ⟦ScfFunctor.Arith.Ty.int⟧ := @instHAdd ℤ Int.instAdd
+-
+-open Scf in
+-open Arith in
+-theorem correct : Com.denote (lhs v0) = Com.denote (rhs v0) := by
+-  unfold lhs rhs
+-  simp_peephole
+-  intros A B
+-  rw [Scf.LoopBody.counterDecorator.const_index_fn_iterate (f' := fun v => v0 + v)] <;> try rfl
+-  simp only [add_left_iterate, nsmul_eq_mul, Int.mul_comm]
+-
+-/-- info: 'ScfFunctor.ForAddToMul.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+-#guard_msgs in #print axioms correct
+-
+--- TODO: add a PeepholeRewrite for this theorem.
+-
+-end ForAddToMul
+-
+-/- ## Reverse a loop, if the loop body does not depend on the loop. -/
+-namespace ForReversal
+-variable {t : Arith.Ty}
+-variable (rgn : Com ScfArith ⟨[Arith.Ty.int, t]⟩ .impure t)
+-/- region semantics does not depend on trip count. That is, the region is trip count invariant.
+-  In such cases, a region can be reversed. -/
+-variable (hrgn : Scf.LoopBody.IndexInvariant (fun i v =>
+-    Com.denote rgn <|
+-      let v : HVector _ _ := v
+-      let v := v.getN 0
+-      Ctxt.Valuation.ofPair i v)
+-  )
+-
+-def lhs :
+-    let Γ := ⟨[/- start-/ Arith.Ty.int, /- delta -/Arith.Ty.int,
+-      /- steps -/ Arith.Ty.nat, /- val -/ t]⟩
+-    Com ScfArith Γ .impure t :=
+-  /- v -/
+-  /- v1 = -/ Com.var (for_ (t := t)
+-                        ⟨/- start -/ 0, by rfl⟩
+-                        ⟨/- delta -/1, by rfl⟩
+-                        ⟨/- steps -/ 2, by simp⟩
+-                        ⟨/- v0 -/ 3, by simp⟩  rgn) <|
+-  Com.rets [⟨0, rfl⟩]ₕ
+-
+-def rhs : Com ScfArith ⟨[/- start-/ .int, /- delta -/.int, /- steps -/ .nat, /- v0 -/ t]⟩ .impure t :=
+-  /- delta * steps + start-/
+-  Com.letPure (axpy ⟨1, by simp⟩ ⟨2, by simp⟩ ⟨0, by simp⟩) <|
+-  /- -delta -/
+-  Com.letPure (neg ⟨2, rfl⟩) <|
+-  Com.var (for_ (t := t)
+-                        ⟨/- end -/ 2, rfl⟩
+-                        ⟨/- -delta -/ 3, rfl⟩
+-                        ⟨/- steps -/ 4, rfl⟩
+-                        ⟨/- v0 -/ 5, rfl⟩  rgn) <|
+-  Com.rets [⟨0, rfl⟩]ₕ
+-
+-theorem correct : Com.denote (lhs rgn) Γv = Com.denote (rhs rgn) Γv := by
+-  unfold lhs rhs
+-  simp_peephole
+-
+-/-- info:
+-'ScfFunctor.ForReversal.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+-#guard_msgs in #print axioms correct
+-
+--- TODO: add a PeepholeRewrite for this theorem.
+-
+-end ForReversal
+-
+-/-## two adjacent loops with the same region body and correct trip counts can be fused together.
+-
+--- step 1: define with all variables as lean metavars, not rewriter metavars.
+--- step 2: generalize to case with variables are rewriter metavars.
+-
+--/
+-namespace ForFusion
+-
+-
+-variable (rgn : Com ScfArith ⟨[.int, t]⟩ .impure t)
+-variable (niters1 niters2 : ℕ)
+-variable (start1 : ℤ)
+-
+-def lhs : Com ScfArith ⟨[/- v0 -/ t]⟩ .impure t :=
+-  /- niters1 = -/ Com.letPure (cst_nat niters1) <|
+-  /- start1 = -/ Com.letPure (cst start1) <|
+-  /- c1 = -/ Com.letPure (cst 1) <|
+-  -- start step niter v
+-  Com.var (for_ (t := t) ⟨1, by rfl⟩ ⟨0, by rfl⟩ ⟨2, by rfl⟩ ⟨3, by rfl⟩ rgn) <|
+-  /- niters2 = -/ Com.letPure (cst_nat niters2) <|
+-  /- start2 = -/ Com.letPure (cst <| niters1 + start1) <|
+-  /- c1 = -/ Com.letPure (cst 1) <|
+-  Com.var (for_ (t := t) ⟨1, by rfl⟩ ⟨0, by rfl⟩ ⟨2, by rfl⟩ ⟨3, by rfl⟩ rgn) <|
+-  Com.ret ⟨0, rfl⟩
+-
+-def rhs : Com ScfArith ⟨[/- v0 -/ t]⟩ .impure t :=
+-  /- niters1 + niters2 = -/ Com.letPure (cst_nat <| niters1 + niters2) <|
+-  /- start1 = -/ Com.letPure (cst start1) <|
+-  /- c1 = -/ Com.letPure (cst 1) <|
+-  -- start step niter v
+-  Com.var (for_ (t := t) ⟨1, rfl⟩ ⟨0, rfl⟩ ⟨2, rfl⟩ ⟨3, rfl⟩ rgn) <|
+-  Com.ret ⟨0, rfl⟩
+-
+-
+-open Scf in
+-theorem correct :
+-    Com.denote (lhs rgn niters1 niters2 start1) =
+-      Com.denote (rhs rgn niters1 niters2 start1) := by
+-  unfold lhs rhs
+-  simp_peephole
+-  intros a
+-  rw [Nat.add_comm, Function.iterate_add_apply]
+-  congr
+-  rw [LoopBody.counterDecorator.iterate_fst_val]
+-  linarith
+-
+---/-- info:
+---'ScfFunctor.ForFusion.correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+----/
+---#guard_msgs in #print axioms correct
+-
+-
+-end ForFusion
+-
+-namespace IterateIdentity
+-attribute [local simp] Ctxt.cons
+-
+-/-- running `f(x) = x + x` 0 times is the identity. -/
+-def lhs : Com ScfArith ⟨[.int]⟩ .impure .int :=
+-  Com.var (iterate (k := 0) ⟨0, by rfl⟩ (
+-      Com.letPure (add ⟨0, by rfl⟩ ⟨0, by rfl⟩) -- fun x => (x + x)
+-      <| Com.ret ⟨0, by rfl⟩
+-  )) <|
+-  Com.ret ⟨0, by rfl⟩
+-
+-def rhs : Com ScfArith ⟨[.int]⟩ .impure .int :=
+-  Com.ret ⟨0, by rfl⟩
+-
+-attribute [local simp] Ctxt.cons
+-
+--- TODO: Sadly we've lost the ability to phrase this as a `PeepHoleRewrite`, since we mandate
+---       that peephole must be pure, but we also have engineered the framework such that (for now)
+---       only impure operations can access their regions. We should revisit this peephole once
+---       we've addressed the latter shortcoming.
+---
+--- noncomputable def p1 : PeepholeRewrite Op [.int] .int:=
+---   { lhs := lhs, rhs := rhs, correct := by
+---       rw [lhs, rhs]
+---       funext Γv
+---       /-
+---       Com.denote
+---         (Com.var
+---           (iterate 0 { val := 0, property := lhs.proof_1 }
+---             (Com.var (add { val := 0, property := lhs.proof_1 } { val := 0,
+---                 property := lhs.proof_1 })
+---               (Com.ret { val := 0, property := lhs.proof_2 })))
+---           (Com.ret { val := 0, property := lhs.proof_2 }))
+---         Γv =
+---       Com.denote (Com.ret { val := 0, property := rhs.proof_1 }) Γv
+---       -/
+---       simp_peephole [add, iterate] at Γv
+---       /-  ∀ (a : ℤ), (fun v => v + v)^[0] a = a -/
+---       simp [Function.iterate_zero]
+---       done
+---   }
+-
+-end IterateIdentity
+ 
+ end ScfFunctor
+diff --git a/SSA/Projects/Scf/ScfFunctorExamples.lean b/SSA/Projects/Scf/ScfFunctorExamples.lean
+new file mode 100644
+index 0000000..8e25f96
+--- /dev/null
++++ b/SSA/Projects/Scf/ScfFunctorExamples.lean
+@@ -0,0 +1,194 @@
++import SSA.Projects.Scf.ScfFunctor
++
++/-! Examples moved out of ScfFunctor.lean by the bzip2 trial's Lean v4.36 port: they are not
++ported (the trial imports only the definitions). -/
++
++namespace ScfFunctor
++open LeanMLIR
++namespace ForAddToMul
++
++def lhs (vincrement : ℤ) : Com ScfArith ⟨[/- nsteps -/ .nat, /- vstart -/ .int]⟩ .impure .int :=
++  /- c0 = -/ Com.letPure (cst 0) <|
++  /- loop_step = -/ Com.letPure  (cst 1) <|
++  /- v1 = -/ Com.var (for_ (t := .int)
++                        ⟨/- c0 -/ 1, rfl⟩
++                        ⟨/- loop_step -/ 0, rfl⟩
++                        ⟨/- nsteps -/ 2, rfl⟩
++                        ⟨/- vstart -/ 3, rfl⟩ (
++      Com.letPure (cst vincrement) <|
++      Com.letPure (add ⟨0, rfl⟩ ⟨2, rfl⟩) -- fun v => (v + increment)
++      <| Com.ret ⟨0, rfl⟩)) <|
++  Com.ret ⟨0, rfl⟩
++
++def rhs (vincrement : ℤ) : Com ScfArith ⟨[/- nsteps -/ .nat, /- vstart -/ .int]⟩ .pure .int :=
++  Com.var (cst vincrement) <|
++  Com.var (axpy ⟨0, rfl⟩ ⟨1, rfl⟩ ⟨2, rfl⟩) <|
++  Com.ret ⟨0, rfl⟩
++
++abbrev instHadd : HAdd ⟦ScfFunctor.Arith.Ty.int⟧ ⟦ScfFunctor.Arith.Ty.int⟧
++  ⟦ScfFunctor.Arith.Ty.int⟧ := @instHAdd ℤ Int.instAdd
++
++open Scf in
++open Arith in
++theorem correct : Com.denote (lhs v0) = Com.denote (rhs v0) := by
++  unfold lhs rhs
++  simp_peephole
++  intros A B
++  rw [Scf.LoopBody.counterDecorator.const_index_fn_iterate (f' := fun v => v0 + v)] <;> try rfl
++  simp only [add_left_iterate, nsmul_eq_mul, Int.mul_comm]
++
++/-- info: 'ScfFunctor.ForAddToMul.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
++#guard_msgs in #print axioms correct
++
++-- TODO: add a PeepholeRewrite for this theorem.
++
++end ForAddToMul
++
++/- ## Reverse a loop, if the loop body does not depend on the loop. -/
++namespace ForReversal
++variable {t : Arith.Ty}
++variable (rgn : Com ScfArith ⟨[Arith.Ty.int, t]⟩ .impure t)
++/- region semantics does not depend on trip count. That is, the region is trip count invariant.
++  In such cases, a region can be reversed. -/
++variable (hrgn : Scf.LoopBody.IndexInvariant (fun i v =>
++    Com.denote rgn <|
++      let v : HVector _ _ := v
++      let v := v.getN 0
++      Ctxt.Valuation.ofPair i v)
++  )
++
++def lhs :
++    let Γ := ⟨[/- start-/ Arith.Ty.int, /- delta -/Arith.Ty.int,
++      /- steps -/ Arith.Ty.nat, /- val -/ t]⟩
++    Com ScfArith Γ .impure t :=
++  /- v -/
++  /- v1 = -/ Com.var (for_ (t := t)
++                        ⟨/- start -/ 0, by rfl⟩
++                        ⟨/- delta -/1, by rfl⟩
++                        ⟨/- steps -/ 2, by simp⟩
++                        ⟨/- v0 -/ 3, by simp⟩  rgn) <|
++  Com.rets [⟨0, rfl⟩]ₕ
++
++def rhs : Com ScfArith ⟨[/- start-/ .int, /- delta -/.int, /- steps -/ .nat, /- v0 -/ t]⟩ .impure t :=
++  /- delta * steps + start-/
++  Com.letPure (axpy ⟨1, by simp⟩ ⟨2, by simp⟩ ⟨0, by simp⟩) <|
++  /- -delta -/
++  Com.letPure (neg ⟨2, rfl⟩) <|
++  Com.var (for_ (t := t)
++                        ⟨/- end -/ 2, rfl⟩
++                        ⟨/- -delta -/ 3, rfl⟩
++                        ⟨/- steps -/ 4, rfl⟩
++                        ⟨/- v0 -/ 5, rfl⟩  rgn) <|
++  Com.rets [⟨0, rfl⟩]ₕ
++
++theorem correct : Com.denote (lhs rgn) Γv = Com.denote (rhs rgn) Γv := by
++  unfold lhs rhs
++  simp_peephole
++
++/-- info:
++'ScfFunctor.ForReversal.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
++#guard_msgs in #print axioms correct
++
++-- TODO: add a PeepholeRewrite for this theorem.
++
++end ForReversal
++
++/-## two adjacent loops with the same region body and correct trip counts can be fused together.
++
++-- step 1: define with all variables as lean metavars, not rewriter metavars.
++-- step 2: generalize to case with variables are rewriter metavars.
++
++-/
++namespace ForFusion
++
++
++variable (rgn : Com ScfArith ⟨[.int, t]⟩ .impure t)
++variable (niters1 niters2 : ℕ)
++variable (start1 : ℤ)
++
++def lhs : Com ScfArith ⟨[/- v0 -/ t]⟩ .impure t :=
++  /- niters1 = -/ Com.letPure (cst_nat niters1) <|
++  /- start1 = -/ Com.letPure (cst start1) <|
++  /- c1 = -/ Com.letPure (cst 1) <|
++  -- start step niter v
++  Com.var (for_ (t := t) ⟨1, by rfl⟩ ⟨0, by rfl⟩ ⟨2, by rfl⟩ ⟨3, by rfl⟩ rgn) <|
++  /- niters2 = -/ Com.letPure (cst_nat niters2) <|
++  /- start2 = -/ Com.letPure (cst <| niters1 + start1) <|
++  /- c1 = -/ Com.letPure (cst 1) <|
++  Com.var (for_ (t := t) ⟨1, by rfl⟩ ⟨0, by rfl⟩ ⟨2, by rfl⟩ ⟨3, by rfl⟩ rgn) <|
++  Com.ret ⟨0, rfl⟩
++
++def rhs : Com ScfArith ⟨[/- v0 -/ t]⟩ .impure t :=
++  /- niters1 + niters2 = -/ Com.letPure (cst_nat <| niters1 + niters2) <|
++  /- start1 = -/ Com.letPure (cst start1) <|
++  /- c1 = -/ Com.letPure (cst 1) <|
++  -- start step niter v
++  Com.var (for_ (t := t) ⟨1, rfl⟩ ⟨0, rfl⟩ ⟨2, rfl⟩ ⟨3, rfl⟩ rgn) <|
++  Com.ret ⟨0, rfl⟩
++
++
++open Scf in
++theorem correct :
++    Com.denote (lhs rgn niters1 niters2 start1) =
++      Com.denote (rhs rgn niters1 niters2 start1) := by
++  unfold lhs rhs
++  simp_peephole
++  intros a
++  rw [Nat.add_comm, Function.iterate_add_apply]
++  congr
++  rw [LoopBody.counterDecorator.iterate_fst_val]
++  linarith
++
++--/-- info:
++--'ScfFunctor.ForFusion.correct' depends on axioms: [propext, Classical.choice, Quot.sound]
++---/
++--#guard_msgs in #print axioms correct
++
++
++end ForFusion
++
++namespace IterateIdentity
++attribute [local simp] Ctxt.cons
++
++/-- running `f(x) = x + x` 0 times is the identity. -/
++def lhs : Com ScfArith ⟨[.int]⟩ .impure .int :=
++  Com.var (iterate (k := 0) ⟨0, by rfl⟩ (
++      Com.letPure (add ⟨0, by rfl⟩ ⟨0, by rfl⟩) -- fun x => (x + x)
++      <| Com.ret ⟨0, by rfl⟩
++  )) <|
++  Com.ret ⟨0, by rfl⟩
++
++def rhs : Com ScfArith ⟨[.int]⟩ .impure .int :=
++  Com.ret ⟨0, by rfl⟩
++
++attribute [local simp] Ctxt.cons
++
++-- TODO: Sadly we've lost the ability to phrase this as a `PeepHoleRewrite`, since we mandate
++--       that peephole must be pure, but we also have engineered the framework such that (for now)
++--       only impure operations can access their regions. We should revisit this peephole once
++--       we've addressed the latter shortcoming.
++--
++-- noncomputable def p1 : PeepholeRewrite Op [.int] .int:=
++--   { lhs := lhs, rhs := rhs, correct := by
++--       rw [lhs, rhs]
++--       funext Γv
++--       /-
++--       Com.denote
++--         (Com.var
++--           (iterate 0 { val := 0, property := lhs.proof_1 }
++--             (Com.var (add { val := 0, property := lhs.proof_1 } { val := 0,
++--                 property := lhs.proof_1 })
++--               (Com.ret { val := 0, property := lhs.proof_2 })))
++--           (Com.ret { val := 0, property := lhs.proof_2 }))
++--         Γv =
++--       Com.denote (Com.ret { val := 0, property := rhs.proof_1 }) Γv
++--       -/
++--       simp_peephole [add, iterate] at Γv
++--       /-  ∀ (a : ℤ), (fun v => v + v)^[0] a = a -/
++--       simp [Function.iterate_zero]
++--       done
++--   }
++
++end IterateIdentity
++
++end ScfFunctor
+diff --git a/lakefile.toml b/lakefile.toml
+index eee1493..012241d 100644
+--- a/lakefile.toml
++++ b/lakefile.toml
+@@ -3,7 +3,9 @@ name = "SSA"
+ # and SSA.Projects.Scf.ScfFunctor are ported; the requires the rest of Lean-MLIR needs are dropped.
+ # precompileModules = true # Ensure that reflective code that uses native_decide runs compiled code, not in the ir_interpreter.
+ defaultTargets = ["SSA", "opt", "mlirnatural"]
+-moreLeanArgs = ["--tstack=400000"]
++# Lean 4.36 no longer bumps transparency to unfold instances in defeq checks; Lean-MLIR's proofs,
++# written for nightly-2025-12-01, rely on it throughout.
++moreLeanArgs = ["--tstack=400000", "-Dbackward.isDefEq.respectTransparency=false"]
+ moreServerArgs = ["--tstack=400000"]
+ 
+ [[require]]
+-- 
+2.53.0
+

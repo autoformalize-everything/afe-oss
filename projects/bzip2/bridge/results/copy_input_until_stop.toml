@@ -1,0 +1,8 @@
+function = "copy_input_until_stop"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:288-329: 31 blocks, bridge/fn/copy_input_until_stop/Lifted.lean."

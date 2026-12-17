@@ -1,0 +1,8 @@
+function = "mainSort"
+level = "L0"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = ""
+notes = "Imported mechanically by tools/import_c.py (setup): fn/mainSort/Program.lean, Bzip2LeanMLIR.Fn.mainSort.fn (and .sem), from upstream/blocksort.c:750-1011."

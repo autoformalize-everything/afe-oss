@@ -59,7 +59,7 @@ theorem tablesMem_of_callArgs {m : Mem} {L L' : Array UInt8}
     tablesMem m bL oL bB oB bP oP (createDecodeTables L mn mx) (nPerm L mn mx) =
       tablesMem m bL' oL' bB' oB' bP' oP' (createDecodeTables L' mn' mx') (nPerm L' mn' mx') := by
   simp only [callArgs, List.cons.injEq, Val.ptr.injEq, Ptr.mem.injEq, Val.int.injEq, heq_eq_eq,
-    true_and, and_true, Nat.cast_inj] at he
+    true_and, and_true, Nat.cast_inj, Bits.ofBitVec_inj] at he
   obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, e1, e2, e3⟩ := he
   have := h.minLen
   have := h'.minLen

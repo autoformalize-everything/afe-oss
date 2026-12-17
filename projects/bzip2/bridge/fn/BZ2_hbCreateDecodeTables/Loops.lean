@@ -44,7 +44,7 @@ theorem loop_zero_base (ps : List (BitVec 32)) (a9 a10 a11 : BitVec 32) :
     ∀ r k, k + r = 23 → ∃ n, n ≤ 2 * r + 1 ∧ ∀ fuel,
       (Step.run (step E) (fuel + n) (.bb33 (BitVec.ofNat 32 k) (.mem bL oL) (.mem bB oB)
           (.mem bN oN) a9 a10 a11)).run (MK [] (List.replicate k 0) ps) =
-      (Step.run (step E) fuel (.bb41 0 (.mem bL oL) (.mem bB oB) (.mem bN oN) a9 a10 a11)).run
+      (Step.run (step E) fuel (.bb41 (0 : BitVec 32) (.mem bL oL) (.mem bB oB) (.mem bN oN) a9 a10 a11)).run
           (MK [] (List.replicate 23 0) ps) := by
   intro r
   induction r with
@@ -52,7 +52,7 @@ theorem loop_zero_base (ps : List (BitVec 32)) (a9 a10 a11 : BitVec 32) :
     intro k hk
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb33, slt_ofNat32_23 k (by omega), show ¬ k < 23 by omega, decide_false,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb33, slt_ofNat32_23 k (by omega), show ¬ k < 23 by omega, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show k = 23 by omega]
   | succ r ih =>
@@ -60,7 +60,7 @@ theorem loop_zero_base (ps : List (BitVec 32)) (a9 a10 a11 : BitVec 32) :
     obtain ⟨n, hn, h⟩ := ih (k + 1) (by omega)
     refine ⟨n + 2, by omega, fun fuel => ?_⟩
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb33, slt_ofNat32_23 k (by omega), show k < 23 by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb33, slt_ofNat32_23 k (by omega), show k < 23 by omega,
       decide_true, ↓reduceIte, run_pure, bb35, run_bind,
       gep_base hl [] (List.replicate k 0) ps k (by omega),
       store_base_app hl (List.replicate k 0) ps k (by simp) (by omega),
@@ -74,7 +74,7 @@ theorem loop_zero_lim (bs ps : List (BitVec 32)) (a9 a10 : BitVec 32) :
       (Step.run (step E) (fuel + n)
           (.bb70 (BitVec.ofNat 32 k) (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK (List.replicate k 0) bs ps) =
-      (Step.run (step E) fuel (.bb78 a9 0 (.mem bL oL) (.mem bB oB) a9 a10)).run
+      (Step.run (step E) fuel (.bb78 a9 (0 : BitVec 32) (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK (List.replicate 23 0) bs ps) := by
   intro r
   induction r with
@@ -82,7 +82,7 @@ theorem loop_zero_lim (bs ps : List (BitVec 32)) (a9 a10 : BitVec 32) :
     intro k hk
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb70, slt_ofNat32_23 k (by omega), show ¬ k < 23 by omega, decide_false,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb70, slt_ofNat32_23 k (by omega), show ¬ k < 23 by omega, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show k = 23 by omega]
   | succ r ih =>
@@ -90,7 +90,7 @@ theorem loop_zero_lim (bs ps : List (BitVec 32)) (a9 a10 : BitVec 32) :
     obtain ⟨n, hn, h⟩ := ih (k + 1) (by omega)
     refine ⟨n + 2, by omega, fun fuel => ?_⟩
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb70, slt_ofNat32_23 k (by omega), show k < 23 by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb70, slt_ofNat32_23 k (by omega), show k < 23 by omega,
       decide_true, ↓reduceIte, run_pure, bb72, run_bind,
       gep_lim hl (List.replicate k 0) bs ps k (by omega),
       store_lim_app hl (List.replicate k 0) bs ps k (by simp) (by omega),
@@ -105,7 +105,7 @@ theorem loop_count (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitV
       (Step.run (step E) (fuel + n) (.bb41 (BitVec.ofNat 32 j) (.mem bL oL) (.mem bB oB)
           (.mem bN oN) a9 a10 (BitVec.ofNat 32 L.size))).run
           (MK [] ((countPre L j).toList.map (BitVec.ofInt 32)) ps) =
-      (Step.run (step E) fuel (.bb56 1 (.mem bL oL) (.mem bB oB) a9 a10)).run
+      (Step.run (step E) fuel (.bb56 (1 : BitVec 32) (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK [] ((countLoop L).toList.map (BitVec.ofInt 32)) ps) := by
   have hA := hl.hA
   intro r
@@ -114,7 +114,7 @@ theorem loop_count (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitV
     intro j hj
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb41, slt_ofNat32 j L.size (by omega) (by omega), show ¬ j < L.size by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb41, slt_ofNat32 j L.size (by omega) (by omega), show ¬ j < L.size by omega,
       decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show j = L.size by omega]; rfl
   | succ r ih =>
@@ -134,7 +134,7 @@ theorem loop_count (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitV
     set bs := (countPre L j).toList.map (BitVec.ofInt 32) with hbs
     have hbsl : bs.length = 23 := by simp [hbs, hsz]
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb41, slt_ofNat32 j L.size (by omega) (by omega), hjl,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb41, slt_ofNat32 j L.size (by omega) (by omega), hjl,
       decide_true, ↓reduceIte, run_pure, bb43, run_bind,
       gep_len hl [] bs ps j hjl, load_len hl [] bs ps (by simp) (by omega) hps j hjl,
       setWidth_byte, run_add_nsw (by rw [saddOverflow_one (L[j]!.toNat) (by omega)]; simp),
@@ -154,7 +154,7 @@ theorem loop_sum (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitVec
     ∀ r k, k + r = 22 → ∃ n, n ≤ 2 * r + 1 ∧ ∀ fuel,
       (Step.run (step E) (fuel + n) (.bb56 (BitVec.ofNat 32 (k + 1)) (.mem bL oL) (.mem bB oB)
           a9 a10)).run (MK [] ((sumPre L k).toList.map (BitVec.ofInt 32)) ps) =
-      (Step.run (step E) fuel (.bb70 0 (.mem bL oL) (.mem bB oB) a9 a10)).run
+      (Step.run (step E) fuel (.bb70 (0 : BitVec 32) (.mem bL oL) (.mem bB oB) a9 a10)).run
           (MK [] ((sumLoop (countLoop L)).toList.map (BitVec.ofInt 32)) ps) := by
   have hA := hl.hA
   intro r
@@ -163,7 +163,7 @@ theorem loop_sum (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitVec
     intro k hk
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb56, slt_ofNat32_23 (k + 1) (by omega), show ¬ k + 1 < 23 by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb56, slt_ofNat32_23 (k + 1) (by omega), show ¬ k + 1 < 23 by omega,
       decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show k = 22 by omega]; rfl
   | succ r ih =>
@@ -195,7 +195,7 @@ theorem loop_sum (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (ps : List (BitVec
     set bs := (sumPre L k).toList.map (BitVec.ofInt 32) with hbs
     have hbsl : bs.length = 23 := by simp [hbs, hsz]
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb56, slt_ofNat32_23 (k + 1) (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb56, slt_ofNat32_23 (k + 1) (by omega),
       show k + 1 < 23 by omega, decide_true, ↓reduceIte, run_pure, bb58, run_bind,
       run_sub_nsw (by rw [ssubOverflow_one (k + 1) (by omega) (by omega)]; simp),
       ofNat_sub_one32 (k + 1) (by omega), Nat.add_sub_cancel,
@@ -232,7 +232,7 @@ theorem loop_limit (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (mn mx : Nat) (h
     intro k hk
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb78, sle_ofNat32 (mn + k) mx (by omega) (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb78, sle_ofNat32 (mn + k) mx (by omega) (by omega),
       show ¬ mn + k ≤ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show k = mx + 1 - mn by omega]
   | succ r ih =>
@@ -263,7 +263,7 @@ theorem loop_limit (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (mn mx : Nat) (h
         BitVec.ofInt 32 (limPre L mn (k + 1)).2 := by
       rw [limPre_succ, limStep, hb0, hb1]
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb78, sle_ofNat32 (mn + k) mx (by omega) (by omega), hi,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb78, sle_ofNat32 (mn + k) mx (by omega) (by omega), hi,
       decide_true, ↓reduceIte, run_pure, bb80, run_bind,
       run_add_nsw (by rw [saddOverflow_one (mn + k) (by omega)]; simp), ofNat_add_one32,
       gep_base hl ls bs ps (mn + k + 1) (by omega), gep_base hl ls bs ps (mn + k) (by omega),
@@ -303,7 +303,7 @@ theorem loop_fix (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (mn mx : Nat) (hmx
     intro k hk
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb98, sle_ofNat32 (mn + 1 + k) mx (by omega) (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb98, sle_ofNat32 (mn + 1 + k) mx (by omega) (by omega),
       show ¬ mn + 1 + k ≤ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [show k = mx + 1 - (mn + 1) by omega]
   | succ r ih =>
@@ -331,7 +331,7 @@ theorem loop_fix (hlens : ∀ j < L.size, L[j]!.toNat ≤ 21) (mn mx : Nat) (hmx
         (fixPre L mn mx (k + 1)).toList.map (BitVec.ofInt 32) := by
       rw [fixPre_succ, fixStep, map_set!, hbi, show mn + 1 + k - 1 = mn + k by omega]
     rw [show fuel + (n + 2) = fuel + n + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb98, sle_ofNat32 (mn + 1 + k) mx (by omega) (by omega), hi,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb98, sle_ofNat32 (mn + 1 + k) mx (by omega) (by omega), hi,
       decide_true, ↓reduceIte, run_pure, bb100, run_bind,
       run_sub_nsw (by rw [ssubOverflow_one (mn + 1 + k) (by omega) (by omega)]; simp),
       ofNat_sub_one32 (mn + 1 + k) (by omega), show mn + 1 + k - 1 = mn + k by omega,
@@ -370,7 +370,7 @@ theorem loop_perm_inner (i : Nat) (hi : i < 2 ^ 31) (a9 a10 : BitVec 32) :
     intro j P pp hj _ _
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb14, slt_ofNat32 j L.size (by omega) (by omega), show ¬ j < L.size by omega,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb14, slt_ofNat32 j L.size (by omega) (by omega), show ¬ j < L.size by omega,
       decide_false, Bool.false_eq_true, ↓reduceIte, run_pure, List.range'_zero, List.foldl_nil]
   | succ r ih =>
     intro j P pp hj hP hfin
@@ -392,7 +392,7 @@ theorem loop_perm_inner (i : Nat) (hi : i < 2 ^ 31) (a9 a10 : BitVec 32) :
       refine ⟨n + 4, by omega, fun fuel => ?_⟩
       have hb : (L[j]!.toNat == i) = true := by simpa using hm
       rw [show fuel + (n + 4) = fuel + n + 1 + 1 + 1 + 1 by omega]
-      simp only [run_step_succ, step, bb14, slt_ofNat32 j L.size (by omega) (by omega), hjl,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb14, slt_ofNat32 j L.size (by omega) (by omega), hjl,
         decide_true, ↓reduceIte, run_pure, bb16, run_bind,
         gep_len hl [] [] (permC P pp) j hjl,
         load_len hl [] [] (permC P pp) (by simp) (by simp) (by omega) j hjl,
@@ -408,7 +408,7 @@ theorem loop_perm_inner (i : Nat) (hi : i < 2 ^ 31) (a9 a10 : BitVec 32) :
       refine ⟨n + 3, by omega, fun fuel => ?_⟩
       have hb : (L[j]!.toNat == i) = false := by simpa using hm
       rw [show fuel + (n + 3) = fuel + n + 1 + 1 + 1 by omega]
-      simp only [run_step_succ, step, bb14, slt_ofNat32 j L.size (by omega) (by omega), hjl,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb14, slt_ofNat32 j L.size (by omega) (by omega), hjl,
         decide_true, ↓reduceIte, run_pure, bb16, run_bind,
         gep_len hl [] [] (permC P pp) j hjl,
         load_len hl [] [] (permC P pp) (by simp) (by simp) (by omega) j hjl,
@@ -425,7 +425,7 @@ theorem loop_perm (mn mx : Nat) (hmx : mx ≤ 21) (hmn : mn < 2 ^ 31 - 1) (a9 : 
       (Step.run (step E) (fuel + n) (.bb12 (BitVec.ofNat 32 pp) (BitVec.ofNat 32 (mn + k))
           (.mem bL oL) (.mem bB oB) (.mem bP oP) (.mem bN oN) a9 (BitVec.ofNat 32 mx)
           (BitVec.ofNat 32 L.size))).run (MK [] [] (permC P pp)) =
-      (Step.run (step E) fuel (.bb33 0 (.mem bL oL) (.mem bB oB) (.mem bN oN) a9
+      (Step.run (step E) fuel (.bb33 (0 : BitVec 32) (.mem bL oL) (.mem bB oB) (.mem bN oN) a9
           (BitVec.ofNat 32 mx) (BitVec.ofNat 32 L.size))).run
         (MK [] [] (permC ((List.range' (mn + k) s).foldl (permRow L) (P, pp)).1
           ((List.range' (mn + k) s).foldl (permRow L) (P, pp)).2)) := by
@@ -436,7 +436,7 @@ theorem loop_perm (mn mx : Nat) (hmx : mx ≤ 21) (hmn : mn < 2 ^ 31 - 1) (a9 : 
     intro k P pp hk _ _
     refine ⟨1, by omega, fun fuel => ?_⟩
     rw [run_step_succ]
-    simp only [step, bb12, sle_ofNat32 (mn + k) mx (by omega) (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb12, sle_ofNat32 (mn + k) mx (by omega) (by omega),
       show ¬ mn + k ≤ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure,
       List.range'_zero, List.foldl_nil]
   | succ s ih =>
@@ -462,10 +462,10 @@ theorem loop_perm (mn mx : Nat) (hmx : mx ≤ 21) (hmn : mn < 2 ^ 31 - 1) (a9 : 
     · have : (s + 1) * (4 * L.size + 3) = s * (4 * L.size + 3) + (4 * L.size + 3) := by ring
       omega
     rw [show fuel + (n2 + 1 + n1 + 1) = fuel + n2 + 1 + n1 + 1 by omega, run_step_succ]
-    simp only [step, bb12, sle_ofNat32 (mn + k) mx (by omega) (by omega), hi, decide_true,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb12, sle_ofNat32 (mn + k) mx (by omega) (by omega), hi, decide_true,
       ↓reduceIte, run_pure, zero32]
     rw [h1 (fuel + n2 + 1), run_step_succ]
-    simp only [step, bb30, run_bind,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb30, run_bind,
       run_add_nsw (by rw [saddOverflow_one (mn + k) (by omega)]; simp), ofNat_add_one32,
       run_pure]
     rw [h2 fuel]

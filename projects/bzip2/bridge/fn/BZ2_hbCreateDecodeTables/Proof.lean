@@ -190,8 +190,9 @@ theorem hbCreateDecodeTables_refines (E : Env) {m : Mem} {L : Array UInt8}
   rw [Nat.add_zero, show fixPre L mn mx 0 = sumLoop (countLoop L) by
     simp only [fixPre, List.range'_zero, List.foldl_nil]] at h7
   -- `minLen + 1` (`huffman.c:198`)
-  have hadd : ∀ m' : Mem, (add true false (BitVec.ofNat 32 mn) (1 : BitVec 32)).run m' =
-      .ok (BitVec.ofNat 32 (mn + 1), m') := fun m' => by
+  have hadd : ∀ m' : Mem, (add true false (Bits.ofBitVec (BitVec.ofNat 32 mn))
+      (Bits.ofBitVec (1 : BitVec 32))).run m' =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (mn + 1)), m') := fun m' => by
     rw [run_add_nsw (by rw [saddOverflow_one mn (by omega)]; simp), ofNat_add_one32]
   have hprod : (mx + 1 - mn) * (4 * L.size + 3) ≤ 22 * 1035 :=
     Nat.mul_le_mul (by omega) (by omega)
@@ -199,11 +200,11 @@ theorem hbCreateDecodeTables_refines (E : Env) {m : Mem} {L : Array UInt8}
   unfold lifted
   rw [show fuel + (n1 + n2 + n3 + n4 + n5 + n6 + n7 + 3) =
     fuel + 1 + n7 + 1 + n6 + n5 + n4 + n3 + n2 + n1 + 1 by omega, run_step_succ]
-  simp only [step, bb, run_pure]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb, run_pure]
   rw [h1, h2, h3, h4, h5, h6, run_step_succ]
-  simp only [step, bb96, run_bind, hadd, run_pure]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb96, run_bind, hadd, run_pure]
   rw [h7, run_step_succ]
-  simp only [step, bb115, run_pure, tablesMem_eq]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb115, run_pure, tablesMem_eq]
 
 
 /-! ### L4: the Spec's tables -/

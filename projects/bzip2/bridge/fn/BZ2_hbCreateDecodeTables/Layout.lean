@@ -72,18 +72,19 @@ theorem gep_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = tru
 theorem load_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = true)
     (ls bs ps : List (BitVec 32)) (w : Nat) (o : Nat) (al : Nat)
     (hn : o + w / 8 ≤ obj.bytes.size) (ha : (o : Int) % al = 0) (v : BitVec w)
-    (hv : decode w (readBytes (view bL oL bB oB bP oP ls bs ps b obj.bytes) o (w / 8)) = some v) :
+    (hv : decode w (readBytes (view bL oL bB oB bP oP ls bs ps b obj.bytes) o (w / 8)) = some v)
+    (hw8 : w % 8 = 0 := by decide) :
     (load w (.mem b o) al).run (mk m bL oL bB oB bP oP ls bs ps) =
-      .ok (v, mk m bL oL bB oB bP oP ls bs ps) := by
+      .ok (Bits.ofBitVec v, mk m bL oL bB oB bP oP ls bs ps) := by
   have h' : (mk m bL oL bB oB bP oP ls bs ps)[b]? =
       some { obj with bytes := view bL oL bB oB bP oP ls bs ps b obj.bytes } := by
     rw [mk_get?, h]; rfl
-  exact run_load h' hl (by omega) (by rw [view_size]; exact_mod_cast hn) ha (by simpa using hv)
+  exact run_load h' hl (by omega) (by rw [view_size]; exact_mod_cast hn) ha (by simpa using hv) hw8
 
 theorem store_mk {b : Nat} {obj : Obj} (h : m[b]? = some obj) (hl : obj.live = true)
     (hw : obj.writable = true) (ls bs ps : List (BitVec 32)) (o : Nat) (v : BitVec 32)
     (hn : o + 4 ≤ obj.bytes.size) (ha : (o : Int) % 4 = 0) :
-    (store v (.mem b o) 4).run (mk m bL oL bB oB bP oP ls bs ps) =
+    (store (Bits.ofBitVec v) (.mem b o) 4).run (mk m bL oL bB oB bP oP ls bs ps) =
       .ok ((), putBytes (mk m bL oL bB oB bP oP ls bs ps) b o (encode 32 v)) := by
   have h' : (mk m bL oL bB oB bP oP ls bs ps)[b]? =
       some { obj with bytes := view bL oL bB oB bP oP ls bs ps b obj.bytes } := by
@@ -232,7 +233,7 @@ theorem load_lim (ls bs ps : List (BitVec 32)) (k : Nat) (hk : k < ls.length)
 
 theorem store_perm (ps : List (BitVec 32)) (k : Nat) (hk : ps.length = k) (hps : k < nP)
     (v : BitVec 32) :
-    (store v (.mem bP (oP + 4 * k : Nat)) 4).run (MK [] [] ps) =
+    (store (Bits.ofBitVec v) (.mem bP (oP + 4 * k : Nat)) 4).run (MK [] [] ps) =
       .ok ((), MK [] [] (ps ++ [v])) := by
   subst hk
   have hs := hl.hPs
@@ -253,7 +254,7 @@ theorem store_perm (ps : List (BitVec 32)) (k : Nat) (hk : ps.length = k) (hps :
 
 theorem store_base (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (hbs : bs.length ≤ 23)
     (k : Nat) (hk : k < bs.length) (v : BitVec 32) :
-    (store v (.mem bB (oB + 4 * k : Nat)) 4).run (MK ls bs ps) =
+    (store (Bits.ofBitVec v) (.mem bB (oB + 4 * k : Nat)) 4).run (MK ls bs ps) =
       .ok ((), MK ls (bs.set k v) ps) := by
   have hs := hl.hBs
   have aLB := hl.aLB; unfold Apart at aLB
@@ -273,7 +274,7 @@ theorem store_base (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (hbs :
 
 theorem store_base_app (bs ps : List (BitVec 32)) (k : Nat) (hk : bs.length = k) (hbs : k < 23)
     (v : BitVec 32) :
-    (store v (.mem bB (oB + 4 * k : Nat)) 4).run (MK [] bs ps) =
+    (store (Bits.ofBitVec v) (.mem bB (oB + 4 * k : Nat)) 4).run (MK [] bs ps) =
       .ok ((), MK [] (bs ++ [v]) ps) := by
   subst hk
   have hs := hl.hBs
@@ -294,7 +295,7 @@ theorem store_base_app (bs ps : List (BitVec 32)) (k : Nat) (hk : bs.length = k)
 
 theorem store_lim (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (k : Nat)
     (hk : k < ls.length) (v : BitVec 32) :
-    (store v (.mem bL (oL + 4 * k : Nat)) 4).run (MK ls bs ps) =
+    (store (Bits.ofBitVec v) (.mem bL (oL + 4 * k : Nat)) 4).run (MK ls bs ps) =
       .ok ((), MK (ls.set k v) bs ps) := by
   have hs := hl.hLs
   rw [store_mk hl.hL hl.hLl hl.hLw ls bs ps _ v (by omega) (by have := hl.hLa; omega)]
@@ -313,7 +314,7 @@ theorem store_lim (ls bs ps : List (BitVec 32)) (hls : ls.length ≤ 23) (k : Na
 
 theorem store_lim_app (ls bs ps : List (BitVec 32)) (k : Nat) (hk : ls.length = k) (hls : k < 23)
     (v : BitVec 32) :
-    (store v (.mem bL (oL + 4 * k : Nat)) 4).run (MK ls bs ps) =
+    (store (Bits.ofBitVec v) (.mem bL (oL + 4 * k : Nat)) 4).run (MK ls bs ps) =
       .ok ((), MK (ls ++ [v]) bs ps) := by
   subst hk
   have hs := hl.hLs

@@ -122,6 +122,20 @@ Lemma shl_repr x n :
   Int.shl (Int.repr x) (Int.repr n) = Int.repr (Z.shiftl x n).
 Proof. intros. unfold Int.shl. rewrite !Int.unsigned_repr by rep_lia. reflexivity. Qed.
 
+(** The C's [x << n] for an [int] [x >= 0] whose product [x * 2 ^ n] fits in an [int] (C11
+    6.5.7p4; Clight defines [<<] on [int] as wrapping, so VST does not check it). Each shift of
+    the body is turned into a product through this lemma, its bound given by that shift's
+    [_shift_fits] lemma ([down_shift_fits], Down.v; [scale_shift_fits], Scale.v;
+    [init_shift_fits], Verif.v). *)
+Lemma shl_fits x n :
+  0 <= x -> 0 <= n < 32 -> x * 2 ^ n <= Int.max_signed ->
+  Int.shl (Int.repr x) (Int.repr n) = Int.repr (x * 2 ^ n).
+Proof.
+  intros Hx Hn Hf. assert (0 < 2 ^ n) by (apply Z.pow_pos_nonneg; lia).
+  assert (x <= x * 2 ^ n) by nia.
+  rewrite shl_repr by rep_lia. rewrite Z.shiftl_mul_pow2 by lia. reflexivity.
+Qed.
+
 Lemma shr_repr x n :
   0 <= x <= Int.max_signed -> 0 <= n < 32 ->
   Int.shr (Int.repr x) (Int.repr n) = Int.repr (Z.shiftr x n).

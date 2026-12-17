@@ -17,19 +17,6 @@ Proof.
   rep_lia.
 Qed.
 
-(** One pass of the rescaling, in [Int32]: what huffman.c:143-145 store for a leaf [c * 256]. *)
-Lemma scale_step_repr c :
-  1 <= c < 2 ^ 23 ->
-  Int.shl (Int.add (Int.repr 1) (Int.divs (Int.shr (Int.repr (c * 256)) (Int.repr 8)) (Int.repr 2)))
-    (Int.repr 8) = Int.repr (scale_val (c * 256)).
-Proof.
-  intros Hc. pose proof (scale_shift_fits c Hc).
-  assert (0 <= c / 2 < 2 ^ 22) by (split; [apply Z.div_pos | apply Z.div_lt_upper_bound]; lia).
-  rewrite shr_repr by rep_lia. rewrite shiftr8, Z.div_mul by lia.
-  rewrite divs2_repr by rep_lia. rewrite add_repr.
-  rewrite shl_repr by rep_lia. rewrite scale_val_eq, shiftl8. reflexivity.
-Qed.
-
 (** A load whose value [E] gives: its side condition (the value is an [int]) and the value. *)
 Ltac load E := forward; try (rewrite E; solve [entailer!]); try rewrite E.
 
@@ -125,9 +112,9 @@ Proof.
         rewrite Int.signed_repr in C by rep_lia. rewrite Int.signed_mone in C. lia. }
       rewrite divs2_repr by rep_lia. rewrite add_repr.
       forward. (* weight[i] = j << 8 *)
-      rewrite shl_repr by rep_lia.
-      replace (Z.shiftl (1 + c / 2) 8) with (scale_val (mcl_get w i))
-        by (rewrite Ec, scale_val_eq, shiftl8; reflexivity).
+      rewrite shl_fits by (try apply (proj2 (scale_shift_fits c ltac:(lia))); lia).
+      replace ((1 + c / 2) * 2 ^ 8) with (scale_val (mcl_get w i))
+        by (rewrite Ec, scale_val_eq; reflexivity).
       Exists i (upd_Znth i wc' (Vint (Int.repr (scale_val (mcl_get w i))))).
       entailer!. split.
       * intros j Hj. destruct (Z.eq_dec j i) as [->|Hne].

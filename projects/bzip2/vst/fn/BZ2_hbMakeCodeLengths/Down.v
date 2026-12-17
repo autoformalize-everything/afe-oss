@@ -16,7 +16,8 @@ Proof. intros. rep_lia. Qed.
 
 Lemma shl1_repr zz : 1 <= zz <= 258 -> Int.shl (Int.repr zz) (Int.repr 1) = Int.repr (zz * 2).
 Proof.
-  intros H. rewrite shl_repr by rep_lia. rewrite Z.shiftl_mul_pow2 by lia. reflexivity.
+  intros H. pose proof (down_shift_fits zz H).
+  rewrite shl_fits by (rewrite ?Z.pow_1_r; lia). rewrite Z.pow_1_r. reflexivity.
 Qed.
 
 (** One pass that goes on (huffman.c:55-56) keeps the loop's facts, with one pass less. *)

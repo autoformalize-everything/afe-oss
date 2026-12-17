@@ -1,7 +1,8 @@
 (** What the VST proof of [BZ2_hbMakeCodeLengths] (upstream/huffman.c:63-148) shares between its
     files: the type context of the body, the loops of the body proved in their own files
-    (Down.v, Up.v, Merge.v, Lens.v, Scale.v), how a C array holds a list of the Rocq copy, the
-    [Int32] facts, and the loop invariants' facts, each bundled in a record.
+    (Down.v, Up.v, Merge.v, Lens.v, Scale.v; Weights.v and Build.v define theirs), how a C array
+    holds a list of the Rocq copy, the [Int32] facts, and the loop invariants' facts, each
+    bundled in a record.
 
     The proof is split so that each loop is checked on its own; Verif.v puts the pieces
     together. A piece is a [semax] about a statement of the Clight body, taken out of
@@ -126,7 +127,7 @@ Proof. intros. unfold Int.shl. rewrite !Int.unsigned_repr by rep_lia. reflexivit
     6.5.7p4; Clight defines [<<] on [int] as wrapping, so VST does not check it). Each shift of
     the body is turned into a product through this lemma, its bound given by that shift's
     [_shift_fits] lemma ([down_shift_fits], Down.v; [scale_shift_fits], Scale.v;
-    [init_shift_fits], Verif.v). *)
+    [init_shift_fits], Weights.v). *)
 Lemma shl_fits x n :
   0 <= x -> 0 <= n < 32 -> x * 2 ^ n <= Int.max_signed ->
   Int.shl (Int.repr x) (Int.repr n) = Int.repr (x * 2 ^ n).

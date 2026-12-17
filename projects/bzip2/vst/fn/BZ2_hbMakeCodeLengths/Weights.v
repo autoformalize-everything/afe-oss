@@ -1,7 +1,9 @@
 (** The weights' initialisation (huffman.c:79-80), [init_semax]: for [i] in [0..alphaSize),
-    [weight[i+1] = (freq[i] == 0 ? 1 : freq[i]) << 8]. This is the copy's [mcl_init] (bridge.v)
-    on [weight[1..alphaSize]], and each of these weights is a leaf weight of [leaf_ok
-    mcl_rounds]: the outer loop's invariant (Verif.v) starts from them. *)
+    [weight[i+1] = (freq[i] == 0 ? 1 : freq[i]) << 8]. This is the copy's [mcl_init]
+    (rocqspec/theories/MakeCodeLengths.v) on [weight[1..alphaSize]], and each of these weights is
+    a leaf weight of [leaf_ok mcl_rounds] (bridge.v): the outer loop's invariant (Verif.v) starts
+    from them. The shift is defined in C because the frequency is below [2 ^ 23]
+    ([init_shift_fits]). *)
 Require Import VST.floyd.proofauto.
 Require Import Bzip2VST.Clight.huffman_env.
 From Bzip2Spec Require Import MakeCodeLengths.
@@ -69,7 +71,7 @@ Proof.
   - apply H. lia.
 Qed.
 
-Section Init.
+Section Weights.
 Context {Espec : OracleKind}.
 
 Lemma init_semax DS (F : list Z) (mx : Z) (shl shf : share) (lenp freqp v_heap v_weight v_parent : val) :
@@ -175,6 +177,6 @@ Proof.
     Intros i wc. forward. Exists (i + 1) wc. entailer!.
   - (* after the loop: its exit is the postcondition *)
     apply ENTAIL_refl.
-Time Qed.
+Qed.
 
-End Init.
+End Weights.

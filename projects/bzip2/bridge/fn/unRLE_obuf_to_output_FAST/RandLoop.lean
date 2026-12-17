@@ -77,32 +77,35 @@ section loop
 variable {E : Env} {m : Mem} {L : Lay}
 
 /-- From the top of the randomised loop (`bb34`) with the registers `r`, the lifted run returns
-what `smallLoop` returns, within `5 * avail + 40 * (nb + 3 - used)` blocks. -/
-def GoodR (E : Env) (m : Mem) (L : Lay) (z0 : ZSv) (tt : Array UInt32) (nb F : Nat) (r : Regs) :
-    Prop :=
+what `smallLoop` returns, within `5 * avail + 40 * (nb + 3 - used)` blocks. The output and
+remaining space together still account for the initial `A` bytes. -/
+def GoodR (E : Env) (m : Mem) (L : Lay) (z0 : ZSv) (tt : Array UInt32) (nb A F : Nat)
+    (r : Regs) : Prop :=
+  (smallLoop tt true nb F r).1.out.size + (smallLoop tt true nb F r).1.avail = A ∧
   ∃ k, k ≤ 5 * r.avail + 40 * (nb + 3 - r.walk.used) ∧ ∀ fuel,
     (Step.run (step E) (fuel + k) (.bb34 (.mem L.sb L.so))).run (MR m L z0 r) =
       .ok (if (smallLoop tt true nb F r).2 then 1 else 0, MR m L z0 (smallLoop tt true nb F r).1)
 
-theorem goodR_step {z0 : ZSv} {tt : Array UInt32} {nb F : Nat} {r r' : Regs} (p : Nat)
+theorem goodR_step {z0 : ZSv} {tt : Array UInt32} {nb A F : Nat} {r r' : Regs} (p : Nat)
     (hpre : ∀ fuel, (Step.run (step E) (fuel + p) (.bb34 (.mem L.sb L.so))).run (MR m L z0 r) =
       (Step.run (step E) fuel (.bb34 (.mem L.sb L.so))).run (MR m L z0 r'))
     (hO : smallLoop tt true nb (F + 1) r = smallLoop tt true nb F r')
-    (hg : GoodR E m L z0 tt nb F r')
+    (hg : GoodR E m L z0 tt nb A F r')
     (hb : p + 5 * r'.avail + 40 * (nb + 3 - r'.walk.used) ≤
       5 * r.avail + 40 * (nb + 3 - r.walk.used)) :
-    GoodR E m L z0 tt nb (F + 1) r := by
-  obtain ⟨k, hk, e⟩ := hg
-  refine ⟨k + p, by omega, fun fuel => ?_⟩
+    GoodR E m L z0 tt nb A (F + 1) r := by
+  obtain ⟨ha, k, hk, e⟩ := hg
+  refine ⟨by rw [hO]; exact ha, k + p, by omega, fun fuel => ?_⟩
   rw [show fuel + (k + p) = fuel + k + p by omega, hpre, e, hO]
 
-theorem goodR_ret {z0 : ZSv} {tt : Array UInt32} {nb F : Nat} {r r1 : Regs} {b : Bool} (p : Nat)
+theorem goodR_ret {z0 : ZSv} {tt : Array UInt32} {nb A F : Nat} {r r1 : Regs} {b : Bool} (p : Nat)
     (hpre : ∀ fuel, (Step.run (step E) (fuel + p) (.bb34 (.mem L.sb L.so))).run (MR m L z0 r) =
       .ok (if b then 1 else 0, MR m L z0 r1))
     (hO : smallLoop tt true nb (F + 1) r = (r1, b))
+    (ha : r1.out.size + r1.avail = A)
     (hb : p ≤ 5 * r.avail + 40 * (nb + 3 - r.walk.used)) :
-    GoodR E m L z0 tt nb (F + 1) r :=
-  ⟨p, hb, fun fuel => by rw [hpre, hO]⟩
+    GoodR E m L z0 tt nb A (F + 1) r :=
+  ⟨by rw [hO]; exact ha, p, hb, fun fuel => by rw [hpre, hO]⟩
 
 /-- From the top of the loop: the writes (`bzlib.c:544-554`), then the tests of `bzlib.c:557-561`
 and, for a new run, `bb115` (`bzlib.c:563-565`). -/
@@ -111,7 +114,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
     (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
     (hnbs : nb ≤ 100000 * bs) (z0 : ZSv) (A : Nat) (hA : A < 2 ^ 32)
-    (hroom : L.oo + A ≤ L.obuf.bytes.size) (r r1 : Regs) (hi : InvR nb A r)
+    (hroom : L.oo + A ≤ L.limit) (r r1 : Regs) (hi : InvR nb A r)
     (hr1 : r.write (min r.len r.avail) = r1) :
     ∃ k, k ≤ 5 * min r.len r.avail + 7 ∧ ∀ fuel,
       (Step.run (step E) (fuel + k) (.bb34 (.mem L.sb L.so))).run (MR m L z0 r) =
@@ -202,8 +205,8 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
     (hnbs : nb ≤ 100000 * bs) (z0 : ZSv) (A : Nat) (hA : A < 2 ^ 32)
-    (hroom : L.oo + A ≤ L.obuf.bytes.size) :
-    ∀ F r, InvR nb A r → nb + 3 - r.walk.used ≤ F → GoodR E m L z0 tt nb F r
+    (hroom : L.oo + A ≤ L.limit) :
+    ∀ F r, InvR nb A r → nb + 3 - r.walk.used ≤ F → GoodR E m L z0 tt nb A F r
   | 0, r, hi, hF => by have := hi.used; omega
   | F + 1, r, hi, hF => by
     obtain ⟨r1, hr1⟩ : ∃ r1, r.write (min r.len r.avail) = r1 := ⟨_, rfl⟩
@@ -219,13 +222,13 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     have hO := sl_ret tt nb F r r1 hr1
     by_cases ha : r1.avail = 0
     · simp only [ha, ↓reduceIte] at e0
-      exact goodR_ret (b := false) k0' e0 (hO.1 ha) (by omega)
+      exact goodR_ret (b := false) k0' e0 (hO.1 ha) hR1 (by omega)
     by_cases hb : r1.walk.used = nb + 1
     · simp only [ha, hb, ↓reduceIte] at e0
-      exact goodR_ret (b := false) k0' e0 (hO.2.1 ha hb) (by omega)
+      exact goodR_ret (b := false) k0' e0 (hO.2.1 ha hb) hR1 (by omega)
     by_cases hc : nb + 1 < r1.walk.used
     · simp only [ha, hb, hc, ↓reduceIte] at e0
-      exact goodR_ret (b := true) k0' e0 (hO.2.2 ha hb hc) (by omega)
+      exact goodR_ret (b := true) k0' e0 (hO.2.2 ha hb hc) hR1 (by omega)
     simp only [ha, hb, hc, ↓reduceIte] at e0
     have hu0 : r1.walk.used ≤ nb := by omega
     have t0 : r1.walk.tPos < nb := by rw [e_walk]; exact hi.tpos

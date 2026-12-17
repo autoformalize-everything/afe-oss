@@ -16,7 +16,7 @@ and `bb615`-`bb637` save the registers and advance `total_out` (`bzlib.c:663-681
   `1` with the bytes `fastLoop` wrote (corrupt, `bzlib.c:633-634`) or reaches
   `exitL` with `fastLoop`'s registers, within `3 * avail + 20 * μ e r` blocks.
 
-The CRC lemmas `idx_lt`, `idx_eq` and `crc_step` are copies of round 0's
+The CRC lemmas `idx_lt`, `idx_eq` and `crc_step` follow those in the proof of `add_pair_to_block`
 (`fn/add_pair_to_block/Proof.lean`), which a function's directory may not import.
 -/
 
@@ -61,7 +61,7 @@ theorem crc_step (x : UInt32) (c : UInt8) :
   rw [h8, BitVec.shiftLeft_eq']
   rfl
 
-/-- The byte of a `tt` entry (`(UChar)(tPos & 0xff)`, `bzlib_private.h:448`, `455`), as the
+/-- The byte of a `tt` entry (`bzlib_private.h:448`, `bzlib_private.h:455`), as the
 Oracle reads it (`Walk.next`). -/
 theorem byte_of_entry (e : UInt32) :
     (e.toBitVec &&& 255).setWidth 8 = ((e &&& 0xff).toUInt8).toBitVec := by
@@ -70,7 +70,7 @@ theorem byte_of_entry (e : UInt32) :
     UInt32.toNat_and]
   rfl
 
-/-- The link of a `tt` entry (`tPos >>= 8`, `bzlib_private.h:449`, `456`). -/
+/-- The link of a `tt` entry (`bzlib_private.h:449`, `bzlib_private.h:456`). -/
 theorem link_of_entry (e : UInt32) : e.toBitVec >>> 8 = BitVec.ofNat 32 (e >>> 8).toNat := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, UInt32.toNat_shiftRight]
@@ -110,12 +110,12 @@ def XF (m : Mem) (L : Lay) (d0 : DSv) (z0 : ZSv) (out : ByteArray) : Mem :=
 def np (L : Lay) (n : Nat) : Ptr := .mem L.ob ((L.oo + n : Nat) : Int)
 
 theorem gep_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray) (n : Nat)
-    (hn : L.oo + n + 1 ≤ L.obuf.bytes.size) :
+    (hn : L.oo + n + 1 ≤ L.limit) :
     (gep (np L n) [1]).run (XF m L d0 z0 out) = .ok (np L (n + 1), XF m L d0 z0 out) :=
   gep_out h n hn _ _ _
 
 theorem store_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray)
-    (hn : L.oo + out.size < L.obuf.bytes.size) (x : UInt8) :
+    (hn : L.oo + out.size < L.limit) (x : UInt8) :
     (store x.toBitVec (np L out.size) 1).run (XF m L d0 z0 out) =
       .ok ((), XF m L d0 z0 (out.push x)) := by
   have e := store_out h out.data.toList (by simpa using hn) x (fastDs d0) (zsF z0)
@@ -172,7 +172,7 @@ theorem bb495_go (arg tt : Ptr) (A bs nb1 tp k0 used : BitVec 32) (ch : BitVec 8
 theorem bb498_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
     (A bs nb1 tp k0 used : BitVec 32) (ch : UInt8) (out : ByteArray) (len avail : Nat)
     (crc : UInt32) (hl1 : 1 ≤ len) (hl : len < 2 ^ 31) (hav : 1 ≤ avail)
-    (hroom : L.oo + out.size + 1 ≤ L.obuf.bytes.size) :
+    (hroom : L.oo + out.size + 1 ≤ L.limit) :
     (step E (.bb498 arg tt A bs nb1 tp k0 used ch.toBitVec (np L out.size) (BitVec.ofNat 32 len)
         crc.toBitVec (BitVec.ofNat 32 avail))).run (XF m L d0 z0 out) =
       .ok (.jump (.bb492 (np L (out.size + 1)) (BitVec.ofNat 32 (len - 1))
@@ -198,7 +198,7 @@ theorem bb511_run (tp : BitVec 32) (p : Ptr) (k0 used : BitVec 32) (ch : BitVec 
 /-- The last byte of a run (`bzlib.c:626-629`). -/
 theorem bb514_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
     (A bs nb1 tp k0 used : BitVec 32) (ch : UInt8) (out : ByteArray) (avail : Nat)
-    (crc : UInt32) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.obuf.bytes.size) :
+    (crc : UInt32) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.limit) :
     (step E (.bb514 arg tt A bs nb1 tp (np L out.size) k0 used ch.toBitVec crc.toBitVec
         (BitVec.ofNat 32 avail))).run (XF m L d0 z0 out) =
       .ok (.jump (.bb525 tp (np L (out.size + 1)) k0 used ch.toBitVec
@@ -247,17 +247,11 @@ theorem bb531_run (arg tt : Ptr) (A bs nb1 tp : BitVec 32) (p : Ptr) (k0 used cr
       .ok (.jump (.bb536 arg tt A bs nb1 tp p k0 used crc av (k0.setWidth 8)), X) := by
   simp only [step, bb531, run_bind, run_mul, hb, Bool.false_eq_true, ↓reduceIte, run_pure]
 
-/-- `tt[0 .. nb)` holds the Oracle's array, whose links are below `nb`. -/
-structure TT (L : Lay) (tt : Array UInt32) (nb : Nat) : Prop where
-  size : L.tof + 4 * nb ≤ L.ott.bytes.size
-  entries : ∀ i < nb, readBytes L.ott.bytes (L.tof + 4 * i) 4 = encode 32 (tt[i]!).toBitVec
-  links : ∀ i < nb, (tt[i]! >>> 8).toNat < nb
-
 /-- The first step of a new run (`bzlib.c:641-643`). -/
 theorem bb536_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31) (k0 : UInt8)
     (arg : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32) (ch : BitVec 8) (X : Mem)
-    (hX : X[L.tb]? = some L.ott) :
+    (hX : TableView X L nb) :
     (step E (.bb536 arg (.mem L.tb L.tof) A bs nb1 (BitVec.ofNat 32 t) p
         (BitVec.ofNat 32 k0.toNat) (BitVec.ofNat 32 u) crc av ch)).run X =
       .ok (.jump (if (tt[t]! &&& 0xff).toUInt8 != k0 then
@@ -267,7 +261,7 @@ theorem bb536_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
             (BitVec.ofNat 32 (tt[t]! >>> 8).toNat) (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
   simp only [step, bb536, run_bind, gep_tt h t (by omega) (by omega) X hX,
-    load_tt h t (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
     run_add_nsw (a := BitVec.ofNat 32 u) (b := 1)
@@ -298,7 +292,7 @@ theorem bb551_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : B
 theorem bb555_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31)
     (arg : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : BitVec 32) (ch : BitVec 8) (X : Mem)
-    (hX : X[L.tb]? = some L.ott) :
+    (hX : TableView X L nb) :
     (step E (.bb555 arg (.mem L.tb L.tof) A bs nb1 p k0 crc av ch (BitVec.ofNat 32 t)
         (BitVec.ofNat 32 u))).run X =
       .ok (.jump (if BitVec.ofNat 32 (u + 1) == nb1 then
@@ -309,7 +303,7 @@ theorem bb555_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
             (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
   simp only [step, bb555, run_bind, gep_tt h t (by omega) (by omega) X hX,
-    load_tt h t (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
     run_add_nsw (a := BitVec.ofNat 32 u) (b := 1)
@@ -340,7 +334,7 @@ theorem bb570_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : B
 theorem bb574_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31)
     (arg : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : BitVec 32) (ch : BitVec 8) (X : Mem)
-    (hX : X[L.tb]? = some L.ott) :
+    (hX : TableView X L nb) :
     (step E (.bb574 arg (.mem L.tb L.tof) A bs nb1 p k0 crc av ch (BitVec.ofNat 32 t)
         (BitVec.ofNat 32 u))).run X =
       .ok (.jump (if BitVec.ofNat 32 (u + 1) == nb1 then
@@ -351,7 +345,7 @@ theorem bb574_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
             (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
   simp only [step, bb574, run_bind, gep_tt h t (by omega) (by omega) X hX,
-    load_tt h t (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
     run_add_nsw (a := BitVec.ofNat 32 u) (b := 1)
@@ -383,7 +377,7 @@ theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31) (bs : Nat)
     (hbs : bs ≤ 9) (hnbs : nb ≤ 100000 * bs)
     (arg : Ptr) (A nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32) (ch : BitVec 8) (X : Mem)
-    (hX : X[L.tb]? = some L.ott) :
+    (hX : TableView X L nb) :
     (step E (.bb593 arg (.mem L.tb L.tof) A (BitVec.ofNat 32 bs) nb1 p crc av ch
         (BitVec.ofNat 32 t) (BitVec.ofNat 32 u))).run X =
       .ok (.jump (.bb606 arg (.mem L.tb L.tof) A (BitVec.ofNat 32 bs) nb1 p crc av ch
@@ -393,7 +387,7 @@ theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
   have hl := htt.links t ht
   have hb8 := ((tt[t]! &&& 0xff).toUInt8).toNat_lt
   simp only [step, bb593, run_bind, gep_tt h t (by omega) (by omega) X hX,
-    load_tt h t (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
     run_add_nsw (a := BitVec.ofNat 32 u) (b := 1)
@@ -408,7 +402,7 @@ theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
 theorem bb606_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
     (hnb : nb < 2 ^ 31) (t : Nat) (ht : t < nb) (u : Nat) (hu : u + 1 < 2 ^ 31)
     (arg : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32) (ch : BitVec 8)
-    (len : BitVec 32) (X : Mem) (hX : X[L.tb]? = some L.ott) :
+    (len : BitVec 32) (X : Mem) (hX : TableView X L nb) :
     (step E (.bb606 arg (.mem L.tb L.tof) A bs nb1 p crc av ch (BitVec.ofNat 32 t)
         (BitVec.ofNat 32 u) len)).run X =
       .ok (.jump (.bb489 (BitVec.ofNat 32 (tt[t]! >>> 8).toNat) p
@@ -416,7 +410,7 @@ theorem bb606_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
         arg (.mem L.tb L.tof) A bs nb1), X) := by
   have hs := htt.size
   simp only [step, bb606, run_bind, gep_tt h t (by omega) (by omega) X hX,
-    load_tt h t (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
     run_add_nsw (a := BitVec.ofNat 32 u) (b := 1)
@@ -450,7 +444,7 @@ theorem emit_size (out : ByteArray) (crc : UInt32) (ch : UInt8) (n : Nat) :
 theorem write_loop (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
     (A bs nb1 tp k0 used : BitVec 32) (ch : UInt8) :
     ∀ n (out : ByteArray) (crc : UInt32) (len avail : Nat), n + 1 ≤ len → len < 2 ^ 31 →
-      n ≤ avail → avail < 2 ^ 32 → L.oo + out.size + avail ≤ L.obuf.bytes.size → ∀ fuel,
+      n ≤ avail → avail < 2 ^ 32 → L.oo + out.size + avail ≤ L.limit → ∀ fuel,
       (Step.run (step E) (fuel + 3 * n) (.bb492 (np L out.size) (BitVec.ofNat 32 len)
           crc.toBitVec (BitVec.ofNat 32 avail) arg tt A bs nb1 tp k0 used ch.toBitVec)).run
           (XF m L d0 z0 out) =
@@ -572,7 +566,7 @@ variable {tt : Array UInt32} {nb A bs : Nat}
 
 /-- `fastLoop`'s `.top` (`bzlib.c:612-620`). -/
 theorem top_good (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv)
-    (hroom : L.oo + A ≤ L.obuf.bytes.size) (hA : A < 2 ^ 32) (F : Nat) (r : Regs)
+    (hroom : L.oo + A ≤ L.limit) (hA : A < 2 ^ 32) (F : Nat) (r : Regs)
     (hI : Inv nb A r) (hμ : μ nb .top r ≤ F + 1)
     (ih : ∀ e r, Inv nb A r → μ nb e r ≤ F → Good E m L d0 z0 tt nb A bs F e r) :
     Good E m L d0 z0 tt nb A bs (F + 1) .top r := by
@@ -637,7 +631,7 @@ theorem top_good (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv)
 
 /-- `fastLoop`'s `.oneLeft` (`bzlib.c:621-630`). -/
 theorem oneLeft_good (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv)
-    (hroom : L.oo + A ≤ L.obuf.bytes.size) (hA : A < 2 ^ 32) (F : Nat) (r : Regs)
+    (hroom : L.oo + A ≤ L.limit) (hA : A < 2 ^ 32) (F : Nat) (r : Regs)
     (hI : Inv nb A r) (hμ : μ nb .oneLeft r ≤ F + 1)
     (ih : ∀ e r, Inv nb A r → μ nb e r ≤ F → Good E m L d0 z0 tt nb A bs F e r) :
     Good E m L d0 z0 tt nb A bs (F + 1) .oneLeft r := by
@@ -682,7 +676,7 @@ theorem newRun_good (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (htt : TT L tt 
   have hu2 : u0 ≤ nb + 2 := hI.used
   have hlen : len < 2 ^ 31 := hI.len
   have hav : out.size + avail = A := hI.avail
-  have hX : (XF m L d0 z0 out)[L.tb]? = some L.ott := cur_tb h _ _ _
+  have hX : TableView (XF m L d0 z0 out) L nb := cur_tb h htt _ _ _
   by_cases hc : u0 > nb + 1
   · refine good_corrupt 2 (by simp only [fastLoop, hc, ↓reduceIte]) hI
       (by simp only [μ]; omega) ?_
@@ -903,7 +897,7 @@ theorem newRun_good (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (htt : TT L tt 
 /-- The plain loop (`bzlib.c:608-661`) does what `fastLoop` does. -/
 theorem fast_loop (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (htt : TT L tt nb)
     (hnb : nb + 8 < 2 ^ 31) (hbs : bs ≤ 9) (hnbs : nb ≤ 100000 * bs)
-    (hroom : L.oo + A ≤ L.obuf.bytes.size) (hA : A < 2 ^ 32) :
+    (hroom : L.oo + A ≤ L.limit) (hA : A < 2 ^ 32) :
     ∀ F e r, Inv nb A r → μ nb e r ≤ F → Good E m L d0 z0 tt nb A bs F e r := by
   intro F
   induction F with

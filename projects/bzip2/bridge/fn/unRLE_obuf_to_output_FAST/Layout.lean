@@ -25,8 +25,8 @@ import Bzip2.Oracle.Stream.Decompress.Output
 
 these of `*s->strm` (`bzlib.h:57-75`): `next_out` (24, a pointer), `avail_out` (32),
 `total_out_lo32` (36) and `total_out_hi32` (40), all read and written; the bytes from `next_out`
-on, written; and the globals `BZ2_crc32Table` (`crctable.c`) and, for a randomised block,
-`BZ2_rNums` (`randtable.c`), read.
+on, written; and the globals `BZ2_crc32Table` (`crctable.c:31`) and, for a randomised block,
+`BZ2_rNums` (`randtable.c:26-79`), read.
 
 This module describes the memory during the call:
 
@@ -35,7 +35,10 @@ This module describes the memory during the call:
   `randDs` and `zsF` are the fields of the `DState` (without and with the randomisation mask's)
   and of the `bz_stream`, from their values (`DSv`, `ZSv`);
 * `cur m L ds zs out`: the memory `m` with the `DState`'s fields `ds`, the `bz_stream`'s fields
-  `zs`, and the bytes `out` written from `next_out` as the call found it;
+  `zs`, and the bytes `out` written from `next_out` as the call found it. These ranges and
+  `tt` can all be in the same allocation. We select the new value of each byte by range so a
+  store never restores an earlier version of a neighbouring range. `L.limit` bounds the
+  output range even if there are other data after it in the object.
 * `LayOk`: what the proof assumes of the objects, apart from what the fields hold.
 
 Then each operation the lifted code performs is stated as a rewrite of `cur` without side
@@ -59,6 +62,7 @@ structure Lay where
   oz : Obj
   ob : Nat
   oo : Nat
+  limit : Nat
   obuf : Obj
   tb : Nat
   tof : Nat
@@ -115,12 +119,41 @@ theorem outBytes_append (out : List UInt8) (x : UInt8) :
     outBytes (out ++ [x]) = outBytes out ++ [.val x.toBitVec] := by
   simp [outBytes]
 
-/-- The memory during the call: `m` with the `DState`'s fields `ds`, the `bz_stream`'s fields
-`zs`, and the bytes `out` from `next_out` as the call found it. -/
+/-- The DState prefix through `save_nblock`. -/
+abbrev Lay.inState (L : Lay) (b p : Nat) : Prop :=
+  b = L.sb ∧ L.so ≤ p ∧ p < L.so + 64084
+
+/-- The stream prefix through `total_out_hi32`. -/
+abbrev Lay.inStream (L : Lay) (b p : Nat) : Prop :=
+  b = L.zb ∧ L.zo ≤ p ∧ p < L.zo + 44
+
+/-- The output range, possibly empty. -/
+abbrev Lay.inBuffer (L : Lay) (b p : Nat) : Prop :=
+  b = L.ob ∧ L.oo ≤ p ∧ p < L.limit
+
+/-- The first `nb` entries of the inverse BWT table. -/
+abbrev Lay.inTable (L : Lay) (nb b p : Nat) : Prop :=
+  b = L.tb ∧ L.tof ≤ p ∧ p < L.tof + 4 * nb
+
+/-- No byte belongs to both ranges, including when their object numbers coincide. -/
+def Apart (r s : Nat → Nat → Prop) : Prop := ∀ b p, r b p → ¬ s b p
+
+/-- The value at object `b`, offset `p`, with original byte `x`. -/
+def curByte (L : Lay) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (b p : Nat) (x : Byte) : Byte :=
+  if L.inState b p then (put L.os.bytes L.so ds)[p]!
+  else if L.inStream b p then (put L.oz.bytes L.zo zs)[p]!
+  else if L.inBuffer b p then (writeBytes L.obuf.bytes L.oo (outBytes out))[p]!
+  else x
+
+/-- The current bytes of one object, including all the ranges it contains. -/
+def curBytes (L : Lay) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (b : Nat) (a : Array Byte) : Array Byte :=
+  a.mapIdx (curByte L ds zs out b)
+
+/-- The memory during the call. The objects keep their sizes and metadata. -/
 def cur (m : Mem) (L : Lay) (ds zs : List (Nat × List Byte)) (out : List UInt8) : Mem :=
-  ((m.set! L.sb { L.os with bytes := put L.os.bytes L.so ds }).set! L.zb
-    { L.oz with bytes := put L.oz.bytes L.zo zs }).set! L.ob
-    { L.obuf with bytes := writeBytes L.obuf.bytes L.oo (outBytes out) }
+  m.mapIdx fun b o => { o with bytes := curBytes L ds zs out b o.bytes }
 
 /-- What the proof assumes of the objects (the values of the fields are in `Hyps`,
 `Proof.lean`). -/
@@ -138,6 +171,7 @@ structure LayOk (glob : String → Ptr) (m : Mem) (L : Lay) : Prop where
   b_obj : m[L.ob]? = some L.obuf
   b_live : L.obuf.live = true
   b_wr : L.obuf.writable = true
+  b_size : L.limit ≤ L.obuf.bytes.size
   t_obj : m[L.tb]? = some L.ott
   t_live : L.ott.live = true
   t_align : L.tof % 4 = 0
@@ -148,12 +182,9 @@ structure LayOk (glob : String → Ptr) (m : Mem) (L : Lay) : Prop where
   c_size : L.co + 1024 ≤ L.ocrc.bytes.size
   c_entries : ∀ i < 256,
     readBytes L.ocrc.bytes (L.co + 4 * i) 4 = encode 32 (Crc.table[i]!).toBitVec
-  s_z : L.sb ≠ L.zb
-  s_b : L.sb ≠ L.ob
-  z_b : L.zb ≠ L.ob
-  t_s : L.tb ≠ L.sb
-  t_z : L.tb ≠ L.zb
-  t_b : L.tb ≠ L.ob
+  s_z : Apart L.inState L.inStream
+  s_b : Apart L.inState L.inBuffer
+  z_b : Apart L.inStream L.inBuffer
   c_s : L.cb ≠ L.sb
   c_z : L.cb ≠ L.zb
   c_b : L.cb ≠ L.ob
@@ -179,17 +210,6 @@ theorem lt_size_of_get? {α : Type} {a : Array α} {i : Nat} {x : α} (h : a[i]?
   · exact h'
   · simp [Array.getElem?_eq_none h'] at h
 
-theorem set!_self {m : Mem} {b : Nat} {o : Obj} (h : m[b]? = some o) : m.set! b o = m := by
-  have hlt := lt_size_of_get? h
-  have : m[b] = o := by simpa [hlt] using h
-  apply Array.ext
-  · simp
-  · intro i h1 h2
-    simp only [Array.set!]
-    by_cases hi : b = i
-    · subst hi; simp [this]
-    · exact Array.getElem_setIfInBounds_ne _ hi
-
 /-! ## The field lists -/
 
 theorem fastDs_disj (d : DSv) : Disj (fastDs d) := by
@@ -206,77 +226,172 @@ theorem zsF_disj (z : ZSv) : Disj (zsF z) := by
 section cur
 variable {glob : String → Ptr} {m : Mem} {L : Lay}
 
-theorem cur_sb (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.sb]? = some { L.os with bytes := put L.os.bytes L.so ds } := by
-  have := lt_size_of_get? h.s_obj
-  simp only [cur, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm h.s_b),
-    Array.getElem?_setIfInBounds_ne (Ne.symm h.s_z)]
-  rw [Array.getElem?_setIfInBounds_self_of_lt this]
+variable {ds zs : List (Nat × List Byte)} {out : List UInt8} {b : Nat} {o : Obj}
 
-theorem cur_zb (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.zb]? = some { L.oz with bytes := put L.oz.bytes L.zo zs } := by
-  have := lt_size_of_get? h.z_obj
-  simp only [cur, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm h.z_b)]
-  rw [Array.getElem?_setIfInBounds_self_of_lt (by simpa using this)]
+@[simp] theorem curBytes_size (L : Lay) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (b : Nat) (a : Array Byte) : (curBytes L ds zs out b a).size = a.size := by
+  simp [curBytes]
 
-theorem cur_ob (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.ob]? =
-      some { L.obuf with bytes := writeBytes L.obuf.bytes L.oo (outBytes out) } := by
-  have := lt_size_of_get? h.b_obj
-  simp only [cur, Array.set!]
-  rw [Array.getElem?_setIfInBounds_self_of_lt (by simpa using this)]
+theorem curBytes_get (L : Lay) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (b : Nat) (a : Array Byte) (p : Nat) (hp : p < a.size) :
+    (curBytes L ds zs out b a)[p]! = curByte L ds zs out b p a[p]! := by
+  rw [getElem!_pos _ p (by simpa using hp), getElem!_pos a p hp]
+  simp [curBytes, Array.getElem_mapIdx]
 
-/-- The other objects are as in `m`. -/
-theorem cur_other (ds zs : List (Nat × List Byte)) (out : List UInt8) {b : Nat} (h1 : b ≠ L.sb)
-    (h2 : b ≠ L.zb) (h3 : b ≠ L.ob) : (cur m L ds zs out)[b]? = m[b]? := by
-  simp only [cur, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm h1),
-    Array.getElem?_setIfInBounds_ne (Ne.symm h2), Array.getElem?_setIfInBounds_ne (Ne.symm h3)]
+theorem cur_obj (ho : m[b]? = some o) (L : Lay) (ds zs : List (Nat × List Byte))
+    (out : List UInt8) :
+    (cur m L ds zs out)[b]? = some { o with bytes := curBytes L ds zs out b o.bytes } := by
+  simp only [cur, Array.getElem?_mapIdx, ho, Option.map_some]
 
-theorem cur_tb (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.tb]? = some L.ott := by
-  rw [cur_other ds zs out h.t_s h.t_z h.t_b, h.t_obj]
+theorem cur_read_s (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (c n : Nat) (hc : c + n ≤ 64084) :
+    readBytes (curBytes L ds zs out L.sb L.os.bytes) (L.so + c) n =
+      readBytes (put L.os.bytes L.so ds) (L.so + c) n := by
+  have := h.s_size
+  apply readBytes_congr _ _ _ _ (by simp; omega) (by simp; omega)
+  intro i hi
+  rw [curBytes_get _ _ _ _ _ _ _ (by omega), curByte, ite_pos ⟨rfl, by omega, by omega⟩]
+
+theorem cur_read_z (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8)
+    (c n : Nat) (hc : c + n ≤ 44) :
+    readBytes (curBytes L ds zs out L.zb L.oz.bytes) (L.zo + c) n =
+      readBytes (put L.oz.bytes L.zo zs) (L.zo + c) n := by
+  have := h.z_size
+  apply readBytes_congr _ _ _ _ (by simp; omega) (by simp; omega)
+  intro i hi
+  have hz : L.inStream L.zb (L.zo + c + i) := ⟨rfl, by omega, by omega⟩
+  rw [curBytes_get _ _ _ _ _ _ _ (by omega), curByte, ite_neg (fun hs => h.s_z _ _ hs hz),
+    ite_pos hz]
+
+/-- The table entries hold the Oracle's words, with links below `nb`. Their range is
+disjoint from the two structures and the output buffer. -/
+structure TT (L : Lay) (tt : Array UInt32) (nb : Nat) : Prop where
+  size : L.tof + 4 * nb ≤ L.ott.bytes.size
+  entries : ∀ i < nb, readBytes L.ott.bytes (L.tof + 4 * i) 4 = encode 32 (tt[i]!).toBitVec
+  links : ∀ i < nb, (tt[i]! >>> 8).toNat < nb
+  t_s : Apart (L.inTable nb) L.inState
+  t_z : Apart (L.inTable nb) L.inStream
+  t_b : Apart (L.inTable nb) L.inBuffer
+
+/-- A table whose entries still read as at entry. Bytes outside it may have changed. -/
+def TableView (X : Mem) (L : Lay) (nb : Nat) : Prop :=
+  ∃ a : Array Byte, X[L.tb]? = some { L.ott with bytes := a } ∧
+    a.size = L.ott.bytes.size ∧ ∀ i < nb,
+      readBytes a (L.tof + 4 * i) 4 = readBytes L.ott.bytes (L.tof + 4 * i) 4
+
+theorem cur_tb (h : LayOk glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
+    (ds zs : List (Nat × List Byte)) (out : List UInt8) : TableView (cur m L ds zs out) L nb := by
+  refine ⟨_, cur_obj h.t_obj L ds zs out, by simp, fun i hi => ?_⟩
+  have := htt.size
+  apply readBytes_congr _ _ _ _ (by simp; omega) (by omega)
+  intro j hj
+  have ht : L.inTable nb L.tb (L.tof + 4 * i + j) := ⟨rfl, by omega, by omega⟩
+  rw [curBytes_get _ _ _ _ _ _ _ (by omega), curByte, ite_neg (htt.t_s _ _ ht),
+    ite_neg (htt.t_z _ _ ht), ite_neg (htt.t_b _ _ ht)]
+
+theorem cur_other (ds zs : List (Nat × List Byte)) (out : List UInt8) (h1 : b ≠ L.sb)
+    (h2 : b ≠ L.zb) (h3 : b ≠ L.ob) (ho : m[b]? = some o) :
+    (cur m L ds zs out)[b]? = some o := by
+  have he : curBytes L ds zs out b o.bytes = o.bytes := by
+    apply ext! (by simp)
+    intro p hp
+    rw [curBytes_get _ _ _ _ _ _ _ (by simpa using hp)]
+    simp [curByte, Lay.inState, Lay.inStream, Lay.inBuffer, h1, h2, h3]
+  rw [cur_obj ho, he]
 
 theorem cur_cb (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.cb]? = some L.ocrc := by
-  rw [cur_other ds zs out h.c_s h.c_z h.c_b, h.c_obj]
+    (cur m L ds zs out)[L.cb]? = some L.ocrc :=
+  cur_other ds zs out h.c_s h.c_z h.c_b h.c_obj
 
 theorem cur_rb (hr : RandOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
-    (cur m L ds zs out)[L.rb]? = some L.orn := by
-  rw [cur_other ds zs out hr.r_s hr.r_z hr.r_b, hr.r_obj]
+    (cur m L ds zs out)[L.rb]? = some L.orn :=
+  cur_other ds zs out hr.r_s hr.r_z hr.r_b hr.r_obj
 
-theorem cur_set_sb (h : LayOk glob m L) (ds ds' zs : List (Nat × List Byte)) (out : List UInt8)
-    (B : Array Byte) (hB : B = put L.os.bytes L.so ds') :
+/-- A change of the three views is exactly one store if its byte function is a write of
+`w` at `(b, off)` and agrees with the old function everywhere else. -/
+theorem cur_store (ho : m[b]? = some o) {ds' zs' : List (Nat × List Byte)}
+    {out' : List UInt8} {off : Nat} {w : List Byte}
+    (he : ∀ i p x, curByte L ds' zs' out' i p x =
+      if i = b ∧ off ≤ p ∧ p < off + w.length then w[p - off]! else curByte L ds zs out i p x) :
+    (cur m L ds zs out).set! b
+      { o with bytes := writeBytes (curBytes L ds zs out b o.bytes) off w } =
+        cur m L ds' zs' out' := by
+  apply Array.ext_getElem?
+  intro i
+  by_cases hi : i = b
+  · subst i
+    have hb : b < (cur m L ds zs out).size := by simpa [cur] using lt_size_of_get? ho
+    rw [Array.set!, Array.getElem?_setIfInBounds_self_of_lt hb, cur_obj ho]
+    have hw : writeBytes (curBytes L ds zs out b o.bytes) off w =
+        curBytes L ds' zs' out' b o.bytes := by
+      apply ext! (by simp [writeBytes_size])
+      intro p hp
+      have hp' : p < o.bytes.size := by simpa [writeBytes_size] using hp
+      rw [writeBytes_get! _ _ _ _ (by simpa using hp'), curBytes_get _ _ _ _ _ _ p hp',
+        curBytes_get _ _ _ _ _ _ p hp', he]
+      simp only [true_and, eq_self]
+    rw [hw]
+  · have eq : curByte L ds' zs' out' i = curByte L ds zs out i := by
+      funext p x
+      rw [he, ite_neg (fun h => hi h.1)]
+    rw [Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm hi)]
+    simp only [cur, Array.getElem?_mapIdx, curBytes, eq]
+
+theorem cur_set_sb (h : LayOk glob m L) {ds' : List (Nat × List Byte)}
+    {off : Nat} {w : List Byte} (hlo : L.so ≤ off) (hhi : off + w.length ≤ L.so + 64084)
+    (he : writeBytes (put L.os.bytes L.so ds) off w = put L.os.bytes L.so ds') :
     (cur m L ds zs out).set! L.sb
-        { { L.os with bytes := put L.os.bytes L.so ds } with bytes := B } =
-      cur m L ds' zs out := by
-  subst hB
-  have hsz := lt_size_of_get? h.s_obj
-  apply Array.ext_getElem?
-  intro i
-  simp only [cur, Array.set!, Array.getElem?_setIfInBounds, Array.size_setIfInBounds]
-  have := h.s_z
-  have := h.s_b
-  split_ifs <;> simp_all
+      { L.os with bytes := writeBytes (curBytes L ds zs out L.sb L.os.bytes) off w } =
+        cur m L ds' zs out := by
+  apply cur_store h.s_obj
+  intro i p x
+  by_cases hs : L.inState i p
+  · have ⟨hi, _, hp⟩ := hs
+    have := h.s_size
+    rw [curByte, ite_pos hs, ← he, writeBytes_get! _ _ _ _ (by simp; omega),
+      curByte, ite_pos hs]
+    simp only [and_iff_right hi]
+  · rw [ite_neg (fun h => hs ⟨h.1, by omega, by omega⟩)]
+    simp only [curByte, ite_neg hs]
 
-theorem cur_set_zb (h : LayOk glob m L) (ds zs zs' : List (Nat × List Byte)) (out : List UInt8)
-    (B : Array Byte) (hB : B = put L.oz.bytes L.zo zs') :
+theorem cur_set_zb (h : LayOk glob m L) {zs' : List (Nat × List Byte)}
+    {off : Nat} {w : List Byte} (hlo : L.zo ≤ off) (hhi : off + w.length ≤ L.zo + 44)
+    (he : writeBytes (put L.oz.bytes L.zo zs) off w = put L.oz.bytes L.zo zs') :
     (cur m L ds zs out).set! L.zb
-        { { L.oz with bytes := put L.oz.bytes L.zo zs } with bytes := B } =
-      cur m L ds zs' out := by
-  subst hB
-  apply Array.ext_getElem?
-  intro i
-  simp only [cur, Array.set!, Array.getElem?_setIfInBounds, Array.size_setIfInBounds]
-  have := h.z_b
-  split_ifs <;> simp_all
+      { L.oz with bytes := writeBytes (curBytes L ds zs out L.zb L.oz.bytes) off w } =
+        cur m L ds zs' out := by
+  apply cur_store h.z_obj
+  intro i p x
+  by_cases hz : L.inStream i p
+  · have ⟨hi, _, hp⟩ := hz
+    have := h.z_size
+    have hs := fun hs => h.s_z i p hs hz
+    rw [curByte, ite_neg hs, ite_pos hz, ← he, writeBytes_get! _ _ _ _ (by simp; omega),
+      curByte, ite_neg hs, ite_pos hz]
+    simp only [and_iff_right hi]
+  · rw [ite_neg (fun h => hz ⟨h.1, by omega, by omega⟩)]
+    simp only [curByte, ite_neg hz]
 
-theorem cur_set_ob (ds zs : List (Nat × List Byte)) (out out' : List UInt8) (B : Array Byte)
-    (hB : B = writeBytes L.obuf.bytes L.oo (outBytes out')) :
+theorem cur_set_ob (h : LayOk glob m L) {out' : List UInt8} {off : Nat} {w : List Byte}
+    (hlo : L.oo ≤ off) (hhi : off + w.length ≤ L.limit)
+    (he : writeBytes (writeBytes L.obuf.bytes L.oo (outBytes out)) off w =
+      writeBytes L.obuf.bytes L.oo (outBytes out')) :
     (cur m L ds zs out).set! L.ob
-        { { L.obuf with bytes := writeBytes L.obuf.bytes L.oo (outBytes out) } with bytes := B } =
-      cur m L ds zs out' := by
-  subst hB
-  simp [cur, Array.set!]
+      { L.obuf with bytes := writeBytes (curBytes L ds zs out L.ob L.obuf.bytes) off w } =
+        cur m L ds zs out' := by
+  apply cur_store h.b_obj
+  intro i p x
+  by_cases hb : L.inBuffer i p
+  · have ⟨hi, _, hp⟩ := hb
+    have := h.b_size
+    have hs := fun hs => h.s_b i p hs hb
+    have hz := fun hz => h.z_b i p hz hb
+    rw [curByte, ite_neg hs, ite_neg hz, ite_pos hb, ← he,
+      writeBytes_get! _ _ _ _ (by rw [writeBytes_size]; omega), curByte, ite_neg hs,
+      ite_neg hz, ite_pos hb]
+    simp only [and_iff_right hi]
+  · rw [ite_neg (fun h => hb ⟨h.1, by omega, by omega⟩)]
+    simp only [curByte, ite_neg hb]
 
 end cur
 
@@ -292,14 +407,14 @@ theorem gep_s (h : LayOk glob m L) (d : Int) (h0 : 0 ≤ d) (hd : d ≤ 64084)
     (gep (.mem L.sb (L.so : Int)) [d]).run (cur m L ds zs out) =
       .ok (.mem L.sb (L.so + d), cur m L ds zs out) := by
   have := h.s_size
-  rw [run_gep (cur_sb h ds zs out) h.s_live (by simp [inbounds]; omega)]
+  rw [run_gep (cur_obj h.s_obj L ds zs out) h.s_live (by simp [inbounds]; omega)]
   simp
 
 theorem gep_s0 (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out : List UInt8) :
     (gep (.mem L.sb (L.so : Int)) []).run (cur m L ds zs out) =
       .ok (.mem L.sb (L.so : Int), cur m L ds zs out) := by
   have := h.s_size
-  rw [run_gep (cur_sb h ds zs out) h.s_live (by simp [inbounds]; omega)]
+  rw [run_gep (cur_obj h.s_obj L ds zs out) h.s_live (by simp [inbounds]; omega)]
   simp
 
 /-- A 32-bit field of the `DState` among `ds`. -/
@@ -309,11 +424,12 @@ theorem load_s32 (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : Disj 
     (load 32 (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok (v, cur m L ds zs out) := by
   have := h.s_size
-  apply run_load (cur_sb h ds zs out) h.s_live (by omega) (by simp; omega) (by exact_mod_cast ha)
+  apply run_load (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
   have e := readBytes_put_field L.os.bytes L.so ds hd c (encode 32 v) hm (by simp; omega)
   rw [encode32_length] at e
   rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega, show (32 / 8 : Nat) = 4 from rfl,
-    e, decode_encode32]
+    cur_read_s h ds zs out c 4 hc, e, decode_encode32]
 
 /-- A 32-bit field of the `DState` that `ds` does not cover. -/
 theorem load_s32_ro (h : LayOk glob m L) {ds : List (Nat × List Byte)} {c : Nat}
@@ -324,8 +440,10 @@ theorem load_s32_ro (h : LayOk glob m L) {ds : List (Nat × List Byte)} {c : Nat
     (load 32 (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok (v, cur m L ds zs out) := by
   have := h.s_size
-  apply run_load (cur_sb h ds zs out) h.s_live (by omega) (by simp; omega) (by exact_mod_cast ha)
+  apply run_load (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
   rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega, show (32 / 8 : Nat) = 4 from rfl,
+    cur_read_s h ds zs out c 4 hc,
     readBytes_put_out _ _ _ _ _ hout (by omega), hv, decode_encode32]
 
 /-- An 8-bit field of the `DState` among `ds`. -/
@@ -335,9 +453,11 @@ theorem load_s8 (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : Disj d
     (load 8 (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok (v, cur m L ds zs out) := by
   have := h.s_size
-  apply run_load (cur_sb h ds zs out) h.s_live (by omega) (by simp; omega) (by exact_mod_cast ha)
+  apply run_load (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
   have e := readBytes_put_field L.os.bytes L.so ds hd c [Byte.val v] hm (by simp; omega)
-  rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega, show (8 / 8 : Nat) = 1 from rfl]
+  rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega, show (8 / 8 : Nat) = 1 from rfl,
+    cur_read_s h ds zs out c 1 hc]
   rw [show (1 : Nat) = [Byte.val v].length from rfl, e, decode8_val]
 
 /-- An 8-bit field of the `DState` that `ds` does not cover. -/
@@ -349,8 +469,10 @@ theorem load_s8_ro (h : LayOk glob m L) {ds : List (Nat × List Byte)} {c : Nat}
     (load 8 (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok (v, cur m L ds zs out) := by
   have := h.s_size
-  apply run_load (cur_sb h ds zs out) h.s_live (by omega) (by simp; omega) (by exact_mod_cast ha)
+  apply run_load (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
   rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega, show (8 / 8 : Nat) = 1 from rfl,
+    cur_read_s h ds zs out c 1 hc,
     readBytes_put_out _ _ _ _ _ hout (by omega), hv, decode8_val]
 
 /-- A pointer field of the `DState` that `ds` does not cover. -/
@@ -362,8 +484,9 @@ theorem loadPtr_s_ro (h : LayOk glob m L) {ds : List (Nat × List Byte)} {c : Na
     (loadPtr (.mem L.sb ((L.so : Int) + (c : Int))) 8).run (cur m L ds zs out) =
       .ok (p, cur m L ds zs out) := by
   have := h.s_size
-  apply run_loadPtr (cur_sb h ds zs out) h.s_live (by omega) (by simp; omega) (by omega)
+  apply run_loadPtr (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega) (by omega)
   rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega,
+    cur_read_s h ds zs out c 8 hc,
     readBytes_put_out _ _ _ _ _ hout (by omega), hv, decodePtr_encodePtr]
 
 /-- A store to a field of the `DState` among `ds`. -/
@@ -374,11 +497,11 @@ theorem storeBytes_s (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : D
     (storeBytes w (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok ((), cur m L (setField ds c w) zs out) := by
   have := h.s_size
-  rw [run_storeBytes (cur_sb h ds zs out) h.s_live h.s_wr (by omega) (by simp; omega)
+  rw [run_storeBytes (cur_obj h.s_obj L ds zs out) h.s_live h.s_wr (by omega) (by simp; omega)
     (by exact_mod_cast ha)]
   congr 2
-  apply cur_set_sb h
   rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega]
+  apply cur_set_sb h (by omega) (by omega)
   exact writeBytes_put _ _ _ hd c v w hm hl hall
 
 /-- The pointer `tt` stored back where it was read from (`bzlib.c:675`): nothing changes. -/
@@ -389,10 +512,11 @@ theorem storePtr_tt (h : LayOk glob m L) {ds : List (Nat × List Byte)}
       .ok ((), cur m L ds zs out) := by
   have := h.s_size
   have := h.s_align
-  rw [run_storePtr (cur_sb h ds zs out) h.s_live h.s_wr (by omega) (by simp; omega) (by omega)]
+  rw [run_storePtr (cur_obj h.s_obj L ds zs out) h.s_live h.s_wr (by omega)
+    (by simp; omega) (by omega)]
   congr 2
-  apply cur_set_sb h
   rw [show ((L.so : Int) + 3152).toNat = L.so + 3152 by omega]
+  apply cur_set_sb h (by omega) (by rw [encodePtr_length]; omega)
   apply ext!
   · simp [writeBytes_size]
   · intro p hp
@@ -417,7 +541,7 @@ theorem gep_z (h : LayOk glob m L) (d : Int) (h0 : 0 ≤ d) (hd : d ≤ 44)
     (gep (.mem L.zb (L.zo : Int)) [d]).run (cur m L ds zs out) =
       .ok (.mem L.zb (L.zo + d), cur m L ds zs out) := by
   have := h.z_size
-  rw [run_gep (cur_zb h ds zs out) h.z_live (by simp [inbounds]; omega)]
+  rw [run_gep (cur_obj h.z_obj L ds zs out) h.z_live (by simp [inbounds]; omega)]
   simp
 
 theorem load_z32 (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : Disj zs) {c : Nat}
@@ -426,11 +550,12 @@ theorem load_z32 (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : Disj 
     (load 32 (.mem L.zb ((L.zo : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok (v, cur m L ds zs out) := by
   have := h.z_size
-  apply run_load (cur_zb h ds zs out) h.z_live (by omega) (by simp; omega) (by exact_mod_cast ha)
+  apply run_load (cur_obj h.z_obj L ds zs out) h.z_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
   have e := readBytes_put_field L.oz.bytes L.zo zs hd c (encode 32 v) hm (by simp; omega)
   rw [encode32_length] at e
   rw [show ((L.zo : Int) + (c : Int)).toNat = L.zo + c by omega, show (32 / 8 : Nat) = 4 from rfl,
-    e, decode_encode32]
+    cur_read_z h ds zs out c 4 hc, e, decode_encode32]
 
 theorem loadPtr_z (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : Disj zs) {c : Nat}
     {p : Ptr} (hm : (c, encodePtr p) ∈ zs) (hc : c + 8 ≤ 44) (ha : (L.zo + c) % 8 = 0)
@@ -438,10 +563,11 @@ theorem loadPtr_z (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : Disj
     (loadPtr (.mem L.zb ((L.zo : Int) + (c : Int))) 8).run (cur m L ds zs out) =
       .ok (p, cur m L ds zs out) := by
   have := h.z_size
-  apply run_loadPtr (cur_zb h ds zs out) h.z_live (by omega) (by simp; omega) (by omega)
+  apply run_loadPtr (cur_obj h.z_obj L ds zs out) h.z_live (by omega) (by simp; omega) (by omega)
   have e := readBytes_put_field L.oz.bytes L.zo zs hd c (encodePtr p) hm (by simp; omega)
   rw [encodePtr_length] at e
-  rw [show ((L.zo : Int) + (c : Int)).toNat = L.zo + c by omega, e, decodePtr_encodePtr]
+  rw [show ((L.zo : Int) + (c : Int)).toNat = L.zo + c by omega,
+    cur_read_z h ds zs out c 8 hc, e, decodePtr_encodePtr]
 
 theorem storeBytes_z (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : Disj zs) {c : Nat}
     {v w : List Byte} (hm : (c, v) ∈ zs) (hl : v.length = w.length)
@@ -450,33 +576,35 @@ theorem storeBytes_z (h : LayOk glob m L) {zs : List (Nat × List Byte)} (hd : D
     (storeBytes w (.mem L.zb ((L.zo : Int) + (c : Int))) a).run (cur m L ds zs out) =
       .ok ((), cur m L ds (setField zs c w) out) := by
   have := h.z_size
-  rw [run_storeBytes (cur_zb h ds zs out) h.z_live h.z_wr (by omega) (by simp; omega)
+  rw [run_storeBytes (cur_obj h.z_obj L ds zs out) h.z_live h.z_wr (by omega) (by simp; omega)
     (by exact_mod_cast ha)]
   congr 2
-  apply cur_set_zb h
   rw [show ((L.zo : Int) + (c : Int)).toNat = L.zo + c by omega]
+  apply cur_set_zb h (by omega) (by omega)
   exact writeBytes_put _ _ _ hd c v w hm hl hall
 
 /-! ### The output -/
 
-/-- `next_out + 1` (`bzlib.c:550`, `618`, `628`). -/
-theorem gep_out (h : LayOk glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.obuf.bytes.size)
+/-- `next_out + 1` (`bzlib.c:550`, `bzlib.c:618`, `bzlib.c:628`). -/
+theorem gep_out (h : LayOk glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
     (ds zs : List (Nat × List Byte)) (out : List UInt8) :
     (gep (.mem L.ob ((L.oo + n : Nat) : Int)) [1]).run (cur m L ds zs out) =
       .ok (.mem L.ob ((L.oo + (n + 1) : Nat) : Int), cur m L ds zs out) := by
-  rw [run_gep (cur_ob h ds zs out) h.b_live (by simp [inbounds, writeBytes_size]; omega)]
+  have := h.b_size
+  rw [run_gep (cur_obj h.b_obj L ds zs out) h.b_live (by simp [inbounds]; omega)]
   simp
   omega
 
-/-- `*next_out = x` (`bzlib.c:547`, `615`, `626`): `x` is appended to the output. -/
+/-- Append `x` to the output (`bzlib.c:547`, `bzlib.c:615`, `bzlib.c:626`). -/
 theorem store_out (h : LayOk glob m L) (out : List UInt8)
-    (hn : L.oo + out.length < L.obuf.bytes.size) (x : UInt8) (ds zs : List (Nat × List Byte)) :
+    (hn : L.oo + out.length < L.limit) (x : UInt8) (ds zs : List (Nat × List Byte)) :
     (store x.toBitVec (.mem L.ob ((L.oo + out.length : Nat) : Int)) 1).run (cur m L ds zs out) =
       .ok ((), cur m L ds zs (out ++ [x])) := by
-  rw [run_store (cur_ob h ds zs out) h.b_live h.b_wr (by omega)
-    (by simp [writeBytes_size]; omega) (by omega)]
+  have := h.b_size
+  rw [run_store (cur_obj h.b_obj L ds zs out) h.b_live h.b_wr (by omega)
+    (by simp; omega) (by omega)]
   congr 2
-  apply cur_set_ob
+  apply cur_set_ob h (by omega) (by rw [encode8, List.length_singleton]; omega)
   rw [show ((L.oo + out.length : Nat) : Int).toNat = L.oo + (outBytes out).length by
       simp only [outBytes_length]; omega,
     encode8, outBytes_append, writeBytes_append]
@@ -484,23 +612,26 @@ theorem store_out (h : LayOk glob m L) (out : List UInt8)
 /-! ### `tt` -/
 
 /-- `&tt[t]`. -/
-theorem gep_tt (h : LayOk glob m L) (t : Nat) (ht : L.tof + 4 * t ≤ L.ott.bytes.size)
-    (ht32 : t < 2 ^ 32) (X : Mem) (hX : X[L.tb]? = some L.ott) :
+theorem gep_tt (h : LayOk glob m L) {nb : Nat} (t : Nat) (ht : L.tof + 4 * t ≤ L.ott.bytes.size)
+    (ht32 : t < 2 ^ 32) (X : Mem) (hX : TableView X L nb) :
     (gep (.mem L.tb (L.tof : Int)) [((BitVec.ofNat 32 t).setWidth 64).toInt * 4]).run X =
       .ok (.mem L.tb ((L.tof + 4 * t : Nat) : Int), X) := by
-  rw [run_gep hX h.t_live (by simp [inbounds, toInt_setWidth64_ofNat32 t ht32]; omega)]
+  obtain ⟨a, ha, hs, _⟩ := hX
+  rw [run_gep ha h.t_live (by simp [inbounds, hs, toInt_setWidth64_ofNat32 t ht32]; omega)]
   simp [toInt_setWidth64_ofNat32 t ht32]
   omega
 
 /-- `tt[t]`. -/
-theorem load_tt (h : LayOk glob m L) (t : Nat) (ht : L.tof + 4 * t + 4 ≤ L.ott.bytes.size)
+theorem load_tt (h : LayOk glob m L) {nb : Nat} (t : Nat) (hi : t < nb)
+    (ht : L.tof + 4 * t + 4 ≤ L.ott.bytes.size)
     (v : BitVec 32) (hv : readBytes L.ott.bytes (L.tof + 4 * t) 4 = encode 32 v) (X : Mem)
-    (hX : X[L.tb]? = some L.ott) :
+    (hX : TableView X L nb) :
     (load 32 (.mem L.tb ((L.tof + 4 * t : Nat) : Int)) 4).run X = .ok (v, X) := by
   have := h.t_align
-  apply run_load hX h.t_live (by omega) (by simp; omega) (by omega)
+  obtain ⟨a, ha, hs, he⟩ := hX
+  apply run_load ha h.t_live (by omega) (by simp [hs]; omega) (by omega)
   rw [show ((L.tof + 4 * t : Nat) : Int).toNat = L.tof + 4 * t by omega,
-    show (32 / 8 : Nat) = 4 from rfl, hv, decode_encode32]
+    show (32 / 8 : Nat) = 4 from rfl, he t hi, hv, decode_encode32]
 
 /-! ### `BZ2_crc32Table` -/
 

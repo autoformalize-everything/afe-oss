@@ -92,12 +92,12 @@ theorem rbb128 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
         cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 (tt[t]! >>> 8).toNat, k0, used,
             crc⟩) zs out) := by
   have hs := htt.size
-  have hX := cur_tb h (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
+  have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
   simp only [step, bb128, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -203,12 +203,12 @@ theorem rbb202 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
         cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 (tt[t]! >>> 8).toNat, k0, used,
             crc⟩) zs out) := by
   have hs := htt.size
-  have hX := cur_tb h (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
+  have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
   simp only [step, bb202, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -314,12 +314,12 @@ theorem rbb276 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
         cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 (tt[t]! >>> 8).toNat, k0, used,
             crc⟩) zs out) := by
   have hs := htt.size
-  have hX := cur_tb h (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
+  have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
   simp only [step, bb276, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -424,12 +424,12 @@ theorem rbb349 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
         cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 (tt[t]! >>> 8).toNat, k0, used,
             crc⟩) zs out) := by
   have hs := htt.size
-  have hX := cur_tb h (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
+  have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
   simp only [step, bb349, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,
     gep_s h 24 (by norm_num) (by norm_num), load_rn_r h]
@@ -503,12 +503,12 @@ theorem rbb409 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
         cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 (tt[t]! >>> 8).toNat,
             BitVec.ofNat 32 ((tt[t]! &&& 0xff).toUInt8).toNat, used, crc⟩) zs out) := by
   have hs := htt.size
-  have hX := cur_tb h (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
+  have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
   simp only [step, bb409, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
-    load_tt h t (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
+    load_tt h t ht (by omega) _ (htt.entries t ht) _ hX, store_tpos_r h, byte_of_entry,
         setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num), store_k0_r h,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, link_of_entry,

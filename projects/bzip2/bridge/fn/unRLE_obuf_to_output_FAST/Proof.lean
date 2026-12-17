@@ -10,7 +10,10 @@ is false).
 
 * `Hyps glob m L o A lo hi`: the memory `m` holds the Oracle state `o` in the `DState` at
   `L.sb`/`L.so`, the room `A` and the counts `lo`, `hi` in its `bz_stream`, and `o.tt` in the
-  `tt` array (`TT`); the bounds are those the decoder's states meet.
+  `tt` array (`TT`). These ranges and the output range can share an object. `Apart` separates
+  their bytes, including for a stream embedded next to its buffer and a `bzalloc` that
+  supplies both `DState` and `tt` from one arena (`bzlib.c:505-510`, `decompress.c:218`,
+  `bzlib_private.h:102`).
 * `after m L o A lo hi`: the memory the call leaves: `m` with the `DState`'s fields holding
   `(run false o A).state` (`dS`), the `bz_stream`'s `next_out`, `avail_out` and `total_out`
   advanced by the bytes reported (`zOut`), and the output buffer holding `written o A` from
@@ -19,7 +22,7 @@ is false).
   reports the block corrupt, and leaves `after`, within `fuelBound` blocks.
 
 On a plain block found corrupt (`bzlib.c:633-634`) the C function has already written this call's
-bytes to the output buffer (`bzlib.c:615`, `626`) but returns without saving its registers:
+bytes to the output buffer (`bzlib.c:615`, `bzlib.c:626`) and skips the register saves.
 `written` is then `fastLoop`'s bytes, which the Oracle does not report, and the `DState` and
 `bz_stream` are as they were (`(run false o A).state = o`, no bytes, `A` left).
 -/
@@ -57,6 +60,11 @@ def written (o : State) (A : Nat) : ByteArray :=
     (fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o A)).1.out
   else (run false o A).bytes
 
+/-- The physical writes fit, even when unreported. Reported bytes consume exactly the
+space deducted from `avail_out`. -/
+def Fits (o : State) (A : Nat) : Prop :=
+  (written o A).size ≤ A ∧ (run false o A).bytes.size + (run false o A).avail = A
+
 /-- The memory after the call. -/
 def after (m : Mem) (L : Lay) (o : State) (A : Nat) (lo hi : BitVec 32) : Mem :=
   cur m L (dsOf o.randomised (dS (run false o A).state))
@@ -91,7 +99,7 @@ structure Hyps (glob : String → Ptr) (m : Mem) (L : Lay) (o : State) (A : Nat)
   lo : readBytes L.oz.bytes (L.zo + 36) 4 = encode 32 lo
   hi : readBytes L.oz.bytes (L.zo + 40) 4 = encode 32 hi
   A32 : A < 2 ^ 32
-  room : L.oo + A ≤ L.obuf.bytes.size
+  room : L.oo + A ≤ L.limit
   tposLt : o.walk.tPos < o.nblock
   usedLe : o.walk.used ≤ o.nblock + 2
   lenLt : o.stateOutLen < 2 ^ 31
@@ -111,9 +119,25 @@ theorem cur_self {glob : String → Ptr} {m : Mem} {L : Lay} (h : LayOk glob m L
     (hzs : ∀ f ∈ zs, L.zo + f.1 + f.2.length ≤ L.oz.bytes.size ∧
       readBytes L.oz.bytes (L.zo + f.1) f.2.length = f.2) :
     cur m L ds zs [] = m := by
-  simp only [cur, put_self _ _ _ hd hds, put_self _ _ _ hz hzs, outBytes, List.map_nil,
-    writeBytes]
-  rw [set!_self h.s_obj, set!_self h.z_obj, set!_self h.b_obj]
+  apply Array.ext_getElem?
+  intro b
+  cases ho : m[b]? with
+  | none => simp only [cur, Array.getElem?_mapIdx, ho, Option.map_none]
+  | some o =>
+    have same : ∀ {i obj}, m[i]? = some obj → b = i → obj = o := by
+      rintro i obj hi rfl
+      exact Option.some.inj (hi.symm.trans ho)
+    have he : curBytes L ds zs [] b o.bytes = o.bytes := by
+      apply ext! (by simp)
+      intro p hp
+      rw [curBytes_get _ _ _ _ _ _ _ (by simpa using hp), curByte, put_self _ _ _ hd hds,
+        put_self _ _ _ hz hzs]
+      split_ifs with hs hz hb
+      · rw [same h.s_obj hs.1]
+      · rw [same h.z_obj hz.1]
+      · rw [same h.b_obj hb.1]; rfl
+      · rfl
+    rw [cur_obj ho, he]
 
 section
 variable {glob : String → Ptr} {m : Mem} {L : Lay} {o : State} {A : Nat} {lo hi : BitVec 32}
@@ -233,20 +257,23 @@ theorem zR_regs0 (L : Lay) (o : State) (A : Nat) (lo hi : BitVec 32) :
 
 /-- A randomised block: `bb34`, then `rand_loop`. -/
 theorem rand_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = true) :
-    ∃ k, k ≤ 5 * A + 40 * o.nblock + 121 ∧ ∀ fuel,
+    Fits o A ∧ ∃ k, k ≤ 5 * A + 40 * o.nblock + 121 ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem L.sb L.so)).run m =
         .ok (if (run false o A).corrupt then 1 else 0, after m L o A lo hi) := by
   obtain ⟨bs, hbs, hnbs, hbsv⟩ := h.bs
   have hnb := h.nb
   have hI : InvR o.nblock A (regs0 o A) :=
     ⟨h.tposLt, h.usedLe, h.lenLt, h.rnLt hp, h.rtLt hp, by simp [regs0]⟩
-  obtain ⟨k, hk, hg⟩ := rand_loop (E := E) h.lay (h.rnums hp) h.tt hnb h.nbv bs hbs hbsv hnbs
+  obtain ⟨hav, k, hk, hg⟩ := rand_loop (E := E) h.lay (h.rnums hp) h.tt hnb h.nbv bs hbs hbsv hnbs
     (zIn L A lo hi) A h.A32 h.room (o.nblock + 4) (regs0 o A) hI
     (by show o.nblock + 3 - o.walk.used ≤ o.nblock + 4; omega)
   simp only [regs0] at hk
   rcases heq : smallLoop o.tt true o.nblock (o.nblock + 4) (regs0 o A) with ⟨rf, c⟩
-  rw [heq] at hg
-  refine ⟨k + 1, by omega, fun fuel => ?_⟩
+  rw [heq] at hav hg
+  refine ⟨?_, k + 1, by omega, fun fuel => ?_⟩
+  · simp only [Fits, written, run_rand hp rf c heq, hp, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+    exact ⟨Nat.le.intro hav, hav⟩
   have hmr : MR m L (zIn L A lo hi) (regs0 o A) = m := by
     rw [MR, zR_regs0]; exact rand_self h hp
   have hv : readBytes L.os.bytes (L.so + 20) 1 = [.val 1] := by simpa [hp] using h.rnd
@@ -265,7 +292,7 @@ theorem rand_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = true) 
 
 /-- A plain block: `bb461`, then `fast_loop`, then `exit_run`. -/
 theorem plain_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = false) :
-    ∃ k, k ≤ 3 * A + 60 * o.nblock + 126 ∧ ∀ fuel,
+    Fits o A ∧ ∃ k, k ≤ 3 * A + 60 * o.nblock + 126 ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem L.sb L.so)).run m =
         .ok (if (run false o A).corrupt then 1 else 0, after m L o A lo hi) := by
   obtain ⟨bs, hbs, hnbs, hbsv⟩ := h.bs
@@ -278,7 +305,10 @@ theorem plain_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = false
   simp only [μ, regs0] at hk
   rcases heq : fastLoop o.tt o.nblock (3 * o.nblock + 12) .top (regs0 o A) with ⟨rf, c⟩
   rw [heq] at hinv hg
-  refine ⟨k + 6, by omega, fun fuel => ?_⟩
+  have hav : rf.out.size + rf.avail = A := hinv.avail
+  refine ⟨?_, k + 6, by omega, fun fuel => ?_⟩
+  · cases c <;> simp only [Fits, written, run_plain hp rf _ heq, heq, hp, Bool.not_false,
+      Bool.true_and, Bool.false_eq_true, ↓reduceIte, bsize_empty] <;> omega
   have hm := fast_self h
   have hv : readBytes L.os.bytes (L.so + 20) 1 = [.val 0] := by simpa [hp] using h.rnd
   have e1 := bb_run (E := E) h.lay (clear_fast (dS o)).2.1 hv (zsF (zIn L A lo hi)) []
@@ -298,7 +328,6 @@ theorem plain_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = false
   simp only [lifted]
   conv_lhs => rw [← hm]
   rw [show fuel + (k + 6) = fuel + 4 + k + 1 + 1 by omega, run_jump e1, run_jump e2, hx, hg]
-  have hav : rf.out.size + rf.avail = A := hinv.avail
   cases c
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rw [XF, exitL, exit_run h.lay]
@@ -319,25 +348,26 @@ for the Oracle state `o`, the room `A` and `total_out` = `hi * 2 ^ 32 + lo`, the
 returns `1` exactly when `Output.run false o A` reports the block corrupt, and leaves `after`:
 the `DState` holding the Oracle's state, the `bz_stream` advanced by the Oracle's bytes, the
 output buffer holding `written o A` (the Oracle's bytes, but on a corrupt plain block all the
-bytes `fastLoop` wrote, unreported), every other byte as it was; within `fuelBound` blocks. -/
+bytes `fastLoop` wrote, unreported), every other byte as it was. All writes fit (`Fits`) and
+`fuelBound` blocks suffice. -/
 theorem unRLE_obuf_to_output_FAST_refines (E : Env) {m : Mem} {L : Lay} {o : State} {A : Nat}
     {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) :
-    ∃ k, k ≤ fuelBound ∧ ∀ fuel,
+    Fits o A ∧ ∃ k, k ≤ fuelBound ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem L.sb L.so)).run m =
         .ok (if (run false o A).corrupt then 1 else 0, after m L o A lo hi) := by
   have hA := h.A32
   have hnb := h.nb
   cases hp : o.randomised
-  · obtain ⟨k, hk, e⟩ := plain_refines h hp
-    exact ⟨k, by unfold fuelBound; omega, e⟩
-  · obtain ⟨k, hk, e⟩ := rand_refines h hp
-    exact ⟨k, by unfold fuelBound; omega, e⟩
+  · obtain ⟨hf, k, hk, e⟩ := plain_refines h hp
+    exact ⟨hf, k, by unfold fuelBound; omega, e⟩
+  · obtain ⟨hf, k, hk, e⟩ := rand_refines h hp
+    exact ⟨hf, k, by unfold fuelBound; omega, e⟩
 
 /-- **No undefined behaviour, and termination**, under `Hyps`. -/
 theorem unRLE_obuf_to_output_FAST_safe (E : Env) {m : Mem} {L : Lay} {o : State} {A : Nat}
     {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) (.mem L.sb L.so)).run m = .ok (r, m') := by
-  obtain ⟨k, -, e⟩ := unRLE_obuf_to_output_FAST_refines E h
+  obtain ⟨-, k, -, e⟩ := unRLE_obuf_to_output_FAST_refines E h
   exact ⟨k, fun fuel => ⟨_, _, e fuel⟩⟩
 
 end Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST

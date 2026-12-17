@@ -44,7 +44,7 @@ theorem rnums_size : Rand.rNums.size = 512 := by decide
 set_option maxRecDepth 100000 in
 theorem rnums_all : Rand.rNums.toList.all (fun x => 1 ≤ x && x < 1000) = true := by decide
 
-/-- `BZ2_rNums`'s entries are between 1 and 999 (`randtable.c`). -/
+/-- `BZ2_rNums`'s entries are between 1 and 999 (`randtable.c:26-79`). -/
 theorem rnums_pos (i : Nat) (hi : i < 512) : 1 ≤ Rand.rNums[i]! ∧ Rand.rNums[i]! < 1000 := by
   have hs := rnums_size
   have hm : Rand.rNums[i]! ∈ Rand.rNums.toList := by
@@ -79,7 +79,7 @@ theorem loadPtr_strm_r (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List 
   loadPtr_strm h (clear_rand d).1 zs out
 
 theorem store_npR (h : LayOk E.glob m L) (ds zs : List (Nat × List Byte)) (out : ByteArray)
-    (hn : L.oo + out.size < L.obuf.bytes.size) (x : UInt8) :
+    (hn : L.oo + out.size < L.limit) (x : UInt8) :
     (store x.toBitVec (np L out.size) 1).run (cur m L ds zs out.data.toList) =
       .ok ((), cur m L ds zs (out.push x).data.toList) := by
   have e := store_out h out.data.toList (by simpa using hn) x ds zs
@@ -88,7 +88,7 @@ theorem store_npR (h : LayOk E.glob m L) (ds zs : List (Nat × List Byte)) (out 
   rw [ByteArray.data_push, Array.toList_push]
   exact e
 
-theorem gep_npR (h : LayOk E.glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.obuf.bytes.size)
+theorem gep_npR (h : LayOk E.glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
     (ds zs : List (Nat × List Byte)) (out : List UInt8) :
     (gep (np L n) [1]).run (cur m L ds zs out) = .ok (np L (n + 1), cur m L ds zs out) :=
   gep_out h n hn ds zs out
@@ -142,7 +142,7 @@ theorem rbb42 (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List Byte)) (o
 /-- One byte of the run (`bzlib.c:547-553`). -/
 theorem rbb47 (h : LayOk E.glob m L) (c : UInt8) (len : Nat) (rn rt tp k0 used : BitVec 32)
     (crc : UInt32) (out : ByteArray) (avail : Nat) (lo hi : BitVec 32) (hl1 : 1 ≤ len)
-    (hl : len < 2 ^ 31) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.obuf.bytes.size) :
+    (hl : len < 2 ^ 31) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.limit) :
     (step E (.bb47 (.mem L.sb L.so))).run
         (cur m L (randDs ⟨c.toBitVec, BitVec.ofNat 32 len, rn, rt, tp, k0, used, crc.toBitVec⟩)
           (zsF ⟨np L out.size, BitVec.ofNat 32 avail, lo, hi⟩) out.data.toList) =
@@ -183,7 +183,7 @@ theorem rbb34 (X : Mem) :
 /-- One pass of the inner loop `bzlib.c:544-554`: one byte written, in 4 or 5 blocks. -/
 theorem rbyte (h : LayOk E.glob m L) (z0 : ZSv) (r : Regs) (hav : 1 ≤ r.avail)
     (havl : r.avail < 2 ^ 32) (hlen : 1 ≤ r.len) (hlen' : r.len < 2 ^ 31)
-    (hroom : L.oo + r.out.size + 1 ≤ L.obuf.bytes.size) :
+    (hroom : L.oo + r.out.size + 1 ≤ L.limit) :
     ∃ k, k ≤ 5 ∧ ∀ fuel, (Step.run (step E) (fuel + k) (.bb35 (.mem L.sb L.so))).run
         (MR m L z0 r) =
       (Step.run (step E) fuel (.bb35 (.mem L.sb L.so))).run (MR m L z0 (r.write 1)) := by
@@ -239,7 +239,7 @@ theorem write_succ (r : Regs) (n : Nat) : (r.write 1).write n = r.write (n + 1) 
 /-- The inner loop `bzlib.c:544-554`, `n` times: `Regs.write n`, in at most `5 * n` blocks. -/
 theorem rwrite_loop (h : LayOk E.glob m L) (z0 : ZSv) :
     ∀ n (r : Regs), n ≤ r.len → n ≤ r.avail → r.avail < 2 ^ 32 → r.len < 2 ^ 31 →
-      L.oo + r.out.size + r.avail ≤ L.obuf.bytes.size →
+      L.oo + r.out.size + r.avail ≤ L.limit →
       ∃ k, k ≤ 5 * n ∧ ∀ fuel,
         (Step.run (step E) (fuel + k) (.bb35 (.mem L.sb L.so))).run (MR m L z0 r) =
           (Step.run (step E) fuel (.bb35 (.mem L.sb L.so))).run (MR m L z0 (r.write n))

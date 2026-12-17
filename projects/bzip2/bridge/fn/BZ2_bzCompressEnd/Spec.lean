@@ -30,7 +30,9 @@ structure Slot (obj : Obj) (offset : Nat) : Prop where
 structure PtrSlot (obj : Obj) (offset : Nat) (p : Ptr) : Prop extends Slot obj offset where
   value : decodePtr (readBytes obj.bytes offset 8) = some p
 
-/-- Precisely the fields needed to return `BZ_PARAM_ERROR`. -/
+/-- Precisely the fields needed to return `BZ_PARAM_ERROR`. Comparing the owner the state holds
+with the stream is a use of that pointer, so it may be used (`Usable`: null, or into a live
+object; C11 6.2.4p2). -/
 inductive BadParameter (m : Mem) : Ptr → Prop where
   | nullStream : BadParameter m .null
   | nullState {b off : Nat} {obj : Obj} (atStream : m[b]? = some obj)
@@ -38,7 +40,8 @@ inductive BadParameter (m : Mem) : Ptr → Prop where
   | wrongOwner {b off s stateOff : Nat} {obj stateObj : Obj} {owner : Ptr}
       (atStream : m[b]? = some obj) (state : PtrSlot obj (off + 48) (.mem s stateOff))
       (atState : m[s]? = some stateObj) (back : PtrSlot stateObj stateOff owner)
-      (different : owner ≠ .mem b off) : BadParameter m (.mem b off)
+      (usable : Usable m owner) (different : owner ≠ .mem b off) :
+      BadParameter m (.mem b off)
 
 /-- A data address, possibly within a larger object. -/
 structure Address where
@@ -131,7 +134,7 @@ structure FreeSpec (E : Env) (d : Layout) (a : Allocator) (s : AllocatorState)
   preserves : a.Represents s → a.Represents (a.release s (some target))
   callback : a.Represents s → ∃ name context,
     ReadsPtr s.memory d.stream 64 (.fn name) ∧ ReadsPtr s.memory d.stream 72 context ∧
-    (E.call name [.ptr context, .ptr target.ptr]).run s.memory =
+    (callExt E name [.ptr context, .ptr target.ptr]).run s.memory =
       .ok (.void, (a.release s (some target)).memory)
 
 /-- The allocator contract for the calls and final store in this teardown. -/

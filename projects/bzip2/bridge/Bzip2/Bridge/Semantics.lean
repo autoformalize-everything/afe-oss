@@ -561,6 +561,15 @@ def usable (p : Ptr) (what : String) : M Unit := do
   | .noprov => ub s!"{what} of a pointer without provenance (inttoptr: stricter than C)"
   | .invalid => ub s!"{what} of an invalid pointer (changed in place: stricter than C)"
 
+/-- `p` may be used other than by copying it, in `m`: null, a function, or a pointer into a live
+object. This is what `usable p` checks. -/
+def Usable (m : Mem) : Ptr → Prop
+  | .null => True
+  | .fn _ => True
+  | .mem b _ => ∃ obj, m[b]? = some obj ∧ obj.live = true
+  | .noprov => False
+  | .invalid => False
+
 /-- `icmp eq` of pointers (C11 6.5.9p6): any two may be compared; two pointers are equal if both
 are null, or point to the same byte of one object, or are one function. -/
 def ptrEq (a b : Ptr) : M (Bits 1) := do
@@ -756,13 +765,17 @@ def Val.asF64 : Val → M Float
 /-- An `i1` as a `Val`. -/
 def Val.ofBool (b : Bool) : Val := .int 1 (Bits.ofBool b)
 
-/-- An argument of an external function (`f`): UB if an integer has an undefined bit, or a pointer
-is one that may only be copied (into a dead object, without provenance, invalid). -/
-def Val.checkArg (f : String) : Val → M Unit
+/-- A value that leaves the library (`what` says where it goes): UB if an integer has an undefined
+bit, or a pointer is one that may only be copied (into a dead object, without provenance,
+invalid). -/
+def Val.check (what : String) : Val → M Unit
   | .int _ b =>
-    if b.mask = BitVec.allOnes _ then pure () else ub s!"undefined bit in an argument of external function {f}"
-  | .ptr p => usable p s!"argument of external function {f}: use"
+    if b.mask = BitVec.allOnes _ then pure () else ub s!"undefined bit in {what}"
+  | .ptr p => usable p s!"use in {what}"
   | _ => pure ()
+
+/-- An argument of an external function (`f`). -/
+def Val.checkArg (f : String) (v : Val) : M Unit := v.check s!"an argument of external function {f}"
 
 /-- A call of an external function (libc, stdio): its arguments must be defined. -/
 def callExt (E : Env) (f : String) (args : List Val) : M Val := do
@@ -788,6 +801,6 @@ def handBack (p : Ptr) (n : Nat) : M Unit := do
 
 /-- A value handed back to code outside the library: UB if an integer has an undefined bit, or a
 pointer may only be copied. -/
-def handBackVal (v : Val) : M Unit := v.checkArg "the caller"
+def handBackVal (v : Val) : M Unit := v.check "the value returned to code outside the library"
 
 end Bzip2.Bridge

@@ -89,9 +89,6 @@ theorem run_loadPtr_stderr {glob : String → Ptr} {m : Mem} {s : Ptr} (h : Stde
   rw [hg]
   exact run_loadPtr_enc hb hl h0 hn ha hs
 
-/-- Undefined behaviour stops the run, from any memory. -/
-theorem run_ub {α : Type} (w : String) (m : Mem) : (ub w : M α).run m = .error (.ub w) := rfl
-
 /-- An access that has no undefined behaviour is one that `run_access` describes: into a live
 object, inside it, aligned; and it leaves the memory as it was. -/
 theorem access_eq_ok {p : Ptr} {n align : Nat} {m m' : Mem} {r : Nat × Nat × Obj}

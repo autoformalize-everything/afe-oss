@@ -22,6 +22,9 @@ namespace Bzip2.Bridge
 
 theorem run_pure {α : Type} (a : α) (m : Mem) : (pure a : M α).run m = .ok (a, m) := rfl
 
+/-- Undefined behaviour stops the run, from any memory. -/
+theorem run_ub {α : Type} (w : String) (m : Mem) : (ub w : M α).run m = .error (.ub w) := rfl
+
 theorem run_bind {α β : Type} (x : M α) (f : α → M β) (m : Mem) :
     (x >>= f).run m = (match x.run m with
       | .ok (a, m') => (f a).run m'
@@ -301,15 +304,6 @@ theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {p :
 
 /-! ## Pointers that may be used -/
 
-/-- `p` may be used other than by copying it, in `m`: null, a function, or a pointer into a live
-object. -/
-def Usable (m : Mem) : Ptr → Prop
-  | .null => True
-  | .fn _ => True
-  | .mem b _ => ∃ obj, m[b]? = some obj ∧ obj.live = true
-  | .noprov => False
-  | .invalid => False
-
 theorem run_usable {m : Mem} {p : Ptr} (h : Usable m p) (what : String) :
     (usable p what).run m = .ok ((), m) := by
   cases p with
@@ -321,6 +315,35 @@ theorem run_usable {m : Mem} {p : Ptr} (h : Usable m p) (what : String) :
       Except.bind, pure, StateT.pure, Except.pure, hb, hl]
   | noprov => exact h.elim
   | invalid => exact h.elim
+
+theorem usable_null (m : Mem) : Usable m .null := trivial
+
+theorem usable_fn (m : Mem) (f : String) : Usable m (.fn f) := trivial
+
+theorem usable_mem {m : Mem} {b : Nat} {o : Int} {obj : Obj} (h : m[b]? = some obj)
+    (hl : obj.live = true) : Usable m (.mem b o) := ⟨obj, h, hl⟩
+
+/-- A use of a pointer that has no undefined behaviour is of one that may be used, and changes
+no memory. -/
+theorem usable_ok {m m' : Mem} {p : Ptr} {what : String} {u : Unit}
+    (h : (usable p what).run m = .ok (u, m')) : Usable m p ∧ m' = m := by
+  unfold usable at h
+  rcases p with _ | ⟨b, o⟩ | f | _ | _
+  · cases h; exact ⟨trivial, rfl⟩
+  · rw [run_bind, run_get] at h
+    dsimp only at h
+    rcases hb : m[b]? with _ | obj
+    · rw [hb, run_ub] at h; cases h
+    · rw [hb] at h
+      dsimp only at h
+      split_ifs at h with hl
+      · rw [run_pure] at h
+        cases h
+        exact ⟨⟨obj, hb, hl⟩, rfl⟩
+      · rw [run_ub] at h; cases h
+  · cases h; exact ⟨trivial, rfl⟩
+  · rw [run_ub] at h; cases h
+  · rw [run_ub] at h; cases h
 
 theorem run_ptrEq {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
     (ptrEq p q).run m = .ok (Bits.ofBool (p == q), m) := by
@@ -348,7 +371,7 @@ def ArgOk (m : Mem) : Val → Prop
 theorem run_checkArg {m : Mem} {v : Val} (f : String) (h : ArgOk m v) :
     (v.checkArg f).run m = .ok ((), m) := by
   cases v with
-  | int w b => simp [ArgOk] at h; simp [Val.checkArg, h]; rfl
+  | int w b => simp [ArgOk] at h; simp [Val.checkArg, Val.check, h]; rfl
   | ptr p => exact run_usable h _
   | f32 _ => rfl
   | f64 _ => rfl
@@ -368,6 +391,56 @@ theorem run_callExt {E : Env} {f : String} {args : List Val} {m : Mem}
     rw [run_bind, run_checkArg f (hl a (List.mem_cons_self ..))]
     dsimp only
     exact ih (fun x hx => hl x (List.mem_cons_of_mem _ hx))
+
+theorem checkArg_ok {m m' : Mem} {v : Val} {f : String} {u : Unit}
+    (h : (v.checkArg f).run m = .ok (u, m')) : ArgOk m v ∧ m' = m := by
+  cases v with
+  | int w b =>
+    unfold Val.checkArg Val.check at h
+    dsimp only at h
+    split_ifs at h with hm
+    · rw [run_pure] at h
+      cases h
+      exact ⟨hm, rfl⟩
+    · rw [run_ub] at h; cases h
+  | ptr p => exact usable_ok h
+  | f32 _ => cases h; exact ⟨trivial, rfl⟩
+  | f64 _ => cases h; exact ⟨trivial, rfl⟩
+  | void => cases h; exact ⟨trivial, rfl⟩
+
+/-- A call of an external function that has no undefined behaviour had arguments `callExt` lets
+through: the converse of `run_callExt`. -/
+theorem callExt_args {E : Env} {f : String} {args : List Val} {m m' : Mem} {v : Val}
+    (h : (callExt E f args).run m = .ok (v, m')) : ∀ a ∈ args, ArgOk m a := by
+  unfold callExt at h
+  rw [run_bind] at h
+  suffices hs : ∀ (l : List Val) (m1 : Mem) (u : Unit),
+      (l.forM (Val.checkArg f)).run m = .ok (u, m1) → m1 = m ∧ ∀ a ∈ l, ArgOk m a by
+    rcases hr : (args.forM (Val.checkArg f)).run m with e | ⟨u, m1⟩
+    · rw [hr] at h; cases h
+    · exact (hs args m1 u hr).2
+  intro l
+  induction l with
+  | nil =>
+    intro m1 u h1
+    change (pure PUnit.unit : M PUnit).run m = _ at h1
+    rw [run_pure] at h1
+    cases h1
+    exact ⟨rfl, by simp⟩
+  | cons a l ih =>
+    intro m1 u h1
+    change (Val.checkArg f a >>= fun _ => l.forM (Val.checkArg f)).run m = _ at h1
+    rw [run_bind] at h1
+    rcases hr : (Val.checkArg f a).run m with e | ⟨u0, m0⟩
+    · rw [hr] at h1; cases h1
+    · rw [hr] at h1
+      obtain ⟨ha, rfl⟩ := checkArg_ok hr
+      dsimp only at h1
+      obtain ⟨rfl, hl⟩ := ih m1 u h1
+      refine ⟨rfl, fun x hx => ?_⟩
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact ha
+      · exact hl x hx
 
 /-! ## Arithmetic -/
 

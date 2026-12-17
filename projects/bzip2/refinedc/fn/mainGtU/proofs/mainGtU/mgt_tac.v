@@ -31,14 +31,15 @@ Ltac mgt_cmp_hyps :=
 
 (** * A small context for [lia]
 
-    A path through the C reads up to 56 entries of [block] and [quadrant], and RefinedC keeps,
-    for each, the lookup [l !! Z.to_nat i = Some y], the range of [y] (once per type it had)
-    and [Z.to_nat i < length l]; and for each [i1++], the range of the new [i1]. A side
+    A path through the C reads up to 32 entries of [block] and [quadrant] (the loop's body,
+    block "#14" of mgt_proof.v), and RefinedC keeps, for each, the lookup
+    [l !! Z.to_nat i = Some y], the range of [y] (once per type it had) and
+    [Z.to_nat i < length l]; and for each [i1++], the range of the new [i1]. A side
     condition about the places or about [k] needs none of them, and [lia] (with [zify]) is slow
     in a context of hundreds of facts, and leaves a proof term as large. [mgt_thin] clears every
     value read that the goal does not mention, with all the facts about it ([clear dependent]),
     and the facts about places that follow from the bounds of [a], [b], [nblock] and the
-    arrays' lengths. What is left is the parameters' bounds, the loop invariant's, the branch
+    arrays' lengths. What is left is the parameters' bounds, the block invariant's, the branch
     conditions on places and on [k], and the facts about the values the goal mentions. *)
 Ltac mgt_thin_values :=
   repeat match goal with
@@ -97,7 +98,8 @@ Ltac mgt_array_norm :=
     A side condition about [main_gt B Q n a b bv] holds at the end of a path through the C: the
     path has read the entries of [block] and [quadrant] ([B !! Z.to_nat i = Some x]) and has
     taken branches on them ([x = y], [x ≠ y], [n ≤ i], ...). [mgt_eval E] takes the equation
-    [E : main_gt ... = R] (the loop invariant's, or [main_gt_start]) and rewrites [R] one C step
+    [E : main_gt ... = R] (a block invariant's, mgt_proof.v, or [main_gt_start] on the path from
+    the function's start) and rewrites [R] one C step
     at a time with the step lemmas of mgt_facts.v, until it is the state the path ends in. The
     places in [R] are the same terms as the indices of the C's reads ([main_gt_start] and the
     step lemmas write [i + 1] as the C's [i1++] does), so the reads are found syntactically;
@@ -193,8 +195,8 @@ Ltac mgt_eval E :=
                | mgt_cond_step E
                | mgt_loop_step E ].
 
-(** The equation to evaluate: the loop invariant's, or before the loop [main_gt]'s first
-    step. *)
+(** The equation to evaluate: the block invariant's, or on the path from the function's start
+    [main_gt]'s first step. *)
 Ltac mgt_start E B Q n a b bv :=
   first [ match goal with H : main_gt B Q n a b bv = _ |- _ => pose proof H as E end
         | pose proof (main_gt_start B Q n a b bv) as E ].
@@ -215,8 +217,8 @@ Ltac mgt_finish :=
   first [ reflexivity
         | f_equal; first [ reflexivity | mgt_wrap_solve | mgt_lia ] ].
 
-(** A side condition about [main_gt]: the precondition on the final budget, which the loop
-    invariant carries, or a fact about the result, which holds by evaluating [main_gt] along
+(** A side condition about [main_gt]: the precondition on the final budget, which the block
+    invariants carry, or a fact about the result, which holds by evaluating [main_gt] along
     its path. *)
 Ltac mgt_solve_gt :=
   mgt_cmp_hyps;

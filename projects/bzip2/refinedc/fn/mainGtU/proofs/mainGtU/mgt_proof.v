@@ -17,11 +17,12 @@
     the same but for the state they give [main_gt]: at "#13" the rest of the Oracle from the
     condition, [mgt_cond], at "#14" the rest from the body, [mgt_loop], with [k >= 0].
 
-    Measured on the scratch checks of this proof: the generated script with the invariant on
-    "#13" only did not finish its first block in 11 minutes (the C from its start through the
-    body), while this one takes about 6 minutes in all. Each annotation, parameter and
-    statement of the C is as in mainGtU.c; the generated code ([impl_mainGtU]) and spec
-    ([type_of_mainGtU]) are imported, not copied. *)
+    The generated script with the invariant on "#13" alone took 1:22:44 in a cold check (with
+    attempt 2's tactics); with the tactics of mgt_tac.v and mgt_rc.v it had not finished its
+    first block, the path from the function's start through the body, after 12 minutes. This
+    one takes about 6 minutes in all (results/mainGtU.toml gives the measurements). The code
+    ([impl_mainGtU]) and the spec ([type_of_mainGtU]) are the generated ones, imported, not
+    copied. *)
 From refinedc.typing Require Import typing.
 From caesium Require Import builtins_specs.
 From bzip2rc.fn.mainGtU.mainGtU Require Import generated_code generated_spec mgt_rc.

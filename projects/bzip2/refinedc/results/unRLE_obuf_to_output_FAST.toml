@@ -5,44 +5,59 @@ oracle = ""
 preconditions = []
 uses = []
 blocked = """
-L1 still needs a typing proof for both branches. The generated proof calls
-split_blocks before symbolic execution (frontend/coq_pp.ml:1450-1460).
-In a scratch copy with an owned-pointer argument and an unsigned-byte return
-type, Rocq 9.3.0 reported "Error: Timeout!" at the generated split_blocks
-call with tactic caps of 12 and 55 seconds.
+L1 needs a typing proof for both branches. The plain branch has a cycle
+through s_state_out_len_eq_one (bzlib.c:621). After writing a byte
+(bzlib.c:623-630), it can start a new run and jump back to that label
+(bzlib.c:633-646) without visiting either while head (bzlib.c:608, 612).
+The generated proof needs an invariant at the label to close that cycle.
 
-The slowdown is reproducible with just the function's 146 generated blocks
-and symbolic stack locations. Start with
+In a scratch copy, refinedc check --no-build translated an rc::block with
+rc::exists, rc::inv_vars and rc::constraints on the outer while into a
+BLOCK_PRECOND hint. The same attributes before the label produced
+"Ignored attribute [block()] (on a label)." Placing them between the
+label and its compound statement produced
+"Ignored attribute [block()] (on an outer block)." Both placements
+produced no block precondition for s_state_out_len_eq_one.
+The frontend attaches block preconditions in loop translation
+(frontend/ail_to_coq.ml:1052-1066, 1244-1267). Its label case emits a
+plain block (frontend/ail_to_coq.ml:1400-1403, 1431).
+The underlying Rocq rule accepts a precondition map for arbitrary labels
+(theories/typing/programs.v:1200-1211).
+
+Proof initialization also stalls before symbolic execution. The generated
+proof calls split_blocks (frontend/coq_pp.ml:1450-1460), which eagerly
+rewrites substitution through the code map (theories/typing/function.v:5-8,
+theories/typing/automation.v:191-194, 360-361). In a probe against the
+current 146 generated blocks on Rocq 9.3.0, start with
   ⊢ introduce_typed_stmt (impl_unRLE_obuf_to_output_FAST crc rand) [l0; ...; l14] R
-and run iStartProof, cbn -[union] in * |-, and liRSplitBlocksIntro. Unfolding
-introduce_typed_stmt and applying two single fmap_insert rewrites succeeds.
-Then Rocq reports "Error: Timeout!" at
+and run iStartProof, cbn -[union] in * |-, and liRSplitBlocksIntro.
+The rewrite iEval (rw /introduce_typed_stmt fmap_insert fmap_insert)
+succeeds. Rocq reports "Error: Timeout!" at
   Timeout 12 iEval (rw !fmap_insert fmap_empty).
-This is the eager substitution of locals through the block map in
-liRIntroduceTypedStmt (theories/typing/function.v:5-8,
-theories/typing/automation.v:191-194, 360-361).
 
-The generated map contains s_state_out_len_eq_one and return_notr
-(bzlib.c:621, 663). In a separate scratch goal, lookup_fmap and reflexivity
-resolved each named block with symbolic substitution in under a second.
-The remaining safety proof must track the output pointer and writable
-space across the loops (bzlib.c:544-553, 612-620) and through the plain
-branch's final-byte write (bzlib.c:621-630, 642-646). It must also relate
-the plain branch's local registers to the state and stream fields at its
-save path (bzlib.c:663-678).
+The remaining proof must track writable space as the output pointer advances
+(bzlib.c:544-553, 612-630) and carry the plain branch's register state into
+return_notr (bzlib.c:663-678).
 """
 notes = """
 RefinedC translates the upstream function and Rocq checks the generated Caesium
 code. Termination and whole-function safety are unproved.
 
+A coverage probe compressed ABC using BZ2_bzBuffToBuffCompress, then
+decompressed it with small = 0 and a three-byte output buffer. It reported
+"BZ_STREAM_END, output ABC, avail_out 0". Coverage of the upstream C showed
+one fast call (bzlib.c:822), one visit to the plain while body's first test
+(bzlib.c:611) and three executions of the backward goto (bzlib.c:643).
+
 The local fast_safety.v proves bounds for reads of the initialized table prefix
 and the next walk index, and a bound on the counter after the last two reads of
-a long run (bzlib_private.h:444-456, bzlib.c:563-586, 640-660). The local
+a long run (bzlib_private.h:444-456, bzlib.c:563-586, bzlib.c:640-660). The local
 fast_counters.v proves a typing rule for the wrapping unsigned additions used
-by the stream totals (bzlib.c:552-553, 664-667). Print Assumptions reports
+by the stream totals (bzlib.c:552-553, bzlib.c:664-667). Print Assumptions reports
 "Closed under the global context" for all four supporting lemmas.
 """
 followups = [
+  "Extend the RefinedC frontend to emit block preconditions for named C labels, including s_state_out_len_eq_one.",
   "Move type_add_u32_wrap from fast_counters.v into the shared RefinedC arithmetic rules when stream-total proofs use it.",
   "Investigate applying lookup_fmap when resolving a block so RefinedC can substitute locals into the selected statement on demand.",
 ]

@@ -306,4 +306,223 @@ theorem down1_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
           rw [show zz * 2 = 2 * zz from Nat.mul_comm _ _, if_neg (fun h => hlt h.2)]))
         iFrame
 
+/-- Blocks 31-35, the loop of the second `DOWNHEAP(1)` (`huffman.c:48-57`), from the hole `zz`
+with `2 zz ≤ n`, to block 38 through block 36 or 37 with the final hole. -/
+theorem down2_loop {onExit : ProcessOutcome → Prop} {cfg : CallCfg}
+    {allocaBase : AllocaId → BitVec 64} {post tailPost : List Val → SepProp}
+    (x11 x12 x10 x9 x22 x8 x21 x19 x26 x28 s1 x23 x20 s0 : BitVec 64) (W : Array Nat)
+    (Wm : List (BitVec 32)) (n N tmp : Nat) (hWm : Wm.length = 516) (hN : N < 516)
+    (hWlt : ∀ k, k ≤ N → W[k]! < 2 ^ 31) (hWrel : Rel Wm W N) (htmp : tmp ≤ N) (hn : n < 259)
+    (R : SepProp) :
+    ∀ zz (H : Array Nat) (Hm : List (BitVec 32)),
+      1 ≤ zz → 2 * zz ≤ n → n < H.size → Hm.length = 260 → (∀ k, k ≤ n → H[k]! ≤ N) →
+      Rel Hm H n →
+      (∀ Hm' : List (BitVec 32), Hm'.length = 260 → Rel Hm' (downLoop W n tmp H zz).1 n →
+        (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 38
+            [.i64 (BitVec.ofNat 64 (downLoop W n tmp H zz).2), .i64 x11, .i64 x12,
+             .i64 (BitVec.ofNat 64 tmp), .i64 x10, .i64 x9, .i64 x22, .i64 x8, .i64 x21, .i64 x19,
+             .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost) →
+      (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+       ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗ R) ⊢
+        VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 31
+          [.i64 (BitVec.ofNat 64 (2 * zz)), .i64 (BitVec.ofNat 64 n),
+           .i64 (BitVec.ofNat 64 W[tmp]!), .i64 (BitVec.ofNat 64 zz), .i64 x11, .i64 x12,
+           .i64 (BitVec.ofNat 64 tmp), .i64 x10, .i64 x9, .i64 x22, .i64 x8, .i64 x21, .i64 x19,
+           .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost := by
+  suffices hs : ∀ d zz, n - zz = d → ∀ (H : Array Nat) (Hm : List (BitVec 32)),
+      1 ≤ zz → 2 * zz ≤ n → n < H.size → Hm.length = 260 → (∀ k, k ≤ n → H[k]! ≤ N) →
+      Rel Hm H n →
+      (∀ Hm' : List (BitVec 32), Hm'.length = 260 → Rel Hm' (downLoop W n tmp H zz).1 n →
+        (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm') ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 38
+            [.i64 (BitVec.ofNat 64 (downLoop W n tmp H zz).2), .i64 x11, .i64 x12,
+             .i64 (BitVec.ofNat 64 tmp), .i64 x10, .i64 x9, .i64 x22, .i64 x8, .i64 x21, .i64 x19,
+             .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost) →
+      (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+       ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗ R) ⊢
+        VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 31
+          [.i64 (BitVec.ofNat 64 (2 * zz)), .i64 (BitVec.ofNat 64 n),
+           .i64 (BitVec.ofNat 64 W[tmp]!), .i64 (BitVec.ofNat 64 zz), .i64 x11, .i64 x12,
+           .i64 (BitVec.ofNat 64 tmp), .i64 x10, .i64 x9, .i64 x22, .i64 x8, .i64 x21, .i64 x19,
+           .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost by
+    intro zz
+    exact hs (n - zz) zz rfl
+  intro d
+  induction d using Nat.strongRecOn with
+  | _ d ih =>
+    intro zz hd H Hm hz1 hzn hnH hHm hHN hrel hk
+    obtain ⟨m1, m2, m3⟩ := minChild_bounds H W n zz hzn
+    -- block 34: `tmp`'s weight against the moved-up child's (`huffman.c:54`)
+    have h34 : ∀ mc, mc = minChild H W n zz →
+        (ptsTo (allocaBase 0 + 2064#64) .full (wordsBytes Wm) ∗
+         ptsTo (allocaBase 0 + 4128#64) .full (wordsBytes Hm) ∗ R) ⊢
+          VDec.V2.wpBlock onExit cfg hbMakeCodeLengthsIR allocaBase post 34
+            [.i64 (BitVec.ofNat 64 mc), .i64 (BitVec.ofNat 64 W[tmp]!), .i64 (BitVec.ofNat 64 zz),
+             .i64 (BitVec.ofNat 64 mc), .i64 (BitVec.ofNat 64 n), .i64 x11, .i64 x12,
+             .i64 (BitVec.ofNat 64 tmp), .i64 x10, .i64 x9, .i64 x22, .i64 x8, .i64 x21, .i64 x19,
+             .i64 x26, .i64 x28, .i64 s1, .i64 x23, .i64 x20, .i64 s0] tailPost := by
+      intro mc hmc
+      rw [← hmc] at m1 m2 m3
+      have hq := hHN mc m3
+      iStart as ⟨hWr, hHr, hR⟩
+      wp_steps
+      simp only [ofNat_shl2, addr_merge]
+      iFocusRo hHr at 4 * mc, 4 as [hh hhback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Hm mc (by omega), hrel mc m3]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hhback hh as hHr
+      rw [sext_ofNat32 _ (by omega)]
+      wp_steps
+      simp only [ofNat_shl2, addr_merge]
+      iFocusRo hWr at 4 * H[mc]!, 4 as [hw hwback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Wm _ (by omega), hWrel _ hq]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hwback hw as hWr
+      wp_steps
+      simp only [trunc_ofNat64]
+      have hWa := hWlt tmp htmp
+      have hWb := hWlt (H[mc]!) hq
+      wp_branch hbr
+      · rw [conditionHolds_LT_subPState, slt_ofNat32 _ _ (by omega) (by omega)] at hbr
+        have hlt : W[tmp]! < W[H[mc]!]! := of_decide_eq_true hbr
+        have hdone : downLoop W n tmp H zz = (H, zz) :=
+          forIn_loop_done _ _ _ (by
+            rw [downStep_eq]
+            simp only [show ¬ (zz * 2 > n) by omega, ↓reduceIte, ← hmc, hlt])
+        wp_steps
+        simp only [trunc_ofNat64, zext_ofNat32 zz (by omega)]
+        wp_jump
+        simp only [hdone] at hk
+        iApply (hk Hm hHm hrel)
+        iFrame
+      · rw [conditionHolds_LT_subPState, slt_ofNat32 _ _ (by omega) (by omega)] at hbr
+        have hge : ¬ W[tmp]! < W[H[mc]!]! := of_decide_eq_false hbr
+        have hstep : downLoop W n tmp H zz = downLoop W n tmp (H.set! zz H[mc]!) mc :=
+          forIn_loop_yield _ _ _ (by
+            rw [downStep_eq]
+            simp only [show ¬ (zz * 2 > n) by omega, ↓reduceIte, ← hmc, hge])
+        wp_steps
+        simp only [trunc_ofNat64, sext_ofNat32 zz (by omega), ofNat_shl2, addr_merge]
+        iFocus hHr at 4 * zz, 4 as [hh hhback]
+        · rw [wordsBytes_length]; omega
+        rw [wordsBytes_get! Hm zz (by omega)]
+        simp only [addr_merge]
+        wp_steps
+        iSpecialize hhback with (leBytes32 (BitVec.ofNat 32 H[mc]!)) %(leBytes32_length _) hh
+        rw [wordsBytes_set Hm zz _ (by omega)]
+        simp only [ofNat32_shl1, sext_ofNat32 (2 * mc) (by omega), BitVec.zero_or,
+          zext_ofNat32 (2 * mc) (by omega), zext_ofNat32 mc (by omega)]
+        have hrel' : Rel (Hm.set zz (BitVec.ofNat 32 H[mc]!)) (H.set! zz H[mc]!) n :=
+          hrel.set zz H[mc]! (by omega) (by omega)
+        have hHs : ∀ k, k ≤ n → (H.set! zz H[mc]!)[k]! ≤ N := by
+          intro k hk'
+          rw [getElem!_set!]
+          split
+          · exact hq
+          · exact hHN _ hk'
+        wp_branch hbr2
+        · rw [conditionHolds_GE_subPState, sle_ofNat64 _ _ (by omega) (by omega)] at hbr2
+          have hgt : 2 * mc ≤ n := of_decide_eq_true hbr2
+          rw [hstep] at hk
+          simp only [trunc_ofNat64, zext_ofNat32 mc (by omega)]
+          iApply (ih (n - mc) (by omega) mc rfl (H.set! zz H[mc]!)
+            (Hm.set zz (BitVec.ofNat 32 H[mc]!)) (by omega) (by omega) (by simp; omega)
+            (by simp [hHm]) hHs hrel' hk)
+          iFrame
+        · rw [conditionHolds_GE_subPState, sle_ofNat64 _ _ (by omega) (by omega)] at hbr2
+          have hle : ¬ 2 * mc ≤ n := of_decide_eq_false hbr2
+          have hdone : downLoop W n tmp (H.set! zz H[mc]!) mc = (H.set! zz H[mc]!, mc) :=
+            forIn_loop_done _ _ _ (by
+              rw [downStep_eq]
+              simp only [show mc * 2 > n by omega, ↓reduceIte])
+          rw [hstep] at hk
+          simp only [hdone] at hk
+          wp_steps
+          wp_jump
+          iApply (hk _ (by simp [hHm]) hrel')
+          iFrame
+    have hq0 := hHN (2 * zz) (by omega)
+    iStart as ⟨hWr, hHr, hR⟩
+    wp_steps
+    simp only [sbfm_ofNat (2 * zz) (by omega)]
+    wp_branch hbr
+    · -- `n ≤ 2 zz`: no right child (block 33)
+      rw [conditionHolds_LE_subPState, sle_ofNat64 _ _ (by omega) (by omega)] at hbr
+      have hle : n ≤ 2 * zz := of_decide_eq_true hbr
+      have hmc : 2 * zz = minChild H W n zz := by
+        unfold minChild
+        rw [if_neg (fun h => by omega)]
+        omega
+      wp_steps
+      simp only [trunc_ofNat64, BitVec.zero_or, zext_ofNat32 (2 * zz) (by omega)]
+      wp_jump
+      iApply (h34 (2 * zz) hmc)
+      iFrame
+    · -- `2 zz < n`: the lighter of the two children (block 32)
+      rw [conditionHolds_LE_subPState, sle_ofNat64 _ _ (by omega) (by omega)] at hbr
+      have hgt : ¬ n ≤ 2 * zz := of_decide_eq_false hbr
+      have hq1 := hHN (2 * zz + 1) (by omega)
+      wp_steps
+      simp only [ofNat_or_one zz (by omega), ofNat_shl2, addr_merge]
+      iFocusRo hHr at 4 * (2 * zz), 4 as [hh hhback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Hm (2 * zz) (by omega), hrel (2 * zz) (by omega)]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hhback hh as hHr
+      rw [sext_ofNat32 _ (by omega)]
+      wp_steps
+      simp only [ofNat_shl2, addr_merge]
+      iFocusRo hHr at 4 * (2 * zz + 1), 4 as [hh hhback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Hm (2 * zz + 1) (by omega), hrel (2 * zz + 1) (by omega)]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hhback hh as hHr
+      rw [sext_ofNat32 H[2 * zz + 1]! (by omega)]
+      wp_steps
+      simp only [ofNat_shl2, addr_merge]
+      iFocusRo hWr at 4 * H[2 * zz]!, 4 as [hw hwback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Wm _ (by omega), hWrel _ hq0]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hwback hw as hWr
+      wp_steps
+      simp only [ofNat_shl2, addr_merge]
+      iFocusRo hWr at 4 * H[2 * zz + 1]!, 4 as [hw hwback]
+      · rw [wordsBytes_length]; omega
+      rw [wordsBytes_get! Wm _ (by omega), hWrel _ hq1]
+      simp only [addr_merge]
+      wp_step
+      iApplyWand hwback hw as hWr
+      wp_steps
+      have hWa := hWlt _ hq0
+      have hWb := hWlt _ hq1
+      simp only [conditionHolds_LT_subPState, slt_ofNat32 _ _ hWb hWa]
+      by_cases hlt : W[H[2 * zz + 1]!]! < W[H[2 * zz]!]!
+      · simp only [hlt, decide_true, ↓reduceIte, trunc_ofNat64,
+          zext_ofNat32 (2 * zz + 1) (by omega)]
+        simp only [sbfm_ofNat (2 * zz + 1) (by omega)]
+        wp_jump
+        iApply (h34 (2 * zz + 1) (by
+          unfold minChild
+          rw [show zz * 2 = 2 * zz from Nat.mul_comm _ _, if_pos ⟨by omega, hlt⟩]))
+        iFrame
+      · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, trunc_ofNat64,
+          zext_ofNat32 (2 * zz) (by omega)]
+        simp only [sbfm_ofNat (2 * zz) (by omega)]
+        wp_jump
+        iApply (h34 (2 * zz) (by
+          unfold minChild
+          rw [show zz * 2 = 2 * zz from Nat.mul_comm _ _, if_neg (fun h => hlt h.2)]))
+        iFrame
+
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

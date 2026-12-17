@@ -324,10 +324,15 @@ def hdr (w h : Nat) (interlace : Nat := 0) (depth : Nat := 8) (color : Nat := 0)
 
 /-! ### Headers that claim a huge image over a few bytes of data -/
 
--- A million columns and a hundred thousand rows, 10 ^ 11 pixels: `decompress` runs out of data
--- within the first scanline, at once, whatever the colour type, bit depth and interlace method
--- (some of them here). The list of row sizes has one number per scanline, so the number of rows
--- is kept to what the interpreter that runs this test copes with.
+-- The largest header libpng's limits allow, a million columns and a million rows, 10 ^ 12 pixels,
+-- over five bytes of data: `decompress` runs out of data within the first scanline, at once,
+-- and nothing the size of the image is built.
+#guard (decode stored .libpng (png 1000000 1000000 8 0 0 [0, 1, 2, 3, 4])).isNone
+#guard (decode stored .strict (png 1000000 1000000 16 6 0 [0, 1, 2, 3, 4])).isNone
+-- The same for a hundred thousand rows, whatever the colour type, bit depth and interlace method
+-- (some of them here). The list of row sizes has one number per scanline, and the interpreter
+-- that runs this test cannot sum the 1,875,000 of an interlaced image of a million rows (in
+-- `decompress`), so the interlaced ones are a hundred thousand rows high.
 #guard (decode stored .libpng (png 1000000 100000 8 0 0 [0, 1, 2, 3, 4])).isNone
 #guard (decode stored .strict (png 1000000 100000 1 0 0 [0, 1, 2, 3, 4])).isNone
 #guard (decode stored .libpng (png 1000000 100000 16 6 0 [0, 1, 2, 3, 4])).isNone

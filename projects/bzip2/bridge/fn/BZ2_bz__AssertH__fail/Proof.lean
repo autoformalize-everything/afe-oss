@@ -31,9 +31,11 @@ What is assumed of the callees (`Callees`): `BZ2_bzlibVersion` meets the spec it
 (`fn/BZ2_bzlibVersion/Spec.lean`); each `fprintf` returns an `int`, and the first leaves `stderr`
 holding a stream; `exit(3)` ends the run. `fprintf` is the C library's: the bridge has no model
 of it, so it is whatever the `Env` says. `Io` stands for what it needs of the memory (its `FILE`,
-its buffers, the strings it reads) and keeps: the theorems hold for every `Io`, and with
-`Io := fun _ => True` the hypothesis is that `fprintf` returns from any memory where `stderr`
-holds a pointer. `Example.lean` builds an `Env` and a memory that meet every hypothesis.
+its buffers, the strings it reads) and keeps: the theorems hold for every `Io`. The calls are
+`callExt`'s, which makes a call whose pointer argument is into a dead object undefined behaviour
+(C11 6.2.4p2), so an `Io` that a model of `fprintf` can use says at least that the stream
+`stderr` holds may be used (`Usable`). `Example.lean` builds an `Env`, a memory and such an `Io`
+that meet every hypothesis.
 
 L1 is this function's highest level: no Oracle function corresponds to it
 (`trial/oracle-map.tsv`).
@@ -73,14 +75,11 @@ theorem eq_encodePtr_of_decodePtr {bs : List Byte} {q : Ptr} (h : decodePtr bs =
 
 /-- `loadPtr` of the 8 bytes of a stored pointer `q`, inside a live object and aligned: `q`, and
 the memory as it was. -/
-theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {q : Ptr}
+theorem run_loadPtr_enc {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {q : Ptr}
     (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + 8 ≤ obj.bytes.size)
     (ha : o % align = 0) (hq : readBytes obj.bytes o.toNat 8 = encodePtr q) :
-    (loadPtr (.mem b o) align).run m = .ok (q, m) := by
-  unfold loadPtr
-  rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
-  simp only [hq, decodePtr_encodePtr]
-  rfl
+    (loadPtr (.mem b o) align).run m = .ok (q, m) :=
+  run_loadPtr h hl h0 hn ha (by rw [hq]; exact decodePtr_encodePtr q)
 
 /-- The code's load of `stderr` (`bzlib.c:43`, and again at `bzlib.c:57`), where `stderr` holds
 `s`: `s`, and the memory as it was. -/
@@ -88,7 +87,7 @@ theorem run_loadPtr_stderr {glob : String → Ptr} {m : Mem} {s : Ptr} (h : Stde
     (loadPtr (glob "stderr") 8).run m = .ok (s, m) := by
   obtain ⟨b, o, obj, hg, hb, hl, h0, hn, ha, hs⟩ := h
   rw [hg]
-  exact run_loadPtr hb hl h0 hn ha hs
+  exact run_loadPtr_enc hb hl h0 hn ha hs
 
 /-- Undefined behaviour stops the run, from any memory. -/
 theorem run_ub {α : Type} (w : String) (m : Mem) : (ub w : M α).run m = .error (.ub w) := rfl
@@ -100,7 +99,7 @@ theorem access_eq_ok {p : Ptr} {n align : Nat} {m m' : Mem} {r : Nat × Nat × O
     ∃ b o obj, p = .mem b o ∧ m[b]? = some obj ∧ obj.live = true ∧ 0 ≤ o ∧
       o + n ≤ obj.bytes.size ∧ o % align = 0 ∧ r = (b, o.toNat, obj) ∧ m' = m := by
   unfold access at h
-  rcases p with _ | ⟨b, o⟩ | f
+  rcases p with _ | ⟨b, o⟩ | f | _ | _
   · rw [run_ub] at h; cases h
   · rw [run_bind, run_get] at h
     dsimp only at h
@@ -116,12 +115,16 @@ theorem access_eq_ok {p : Ptr} {n align : Nat} {m m' : Mem} {r : Nat × Nat × O
       · rw [run_ub] at h; cases h
       · rw [run_ub] at h; cases h
   · rw [run_ub] at h; cases h
+  · rw [run_ub] at h; cases h
+  · rw [run_ub] at h; cases h
 
-/-- The converse of `run_loadPtr_stderr`: a load of `stderr` that has no undefined behaviour
-reads a pointer that `stderr` holds. So `StderrHolds` asks nothing that the code's first
-instruction does not need. -/
+/-- The converse of `run_loadPtr_stderr`: a load of `stderr` that has no undefined behaviour reads
+a pointer that `stderr` holds, or an invalid one: bytes that are not the eight fragments of one
+pointer load as an invalid pointer, which may be copied and not used (stricter than C), so the
+`fprintf` that follows is undefined behaviour. So `StderrHolds` asks nothing that the code's
+first instruction does not need but that the pointer be valid. -/
 theorem stderr_of_run_loadPtr {glob : String → Ptr} {m m' : Mem} {s : Ptr}
-    (h : (loadPtr (glob "stderr") 8).run m = .ok (s, m')) : StderrHolds glob m s := by
+    (h : (loadPtr (glob "stderr") 8).run m = .ok (s, m')) : StderrHolds glob m s ∨ s = .invalid := by
   unfold loadPtr at h
   rw [run_bind] at h
   rcases ha : (access (glob "stderr") 8 8).run m with e | ⟨⟨b', o', obj'⟩, m1⟩
@@ -131,12 +134,15 @@ theorem stderr_of_run_loadPtr {glob : String → Ptr} {m m' : Mem} {s : Ptr}
     simp only [Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl, rfl⟩ := hr
     dsimp only at h
-    split at h
-    · rename_i q hq
-      rw [run_pure] at h
+    rcases hq : decodePtr (readBytes obj'.bytes o.toNat 8) with _ | q
+    · right
+      rw [hq] at h
+      cases h
+      rfl
+    · left
+      rw [hq] at h
       cases h
       exact ⟨_, _, _, hg, hb, hl, h0, by exact_mod_cast hn, hal, eq_encodePtr_of_decodePtr hq⟩
-    · rw [run_ub] at h; cases h
 
 /-! ## What the proof assumes of the callees -/
 
@@ -153,25 +159,28 @@ structure Callees (E : Env) (Io : Mem → Prop) (arg : BitVec 32) : Prop where
   holds, with the report's format string `bzlib.c:.str`, `errcode` and `BZ_VERSION`'s address,
   from a memory that has `Io` and where `stderr` holds a stream, it returns an `int`, and the
   memory after it has `Io` and `stderr` holds a stream (any) in it. -/
-  fprintf1 : ∀ m s, Io m → StderrHolds E.glob m s → ∃ v m',
-    (E.call "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str"), .int 32 arg,
+  fprintf1 : ∀ m s, Io m → StderrHolds E.glob m s → ∃ (v : BitVec 32) (m' : Mem),
+    (callExt E "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str"), .int 32 arg,
       .ptr (E.glob "bzlib.c:.str.5")]).run m = .ok (.int 32 v, m') ∧
     Io m' ∧ ∃ s', StderrHolds E.glob m' s'
   /-- The second `fprintf` (`bzlib.c:57-81`), which the code makes only when `errcode` is 1007:
   called as the code calls it, on the stream `stderr` holds, with the note's format string
   `bzlib.c:.str.1` and nothing else, from a memory that has `Io` and where `stderr` holds a
   stream, it returns an `int`. -/
-  fprintf2 : arg = 1007 → ∀ m s, Io m → StderrHolds E.glob m s → ∃ v m',
-    (E.call "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str.1")]).run m = .ok (.int 32 v, m')
+  fprintf2 : arg = 1007 → ∀ m s, Io m → StderrHolds E.glob m s → ∃ (v : BitVec 32) (m' : Mem),
+    (callExt E "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str.1")]).run m = .ok (.int 32 v, m')
   /-- `exit(3)` (`bzlib.c:84`) ends the run with status 3, from any memory, as the track's
   `exit` does (`exit_libc`). -/
-  exit : ∀ m, (E.call "exit" [.int 32 3]).run m = .error (.exit 3)
+  exit : ∀ m, (callExt E "exit" [.int 32 (3 : BitVec 32)]).run m = .error (.exit 3)
 
 /-- The track's `exit` (`Libc.ext`, in `bridge/Bzip2/Bridge/Link.lean`), whatever the rest of the
-C library: called with the `int` 3, it ends the run with status 3, from any memory. An `Env` that
-calls `Libc.ext` for `exit` meets `Callees.exit`. -/
-theorem exit_libc (junk : Nat → Nat → BitVec 8) (other : String → List Val → M Val) (m : Mem) :
-    (Libc.ext junk other "exit" [.int 32 3]).run m = .error (.exit 3) := rfl
+C library: called with the `int` 3, it ends the run with status 3, from any memory. An `Env` whose
+`call "exit"` is `Libc.ext other "exit"` meets `Callees.exit`. -/
+theorem exit_libc (E : Env) (other : String → List Val → M Val)
+    (hE : E.call "exit" = Libc.ext other "exit") (m : Mem) :
+    (callExt E "exit" [.int 32 (3 : BitVec 32)]).run m = .error (.exit 3) := by
+  rw [run_callExt (by intro a ha; simp only [List.mem_singleton] at ha; subst ha; rfl), hE]
+  rfl
 
 /-! ## The run -/
 
@@ -195,13 +204,14 @@ theorem assertHFail_exits (E : Env) (Io : Mem → Prop) (arg : BitVec 32) (hc : 
   unfold lifted
   rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega, run_step_succ]
   simp only [step, bb, run_bind, run_loadPtr_stderr hs, hr, Val.asPtr, run_pure, h1, Val.asInt,
-    ↓reduceDIte]
+    ↓reduceDIte, bits_simp, Bits.run_branch]
   by_cases harg : arg = 1007
   · obtain ⟨v2, m2, h2⟩ := hc.fprintf2 harg m1 s1 hio1 hs1
     subst harg
     simp only [beq_self_eq_true, ↓reduceIte, run_pure]
     rw [run_step_succ]
-    simp only [step, bb4, run_bind, run_loadPtr_stderr hs1, h2, Val.asInt, ↓reduceDIte, run_pure]
+    simp only [step, bb4, run_bind, run_loadPtr_stderr hs1, h2, Val.asInt, ↓reduceDIte, run_pure,
+      bits_simp]
     exact run_bb7 hc m2 fuel
   · have hne : (arg == 1007) = false := by simpa using harg
     simp only [hne, Bool.false_eq_true, ↓reduceIte, run_pure]

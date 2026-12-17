@@ -1,3 +1,4 @@
+import Bzip2.Bridge.Proofs.Ops
 import fn.myfeof.Lifted
 import fn.myfeof.Spec
 
@@ -21,13 +22,14 @@ theorem myfeof_returns (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m) :
   by_cases heof : c = BitVec.ofInt 32 (-1)
   · subst c
     refine ⟨1, m₁, .inl ⟨rfl, hget⟩, fun fuel => ?_⟩
-    simp only [lifted, Step.run, step, bb, StateT.run_bind, hget]
+    simp only [lifted, Step.run, step, bb, StateT.run_bind, hget, bits_simp, Bits.run_branch,
+      beq_self_eq_true, ↓reduceIte]
     rfl
   · obtain ⟨u, m₂, hu⟩ := hput heof
     refine ⟨0, m₂, .inr ⟨rfl, c, m₁, u, hget, heof, hu⟩, fun fuel => ?_⟩
-    change (E.call "fgetc" [.ptr f]).run m = pure (.int 32 c, m₁) at hget
+    change (callExt E "fgetc" [.ptr f]).run m = pure (.int 32 c, m₁) at hget
     simp only [lifted, Step.run, step, bb, bb3, StateT.run_bind, StateT.run_pure, hget,
-      pure_bind, Val.asInt, ↓reduceDIte, beq_iff_eq, heof, ↓reduceIte, hu]
+      pure_bind, Val.asInt, ↓reduceDIte, bits_simp, Bits.run_branch, beq_iff_eq, heof, ↓reduceIte, hu]
     rfl
 
 /-- L1 safety and termination for any stream and memory satisfying the stdio assumptions. -/

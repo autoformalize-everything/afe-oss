@@ -27,7 +27,6 @@ def base : Env where
   call _ _ := ub "no call"
   addr _ := 0
   arb _ := 0
-  junk _ _ := 0
 
 /-- The `Env` of the example: `BZ2_bzlibVersion` is its lifted code with one block of fuel,
 `fprintf` returns 0 and changes nothing, and `exit` and the rest are `Libc.ext`'s. -/
@@ -36,7 +35,7 @@ def env : Env :=
     call := fun f args =>
       if f = "BZ2_bzlibVersion" then Fn.BZ2_bzlibVersion.entry base 1 args
       else if f = "fprintf" then pure (.int 32 0)
-      else Libc.ext base.junk (fun g _ => ub s!"{g} called") f args }
+      else Libc.ext (fun g _ => ub s!"{g} called") f args }
 
 /-- The memory: `stderr` (object 0) holds a pointer to object 1, the stream. -/
 def mem : Mem :=
@@ -47,21 +46,63 @@ def mem : Mem :=
 theorem stderr_holds : StderrHolds env.glob mem (.mem 1 0) :=
   ⟨0, 0, _, rfl, rfl, rfl, le_rfl, by decide, rfl, rfl⟩
 
-/-- `env` meets `Callees` for every `errcode`, with `Io := fun _ => True`. -/
-theorem callees (arg : BitVec 32) : Callees env (fun _ => True) arg where
+/-- What the example's `fprintf` needs of the memory (`Io`): the stream `stderr` holds may be used
+(`callExt` makes a call with a pointer into a dead object undefined behaviour). -/
+def Io (m : Mem) : Prop := ∀ s, StderrHolds glob m s → Usable m s
+
+/-- In `mem`, the stream `stderr` holds is object 1, which is live. -/
+theorem io_mem : Io mem := by
+  intro s hs
+  obtain ⟨b, o, obj, hg, hb, hl, h0, hn, ha, hr⟩ := hs
+  have hg' : glob "stderr" = .mem 0 0 := rfl
+  rw [hg'] at hg
+  obtain ⟨rfl, rfl⟩ : b = 0 ∧ o = 0 := by simpa [eq_comm] using hg
+  have hobj : mem[0]? = some obj := hb
+  obtain rfl : obj = { bytes := (encodePtr (.mem 1 0)).toArray, kind := .global } :=
+    (Option.some.inj hobj).symm
+  have hr' : encodePtr (.mem 1 0) = encodePtr s := hr
+  have hs1 : s = .mem 1 0 := by
+    have h8 : List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] := rfl
+    have := congrArg List.head? hr'
+    simp only [encodePtr, h8, List.map_cons, List.head?_cons, Option.some.injEq,
+      Byte.frag.injEq] at this
+    exact this.1.symm
+  subst hs1
+  exact ⟨_, rfl, rfl⟩
+
+/-- `env` meets `Callees` for every `errcode`, with `Io` as above. -/
+theorem callees (arg : BitVec 32) : Callees env Io arg where
   version := by
     have h : env.call "BZ2_bzlibVersion" = Fn.BZ2_bzlibVersion.entry base 1 := rfl
     rw [h]
     exact Fn.BZ2_bzlibVersion.entry_spec base 1 le_rfl
-  fprintf1 := fun m s _ hs => ⟨0, m, rfl, trivial, s, hs⟩
-  fprintf2 := fun _ m _ _ _ => ⟨0, m, rfl⟩
-  exit := fun m => exit_libc base.junk (fun g _ => ub s!"{g} called") m
+  fprintf1 := fun m s hio hs => by
+    refine ⟨0, m, ?_, hio, s, hs⟩
+    rw [run_callExt]
+    · rfl
+    · intro a ha
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl | rfl
+      · exact hio s hs
+      · trivial
+      · rfl
+      · trivial
+  fprintf2 := fun _ m s hio hs => by
+    refine ⟨0, m, ?_⟩
+    rw [run_callExt]
+    · rfl
+    · intro a ha
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl
+      · exact hio s hs
+      · trivial
+  exit := fun m => exit_libc env (fun g _ => ub s!"{g} called") rfl m
 
 /-- What `assertHFail_exits` says of this call: with three blocks of fuel or more, the run ends
 with `exit(3)`, whatever `errcode`. -/
 theorem exits (arg : BitVec 32) (fuel : Nat) :
     (lifted env (fuel + 3) arg).run mem = .error (.exit 3) :=
-  assertHFail_exits env (fun _ => True) arg (callees arg) mem _ trivial stderr_holds fuel
+  assertHFail_exits env Io arg (callees arg) mem _ io_mem stderr_holds fuel
 
 /-- How the run with `fuel` blocks of fuel stops, if it does not return. -/
 def outcome (fuel : Nat) (arg : BitVec 32) : Option Stop :=

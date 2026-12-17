@@ -30,6 +30,11 @@ theorem run_bind {α β : Type} (x : M α) (f : α → M β) (m : Mem) :
     (match x m with | .ok (a, m') => f a m' | .error e => .error e)
   rcases x m with e | ⟨a, m'⟩ <;> rfl
 
+/-- Binding a result that is there: `simp` after a `run` lemma has put an `.ok` in front of the
+rest. -/
+@[bits_simp] theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) :
+    (Except.ok a >>= f : Except ε β) = f a := rfl
+
 theorem run_get (m : Mem) : (get : M Mem).run m = .ok (m, m) := rfl
 
 theorem ite_neg {α : Sort _} {c : Prop} [Decidable c] {a b : α} (h : ¬c) :

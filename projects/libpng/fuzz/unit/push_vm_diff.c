@@ -11,31 +11,30 @@
        datastream  the rest of the input
 
    An input shorter than 1 + n is skipped, and so is one whose first IHDR claims more than 2^24
-   samples (libpng_app_skip, fuzz/ffi/libpng_app.h): the oracle keeps what it reads in lists, and
-   it is the claim of the header, not the size of the input, that sets what libpng allocates. The
-   inputs are short: what the harness explores is the program, at most 255 bytes, and the
-   chunking and the settings it chooses, not the size of the image (plan/fuzz.toml runs it with
+   samples (libpng_app_skip, fuzz/ffi/libpng_app.h). The inputs are short to focus on the program,
+   at most 255 bytes, and the chunking and settings it chooses (plan/fuzz.toml runs it with
    -max_len=2048 and 16384).
 
    libpng is given the program and the datastream (vm_run, fuzz/vm/vm.c): a read struct made with
    png_create_read_struct_2 and its own allocator, the info, row and end callbacks of the PLAN, and
    the instructions, each FEED a png_process_data call on a copy of its piece (pngpread.c:49-62).
    The oracle is given the same bytes (Png.Ffi.Unit.PushVm.trace): the program decoded by
-   decodeProgram, run by Png.Oracle.Vm.run on real zlib (Png.Ffi.Zlib.real), the warnings of the
-   chunks it does not interpret dropped (filterWarnings), the events written by encodeTrace. Both
-   sides drop those warnings: the C side as it writes, and with them what libpng warns while it
-   handles one of those chunks in words that do not start with its name (vm.c, in_skipped_chunk).
+   decodeProgram and run by Png.Oracle.Vm.run on real zlib (Png.Ffi.Zlib.real). Both sides drop a
+   warning when its text starts with the name of a chunk the oracle skips followed by `: `
+   (filterWarnings on the oracle side), then encode the remaining events in the PLAN's format.
 
    The preconditions of png_process_data, and how vm_run meets them:
 
    - the read struct and the info struct exist (pngpread.c:53-54): png_create_read_struct_2
      (pngread.c:40-80) and png_create_info_struct (png.c:365-388); a run where libpng gives none is
      skipped, as is one where the system refused memory: the oracle does not model that;
-   - the progressive callbacks are set (png_set_progressive_read_fn), as the PLAN's application
-     does; they may be NULL (pngpread.c:886, 893, 900) and then libpng reports nothing;
-   - png_start_read_image is called once, from the first info callback, since a second call is an
-     application error (pngread.c:209-215), and png_set_interlace_handling before it, since
-     png_read_start_row reads PNG_INTERLACE (pngrutil.c:4425) and the row buffers follow;
+   - png_set_progressive_read_fn installs png_push_fill_buffer (pngpread.c:923-935) along with
+     the callbacks. A NULL callback suppresses that event's callback (pngpread.c:883-903).
+     Errors and warnings go to their own handlers (pngerror.c:38-49, 176-185);
+   - png_start_read_image is called once, from the first info callback. A second call invokes
+     png_app_error (pngread.c:209-215), which can warn after SETBENIGN 1 (pngset.c:1936-1938,
+     pngerror.c:350-356). When requested, png_set_interlace_handling sets PNG_INTERLACE before
+     row initialization reads it (pngtrans.c:126-138, pngrutil.c:4423-4435);
    - the struct is not fed again after an error: libpng's errors do not return to their caller
      (libpng-manual.txt:4258-4264) and the manual's answer to one is png_destroy_read_struct
      (libpng-manual.txt:419-421). RESUME makes the program feed it again all the same, which the
@@ -135,6 +134,18 @@ static const char *differ_in(uint8_t tag)
     }
 }
 
+/* Shows the next event, or the end of the trace, when the other side has a different length. */
+static void show_trace_result(const char *label, const uint8_t *trace, size_t len, size_t pos)
+{
+    if (pos == len) {
+        fprintf(stderr, "%s: end of trace\n", label);
+    } else {
+        size_t n = event_size(trace, len, pos);
+
+        unit_show(label, trace + pos, n != 0 ? n : len - pos);
+    }
+}
+
 /* Whether the traces are the same; if not, prints where they first differ and returns the words
    of the finding. The traces are read event by event, so that the finding names the kind of the
    first event that differs. */
@@ -150,10 +161,8 @@ static const char *first_difference(const uint8_t *lib, size_t lib_len, const ui
             return NULL;
         if (a == lib_len || b == orc_len) {
             fprintf(stderr, "push-vm: event %zu is the first of one trace only\n", index);
-            if (a == lib_len)
-                unit_show("the oracle's event", orc + b, orc_len - b > 64 ? 64 : orc_len - b);
-            else
-                unit_show("libpng's event", lib + a, lib_len - a > 64 ? 64 : lib_len - a);
+            show_trace_result("libpng's result", lib, lib_len, a);
+            show_trace_result("the oracle's result", orc, orc_len, b);
             return a == lib_len ? "push-vm: libpng's trace ends early"
                                 : "push-vm: the oracle's trace ends early";
         }

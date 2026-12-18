@@ -31,10 +31,9 @@
      04 length(2) text                                                      a warning
      05 length(2) text                                                      an error
 
-   with the warnings of the 19 chunks the oracle does not interpret ("tEXt: ...") dropped, which is
-   what Png.Oracle.Vm.filterWarnings does on the other side (docs/PLAN.md, "Normalisation"); vm_run
-   drops as well the warnings libpng raises while it handles one of those chunks without writing
-   the name (the sPLT handler's png_warning texts: vm.c, in_skipped_chunk).
+   A warning is dropped if its text begins with the name of one of the 19 chunks the oracle skips
+   followed by `: ` (for example, "tEXt: ..."). Png.Oracle.Vm.filterWarnings applies the same rule
+   (docs/PLAN.md, "Normalisation").
 
    libpng allocates through this file's malloc and free functions, which keep a table of the live
    blocks (png_create_read_struct_2, png.h:885-888, and PNG_USER_MEM_SUPPORTED,
@@ -53,9 +52,9 @@ extern "C" {
 #define VM_OK 0
 /* vm_run could not do its work: the system refused memory (to the harness, or for a request of
    libpng's: the oracle does not model memory exhaustion, so the run says nothing about libpng),
-   libpng gave no read struct, or the arguments cannot be a program and a datastream (`prog` or
-   `data` NULL with a non-zero size, `trace` or `trace_len` NULL). Nothing is returned; a harness
-   skips the input. */
+   libpng gave no read or info struct, or the arguments cannot be a program and a datastream
+   (`prog` or `data` NULL with a non-zero size, `trace` or `trace_len` NULL). Nothing is returned;
+   a harness skips the input. */
 #define VM_FAILED (-1)
 
 /* Runs the program `prog[0..prog_len)` on the datastream `data[0..size)`: a new read struct,
@@ -67,9 +66,9 @@ extern "C" {
 
    Each piece a FEED hands to png_process_data is a copy of its own, of exactly its size, so that
    AddressSanitizer sees a read past the end of the piece. The run ends with
-   png_destroy_read_struct on every path: the program's end, an error that longjmp returned to
-   the setjmp of the run (the manual's answer to one, libpng-manual.txt:419-421), and after
-   RESUME. libpng's errors do not return to their caller (libpng-manual.txt:4258-4264), so a
+   png_destroy_read_struct after an incomplete setup, at the program's end, after an error that
+   longjmp returned to the setjmp of the run (the manual's answer to one, libpng-manual.txt:419-421),
+   and after RESUME. libpng's errors do not return to their caller (libpng-manual.txt:4258-4264), so a
    program that feeds the struct again after one uses libpng outside its contract: that is what
    RESUME makes the run do ("resumed", below).
 

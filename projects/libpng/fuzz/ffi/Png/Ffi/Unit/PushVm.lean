@@ -20,10 +20,8 @@ harness compares them. This module is what the C harness calls for the oracle's 
   program;
 * `Png.Oracle.Vm.run` of them on `input`, with real zlib (`Png.Ffi.Zlib.real`, the zlib libpng
   links): the events of the whole run;
-* `filterWarnings`: the normalisation both sides apply, which drops the warnings whose text
-  starts with the name and `: ` of a chunk the oracle does not interpret (the C side drops them
-  as it writes, and with them the warnings libpng raises while it handles one of those chunks
-  in words that do not start with its name: the sPLT handler's, `fuzz/vm/vm.c`);
+* `filterWarnings` drops a warning when its text starts with the name of a chunk the oracle
+  skips followed by `: `. The C side applies the same filter as it records events;
 * `encodeTrace`: the events as bytes.
 
 ## Choices
@@ -33,16 +31,15 @@ harness compares them. This module is what the C harness calls for the oracle's 
   harness, and `decodeProgram` reads what the `n` bytes hold.
 * The one export is named after the module (`png_push_vm_lean_...`): the exports of all the
   harnesses share one namespace of C symbols. Its arguments are `ByteArray`s, owned, and so is
-  its result, as `fuzz/ffi/Png/Ffi/Unit/Bytes.lean` says of every export.
+  its result, as described in `fuzz/README.md` under "Unit harnesses".
 -/
 
 namespace Png.Ffi.Unit.PushVm
 
 open Png.Oracle.Vm
 
-/-- The oracle's trace of the program whose bytes are `prog`, run on the datastream `input`: the
-events of the run on real zlib, without the warnings of the chunks the oracle does not
-interpret, as bytes. -/
+/-- The encoded oracle trace of `prog` on `input` with real zlib and the skipped-chunk
+warning prefix filter. -/
 def trace (prog input : ByteArray) : ByteArray :=
   encodeTrace (filterWarnings (run Png.Ffi.Zlib.real (decodeProgram prog) input))
 

@@ -6,14 +6,17 @@
    warning functions below record events. The info, row and end callbacks (pngpread.c:883-903)
    record an event each. The info callback is the reference application's
    (fuzz/ffi/libpng_app.c, docs/PLAN.md, "The reference application"): png_get_IHDR, and on the
-   first call only png_start_read_image (a second call is an error: pngread.c:212-215, and a late
-   IDAT makes the info callback run again), preceded by png_set_interlace_handling when the
-   program asked for it (pngtrans.c:126-138). Each later info callback is an event too.
+   first call only png_start_read_image, preceded by png_set_interlace_handling when the program
+   asked for it (pngtrans.c:126-138). A late IDAT can invoke the info callback again
+   (pngpread.c:203-237, 269-278). A second start would call png_app_error (pngread.c:209-215),
+   which warns after SETBENIGN 1 (pngset.c:1936-1938, pngerror.c:350-356). Each later info
+   callback is an event too.
 
-   The instructions run in a loop around setjmp. An error function that returns would let libpng
-   go on (png_error, pngerror.c:38-49, calls the default handler, which aborts the process, when
-   it does), so the error function records its event and calls png_longjmp (pngerror.c:671-691),
-   which returns to the setjmp of run_program. Without RESUME that ends the program. With RESUME
+   The instructions run in a loop around setjmp. If a custom error function returns, png_error
+   calls the default handler (pngerror.c:38-49), which calls png_longjmp (pngerror.c:657-668).
+   That jumps to the installed target and aborts if control reaches its fallback
+   (pngerror.c:671-691). The error function here records its event and calls png_longjmp to
+   return to the setjmp of run_program. Without RESUME that ends the program. With RESUME
    the loop goes on with the next instruction, and the piece the failing FEED was given is spent.
    Everything the loop and the callbacks share lives in the heap (vm_state): automatic variables
    that change between setjmp and longjmp are indeterminate afterwards (C11 7.13.2.1).
@@ -53,8 +56,7 @@
 static const unsigned char pass_inc[7] = {8, 8, 4, 4, 2, 2, 1};
 
 /* The chunks the oracle does not interpret: a warning whose text starts with the name and `: `
-   is dropped (docs/PLAN.md, "The VM", "Normalisation"; Png.Oracle.Vm.skippedChunks), and so is
-   any other warning raised while one of them is the chunk libpng handles (in_skipped_chunk). */
+   is dropped (docs/PLAN.md, "The VM", "Normalisation"; Png.Oracle.Vm.skippedChunks). */
 static const char *const skipped_chunks[] = {
     "cHRM", "cICP", "cLLI", "eXIf", "gAMA", "hIST", "iCCP", "iTXt", "mDCV", "oFFs",
     "pCAL", "pHYs", "sBIT", "sCAL", "sPLT", "sRGB", "tEXt", "tIME", "zTXt"};
@@ -319,27 +321,6 @@ static int is_skipped_warning(png_const_charp message)
     return 0;
 }
 
-/* Whether the chunk libpng is handling is one of the same 19: png_ptr->chunk_name, set when the
-   chunk header is read (pngrutil.c:198, pngpread.c:417), names them as pngpriv.h:892-918 does.
-   png_chunk_warning writes that name in front of its message (pngerror.c:443-452), but a handler
-   can also use png_warning, which writes none: the sPLT handler does, "sPLT chunk has bad length"
-   and four more (pngrutil.c:1586, 1621, 1635, 1644, 1655), and the first minute of fuzzing found
-   them. The oracle skips these chunks and says nothing of them but a CRC error, which has the
-   prefix, so what libpng says while it handles one of them is dropped whatever its text: the
-   rule of the PLAN, for the warnings it did not think of. */
-static int in_skipped_chunk(png_const_structrp png_ptr)
-{
-    switch (png_ptr->chunk_name) {
-    case png_cHRM: case png_cICP: case png_cLLI: case png_eXIf: case png_gAMA: case png_hIST:
-    case png_iCCP: case png_iTXt: case png_mDCV: case png_oFFs: case png_pCAL: case png_pHYs:
-    case png_sBIT: case png_sCAL: case png_sPLT: case png_sRGB: case png_tEXt: case png_tIME:
-    case png_zTXt:
-        return 1;
-    default:
-        return 0;
-    }
-}
-
 /* png_error calls this (pngerror.c:38-49); it must not return, so the event is recorded and
    control goes back to the setjmp of run_program (or of png_create_png_struct, while the read
    struct is made). */
@@ -357,12 +338,12 @@ static void vm_error(png_structp png_ptr, png_const_charp message)
     png_longjmp(png_ptr, 1);
 }
 
-/* png_warning calls this (pngerror.c:176-185): the warnings the oracle mirrors are events. */
+/* png_warning calls this (pngerror.c:176-185): record warnings that pass the prefix filter. */
 static void vm_warning(png_structp png_ptr, png_const_charp message)
 {
     vm_state *vm = png_get_error_ptr(png_ptr);
 
-    if (vm->recording && !is_skipped_warning(message) && !in_skipped_chunk(png_ptr))
+    if (vm->recording && !is_skipped_warning(message))
         put_text(vm, 4, message);
 }
 
@@ -503,12 +484,13 @@ static void feed(vm_state *vm, size_t n)
    byte that is no opcode, an operand cut short (Png.Oracle.Vm.decodeOp). */
 static int step(vm_state *vm)
 {
-    const uint8_t *p = vm->prog + vm->pc;
+    const uint8_t *p;
     size_t left = vm->prog_len - vm->pc;
     png_structp png_ptr = vm->png_ptr;
 
     if (left == 0)
         return 0;
+    p = vm->prog + vm->pc;
     switch (p[0]) {
     case 0x01: /* FEED n */
         if (left < 3)
@@ -600,7 +582,7 @@ int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t siz
     vm_state *vm;
     png_structp png_ptr;
     png_infop info_ptr;
-    int status = VM_OK;
+    int status = VM_FAILED;
 
     if (trace == NULL || trace_len == NULL)
         return VM_FAILED;
@@ -626,21 +608,18 @@ int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t siz
     png_ptr = png_create_read_struct_2(PNG_LIBPNG_VER_STRING, vm, vm_error, vm_warning, vm,
                                        vm_malloc, vm_free);
     info_ptr = png_ptr != NULL ? png_create_info_struct(png_ptr) : NULL;
-    if (info_ptr == NULL) {
-        vm->destroying = 1;
-        png_destroy_read_struct(&png_ptr, NULL, NULL);
-        finish(vm);
-        return VM_FAILED;
+    if (info_ptr != NULL) {
+        vm->png_ptr = png_ptr;
+        vm->info_ptr = info_ptr;
+        png_set_progressive_read_fn(png_ptr, vm, vm_info, vm_row, vm_end);
+
+        vm->recording = 1;
+        run_program(vm);
+        vm->recording = 0;
+        status = VM_OK;
     }
-    vm->png_ptr = png_ptr;
-    vm->info_ptr = info_ptr;
-    png_set_progressive_read_fn(png_ptr, vm, vm_info, vm_row, vm_end);
 
-    vm->recording = 1;
-    run_program(vm);
-    vm->recording = 0;
-
-    /* The end of every path (pngread.c:831-855): libpng's own cleanup of what is left. */
+    /* libpng's cleanup also accepts either struct being NULL (pngread.c:831-855, png.c:398-411). */
     vm->destroying = 1;
     png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
     vm->destroying = 0;
@@ -649,11 +628,9 @@ int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t siz
         show_live_blocks(vm);
         unit_fail("push-vm: libpng leaked memory");
     }
-    free_blocks(vm);
-
-    if (vm->nomem) {
+    if (vm->nomem)
         status = VM_FAILED;
-    } else {
+    if (status == VM_OK) {
         /* A trace of no event is a buffer all the same. */
         *trace = vm->trace != NULL ? vm->trace : malloc(1);
         if (*trace == NULL) {

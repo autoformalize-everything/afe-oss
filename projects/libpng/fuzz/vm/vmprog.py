@@ -37,7 +37,7 @@ can choose and what libpng does differently for it:
   late-idat                 an IDAT after another chunk: the info callback runs again
   crc-                      SETCRC with each action (0 to 5, for both kinds of chunk), on a datastream
                             with a wrong CRC in an ancillary chunk and in the IDAT; SETCRC in the
-                            middle of the stream
+                            middle of the stream, including a setting warning after tEXt
   limits-, chunkcache-, chunkmalloc-, benign-    one setting each
   error-, resume-           an error ends the run; RESUME goes on feeding libpng after it
   palette-, compressed-, skipped-, iend-, filters-    the end event with a palette and tRNS; a block
@@ -366,15 +366,15 @@ def seeds() -> dict[str, bytes]:
         out[name] = harness_input(prog, stream)
 
     # The same image in different pieces: whole, a byte at a time, the signature and two bytes of
-    # the IHDR's header and then pieces that cut the header elsewhere, the zlib header, an IDAT
-    # that comes in four chunks, two of them empty.
+    # the IHDR's header and then pieces that cut the header elsewhere, the zlib header, and five
+    # IDAT chunks with payload lengths 0, 5, 0, 4 and 8 (png-3.md §11.2.3).
     add("whole-gray2", program(feedall()), gray2)
     add("bytes-gray2", program(*chunked(1, len(gray2))), gray2)
     add("pieces-header", program(feed(10), feed(3), feed(0), feed(4), feed(1), feedall()), gray2)
     add("pieces-zlib-header", program(feed(8 + 25 + 8 + 1), feed(1), feed(0), feed(5), feed(3),
                                       feedall()), gray2)
-    four = gray_image(2, 2, sizes=(0, 5, 0, 4))
-    add("bytes-idat-chunks", program(*bytewise(len(four))), four)
+    split_idat = gray_image(2, 2, sizes=(0, 5, 0, 4))
+    add("bytes-idat-chunks", program(*bytewise(len(split_idat))), split_idat)
 
     # A wrong Adler-32 in the IDAT that completes the image: whole, and a byte at a time.
     adler = datastream(ihdr(2, 2, 8, 0), chunk(b"IDAT", z2[:-4] + bytes([18, 52, 86, 120])), iend())
@@ -411,9 +411,16 @@ def seeds() -> dict[str, bytes]:
                                    "quiet-use", "no-change")):
         add(f"crc-{name}", program(setcrc(action, action), feedall()), crc)
     add("crc-mid-stream", program(feed(33), setcrc(3, 3), feedall()), crc)
+    # The first feed ends at the tEXt CRC (png-3.md §5.3, §11.3.3.2). SETCRC then warns without
+    # a chunk-name prefix (pngrtran.c:65-67), so the warning stays in the trace.
+    through_text = datastream(ihdr(2, 2, 8, 0), chunk(b"tEXt", b"Title\0one"))
+    add("crc-warning-after-text",
+        program(feed(len(through_text)), setcrc(CRC_WARN_DISCARD, CRC_DEFAULT), feedall()),
+        through_text + chunk(b"IDAT", z2) + iend())
 
-    # The limits (the image is 2x2), the chunk cache and the chunk malloc limit (the second tEXt does
-    # not fit; the one tEXt is 48 bytes), benign errors off (the Adler-32 is an error then).
+    # The image is 2x2. A cache limit of 1 skips both tEXt chunks (pngrutil.c:2394-2408).
+    # The 48-byte tEXt payload exceeds the malloc limit. With benign errors off, the bad Adler-32
+    # raises an error.
     add("limits-tiny", program(setlimits(1, 1), feedall()), gray2)
     add("limits-height", program(setlimits(2, 1), feedall()), gray2)
     two = datastream(ihdr(2, 2, 8, 0), chunk(b"tEXt", b"Title\0one"), chunk(b"tEXt", b"Author\0two"),

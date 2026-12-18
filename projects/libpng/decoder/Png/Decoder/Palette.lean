@@ -76,11 +76,13 @@ def triples : List UInt8 → Nat → Array Rgb → Array Rgb
   | _, _, acc => acc
 
 /-- The PLTE chunk with data `data` in an image with header `h` (`png-3.md §11.2.2`), under the
-quirks `q`. -/
+quirks `q`. A colour type other than 0, 2, 3, 4 and 6 (`parse` never gives one) rejects it, as in
+`Png.Spec.Palette`. -/
 def plte (q : Quirks) (h : Header) (data : List UInt8) : Disposition (List Rgb) :=
   let len := data.length
   if h.colorType = 0 ∨ h.colorType = 4 then
     if q.ignorePlteInGrey then .drop else .reject
+  else if h.colorType ≠ 2 ∧ h.colorType ≠ 3 ∧ h.colorType ≠ 6 then .reject
   else if len = 0 then .reject
   else if 768 < len ∨ len % 3 ≠ 0 then
     if h.colorType = 3 then .reject
@@ -132,13 +134,15 @@ def samplesInRange (d : Nat) : List UInt8 → Bool
   | _ => true
 
 /-- Whether the bKGD chunk with data `data` in an image with header `h` is kept
-(`png-3.md §11.3.4.1`), under the quirks `q`. -/
+(`png-3.md §11.3.4.1`), under the quirks `q`. Never for a colour type other than 0, 2, 3, 4
+and 6 (`parse` never gives one), as in `Png.Spec.Palette`. -/
 def bkgd (q : Quirks) (h : Header) (data : List UInt8) : Bool :=
   let ok (n : Nat) : Bool :=
     data.length == n && (!q.ignoreUnmaskedBkgd || samplesInRange h.bitDepth data)
   match h.colorType with
   | 3 => data.length == 1
   | 2 | 6 => ok 6
-  | _ => ok 2
+  | 0 | 4 => ok 2
+  | _ => false
 
 end Png.Decoder.Palette

@@ -52,3 +52,7 @@ result's summary.
 `projects/libpng/tools/check-task.sh spec/scanline` must pass too: `checks/spec/scanline.lean` states what this
 task provides, under the names other tasks import. Do not edit it; if it is wrong, say so in your
 result's `debug`.
+
+Note (2026-12-18): `checks/spec/scanline.lean` now opens `Png.Spec` as well, so that `Header`
+names the spec's header structure `Png.Spec.Header` (there is no `Png.Spec.Header.Header`;
+STYLE.md). A Scanline.lean that passed the check with that one line changed needs no other change.

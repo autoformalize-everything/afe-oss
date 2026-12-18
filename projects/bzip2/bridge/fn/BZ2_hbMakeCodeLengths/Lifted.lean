@@ -541,9 +541,9 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32)
     : M (Step Label Unit) := do
-  let i ← alloca 1040
-  let i17 ← alloca 2064
-  let i18 ← alloca 2064
+  let i ← alloca E 1040
+  let i17 ← alloca E 2064
+  let i18 ← alloca E 2064
   pure (.jump (.bb19 (Bits.ofBitVec (0 : BitVec 32)) arg arg14 arg15 arg16 i i17 i18))
 
 /-- Block `bb19`. -/

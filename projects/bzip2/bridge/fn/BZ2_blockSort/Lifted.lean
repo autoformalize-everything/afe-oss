@@ -174,7 +174,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
-  let i ← alloca 4
+  let i ← alloca E 4
   let i3 ← gep arg [56]
   let i4 ← loadPtr i3 8
   let i5 ← gep arg [64]

@@ -353,9 +353,22 @@ theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {p :
   simp only [hv, Option.getD_some]
   rfl
 
-theorem run_alloca (n : Nat) (m : Mem) :
-    (alloca n).run m = .ok (.mem m.size 0,
-      m.push { bytes := Array.replicate n .undef, kind := .stack }) :=
+/-- **`alloca` within the room**: a new stack object at the address the `Env`'s placement gives it,
+`E.stackPlace m n`, whatever that is. -/
+theorem run_alloca (E : Env) (n : Nat) (m : Mem) (h : Mem.stackUse m + Mem.reserve n ≤ E.stack) :
+    (alloca E n).run m = .ok (.mem m.size 0,
+      m.push { bytes := Array.replicate n .undef, kind := .stack,
+               addr := some (E.stackPlace m n) }) := by
+  unfold alloca
+  simp only [run_bind, run_get, h, ↓reduceIte]
+  rfl
+
+/-- **`alloca` past the room** stops with `Stop.stack`, never with UB. -/
+theorem run_alloca_stack (E : Env) (n : Nat) (m : Mem)
+    (h : ¬ Mem.stackUse m + Mem.reserve n ≤ E.stack) :
+    (alloca E n).run m = .error .stack := by
+  unfold alloca
+  simp only [run_bind, run_get, h, ↓reduceIte]
   rfl
 
 theorem run_frame {α : Type} (x : M α) (m : Mem) (a : α) (m' : Mem)

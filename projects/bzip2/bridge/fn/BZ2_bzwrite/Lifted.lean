@@ -42,7 +42,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
-  let i ← alloca 4
+  let i ← alloca E 4
   let _ ← E.call "BZ2_bzWrite" [.ptr i, .ptr arg, .ptr arg1, .int 32 arg2]
   let i3 ← load 32 i 4
   let i4 := (Bits.eq i3 (Bits.ofBitVec (0 : BitVec 32)))

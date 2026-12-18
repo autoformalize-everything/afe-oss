@@ -207,9 +207,9 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg10 : Bits 32) (arg11 : Ptr) (arg12 : Bits 32)
     : M (Step Label Ptr) := do
-  let i ← alloca 4
-  let i13 ← alloca 5000
-  let i14 ← alloca 10
+  let i ← alloca E 4
+  let i13 ← alloca E 5000
+  let i14 ← alloca E 10
   let i15 := i14
   let _ ← memset i15 (Bits.ofBitVec (0 : BitVec 8)) (Bits.ofBitVec (10 : BitVec 64))
   let i16 ← ptrEq E arg11 Ptr.null

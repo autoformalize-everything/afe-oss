@@ -143,6 +143,10 @@ inductive Stop where
   | fuel
   /-- The program called `exit` with this status. -/
   | exit (status : Int)
+  /-- The stack ran out: an `alloca` would take `Mem.stackUse` past `Env.stack`. A resource stop,
+  like `fuel`, and never `ub`: running out of stack is not a property of the program's values, and
+  C does not define it. -/
+  | stack
   deriving Repr, DecidableEq, Inhabited
 
 /-- A pointer value. -/
@@ -361,6 +365,54 @@ inductive Val where
   | void
   deriving Inhabited
 
+/-! ## The stack as a resource
+
+The stack objects (`alloca`) of a run take room, and the room is the `Env`'s to provide, as an
+operating system reserves a thread's stack (`Env.stack`). What an object takes is what the layout
+reserves for it (`Mem.reserve`): its size rounded up to a multiple of 16, and at least one byte
+more (the gap that keeps a one-past pointer from being the next object's address, C11 6.5.9p6).
+`Mem.stackUse m` adds it up for the live stack objects of `m`. A stack object that has died
+(`frame`) takes nothing, and its address is free for a later object (`Placement`, below). -/
+
+/-- What the layout reserves for an object of `n` bytes: `n` rounded up to a multiple of 16, with a
+gap of at least one byte (the next multiple of 16 *strictly* above `n`). -/
+def Mem.reserve (n : Nat) : Nat := 16 * (n / 16 + 1)
+
+/-- The size of object `b` of `m` if it is a live stack object, and `none` for any other object
+(a dead one, a global, a heap block) or none at all. -/
+def Mem.stackSize (m : Mem) (b : Nat) : Option Nat :=
+  match m[b]? with
+  | some o => if o.live = true ∧ o.kind = .stack then some o.bytes.size else none
+  | none => none
+
+/-- The bytes the live stack objects of `m` take, each as the layout reserves it. A dead one takes
+none. -/
+def Mem.stackUse (m : Mem) : Nat :=
+  ((List.range m.size).map fun b => ((Mem.stackSize m b).map Mem.reserve).getD 0).sum
+
+/-- `m'` goes on from `m` with the same live stack objects: every object of `m` is there (and maybe
+more), and the live stack objects, with their sizes, are the same ones. A call that uses no stack of
+the semantics' objects leaves memory so (`Env.CallsFit`). -/
+def Mem.Same (m m' : Mem) : Prop :=
+  m.size ≤ m'.size ∧ ∀ b, Mem.stackSize m' b = Mem.stackSize m b
+
+/-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
+abbrev Placement := Mem → Nat → Nat
+
+namespace Placement
+
+/-- The top of the stack's region of the address space (`2 ^ 61`). The region is
+`[stackTop - E.stack, stackTop)`: an operating system reserves it for the thread's stack, and a
+heap that stays out of it leaves the stack room whatever the heap holds (`Env.stack`). -/
+def stackTop : Nat := 2 ^ 61
+
+/-- The stack grows down from `stackTop`: a new stack object goes just below the live ones. A
+frame that returns gives its bytes back (the live ones are fewer), so a later frame's objects take
+the addresses of the dead ones. -/
+def lifo : Placement := fun m n => stackTop - (Mem.stackUse m + Mem.reserve n)
+
+end Placement
+
 /-- What the lifted code needs from outside itself. -/
 structure Env where
   /-- The address of each global variable, by name (`file:name` for a file's private ones). -/
@@ -377,6 +429,20 @@ structure Env where
   quantifies over this like the rest of `Env`; one that relies on a quirk says so in a hypothesis
   `E.quirks.<name> = true`. -/
   quirks : Quirks := Quirks.strict
+  /-- The bytes available to stack objects: what is left of the thread's stack. An `alloca` that
+  would take `Mem.stackUse` past it stops with `Stop.stack`; every theorem states how much of it its
+  function needs (`StackRoom`). The default is 8 MiB, a usual thread stack. These are bytes of the
+  semantics' objects, as the layout reserves them (`Mem.reserve`), not of the machine stack: a
+  compiled frame also holds saved registers and spills, and can drop objects that live in
+  registers. -/
+  stack : Nat := 8 * 2 ^ 20
+  /-- Where `alloca` puts a stack object, given the memory before it: chosen by the `Env`, recorded
+  in the object (`Obj.addr`) and kept after the object dies. The placement must give a legal address
+  (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within `stack`, whatever
+  the heap holds (`Placement.StackLegal`, `Proofs/Layout.lean`): the stack's room is the `Env`'s to
+  provide. `alloca` does not check it, so a theorem needs nothing of the placement but the room
+  (`StackRoom`), and holds for every placement. The default is `Placement.lifo`. -/
+  stackPlace : Placement := Placement.lifo
 
 /-! ## Addresses
 
@@ -416,6 +482,25 @@ def Mem.addrOf (base : Nat) (m : Mem) (b : Nat) : Nat :=
 
 /-- The address of object `b` in `m`, from `E.addrBase`. -/
 def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat := Mem.addrOf E.addrBase m b
+
+/-- **Room for `X` more bytes of stack objects** in `m`: what the live ones take, and `X`, are within
+`E.stack`. A function that needs at most `X` bytes of stack never stops with `Stop.stack` when
+called with `StackRoom E m X` (its `<f>_stack` theorem). -/
+def StackRoom (E : Env) (m : Mem) (X : Nat) : Prop := Mem.stackUse m + X ≤ E.stack
+
+/-- **The calls of `E` to the functions `P` names use no stack of the semantics' objects.** The
+bound of a function (`<f>_stack`) counts the stack objects of its own code; a call hands control to
+another function, which has a bound of its own (`StackRoom E m X` with the callee's `X`, and the
+caller's `X` includes it). `CallsFit E P` is what a caller's `<f>_stack` theorem assumes of a
+callee whose bound is 0, the code outside the library and the library functions that allocate no
+stack object alike: with room (`StackRoom E m 0`) a call to `f` with `P f` never stops with
+`Stop.stack`, and when it returns, the memory has every object it had and the live stack objects
+are the ones it started with (`Mem.Same`). Nothing in `E.call` makes this true, so a theorem about a function that makes calls states
+it; the theorems of a function that makes none do not. -/
+def Env.CallsFit (E : Env) (P : String → Prop) : Prop :=
+  ∀ f, P f → ∀ (args : List Val) (m : Mem), StackRoom E m 0 →
+    (E.call f args).run m ≠ .error .stack ∧
+    ∀ r m', (E.call f args).run m = .ok (r, m') → Mem.Same m m'
 
 /-! ## Blocks and fuel -/
 
@@ -591,11 +676,17 @@ def gep (p : Ptr) (ds : List Int) : M Ptr := do
   | .noprov => ub "pointer arithmetic on a pointer without provenance (inttoptr)"
   | .invalid => ub "pointer arithmetic on an invalid pointer (changed in place)"
 
-/-- `alloca`: a fresh stack object of `n` bytes, no bit of which is defined. -/
-def alloca (n : Nat) : M Ptr := do
+/-- `alloca`: a fresh stack object of `n` bytes, no bit of which is defined, at the address the
+`Env`'s placement gives it (recorded in the object, as the address of a dead object stays what it
+was). If the live stack objects and this one would take more than `E.stack`, the run stops with
+`Stop.stack`: a resource stop, never `Stop.ub`. Within the room it always succeeds: the address is
+`E.stackPlace`'s, which must be a legal one (`Env.stackPlace`). -/
+def alloca (E : Env) (n : Nat) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.replicate n .undef, kind := .stack })
-  pure (.mem m.size 0)
+  if Mem.stackUse m + Mem.reserve n ≤ E.stack then
+    set (m.push { bytes := Array.replicate n .undef, kind := .stack, addr := some (E.stackPlace m n) })
+    pure (.mem m.size 0)
+  else throw .stack
 
 /-- End the lifetime of stack objects numbered `n` or more (C11 6.2.4p2). -/
 def killStack (n : Nat) (m : Mem) : Mem :=
@@ -771,9 +862,6 @@ so it stays the block's address after `free`, and a later allocation may be give
 meets them under the sufficient space condition `Placement.Room`. A theorem takes the memory
 as it is, with whatever addresses its objects carry, so it holds
 however the allocator reuses memory; a theorem that needs a fact about addresses states it. -/
-
-/-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
-abbrev Placement := Mem → Nat → Nat
 
 namespace Placement
 

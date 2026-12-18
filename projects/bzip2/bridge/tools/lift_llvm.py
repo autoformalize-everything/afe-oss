@@ -1050,7 +1050,7 @@ class Emitter:
         if op == "alloca":
             if ins.extra["align"] > 16:
                 raise LiftError(f"alloca aligned beyond 16: {ins.text}")
-            return True, f"alloca {self.mod.size_align(ins.extra['alloc'])[0]}"
+            return True, f"alloca E {self.mod.size_align(ins.extra['alloc'])[0]}"
         if op == "call":
             callee = ins.extra["callee"]
             if callee.startswith("llvm."):

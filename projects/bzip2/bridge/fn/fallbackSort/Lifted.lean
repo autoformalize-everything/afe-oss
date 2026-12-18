@@ -625,8 +625,8 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg20 : Ptr) (arg21 : Ptr) (arg22 : Bits 32) (arg23 : Bits 32)
     : M (Step Label Unit) := do
-  let i ← alloca 1028
-  let i24 ← alloca 1024
+  let i ← alloca E 1028
+  let i24 ← alloca E 1024
   let i25 := arg20
   let i26 := (Bits.sle (Bits.ofBitVec (4 : BitVec 32)) arg23)
   if (← i26.branch) then

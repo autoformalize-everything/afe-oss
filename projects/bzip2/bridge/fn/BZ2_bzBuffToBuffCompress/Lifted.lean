@@ -114,7 +114,7 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Ptr) (arg4 : Bits 32) (arg5 : Bits 32)
     (arg6 : Bits 32) (arg7 : Bits 32) : M (Step Label (Bits 32)) := do
-  let i ← alloca 80
+  let i ← alloca E 80
   let i8 ← ptrEq E arg Ptr.null
   let i10 ← ptrEq E arg2 Ptr.null
   let or_cond := (i8 ||| i10)

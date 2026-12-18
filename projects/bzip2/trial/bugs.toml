@@ -190,9 +190,9 @@ end of its lifetime (6.2.4p2), and J.2 lists the use of such a value.
 
 Run (bridge): bridge/fn/BZ2_bzCompressEnd/Example.lean lays out the stream, its state and the owner's \
 object as a memory. With that object alive, or the owner null, the lifted function returns \
-BZ_PARAM_ERROR (lines 69-70). With its lifetime ended it stops with `UB: comparison of a pointer to an \
-object whose lifetime ended (C11 6.2.4p2; defined under quirk cmpDeadPtr)` (line 72), and \
-`dead_owner_not_bad` (lines 88-94) shows that the premise of the parameter-error theorem does not hold \
+BZ_PARAM_ERROR (lines 70-71). With its lifetime ended it stops with `UB: comparison of a pointer to an \
+object whose lifetime ended (C11 6.2.4p2; defined under quirk cmpDeadPtr)` (line 73), and \
+`dead_owner_not_bad` (lines 89-95) shows that the premise of the parameter-error theorem does not hold \
 there, which is why bridge/results/BZ2_bzCompressEnd.toml asks for a usable owner. The other three functions lift the same \
 comparison, a `ptrNe` of the loaded owner and the argument (bridge/fn/BZ2_bzCompress/Lifted.lean:229, \
 bridge/fn/BZ2_bzDecompress/Lifted.lean:252, bridge/fn/BZ2_bzDecompressEnd/Lifted.lean:151; \

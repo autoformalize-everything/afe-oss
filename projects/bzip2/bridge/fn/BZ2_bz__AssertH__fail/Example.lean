@@ -5,7 +5,7 @@ import fn.BZ2_bz__AssertH__fail.Spec
 
 An `Env` and a memory that meet every hypothesis of `assertHFail_exits`, so that the theorem is
 not vacuous. Object 0 is `stderr`, holding a pointer to object 1, the stream. In `env`,
-`BZ2_bzlibVersion` is its own lifted code, `fprintf` returns 0 and changes nothing (a stand-in:
+`BZ2_bzlibVersion` is its own lifted code, `fprintf` returns 0 without changing memory (a stand-in:
 the bridge has no model of the C library's `fprintf`), and `exit` is the track's (`Libc.ext`).
 `callees`, `io_mem` and `stderr_holds` check the hypotheses, with `Io` the property that the stream
 `stderr` holds may be used (`Usable`: what `callExt` needs of `fprintf`'s first argument), `exits`
@@ -33,13 +33,16 @@ def base : Env where
   arb _ := 0
 
 /-- The `Env` of the example: `BZ2_bzlibVersion` is its lifted code with one block of fuel,
-`fprintf` returns 0 and changes nothing, and `exit` and the rest are `Libc.ext`'s. -/
-def env : Env :=
+`fprintf` returns `v` without changing memory, and `exit` and the rest are `Libc.ext`'s. -/
+def withResult (v : Bits 32) : Env :=
   { base with
     call := fun f args =>
       if f = "BZ2_bzlibVersion" then Fn.BZ2_bzlibVersion.entry base 1 args
-      else if f = "fprintf" then pure (.int 32 0)
+      else if f = "fprintf" then pure (.int 32 v)
       else Libc.ext (fun g _ => ub s!"{g} called") f args }
+
+/-- A fully defined return value, as in the original model. -/
+def env : Env := withResult 0
 
 /-- The memory: `stderr` (object 0) holds a pointer to object 1, the stream. -/
 def mem : Mem :=
@@ -75,13 +78,13 @@ theorem io_mem : Io mem := by
   exact ⟨_, rfl, rfl⟩
 
 /-- `env` meets `Callees` for every `errcode`, with `Io` as above. -/
-theorem callees (arg : BitVec 32) : Callees env Io arg where
+theorem callees (arg : BitVec 32) (v : Bits 32) : Callees (withResult v) Io arg where
   version := by
-    have h : env.call "BZ2_bzlibVersion" = Fn.BZ2_bzlibVersion.entry base 1 := rfl
+    have h : (withResult v).call "BZ2_bzlibVersion" = Fn.BZ2_bzlibVersion.entry base 1 := rfl
     rw [h]
     exact Fn.BZ2_bzlibVersion.entry_spec base 1 le_rfl
   fprintf1 := fun m s hio hs => by
-    refine ⟨0, m, ?_, hio, s, hs⟩
+    refine ⟨v, m, ?_, fun _ => ⟨hio, s, hs⟩⟩
     rw [run_callExt]
     · rfl
     · intro a ha
@@ -92,7 +95,7 @@ theorem callees (arg : BitVec 32) : Callees env Io arg where
       · rfl
       · trivial
   fprintf2 := fun _ m s hio hs => by
-    refine ⟨0, m, ?_⟩
+    refine ⟨v, m, ?_⟩
     rw [run_callExt]
     · rfl
     · intro a ha
@@ -100,13 +103,13 @@ theorem callees (arg : BitVec 32) : Callees env Io arg where
       rcases ha with rfl | rfl
       · exact hio s hs
       · trivial
-  exit := fun m => exit_libc env (fun g _ => ub s!"{g} called") rfl m
+  exit := fun m => exit_libc (withResult v) (fun g _ => ub s!"{g} called") rfl m
 
 /-- What `assertHFail_exits` says of this call: with three blocks of fuel or more, the run ends
 with `exit(3)`, whatever `errcode`. -/
 theorem exits (arg : BitVec 32) (fuel : Nat) :
     (lifted env (fuel + 3) arg).run mem = .error (.exit 3) :=
-  assertHFail_exits env Io arg (callees arg) mem _ io_mem stderr_holds fuel
+  assertHFail_exits env Io arg (callees arg 0) mem _ io_mem stderr_holds fuel
 
 /-- How the run with `fuel` blocks of fuel in the memory `m` stops, if it does not return. -/
 def outcomeIn (m : Mem) (fuel : Nat) (arg : BitVec 32) : Option Stop :=
@@ -150,6 +153,20 @@ def memChanged : Mem :=
 #guard outcomeIn memChanged 3 1007 ==
   some (.ub "use in an argument of external function fprintf of an invalid pointer (changed in \
     place: stricter than C)")
+
+/-- Both ignored `fprintf` results can be entirely undefined. -/
+example : (lifted (withResult (Bits.undef 0)) 3 1007).run mem = .error (.exit 3) :=
+  assertHFail_exits (withResult (Bits.undef 0)) Io 1007 (callees 1007 (Bits.undef 0))
+    mem (.mem 1 0) io_mem stderr_holds 0
+
+/-- The old assumptions allow `Io := fun _ => True` for this stub. The unchecked
+`fprintf` returns a defined integer and preserves every memory and hence `StderrHolds`. -/
+theorem old_fprintf (args : List Val) (m : Mem) :
+    (env.call "fprintf" args).run m = .ok (.int 32 0, m) := rfl
+
+/-- The dead-stream run still meets the old load hypothesis. -/
+theorem dead_stderr_holds : StderrHolds env.glob memDead (.mem 1 0) :=
+  ⟨0, 0, _, rfl, rfl, rfl, le_rfl, by decide, rfl, rfl⟩
 
 /-- In the layout of the differential test (`bridge/tests/RunLibrary.lean`: the globals at
 `globalAddr Globals.all fun _ => .null`), `stderr` is null, so the run is undefined behaviour at

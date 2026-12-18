@@ -1,4 +1,4 @@
-import fn.myfeof.Lifted
+import fn.myfeof.Proof
 
 /-!
 # What `callExt` makes undefined behaviour in `myfeof`
@@ -10,7 +10,7 @@ and the character `fgetc` returns must have every bit defined. The lifted code n
 `f`, so nothing else in `myfeof` would stop a run that breaks them.
 
 Here the lifted `myfeof` runs in an environment whose `fgetc` returns a character `c` and whose
-`ungetc` returns 0. Each `#guard` says how the run stops or what it returns: a stream that may
+`ungetc` returns a chosen integer. Each `#guard` checks a run. A stream that may
 not be used, or a character with an undefined bit, is undefined behaviour; the nearest case with a
 live stream and a defined character returns.
 -/
@@ -20,14 +20,14 @@ namespace Bzip2.Bridge.Fn.myfeof.Example
 open Bzip2.Bridge
 
 /-- An environment whose `fgetc` returns the character `c` (and ends the lifetime of object `kill`,
-as `fclose` would), and whose `ungetc` returns 0. -/
-def env (c : Bits 32) (kill : Option Nat := none) : Env where
+as `fclose` would), and whose `ungetc` returns `u`. -/
+def env (c : Bits 32) (kill : Option Nat := none) (u : Bits 32 := 0) : Env where
   glob _ := .null
   call f _ :=
     if f = "fgetc" then do
       kill.forM fun b => modify fun m => m.modify b fun o => { o with live := false }
       pure (.int 32 c)
-    else if f = "ungetc" then pure (.int 32 0)
+    else if f = "ungetc" then pure (.int 32 u)
     else ub s!"{f} called"
   arb _ := 0
 
@@ -87,5 +87,21 @@ def eof : Bits 32 := Bits.ofBitVec (BitVec.ofInt 32 (-1))
   some (.ub "undefined bit in a branch condition")
 #guard stop (env (Bits.undef 0)) stream == some (.ub "undefined bit in a branch condition")
 #guard stop (env ⟨64, 0xFFFFFFFF, .none⟩) stream == none
+
+/-- The safety theorem itself covers an undefined `ungetc` result. -/
+theorem ignores_ungetc : Callees (env charA none (Bits.undef 0)) (.mem 0 0) stream :=
+  ⟨charA, stream, rfl, rfl, fun _ => ⟨Bits.undef 0, stream, rfl⟩⟩
+
+#guard result (env charA none (Bits.undef 0)) stream == some 0
+
+/-- The old, unchecked calls both return normally on the dead-stream input. -/
+theorem old_calls (kill : Option Nat) (m : Mem)
+    (h : ((env charA kill).call "fgetc" [.ptr (.mem 0 0)]).run m = .ok (.int 32 charA, dead)) :
+    ((env charA kill).call "fgetc" [.ptr (.mem 0 0)]).run m = .ok (.int 32 charA, dead) ∧
+    ((env charA kill).call "ungetc" [.int 32 charA, .ptr (.mem 0 0)]).run dead =
+      .ok (.int 32 0, dead) := ⟨h, rfl⟩
+
+example := old_calls none dead rfl
+example := old_calls (some 0) stream rfl
 
 end Bzip2.Bridge.Fn.myfeof.Example

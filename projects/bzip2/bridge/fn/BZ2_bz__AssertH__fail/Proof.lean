@@ -22,14 +22,15 @@ exiting with status 3.
   (`StderrHolds`) and that has the property `Io`, under `Callees`, the run with three blocks of
   fuel or more ends in `exit(3)`.
 * `assertHFail_safe` (L1): the same, in the form `bridge/AGENTS.md` gives.
-* `run_loadPtr_stderr` and `stderr_of_run_loadPtr`: `StderrHolds` is exactly what the code's
-  first instruction, the load of `stderr`, needs; `assertHFail_stderr_null`: with `stderr` null,
+* `run_loadPtr_stderr` and `stderr_of_run_loadPtr` describe the first load. Malformed bytes
+  yield an invalid pointer. By `assertHFail_stderr_null`, with `stderr` null,
   as the differential test lays out the C library's globals, that load is undefined behaviour.
 * `exit_libc`: the track's `exit` (`Libc.ext`) is what `Callees.exit` asks of `exit`.
 
 What is assumed of the callees (`Callees`): `BZ2_bzlibVersion` meets the spec its own task proved
-(`fn/BZ2_bzlibVersion/Spec.lean`); each `fprintf` returns an `int`, and the first leaves `stderr`
-holding a stream; `exit(3)` ends the run. `fprintf` is the C library's: the bridge has no model
+(`fn/BZ2_bzlibVersion/Spec.lean`); each `fprintf` returns an `int`, and if the second is needed,
+the first leaves `stderr` holding a stream. The results may be undefined. `exit(3)` ends the run.
+`fprintf` is the C library's: the bridge has no model
 of it, so it is whatever the `Env` says. `Io` stands for what it needs of the memory (its `FILE`,
 its buffers, the strings it reads) and keeps: the theorems hold for every `Io`. The calls are
 `callExt`'s, which makes a call whose pointer argument is into a dead object undefined behaviour
@@ -156,17 +157,18 @@ structure Callees (E : Env) (Io : Mem → Prop) (arg : BitVec 32) : Prop where
   /-- The first `fprintf` (`bzlib.c:43-54`): called as the code calls it, on the stream `stderr`
   holds, with the report's format string `bzlib.c:.str`, `errcode` and `BZ_VERSION`'s address,
   from a memory that has `Io` and where `stderr` holds a stream, it returns an `int`, and the
-  memory after it has `Io` and `stderr` holds a stream (any) in it. -/
-  fprintf1 : ∀ m s, Io m → StderrHolds E.glob m s → ∃ (v : BitVec 32) (m' : Mem),
+  memory after it must have `Io` and a readable `stderr` only on the path to the second
+  call. Neither `fprintf` result needs any defined bits. -/
+  fprintf1 : ∀ m s, Io m → StderrHolds E.glob m s → ∃ (v : Bits 32) (m' : Mem),
     (callExt E "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str"), .int 32 arg,
       .ptr (E.glob "bzlib.c:.str.5")]).run m = .ok (.int 32 v, m') ∧
-    Io m' ∧ ∃ s', StderrHolds E.glob m' s'
+    (arg = 1007 → Io m' ∧ ∃ s', StderrHolds E.glob m' s')
   /-- The second `fprintf` (`bzlib.c:57-81`), which the code makes only when `errcode` is 1007:
   called as the code calls it, on the stream `stderr` holds, with the note's format string
   `bzlib.c:.str.1` and nothing else, from a memory that has `Io` and where `stderr` holds a
   stream, it returns an `int`. -/
   fprintf2 : arg = 1007 → ∀ m s, Io m → StderrHolds E.glob m s →
-    ∃ (v : BitVec 32) (m' : Mem),
+    ∃ (v : Bits 32) (m' : Mem),
     (callExt E "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str.1")]).run m = .ok (.int 32 v, m')
   /-- `exit(3)` (`bzlib.c:84`) ends the run with status 3, from any memory, as the track's
   `exit` does (`exit_libc`). -/
@@ -199,13 +201,14 @@ theorem assertHFail_exits (E : Env) (Io : Mem → Prop) (arg : BitVec 32) (hc : 
     (lifted E (fuel + 3) arg).run m = .error (.exit 3) := by
   obtain ⟨r, m0, hr, hr0, hm0⟩ := hc.version [] m rfl
   rw [hr0, hm0] at hr
-  obtain ⟨v, m1, h1, hio1, s1, hs1⟩ := hc.fprintf1 m s hio hs
+  obtain ⟨v, m1, h1, next⟩ := hc.fprintf1 m s hio hs
   unfold lifted
   rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega, run_step_succ]
   simp only [step, bb, run_bind, run_loadPtr_stderr hs, hr, Val.asPtr, run_pure, h1, Val.asInt,
     ↓reduceDIte, bits_simp, Bits.run_branch]
   by_cases harg : arg = 1007
-  · obtain ⟨v2, m2, h2⟩ := hc.fprintf2 harg m1 s1 hio1 hs1
+  · obtain ⟨hio1, s1, hs1⟩ := next harg
+    obtain ⟨v2, m2, h2⟩ := hc.fprintf2 harg m1 s1 hio1 hs1
     subst harg
     simp only [beq_self_eq_true, ↓reduceIte, run_pure]
     rw [run_step_succ]

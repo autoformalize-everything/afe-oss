@@ -7,7 +7,7 @@ The statement of `BZ2_bzCompressEnd` is narrower than a model without lifetimes 
 two places, and each has a run here that is undefined behaviour:
 
 * `BadParameter.wrongOwner` (`Spec.lean`) asks that the owner the state holds (`s->strm`, read at
-  `bzlib.c:473`) be `Usable`. The lifted code compares that pointer with the stream (block `bb8`),
+  `bzlib.c:474`) be `Usable`. The lifted code compares that pointer with the stream (block `bb8`),
   and a comparison that uses a pointer into an object whose lifetime ended is undefined behaviour
   (C11 6.2.4p2, 6.5.9p6): no `BZ_PARAM_ERROR` is returned then, so the statement does not cover it.
 * `FreeSpec.callback` is stated with `callExt` (the free through `strm->bzfree`, `callInd`), which
@@ -109,5 +109,13 @@ def memFree (workspaceLive opaqueLive : Bool) : Mem :=
 #guard stop (memFree true false) ==
   some (.ub "use in an argument of external function bzfree of a pointer to an object whose \
     lifetime ended (C11 6.2.4p2)")
+
+/-- All premises of the old wrong-owner case still hold on the dead-owner input. -/
+theorem old_owner :
+    let m := mem (.mem 2 0) false
+    PtrSlot m[0]! 48 (.mem 1 0) ∧ PtrSlot m[1]! 0 (.mem 2 0) ∧
+      Ptr.mem 2 0 ≠ .mem 0 0 :=
+  ⟨⟨⟨rfl, by decide, by decide⟩, by decide⟩, ⟨⟨rfl, by decide, by decide⟩, by decide⟩,
+    by decide⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzCompressEnd.Example

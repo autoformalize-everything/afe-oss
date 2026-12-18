@@ -18,18 +18,19 @@ open Bzip2.Bridge
 the extra fuel. -/
 theorem myfeof_returns (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m) :
     ∃ r m', Post E f m r m' ∧ ∀ fuel, (lifted E (fuel + 3) f).run m = .ok (r, m') := by
-  obtain ⟨c, m₁, hget, hput⟩ := hc
-  by_cases heof : c = BitVec.ofInt 32 (-1)
-  · subst c
-    refine ⟨1, m₁, .inl ⟨rfl, hget⟩, fun fuel => ?_⟩
-    simp only [lifted, Step.run, step, bb, StateT.run_bind, hget, bits_simp]
+  obtain ⟨x, m₁, hm, hget, hput⟩ := hc
+  have heq : Bits.eq x (Bits.ofBitVec (BitVec.ofInt 32 (-1))) =
+      Bits.ofBool (x.val == BitVec.ofInt 32 (-1)) := by
+    simp [Bits.eq, Bits.icmp, hm]
+  by_cases heof : x.val = BitVec.ofInt 32 (-1)
+  · refine ⟨1, m₁, ⟨x, hm, .inl ⟨rfl, heof, hget⟩⟩, fun fuel => ?_⟩
+    simp only [lifted, Step.run, step, bb, run_bind, hget, Val.asInt, ↓reduceDIte, run_pure,
+      heq, Bits.run_branch, beq_iff_eq, heof, ↓reduceIte]
     rfl
   · obtain ⟨u, m₂, hu⟩ := hput heof
-    refine ⟨0, m₂, .inr ⟨rfl, c, m₁, u, hget, heof, hu⟩, fun fuel => ?_⟩
-    change (callExt E "fgetc" [.ptr f]).run m = pure (.int 32 c, m₁) at hget
-    simp only [lifted, Step.run, step, bb, bb3, StateT.run_bind, StateT.run_pure, hget,
-      pure_bind, Val.asInt, ↓reduceDIte, bits_simp, Bits.run_branch, beq_iff_eq, heof, ↓reduceIte,
-      hu]
+    refine ⟨0, m₂, ⟨x, hm, .inr ⟨rfl, heof, m₁, u, hget, hu⟩⟩, fun fuel => ?_⟩
+    simp only [lifted, Step.run, step, bb, bb3, run_bind, run_pure, hget,
+      Val.asInt, ↓reduceDIte, heq, Bits.run_branch, beq_iff_eq, heof, ↓reduceIte, hu]
     rfl
 
 /-- L1 safety and termination for any stream and memory satisfying the stdio assumptions. -/

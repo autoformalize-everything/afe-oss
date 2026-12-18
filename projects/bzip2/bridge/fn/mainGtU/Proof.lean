@@ -73,7 +73,8 @@ is right for `Spec.Bwt`'s order of the rotations of `w` (`Spec.Bwt.le`, on
 rotation at `x` is not above the one at `y`; the budget is not raised. -/
 theorem mainGtU_correct (w : ByteArray) (x y d : Nat)
     (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant w.size (x + d) (y + d) budget)
-    (hstack : StackRoom E m 0) (hw : 10000 ≤ w.size) (hext : Ext w block) (hq : QuadOk w quadrant) (hx : x < w.size)
+    (hstack : StackRoom E m 0) (hw : 10000 ≤ w.size) (hext : Ext w block)
+    (hq : QuadOk w quadrant) (hx : x < w.size)
     (hy : y < w.size) (hd : d ≤ 15) (hpre : pre w d x = pre w d y) :
     (∃ k, k ≤ 17 * (w.size / 8) + 49 ∧ ∀ fuel,
       (lifted E (fuel + k) (BitVec.ofNat 32 (x + d)) (BitVec.ofNat 32 (y + d)) (.mem kb ob)

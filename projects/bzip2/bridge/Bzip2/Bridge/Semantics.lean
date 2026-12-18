@@ -80,11 +80,11 @@ each rule's doc string says which clause of C11 it follows, or that it is strict
 
 ## Addresses
 
-An object has an address (`Env.addr`) as soon as something looks at it: `ptrtoint`, or a
-comparison with a dead pointer under the quirk `cmpDeadPtr`. A block `malloc`ed by an allocator
-with a placement (`Libc.mallocAt`) records the address the placement chose when it was
-allocated (`Obj.addr`); any other object (a global, a stack slot, an object a test builds) is
-laid out above every object before it, dead ones included. **A placement may give a new object
+The address of an object (`Env.addr`) is looked at by `ptrtoint`, and by the comparison of a dead
+pointer under the quirk `cmpDeadPtr`. A block `malloc`ed by an allocator with a placement
+(`Libc.mallocAt`) records the address the placement chose when it was allocated (`Obj.addr`); any
+other object (a global, a stack slot, an object a test builds) is laid out above every object
+before it, dead ones included. **A placement may give a new object
 the address of a dead one**: C guarantees addresses only among the objects that are live at the
 point of the allocation (`Placement.Guarantee`: nonzero, a multiple of 16, within the 64-bit
 space, no overlap, and a gap that keeps a one-past pointer from equalling another object's
@@ -780,8 +780,8 @@ namespace Placement
 reused. -/
 def fresh (base : Nat) : Placement := fun m _ => Mem.top base m m.size
 
-/-- A layout that reuses freed memory: just above the objects that are live, so the address of the
-last block freed is the next block's. -/
+/-- A layout that reuses freed memory: just above the highest object that is live, so a block
+freed at the top gives its address to the next block. -/
 def reuse (base : Nat) : Placement := fun m _ =>
   (List.range m.size).foldl (fun t b =>
     match m[b]? with

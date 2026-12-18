@@ -32,16 +32,24 @@ one function (`trial/CONTRACT.md` §5).
   next to the one that is not (`BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `myfeof`).
 - `results/<f>.toml`: the level each function reached (`trial/CONTRACT.md` §4).
 - `Bzip2/Bridge/Semantics.lean`: what the lifted code means (below).
+- `Bzip2/Bridge/Quirks.lean`: the quirks, named opt-in definitions of specific undefined
+  behaviour; every theorem without one is about strict C ("Quirks", below).
 - `Bzip2/Bridge/Link.lean`: globals' initial memory, `Libc` (`malloc`, `free`, `exit`): a new
-  heap block has no defined bit, and `free` kills it.
+  heap block has no defined bit, and `free` kills it. `Libc.mallocAt P` is `malloc` with a
+  placement `P`: the block records the address `P` gave it, and `Libc.extAt P` links it.
 - `Bzip2/Bridge/Lifted/`: generated. `Globals.lean` holds every global of the seven objects;
   `Library.lean` links the 64 functions through an `Env`.
 - `Bzip2/Bridge/Proofs/Ops.lean`: the shared lemmas (one `run_` lemma per operation, block
-  stepping, byte views of arrays).
+  stepping, byte views of arrays). `Proofs/Layout.lean`: the layout of addresses: on a memory
+  with no recorded address it is the bump layout of before (`Env.addr_bump`), `Placement.fresh`
+  and `Placement.reuse` meet what C guarantees among live objects (`Placement.Ok`), and `reuse`
+  gives a new object a dead one's address (`reuse_takes_dead_address`).
 - `check-task.sh` (with `tools/check_task.py`), `verify.sh`, `upstream.sha256`: the checks.
+  `tests/run-checks.sh` tests the check's rules about quirks (below).
 - `tests/`: `Rules.lean`, a case for each rule of the semantics where it fires and the nearest
-  case where it does not, and `DeadOwner.lean`, the one UB the rules found in the library, on
-  the four lifted functions that have it (`run-rules.sh` runs both); and the differential
+  case where it does not, the quirk `cmpDeadPtr` off and on, and the placements; and
+  `DeadOwner.lean`, the one UB the rules found in the library, on the four lifted functions that
+  have it, with the quirk off and on (`run-rules.sh` runs both); and the differential
   test: the lifted `BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`, run by `#eval`
   in Lean through `Library.link`, are compared with the C library on five inputs
   (`run-library.sh`).
@@ -104,15 +112,37 @@ bit can decide a branch. No special case for this loop is needed.
   for dereferencing. The bridge permits only zero steps on null. This is a deliberate
   exception to C11 6.5.6p8. **Member bounds are a gap.** That clause also constrains
   pointers into array members of a struct. The bridge tracks only the enclosing allocation.
-- Equality can compare any two usable pointers (C11 6.5.9p6). Signed and unsigned ordering
+- Equality can compare any two usable pointers (C11 6.5.9p6): `ptrEq E`, `ptrNe E`. A pointer
+  into a dead object is not usable: comparing it is UB, unless the quirk `cmpDeadPtr` is on
+  ("Quirks"). Signed and unsigned ordering
   both require two offsets in the same live object (C11 6.5.8p5). Null and function pointers
   point into no object, so ordering one is UB, `null < null` included: C11 6.5.8p5 gives no
   result for it either.
-- `E.addr m b` starts the first object at `addrBase` (default 4096) rounded up to a
+- `E.addr m b` is the address of object `b`: the one its allocator recorded in it (`Obj.addr`,
+  set by `Libc.mallocAt`; it stays after `free`), or else the first free address above the
+  objects before it. The first object starts at `addrBase` (default 4096) rounded up to a
   positive multiple of 16. Each allocation of size `n`, even a dead or zero-sized one,
   advances the next base by `16 * (n / 16 + 1)` using integer division. The gap puts
   one past strictly before the next base, excluding adjacency under C11 6.5.9p6.
   `ptrtoint` checks that the range through one past fits the 64-bit address space.
+  **C's guarantees about addresses are about live objects** (nonzero, aligned, within the
+  64-bit space, no overlap, no adjacency): `Placement.Guarantee`. The address of a dead
+  object is free to be a live object's, as an allocator that reuses freed memory does. A
+  *placement* (`Placement`, a function of the memory and the size) is where an allocator puts
+  a new block; `Placement.Ok E P` says that `P` meets the guarantees among the live objects
+  whenever there is room, and says nothing of the dead ones. `Placement.fresh` is the bump
+  layout (an address is never reused; positional addresses, which the differential test and the
+  examples use, are laid out the same way), and `Placement.reuse` puts a block just above the
+  highest live one, so a block freed at the top is the next block's address; both are
+  `Placement.Ok` (`Proofs/Layout.lean`), and nothing in the semantics or in a hypothesis rules
+  reuse out. A theorem takes the memory as it is, with
+  whatever addresses its objects carry, so it holds under every placement; one about a
+  linked library that allocates states `Placement.Ok E P` for the `P` of `Libc.extAt P`.
+  **Where the layout is positional.** Stack slots (`alloca`), globals, the objects of
+  `Libc.malloc` and the ones a test builds carry no address: each is laid out above all the
+  objects before it, dead ones included, exactly as before (`Env.addr_bump`), so every
+  proof that states addresses or the exact objects a run leaves is unchanged. Only a block
+  from `Libc.mallocAt` can take a dead object's address.
 - `ptrtoint` tags an integer with its object, or tags zero as coming from null.
   An intact store and reload keeps the tag, including through byte copies. Subtracting
   two tagged integers requires the same non-null object and yields an ordinary integer
@@ -132,7 +162,8 @@ bit can decide a branch. No special case for this loop is needed.
   It ends the allocation's lifetime. `frame` ends the lifetime of the returning
   function's stack allocations. All pointers into those objects become indeterminate
   (C11 6.2.4p2), including previously stored copies. Dereferencing, comparing, doing
-  arithmetic, converting to an integer, calling or freeing them is UB.
+  arithmetic, converting to an integer, calling or freeing them is UB. The quirk `cmpDeadPtr`
+  defines the equality comparison (`==`, `!=`) of such a pointer, and nothing else.
 
 ### Calls and public outputs
 
@@ -164,7 +195,7 @@ undefined. Unused capacity is outside the result.
 | `llvm.memset` | `bzopen_or_bzdopen` | `memset` |
 | `alloca` (32, address-taken locals, local arrays) | sorts, `sendMTFValues`, stdio layer | fresh stack objects with no defined bit, killed on return (`frame`) |
 | `ptrtoint` (a pointer difference; null tests that `simplifycfg` made integer compares) | `generateMTFValues`; `BZ2_bzWrite`, `BZ2_bzRead`, `BZ2_bzReadClose` | `E.addr` of the object plus the offset, tagged with the object |
-| pointer `icmp` (`eq`, `ne`) | everywhere | `ptrEq`, `ptrNe` |
+| pointer `icmp` (`eq`, `ne`) | everywhere | `ptrEq E`, `ptrNe E` (the `Env` carries the quirks) |
 | globals (CRC table, `BZ2_rNums`, `incs`, strings, `bzerrorstrings`) | all objects | `E.glob`, `Lifted/Globals.lean` |
 | `undef` operand (1) | `sendMTFValues`'s `nSelectors` phi | `E.arb`: no defined bit |
 | `unreachable` (1) | after `exit` | `ub "unreachable"` |
@@ -188,10 +219,49 @@ relational pointer comparisons and `memcpy`. `verify.sh` runs both suites.
 
 The rules found one UB in the library, and C has it too: the check `s->strm != strm`
 (`upstream/bzlib.c:414`, `474`, `815`, `868`) compares a pointer to a dead object when a
-copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:61-62`
+copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:72`
 runs it for one function, `tests/DeadOwner.lean` for all four, and `trial/bugs.toml` has the
 entry (`bzip2-owner-check-dangling-pointer`). No other new stop comes from a rule that is
-stricter than C.
+stricter than C. The quirk `cmpDeadPtr` defines this one comparison: `Example.lean:211-227` and
+`tests/DeadOwner.lean` run it with the quirk on, with the dead owner at another address than the
+stream's (the check returns `BZ_PARAM_ERROR`) and at the stream's (it passes).
+
+## Quirks (`Bzip2/Bridge/Quirks.lean`)
+
+The semantics is strict C: where C leaves behaviour undefined, a run stops with `Stop.ub`. A
+*quirk* is a named, opt-in definition of one specific piece of that undefined behaviour, for code
+that real compilers run with a definite meaning. It is a `Bool` field of `structure Quirks`, all
+`false` by default (`Quirks.strict`), in `Env.quirks`; the semantics reads it where the UB is.
+The definition of the quirk (its doc string, `Quirks.lean`) gives the C clause, what it defines, why
+that is reasonable, the code of libbz2 that needs it (`file:line`) and the `trial/bugs.toml` entry;
+a `Stop.ub` that a quirk would define says so in its message.
+
+**Every theorem without a quirk is a result about strict C.** It holds for every `E.quirks`
+(`E` is universally quantified, quirks included), and it never says anything about them: no
+`E.quirks = Quirks.strict`, no quirk `= false`, as a hypothesis. A theorem that relies on a quirk
+has the hypothesis `E.quirks.<name> = true`, one for each quirk it needs, and no other assumption
+about quirks. A results record lists such theorems after the strict ones, and `quirks = [...]`
+names exactly the quirks its theorems' statements mention. Its level is the strict theorems'; a
+theorem under a quirk is extra, never a substitute. `tools/check_task.py` enforces it: every name
+is a field of `Quirks`; the list is the set of quirks whose constant `Bzip2.Bridge.Quirks.<name>`
+occurs in a statement (a record that needs one it does not list fails, and so does one that lists
+one no theorem needs); a statement mentions a quirk only as the hypothesis above; the level checks
+(a theorem, the oracle, a `Bzip2.Spec` constant) look at the strict theorems only. The negative
+tests are `tests/run-checks.sh` (`tests/check_quirks.py`): each runs the real check on a changed
+copy of a record. A function task never adds a quirk (`AGENTS.md`).
+
+| Quirk | The UB it defines | Definition | Why it is reasonable | The code that needs it | `bugs.toml` entry |
+|---|---|---|---|---|---|
+| `cmpDeadPtr` | `==` or `!=` with an operand that points into an object whose lifetime ended: the pointer is indeterminate (C11 6.2.4p2), and using its value is UB (6.5.9) | `ptrEq E`, `ptrNe E` accept such a pointer (a dead `.mem b o`, the object exists) and compare addresses: the object's address plus `o`, as `ptrtoint` computes it, without its other checks. It is unequal to null and to a function pointer, and equal to a pointer into any object, dead or live, at the same address. Two usable pointers compare as before (provenance and offset), and only a comparison with a dead pointer looks at addresses | compilers compare the addresses: gcc 12.2 and clang 14, at `-O0` and `-O2`, return `BZ_PARAM_ERROR` from all four checks on a copy whose original was freed, and clang's check passes when the copy sits at the original's address (`trial/bugs.toml`). The address of a dead object is what it was, and an allocator may give it to a new object (`Placement.reuse`). WG14 has proposals to drop the rule ("pointer zap", N2369) | `upstream/bzlib.c:414`, `474`, `815`, `868`: the owner check `s->strm != strm` of `BZ2_bzCompress`, `BZ2_bzCompressEnd`, `BZ2_bzDecompress`, `BZ2_bzDecompressEnd`, when a copied stream outlives the original | `bzip2-owner-check-dangling-pointer` |
+
+What `cmpDeadPtr` leaves undefined (`tests/Rules.lean` runs each with the quirk on): a relational
+comparison of a dead pointer, `ptrtoint`, a dereference, arithmetic, a call, `free`, and the
+pointer as an argument of an external function (`callExt`). A pointer without provenance or an
+invalid one stays UB in every use but copying, comparisons included. So under the quirk
+`BZ2_bzCompressEnd` compares a dead owner (`fn/BZ2_bzCompressEnd/Proof.lean`, last section: a
+dead owner at another address gets `BZ_PARAM_ERROR`; at the stream's address the check passes and
+the teardown frees the workspaces and the state, which is the hazard), and a dead workspace or
+`opaque` pointer is still UB at the call of `bzfree`.
 
 ## Stage 0: which lifter (decided 2026-12-04)
 

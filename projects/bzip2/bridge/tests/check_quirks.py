@@ -15,6 +15,8 @@ The cases are the ones of the contract of quirks (bridge/README.md, "Quirks"):
 * a record whose theorems list a theorem under a quirk before a strict one fails;
 * a record whose only theorems are under a quirk fails (the level is the strict theorems');
 * a `quirks` that is not a list of strings fails.
+The Lean statement analysis also checks duplicate hypotheses, hypotheses on a different or
+constructed environment, and calls with explicit or hidden quirk settings.
 Usage (from projects/bzip2): python3 bridge/tests/check_quirks.py <scratch directory>
 """
 
@@ -31,6 +33,67 @@ BRIDGE = PROJECT / "bridge"
 CE = "Bzip2.Bridge.Fn.BZ2_bzCompressEnd."
 STRICT = ["BZ2_bzCompressEnd_param_error", "BZ2_bzCompressEnd_refines", "entry_spec"]
 UNDER_QUIRK = ["BZ2_bzCompressEnd_param_error_dead_owner", "BZ2_bzCompressEnd_dead_owner_passes"]
+
+
+def statement_cases(out: Path) -> tuple[int, int]:
+    """Run the checker's statement analysis on elaborated Lean declarations."""
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(BRIDGE / "tools"))
+    from check_task import LEAN_QUIRK_SHAPE, QUIRKS
+
+    path = out / "Statements.lean"
+    path.write_text(f"""import Lean
+import fn.BZ2_bzCompressEnd.Example
+{LEAN_QUIRK_SHAPE}
+open Bzip2.Bridge Bzip2.Bridge.Fn.BZ2_bzCompressEnd
+namespace CheckerTests
+theorem explicit (E : Env) (_ : E.quirks.cmpDeadPtr = true) :
+    lifted E 0 .null = lifted E 0 .null := rfl
+theorem duplicate (E : Env) (_ : E.quirks.cmpDeadPtr = true) (_ : E.quirks.cmpDeadPtr = true) :
+    lifted E 0 .null = lifted E 0 .null := rfl
+theorem wrongEnv (E other : Env) (_ : other.quirks.cmpDeadPtr = true) :
+    lifted E 0 .null = lifted E 0 .null := rfl
+theorem updatedHyp (E : Env) (_ : ({{E with quirks := Quirks.strict}}).quirks.cmpDeadPtr = true) :
+    lifted E 0 .null = lifted E 0 .null := rfl
+theorem updatedCall (E : Env) :
+    entry {{E with quirks := Quirks.strict}} 0 [] = entry {{E with quirks := Quirks.strict}} 0 [] := rfl
+theorem hiddenEnabled :
+    lifted (Example.envQ true) 0 .null = lifted (Example.envQ true) 0 .null := rfl
+end CheckerTests
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  let env ← getEnv
+  let fields := getStructureFields env `{QUIRKS}
+  let calls := #[`{CE}lifted, `{CE}entry]
+  for n in [`explicit, `duplicate, `wrongEnv, `updatedHyp, `updatedCall, `hiddenEnabled] do
+    let info ← getConstInfo (`CheckerTests ++ n)
+    let (hs, other, quantified) ← liftTermElabM <| quirkShape fields calls info.type
+    IO.println s!"statement {{n}} {{hs}} {{other}} {{quantified}}"
+""")
+    p = subprocess.run(["lake", "env", "lean", str(path)], cwd=PROJECT,
+                       capture_output=True, text=True)
+    (out / "statements.log").write_text(p.stdout + p.stderr)
+    cases = {
+        "explicit": "[cmpDeadPtr] 0 true",
+        "duplicate": "[cmpDeadPtr] 1 true",
+        "wrongEnv": "[] 1 true",
+        "updatedHyp": "[] 1 true",
+        "updatedCall": "[] 0 false",
+        "hiddenEnabled": "[] 0 false",
+    }
+    if p.returncode:
+        print(f"check-quirks: statement analysis failed:\n{p.stdout}{p.stderr}")
+        return 0, len(cases)
+    passed = 0
+    lines = p.stdout.splitlines()
+    for name, expected in cases.items():
+        if f"statement {name} {expected}" in lines:
+            print(f"check-quirks: {name}: {'passes' if name == 'explicit' else 'fails'} as it should")
+            passed += 1
+        else:
+            print(f"check-quirks: expected {name} {expected}, got {p.stdout}")
+    return passed, len(cases)
 
 
 def theorems(names: list[str]) -> str:
@@ -103,7 +166,10 @@ def main() -> int:
         else:
             print(f"check-quirks: {name}: {'passes' if passes else 'fails'} as it should")
         bad += not good
-    print(f"check-quirks: {len(CASES) - bad}/{len(CASES)} as expected")
+    passed, total = statement_cases(out)
+    bad += total - passed
+    total += len(CASES)
+    print(f"check-quirks: {total - bad}/{total} as expected")
     return 1 if bad else 0
 
 

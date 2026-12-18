@@ -14,8 +14,9 @@ the function's directory:
 * quirks (`Bzip2/Bridge/Quirks.lean`, bridge/README.md "Quirks"): the optional `quirks` list of
   the record has only fields of `Quirks`, and is exactly the set of quirks the statements of the
   theorems mention, a statement mentioning one when its constant `Bzip2.Bridge.Quirks.<name>`
-  occurs in it. A theorem that mentions a quirk states it as a hypothesis `E.quirks.<name> = true`
-  and nothing else about `E.quirks` (not `Quirks.strict`, not `= false`). The theorems that
+  occurs in it. Applications of `lifted` or `entry` take a quantified `Env`. A theorem states
+  each quirk exactly once as `E.quirks.<name> = true` on the environment used by the calls.
+  The theorems that
   mention no quirk, the strict ones, come first in `theorems`;
 * from L1 up there is at least one strict theorem; from L2 up one of them also mentions the
   `oracle`; at L4 one of them also mentions a `Bzip2.Spec` constant: the level is the strict
@@ -62,37 +63,49 @@ FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preco
 OPTIONAL = {"terminates": bool, "quirks": list}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
-# Lean source, put before the `#eval` of the theorems: the quirks a statement states as hypotheses,
-# and how many places mention a constant of `Quirks` (or `Env.quirks`) in any other way. A statement
-# is a telescope of binders; one of type `Quirks.<name> (Env.quirks _) = true` is a hypothesis for
-# the quirk `<name>`.
+# Lean source, put before the `#eval` of the theorems. A statement
+# is a telescope of binders. Open it to distinguish quantified environments from expressions
+# that build or modify an environment, including definitions with hidden quirk settings.
 LEAN_QUIRK_SHAPE = """
 open Lean in
 def isQuirkConst (c : Name) : Bool :=
   (`%(Q)s).isPrefixOf c || c == `Bzip2.Bridge.Env.quirks
 
 open Lean in
-def quirkHyp? (fields : Array Name) (d : Expr) : Option Name :=
+def quirkHyp? (fields : Array Name) (d : Expr) : Option (Name × Expr) :=
   match d.eq? with
   | some (_, lhs, rhs) =>
     if rhs.isConstOf ``Bool.true then
       match lhs with
-      | .app (.const q _) (.app (.const e _) _) =>
+      | .app (.const q _) (.app (.const e _) env) =>
         if e == `Bzip2.Bridge.Env.quirks && fields.contains (q.replacePrefix `%(Q)s .anonymous)
-        then some (q.replacePrefix `%(Q)s .anonymous) else none
+        then some (q.replacePrefix `%(Q)s .anonymous, env) else none
       | _ => none
     else none
   | none => none
 
-open Lean in
-partial def quirkShape (fields : Array Name) (e : Expr) : List Name × Nat :=
-  match e with
-  | .forallE _ d b _ =>
-    let (hs, other) := quirkShape fields b
-    match quirkHyp? fields d with
-    | some q => (q :: hs, other)
-    | none => (hs, if (d.getUsedConstants.filter isQuirkConst).isEmpty then other else other + 1)
-  | _ => ([], if (e.getUsedConstants.filter isQuirkConst).isEmpty then 0 else 1)
+open Lean Meta in
+def quirkShape (fields calls : Array Name) (type : Expr) : MetaM (List Name × Nat × Bool) :=
+  forallTelescope type fun xs body => do
+    let types ← xs.mapM inferType
+    let envs := (xs.zip types).filterMap fun (x, t) =>
+      if t.isConstOf `Bzip2.Bridge.Env then some x else none
+    let hasCall (p : Expr → Bool) := (types.push body).any fun part =>
+      (part.find? fun
+        | .app (.const n _) env => calls.contains n && p env
+        | _ => false).isSome
+    let mut hyps := []
+    let mut other := 0
+    for d in types do
+      match quirkHyp? fields d with
+      | some (q, env) =>
+        if envs.contains env && hasCall (· == env) && !hasCall (· != env) && !hyps.contains q then
+          hyps := q :: hyps
+        else other := other + 1
+      | none =>
+        if d.getUsedConstants.any isQuirkConst then other := other + 1
+    if body.getUsedConstants.any isQuirkConst then other := other + 1
+    return (hyps, other, hasCall (fun _ => true) && !hasCall fun env => !envs.contains env)
 """ % {"Q": QUIRKS}
 
 failures: list[str] = []
@@ -196,6 +209,8 @@ def check(f: str, rebuild: bool = True) -> None:
     # The theorems: kind, axioms, the constants their statements mention.
     lean = build / "Theorems.lean"
     names = ", ".join(f"`{t}" for t in thms)
+    lifted = [f"Bzip2.Bridge.Fn.{f}.{name}" for name in ("lifted", "entry")]
+    calls = ", ".join(f"`{n}" for n in lifted)
     lean.write_text("\n".join(["import Lean", f"import {QUIRKS}"] + [f"import {m}" for m in mods] +
                               [LEAN_QUIRK_SHAPE, "",
         "open Lean Elab Command in",
@@ -209,9 +224,9 @@ def check(f: str, rebuild: bool = True) -> None:
         "    | some ci =>",
         '      let kind := if ci matches .thmInfo _ then "theorem" else "not-a-theorem"',
         "      let axs ← liftCoreM (Lean.collectAxioms n)",
-        "      let (hyps, other) := quirkShape fields ci.type",
+        f"      let (hyps, other, quantified) ← liftTermElabM <| quirkShape fields #[{calls}] ci.type",
         '      IO.println s!"check-task-thm {n} {kind} axioms {axs.toList} uses {ci.type.getUsedConstants.toList}"',
-        '      IO.println s!"check-task-quirks {n} hyps {hyps} other {other}"',
+        '      IO.println s!"check-task-quirks {n} hyps {hyps} other {other} quantified {quantified}"',
         "",
     ]))
     if not run(["lake", "env", "lean", str(lean)], build / "theorems.log"):
@@ -234,16 +249,15 @@ def check(f: str, rebuild: bool = True) -> None:
                                for n in (x.strip(), user_name(x.strip()))}
             info[m.group(1)] = (m.group(2), split(m.group(3)), split(m.group(4)))
     fields: set[str] = set()
-    states: dict[str, tuple[set[str], int]] = {}  # theorem -> quirks it states, other mentions
+    states: dict[str, tuple[list[str], int, bool]] = {}
     for ln in (build / "theorems.log").read_text().splitlines():
         m = re.match(r"check-task-quirk-fields \[(.*)\]$", ln)
         if m:
             fields = {x.strip() for x in m.group(1).split(",") if x.strip()}
-        m = re.match(r"check-task-quirks (\S+) hyps \[(.*?)\] other (\d+)$", ln)
+        m = re.match(r"check-task-quirks (\S+) hyps \[(.*?)\] other (\d+) quantified (true|false)$", ln)
         if m:
-            states[m.group(1)] = ({x.strip() for x in m.group(2).split(",") if x.strip()},
-                                  int(m.group(3)))
-    lifted = {f"Bzip2.Bridge.Fn.{f}.lifted", f"Bzip2.Bridge.Fn.{f}.entry"}
+            states[m.group(1)] = ([x.strip() for x in m.group(2).split(",") if x.strip()],
+                                  int(m.group(3)), m.group(4) == "true")
     oracle = rec.get("oracle", "")
     strict = []   # (theorem, constants) of the theorems that mention no quirk
     needed: dict[str, list[str]] = {}  # quirk -> the theorems whose statements mention it
@@ -255,16 +269,18 @@ def check(f: str, rebuild: bool = True) -> None:
             continue
         if axs - AXIOMS:
             fail(f"{t} rests on {', '.join(sorted(axs - AXIOMS))}")
-        if not used & lifted:
+        if not used.intersection(lifted):
             fail(f"{t}: its statement is not about the lifted {f} (Bzip2.Bridge.Fn.{f}.lifted)")
             continue
         mentions = {q for q in fields if f"{QUIRKS}.{q}" in used}
-        stated, other = states.get(t, (set(), 0))
+        stated, other, quantified = states.get(t, ([], 0, False))
+        if not quantified:
+            fail(f"{t}: calls to lifted and entry must use a quantified Env")
         for q in sorted(mentions):
             needed.setdefault(q, []).append(t)
-        if other or stated != mentions:
+        if other or sorted(stated) != sorted(mentions):
             fail(f"{t}: its statement may mention a quirk only as a hypothesis "
-                 f"`E.quirks.<name> = true`, one per quirk, and nothing else about `E.quirks` "
+                 f"`E.quirks.<name> = true`, once per quirk on the Env used by the call "
                  f"(it states {sorted(stated) or 'none'}, mentions {sorted(mentions) or 'none'}, "
                  f"{other} other place(s))")
         if mentions:

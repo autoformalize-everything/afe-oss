@@ -73,11 +73,11 @@ How each track handled a C feature when a function first needed it:
 
 | | |
 |---|---|
-| Pinned versions | code-verification `72cffaef`, Lean 4.35 (one minor version behind the project's 4.36) |
-| Cost of the lag (probe) | The track cannot import the Oracle or its proofs (Lean 4.36). L4 is linked to the Spec by name, never checked in one environment, and a function whose proof needs an Oracle lemma ports it: `bsW` ported `Writer.writeBits_spec` to 4.35 and reached a private Oracle function through an elaborator. The cost grows with how much Oracle theory a function needs; a port of the track to 4.36 would remove it |
+| Pinned versions | code-verification `d0650dd` (upstream, 2026-12-17) from our fork autoformalize-everything/code-verification (branch `afe`: upstream's commit, nothing of ours yet), Lean 4.36, the project's version (until task bzip2/toolchain/prooflib-upgrade: `72cffaef`, Lean 4.35, one minor version behind) |
+| Cost of the lag (probe) | No Lean lag since `d0650dd`: the Oracle builds here with its own Lean, 4.36. Mathlib remains: the package does not require it (the image holds none), so `../proofs` still cannot be imported, L4 is linked to the Spec by name, never checked in one environment, and a function whose proof needs an Oracle lemma ports it: `bsW` ported `Writer.writeBits_spec` (then to 4.35, without Mathlib) and reached a private Oracle function through an elaborator. The cost grows with how much Oracle theory a function needs. The move to 4.36 (setup/prooflib.md, "Move to code-verification d0650dd") needed no proof changes |
 | Upstream | ? |
 | License | Apache-2.0 |
-| Translator in the trusted base | Sail-derived ISA semantics, `rust-obj2lean` exporter; the decompiler is untrusted (its output is checked) |
+| Translator in the trusted base | Sail-derived ISA semantics, `elf2lean` exporter (`rust-obj2lean` until `d0650dd`); the decompiler is untrusted (its output is checked) |
 | Patches carried | 0 |
 | Known gaps | AArch64 only; proofs are tied to the exact object bytes, so a recompile redoes them |
 | Resources (round 0) | project rebuild 7.7 s; Rust tools build 28.6 s, peak 1.9 GB |

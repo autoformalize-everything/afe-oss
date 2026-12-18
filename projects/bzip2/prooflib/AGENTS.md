@@ -2,15 +2,24 @@
 
 You prove things about libbz2's functions **as AArch64 machine code**: the bytes clang emits for
 them, with Google DeepMind's code-verification engine (its trusted `Arm64` ISA semantics and its
-untrusted `ProofLib` separation logic, Lean 4.35). Read this file, then `README.md` (round 0:
-`BZ2_hbAssignCodes`, the worked example), then the engine's own guides, in the image under
-`/opt/code-verification/arm64-semantics/`:
+untrusted `ProofLib` separation logic) at commit `d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979`,
+taken from our fork `autoformalize-everything/code-verification` (branch `afe`: upstream's
+`d0650dd`, nothing of ours yet), on Lean 4.36, the version of the bzip2 project's Oracle, Spec and
+proofs. Read this file, then `README.md` (round 0: `BZ2_hbAssignCodes`, the worked example), then
+the engine's own guides, in the image under `/opt/code-verification/arm64-semantics/`:
 
-- `ProofLib/VDec/V2/AGENT_MEMORY.md` (one page: decision tree, tactics, sharp edges);
-- `ProofLib/VDec/V2/COOKBOOK.md` (five recipes: callees, byte slices, loops, dead blocks, GOT);
+- `ProofLib/VDec/V2/README.md` (one page: the proof's shape, which bridge for which function);
+- `ProofLib/VDec/V2/COOKBOOK.md` (five recipes: the workflow and callees, byte slices, loops and
+  dead blocks, floating point and the hybrid `sym_*` route, V1 patterns);
+- `ProofLib/IPM/README.md` (the proof-mode tactics, `ipm <verb>`: see "Moving to `d0650dd`" below);
 - `ProofLib/VDec/V2/Sound.lean` (the bridges from a proof over the blocks to `AbiCallOk`);
 - `ProofLib/Logic/ABI.lean` (`AbiCallOk`), `ProofLib/ABI/V2/` (`CallSpec`, `FnSpecAt`);
-- `VerifiedLibraries/Musl/Proofs/` (C functions proved the same way: `Memset.lean`, ...).
+- `CaseStudies/Hashbrown/Proofs/V2/` (functions proved the same way, from blocks to `AbiCallOk`:
+  `Len.lean`, `Insert.lean`, ...; Rust, but the route is the same), and
+  `VerifiedLibraries/Musl/Proofs/` (C library functions, now proved with ProofLib V4; their
+  contracts, e.g. `memsetUninitSpec` in `Interfaces.lean`, are what a callee hypothesis can match).
+
+The engine's guides also cite `ProofLib/VDec/V2/AGENT_MEMORY.md`, which `d0650dd` does not ship.
 
 Your task is one function `<f>` (a name from `../trial/targets.tsv`). You take it from the level
 in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f>.toml`.
@@ -20,13 +29,13 @@ in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f
 | Path | What | Who writes it |
 |---|---|---|
 | `objects/build.sh`, `objects/SHA256SUMS` | compiles the seven objects of libbz2.a with the pinned clang 22.1.8 and flags; their pinned hashes | setup |
-| `objects/<obj>.toml` | `rust-obj2lean` configuration of each object | setup |
+| `objects/<obj>.toml` | `elf2lean` configuration of each object | setup |
 | `Bzip2ProofLib/Atoms/<Obj>.lean` (+ `.bin`) | generated: each function and data section of `<obj>.o` as an `AtomSep.ObjLink.CodeAtom`/`ObjDataAtom` (bytes and relocations), e.g. `Bzip2ProofLib.Atoms.Huffman.bZ2_hbAssignCodesAtom` | setup |
 | `fn/<f>/decompile.toml` | `arm64-decompile` configuration of `<f>`: atom, ABI, callee signatures, dead blocks | setup; you may edit it (below) |
 | `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`); for `BZ2_decompress` split into `Decomp/Meta.lean` and eight `Decomp/Shard<i>.lean` that build in parallel (`shards = 8`) | setup; regenerated from `decompile.toml` |
 | `fn/<f>/*.lean` | your spec and proofs (modules `fn.<f>.<Name>`) | you |
 | `results/<f>.toml` | the record: level, theorems, oracle, preconditions, uses, blocked, notes (`../trial/CONTRACT.md` §4) | you |
-| `../oracle/` | the Lean Oracle, unchanged, built here with Lean 4.35 (`lean_lib Bzip2Oracle`): `import Bzip2.Oracle.Compress.Huffman` works | nobody (read only) |
+| `../oracle/` | the Lean Oracle, unchanged, built here (`lean_lib Bzip2Oracle`) with its own Lean, 4.36: `import Bzip2.Oracle.Compress.Huffman` works | nobody (read only) |
 | `../upstream/` | the C sources (read only; `objects/SOURCES.sha256`) | nobody |
 | `vendor/code-verification` | symlink to the engine, prebuilt and read-only in the image (`/opt/code-verification`) | `scripts/use-image-packages.sh` |
 
@@ -39,10 +48,12 @@ in the shared library goes in your own directory and is reported in `notes` as a
 All from `projects/bzip2/prooflib/`, in the `afe-bzip2-prooflib` image (no network needed):
 
 ```sh
-scripts/use-image-packages.sh             # once per checkout (the fleet's prepare does it)
+scripts/use-image-packages.sh             # once per checkout (the fleet's prepare makes the same link)
 ./check-task.sh <f>                       # the acceptance check; must print `check-task: <f>: ok`
 lake build fn.<f>.Proof                   # build one of your modules (and what it imports)
-lake env lean fn/<f>/Scratch.lean         # elaborate one file (delete scratch files after)
+lake lean fn/<f>/Scratch.lean             # elaborate one file (delete scratch files after);
+                                          # not `lake env lean`, which cannot find ProofLib here
+                                          # (two engine packages build modules under ProofLib/)
 objects/build.sh                          # rebuild the objects (needed by the commands below)
 llvm-objdump -d -r --no-show-raw-insn objects/build/<obj>.o --section=.text.<f>   # the code
 arm64-decompile --inspect --atoms Bzip2ProofLib/Atoms/<Obj>.lean --atom <atom>   # ABI, callees
@@ -97,8 +108,9 @@ theorem in `fn/<f>/Proof.lean`, namespace `Bzip2ProofLib.Fn.<f>` (round 0 predat
   (`memset`, `malloc`, `fprintf`, ...) have no code here: they stay hypotheses with a spec you
   write, listed in `preconditions`.
 - **L4, end to end**: the Oracle function of your L2 theorem has an `Oracle ⊑ Spec` theorem in
-  `../proofs/` (Lean 4.36 + Mathlib). That project cannot be imported here (Lean 4.35), so the
-  chain is by name, not one kernel check: put the `Oracle ⊑ Spec` theorem's name in `notes`.
+  `../proofs/` (Lean 4.36 + Mathlib). This package is on Lean 4.36 too, but it does not require
+  Mathlib (and the image holds none), so `../proofs` cannot be imported here and the chain is by
+  name, not one kernel check: put the `Oracle ⊑ Spec` theorem's name in `notes`.
 
 Bridges from a proof over the blocks (`FnV2Ok ... <fn>IR spec`) to `AbiCallOk`
 (`VDec.V2.liftFn_abiCallOk_decompiled*`, `Sound.lean`): `_noRelocs` (no relocations at all),
@@ -121,19 +133,24 @@ Bridges from a proof over the blocks (`FnV2Ok ... <fn>IR spec`) to `AbiCallOk`
   rather than bounding them. Signed compares (`b.lt`, `b.le`) need `< 2 ^ 31` bounds:
   `AtomSep.conditionHolds_*_subPState` are `@[simp]`, then `BitVec.toInt` facts.
 - **Arrays in memory**: `fn/BZ2_hbAssignCodes/Spec.lean` and `Bytes.lean` lay out `Int32[]`
-  (`codeBytes`) and `UChar[]` (`lengthBytes`) and slice them (`iFocus h at off, len as [hSub
-  hBack]`, `iFocusRo` for read-only). Copy what you need into your directory.
+  (`codeBytes`) and `UChar[]` (`lengthBytes`) and slice them (`ipm have [hSub, hBack] consuming h
+  by ptsTo_slice off len`, `ptsTo_slice_ro` for read-only: `ProofLib/IPM/Memory.lean`; the
+  committed proofs write the deprecated `iFocus h at off, len as [hSub hBack]` and `iFocusRo`).
+  Copy what you need into your directory.
 - **Structs** (`EState`, `DState`, `bz_stream`): fields are byte offsets you read off the code
   (`ldr w8, [x0, #0x6c]`) or from the DWARF layout: compile the object with `-g` into `/tmp` and
-  run `rust-obj2lean layout /tmp/<obj>.o EState`. Own the struct as one `ptsTo` and focus the
-  fields you touch.
+  run `elf2lean layout /tmp/<obj>.o EState`. Own the struct as one `ptsTo` and focus the fields
+  you touch.
 - **Read-only data** (string constants, `incs` in blocksort.o): `ObjDataAtom`s;
-  `roDataAtomLoaded_realizes_bytes` and `iFocusRo #h` (COOKBOOK recipe 2). `BZ2_crc32Table` and
-  `BZ2_rNums` are **writable** `.data` (not `const` in the C): the spec must own them (or a
-  fraction) like any memory.
+  `roDataAtomLoaded_realizes_bytes` and `ipm have pers hSub borrowing h by ptsTo_slice_ro_pers off
+  len` (COOKBOOK recipe 2; formerly `iFocusRo #h`). `BZ2_crc32Table` and `BZ2_rNums` are
+  **writable** `.data` (not `const` in the C): the spec must own them (or a fraction) like any
+  memory.
 - **Tactics**: `v2_start as [#hctx hpre]`, `wp_steps`, `wp_branch hbr`, `wp_jump`, `wp_call spec`,
-  `wp_tail_call spec`, `wp_ret`; `iFrame!`, `iSplit`, `iDestruct ... as ...`
-  (`AGENT_MEMORY.md` §3). Round 0 needed 25 `lake build` runs for 25 instructions; budget accordingly.
+  `wp_tail_call spec`, `wp_ret` (`ProofLib/VDec/V2/README.md`); in the proof mode `ipm frame!`,
+  `ipm goal split`, `ipm have <pat> from hyp <h>`, `ipm have <pat> by <e>`
+  (`ProofLib/IPM/README.md`). Round 0 needed 25 `lake build` runs for 25 instructions; budget
+  accordingly.
 
 ## Pitfalls specific to this track
 
@@ -145,8 +162,10 @@ Bridges from a proof over the blocks (`FnV2Ok ... <fn>IR spec`) to `AbiCallOk`
   you will prove it is not reached (its weakest precondition is `False`), and say so in `notes`.
   Global callees' signatures are the C prototypes; static callees' (`atom:...`) are what clang
   emitted, which can drop unused arguments.
-- **Dead blocks already marked**: `BZ2_blockSort` block 11 (the `verbosity >= 2` report, floating
-  point): its proof needs `s->verbosity < 2`.
+- **Dead blocks already marked**: `BZ2_blockSort` block 11 (the `verbosity >= 3` report, with a
+  float ratio; the decompiler stops at its `fdiv s0, s0, s1`, +0x148): its proof needs
+  `s->verbosity < 3`. (Until the move to `d0650dd` this said `>= 2` and `< 2`: the `>= 2` report is
+  the next block, +0x15c, and has no floating point.)
 - **Indirect calls** (`blr`): `strm->bzalloc`/`bzfree` in the stream API, called through function
   pointers loaded from memory. The decompiler gives them `indirect_sigs`; the proof needs a
   `FnSpecAt` at the loaded address, i.e. a precondition that the pointer points to code meeting
@@ -169,5 +188,58 @@ a reason in the engine), **stop**:
 3. make `check-task.sh <f>` pass with what you have, and finish.
 
 Changing the toolchain is setup work, not a function task. Already blocked at L0, for these
-reasons (`results/`): `sendMTFValues` (scalar floating point on its main path),
-`generateMTFValues` (a 32-bit view of a stack address), `bz_config_ok` (no code: clang folds it).
+reasons (`results/`): `sendMTFValues` (`scvtf s1, s1`, a conversion in a floating-point register
+in its verbosity report, +0x280), `generateMTFValues` (a 32-bit view of a stack address),
+`bz_config_ok` (no code: clang folds it).
+
+## Moving to `d0650dd`: what became what
+
+The track moved from google-deepmind/code-verification `72cffaef` (Lean 4.35) to `d0650dd` (Lean
+4.36) from our fork (task `bzip2/toolchain/prooflib-upgrade`; `../trial/setup/prooflib.md` has the
+account). Every theorem kept its statement, word for word, and every module under `fn/` built
+against the new ProofLib without a change. For anything written against the old engine:
+
+- **No renames in the statements.** `AbiCallOk` (`ProofLib/Logic/ABI.lean`), `FnSpecAt`
+  (`ProofLib/ABI/V2/FnSpecAt.lean`), `CallSpec` and `CallSpec.toAbiSpec`, `CodeAtomLoaded`,
+  `AtomVeneersLoaded`, `checkFnDecompiled` and the bridges `liftFn_abiCallOk_decompiled`,
+  `_noRelocs`, `_noCallRelocs`, `_deadBlocks`, `_withMaxCalleeStack`, `_got` have the same names
+  and the same definitions or statements (but for the bridges' defaults, below). What moved under
+  them: `CallSpec` is
+  `GenericCallSpec CallSig SepProp` (the structure is now in `ProofLib/ABI/V2/Generic.lean`, same
+  fields); `Reaches`, `ptsTo`, `regsOwn`, `codeAt` and `ExecAt` are the AArch64 instances of
+  generic definitions (`ProofLib/Logic/CoreGeneric.lean`, `ProofLib/Core/ModelCore.lean`);
+  `FnV2Ok` is `FnV2OkWith (AllocaBaseBoundsOk fn.allocas)`, whose body is the old `FnV2Ok`'s.
+- **The bridges' side conditions** default to `by decide +kernel` (were `by decide`), and
+  `hchkSpec` to `by v2_chk_spec`, which also closes a `checkFnCallSpec` goal whose `stackNeed` is
+  symbolic. New: `liftFn_abiCallOk_decompiled_mod16` (and `liftFn_sound_*_mod16`), from
+  `FnV2OkMod16`, for a proof that needs each alloca's 16-byte alignment.
+- **What `ExecAt` means.** It is now three anchors at once (`ExecAtRawCore`,
+  `ProofLib/Core/ModelCore.lean:1205-1209`): the strict one, `ExecAtStrictRawCore`
+  (`ModelCore.lean:1162-1169`: the old `ExecAt`'s body, in generic form), and two that also let a
+  run end in out-of-memory (`ExecAtOomRawCore`, total, and `ExecAtOomPartialRawCore`, partial).
+  `AbiCallOk` (through `Reaches`) and `FnSpecAt` (through `WpAt`) are written with `ExecAt`, so a
+  statement now asserts the same call contract in a model that also accounts for memory
+  exhaustion. The bridges conclude it as before, so no proof changed.
+- **The proof mode.** The `i*` tactics (`iStart`, `iDestruct`, `iFrame`, `iSplit`, `iFocus`,
+  `iFocusRo`, ...) are deprecated: they still work, and warn (most of `lake build`'s warnings
+  here: the committed proofs use them). The `ipm <verb>` language replaces them
+  (`ProofLib/IPM/README.md`); each deprecation names its replacement
+  (`ProofLib/IPM/Tactics.lean:2299-2340`), e.g. `iStart` is `ipm enter`, `iDestruct h as p` is
+  `ipm have p from hyp h`, `iSplit` is `ipm goal split`, `iFrame` is `ipm frame`, `iFocus h at
+  off, len as [hSub hBack]` is `ipm have [hSub, hBack] consuming h by ptsTo_slice off len`
+  (`iFocusRo`: `ptsTo_slice_ro`), and `iFocusRo #h at off, len as #hSub` is `ipm have pers hSub
+  borrowing h by ptsTo_slice_ro_pers off len`. Write new proofs in `ipm`.
+- **Tools and packages.** `rust-obj2lean` is `elf2lean` (same options; `elf2lean layout` for
+  struct layouts). The engine is layered packages (`asm-core`, `arm64`, `prooflib-core`,
+  `prooflib-arm64` with `VDec`): this package requires `«prooflib-arm64»` from
+  `vendor/code-verification/arm64-semantics/ProofLib/Arm64` (was `prooflib` from `.../ProofLib`);
+  module names (`ProofLib.VDec.V2.Sound`, ...) are unchanged. Elaborate a single file with
+  `lake lean`, not `lake env lean` (above).
+- **The guides.** `ProofLib/VDec/V2/AGENT_MEMORY.md` is gone (start from `VDec/V2/README.md`);
+  the Musl proofs moved to ProofLib V4 (`Memset.lean` imports `ProofLib.Arm64.V4.Upper`), so take
+  their contracts (`Interfaces.lean`), not their tactics; Hashbrown's `Proofs/V2/` is the V2
+  example.
+- **The decompiler.** `arm64-decompile` now lifts some scalar floating point: `fmov d8, x10`
+  and `scvtf s0, w26` in `sendMTFValues`, `ucvtf s1, w21` and `scvtf s0, w2` in `BZ2_blockSort`.
+  It stops at `scvtf s1, s1` (`sendMTFValues`, +0x280) and `fdiv s0, s0, s1` (`BZ2_blockSort`,
+  +0x148); the records say what each function needs.

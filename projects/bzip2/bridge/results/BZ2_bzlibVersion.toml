@@ -10,7 +10,7 @@ oracle = ""
 preconditions = [
   "none for the top theorems, bzlibVersion_returns and bzlibVersion_safe: they have no hypotheses, and hold for every Env E, every memory m and any fuel from 1 up. The function takes void (bzlib.c:1369), calls nothing, and reads and writes no memory; its result is E.glob \"bzlib.c:.str.5\", whatever address E gives BZ_VERSION's literal",
   "entry_spec only: the call passes no arguments (Spec's Pre is args = []), as the library's one call does (fn/BZ2_bz__AssertH__fail/Lifted.lean:56, E.call \"BZ2_bzlibVersion\" []); and fuel >= 1, for the one block",
-  "bzlibVersion_version only: E.glob = globalAddr Globals.all ext, for any ext: the library's globals at the addresses the differential test of the linked library gives them (bridge/tests/RunLibrary.lean:16-18), the C library's own globals (stderr, stdin, stdout) anywhere. What it says of the bytes is about the memory the globals start as, globalMem Globals.all ext (bridge/tests/RunLibrary.lean:111)",
+  "bzlibVersion_version only: E.glob = globalAddr Globals.all ext, for any ext: the library's globals at the addresses the differential test of the linked library gives them (bridge/tests/RunLibrary.lean:16-18), the C library's own globals (stderr, stdin, stdout) anywhere. What it says of the bytes is about the memory the globals start as, globalMem Globals.all ext (bridge/tests/RunLibrary.lean:113)",
 ]
 uses = []
 terminates = true

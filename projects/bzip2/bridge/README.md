@@ -115,8 +115,9 @@ made any load of an uninitialized byte UB and the test stopped there; that rule 
 rule 6.2.4.
 - A pointer is null, a function, or an object and a byte offset.
 - Arithmetic (`gep`, with or without `inbounds`) must stay within `[0, size]` of the object (C11
-  6.5.6p8; LLVM only makes it poison with `inbounds`); on null only `+ 0` (C11 6.5.6p8 does not
-  allow it, C23 does); on a function, a pointer without provenance or an invalid one: UB.
+  6.5.6p8; LLVM only makes it poison with `inbounds`); on null only `+ 0` (C11 6.5.6p8 gives null
+  arithmetic no meaning, so this is more lenient than C11, as C++ is); on a function, a pointer
+  without provenance or an invalid one: UB.
 - A relational comparison needs two pointers into one object (C11 6.5.8p5); equality may compare
   any two (C11 6.5.9p6).
 - `ptrtoint` gives an integer that remembers its object; the difference of two such integers
@@ -161,6 +162,7 @@ which is stricter than LLVM.
 - A byte of a stored pointer may only be copied (`loadByte`, an `i8` load whose result is only
   stored); any other use of it is UB, where C reads an unspecified value through `unsigned char`.
   (An integer load wider than a byte of a pointer's bytes is UB in C too: C11 6.5p7.)
+- It is more lenient on `null + 0`, which C11 6.5.6p8 gives no meaning and C++ allows.
 
 ### The IR the library uses, and what the lifter does with it
 

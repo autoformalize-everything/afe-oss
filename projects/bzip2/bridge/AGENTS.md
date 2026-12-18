@@ -201,7 +201,7 @@ Pitfalls:
   (the `bits_simp` attribute collects the lemmas about `and`, `or`, `signExtend`, `slt`, ... of
   `Bits.ofBitVec`) steps through a block; add `Bits.run_branch`, `Bits.run_index`,
   `Bits.run_switch`, `Bits.run_select` and `run_bind` for the branches, indices and selects.
-- A load of memory the function wrote yourself needs the proof that every word it reads was
+- A load of memory the function wrote itself needs the proof that every word it reads was
   written: model an array of words as `Nat → Option Nat` (`some v`: stored; `none`: four
   undefined bytes), as `BZ2_hbMakeCodeLengths/Mem.lean` does for its three local arrays.
 - A `gep` result is `.mem b (o + ds.sum)`: state it in the form you will load from, e.g.

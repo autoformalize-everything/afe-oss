@@ -54,8 +54,8 @@ code outside the library (`handBack`, `handBackVal`).
 ## Pointers
 
 Every pointer keeps its provenance, the object it was derived from, only while it is derived
-from a valid pointer by `gep` (C11 6.5.6p8), `Bits`-free copies, or a load of its eight
-fragments; each rule's doc string says which clause of C11 it follows, or that it is stricter.
+from a valid pointer by `gep` (C11 6.5.6p8), by copying, or by a load of its eight fragments;
+each rule's doc string says which clause of C11 it follows, or that it is stricter.
 * Arithmetic stays within `[0, size]` of the object, `inbounds` or not (`gep`); only `+ 0` on null.
 * A relational comparison needs both pointers in one object, equality may compare any two
   (`ptrLt`, `ptrLe`, `ptrEq`, `ptrNe`).
@@ -255,7 +255,8 @@ def switch (a : Bits w) : M (BitVec w) := a.defd "a switch condition"
 /-- A `getelementptr` index, as the signed integer it is: UB if any bit is undefined (an address
 must not depend on an undefined bit). -/
 def index (a : Bits w) : M Int :=
-  if a.mask = BitVec.allOnes _ then pure a.val.toInt else ub "undefined bit in a getelementptr index (an address)"
+  if a.mask = BitVec.allOnes _ then pure a.val.toInt
+  else ub "undefined bit in a getelementptr index (an address)"
 
 /-- The result of an operation that mixes all its bits (arithmetic, comparisons): fully defined
 when every input is, else every bit undefined. -/
@@ -300,7 +301,8 @@ def signExtend (a : Bits w) (n : Nat) : Bits n :=
 
 /-- `icmp`: defined only if every bit of both operands is. -/
 def icmp (f : BitVec w → BitVec w → Bool) (a b : Bits w) : Bits 1 :=
-  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then ofBool (f a.val b.val) else undef 0
+  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then ofBool (f a.val b.val)
+  else undef 0
 
 def eq (a b : Bits w) : Bits 1 := icmp (· == ·) a b
 def ne (a b : Bits w) : Bits 1 := icmp (· != ·) a b
@@ -395,7 +397,8 @@ def encodePtr (p : Ptr) : List Byte := (List.range 8).map (Byte.frag p)
 def decodePtr : List Byte → Option Ptr
   | [.frag p 0, .frag p1 1, .frag p2 2, .frag p3 3, .frag p4 4, .frag p5 5, .frag p6 6,
      .frag p7 7] =>
-    if p1 = p ∧ p2 = p ∧ p3 = p ∧ p4 = p ∧ p5 = p ∧ p6 = p ∧ p7 = p then some p else none
+    if p1 = p ∧ p2 = p ∧ p3 = p ∧ p4 = p ∧ p5 = p ∧ p6 = p ∧ p7 = p then some p
+    else none
   | _ => none
 
 /-- The value and the defined mask of little-endian integer bytes, as numbers, if none is a
@@ -489,8 +492,8 @@ def inbounds (n : Nat) (o : Int) : List Int → Bool
 /-- `getelementptr`, with or without `inbounds`: `ds` are the byte offsets its indices add, in
 order (the lifter computes them from the types). UB unless the base and every partial sum lie
 within a live object (C11 6.2.4p2) or one past its end (C11 6.5.6p8); on null only `+ 0` is
-allowed (C11 6.5.6p8 does not allow it, C23 does); arithmetic on a function pointer, a pointer
-without provenance or an invalid one is UB. -/
+allowed (C11 6.5.6p8 gives null arithmetic no meaning, so this is more lenient than C11, as C++
+is); arithmetic on a function pointer, a pointer without provenance or an invalid one is UB. -/
 def gep (p : Ptr) (ds : List Int) : M Ptr := do
   match p with
   | .mem b o =>
@@ -502,7 +505,8 @@ def gep (p : Ptr) (ds : List Int) : M Ptr := do
         else ub "pointer arithmetic leaves its object (C11 6.5.6p8)"
       else ub "pointer arithmetic on a pointer to a dead object (C11 6.2.4p2)"
   | .null =>
-    if ds.all (· == 0) then pure .null else ub "pointer arithmetic on null other than + 0 (C11 6.5.6p8)"
+    if ds.all (· == 0) then pure .null
+    else ub "pointer arithmetic on null other than + 0 (C11 6.5.6p8)"
   | .fn _ => ub "pointer arithmetic on a function pointer (C11 6.5.6p2)"
   | .noprov => ub "pointer arithmetic on a pointer without provenance (inttoptr)"
   | .invalid => ub "pointer arithmetic on an invalid pointer (changed in place)"
@@ -796,7 +800,8 @@ def callInd (E : Env) (p : Ptr) (args : List Val) : M Val :=
 bit of the `n` bytes at `p` is defined. -/
 def handBack (p : Ptr) (n : Nat) : M Unit := do
   let (_, o, obj) ← access p n 1
-  if (readBytes obj.bytes o n).all (fun b => match b with | .val _ => true | _ => false) then pure ()
+  if (readBytes obj.bytes o n).all (fun b => match b with | .val _ => true | _ => false) then
+    pure ()
   else ub "an undefined bit in bytes handed back to code outside the library"
 
 /-- A value handed back to code outside the library: UB if an integer has an undefined bit, or a

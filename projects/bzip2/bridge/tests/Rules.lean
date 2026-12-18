@@ -14,6 +14,8 @@ returns. A `#guard` that fails stops the file with an error: run it with
    loop of `fallbackSort`, `undef`.
 2. Pointers: arithmetic, comparisons, `ptrtoint` and `inttoptr`, a pointer changed in place, the
    end of an object's lifetime, a pointer copied byte by byte.
+3. The rules the semantics had before: poison (`nsw`/`nuw`), shifts, division, accesses, stores to
+   constants, calls.
 -/
 
 open Bzip2.Bridge
@@ -92,12 +94,14 @@ def u32 : Bits 32 := Bits.undef (E.arb 32)
                    load 8 (← gep p [4]) 1)).map (·.mask)) == some 0
 
 -- A load gives a value with the mask of its bytes, a store keeps the mask of its value.
-#guard (value (do let p ← alloca 1; store (part 0xA0 0xF0) p 1; load 8 p 1)) == some (part 0xA0 0xF0)
+#guard (value (do let p ← alloca 1; store (part 0xA0 0xF0) p 1; load 8 p 1))
+  == some (part 0xA0 0xF0)
 -- Copying undefined bits is not UB, and the copy is as undefined as the original.
 #guard (value (do let p ← alloca 4; let q ← alloca 4; let v ← load 32 p 4; store v q 4
                   load 32 q 4)) == some (Bits.undef 0)
 -- Four bytes, two defined: the word's mask is those bytes' masks side by side.
-#guard (value (do let p ← alloca 4; store (part 0x12 0xFF) p 1; store (part 0x34 0xFF) (← gep p [3]) 1
+#guard (value (do let p ← alloca 4; store (part 0x12 0xFF) p 1
+                  store (part 0x34 0xFF) (← gep p [3]) 1
                   load 32 p 4)) == some ⟨0x34000012, 0xFF0000FF, .none⟩
 
 /-! ### Propagation: `and`, `or`, `xor`, `not`, `trunc`, `zext`, `sext`, shifts -/
@@ -143,17 +147,18 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 
 -- Every other operation: all result bits are undefined when any input bit is.
 #guard (value (add false false hi8 (Bits.ofBitVec 1))) == some (Bits.undef 0)
-#guard (value (add false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 2))) == some (Bits.ofBitVec 3)
+#guard (value (add false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 2)))
+  == some (Bits.ofBitVec 3)
 #guard (value (sub false false hi8 hi8)) == some (Bits.undef 0)
 #guard (value (mul false false hi8 (Bits.ofBitVec 0))) == some (Bits.undef 0)  -- even `x * 0`
 #guard (value (udiv hi8 (Bits.ofBitVec 3))) == some (Bits.undef 0)
 #guard (Bits.eq hi8 (Bits.ofBitVec 0xA0)) == Bits.undef 0       -- a comparison of `?`s
-#guard (Bits.ult hi8 (Bits.ofBitVec 0xFF)) == Bits.undef 0       -- even where the high nibble decides
+#guard (Bits.ult hi8 (Bits.ofBitVec 0xFF)) == Bits.undef 0  -- even where the high nibble decides
 #guard (Bits.eq (Bits.ofBitVec (0xA0 : BitVec 8)) (Bits.ofBitVec 0xA0)) == Bits.ofBool true
 #guard (value (Bits.select (Bits.ofBool true) hi8 (Bits.ofBitVec 0))) == some (Bits.undef 0)
 #guard (value (Bits.select (Bits.ofBool true) (Bits.ofBitVec 9) hi8)) == some (Bits.ofBitVec 9)
 #guard (value (Bits.select (Bits.ofBool false) (Bits.ofBitVec 9) hi8)) == some (Bits.undef 0)
-#guard (Bits.phi hi8) == Bits.undef 0                          -- a phi of a value with an undefined bit
+#guard (Bits.phi hi8) == Bits.undef 0  -- a phi of a value with an undefined bit
 #guard (Bits.phi (Bits.ofBitVec (9 : BitVec 8))) == Bits.ofBitVec 9
 
 /-! ### UB when an undefined bit reaches ... -/
@@ -161,7 +166,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 -- a branch condition
 #guard fires (Bits.branch (Bits.undef 0)) "branch"
 #guard (value (Bits.branch (Bits.ofBool true))) == some true
-#guard fires (Bits.branch (Bits.eq hi8 hi8)) "branch"       -- through a comparison of undefined bits
+#guard fires (Bits.branch (Bits.eq hi8 hi8)) "branch"  -- through a comparison of undefined bits
 -- a `switch` condition
 #guard fires (Bits.switch hi8) "switch"
 #guard (value (Bits.switch (Bits.ofBitVec (3 : BitVec 8)))) == some 3
@@ -186,7 +191,8 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard fires (shl false false (Bits.ofBitVec (1 : BitVec 8)) hi8) "shift amount"
 #guard fires (lshr (Bits.ofBitVec (1 : BitVec 8)) hi8) "shift amount"
 #guard fires (ashr (Bits.ofBitVec (1 : BitVec 8)) hi8) "shift amount"
-#guard (value (shl false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 3))) == some (Bits.ofBitVec 8)
+#guard (value (shl false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 3)))
+  == some (Bits.ofBitVec 8)
 -- a pointer that is called
 #guard fires (do let s ← alloca 8; let p ← loadPtr s 8; callInd E p []) "invalid pointer"
 #guard fires (callInd E Ptr.null []) "null"
@@ -300,14 +306,16 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
   == some (Bits.ofBitVec (4096 + 4))
 #guard (value (ptrtoint E 64 Ptr.null)) == some (Bits.ofBitVec 0)
 -- `inttoptr` gives a pointer without provenance, whatever the integer ...
-#guard fires (do let a ← ptrtoint E 64 (.mem 0 0); let q ← inttoptr a; load 8 q 1) "without provenance" two
+#guard fires (do let a ← ptrtoint E 64 (.mem 0 0); let q ← inttoptr a; load 8 q 1)
+  "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); load 8 q 1) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); ptrEq q Ptr.null) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); gep q [0]) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); ptrtoint E 64 q) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); callInd E q []) "without provenance" two
 -- ... and it may be copied.
-#guard runs (do let q ← inttoptr (i32 0); let s ← alloca 8; storePtr q s 8; let r ← loadPtr s 8
+#guard runs (do let q ← inttoptr (i32 0); let s ← alloca 8; storePtr q s 8
+                let r ← loadPtr s 8
                 let _ ← select (Bits.ofBool true) r Ptr.null; pure ()) two
 -- the pointer itself, not converted, is fine
 #guard runs (do let a ← ptrtoint E 64 (.mem 0 0); let _ ← pure a; load 8 (.mem 0 0) 1) two
@@ -342,7 +350,8 @@ def slot : Mem := Id.run do
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
                  Libc.free p) "invalid pointer" slot
 -- the same byte stored back unchanged keeps the pointer valid (the nearest case that does not fire)
-#guard runs (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
+#guard runs (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1
+                let p ← loadPtr (.mem 2 0) 8
                 load 8 p 1) slot
 -- a fragment of another pointer in its place, or an undefined byte, also makes it invalid
 #guard (value (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 4) 1; loadPtr (.mem 2 0) 8) slot)
@@ -380,8 +389,9 @@ def afterFree {α : Type} (x : M α) : M α := do
   let _ ← ptrEq (.mem 2 0) Ptr.null
   let _ ← ptrtoint E 64 (.mem 2 0)
   let _ ← callExt E "f" [.ptr (.mem 2 0)]) slot
--- A stack object ends with the function that made it (`frame`): its pointers are then indeterminate.
-#guard runs (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4; let _ ← load 32 p 4; pure p)
+-- A stack object ends with the function that made it (`frame`): its pointers become indeterminate.
+#guard runs (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4
+                                  let _ ← load 32 p 4; pure p)
                 storePtr p (.mem 0 0) 8; pure ()) two
 #guard fires (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4; pure p); load 32 p 4)
   "dead object" two
@@ -398,10 +408,12 @@ def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
     store b (← gep d [i]) 1
 
 -- All eight in order: the copy holds the same pointer.
-#guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6, 7]; loadPtr (.mem 1 0) 8) slot)
+#guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6, 7]
+                  loadPtr (.mem 1 0) 8) slot)
   == some (Ptr.mem 0 2)
 -- Out of order, or with one missing: invalid.
-#guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [1, 0, 2, 3, 4, 5, 6, 7]; loadPtr (.mem 1 0) 8) slot)
+#guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [1, 0, 2, 3, 4, 5, 6, 7]
+                  loadPtr (.mem 1 0) 8) slot)
   == some (Ptr.mem 0 2)             -- each byte goes to its own place: the order of copying is free
 #guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6]; loadPtr (.mem 1 0) 8) slot)
   == some Ptr.invalid               -- the eighth byte is still the old integer
@@ -417,17 +429,100 @@ def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
 #guard fires (memcpy (.mem 2 0) (.mem 2 2) (Bits.ofBitVec 4)) "overlapping" slot
 #guard runs (memcpy (.mem 2 0) (.mem 2 4) (Bits.ofBitVec 4)) slot
 -- Any other use of a fragment is UB: arithmetic ...
-#guard fires (do let b ← loadByte (.mem 2 0) 1; add false false b (Bits.ofBitVec 1)) "stored pointer" slot
+#guard fires (do let b ← loadByte (.mem 2 0) 1; add false false b (Bits.ofBitVec 1))
+  "stored pointer" slot
 #guard fires (do let b ← loadByte (.mem 2 0) 1; sub false false b b) "stored pointer" slot
-#guard fires (do let b ← loadByte (.mem 2 0) 1; shl false false b (Bits.ofBitVec 1)) "stored pointer" slot
+#guard fires (do let b ← loadByte (.mem 2 0) 1; shl false false b (Bits.ofBitVec 1))
+  "stored pointer" slot
 #guard fires (do let b ← loadByte (.mem 2 0) 1; udiv (Bits.ofBitVec 1) b) "divisor" slot
 -- ... a branch (its value has no defined bit) ...
-#guard fires (do let b ← loadByte (.mem 2 0) 1; Bits.branch (Bits.eq b (Bits.ofBitVec 0))) "branch" slot
+#guard fires (do let b ← loadByte (.mem 2 0) 1; Bits.branch (Bits.eq b (Bits.ofBitVec 0)))
+  "branch" slot
 #guard fires (do let b ← loadByte (.mem 2 0) 1; Bits.index (b.setWidth 64)) "index" slot
 -- ... an integer load wider than a byte, or an `i8` load that is not a copy.
 #guard fires (load 32 (.mem 2 0) 4) "integer load of a pointer's bytes" slot
 #guard fires (load 8 (.mem 2 0) 1) "integer load of a pointer's bytes" slot
 -- A byte of an integer is an ordinary value to `loadByte`.
 #guard (value (loadByte (.mem 0 0) 1) two) == some (Bits.ofBitVec 7)
+
+/-! ## 3. The rules the semantics had before
+
+Poison is UB where it arises, a shift by the width or more, a division by zero or `INT_MIN / -1`,
+an access to no object, out of bounds, misaligned, to a dead object or to a constant, and a call
+with a value of the wrong type or through a pointer that is no function's. Each rule here has a
+case that fires and the nearest one that does not. -/
+
+-- `nsw`/`nuw` overflow of `add` ...
+#guard fires (add true false (i32 0x7FFFFFFF) (i32 1)) "add nsw overflow"
+#guard (value (add true false (i32 0x7FFFFFFE) (i32 1))) == some (i32 0x7FFFFFFF)
+#guard fires (add false true (i32 0xFFFFFFFF) (i32 1)) "add nuw overflow"
+-- ... which wraps without the flag.
+#guard (value (add false false (i32 0xFFFFFFFF) (i32 1))) == some (i32 0)
+-- `sub`
+#guard fires (sub true false (i32 0x80000000) (i32 1)) "sub nsw overflow"
+#guard (value (sub true false (i32 5) (i32 3))) == some (i32 2)
+#guard fires (sub false true (i32 0) (i32 1)) "sub nuw overflow"
+#guard (value (sub false false (i32 0) (i32 1))) == some (i32 0xFFFFFFFF)
+-- `mul`
+#guard fires (mul true false (i32 0x10000) (i32 0x10000)) "mul nsw overflow"
+#guard fires (mul false true (i32 0x10000) (i32 0x10000)) "mul nuw overflow"
+#guard (value (mul true true (i32 0x100) (i32 0x100))) == some (i32 0x10000)
+-- `shl`: a bit shifted out that differs from the sign (`nsw`), or any set bit (`nuw`)
+#guard fires (shl true false (i32 1) (i32 31)) "shl nsw overflow"
+#guard fires (shl false true (i32 0x80000000) (i32 1)) "shl nuw overflow"
+#guard (value (shl true true (i32 1) (i32 4))) == some (i32 16)
+-- A shift by the width or more.
+#guard fires (shl false false (i32 1) (i32 32)) "shl by the width or more"
+#guard fires (lshr (i32 1) (i32 32)) "lshr by the width or more"
+#guard fires (ashr (i32 1) (i32 32)) "ashr by the width or more"
+#guard (value (shl false false (i32 1) (i32 31))) == some (i32 0x80000000)
+#guard (value (lshr (i32 0x80000000) (i32 31))) == some (i32 1)
+#guard (value (ashr (i32 0x80000000) (i32 31))) == some (i32 0xFFFFFFFF)
+-- Division by zero, and `INT_MIN / -1`.
+#guard fires (udiv (i32 1) (i32 0)) "udiv by zero"
+#guard fires (urem (i32 1) (i32 0)) "urem by zero"
+#guard fires (sdiv (i32 1) (i32 0)) "sdiv by zero"
+#guard fires (srem (i32 1) (i32 0)) "srem by zero"
+#guard fires (sdiv (i32 0x80000000) (i32 0xFFFFFFFF)) "sdiv overflow"
+#guard fires (srem (i32 0x80000000) (i32 0xFFFFFFFF)) "srem overflow"
+#guard (value (udiv (i32 7) (i32 2))) == some (i32 3)
+#guard (value (urem (i32 7) (i32 2))) == some (i32 1)
+#guard (value (sdiv (i32 0x80000000) (i32 1))) == some (i32 0x80000000)
+#guard (value (srem (i32 0x80000000) (i32 1))) == some (i32 0)
+
+/-! ### Accesses -/
+
+-- A pointer to an object that does not exist.
+#guard fires (load 8 (.mem 5 0) 1) "to no object" two
+#guard runs (load 8 (.mem 1 0) 1) two
+#guard fires (gep (.mem 7 0) [1]) "to no object" two
+#guard runs (gep (.mem 1 0) [1]) two
+#guard fires (callExt E "f" [.ptr (.mem 7 0)]) "to no object" two
+#guard runs (callExt E "f" [.ptr (.mem 1 0)]) two
+-- An access that is not aligned.
+#guard fires (load 32 (.mem 0 1) 4) "misaligned" two
+#guard runs (load 32 (.mem 0 4) 4) two
+-- A store to a constant (a string literal, a `const` global).
+def constant (writable : Bool) : Mem :=
+  #[{ bytes := Array.replicate 4 (.val 0), kind := .global, writable := writable }]
+#guard fires (store (i32 1) (.mem 0 0) 4) "store to a constant" (constant false)
+#guard runs (store (i32 1) (.mem 0 0) 4) (constant true)
+#guard runs (load 32 (.mem 0 0) 4) (constant false)
+
+/-! ### Calls -/
+
+-- A value of the wrong type.
+#guard fires (Val.asInt 32 (.int 8 (Bits.ofBitVec (1 : BitVec 8)))) "wrong width"
+#guard runs (Val.asInt 32 (.int 32 (i32 1)))
+#guard fires (Val.asInt 32 (.ptr .null)) "expected an integer"
+#guard fires (Val.asPtr (.int 32 (i32 1))) "expected a pointer"
+#guard runs (Val.asPtr (.ptr .null))
+#guard fires (Val.asF32 (.int 32 (i32 1))) "expected a float"
+#guard runs (Val.asF32 (.f32 1.5))
+#guard fires (Val.asF64 (.int 32 (i32 1))) "expected a double"
+#guard runs (Val.asF64 (.f64 1.5))
+-- A call through a pointer that is a function's, and one that is not.
+#guard fires (callInd E (.mem 0 0) []) "is no function's" two
+#guard runs (callInd E (.fn "g") [])
 
 end Bzip2.Bridge.Rules

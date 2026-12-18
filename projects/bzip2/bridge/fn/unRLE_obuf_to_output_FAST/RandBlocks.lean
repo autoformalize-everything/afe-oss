@@ -37,9 +37,9 @@ theorem rbb99 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
         Byte)) (out : List UInt8) :
     (step E (.bb99 (.mem L.sb L.so))).run (cur m L (randDs d) zs out) =
-      .ok (.jump (if u == nb + 1 then .bb652 0 else .bb107 (.mem L.sb L.so)),
+      .ok (.jump (if u == nb + 1 then .bb652 (0 : BitVec 8) else .bb107 (.mem L.sb L.so)),
           cur m L (randDs d) zs out) := by
-  simp only [step, bb99, run_bind, gep_s h 1092 (by norm_num) (by norm_num), load_used_r h, hd,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb99, run_bind, gep_s h 1092 (by norm_num) (by norm_num), load_used_r h, hd,
     gep_s h 64080 (by norm_num) (by norm_num), load_nb h (clear_rand _).2.2.2.2 hnbv,
     run_add_nsw (a := BitVec.ofNat 32 nb) (b := 1)
       (by rw [one32, saddOverflow_ofNat32 nb 1 (by omega)]; simp),
@@ -52,9 +52,9 @@ theorem rbb107 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
         Byte)) (out : List UInt8) :
     (step E (.bb107 (.mem L.sb L.so))).run (cur m L (randDs d) zs out) =
-      .ok (.jump (if decide (nb + 1 < u) then .bb652 1 else .bb115 (.mem L.sb L.so)),
+      .ok (.jump (if decide (nb + 1 < u) then .bb652 (1 : BitVec 8) else .bb115 (.mem L.sb L.so)),
         cur m L (randDs d) zs out) := by
-  simp only [step, bb107, run_bind, gep_s h 1092 (by norm_num) (by norm_num), load_used_r h, hd,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb107, run_bind, gep_s h 1092 (by norm_num) (by norm_num), load_used_r h, hd,
     gep_s h 64080 (by norm_num) (by norm_num), load_nb h (clear_rand _).2.2.2.2 hnbv,
     run_add_nsw (a := BitVec.ofNat 32 nb) (b := 1)
       (by rw [one32, saddOverflow_ofNat32 nb 1 (by omega)]; simp),
@@ -72,7 +72,7 @@ theorem rbb115 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
             crc⟩) zs out) =
       .ok (.jump (.bb128 (.mem L.sb L.so)), cur m L (randDs ⟨k0.toBitVec, BitVec.ofNat 32 1, rn,
           rt, BitVec.ofNat 32 t, BitVec.ofNat 32 k0.toNat, used, crc⟩) zs out) := by
-  simp only [step, bb115, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb115, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
     gep_s h 64 (by norm_num) (by norm_num), load_k0_r h, setWidth8_byte,
     gep_s h 12 (by norm_num) (by norm_num), store_ch_r h,
     gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
@@ -93,7 +93,7 @@ theorem rbb128 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
             crc⟩) zs out) := by
   have hs := htt.size
   have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
-  simp only [step, bb128, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb128, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
@@ -112,7 +112,7 @@ theorem rbb147 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) (rt : Nat) (hrt :
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 Rand.rNums[rt]!, BitVec.ofNat 32 (rt + 1), tp,
             k0, used, crc⟩) zs out) := by
   have hX := cur_rb hr (randDs ⟨ch, len, rn, BitVec.ofNat 32 rt, tp, k0, used, crc⟩) zs out
-  simp only [step, bb147, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb147, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
     gep_rnums hr rt hrt _ hX, load_rnums hr rt hrt _ hX,
     gep_s h 24 (by norm_num) (by norm_num), store_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 rt) (b := 1)
@@ -127,7 +127,7 @@ theorem rbb160 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
         crc⟩) zs out) =
       .ok (.jump (.bb163 (.mem L.sb L.so) kb), cur m L (randDs ⟨ch, len, rn, BitVec.ofNat 32 0,
           tp, k0, used, crc⟩) zs out) := by
-  simp only [step, bb160, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb160, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
 theorem rbb163 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
@@ -141,7 +141,7 @@ theorem rbb163 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
           else .bb185 (.mem L.sb L.so) (if (x - 1 == 1) = true then b ^^^ 1 else b).toBitVec),
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 (x - 1), rt, tp, k0, BitVec.ofNat 32 (u + 1),
             crc⟩) zs out) := by
-  simp only [step, bb163, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb163, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 x) (b := BitVec.ofInt 32 (-1))
       (by rw [saddOverflow_minus_one x hx1 hx]; simp), ofNat_sub_one32 x hx1,
     store_rn_r h, beq1 (x - 1) (by omega), flip_byte,
@@ -162,7 +162,7 @@ theorem rbb185 (h : LayOk E.glob m L) (b k0 : UInt8) (ch : BitVec 8)
       .ok (.jump (if b != k0 then .bb190 (.mem L.sb L.so) b.toBitVec else .bb193 (.mem L.sb L.so)),
         cur m L (randDs ⟨ch, len, rn, rt, tp, BitVec.ofNat 32 k0.toNat, used, crc⟩) zs
           out) := by
-  simp only [step, bb185, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb185, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     load_k0_r h, byte_ne]
   split <;> rfl
 
@@ -172,7 +172,7 @@ theorem rbb190 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
         used, crc⟩) zs out) =
       .ok (.jump (.bb34 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, rn, rt, tp,
           BitVec.ofNat 32 b.toNat, used, crc⟩) zs out) := by
-  simp only [step, bb190, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb190, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     store_k0_r h]
   rfl
 
@@ -185,7 +185,7 @@ theorem rbb193 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
       .ok (.jump (.bb202 (.mem L.sb L.so)),
         cur m L (randDs ⟨ch, BitVec.ofNat 32 2, rn, rt, BitVec.ofNat 32 t, k0, used,
             crc⟩) zs out) := by
-  simp only [step, bb193, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb193, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
     gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 40 (by norm_num) (by norm_num), load_bs h (clear_rand _).2.2.1 hbsv, run_mul,
     ule_bs bs t hbs ht, Bool.false_eq_true, ↓reduceIte]
@@ -204,7 +204,7 @@ theorem rbb202 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
             crc⟩) zs out) := by
   have hs := htt.size
   have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
-  simp only [step, bb202, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb202, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
@@ -223,7 +223,7 @@ theorem rbb221 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) (rt : Nat) (hrt :
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 Rand.rNums[rt]!, BitVec.ofNat 32 (rt + 1), tp,
             k0, used, crc⟩) zs out) := by
   have hX := cur_rb hr (randDs ⟨ch, len, rn, BitVec.ofNat 32 rt, tp, k0, used, crc⟩) zs out
-  simp only [step, bb221, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb221, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
     gep_rnums hr rt hrt _ hX, load_rnums hr rt hrt _ hX,
     gep_s h 24 (by norm_num) (by norm_num), store_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 rt) (b := 1)
@@ -238,7 +238,7 @@ theorem rbb234 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
         crc⟩) zs out) =
       .ok (.jump (.bb237 (.mem L.sb L.so) kb), cur m L (randDs ⟨ch, len, rn, BitVec.ofNat 32 0,
           tp, k0, used, crc⟩) zs out) := by
-  simp only [step, bb234, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb234, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
 theorem rbb237 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
@@ -252,7 +252,7 @@ theorem rbb237 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
           else .bb259 (.mem L.sb L.so) (if (x - 1 == 1) = true then b ^^^ 1 else b).toBitVec),
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 (x - 1), rt, tp, k0, BitVec.ofNat 32 (u + 1),
             crc⟩) zs out) := by
-  simp only [step, bb237, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb237, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 x) (b := BitVec.ofInt 32 (-1))
       (by rw [saddOverflow_minus_one x hx1 hx]; simp), ofNat_sub_one32 x hx1,
     store_rn_r h, beq1 (x - 1) (by omega), flip_byte,
@@ -273,7 +273,7 @@ theorem rbb259 (h : LayOk E.glob m L) (b k0 : UInt8) (ch : BitVec 8)
       .ok (.jump (if b != k0 then .bb264 (.mem L.sb L.so) b.toBitVec else .bb267 (.mem L.sb L.so)),
         cur m L (randDs ⟨ch, len, rn, rt, tp, BitVec.ofNat 32 k0.toNat, used, crc⟩) zs
           out) := by
-  simp only [step, bb259, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb259, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     load_k0_r h, byte_ne]
   split <;> rfl
 
@@ -283,7 +283,7 @@ theorem rbb264 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
         used, crc⟩) zs out) =
       .ok (.jump (.bb34 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, rn, rt, tp,
           BitVec.ofNat 32 b.toNat, used, crc⟩) zs out) := by
-  simp only [step, bb264, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb264, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     store_k0_r h]
   rfl
 
@@ -296,7 +296,7 @@ theorem rbb267 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
       .ok (.jump (.bb276 (.mem L.sb L.so)),
         cur m L (randDs ⟨ch, BitVec.ofNat 32 3, rn, rt, BitVec.ofNat 32 t, k0, used,
             crc⟩) zs out) := by
-  simp only [step, bb267, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb267, run_bind, gep_s h 16 (by norm_num) (by norm_num), store_len_r h,
     gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 40 (by norm_num) (by norm_num), load_bs h (clear_rand _).2.2.1 hbsv, run_mul,
     ule_bs bs t hbs ht, Bool.false_eq_true, ↓reduceIte]
@@ -315,7 +315,7 @@ theorem rbb276 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
             crc⟩) zs out) := by
   have hs := htt.size
   have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
-  simp only [step, bb276, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb276, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
@@ -334,7 +334,7 @@ theorem rbb295 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) (rt : Nat) (hrt :
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 Rand.rNums[rt]!, BitVec.ofNat 32 (rt + 1), tp,
             k0, used, crc⟩) zs out) := by
   have hX := cur_rb hr (randDs ⟨ch, len, rn, BitVec.ofNat 32 rt, tp, k0, used, crc⟩) zs out
-  simp only [step, bb295, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb295, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
     gep_rnums hr rt hrt _ hX, load_rnums hr rt hrt _ hX,
     gep_s h 24 (by norm_num) (by norm_num), store_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 rt) (b := 1)
@@ -349,7 +349,7 @@ theorem rbb308 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
         crc⟩) zs out) =
       .ok (.jump (.bb311 (.mem L.sb L.so) kb), cur m L (randDs ⟨ch, len, rn, BitVec.ofNat 32 0,
           tp, k0, used, crc⟩) zs out) := by
-  simp only [step, bb308, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb308, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
 theorem rbb311 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
@@ -363,7 +363,7 @@ theorem rbb311 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
           else .bb333 (.mem L.sb L.so) (if (x - 1 == 1) = true then b ^^^ 1 else b).toBitVec),
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 (x - 1), rt, tp, k0, BitVec.ofNat 32 (u + 1),
             crc⟩) zs out) := by
-  simp only [step, bb311, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb311, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 x) (b := BitVec.ofInt 32 (-1))
       (by rw [saddOverflow_minus_one x hx1 hx]; simp), ofNat_sub_one32 x hx1,
     store_rn_r h, beq1 (x - 1) (by omega), flip_byte,
@@ -384,7 +384,7 @@ theorem rbb333 (h : LayOk E.glob m L) (b k0 : UInt8) (ch : BitVec 8)
       .ok (.jump (if b != k0 then .bb338 (.mem L.sb L.so) b.toBitVec else .bb341 (.mem L.sb L.so)),
         cur m L (randDs ⟨ch, len, rn, rt, tp, BitVec.ofNat 32 k0.toNat, used, crc⟩) zs
           out) := by
-  simp only [step, bb333, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb333, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     load_k0_r h, byte_ne]
   split <;> rfl
 
@@ -394,7 +394,7 @@ theorem rbb338 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
         used, crc⟩) zs out) =
       .ok (.jump (.bb34 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, rn, rt, tp,
           BitVec.ofNat 32 b.toNat, used, crc⟩) zs out) := by
-  simp only [step, bb338, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb338, run_bind, setWidth32_byte, gep_s h 64 (by norm_num) (by norm_num),
     store_k0_r h]
   rfl
 
@@ -407,7 +407,7 @@ theorem rbb341 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
         k0, used, crc⟩) zs out) =
       .ok (.jump (.bb349 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t,
           k0, used, crc⟩) zs out) := by
-  simp only [step, bb341, run_bind, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb341, run_bind, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 40 (by norm_num) (by norm_num), load_bs h (clear_rand _).2.2.1 hbsv, run_mul,
     ule_bs bs t hbs ht, Bool.false_eq_true, ↓reduceIte]
   rfl
@@ -425,7 +425,7 @@ theorem rbb349 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
             crc⟩) zs out) := by
   have hs := htt.size
   have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
-  simp only [step, bb349, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb349, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
@@ -444,7 +444,7 @@ theorem rbb368 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) (rt : Nat) (hrt :
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 Rand.rNums[rt]!, BitVec.ofNat 32 (rt + 1), tp,
             k0, used, crc⟩) zs out) := by
   have hX := cur_rb hr (randDs ⟨ch, len, rn, BitVec.ofNat 32 rt, tp, k0, used, crc⟩) zs out
-  simp only [step, bb368, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb368, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
     gep_rnums hr rt hrt _ hX, load_rnums hr rt hrt _ hX,
     gep_s h 24 (by norm_num) (by norm_num), store_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 rt) (b := 1)
@@ -459,7 +459,7 @@ theorem rbb381 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
         crc⟩) zs out) =
       .ok (.jump (.bb384 (.mem L.sb L.so) kb), cur m L (randDs ⟨ch, len, rn, BitVec.ofNat 32 0,
           tp, k0, used, crc⟩) zs out) := by
-  simp only [step, bb381, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb381, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
 /-- `k1 ^= BZ_RAND_MASK; s->nblock_used++; s->state_out_len = ((Int32)k1) + 4;` and the bound
@@ -476,7 +476,7 @@ theorem rbb384 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
               BitVec.ofNat 32 (x - 1), rt, BitVec.ofNat 32 t, k0, BitVec.ofNat 32 (u + 1),
                   crc⟩) zs out) := by
   have hk := (if (x - 1 == 1) = true then b ^^^ 1 else b).toNat_lt
-  simp only [step, bb384, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb384, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 x) (b := BitVec.ofInt 32 (-1))
       (by rw [saddOverflow_minus_one x hx1 hx]; simp), ofNat_sub_one32 x hx1,
     store_rn_r h, beq1 (x - 1) (by omega),
@@ -504,7 +504,7 @@ theorem rbb409 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L
             BitVec.ofNat 32 ((tt[t]! &&& 0xff).toUInt8).toNat, used, crc⟩) zs out) := by
   have hs := htt.size
   have hX := cur_tb h htt (randDs ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩) zs out
-  simp only [step, bb409, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb409, run_bind, gep_s h 3152 (by norm_num) (by norm_num),
     loadPtr_tt h (clear_rand ⟨ch, len, rn, rt, BitVec.ofNat 32 t, k0, used, crc⟩).2.2.2.1,
         gep_s h 60 (by norm_num) (by norm_num),
     load_tpos_r h, gep_tt h t (by omega) (by omega) _ hX,
@@ -524,7 +524,7 @@ theorem rbb430 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) (rt : Nat) (hrt :
         cur m L (randDs ⟨ch, len, BitVec.ofNat 32 Rand.rNums[rt]!, BitVec.ofNat 32 (rt + 1), tp,
             k0, used, crc⟩) zs out) := by
   have hX := cur_rb hr (randDs ⟨ch, len, rn, BitVec.ofNat 32 rt, tp, k0, used, crc⟩) zs out
-  simp only [step, bb430, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb430, run_bind, gep_s h 28 (by norm_num) (by norm_num), load_rt_r h,
     gep_rnums hr rt hrt _ hX, load_rnums hr rt hrt _ hX,
     gep_s h 24 (by norm_num) (by norm_num), store_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 rt) (b := 1)
@@ -538,7 +538,7 @@ theorem rbb443 (h : LayOk E.glob m L) (ch : BitVec 8) (len rn rt tp k0 used crc 
         crc⟩) zs out) =
       .ok (.jump (.bb446 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, rn, BitVec.ofNat 32 0, tp,
           k0, used, crc⟩) zs out) := by
-  simp only [step, bb443, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb443, run_bind, gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
 /-- `s->k0 ^= BZ_RAND_MASK; s->nblock_used++;` (`bzlib.c:586`). -/
@@ -550,7 +550,7 @@ theorem rbb446 (h : LayOk E.glob m L) (b : UInt8) (x u : Nat) (hx1 : 1 ≤ x) (h
       .ok (.jump (.bb34 (.mem L.sb L.so)), cur m L (randDs ⟨ch, len, BitVec.ofNat 32 (x - 1), rt,
           tp, BitVec.ofNat 32 (if (x - 1 == 1) = true then b ^^^ 1 else b).toNat,
               BitVec.ofNat 32 (u + 1), crc⟩) zs out) := by
-  simp only [step, bb446, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb446, run_bind, gep_s h 24 (by norm_num) (by norm_num), load_rn_r h,
     run_add_nsw (a := BitVec.ofNat 32 x) (b := BitVec.ofInt 32 (-1))
       (by rw [saddOverflow_minus_one x hx1 hx]; simp), ofNat_sub_one32 x hx1,
     store_rn_r h, beq1 (x - 1) (by omega), gep_s h 64 (by norm_num) (by norm_num),

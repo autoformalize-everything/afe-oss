@@ -118,9 +118,9 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
     (hr1 : r.write (min r.len r.avail) = r1) :
     ∃ k, k ≤ 5 * min r.len r.avail + 7 ∧ ∀ fuel,
       (Step.run (step E) (fuel + k) (.bb34 (.mem L.sb L.so))).run (MR m L z0 r) =
-        if r1.avail = 0 then .ok (0, MR m L z0 r1)
-        else if r1.walk.used = nb + 1 then .ok (0, MR m L z0 r1)
-        else if nb + 1 < r1.walk.used then .ok (1, MR m L z0 r1)
+        if r1.avail = 0 then .ok ((0 : BitVec 8), MR m L z0 r1)
+        else if r1.walk.used = nb + 1 then .ok ((0 : BitVec 8), MR m L z0 r1)
+        else if nb + 1 < r1.walk.used then .ok ((1 : BitVec 8), MR m L z0 r1)
         else (Step.run (step E) fuel (.bb128 (.mem L.sb L.so))).run
           (cur m L (randDs (dR { r1 with len := 1, ch := r1.k0 })) (zsF (zR L z0 r1))
             r1.out.data.toList) := by

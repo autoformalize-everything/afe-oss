@@ -207,7 +207,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard fires (handBackVal (.int 32 u32)) "undefined bit"
 #guard runs (handBackVal (.int 32 (i32 3)))
 
-/-! ### The sentinel loop of `fallbackSort` (`blocksort.c:248-251`)
+/-! ### The sentinel loop of `fallbackSort` (`blocksort.c:254-257`)
 
 `SET_BH(zz)` is `bhtab[zz >> 5] |= 1 << (zz & 31)` and `CLEAR_BH` is `&= ~(1 << ..)`, applied to
 a word that was never written. No undefined bit of it is ever tested: the bits set or cleared are

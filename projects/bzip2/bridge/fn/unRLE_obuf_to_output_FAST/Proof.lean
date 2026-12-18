@@ -231,7 +231,7 @@ theorem bb_run (h : LayOk E.glob m L) {ds : List (Nat × List Byte)} (hc : Clear
     (step E (.bb (.mem L.sb L.so))).run (cur m L ds zs out) =
       .ok (.jump (if v != 0 then .bb34 (.mem L.sb L.so) else .bb461 (.mem L.sb L.so)),
         cur m L ds zs out) := by
-  simp only [step, bb, run_bind, gep_s h 20 (by norm_num) (by norm_num), load_rnd h hc hv]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb, run_bind, gep_s h 20 (by norm_num) (by norm_num), load_rnd h hc hv]
   split <;> rfl
 
 theorem bsize_empty : ByteArray.empty.size = 0 := rfl
@@ -321,7 +321,7 @@ theorem plain_refines (h : Hyps E.glob m L o A lo hi) (hp : o.randomised = false
     (BitVec.ofNat 32 o.nblock) hbsv h.nbv (saddOverflow_ofNat32 o.nblock 1 (by omega))
   have hlab : Label.bb489 (dS o).tpos (zIn L A lo hi).next (dS o).k0 (dS o).used (dS o).len
       (dS o).ch (dS o).crc (zIn L A lo hi).avail (.mem L.sb L.so) (.mem L.tb L.tof)
-      (zIn L A lo hi).avail (BitVec.ofNat 32 bs) (BitVec.ofNat 32 o.nblock + 1) =
+      (zIn L A lo hi).avail (BitVec.ofNat 32 bs) (BitVec.ofNat 32 o.nblock + 1 : BitVec 32) =
       lab L A bs o.nblock .top (regs0 o A) := by
     simp only [lab, regs0, ofNat_add_one32]
     rfl

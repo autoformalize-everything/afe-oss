@@ -80,7 +80,7 @@ theorem loadPtr_strm_r (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List 
 
 theorem store_npR (h : LayOk E.glob m L) (ds zs : List (Nat × List Byte)) (out : ByteArray)
     (hn : L.oo + out.size < L.limit) (x : UInt8) :
-    (store x.toBitVec (np L out.size) 1).run (cur m L ds zs out.data.toList) =
+    (store (Bits.ofBitVec x.toBitVec) (np L out.size) 1).run (cur m L ds zs out.data.toList) =
       .ok ((), cur m L ds zs (out.push x).data.toList) := by
   have e := store_out h out.data.toList (by simpa using hn) x ds zs
   simp only [Array.length_toList, ByteArray.size_data] at e
@@ -125,9 +125,9 @@ theorem hi_step (lo hi : BitVec 32) (n : Nat) :
 theorem rbb35 (h : LayOk E.glob m L) {ds : List (Nat × List Byte)} (hc : Clear ds 0 8) (z : ZSv)
     (out : List UInt8) :
     (step E (.bb35 (.mem L.sb L.so))).run (cur m L ds (zsF z) out) =
-      .ok (.jump (if z.avail == 0 then .bb652 0 else .bb42 (.mem L.sb L.so)),
+      .ok (.jump (if z.avail == 0 then .bb652 (0 : BitVec 8) else .bb42 (.mem L.sb L.so)),
         cur m L ds (zsF z) out) := by
-  simp only [step, bb35, run_bind, gep_s0 h, loadPtr_strm h hc,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb35, run_bind, gep_s0 h, loadPtr_strm h hc,
     gep_z h 32 (by norm_num) (by norm_num), load_avail h]
   split <;> rfl
 
@@ -135,7 +135,7 @@ theorem rbb42 (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List Byte)) (o
     (step E (.bb42 (.mem L.sb L.so))).run (cur m L (randDs d) zs out) =
       .ok (.jump (if d.len == 0 then .bb99 (.mem L.sb L.so) else .bb47 (.mem L.sb L.so)),
         cur m L (randDs d) zs out) := by
-  simp only [step, bb42, run_bind, gep_s h 16 (by norm_num) (by norm_num), load_len_r h]
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb42, run_bind, gep_s h 16 (by norm_num) (by norm_num), load_len_r h]
   split <;> rfl
 
 /-- One byte of the run (`bzlib.c:547-553`). -/
@@ -150,7 +150,7 @@ theorem rbb47 (h : LayOk E.glob m L) (c : UInt8) (len : Nat) (rn rt tp k0 used :
           (Crc.updateByte crc c).toBitVec⟩)
           (zsF ⟨np L (out.size + 1), BitVec.ofNat 32 (avail - 1), lo + 1, hi⟩)
           (out.push c).data.toList) := by
-  simp only [step, bb47, run_bind, gep_s h 12 (by norm_num) (by norm_num), load_ch_r h,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb47, run_bind, gep_s h 12 (by norm_num) (by norm_num), loadByte_ch_r h, load_ch_r h,
     gep_s0 h, loadPtr_strm_r h, gep_z h 24 (by norm_num) (by norm_num), loadPtr_next h,
     store_npR h _ _ out (by omega) c, gep_s h 3184 (by norm_num) (by norm_num), load_crc_r h,
     run_shl (show (8 : BitVec 32).toNat < 32 by decide),
@@ -169,7 +169,7 @@ theorem rbb92 (h : LayOk E.glob m L) {ds : List (Nat × List Byte)} (hc : Clear 
     (out : List UInt8) :
     (step E (.bb92 (.mem L.sb L.so))).run (cur m L ds (zsF z) out) =
       .ok (.jump (.bb98 (.mem L.sb L.so)), cur m L ds (zsF { z with hi := z.hi + 1 }) out) := by
-  simp only [step, bb92, run_bind, gep_s0 h, loadPtr_strm h hc,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb92, run_bind, gep_s0 h, loadPtr_strm h hc,
     gep_z h 40 (by norm_num) (by norm_num), load_hi h, run_add, store_hi h, run_pure]
 
 theorem rbb98 (X : Mem) :

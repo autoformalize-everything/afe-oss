@@ -576,6 +576,20 @@ theorem readBytes_four (a : Array Byte) (o : Nat) (h : o + 4 ≤ a.size) :
     interval_cases i <;> simp [getElem!_pos, show o + 1 < a.size by omega,
       show o + 2 < a.size by omega, show o + 3 < a.size by omega, show o < a.size by omega]
 
+/-- A byte load (`loadByte`: an `i8` load that is only copied) of a fully defined byte. -/
+theorem run_loadByte {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : BitVec 8}
+    (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + 1 ≤ obj.bytes.size)
+    (ha : o % align = 0) (hv : readBytes obj.bytes o.toNat 1 = [.val v]) :
+    (loadByte (.mem b o) align).run m = .ok (Bits.ofBitVec v, m) := by
+  unfold loadByte
+  rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
+  have e : obj.bytes[o.toNat]! = .val v := by
+    have := readBytes_one obj.bytes o.toNat (by omega)
+    rw [hv] at this
+    exact (List.cons.inj this).1.symm
+  simp only [e, Byte.bits]
+  rfl
+
 theorem decode8_enc8 (c : Array Nat) (j : Nat) (h : j < c.size) :
     decode 8 (readBytes (enc8 c) j 1) = some (BitVec.ofNat 8 c[j]!) := by
   rw [readBytes_one _ _ (by simpa using h)]

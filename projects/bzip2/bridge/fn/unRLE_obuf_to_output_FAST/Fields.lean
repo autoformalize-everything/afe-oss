@@ -61,7 +61,7 @@ theorem load_crc_f (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte))
 
 theorem store_ch_f (h : LayOk glob m L) (d : DSv) (v : BitVec 8) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with ch := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 12) (v := [.val d.ch]) (w := encode 8 v)
@@ -69,61 +69,73 @@ theorem store_ch_f (h : LayOk glob m L) (d : DSv) (v : BitVec 8) (zs : List (Nat
     (a := 4) (by omega) zs out
   rw [show setField (fastDs d) 12 (encode 8 v) = fastDs { d with ch := v } by
     simp [setField, fastDs, encode8]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_len_f (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 16)) 8).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 16)) 8).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with len := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 16) (v := encode 32 d.len) (w := encode 32 v)
     (by simp [fastDs]) (by simp) (by simp [fastDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (fastDs d) 16 (encode 32 v) = fastDs { d with len := v } by
     simp [setField, fastDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_tpos_f (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 60)) 4).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 60)) 4).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with tpos := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 60) (v := encode 32 d.tpos) (w := encode 32 v)
     (by simp [fastDs]) (by simp) (by simp [fastDs]) (by simp) (a := 4) (by omega) zs out
   rw [show setField (fastDs d) 60 (encode 32 v) = fastDs { d with tpos := v } by
     simp [setField, fastDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_k0_f (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 64)) 8).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 64)) 8).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with k0 := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 64) (v := encode 32 d.k0) (w := encode 32 v)
     (by simp [fastDs]) (by simp) (by simp [fastDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (fastDs d) 64 (encode 32 v) = fastDs { d with k0 := v } by
     simp [setField, fastDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_used_f (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 1092)) 4).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 1092)) 4).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with used := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 1092) (v := encode 32 d.used) (w := encode 32 v)
     (by simp [fastDs]) (by simp) (by simp [fastDs]) (by simp) (a := 4) (by omega) zs out
   rw [show setField (fastDs d) 1092 (encode 32 v) = fastDs { d with used := v } by
     simp [setField, fastDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_crc_f (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 3184)) 8).run (cur m L (fastDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 3184)) 8).run (cur m L (fastDs d) zs out) =
       .ok ((), cur m L (fastDs { d with crc := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (fastDs_disj d) (c := 3184) (v := encode 32 d.crc) (w := encode 32 v)
     (by simp [fastDs]) (by simp) (by simp [fastDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (fastDs d) 3184 (encode 32 v) = fastDs { d with crc := v } by
     simp [setField, fastDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 /-! ## The randomised loop's fields -/
@@ -133,6 +145,14 @@ theorem load_ch_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte)) 
       .ok (d.ch, cur m L (randDs d) zs out) := by
   have := h.s_align
   exact load_s8 h (randDs_disj d) (c := 12) (by simp [randDs]) (by norm_num) (by omega) zs out
+
+theorem loadByte_ch_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte))
+    (out : List UInt8) :
+    (loadByte (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (randDs d) zs out) =
+      .ok (d.ch, cur m L (randDs d) zs out) := by
+  have := h.s_align
+  exact loadByte_s8 h (randDs_disj d) (c := 12) (by simp [randDs]) (by norm_num) (by omega) zs
+    out
 
 theorem load_len_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte))
     (out : List UInt8) :
@@ -182,7 +202,7 @@ theorem load_crc_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte))
 
 theorem store_ch_r (h : LayOk glob m L) (d : DSv) (v : BitVec 8) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with ch := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 12) (v := [.val d.ch]) (w := encode 8 v)
@@ -190,83 +210,99 @@ theorem store_ch_r (h : LayOk glob m L) (d : DSv) (v : BitVec 8) (zs : List (Nat
     (a := 4) (by omega) zs out
   rw [show setField (randDs d) 12 (encode 8 v) = randDs { d with ch := v } by
     simp [setField, randDs, encode8]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_len_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 16)) 8).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 16)) 8).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with len := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 16) (v := encode 32 d.len) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (randDs d) 16 (encode 32 v) = randDs { d with len := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_rn_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 24)) 8).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 24)) 8).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with rn := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 24) (v := encode 32 d.rn) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (randDs d) 24 (encode 32 v) = randDs { d with rn := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_rt_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 28)) 4).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 28)) 4).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with rt := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 28) (v := encode 32 d.rt) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 4) (by omega) zs out
   rw [show setField (randDs d) 28 (encode 32 v) = randDs { d with rt := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_tpos_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 60)) 4).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 60)) 4).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with tpos := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 60) (v := encode 32 d.tpos) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 4) (by omega) zs out
   rw [show setField (randDs d) 60 (encode 32 v) = randDs { d with tpos := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_k0_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 64)) 8).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 64)) 8).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with k0 := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 64) (v := encode 32 d.k0) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (randDs d) 64 (encode 32 v) = randDs { d with k0 := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_used_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 1092)) 4).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 1092)) 4).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with used := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 1092) (v := encode 32 d.used) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 4) (by omega) zs out
   rw [show setField (randDs d) 1092 (encode 32 v) = randDs { d with used := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_crc_r (h : LayOk glob m L) (d : DSv) (v : BitVec 32) (zs : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.sb ((L.so : Int) + 3184)) 8).run (cur m L (randDs d) zs out) =
+    (store (Bits.ofBitVec v) (.mem L.sb ((L.so : Int) + 3184)) 8).run (cur m L (randDs d) zs out) =
       .ok ((), cur m L (randDs { d with crc := v }) zs out) := by
   have := h.s_align
   have e := storeBytes_s h (randDs_disj d) (c := 3184) (v := encode 32 d.crc) (w := encode 32 v)
     (by simp [randDs]) (by simp) (by simp [randDs]) (by simp) (a := 8) (by omega) zs out
   rw [show setField (randDs d) 3184 (encode 32 v) = randDs { d with crc := v } by
     simp [setField, randDs]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 /-! ## The fields that are only read, in both loops -/
@@ -373,35 +409,41 @@ theorem storePtr_next (h : LayOk glob m L) (z : ZSv) (p : Ptr) (ds : List (Nat �
 
 theorem store_avail (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.zb ((L.zo : Int) + 32)) 8).run (cur m L ds (zsF z) out) =
+    (store (Bits.ofBitVec v) (.mem L.zb ((L.zo : Int) + 32)) 8).run (cur m L ds (zsF z) out) =
       .ok ((), cur m L ds (zsF { z with avail := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 32) (v := encode 32 z.avail) (w := encode 32 v)
     (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 8) (by omega) ds out
   rw [show setField (zsF z) 32 (encode 32 v) = zsF { z with avail := v } by
     simp [setField, zsF]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_lo (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.zb ((L.zo : Int) + 36)) 4).run (cur m L ds (zsF z) out) =
+    (store (Bits.ofBitVec v) (.mem L.zb ((L.zo : Int) + 36)) 4).run (cur m L ds (zsF z) out) =
       .ok ((), cur m L ds (zsF { z with lo := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 36) (v := encode 32 z.lo) (w := encode 32 v)
     (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 4) (by omega) ds out
   rw [show setField (zsF z) 36 (encode 32 v) = zsF { z with lo := v } by
     simp [setField, zsF]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 theorem store_hi (h : LayOk glob m L) (z : ZSv) (v : BitVec 32) (ds : List (Nat × List Byte))
     (out : List UInt8) :
-    (store v (.mem L.zb ((L.zo : Int) + 40)) 8).run (cur m L ds (zsF z) out) =
+    (store (Bits.ofBitVec v) (.mem L.zb ((L.zo : Int) + 40)) 8).run (cur m L ds (zsF z) out) =
       .ok ((), cur m L ds (zsF { z with hi := v }) out) := by
   have := h.z_align
   have e := storeBytes_z h (zsF_disj z) (c := 40) (v := encode 32 z.hi) (w := encode 32 v)
     (by simp [zsF]) (by simp) (by simp [zsF]) (by decide) (by simp) (a := 8) (by omega) ds out
   rw [show setField (zsF z) 40 (encode 32 v) = zsF { z with hi := v } by
     simp [setField, zsF]] at e
+  unfold store
+  rw [bytes_ofBitVec]
   exact e
 
 end

@@ -145,8 +145,8 @@ static int buf_append(buf *b, const void *src, size_t n)
 
 /* The fields of the first IHDR chunk that lies inside the input with at least 13 bytes of data,
    read where `png-3.md §11.2.1` puts them; `seen` is 0 when there is none. Nothing else is
-   checked: the length may be more than 13 (the progressive reader requires exactly 13,
-   `pngpread.c:242-243`), and the fields may be any values. */
+   checked: the length may be more than 13 (the default progressive reader requires exactly
+   13, `pngpread.c:242-243`), and the fields may be any values. */
 typedef struct {
     int seen;
     uint32_t width, height;
@@ -405,22 +405,42 @@ static int append_idats(buf *out, const uint8_t *data, size_t n)
     return 1;
 }
 
-/* The new IDAT chunks for the deflated stream `z[0..n)`: one, or a seeded split into two to
-   eight (empty chunks allowed). */
-static int append_idat_split(buf *out, const uint8_t *z, size_t n, rng *r)
+/* The number of chunks append_idats writes, including one for an empty piece. */
+static size_t idat_chunk_count(size_t n)
 {
-    size_t pieces = 1, from = 0;
+    return n == 0 ? 1 : 1 + (n - 1) / CHUNK_MAX;
+}
 
+/* Appends `z[0..n)` with a seeded split when the framing fits in `budget - n` bytes.
+   Each piece can be empty or require multiple chunks (`png-3.md §5.3`, `png-3.md §10.2`). */
+static int append_idat_split(buf *out, const uint8_t *z, size_t n, size_t budget, rng *r)
+{
+    size_t chunk_limit = (budget - n) / CHUNK_OVERHEAD;
+    size_t pieces = 1, from = 0, chunks = 0, ends[8];
+
+    if (idat_chunk_count(n) > chunk_limit)
+        return 0;
     if (rng_below(r, 3) != 0)
         pieces = 1 + rng_below(r, 8);
     for (size_t i = 1; i < pieces; i++) {
         size_t cut = from + rng_below(r, n - from + 1);
 
-        if (!append_idats(out, z + from, cut - from))
-            return 0;
+        ends[i - 1] = cut;
+        chunks += idat_chunk_count(cut - from);
         from = cut;
     }
-    return append_idats(out, z + from, n - from);
+    ends[pieces - 1] = n;
+    chunks += idat_chunk_count(n - from);
+    if (chunks > chunk_limit)
+        return append_idats(out, z, n);
+
+    from = 0;
+    for (size_t i = 0; i < pieces; i++) {
+        if (!append_idats(out, z + from, ends[i] - from))
+            return 0;
+        from = ends[i];
+    }
+    return 1;
 }
 
 static int is_type(const uint8_t *data, size_t pos, const char *type)
@@ -432,6 +452,7 @@ size_t png_mutate_idat_report(uint8_t *data, size_t size, size_t max_size, unsig
                               png_idat_report *report)
 {
     size_t pos = SIGNATURE_SIZE, length, first_idat = 0, rest, result = size;
+    size_t copied = size, idat_budget;
     int have_idat = 0;
     ihdr h = {0, 0, 0, 0, 0, 0};
     buf filtered = {0}, packed = {0}, idat = {0}, out = {0};
@@ -446,6 +467,7 @@ size_t png_mutate_idat_report(uint8_t *data, size_t size, size_t max_size, unsig
             if (!have_idat)
                 first_idat = pos;
             have_idat = 1;
+            copied -= CHUNK_OVERHEAD + length;
             if (!buf_append(&idat, data + pos + 8, length))
                 goto done;
         } else if (is_type(data, pos, "IHDR") && !h.seen && length >= 13) {
@@ -459,7 +481,10 @@ size_t png_mutate_idat_report(uint8_t *data, size_t size, size_t max_size, unsig
         pos += CHUNK_OVERHEAD + length;
     }
     rest = pos; /* the bytes from here on are not a chunk that lies inside */
-    if (!have_idat || !inflate_all(idat.p, idat.n, &filtered))
+    if (!have_idat || copied > max_size || max_size - copied < CHUNK_OVERHEAD)
+        goto done;
+    idat_budget = max_size - copied;
+    if (!inflate_all(idat.p, idat.n, &filtered))
         goto done;
 
     for (size_t i = 1 + rng_below(&r, 4); i != 0; i--)
@@ -473,9 +498,10 @@ size_t png_mutate_idat_report(uint8_t *data, size_t size, size_t max_size, unsig
         rng again = r;
 
         out.n = 0;
-        if (deflate_all(filtered.p, filtered.n, &packed, max_size, &again, retry) &&
+        if (deflate_all(filtered.p, filtered.n, &packed, idat_budget - CHUNK_OVERHEAD,
+                        &again, retry) &&
             buf_append(&out, data, first_idat) &&
-            append_idat_split(&out, packed.p, packed.n, &again)) {
+            append_idat_split(&out, packed.p, packed.n, idat_budget, &again)) {
             while (chunk_inside(data, rest, at, &length)) {
                 if (!is_type(data, at, "IDAT") &&
                     !buf_append(&out, data + at, CHUNK_OVERHEAD + length))
@@ -484,8 +510,7 @@ size_t png_mutate_idat_report(uint8_t *data, size_t size, size_t max_size, unsig
             }
             if (!buf_append(&out, data + rest, size - rest))
                 goto done;
-            if (out.n <= max_size)
-                break;
+            break;
         }
         if (retry == 1)
             goto done;

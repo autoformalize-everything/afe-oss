@@ -9,19 +9,18 @@
    error in the IDAT data (a wrong Adler-32 among them) that inflate reports before the last row
    has been delivered ends the stream there, and the rows not yet delivered never arrive: the
    last row too when the error comes from the inflate call that produced it, since the error is
-   checked first (`pngpread.c:541-566`). After the last row it is a warning. The functions here repair the CRCs a byte-level mutation breaks, or mutate the
-   filtered image bytes under a valid zlib stream, so that the fuzzer reaches the filters, Adam7
-   and the palette code.
+   checked first (`pngpread.c:541-566`). After the last row it is a warning. The functions here
+   repair the CRCs a byte-level mutation breaks, or mutate the filtered image bytes under a valid
+   zlib stream, so that the fuzzer reaches the filters, Adam7 and the palette code.
 
    The layout they work on is the chunk layout of `png-3.md §5.3`: after the 8 bytes of the
-   signature (which they copy and never look at), chunks of a 4-byte big-endian length, a 4-byte
+   signature (`png-3.md §5.2`), chunks of a 4-byte big-endian length, a 4-byte
    type, `length` bytes of data and a 4-byte CRC over the type and the data (`png-3.md §5.5`). The
-   standard caps the length at 2^31 - 1 (`png-3.md §5.3`; libpng's reader enforces it: the
-   length is read by `png_get_uint_31` (`pngrutil.c:197`), which raises an error above that,
-   `pngrutil.c:40-48`); these functions do not: a chunk "lies inside" the input when all of its
-   12 + length bytes do, the length being the field read as an unsigned 32-bit number, whatever
-   its value. Every function accepts any bytes: it stops at the first chunk that runs past the end
-   and copies the bytes from there on. */
+   standard caps the length at 2^31 - 1 (`png-3.md §5.3`). The default progressive reader calls
+   `png_get_uint_31` (`pngrutil.c:40-48`) for ordinary chunk headers (`pngpread.c:194-198`,
+   `pngrutil.c:196-197`) and for headers while reading IDAT (`pngpread.c:406-417`). The mutator
+   uses the full unsigned 32-bit length and treats a chunk as complete when all 12 + length bytes
+   fit in the input. Both walks stop at the first chunk that extends past the end. */
 #ifndef LIBPNG_PNG_MUTATOR_H
 #define LIBPNG_PNG_MUTATOR_H
 
@@ -60,15 +59,15 @@ typedef struct {
    fields of the IHDR, `png-3.md §11.2.1`, `png-3.md §7.2`, and the passes of Adam7,
    `png-3.md §8.1`, taken as a guess that only aims the mutations), deflates them again (level
    and strategy chosen from `seed`, level 0 being stored blocks; level 9 if that does not fit)
-   with a correct Adler-32, and writes them back as one IDAT chunk or several (a seeded split,
-   empty ones included, none longer than 2^31 - 1 bytes) with correct CRCs at the place of the
-   first IDAT chunk. The other chunks are copied as they are
-   (their CRCs too) in order, and so are the bytes after the last chunk that lies inside.
+   with a correct Adler-32, and writes them back as consecutive IDAT chunks with correct CRCs
+   at the place of the first IDAT chunk (`png-3.md §10.2`, `png-3.md §11.2.3`). The seeded split
+   can include empty chunks. If its framing exceeds the available space, use the fewest chunks
+   possible with the 2^31 - 1 byte chunk limit. The other chunks and bytes after the last
+   complete chunk are copied in order.
 
-   Precondition: `data` holds `max_size` bytes (libFuzzer's custom-mutator contract), of which
-   the first `size` are the datastream; the result is written in place over the first
-   result-size of them, at most `max_size` (the memcpy after the loop that builds the result in
-   png_mutate_idat_report, png_mutator.c).
+   Precondition: `data` points to `max_size` writable bytes. The first `size` bytes hold the
+   datastream, with `size <= max_size`. The result is copied back into the same buffer by
+   png_mutate_idat_report in png_mutator.c.
 
    The result is at most `max_size` bytes, and `data` is changed only when the result is
    written: when it would not fit even at level 9, or there is no IDAT chunk, or no IDAT data

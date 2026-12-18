@@ -173,6 +173,10 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
 @[bits_simp] theorem ofBool_inj {a b : Bool} : (ofBool a = ofBool b) = (a = b) := by
   cases a <;> cases b <;> decide
 
+theorem run_defd {a : Bits w} (what : String) (m : Mem) (h : a.mask = BitVec.allOnes w) :
+    (a.defd what).run m = .ok (a.val, m) := by
+  simp only [defd, h, ↓reduceIte, run_pure]
+
 theorem run_branch (b : Bool) (m : Mem) : (Bits.branch (ofBool b)).run m = .ok (b, m) := by
   cases b <;> rfl
 
@@ -260,12 +264,22 @@ theorem decode_bits {w : Nat} {bs : List Byte} {v : BitVec w} (h : decode w bs =
     | cons b bs => cases b <;> first | rfl | simp [decodeNat] at hn
   simp [Bits.decode, e, h8, ofNat_allOnes, Bits.ofBitVec, ht]
 
+theorem run_asInteger {w : Nat} {bs : List Byte} {v : Bits w} (m : Mem)
+    (h : Bits.decode w bs = some v) : (asInteger w bs).run m = .ok (v, m) := by
+  simp only [asInteger, h, run_pure]
+
+/-- A raw byte copy also works for undefined bytes and pointer fragments. -/
+theorem run_loadByte_raw {p : Ptr} {align b o : Nat} {m : Mem} {obj : Obj}
+    (ha : (access p 1 align).run m = .ok ((b, o, obj), m)) :
+    (loadByte p align).run m = .ok (obj.bytes[o]!, m) := by
+  simp only [loadByte, run_bind, ha, run_pure]
+
 /-- A possibly partial integer load, including any address tag. -/
 theorem run_load_bits {w : Nat} {p : Ptr} {align b o : Nat} {m : Mem} {obj : Obj} {v : Bits w}
     (ha : (access p (w / 8) align).run m = .ok ((b, o, obj), m))
     (hv : Bits.decode w (readBytes obj.bytes o (w / 8)) = some v) :
     (load w p align).run m = .ok (v, m) := by
-  simp only [load, run_bind, ha, asInteger, hv, run_pure]
+  simp only [load, run_bind, ha, run_asInteger m hv]
 
 theorem run_load {w b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : BitVec w}
     (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + w / 8 ≤ obj.bytes.size)
@@ -440,6 +454,16 @@ theorem run_ptrRel {m : Mem} {b : Nat} {x y : Int} (f : Int → Int → Bool)
     (ptrRel f (.mem b x) (.mem b y)).run m = .ok (Bits.ofBool (f x y), m) := by
   simp only [ptrRel, run_bind, run_usable hx, run_usable hy, ↓reduceIte, run_pure]
 
+theorem run_ptrLt {m : Mem} {b : Nat} {x y : Int}
+    (hx : Usable m (.mem b x)) (hy : Usable m (.mem b y)) :
+    (ptrLt (.mem b x) (.mem b y)).run m = .ok (Bits.ofBool (x < y), m) :=
+  run_ptrRel (· < ·) hx hy
+
+theorem run_ptrLe {m : Mem} {b : Nat} {x y : Int}
+    (hx : Usable m (.mem b x)) (hy : Usable m (.mem b y)) :
+    (ptrLe (.mem b x) (.mem b y)).run m = .ok (Bits.ofBool (x ≤ y), m) :=
+  run_ptrRel (· ≤ ·) hx hy
+
 theorem run_ptrtoint (E : Env) (w : Nat) {m : Mem} {b : Nat} {o : Int}
     (hp : Usable m (.mem b o)) (ho : 0 ≤ o) (he : o ≤ m[b]!.bytes.size)
     (hfit : E.addr m b + m[b]!.bytes.size < 2 ^ 64) :
@@ -451,19 +475,55 @@ theorem run_ptrtoint (E : Env) (w : Nat) {m : Mem} {b : Nat} {o : Int}
 theorem run_inttoptr {w : Nat} (a : Bits w) (m : Mem) :
     (inttoptr a).run m = .ok (.noprov, m) := rfl
 
-/-- The arguments of an external function that `callExt` lets through: integers whose every bit
-is defined, pointers that may be used. -/
+/-! ## Calls and public results -/
+
+theorem Val.run_asInt {w : Nat} (a : Bits w) (m : Mem) :
+    (Val.asInt w (.int w a)).run m = .ok (a, m) := by
+  simp only [Val.asInt, ↓reduceDIte, run_pure]
+
+theorem Val.run_asPtr (p : Ptr) (m : Mem) :
+    (Val.asPtr (.ptr p)).run m = .ok (p, m) := rfl
+
+theorem Val.run_asF32 (a : Bits 32) (m : Mem) :
+    (Val.asF32 (.f32 a)).run m = .ok (a, m) := rfl
+
+theorem Val.run_asF64 (a : Bits 64) (m : Mem) :
+    (Val.asF64 (.f64 a)).run m = .ok (a, m) := rfl
+
+/-- Values that may leave the library are fully defined numbers or usable pointers, or void. -/
 def ArgOk (m : Mem) : Val → Prop
   | .int _ b | .f32 b | .f64 b => b.mask = BitVec.allOnes _
   | .ptr p => Usable m p
   | _ => True
 
-theorem run_checkArg {m : Mem} {v : Val} (f : String) (h : ArgOk m v) :
-    (v.checkArg f).run m = .ok ((), m) := by
+theorem Val.run_check {m : Mem} {v : Val} (what : String) (h : ArgOk m v) :
+    (v.check what).run m = .ok ((), m) := by
   cases v with
-  | int _ b | f32 b | f64 b => simp [ArgOk] at h; simp [Val.checkArg, Val.check, h]; rfl
+  | int _ b | f32 b | f64 b => simp [ArgOk] at h; simp [Val.check, h]; rfl
   | ptr p => exact run_usable h _
   | void => rfl
+
+theorem run_checkArg {m : Mem} {v : Val} (f : String) (h : ArgOk m v) :
+    (v.checkArg f).run m = .ok ((), m) :=
+  Val.run_check _ h
+
+theorem run_handBackVal {m : Mem} {v : Val} (h : ArgOk m v) :
+    (handBackVal v).run m = .ok ((), m) :=
+  Val.run_check _ h
+
+theorem run_handBack {p : Ptr} {n b o : Nat} {m : Mem} {obj : Obj}
+    (ha : (access p n 1).run m = .ok ((b, o, obj), m))
+    (hd : ∀ c ∈ readBytes obj.bytes o n,
+      (∃ v, c = .val v) ∨ ∃ t i k v, c = .address t i k v) :
+    (handBack p n).run m = .ok ((), m) := by
+  simp only [handBack, run_bind, ha]
+  split
+  · rfl
+  · rename_i h
+    refine False.elim (h ?_)
+    apply List.all_eq_true.mpr
+    intro c hc
+    rcases hd c hc with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 theorem run_callExt {E : Env} {f : String} {args : List Val} {m : Mem}
     (h : ∀ a ∈ args, ArgOk m a) : (callExt E f args).run m = (E.call f args).run m := by
@@ -622,6 +682,20 @@ theorem run_srem {w : Nat} {a b : BitVec w} {m : Mem} (hb : b ≠ 0)
     (srem (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a.srem b), m) := by
   simp only [srem, Bits.defd, Bits.ofBitVec, Bits.mixed, hb, h, ↓reduceIte, pure_bind,
     run_pure, decide_true, true_and]
+
+theorem run_fp32 (div : Bool) (op : Float32 → Float32 → Float32) {a b : Bits 32}
+    {m : Mem} (ha : a.full = true) (hb : b.full = true) :
+    (fp32 div op a b).run m =
+      .ok (Bits.ofFloat32 (op (Float32.ofBits ⟨a.val⟩) (Float32.ofBits ⟨b.val⟩)), m) := by
+  simp [fp32, ha, hb]
+  rfl
+
+theorem run_fp64 (div : Bool) (op : Float → Float → Float) {a b : Bits 64}
+    {m : Mem} (ha : a.full = true) (hb : b.full = true) :
+    (fp64 div op a b).run m =
+      .ok (Bits.ofFloat (op (Float.ofBits ⟨a.val⟩) (Float.ofBits ⟨b.val⟩)), m) := by
+  simp [fp64, ha, hb]
+  rfl
 
 /-! ## Byte views of integer arrays -/
 

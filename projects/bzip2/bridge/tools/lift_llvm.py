@@ -1181,8 +1181,7 @@ class Emitter:
         return "\n".join(out)
 
     def phi_operand(self, ty, v) -> str:
-        """What a phi takes from a register of integer type: `Bits.phi` of it (a value any of whose
-        bits is undefined is all undefined after a phi). Constants are all defined."""
+        """A phi copies the incoming register on this edge, including its mask and tag."""
         x = self.operand(ty, v)
         return f"(Bits.phi {x})" if v[0] == "reg" and ty[0] == "int" else x
 

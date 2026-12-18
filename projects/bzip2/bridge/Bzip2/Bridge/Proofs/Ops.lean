@@ -168,7 +168,7 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
   simp [Bits.sle, icmp, ofBitVec]
 
 @[bits_simp] theorem phi_ofBitVec (a : BitVec w) : phi (ofBitVec a) = ofBitVec a := by
-  simp [phi, ofBitVec]
+  rfl
 
 @[bits_simp] theorem ofBool_inj {a b : Bool} : (ofBool a = ofBool b) = (a = b) := by
   cases a <;> cases b <;> decide
@@ -188,7 +188,7 @@ theorem run_switch (a : BitVec w) (m : Mem) : (Bits.switch (ofBitVec a)).run m =
 theorem run_select (c : Bool) (a b : BitVec w) (m : Mem) :
     (Bits.select (ofBool c) (ofBitVec a) (ofBitVec b)).run m =
       .ok (ofBitVec (if c then a else b), m) := by
-  cases c <;> simp [Bits.select, ofBool, ofBitVec, phi] <;> rfl
+  cases c <;> simp [Bits.select, ofBool, ofBitVec] <;> rfl
 
 end Bits
 

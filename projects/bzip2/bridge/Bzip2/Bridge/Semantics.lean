@@ -42,8 +42,9 @@ the bytes of one integer (`load`), a pointer load the eight fragments of one poi
 `and` is defined where both bits are, or either is a defined 0; `or` where both are, or either is
 a defined 1; `xor`, `not`, `trunc`, `zext`, `sext`, `bitcast` and a shift by a defined amount carry
 the mask bit by bit (`zext` and a shift bring in defined zeros, `sext` copies the sign bit's
-mask). Every other operation has every result bit undefined when any input bit is: arithmetic,
-comparisons, the result of a `select`, a phi (the input of the last two is the value they take).
+mask). A phi or `select` copies the chosen value with its mask. Arithmetic and comparisons
+give a wholly undefined result on any undefined input bit. An overflow forced by the defined
+bits still stops the run.
 
 An undefined bit that reaches any of these is UB: a branch, `switch` or `select` condition; a
 `getelementptr` index; a divisor; a shift amount; a pointer that is called (a pointer made of
@@ -264,13 +265,8 @@ def index (a : Bits w) : M Int :=
 when every input is, else every bit undefined. -/
 def mixed (ok : Bool) (r : BitVec w) : Bits w := if ok then ofBitVec r else undef 0
 
-/-- Keep `a` if every bit is defined, else make every bit undefined: what a phi does to its
-value, and a `select` to the value it chooses (an operation that is not carried bit by bit). The
-input of a phi is the value it takes (the one for the edge control came by; the others are not
-inputs on this path), and that of a `select` is the arm it chooses (as in C's `?:`, which
-evaluates one: an undefined bit in the other arm, which `simplifycfg` may have computed ahead of
-the `select`, does not reach its result). -/
-def phi (a : Bits w) : Bits w := if a.mask = BitVec.allOnes _ then a else undef 0
+/-- An integer phi copies its incoming value on the edge taken, including mask and tag. -/
+def phi (a : Bits w) : Bits w := a
 
 /-- `and`: defined where both bits are, or either is a defined 0. -/
 def and (a b : Bits w) : Bits w :=
@@ -317,10 +313,10 @@ def ule (a b : Bits w) : Bits 1 := icmp BitVec.ule a b
 def slt (a b : Bits w) : Bits 1 := icmp BitVec.slt a b
 def sle (a b : Bits w) : Bits 1 := icmp BitVec.sle a b
 
-/-- `select`: UB if the condition has an undefined bit; the result is the chosen value, if every
-bit of it is defined, else all undefined (the arm it does not choose is not an input: `phi`). -/
+/-- A `select` needs a defined condition. It copies just the chosen arm, with its own mask
+and tag (as for the selected operand of C11 6.5.15p4). -/
 def select (c : Bits 1) (a b : Bits w) : M (Bits w) :=
-  if c.mask = BitVec.allOnes _ then pure (phi (if c.val == 1 then a else b))
+  if c.mask = BitVec.allOnes _ then pure (if c.val == 1 then a else b)
   else ub "undefined bit in a select condition"
 
 /-- The byte of `a` (`w = 8`): its value and mask, or the fragment it was loaded as. -/
@@ -634,8 +630,32 @@ def inttoptr {w : Nat} (_ : Bits w) : M Ptr := pure .noprov
 
 /-! ## Integer arithmetic -/
 
-/-- `add` with its `nsw`/`nuw` flags; every bit of the result is undefined if one of the inputs
-has an undefined bit. -/
+/-- Least and greatest completions of each possible sign. Only the sign and the bits in
+the mask constrain a completion, so the remaining bits can all be zero or all be one. -/
+def Bits.endpoints {w : Nat} (a : Bits w) : List (BitVec w) :=
+  let lo := a.val &&& a.mask
+  let hi := a.val ||| ~~~a.mask
+  let sign := BitVec.intMin w
+  if a.mask.msb then [lo, hi]
+  else [lo, hi &&& ~~~sign, lo ||| sign, hi]
+
+/-- For fixed signs, sums and differences can overflow on at most one signed boundary.
+Products have fixed sign and monotone magnitude. Hence each check has a safe completion
+iff it has a safe pair of endpoints. This also works with both flags together. For addition
+two negatives always wrap unsigned, for subtraction like signs always fit signed, and a
+negative factor times an unsigned factor ≥ 2 always wraps unsigned. The remaining cases
+are monotone in the same direction or have at most one active constraint. -/
+def forcedOverflow {w : Nat} (op : String) (nsw nuw : Bool)
+    (signed unsigned : BitVec w → BitVec w → Bool) (a b : Bits w) : M (Bits w) := do
+  let forced := fun f => a.endpoints.all fun x => b.endpoints.all (f x)
+  if nsw && forced signed then ub s!"{op} nsw overflow"
+  else if nuw && forced unsigned then ub s!"{op} nuw overflow"
+  else if nsw && nuw && forced (fun x y => signed x y || unsigned x y) then
+    ub s!"{op} nsw/nuw overflow"
+  else pure (Bits.undef 0)
+
+/-- `add` with its `nsw`/`nuw` flags. Undefined inputs give an undefined result unless
+the defined bits already force overflow. -/
 def add {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
   a.noFrag "add"
   b.noFrag "add"
@@ -643,7 +663,7 @@ def add {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
     if nsw ∧ BitVec.saddOverflow a.val b.val then ub "add nsw overflow"
     else if nuw ∧ BitVec.uaddOverflow a.val b.val then ub "add nuw overflow"
     else pure (Bits.ofBitVec (a.val + b.val))
-  else pure (Bits.undef 0)
+  else forcedOverflow "add" nsw nuw BitVec.saddOverflow BitVec.uaddOverflow a b
 
 /-- `sub` with its `nsw`/`nuw` flags. The difference of two `ptrtoint`s needs both pointers in
 one object (C11 6.5.6p9) and is a plain integer. -/
@@ -659,7 +679,7 @@ def sub {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
     if nsw ∧ BitVec.ssubOverflow a.val b.val then ub "sub nsw overflow"
     else if nuw ∧ BitVec.usubOverflow a.val b.val then ub "sub nuw overflow"
     else pure (Bits.ofBitVec (a.val - b.val))
-  else pure (Bits.undef 0)
+  else forcedOverflow "sub" nsw nuw BitVec.ssubOverflow BitVec.usubOverflow a b
 
 /-- `mul` with its `nsw`/`nuw` flags. -/
 def mul {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
@@ -669,7 +689,7 @@ def mul {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
     if nsw ∧ BitVec.smulOverflow a.val b.val then ub "mul nsw overflow"
     else if nuw ∧ BitVec.umulOverflow a.val b.val then ub "mul nuw overflow"
     else pure (Bits.ofBitVec (a.val * b.val))
-  else pure (Bits.undef 0)
+  else forcedOverflow "mul" nsw nuw BitVec.smulOverflow BitVec.umulOverflow a b
 
 /-- `shl` with its `nsw`/`nuw` flags: the amount must be fully defined, and a shift by `w` or more
 is UB, and so is shifting out a bit that differs from the result's sign (`nsw`) or any set bit
@@ -684,6 +704,15 @@ def shl {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
     else if nuw ∧ r >>> n.toNat ≠ a.val then ub "shl nuw overflow"
     else pure (Bits.ofBitVec r)
   else
+    -- For nsw, the n discarded bits and the new sign bit must agree. For nuw, the
+    -- discarded bits must be zero. With both flags and n > 0 the new sign must be zero too.
+    let top := BitVec.allOnes w <<< (w - n.toNat)
+    let signs := top ||| (BitVec.intMin w >>> n.toNat)
+    let ones := a.val &&& a.mask
+    let zeros := ~~~a.val &&& a.mask
+    if nsw ∧ ones &&& signs ≠ 0 ∧ zeros &&& signs ≠ 0 then ub "shl nsw overflow"
+    if nuw ∧ ones &&& top ≠ 0 then ub "shl nuw overflow"
+    if nsw ∧ nuw ∧ n ≠ 0 ∧ ones &&& signs ≠ 0 then ub "shl nsw/nuw overflow"
     let d := (a.mask <<< n.toNat) ||| ~~~(BitVec.allOnes w <<< n.toNat)
     pure ⟨(a.val <<< n.toNat) &&& d, d, .none⟩
 

@@ -155,10 +155,10 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard (Bits.eq hi8 (Bits.ofBitVec 0xA0)) == Bits.undef 0       -- a comparison of `?`s
 #guard (Bits.ult hi8 (Bits.ofBitVec 0xFF)) == Bits.undef 0  -- even where the high nibble decides
 #guard (Bits.eq (Bits.ofBitVec (0xA0 : BitVec 8)) (Bits.ofBitVec 0xA0)) == Bits.ofBool true
-#guard (value (Bits.select (Bits.ofBool true) hi8 (Bits.ofBitVec 0))) == some (Bits.undef 0)
+#guard (value (Bits.select (Bits.ofBool true) hi8 (Bits.ofBitVec 0))) == some hi8
 #guard (value (Bits.select (Bits.ofBool true) (Bits.ofBitVec 9) hi8)) == some (Bits.ofBitVec 9)
-#guard (value (Bits.select (Bits.ofBool false) (Bits.ofBitVec 9) hi8)) == some (Bits.undef 0)
-#guard (Bits.phi hi8) == Bits.undef 0  -- a phi of a value with an undefined bit
+#guard (value (Bits.select (Bits.ofBool false) (Bits.ofBitVec 9) hi8)) == some hi8
+#guard (Bits.phi hi8) == hi8  -- a phi of a value with an undefined bit
 #guard (Bits.phi (Bits.ofBitVec (9 : BitVec 8))) == Bits.ofBitVec 9
 
 /-! ### UB when an undefined bit reaches ... -/
@@ -525,6 +525,44 @@ case that fires and the nearest one that does not. -/
 #guard (value (urem (i32 7) (i32 2))) == some (i32 1)
 #guard (value (sdiv (i32 0x80000000) (i32 1))) == some (i32 0x80000000)
 #guard (value (srem (i32 0x80000000) (i32 1))) == some (i32 0)
+
+/-! ### Overflow independent of the undefined bits -/
+
+-- Each first case overflows for every completion. Its neighbour admits a safe completion.
+#guard fires (add false true (part 0x80 0x80) 128) "add nuw overflow"
+#guard value (add false true (part 0x80 0x80) 127) == some (Bits.undef 0)
+#guard fires (add true false (part 0x40 0xC0) 64) "add nsw overflow"
+#guard value (add true false (part 0x40 0xC0) 63) == some (Bits.undef 0)
+#guard fires (sub false true (part 0 0x80) 128) "sub nuw overflow"
+#guard value (sub false true (part 0 0x80) 127) == some (Bits.undef 0)
+#guard fires (sub true false (part 0x80 0xC0) 64) "sub nsw overflow"
+#guard value (sub true false (part 0x80 0xC0) 63) == some (Bits.undef 0)
+#guard fires (mul false true 4 (part 64 64)) "mul nuw overflow"
+#guard value (mul false true 3 (part 64 64)) == some (Bits.undef 0)
+-- Either +64 or -64. Both signs overflow at 3, but -128 fits.
+#guard fires (mul true false 3 (part 64 0x7F)) "mul nsw overflow"
+#guard value (mul true false 2 (part 64 0x7F)) == some (Bits.undef 0)
+#guard fires (mul true true 2 (part 64 0x7F)) "nsw/nuw overflow"
+#guard fires (shl false true (part 0x80 0x80) 1) "shl nuw overflow"
+#guard value (shl false true (part 0x40 0x40) 1) == some (part 0x80 0x81)
+#guard fires (shl true false (part 0x80 0xC0) 1) "shl nsw overflow"
+#guard value (shl true false (part 0x80 0x80) 1) == some (part 0 1)
+#guard fires (shl true true (part 0x40 0x40) 1) "nsw/nuw overflow"
+#guard value (shl true true (part 0x40 0x40) 0) == some (part 0x40 0x40)
+#guard fires (shl true true u8 8) "width"
+#guard value (shl true true u8 7) == some (part 0 127)
+#guard fires (lshr u8 8) "width"
+#guard fires (ashr u8 8) "width"
+#guard value (ashr u8 7) == some (Bits.undef 0)
+#guard value (lshr u8 7) == some (part 0 254)
+
+-- The known nibble is usable after the phi or select, the other nibble still is not.
+#guard value (Bits.switch (Bits.phi hi8 &&& 0xF0)) == some 0xA0
+#guard fires (Bits.switch (Bits.phi hi8 &&& 0xF1)) "switch"
+#guard value (do let b ← Bits.select (Bits.ofBool false) u8 hi8
+                 Bits.switch (b &&& 0xF0)) == some 0xA0
+#guard fires (do let b ← Bits.select (Bits.ofBool false) u8 hi8
+                 Bits.switch (b &&& 0xF1)) "switch"
 
 /-! ### Accesses -/
 

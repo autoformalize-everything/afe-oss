@@ -134,7 +134,7 @@ def vectors_of_checks() -> tuple[dict[str, bytes], dict[str, bytes]]:
     damage = {
         "signature": bytes([base[0], base[1] ^ 0x20]) + base[2:],
         "ihdr-crc": base[:29] + bytes([base[29] ^ 1]) + base[30:],
-        "idat-crc": base[:-17] + bytes([base[-17] ^ 1]) + base[-16:],
+        "idat-crc": base[:-13] + bytes([base[-13] ^ 1]) + base[-12:],
         "no-iend": base[:-12],
         "cut-in-ihdr": base[:20],
         "no-idat": stored.SIGNATURE + png_chunk(b"IHDR", ihdr22) + png_chunk(b"IEND", b""),

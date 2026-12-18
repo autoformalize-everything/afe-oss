@@ -38,7 +38,7 @@ it gives is compared with the recording byte for byte.
 The vectors are files, so nothing lists them: the runner reads the directory. The runner imports
 the oracle's and the decoder's modules and `Png.Spec.Quirks`, which imports nothing, so it does not
 load Mathlib. It is one module: the lakefile's executable has the root `Png.Tests` and no glob,
-so a module `Png.Tests.X` would not be built.
+so a module `Png.Tests.X` would be built only if this module imported it.
 
 Choices: the recordings are hex text on one line (`Hex.parse` takes either case, ignores white
 space and rejects anything else and an odd number of digits); a message shows at most 16 bytes of

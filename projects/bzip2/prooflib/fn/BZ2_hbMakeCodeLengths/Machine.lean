@@ -1,5 +1,6 @@
 module
 
+public import Bzip2ProofLib.StrictABI
 public import ProofLib
 public import ProofLib.ABI.V2
 public import ProofLib.VDec.V2
@@ -16,8 +17,8 @@ import ProofLib.IPM
 /-!
 # `BZ2_hbMakeCodeLengths` (`huffman.c:63-148`) over its AArch64 machine code, model level
 
-`hbMakeCodeLengths_model` is `AbiCallOk` for the 960 bytes (240 instructions) clang emits for the
-function, with `modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`,
+`hbMakeCodeLengths_model` is `StrictAbiCallOk` for the 960 bytes (240 instructions) clang emits, with
+`modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`,
 the Oracle's `makeCodeLengths` copied), `freq` is unchanged. `Proof.lean` shows `mcl` is the
 Oracle's function and so derives the result for `Spec.hbMakeCodeLengthsSpec`. (The Oracle is not
 a Lean `module`, so it cannot be imported here.)
@@ -258,9 +259,8 @@ theorem hbMakeCodeLengths_fnV2Ok (onExit : ProcessOutcome → Prop) (pl : LinkPl
     hsum h15 hmax hchk Lb hLb)
   iFrame
 
-/-- `BZ2_hbMakeCodeLengths` as compiled by clang -O2 for AArch64 meets `modelSpec`, for every
-placement of its code atom, under the hypotheses of `Proof.hbMakeCodeLengths_refines`. -/
-theorem hbMakeCodeLengths_model (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+/-- The machine model contract for a `memset` satisfying the current execution anchors. -/
+theorem hbMakeCodeLengths_model_withOom (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
     (ctx : SepProp) [SepPersistent ctx] (F : Array Nat) (maxLen sN : Nat) (dq : Dfrac)
     (hα : 1 ≤ F.size) (hα258 : F.size ≤ 258) (hsum : F.toList.sum ≤ 2 ^ 22)
     (h15 : 15 ≤ maxLen) (hmax : maxLen < 2 ^ 31)
@@ -275,5 +275,23 @@ theorem hbMakeCodeLengths_model (onExit : ProcessOutcome → Prop) (pl : LinkPla
     (hbMakeCodeLengths_fnV2Ok onExit pl ctx F maxLen sN dq hα hα258 hsum h15 hmax hmemset)
     (hstack := rfl)
     (hchkShape := by dsimp only [modelSpec, CallSpec.fn4_void, CallSig.c]; decide)
+
+/-- `BZ2_hbMakeCodeLengths` as compiled by clang -O2 for AArch64 meets `modelSpec`, for every
+placement of its code atom, under the hypotheses of `Proof.hbMakeCodeLengths_refines`. -/
+theorem hbMakeCodeLengths_model (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (ctx : SepProp) [SepPersistent ctx] (F : Array Nat) (maxLen sN : Nat) (dq : Dfrac)
+    (hα : 1 ≤ F.size) (hα258 : F.size ≤ 258) (hsum : F.toList.sum ≤ 2 ^ 22)
+    (h15 : 15 ≤ maxLen) (hmax : maxLen < 2 ^ 31)
+    (hcode : ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl)
+    (hven : ctx ⊢ AtomVeneersLoaded bZ2_hbMakeCodeLengthsAtom pl)
+    (hmemset : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
+    StrictAbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
+      (modelSpec F maxLen sN dq).toAbiSpec :=
+  strict_abi_call_ok_of_context
+    (hbMakeCodeLengths_model_withOom onExit pl (strictMode ∗ ctx) F maxLen sN dq
+      hα hα258 hsum h15 hmax
+      ((sepConj_elim_right strictMode ctx).trans hcode)
+      ((sepConj_elim_right strictMode ctx).trans hven)
+      (fn_spec_at_of_strict_context hmemset))
 
 end Bzip2ProofLib.Fn.BZ2_hbMakeCodeLengths

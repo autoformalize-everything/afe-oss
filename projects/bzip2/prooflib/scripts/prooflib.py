@@ -98,11 +98,24 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=True, text=True, **kw)
 
 
+CONFIG_LINE_RE = re.compile(r"^(- \*\*Translation config\*\*: `)[^`]*(`)", re.M)
+
+
 def gen_atoms(objs: list[str], out: Path) -> None:
     for obj in objs:
-        run([tool("rust-obj2lean"), "--config", str(HERE / "objects" / f"{obj}.toml"),
+        run([tool("elf2lean"), "--config", str(HERE / "objects" / f"{obj}.toml"),
              "--module-prefix", "Bzip2ProofLib.Atoms", "--out-dir", str(out)],
             cwd=HERE, stdout=subprocess.DEVNULL)
+        # The module doc gives the configuration's path relative to the engine's checkout, which
+        # is absolute when they share no directory but `/` (the image: /opt/code-verification).
+        # Give it from the repository root instead, the same on every machine. (The module doc is
+        # provenance only: regen-check compares the files without it.)
+        p = atoms_path(obj, out)
+        text = p.read_text()
+        fixed = CONFIG_LINE_RE.sub(
+            lambda m: m.group(1) + f"projects/bzip2/prooflib/objects/{obj}.toml" + m.group(2), text)
+        if fixed != text:
+            p.write_text(fixed)
 
 
 SHARD_IMPORT_RE = re.compile(r"^((?:public )?import )\S*?(Decomp\.(?:Meta|Shard\d+)|\b(?:Meta|Shard\d+))$", re.M)

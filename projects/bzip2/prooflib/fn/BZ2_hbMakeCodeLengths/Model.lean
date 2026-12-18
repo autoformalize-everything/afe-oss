@@ -13,7 +13,7 @@ Oracle (its files are not modules). So this module holds a verbatim copy:
   Oracle.
 * `initWeight`, `heapBuild`, `mergeLoop`, `lengthsLoop`, `flatten`, `pass`, `outer`: `mcl` cut
   into its loops (`mcl_eq`, by `rfl`), as `proofs/Bzip2/Proofs/Huffman/Pass.lean` does in the
-  bzip2 project (Lean 4.36 + Mathlib, which this Lean 4.35 package cannot import).
+  bzip2 project (Lean 4.36 + Mathlib, which this package, without Mathlib, cannot import).
 * the bodies of the `while` loops (`upBody`, `downStep`, `mergeBody`, `walkBody`, `outerBody`),
   the `for` loops as folds (`initStep`, `heapStep`, `lenStep`, `flattenStep`), and the rule that
   unfolds a `while` loop one step (`forIn_loop_unfold`, Lean's `Loop.forIn_eq_of_monadTail`).

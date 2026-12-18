@@ -15,12 +15,12 @@ public import Arm64.Trusted.Surface.IncludeBytes
 /-!
 # `projects/bzip2/prooflib/objects` (compress.o) — AtomSep.ObjLink Atoms
 
-- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:75b9ad8020060aa8, ../../upstream/compress.c sha256:0ea88741577fa6e1)
+- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:805fa0fdfd109365, ../../upstream/compress.c sha256:0ea88741577fa6e1)
 - **Object `compress.o` (prebuilt)**: prebuilt `build/compress.o` (17528 bytes, sha256 947e38b53c9a1cf0b1f81600005653d6c6abb6b1950e3de2029144eb0ea2afc9); 11 sections (`.text`, `.text.BZ2_bsInitWrite`, `.text.BZ2_compressBlock`, `.text.bsPutUChar`, `.text.bsPutUInt32`, `.text.bsW`, `.text.generateMTFValues`, `.text.sendMTFValues`, `.text.bsFinishWrite`, `.text.makeMaps_e`, `.rodata.str1.1`), 37 symbols, 224 relocations
 - **Externs**: 7 functions, 1 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
-- **Exporter (TCB)**: `tools/rust-obj2lean/src/{trusted_common,trusted_extractor}` sha256 9c1a9d2507b400e5a266ba1314cde1051e57eb680b7ff31acbd4897f5d627ea1
-- **Translation config**: `../../../afe-oss-t-prooflib/projects/bzip2/prooflib/objects/compress.toml` sha256 b336a347ecc14d0dbb26c1124b85d0aa33dc5cb69d3ae97b83265ab92af34d0d
+- **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
+- **Translation config**: `projects/bzip2/prooflib/objects/compress.toml` sha256 13820d60bebde3f73880459bd29ae83792a7cdee1b8a8a392963d109f7245ac9
 -/
 
 public section

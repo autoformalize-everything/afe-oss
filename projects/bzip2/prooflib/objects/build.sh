@@ -6,7 +6,7 @@
 #   objects/build.sh [OBJ...]       (default: all seven; output in objects/build/)
 #
 # Flags: the code-verification engine's verification-friendly C flags (`NATIVE_CFLAGS` in its
-# tools/rust-obj2lean/src/untrusted_driver/config.rs: no vectorization, no jump tables, function
+# tools/elf2lean/src/untrusted_driver/config.rs: no vectorization, no jump tables, function
 # and data sections, no unwind tables, no stack protector, no PIC), with the target
 # aarch64-linux-gnu (clang + Debian's glibc headers) instead of aarch64-linux-musl (zig cc), and
 # two additions: -nostdlibinc with the AArch64 glibc headers (below), and -fno-inline: at plain -O2 clang inlines 22 of the 64 functions of targets.tsv

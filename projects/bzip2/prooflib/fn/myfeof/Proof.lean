@@ -1,5 +1,6 @@
 module
 
+public import Bzip2ProofLib.StrictABI
 public import Bzip2ProofLib.Atoms.Bzlib
 public import fn.myfeof.Spec
 import fn.myfeof.Decomp
@@ -16,9 +17,9 @@ open AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
 open VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.myfeof
 
-/-- The linked `myfeof` returns safely through either branch, assuming the stdio calls
-satisfy their contracts and return normally. -/
-theorem myfeof_safe (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdioStack : Nat)
+/-- The machine contract for stdio callees satisfying the current execution anchors. -/
+theorem myfeof_safe_withOom (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp)
+    (stdioStack : Nat)
     (ctx : SepProp) [SepPersistent ctx]
     (hcode : ctx ⊢ CodeAtomLoaded myfeofAtom pl)
     (hven : ctx ⊢ AtomVeneersLoaded myfeofAtom pl)
@@ -64,5 +65,24 @@ theorem myfeof_safe (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdi
     wp_jump
     wp_steps
     wp_ret
+
+/-- The linked `myfeof` returns safely through either branch, assuming the stdio calls
+satisfy their contracts and return normally. -/
+theorem myfeof_safe (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdioStack : Nat)
+    (ctx : SepProp) [SepPersistent ctx]
+    (hcode : ctx ⊢ CodeAtomLoaded myfeofAtom pl)
+    (hven : ctx ⊢ AtomVeneersLoaded myfeofAtom pl)
+    (hgetc : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.symAddr "fgetc") (fgetcSpec fileOwn stdioStack))
+    (hungetc : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.symAddr "ungetc") (ungetcSpec fileOwn stdioStack)) :
+    StrictAbiCallOk (fun _ => False) (pl.atomAddr myfeofAtom.id) ctx
+      (myfeofSpec fileOwn stdioStack).toAbiSpec :=
+  strict_abi_call_ok_of_context
+    (myfeof_safe_withOom pl fileOwn stdioStack (strictMode ∗ ctx)
+      ((sepConj_elim_right strictMode ctx).trans hcode)
+      ((sepConj_elim_right strictMode ctx).trans hven)
+      (fn_spec_at_of_strict_context hgetc)
+      (fn_spec_at_of_strict_context hungetc))
 
 end Bzip2ProofLib.Fn.myfeof

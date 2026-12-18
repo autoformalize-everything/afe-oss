@@ -31,8 +31,8 @@ structure PtrSlot (obj : Obj) (offset : Nat) (p : Ptr) : Prop extends Slot obj o
   value : decodePtr (readBytes obj.bytes offset 8) = some p
 
 /-- Precisely the fields needed to return `BZ_PARAM_ERROR`. Comparing the owner the state holds
-with the stream is a use of that pointer, so it may be used (`Usable`: null, or into a live
-object; C11 6.2.4p2). -/
+with the stream is a use of that pointer, so it may be used (`Usable`: null, a function, or a
+pointer into a live object; C11 6.2.4p2). -/
 inductive BadParameter (m : Mem) : Ptr → Prop where
   | nullStream : BadParameter m .null
   | nullState {b off : Nat} {obj : Obj} (atStream : m[b]? = some obj)

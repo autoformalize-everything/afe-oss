@@ -12,7 +12,7 @@ with.
 
 A proof starts from fully defined values (`Bits.ofBitVec`, written `↑v`: every bit of a value
 defined, no tag) and from memory of fully defined bytes (`Byte.val`, `encode`, `decode`), so the
-lemmas below are about those, and say that the result is fully defined too: the operations on
+specialised lemmas below give fully defined results. For these inputs the operations on
 `Bits` become the operations on `BitVec` they were before undefined bits were tracked. The ones
 that rewrite a pure operation are in the simp set `bits_simp`; `simp only [bits_simp, run_bind,
 ...]` steps through a block.
@@ -185,6 +185,10 @@ theorem run_switch (a : BitVec w) (m : Mem) : (Bits.switch (ofBitVec a)).run m =
   simp [Bits.switch, Bits.defd, ofBitVec]
   rfl
 
+theorem run_select_bits (c : Bool) (a b : Bits w) (m : Mem) :
+    (Bits.select (ofBool c) a b).run m = .ok ((if c then a else b), m) := by
+  cases c <;> rfl
+
 theorem run_select (c : Bool) (a b : BitVec w) (m : Mem) :
     (Bits.select (ofBool c) (ofBitVec a) (ofBitVec b)).run m =
       .ok (ofBitVec (if c then a else b), m) := by
@@ -256,6 +260,13 @@ theorem decode_bits {w : Nat} {bs : List Byte} {v : BitVec w} (h : decode w bs =
     | cons b bs => cases b <;> first | rfl | simp [decodeNat] at hn
   simp [Bits.decode, e, h8, ofNat_allOnes, Bits.ofBitVec, ht]
 
+/-- A possibly partial integer load, including any address tag. -/
+theorem run_load_bits {w : Nat} {p : Ptr} {align b o : Nat} {m : Mem} {obj : Obj} {v : Bits w}
+    (ha : (access p (w / 8) align).run m = .ok ((b, o, obj), m))
+    (hv : Bits.decode w (readBytes obj.bytes o (w / 8)) = some v) :
+    (load w p align).run m = .ok (v, m) := by
+  simp only [load, run_bind, ha, asInteger, hv, run_pure]
+
 theorem run_load {w b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : BitVec w}
     (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + w / 8 ≤ obj.bytes.size)
     (ha : o % align = 0) (hv : decode w (readBytes obj.bytes o.toNat (w / 8)) = some v)
@@ -303,6 +314,13 @@ theorem bytes_ofBitVec {w : Nat} (v : BitVec w) : (Bits.ofBitVec v).bytes = enco
     interval_cases j <;> simp
   simp [this, Byte.of]
 
+/-- A store of an integer with its mask, or a tagged address. -/
+theorem run_store_bits {w : Nat} {v : Bits w} {p : Ptr} {align : Nat} (m : Mem) :
+    (store v p align).run m = (storeBytes v.bytes p align).run m := rfl
+
+theorem run_storeByte (v : Byte) (p : Ptr) (align : Nat) (m : Mem) :
+    (storeByte v p align).run m = (storeBytes [v] p align).run m := rfl
+
 theorem run_store {w b : Nat} {v : BitVec w} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
     (h : m[b]? = some obj) (hl : obj.live = true) (hw : obj.writable = true) (h0 : 0 ≤ o)
     (hn : o + w / 8 ≤ obj.bytes.size) (ha : o % align = 0) :
@@ -320,6 +338,43 @@ theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {p :
   rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
   simp only [hv, Option.getD_some]
   rfl
+
+theorem run_alloca (n : Nat) (m : Mem) :
+    (alloca n).run m = .ok (.mem m.size 0,
+      m.push { bytes := Array.replicate n .undef, kind := .stack }) :=
+  rfl
+
+theorem run_frame {α : Type} (x : M α) (m : Mem) (a : α) (m' : Mem)
+    (h : x.run m = .ok (a, m')) : (frame x).run m = .ok (a, killStack m.size m') := by
+  unfold frame
+  simp only [run_bind, run_get, h]
+  rfl
+
+theorem run_storePtr {q : Ptr} {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
+    (h : m[b]? = some obj) (hl : obj.live = true) (hw : obj.writable = true) (h0 : 0 ≤ o)
+    (hn : o + 8 ≤ obj.bytes.size) (ha : o % align = 0) :
+    (storePtr q (.mem b o) align).run m =
+      .ok ((), m.set! b { obj with bytes := writeBytes obj.bytes o.toNat (encodePtr q) }) := by
+  unfold storePtr
+  exact run_storeBytes h hl hw h0 (by simp [encodePtr]; omega) ha
+
+theorem run_loadPtr_invalid {p : Ptr} {align b o : Nat} {m : Mem} {obj : Obj}
+    (ha : (access p 8 align).run m = .ok ((b, o, obj), m))
+    (hv : decodePtr (readBytes obj.bytes o 8) = none) :
+    (loadPtr p align).run m = .ok (.invalid, m) := by
+  simp only [loadPtr, run_bind, ha, hv, Option.getD_none, run_pure]
+
+theorem run_memset (p : Ptr) (v : Bits 8) (n : BitVec 64) (m : Mem) :
+    (memset p v n).run m =
+      (storeBytes (List.replicate n.toNat (Byte.of v.val v.mask)) p 1).run m := by
+  simp [memset, Bits.defd, Bits.ofBitVec]
+
+theorem run_memcpy {dst src : Ptr} {n : BitVec 64} {b d i j : Nat} {m : Mem} {x y : Obj}
+    (hd : (access dst n.toNat 1).run m = .ok ((b, i, x), m))
+    (hs : (access src n.toNat 1).run m = .ok ((d, j, y), m))
+    (h : ¬ (b = d ∧ i < j + n.toNat ∧ j < i + n.toNat)) :
+    (memcpy dst src n).run m = (storeBytes (readBytes y.bytes j n.toNat) dst 1).run m := by
+  simp only [memcpy, Bits.defd, Bits.ofBitVec, run_bind, run_pure, hd, hs, h, ↓reduceIte]
 
 /-! ## Pointers that may be used -/
 
@@ -379,6 +434,22 @@ theorem run_ptrNe {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
   dsimp only
   rw [run_bind, run_usable hq]
   rfl
+
+theorem run_ptrRel {m : Mem} {b : Nat} {x y : Int} (f : Int → Int → Bool)
+    (hx : Usable m (.mem b x)) (hy : Usable m (.mem b y)) :
+    (ptrRel f (.mem b x) (.mem b y)).run m = .ok (Bits.ofBool (f x y), m) := by
+  simp only [ptrRel, run_bind, run_usable hx, run_usable hy, ↓reduceIte, run_pure]
+
+theorem run_ptrtoint (E : Env) (w : Nat) {m : Mem} {b : Nat} {o : Int}
+    (hp : Usable m (.mem b o)) (ho : 0 ≤ o) (he : o ≤ m[b]!.bytes.size)
+    (hfit : E.addr m b + m[b]!.bytes.size < 2 ^ 64) :
+    (ptrtoint E w (.mem b o)).run m =
+      .ok (⟨BitVec.ofNat w (E.addr m b + o.toNat), BitVec.allOnes w, .addr b⟩, m) := by
+  simp only [ptrtoint, run_bind, run_usable hp, run_get, run_pure, not_lt.mpr ho,
+    gt_iff_lt, not_lt.mpr he, ge_iff_le, not_le.mpr hfit, or_self, ↓reduceIte]
+
+theorem run_inttoptr {w : Nat} (a : Bits w) (m : Mem) :
+    (inttoptr a).run m = .ok (.noprov, m) := rfl
 
 /-- The arguments of an external function that `callExt` lets through: integers whose every bit
 is defined, pointers that may be used. -/
@@ -457,6 +528,10 @@ theorem callExt_args {E : Env} {f : String} {args : List Val} {m m' : Mem} {v : 
       · exact ha
       · exact hl x hx
 
+theorem run_callInd {E : Env} {f : String} {args : List Val} {m : Mem}
+    (h : ∀ a ∈ args, ArgOk m a) : (callInd E (.fn f) args).run m = (E.call f args).run m :=
+  run_callExt h
+
 /-! ## Arithmetic -/
 
 theorem run_add {w : Nat} {a b : BitVec w} {m : Mem} {nsw nuw : Bool}
@@ -525,6 +600,28 @@ theorem run_ashr {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
       .ok (Bits.ofBitVec (a.sshiftRight b.toNat), m) := by
   simp [ashr, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
   rfl
+
+theorem run_udiv {w : Nat} {a b : BitVec w} {m : Mem} (hb : b ≠ 0) :
+    (udiv (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a / b), m) := by
+  simp only [udiv, Bits.defd, Bits.ofBitVec, Bits.mixed, hb, ↓reduceIte, pure_bind,
+    run_pure, decide_true]
+
+theorem run_urem {w : Nat} {a b : BitVec w} {m : Mem} (hb : b ≠ 0) :
+    (urem (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a % b), m) := by
+  simp only [urem, Bits.defd, Bits.ofBitVec, Bits.mixed, hb, ↓reduceIte, pure_bind,
+    run_pure, decide_true]
+
+theorem run_sdiv {w : Nat} {a b : BitVec w} {m : Mem} (hb : b ≠ 0)
+    (h : ¬ (a = BitVec.intMin w ∧ b = -1)) :
+    (sdiv (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a.sdiv b), m) := by
+  simp only [sdiv, Bits.defd, Bits.ofBitVec, Bits.mixed, hb, h, ↓reduceIte, pure_bind,
+    run_pure, decide_true, true_and]
+
+theorem run_srem {w : Nat} {a b : BitVec w} {m : Mem} (hb : b ≠ 0)
+    (h : ¬ (a = BitVec.intMin w ∧ b = -1)) :
+    (srem (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a.srem b), m) := by
+  simp only [srem, Bits.defd, Bits.ofBitVec, Bits.mixed, hb, h, ↓reduceIte, pure_bind,
+    run_pure, decide_true, true_and]
 
 /-! ## Byte views of integer arrays -/
 

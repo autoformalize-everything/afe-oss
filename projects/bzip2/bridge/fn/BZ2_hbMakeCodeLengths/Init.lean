@@ -163,11 +163,6 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
 
 /-! ## The entry block -/
 
-theorem run_alloca (n : Nat) (m : Mem) :
-    (alloca n).run m = .ok (.mem m.size 0,
-      m.push { bytes := Array.replicate n .undef, kind := .stack }) :=
-  rfl
-
 /-- **The entry block** `bb`: the three `alloca`s (1040, 2064 and 2064 bytes: `heap[260]`,
 `weight[516]`, `parent[516]`, `huffman.c:75-77`), then `bb19` with `i = 0`. The arrays have no
 defined word. -/

@@ -356,7 +356,8 @@ def slot : Mem := Id.run do
                 let p ← loadPtr (.mem 2 0) 8
                 load 8 p 1) slot
 -- a fragment of another pointer in its place, or an undefined byte, also makes it invalid
-#guard (value (do let b ← loadByte (.mem 2 3) 1; storeByte b (.mem 2 4) 1; loadPtr (.mem 2 0) 8) slot)
+#guard (value (do let b ← loadByte (.mem 2 3) 1; storeByte b (.mem 2 4) 1
+                  loadPtr (.mem 2 0) 8) slot)
   == some Ptr.invalid                                                 -- fragment 3 where 4 was
 #guard (value (do store (Bits.undef (0 : BitVec 8)) (.mem 2 5) 1; loadPtr (.mem 2 0) 8) slot)
   == some Ptr.invalid

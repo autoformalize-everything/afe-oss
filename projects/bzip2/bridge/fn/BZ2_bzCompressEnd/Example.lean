@@ -118,4 +118,31 @@ theorem old_owner :
   ⟨⟨⟨rfl, by decide, by decide⟩, by decide⟩, ⟨⟨rfl, by decide, by decide⟩, by decide⟩,
     by decide⟩
 
+/-- The single-workspace example with the original allocator contract. The stub changes
+no bytes, owns the workspace and state, and has a trivial representation invariant. -/
+def layout : Layout := ⟨⟨0, 0⟩, ⟨1, 0⟩, some ⟨2, 0⟩, none, none⟩
+
+/-- The allocator used by `env`. -/
+def allocator : Allocator := ⟨fun _ m => m, fun _ => True⟩
+
+/-- The old success premises, with the unchecked callback inlined at the two actual
+targets. There are no other workspace callbacks. Preservation and clearing for this
+allocator are immediate since its representation predicate is True. -/
+theorem old_teardown (w o : Bool) :
+    let s : AllocatorState := ⟨memFree w o, [⟨2, 0⟩, ⟨1, 0⟩], none⟩
+    ClosePre layout allocator s ∧ s.owned.Nodup ∧
+    (⟨2, 0⟩ : Address) ∈ s.owned ∧
+    layout.state ∈ (layout.afterFtab allocator s).owned ∧
+    ReadsPtr s.memory layout.stream 64 (.fn "bzfree") ∧
+    ReadsPtr s.memory layout.stream 72 (.mem 3 0) ∧
+    (∀ p : Address, (env.call "bzfree" [.ptr (.mem 3 0), .ptr p.ptr]).run s.memory =
+      .ok (.void, s.memory)) := by
+  cases w <;> cases o
+  all_goals
+    refine ⟨?_, by decide, by decide, by decide, ?_, ?_, fun _ => rfl⟩
+    · constructor
+      all_goals exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+    · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+    · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+
 end Bzip2.Bridge.Fn.BZ2_bzCompressEnd.Example

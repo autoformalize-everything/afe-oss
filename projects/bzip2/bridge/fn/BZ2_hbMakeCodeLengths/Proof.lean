@@ -61,12 +61,6 @@ structure Hyps (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Array Nat) : Pr
 `mu + 1 ≤ 2 ^ 22 + 259` trips, `Loop.lean`). -/
 def fuelBound : Nat := 1034 + 1500600 * (4194304 + 259)
 
-theorem run_frame {α : Type} (x : M α) (m : Mem) (a : α) (m' : Mem)
-    (h : x.run m = .ok (a, m')) : (frame x).run m = .ok (a, killStack m.size m') := by
-  unfold frame
-  simp only [run_bind, run_get, h]
-  rfl
-
 /-- The weights loop's `leafW` is the Oracle's `initWeight`. -/
 theorem leafW_eq (F : Array Nat) (j : Nat) (h1 : 1 ≤ j) (h2 : j ≤ F.size) :
     leafW F j = (initWeight F)[j]! := by

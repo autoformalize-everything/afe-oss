@@ -8,14 +8,15 @@ inductive `Label` of the function's basic blocks (each constructor carries the b
 values and the values live into it), one non-recursive definition per block returning the next
 `Step`, and `Step.run`, which runs blocks until one returns, spending one unit of fuel per block.
 
-The semantics is as strict as C: it stops (`Stop.ub`, with a message naming the rule) where C's
-rules, read strictly, do not say what a program does. It has two parts, below: which bits of a
-value are defined, and which pointers are valid.
+The model checks defined bits and pointer validity. A violation stops the run with
+`Stop.ub` and a message naming the rule. Bounds are those of the enclosing allocation,
+so the model does not catch every violation of C array bounds inside a struct.
 
 ## Values
 
 * An integer (`iN`, `i1` included) is a `Bits N`: its value, a mask saying which of its bits are
-  *defined*, and a `Tag` for the origin of a `ptrtoint` result. `BitVec N` coerces to the fully defined `Bits N`.
+  *defined*, and a `Tag` for the origin of a `ptrtoint` result.
+  `BitVec N` coerces to the fully defined `Bits N`.
 * A pointer is a `Ptr`: null, a function, an object and a byte offset, a pointer without
   provenance (`inttoptr`) or an invalid one (changed in place).
 * Floating values use `Bits 32` and `Bits 64` for their representations and masks.
@@ -27,22 +28,22 @@ A byte-addressed block model, after CompCert's:
 * the memory is an array of `Obj`s (allocated objects): globals, stack slots (`alloca`) and heap
   blocks (`malloc`); each is an array of `Byte`s, with a kind, a liveness flag and a write flag;
 * a byte carries its value and which of its eight bits are defined (`Byte.val`: all of them,
-  `Byte.undef`: none, `Byte.part`: some), or is the `i`-th byte of a stored pointer
-  (`Byte.frag`);
+  `Byte.undef`: none, `Byte.part`: some). `Byte.address` carries a fully defined byte of an
+  address integer. `Byte.frag` is the opaque `i`-th byte of a stored pointer;
 * a new object's bytes (`alloca`, `Libc.malloc`) have no defined bit; a load gives a value with
   the mask of the bytes it read, a store keeps the mask: copying undefined bits is not UB;
 * integers are stored little-endian (x86-64), pointers as their eight fragments.
 
 Every access checks that its object is live, that the bytes lie inside it, and that the offset is
-a multiple of the access's `align` (objects are assumed aligned to 16). An integer load must find
-the bytes of one integer (`load`), a pointer load the eight fragments of one pointer (`loadPtr`).
+a multiple of the access's `align` (objects are aligned to 16). Integer loads reject pointer
+fragments. Pointer loads of malformed bytes give a copyable invalid value.
 
 ## Undefined bits
 
 `and` is defined where both bits are, or either is a defined 0; `or` where both are, or either is
 a defined 1; `xor`, `not`, `trunc`, `zext`, `sext`, `bitcast` and a shift by a defined amount carry
-the mask bit by bit (`zext` and a shift bring in defined zeros, `sext` copies the sign bit's
-mask). A phi or `select` copies the chosen value with its mask. Arithmetic and comparisons
+the mask bit by bit (`zext` and logical shifts bring in defined zeros, `sext` and `ashr`
+copy the sign bit's mask). A phi or `select` copies the chosen value with its mask. Arithmetic and comparisons
 give a wholly undefined result on any undefined input bit. An overflow forced by the defined
 bits still stops the run.
 
@@ -88,7 +89,7 @@ Stops the run (`Stop.ub`), with a message saying which: besides the above,
   wrong types.
 
 LLVM makes several of these poison rather than immediate UB; treating poison as UB where it
-arises is stricter, so a run that has no UB here has none in LLVM.
+arises is stricter than LLVM for these operations.
 
 ## Calls
 
@@ -388,10 +389,10 @@ def decodeNat : List Byte → Option Nat
 /-- The integer of width `w` that fully defined little-endian bytes hold, if they hold one. -/
 def decode (w : Nat) (bs : List Byte) : Option (BitVec w) := (decodeNat bs).map (BitVec.ofNat w)
 
-/-- The eight bytes of a stored pointer. -/
+/-- The eight bytes of a stored pointer (C11 6.2.6.1p4). -/
 def encodePtr (p : Ptr) : List Byte := (List.range 8).map (Byte.frag p)
 
-/-- The pointer eight bytes hold, if they are its fragments in order. -/
+/-- Decode only intact, ordered fragments (stricter than C, as in `loadPtr`). -/
 def decodePtr : List Byte → Option Ptr
   | [.frag p 0, .frag p1 1, .frag p2 2, .frag p3 3, .frag p4 4, .frag p5 5, .frag p6 6,
      .frag p7 7] =>
@@ -497,7 +498,7 @@ def storeByte (v : Byte) (p : Ptr) (align : Nat) : M Unit := storeBytes [v] p al
 /-- `store T* q, T** p, align a` copies all eight fragments (C11 6.2.6.1p4). -/
 def storePtr (q p : Ptr) (align : Nat) : M Unit := storeBytes (encodePtr q) p align
 
-/-- Whether `o` and each partial sum of `ds` added to it lie in `[0, n]`. -/
+/-- Whether every partial sum from `o` lies in `[0, n]` (C11 6.5.6p8). -/
 def inbounds (n : Nat) (o : Int) : List Int → Bool
   | [] => 0 ≤ o ∧ o ≤ n
   | d :: ds => 0 ≤ o ∧ o ≤ n ∧ inbounds n (o + d) ds
@@ -530,7 +531,7 @@ def alloca (n : Nat) : M Ptr := do
   set (m.push { bytes := Array.replicate n .undef, kind := .stack })
   pure (.mem m.size 0)
 
-/-- Kill the stack objects numbered `n` or more. -/
+/-- End the lifetime of stack objects numbered `n` or more (C11 6.2.4p2). -/
 def killStack (n : Nat) (m : Mem) : Mem :=
   m.mapIdx fun i o => if n ≤ i ∧ o.kind = .stack then { o with live := false } else o
 
@@ -579,7 +580,7 @@ def usable (p : Ptr) (what : String) : M Unit := do
   | .invalid => ub s!"{what} of an invalid pointer (changed in place: stricter than C)"
 
 /-- `p` may be used other than by copying it, in `m`: null, a function, or a pointer into a live
-object. This is what `usable p` checks. -/
+object (C11 6.2.4p2). This is what `usable p` checks. -/
 def Usable (m : Mem) : Ptr → Prop
   | .null => True
   | .fn _ => True
@@ -853,7 +854,8 @@ def Val.check (what : String) : Val → M Unit
 /-- An argument of an external function (`f`). -/
 def Val.checkArg (f : String) (v : Val) : M Unit := v.check s!"an argument of external function {f}"
 
-/-- A call of an external function (libc, stdio): its arguments must be defined. -/
+/-- External calls require defined arguments and usable pointers (C11 6.2.4p2,
+stricter than C for undefined bits even if the callee ignores them). -/
 def callExt (E : Env) (f : String) (args : List Val) : M Val := do
   args.forM (Val.checkArg f)
   E.call f args
@@ -878,8 +880,7 @@ def handBack (p : Ptr) (n : Nat) : M Unit := do
     pure ()
   else ub "an undefined bit in bytes handed back to code outside the library"
 
-/-- A value handed back to code outside the library: UB if an integer has an undefined bit, or a
-pointer may only be copied. -/
+/-- Values leaving the library must be defined, including pointer lifetime (C11 6.2.4p2). -/
 def handBackVal (v : Val) : M Unit := v.check "the value returned to code outside the library"
 
 end Bzip2.Bridge

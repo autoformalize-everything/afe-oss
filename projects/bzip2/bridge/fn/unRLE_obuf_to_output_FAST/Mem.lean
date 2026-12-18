@@ -10,7 +10,7 @@ What the proof needs beyond `Bzip2.Bridge.Proofs.Ops`, none of it about this fun
 * fields: `put bs base fs`, the bytes `bs` with the fields `fs` (each a byte offset from `base`
   and the bytes it holds) written over them, with what a load reads from it
   (`readBytes_put_field`, `readBytes_put_out`) and what a store makes of it (`writeBytes_put`);
-* operations: `run_storePtr`, and `run_add`, `run_sub`, `run_mul` without flags, next to
+* operations: `run_add`, `run_sub`, `run_mul` without flags, next to
   `Ops.lean`'s `run_load`, `run_loadPtr`, `run_lshr`, `run_shl`, `run_add_nsw`;
 * `Int32` facts as `Nat` facts.
 
@@ -294,14 +294,6 @@ theorem put_self (bs : Array Byte) (base : Nat) (fs : List (Nat × List Byte)) (
     · rfl
 
 /-! ## Operations -/
-
-theorem run_storePtr {q : Ptr} {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
-    (h : m[b]? = some obj) (hl : obj.live = true) (hw : obj.writable = true) (h0 : 0 ≤ o)
-    (hn : o + 8 ≤ obj.bytes.size) (ha : o % align = 0) :
-    (storePtr q (.mem b o) align).run m =
-      .ok ((), m.set! b { obj with bytes := writeBytes obj.bytes o.toNat (encodePtr q) }) := by
-  unfold storePtr
-  exact run_storeBytes h hl hw h0 (by rw [encodePtr_length]; exact_mod_cast hn) ha
 
 theorem run_add {w : Nat} {a b : BitVec w} {m : Mem} :
     (add false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =

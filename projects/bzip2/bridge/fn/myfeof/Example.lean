@@ -1,4 +1,5 @@
 import fn.myfeof.Proof
+import fn.myfeof.Stack
 
 /-!
 # What `callExt` makes undefined behaviour in `myfeof`
@@ -103,5 +104,47 @@ theorem old_calls (kill : Option Nat) (m : Mem)
 
 example := old_calls none dead rfl
 example := old_calls (some 0) stream rfl
+
+/-! ## The stack bound is tight
+
+`myfeof_stack` takes `StackRoom E m 0` (and that the calls to `fgetc` and `ungetc` fit,
+`Env.CallsFit`): the function allocates no stack object, so the bound is 0 bytes, the least a bound
+can be. Here it is reached with nothing to spare: `noStack` is `env charA` with no stack at all
+(`E.stack = 0`) and `stream` has no stack object, so `StackRoom noStack stream 0` holds with
+equality, and the run above still returns. -/
+
+/-- `env charA` with no stack at all: `E.stack = 0`. -/
+def noStack : Env := { env charA with stack := 0 }
+
+/-- The room is exactly 0 bytes: `stackUse stream + 0 = noStack.stack`. -/
+theorem room : StackRoom noStack stream 0 ∧ Mem.stackUse stream = noStack.stack :=
+  ⟨by decide, rfl⟩
+
+/-- The stub `fgetc` returns the character and changes nothing. -/
+theorem fgetc_run (args : List Val) (m : Mem) :
+    (noStack.call "fgetc" args).run m = .ok (.int 32 charA, m) := rfl
+
+/-- The stub `ungetc` returns 0 and changes nothing. -/
+theorem ungetc_run (args : List Val) (m : Mem) :
+    (noStack.call "ungetc" args).run m = .ok (.int 32 0, m) := rfl
+
+/-- The two calls fit: neither stops with `Stop.stack` and neither changes the memory. -/
+theorem fits : noStack.CallsFit (· ∈ ["fgetc", "ungetc"]) := by
+  refine Env.CallsFit.of_unchanged (fun f hf args m => ?_) (fun f hf args m r m' h => ?_)
+  all_goals
+    have hf : f = "fgetc" ∨ f = "ungetc" := by simpa using hf
+    rcases hf with rfl | rfl
+  · rw [fgetc_run]; simp
+  · rw [ungetc_run]; simp
+  · rw [fgetc_run] at h; exact (congrArg Prod.snd (Except.ok.inj h)).symm
+  · rw [ungetc_run] at h; exact (congrArg Prod.snd (Except.ok.inj h)).symm
+
+/-- What `myfeof_stack` says of any run from `stream` in `noStack`. -/
+theorem no_stop (args : List Val) (fuel : Nat) :
+    (entry noStack fuel args).run stream ≠ .error .stack :=
+  (myfeof_stack noStack fits stream args fuel room.1).1
+
+-- The run returns with no room to spare, as with room: not at EOF it calls `ungetc` and gives 0.
+#guard result noStack stream == some 0 && stop noStack stream == none
 
 end Bzip2.Bridge.Fn.myfeof.Example

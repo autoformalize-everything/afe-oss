@@ -81,26 +81,26 @@ def u32 : Bits 32 := Bits.undef (E.arb 32)
 /-! ### A new object has no defined bit; a load gives the mask, a store keeps it -/
 
 -- `alloca`: a fresh object's bytes are undefined, and loading them is not UB ...
-#guard (value (do let p ← alloca 4; load 32 p 4)) == some (Bits.undef 0)
+#guard (value (do let p ← alloca E 4; load 32 p 4)) == some (Bits.undef 0)
 -- ... its mask is zero, whatever bits an `Env` might have given it (`E.junk` is gone) ...
-#guard ((value (do let p ← alloca 4; load 32 p 4)).map (·.mask)) == some 0
+#guard ((value (do let p ← alloca E 4; load 32 p 4)).map (·.mask)) == some 0
 -- ... and once a store wrote them, they are defined.
-#guard (value (do let p ← alloca 4; store (i32 7) p 4; load 32 p 4)) == some (i32 7)
+#guard (value (do let p ← alloca E 4; store (i32 7) p 4; load 32 p 4)) == some (i32 7)
 -- `malloc` likewise.
 #guard ((value (do let p ← Libc.malloc 8; load 8 p 1)).map (·.mask)) == some 0
 #guard (value (do let p ← Libc.malloc 8; store (i32 7) p 4; load 32 p 4)) == some (i32 7)
 -- A store of the right width writes only its own bytes: the byte next to it stays undefined.
-#guard ((value (do let p ← alloca 8; store (i32 7) p 4
+#guard ((value (do let p ← alloca E 8; store (i32 7) p 4
                    load 8 (← gep p [4]) 1)).map (·.mask)) == some 0
 
 -- A load gives a value with the mask of its bytes, a store keeps the mask of its value.
-#guard (value (do let p ← alloca 1; store (part 0xA0 0xF0) p 1; load 8 p 1))
+#guard (value (do let p ← alloca E 1; store (part 0xA0 0xF0) p 1; load 8 p 1))
   == some (part 0xA0 0xF0)
 -- Copying undefined bits is not UB, and the copy is as undefined as the original.
-#guard (value (do let p ← alloca 4; let q ← alloca 4; let v ← load 32 p 4; store v q 4
+#guard (value (do let p ← alloca E 4; let q ← alloca E 4; let v ← load 32 p 4; store v q 4
                   load 32 q 4)) == some (Bits.undef 0)
 -- Four bytes, two defined: the word's mask is those bytes' masks side by side.
-#guard (value (do let p ← alloca 4; store (part 0x12 0xFF) p 1
+#guard (value (do let p ← alloca E 4; store (part 0x12 0xFF) p 1
                   store (part 0x34 0xFF) (← gep p [3]) 1
                   load 32 p 4)) == some ⟨0x34000012, 0xFF0000FF, .none⟩
 
@@ -180,8 +180,8 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard fires (Bits.index u32) "index"
 #guard (value (Bits.index (Bits.ofBitVec (-3 : BitVec 8)))) == some (-3)
 -- A pointer assembled from undefined bytes can only be copied.
-#guard fires (do let s ← alloca 8; let p ← loadPtr s 8; gep p [0]) "invalid pointer"
-#guard fires (do let s ← alloca 8; let p ← loadPtr s 8; load 8 p 1) "invalid pointer"
+#guard fires (do let s ← alloca E 8; let p ← loadPtr s 8; gep p [0]) "invalid pointer"
+#guard fires (do let s ← alloca E 8; let p ← loadPtr s 8; load 8 p 1) "invalid pointer"
 -- a divisor
 #guard fires (udiv (Bits.ofBitVec (9 : BitVec 8)) hi8) "divisor"
 #guard fires (urem (Bits.ofBitVec (9 : BitVec 8)) hi8) "divisor"
@@ -195,7 +195,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard (value (shl false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 3)))
   == some (Bits.ofBitVec 8)
 -- a pointer that is called
-#guard fires (do let s ← alloca 8; let p ← loadPtr s 8; callInd E p []) "invalid pointer"
+#guard fires (do let s ← alloca E 8; let p ← loadPtr s 8; callInd E p []) "invalid pointer"
 #guard fires (callInd E Ptr.null []) "null"
 #guard runs (callInd E (.fn "f") [])
 -- an argument of an external function (libc, stdio, `bzalloc`, `bzfree`)
@@ -314,7 +314,7 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 #guard fires (do let q ← inttoptr (i32 0); ptrtoint E 64 q) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); callInd E q []) "without provenance" two
 -- ... and it may be copied.
-#guard runs (do let q ← inttoptr (i32 0); let s ← alloca 8; storePtr q s 8
+#guard runs (do let q ← inttoptr (i32 0); let s ← alloca E 8; storePtr q s 8
                 let r ← loadPtr s 8
                 let _ ← select (Bits.ofBool true) r Ptr.null; pure ()) two
 -- the pointer itself, not converted, is fine
@@ -384,7 +384,7 @@ def afterFree {α : Type} (x : M α) : M α := do
 #guard runs (Libc.free .null)
 #guard runs (Libc.free (.mem 2 0)) slot
 #guard fires (Libc.free (.mem 2 1)) "free" slot
-#guard fires (do Libc.free (← alloca 8)) "free"
+#guard fires (do Libc.free (← alloca E 8)) "free"
 #guard runs (do Libc.free (← Libc.malloc 8))
 #guard runs (loadPtr (.mem 2 0) 8) slot
 -- a dereference, arithmetic, a comparison, `ptrtoint`, a call, `free` after the free are UB ...
@@ -414,17 +414,17 @@ def afterFree {α : Type} (x : M α) : M α := do
   let _ ← ptrtoint E 64 (.mem 2 0)
   let _ ← callExt E "f" [.ptr (.mem 2 0)]) slot
 -- A stack object ends with the function that made it (`frame`): its pointers become indeterminate.
-#guard runs (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4
+#guard runs (do let p ← frame (do let p ← alloca E 4; store (i32 1) p 4
                                   let _ ← load 32 p 4; pure p)
                 storePtr p (.mem 0 0) 8; pure ()) two
-#guard fires (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4; pure p); load 32 p 4)
+#guard fires (do let p ← frame (do let p ← alloca E 4; store (i32 1) p 4; pure p); load 32 p 4)
   "dead object" two
-#guard fires (do let p ← frame (alloca 4); gep p [0]) "dead object" two
-#guard fires (do let p ← frame (alloca 4); ptrEq E p Ptr.null) "lifetime ended" two
-#guard fires (do let p ← frame (alloca 4); callExt E "f" [.ptr p]) "lifetime ended" two
-#guard fires (do let p ← frame (alloca 4); ptrtoint E 64 p) "lifetime ended" two
-#guard runs (frame (do let p ← alloca 4; ptrtoint E 64 p)) two
-#guard runs (do let p ← alloca 4; let _ ← frame (alloca 4); ptrtoint E 64 p) two
+#guard fires (do let p ← frame (alloca E 4); gep p [0]) "dead object" two
+#guard fires (do let p ← frame (alloca E 4); ptrEq E p Ptr.null) "lifetime ended" two
+#guard fires (do let p ← frame (alloca E 4); callExt E "f" [.ptr p]) "lifetime ended" two
+#guard fires (do let p ← frame (alloca E 4); ptrtoint E 64 p) "lifetime ended" two
+#guard runs (frame (do let p ← alloca E 4; ptrtoint E 64 p)) two
+#guard runs (do let p ← alloca E 4; let _ ← frame (alloca E 4); ptrtoint E 64 p) two
 
 /-! ### A pointer's bytes copied one by one keep it valid; any other use of one is UB -/
 
@@ -490,7 +490,7 @@ def useByte {α : Type} (b : Nat) (op : Bits 8 → M α) : M α := do
 /-- Store, byte-copy, and reload an address before subtracting another one. -/
 def difference (b : Nat) : M (Bits 64) := do
   let a ← ptrtoint E 64 (.mem b 6)
-  let s ← alloca 16
+  let s ← alloca E 16
   store a s 8
   let dst ← gep s [8]
   copyBytes s dst [0, 1, 2, 3, 4, 5, 6, 7]
@@ -506,7 +506,7 @@ def difference (b : Nat) : M (Bits 64) := do
                  let z ← Bits.select (Bits.ofBool false) x y
                  sub false false (Bits.phi z) x) "different objects" two
 #guard runs (do let a ← ptrtoint E 64 (.mem 0 1)
-                let s ← alloca 8; store a s 8; handBack s 8) two
+                let s ← alloca E 8; store a s 8; handBack s 8) two
 #guard fires (ptrtoint E 64 (.fn "f")) "function pointer"
 #guard fires (ptrtoint E 64 (.mem 0 9)) "outside its object" two
 #guard runs (ptrtoint E 64 (.mem 0 8)) two
@@ -514,20 +514,154 @@ def difference (b : Nat) : M (Bits 64) := do
 /-- In particular an exact multiple of the alignment, even the old stride of 4096,
 must leave room between a one-past pointer and the next allocation. -/
 def gap (n : Nat) : M Bool := do
-  let p ← alloca n
+  let p ← Libc.malloc n
   let q ← Libc.malloc 1
   let last ← gep p [n]
   let hi ← ptrtoint E 64 last
   let lo ← ptrtoint E 64 q
   pure ((← (← ptrNe E last q).branch) && hi.val < lo.val)
 
+/-- The same for stack objects, which grow down: the one-past address of the newer object, which
+is below, is not the address of the older one. -/
+def gapStack (n : Nat) : M Bool := do
+  let p ← alloca E n
+  let q ← alloca E 1
+  let last ← gep q [1]
+  let hi ← ptrtoint E 64 last
+  let lo ← ptrtoint E 64 p
+  pure ((← (← ptrNe E last p).branch) && hi.val < lo.val)
+
 #guard value (gap 0) == some true
 #guard value (gap 4095) == some true
 #guard value (gap 4096) == some true
 #guard value (gap 4097) == some true
+#guard value (gapStack 0) == some true
+#guard value (gapStack 15) == some true
+#guard value (gapStack 16) == some true
+#guard value (gapStack 4096) == some true
 #guard fires (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 1 0))
   "address space exhausted" two
 #guard runs (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 0 0)) two
+
+/-! ### The stack: `alloca` draws on `E.stack`, and a frame that returns gives its room back
+
+`alloca E n` takes `Mem.reserve n` bytes of the `Env`'s stack (`E.stack`): the size rounded up to a
+multiple of 16, with a gap of at least one byte. When `Mem.stackUse` plus that would pass
+`E.stack`, the run stops with `Stop.stack`, a resource stop like `Stop.fuel` and never UB. A frame
+that returns (`frame`) gives its bytes back: its objects are dead and take none, and the next
+object takes the address of a dead one (`Placement.lifo`, the default: the stack grows down from
+`Placement.stackTop`; a placement that never reuses one is the contrast). -/
+
+/-- `E` with `n` bytes of stack. -/
+def Es (n : Nat) : Env := { E with stack := n }
+
+/-- How the run stops, if it does. -/
+def stops {α : Type} (x : M α) (m : Mem := #[]) : Option Stop :=
+  match x.run m with
+  | .error e => some e
+  | .ok _ => none
+
+/-- The stack in use after the run, if it returns. -/
+def used {α : Type} (x : M α) (m : Mem := #[]) : Option Nat :=
+  match x.run m with
+  | .ok (_, m') => some (Mem.stackUse m')
+  | .error _ => none
+
+/-- The addresses the objects of the memory the run leaves carry, if it returns. -/
+def addrs {α : Type} (x : M α) (m : Mem := #[]) : Option (List (Option Nat)) :=
+  match x.run m with
+  | .ok (_, m') => some (m'.toList.map (·.addr))
+  | .error _ => none
+
+-- What an object takes: its size rounded up to 16, and a gap of at least one byte.
+#guard [0, 1, 15, 16, 17, 1040, 2064].map Mem.reserve == [16, 16, 16, 32, 32, 1056, 2080]
+-- Success within `E.stack`: one object, and three that take all of 64 bytes (16 + 32 + 16).
+#guard stops (alloca (Es 16) 4) == none
+#guard used (alloca (Es 16) 4) == some 16
+#guard stops (alloca (Es 16) 15) == none
+#guard stops (do let _ ← alloca (Es 64) 4; let _ ← alloca (Es 64) 16; alloca (Es 64) 0) == none
+#guard used (do let _ ← alloca (Es 64) 4; let _ ← alloca (Es 64) 16; alloca (Es 64) 0) == some 64
+-- `Stop.stack` past it: with 16 bytes less room, with one more byte (16 bytes take 32), with no
+-- stack at all (even an empty object takes its gap), and the second of two.
+#guard stops (alloca (Es 15) 4) == some .stack
+#guard stops (alloca (Es 16) 16) == some .stack
+#guard stops (alloca (Es 0) 0) == some .stack
+#guard stops (do let _ ← alloca (Es 48) 4; let _ ← alloca (Es 48) 16; alloca (Es 48) 0) ==
+  some .stack
+#guard stops (do let _ ← alloca (Es 16) 4; alloca (Es 16) 4) == some .stack
+-- It is a resource stop: not UB (so nothing a `fires` would find), and not out of fuel.
+#guard ubMsg (alloca (Es 0) 4) == none
+#guard !fires (alloca (Es 0) 4) ""
+#guard stops (alloca (Es 0) 4) != some .fuel
+-- A frame that returns gives its bytes back: `stackUse` is the old value, and the room is there
+-- for the next frame (and for a third object outside any frame) in the same 16 bytes.
+#guard used (do let _ ← alloca (Es 1024) 4
+                let _ ← frame (do let _ ← alloca (Es 1024) 8; alloca (Es 1024) 100)
+                pure ()) == some 16
+#guard value (do let _ ← alloca (Es 1024) 4
+                 let inside ← frame (do let _ ← alloca (Es 1024) 8; let _ ← alloca (Es 1024) 100
+                                        pure (Mem.stackUse (← get)))
+                 pure (inside, Mem.stackUse (← get))) == some (16 + 16 + 112, 16)
+#guard stops (do let _ ← frame (alloca (Es 16) 4); let _ ← frame (alloca (Es 16) 4)
+                 alloca (Es 16) 4) == none
+-- The frame's own objects are within the room, whatever the old ones: 16 + 16 > 16 stops.
+#guard stops (do let _ ← alloca (Es 16) 4; frame (alloca (Es 16) 4)) == some .stack
+-- Heap blocks and globals take none of it.
+#guard used (do let _ ← Libc.malloc 4096; alloca (Es 16) 4) == some 16 &&
+  stops (do let _ ← Libc.malloc 4096; alloca (Es 16) 4) == none
+#guard used (alloca (Es 16) 4) two == some 16
+
+-- The stack grows down from `Placement.stackTop`, each object just below the live ones.
+#guard addrs (do let _ ← alloca E 4; let _ ← alloca E 40; alloca E 4) ==
+  some [some (Placement.stackTop - 16), some (Placement.stackTop - 64),
+    some (Placement.stackTop - 80)]
+-- A stack object that takes a dead frame's address: the second frame's object is where the
+-- first's was, under the default `lifo` (the dead one still carries its address) ...
+#guard addrs (do let _ ← frame (alloca E 40); let _ ← frame (alloca E 40); pure ()) ==
+  some [some (Placement.stackTop - 48), some (Placement.stackTop - 48)]
+#guard value (do let _ ← frame (alloca E 40)
+                 let p ← alloca E 40
+                 let a ← ptrtoint E 64 p
+                 let m ← get
+                 pure (a.val.toNat, E.addr m 0, E.addr m 1)) ==
+  some (Placement.stackTop - 48, Placement.stackTop - 48, Placement.stackTop - 48)
+-- ... and a live object keeps its address: a frame inside another goes lower, and the next frame
+-- at that depth goes where the last one did.
+#guard addrs (do let _ ← alloca E 4
+                 let _ ← frame (alloca E 40)
+                 let _ ← frame (alloca E 40); pure ()) ==
+  some [some (Placement.stackTop - 16), some (Placement.stackTop - 64),
+    some (Placement.stackTop - 64)]
+-- A placement that never reuses an address (each object 4096 below the one before, dead or
+-- alive) is the contrast: the room is the same, the addresses differ, and `Stop.stack` is the same.
+/-- `E` with a stack placement that never reuses an address. -/
+def Efresh : Env :=
+  { E with stackPlace := fun m n => Placement.stackTop - (Mem.reserve n + 4096 * m.size) }
+
+#guard addrs (do let _ ← frame (alloca Efresh 40); let _ ← frame (alloca Efresh 40); pure ()) ==
+  some [some (Placement.stackTop - 48), some (Placement.stackTop - 4144)]
+#guard stops (alloca { Efresh with stack := 0 } 4) == some .stack
+#guard stops (alloca { Efresh with stack := 16 } 4) == none
+
+/-- The address the placement `E` gives an object of `n` bytes allocated on the stack now is one C
+allows (`Placement.valid`: nonzero, a multiple of 16, within the 64-bit space, apart from every
+live object), and the object is allocated there. -/
+def legalAlloca (n : Nat) : M Bool := do
+  let m ← get
+  let p ← alloca E n
+  let a ← ptrtoint E 64 p
+  pure (Placement.valid E.addrBase m n (E.stackPlace m n) && a.val.toNat == E.stackPlace m n)
+
+-- Legal in a memory with heap blocks, in nested frames, and after the frames returned.
+#guard value (do let a ← legalAlloca 4; let b ← legalAlloca 40
+                 let c ← frame (do let x ← legalAlloca 100; let y ← legalAlloca 0; pure (x && y))
+                 let d ← legalAlloca 16; let e ← frame (legalAlloca 40)
+                 pure (a && b && c && d && e)) two == some true
+-- The heap block allocated after a stack object is above it (the bump goes above every address
+-- used, the stack's included), so it is out of the stack's region, and later stack objects are
+-- apart from it.
+#guard value (do let _ ← alloca E 40; let p ← Libc.malloc 16; let a ← ptrtoint E 64 p
+                 let ok ← legalAlloca 4; pure (a.val.toNat, ok)) == some (Placement.stackTop, true)
 
 /-! ### Quirks: `cmpDeadPtr`, the equality with a pointer to a dead object
 
@@ -877,14 +1011,14 @@ def constant (writable : Bool) : Mem :=
 /-! ### `memset` -/
 
 -- `n` copies of the byte, with its mask ...
-#guard (value (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 4)
+#guard (value (do let p ← alloca E 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 4)
                   load 32 p 4)) == some (i32 0x07070707)
-#guard (value (do let p ← alloca 4; memset p hi8 (Bits.ofBitVec 4); load 8 (← gep p [2]) 1))
+#guard (value (do let p ← alloca E 4; memset p hi8 (Bits.ofBitVec 4); load 8 (← gep p [2]) 1))
   == some hi8
 -- ... the length may not have an undefined bit, and it is an access like any other.
-#guard fires (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.undef 0))
+#guard fires (do let p ← alloca E 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.undef 0))
   "length of a memset"
-#guard fires (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 5))
+#guard fires (do let p ← alloca E 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 5))
   "out of bounds"
 -- A `memset` over a byte of a stored pointer changes the pointer in place; over none, it does not.
 #guard (value (do memset (.mem 2 3) (Bits.ofBitVec (0 : BitVec 8)) (Bits.ofBitVec 1)

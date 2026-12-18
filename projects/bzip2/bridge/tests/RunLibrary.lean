@@ -115,6 +115,7 @@ def report (name : String) (input : List Nat) : IO Unit := do
     IO.println s!"{name} decompress {r2.toInt} {if out == bytesOf input then "same" else "DIFFERS"}"
   | .error (.ub w) => IO.println s!"{name} UB: {w}"
   | .error .fuel => IO.println s!"{name} out of fuel"
+  | .error .stack => IO.println s!"{name} out of stack"
   | .error (.exit s) => IO.println s!"{name} exit {s}"
 
 def main : IO Unit := do

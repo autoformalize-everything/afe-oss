@@ -12,7 +12,8 @@ import Bzip2.Bridge.Proofs.Stack
 input, undefined behaviour included, the run never stops with `Stop.stack`, and when it returns
 the objects are dead and the live stack objects are those it started with.
 
-The function calls `BZ2_bz__AssertH__fail` (`bzlib.c:1457`, `bzlib.c:1466`) on a failed assertion,
+The function calls `BZ2_bz__AssertH__fail` (the `AssertH`s of `huffman.c:98` and `huffman.c:112`)
+on a failed assertion,
 which has a bound of 0 itself (`BZ2_bz__AssertH__fail_stack`), so the theorem assumes of that one
 function that its call fits (`Env.CallsFit`).
 
@@ -24,6 +25,9 @@ The proof: the entry block `bb` is three `alloca`s and a jump (`bb_grows`: it gr
 namespace Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths
 
 open Bzip2.Bridge
+
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
 
 /-- The labels a run is at after the entry block: every one but `bb`, which no block jumps to. -/
 def AfterEntry : Label → Prop

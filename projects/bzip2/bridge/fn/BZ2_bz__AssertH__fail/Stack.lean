@@ -18,6 +18,7 @@ namespace Bzip2.Bridge.Fn.BZ2_bz__AssertH__fail
 open Bzip2.Bridge
 
 set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
 
 /-- Every block of `BZ2_bz__AssertH__fail` is neutral: it makes no `alloca` and its calls fit
 (`hc`), so from a memory with room it never stops with `Stop.stack` and leaves the live stack

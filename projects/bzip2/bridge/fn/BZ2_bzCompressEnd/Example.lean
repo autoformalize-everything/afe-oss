@@ -1,5 +1,6 @@
 import Bzip2.Bridge.Link
 import fn.BZ2_bzCompressEnd.Proof
+import fn.BZ2_bzCompressEnd.Stack
 
 /-!
 # Pointers that may not be used: the owner, the target of a free, the opaque pointer
@@ -87,7 +88,7 @@ parameter-error theorem would give `BZ_PARAM_ERROR` for the same memory. (The th
 quirk `cmpDeadPtr` cover it: the last section.) -/
 theorem dead_owner_not_bad : ¬ BadParameter (mem (.mem 2 0) false) (.mem 0 0) := by
   intro h
-  have h1 := BZ2_bzCompressEnd_param_error env h 0
+  have h1 := BZ2_bzCompressEnd_param_error env h (by decide) 0
   have h2 : (lifted env (0 + 4) (.mem 0 0)).run (mem (.mem 2 0) false) =
       .error (.ub deadMsg) := rfl
   rw [h2] at h1
@@ -250,7 +251,7 @@ theorem other_address_bad : BadParameterDead (envQ true) (memDead (streamAt + 40
 example :
     (lifted (envQ true) (0 + 4) (.mem 1 0)).run (memDead (streamAt + 4096)) =
       .ok (BitVec.ofInt 32 (-2), memDead (streamAt + 4096)) :=
-  BZ2_bzCompressEnd_param_error_dead_owner (envQ true) rfl other_address_bad 0
+  BZ2_bzCompressEnd_param_error_dead_owner (envQ true) rfl other_address_bad (by decide) 0
 
 /-- The stream copy, its state and its one workspace. -/
 def layoutQ : Layout := ⟨⟨1, 0⟩, ⟨2, 0⟩, some ⟨3, 0⟩, none, none⟩
@@ -293,6 +294,58 @@ theorem released_example : layoutQ.released = [⟨3, 0⟩, ⟨2, 0⟩] := rfl
 -- The theorem for this memory: the owner is not the stream, the call returns `BZ_OK`, and the
 -- allocations the teardown released are those of `Layout.released`.
 example :=
-  BZ2_bzCompressEnd_dead_owner_passes (envQ true) rfl same_address_pre.1 same_address_pre.2 0
+  BZ2_bzCompressEnd_dead_owner_passes (envQ true) rfl same_address_pre.1 same_address_pre.2
+    (by decide) 0
+
+/-! ## The stack bound is tight
+
+`BZ2_bzCompressEnd_stack` takes `StackRoom E m 0` (and that the calls through `bzfree` fit,
+`Env.CallsFit`): the function allocates no stack object, so the bound is 0 bytes, the least a bound
+can be. Here it is reached with nothing to spare: `noStack` is `env` with no stack at all
+(`E.stack = 0`) and `memFree true true` has no stack object, so `StackRoom noStack (memFree true
+true) 0` holds with equality, and the teardown above, which calls `bzfree` twice, still returns
+`BZ_OK`. -/
+
+/-- `env` with no stack at all: `E.stack = 0`. -/
+def noStack : Env := { env with stack := 0 }
+
+/-- The room is exactly 0 bytes: `stackUse (memFree true true) + 0 = noStack.stack`. -/
+theorem room :
+    StackRoom noStack (memFree true true) 0 ∧
+      Mem.stackUse (memFree true true) = noStack.stack := ⟨by decide, rfl⟩
+
+/-- The stub `bzfree` returns `void` and changes nothing. -/
+theorem call_bzfree (args : List Val) (m : Mem) :
+    (noStack.call "bzfree" args).run m = .ok (.void, m) := rfl
+
+/-- Any other call is undefined behaviour in `env`. -/
+theorem call_other (f : String) (hf : f ≠ "bzfree") (args : List Val) (m : Mem) :
+    ∃ w, (noStack.call f args).run m = .error (.ub w) :=
+  ⟨s!"{f} called", by simp [noStack, env, hf, ub]; rfl⟩
+
+/-- Every call fits: neither stops with `Stop.stack` and neither changes the memory it returns. -/
+theorem fits : noStack.CallsFit fun _ => True := by
+  refine Env.CallsFit.of_unchanged (fun f _ args m => ?_) (fun f _ args m r m' h => ?_)
+  all_goals by_cases hf : f = "bzfree"
+  · subst hf; rw [call_bzfree]; simp
+  · obtain ⟨w, hw⟩ := call_other f hf args m; rw [hw]; simp
+  · subst hf; rw [call_bzfree] at h; exact (congrArg Prod.snd (Except.ok.inj h)).symm
+  · obtain ⟨w, hw⟩ := call_other f hf args m; rw [hw] at h; cases h
+
+/-- What `BZ2_bzCompressEnd_stack` says of any run from `memFree true true` in `noStack`. -/
+theorem no_stop (args : List Val) (fuel : Nat) :
+    (entry noStack fuel args).run (memFree true true) ≠ .error .stack :=
+  (BZ2_bzCompressEnd_stack noStack fits (memFree true true) args fuel room.1).1
+
+/-- What the run on the stream returns in `noStack`, if it does. -/
+def resultNoStack (m : Mem) : Option (BitVec 32) :=
+  match (lifted noStack 11 (.mem 0 0)).run m with
+  | .ok (r, _) => some r.val
+  | .error _ => none
+
+-- The teardown, with two calls of `bzfree`, returns `BZ_OK` with no room to spare, as with room.
+#guard resultNoStack (memFree true true) == some 0 && result (memFree true true) == some 0
+-- The parameter error returns too.
+#guard resultNoStack (mem (.mem 2 0) true) == some (BitVec.ofInt 32 (-2))
 
 end Bzip2.Bridge.Fn.BZ2_bzCompressEnd.Example

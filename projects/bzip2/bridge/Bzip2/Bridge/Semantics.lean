@@ -82,15 +82,25 @@ each rule's doc string says which clause of C11 it follows, or that it is strict
 
 The address of an object (`Env.addr`) is looked at by `ptrtoint`, and by the comparison of a dead
 pointer under the quirk `cmpDeadPtr`. A block `malloc`ed by an allocator with a placement
-(`Libc.mallocAt`) records the address the placement chose when it was allocated (`Obj.addr`); any
-other object (a global, a stack slot, an object a test builds) is laid out above every object
-before it, dead ones included. **A placement may give a new object
-the address of a dead one**: C guarantees addresses only among the objects that are live at the
-point of the allocation (`Placement.Guarantee`: nonzero, a multiple of 16, within the 64-bit
+(`Libc.mallocAt`) records the address the placement chose when it was allocated (`Obj.addr`), and
+so does a stack object (`alloca`, with `Env.stackPlace`); any other object (a global, an object a
+test builds) is laid out above every object before it, dead ones included. **A placement may give a
+new object the address of a dead one**: C guarantees addresses only among the objects that are live
+at the point of the allocation (`Placement.Guarantee`: nonzero, a multiple of 16, within the 64-bit
 space, no overlap, and a gap that keeps a one-past pointer from equalling another object's
 address, C11 6.5.9p6), and says nothing about a dead object's. Theorems quantify over every
 `Env` and every memory, so over every placement; the bump layout (`Placement.fresh`, which never
-reuses) is one placement, `Placement.reuse` another.
+reuses) is one placement, `Placement.reuse` another, and the default for the stack.
+
+## The stack
+
+The stack objects (`alloca`) take room that the `Env` provides, as an operating system reserves a
+thread's stack: `Env.stack` bytes, of the semantics' objects as the layout reserves them
+(`Mem.reserve`), not of a machine stack. An `alloca` that would take `Mem.stackUse` past it stops
+with `Stop.stack`, a resource stop like `Stop.fuel` and never UB; a frame that returns gives its
+bytes back. A theorem about a function that allocates states how much room it needs (`StackRoom`,
+`<f>_stack`). The address of a stack object is the placement's, and legal whatever the heap holds
+(`Placement.StackOk`). `bridge/README.md` has the details.
 
 ## Quirks
 
@@ -396,54 +406,6 @@ the semantics' objects leaves memory so (`Env.CallsFit`). -/
 def Mem.Same (m m' : Mem) : Prop :=
   m.size ≤ m'.size ∧ ∀ b, Mem.stackSize m' b = Mem.stackSize m b
 
-/-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
-abbrev Placement := Mem → Nat → Nat
-
-namespace Placement
-
-/-- The top of the stack's region of the address space (`2 ^ 61`). The region is
-`[stackTop - E.stack, stackTop)`: an operating system reserves it for the thread's stack, and a
-heap that stays out of it leaves the stack room whatever the heap holds (`Env.stack`). -/
-def stackTop : Nat := 2 ^ 61
-
-/-- The stack grows down from `stackTop`: a new stack object goes just below the live ones. A
-frame that returns gives its bytes back (the live ones are fewer), so a later frame's objects take
-the addresses of the dead ones. -/
-def lifo : Placement := fun m n => stackTop - (Mem.stackUse m + Mem.reserve n)
-
-end Placement
-
-/-- What the lifted code needs from outside itself. -/
-structure Env where
-  /-- The address of each global variable, by name (`file:name` for a file's private ones). -/
-  glob : String → Ptr
-  /-- Call a function by name with arguments: library functions and external ones alike. -/
-  call : String → List Val → M Val
-  /-- Start laying out objects at or above this address. Zero is reserved for null. -/
-  addrBase : Nat := 4096
-  /-- The bits an `undef` operand has, of each width. None of them is defined (the operand's
-  mask is 0), so nothing can depend on them: a theorem holds for every choice. -/
-  arb : (w : Nat) → BitVec w
-  /-- The quirks that are on (`Bzip2/Bridge/Quirks.lean`): named definitions of specific
-  undefined behaviour. Every one is off by default, which is the strict semantics. A theorem
-  quantifies over this like the rest of `Env`; one that relies on a quirk says so in a hypothesis
-  `E.quirks.<name> = true`. -/
-  quirks : Quirks := Quirks.strict
-  /-- The bytes available to stack objects: what is left of the thread's stack. An `alloca` that
-  would take `Mem.stackUse` past it stops with `Stop.stack`; every theorem states how much of it its
-  function needs (`StackRoom`). The default is 8 MiB, a usual thread stack. These are bytes of the
-  semantics' objects, as the layout reserves them (`Mem.reserve`), not of the machine stack: a
-  compiled frame also holds saved registers and spills, and can drop objects that live in
-  registers. -/
-  stack : Nat := 8 * 2 ^ 20
-  /-- Where `alloca` puts a stack object, given the memory before it: chosen by the `Env`, recorded
-  in the object (`Obj.addr`) and kept after the object dies. The placement must give a legal address
-  (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within `stack`,
-  whatever the heap holds (`Placement.StackLegal`, `Proofs/Layout.lean`): the stack's room is the
-  `Env`'s to provide. `alloca` does not check it, so a theorem needs nothing of the placement but the room
-  (`StackRoom`), and holds for every placement. The default is `Placement.lifo`. -/
-  stackPlace : Placement := Placement.lifo
-
 /-! ## Addresses
 
 The address of an object is a natural number, so that the layout itself cannot wrap; `ptrtoint`
@@ -479,6 +441,59 @@ def Mem.addrOf (base : Nat) (m : Mem) (b : Nat) : Nat :=
   match m[b]? with
   | some o => o.addr.getD (Mem.top base m b)
   | none => Mem.top base m b
+
+/-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
+abbrev Placement := Mem → Nat → Nat
+
+namespace Placement
+
+/-- The bump layout: above every object so far, dead ones included, so an address is never
+reused. -/
+def fresh (base : Nat) : Placement := fun m _ => Mem.top base m m.size
+
+/-- A layout that reuses freed memory: just above the highest object that is live, so a block
+freed at the top gives its address to the next block. -/
+def reuse (base : Nat) : Placement := fun m _ =>
+  (List.range m.size).foldl (fun t b =>
+    match m[b]? with
+    | some o => if o.live then max t (Mem.past (Mem.addrOf base m b) o.bytes.size) else t
+    | none => t) (Mem.first base)
+
+end Placement
+
+/-- What the lifted code needs from outside itself. -/
+structure Env where
+  /-- The address of each global variable, by name (`file:name` for a file's private ones). -/
+  glob : String → Ptr
+  /-- Call a function by name with arguments: library functions and external ones alike. -/
+  call : String → List Val → M Val
+  /-- Start laying out objects at or above this address. Zero is reserved for null. -/
+  addrBase : Nat := 4096
+  /-- The bits an `undef` operand has, of each width. None of them is defined (the operand's
+  mask is 0), so nothing can depend on them: a theorem holds for every choice. -/
+  arb : (w : Nat) → BitVec w
+  /-- The quirks that are on (`Bzip2/Bridge/Quirks.lean`): named definitions of specific
+  undefined behaviour. Every one is off by default, which is the strict semantics. A theorem
+  quantifies over this like the rest of `Env`; one that relies on a quirk says so in a hypothesis
+  `E.quirks.<name> = true`. -/
+  quirks : Quirks := Quirks.strict
+  /-- The bytes available to stack objects: what is left of the thread's stack. An `alloca` that
+  would take `Mem.stackUse` past it stops with `Stop.stack`; every theorem states how much of it its
+  function needs (`StackRoom`). The default is 8 MiB, a usual thread stack. These are bytes of the
+  semantics' objects, as the layout reserves them (`Mem.reserve`), not of the machine stack: a
+  compiled frame also holds saved registers and spills, and can drop objects that live in
+  registers. -/
+  stack : Nat := 8 * 2 ^ 20
+  /-- Where `alloca` puts a stack object, given the memory before it: chosen by the `Env`, recorded
+  in the object (`Obj.addr`) and kept after the object dies. The placement must give a legal
+  address (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within
+  `stack`, whatever the heap holds (`Placement.StackOk`): the stack's room is the `Env`'s to
+  provide, as an operating system reserves a thread's stack. The default, `Placement.reuse`, puts
+  the object above every live one, wherever they are, and so does that while the memory has room
+  (`Placement.reuse_stackOk`, `Proofs/Layout.lean`). `alloca` does not check the address, so a
+  theorem needs nothing of the placement but the room (`StackRoom`), and holds for every
+  placement. As in `Libc.mallocAt`, the base of the default must be `addrBase`. -/
+  stackPlace : Placement := Placement.reuse addrBase
 
 /-- The address of object `b` in `m`, from `E.addrBase`. -/
 def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat := Mem.addrOf E.addrBase m b
@@ -683,7 +698,7 @@ def gep (p : Ptr) (ds : List Int) : M Ptr := do
 `Env`'s placement gives it (recorded in the object, as the address of a dead object stays what it
 was). If the live stack objects and this one would take more than `E.stack`, the run stops with
 `Stop.stack`: a resource stop, never `Stop.ub`. Within the room it always succeeds: the address is
-`E.stackPlace`'s, which must be a legal one (`Env.stackPlace`). -/
+`E.stackPlace`'s, which must be a legal one (`Placement.StackOk`, `Env.stackPlace`). -/
 def alloca (E : Env) (n : Nat) : M Ptr := do
   let m ← get
   if Mem.stackUse m + Mem.reserve n ≤ E.stack then
@@ -869,18 +884,6 @@ however the allocator reuses memory; a theorem that needs a fact about addresses
 
 namespace Placement
 
-/-- The bump layout: above every object so far, dead ones included, so an address is never
-reused. -/
-def fresh (base : Nat) : Placement := fun m _ => Mem.top base m m.size
-
-/-- A layout that reuses freed memory: just above the highest object that is live, so a block
-freed at the top gives its address to the next block. -/
-def reuse (base : Nat) : Placement := fun m _ =>
-  (List.range m.size).foldl (fun t b =>
-    match m[b]? with
-    | some o => if o.live then max t (Mem.past (Mem.addrOf base m b) o.bytes.size) else t
-    | none => t) (Mem.first base)
-
 /-- What C guarantees about the address `a` of a new object of `n` bytes, among the objects of `m`
 that are live (and nothing about the dead ones, whose addresses it may take):
 * `nonzero`: not 0, which is null's;
@@ -915,6 +918,13 @@ address it gives is one C allows (`Guarantee`), among the objects that are live.
 of the dead ones, so it does not rule out reuse. -/
 def Ok (E : Env) (P : Placement) : Prop :=
   ∀ m n, Room E m n → Guarantee E m n (P m n)
+
+/-- `P` meets what C guarantees for a stack object, whatever the heap holds: every stack allocation
+that keeps `Mem.stackUse` within `E.stack` gets an address C allows (`Guarantee`), in every memory
+with room, whatever its objects are (a heap's included) and wherever they lie. As for `Ok`, it
+says nothing of the dead objects, so a frame may take the address of one that returned. -/
+def StackOk (E : Env) (P : Placement) : Prop :=
+  ∀ m n, Mem.stackUse m + Mem.reserve n ≤ E.stack → Room E m n → Guarantee E m n (P m n)
 
 end Placement
 

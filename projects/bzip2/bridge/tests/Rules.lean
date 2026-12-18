@@ -521,15 +521,14 @@ def gap (n : Nat) : M Bool := do
   let lo ← ptrtoint E 64 q
   pure ((← (← ptrNe E last q).branch) && hi.val < lo.val)
 
-/-- The same for stack objects, which grow down: the one-past address of the newer object, which
-is below, is not the address of the older one. -/
+/-- The same for stack objects (`alloca`, placed just above the live ones). -/
 def gapStack (n : Nat) : M Bool := do
   let p ← alloca E n
   let q ← alloca E 1
-  let last ← gep q [1]
+  let last ← gep p [n]
   let hi ← ptrtoint E 64 last
-  let lo ← ptrtoint E 64 p
-  pure ((← (← ptrNe E last p).branch) && hi.val < lo.val)
+  let lo ← ptrtoint E 64 q
+  pure ((← (← ptrNe E last q).branch) && hi.val < lo.val)
 
 #guard value (gap 0) == some true
 #guard value (gap 4095) == some true
@@ -549,8 +548,8 @@ def gapStack (n : Nat) : M Bool := do
 multiple of 16, with a gap of at least one byte. When `Mem.stackUse` plus that would pass
 `E.stack`, the run stops with `Stop.stack`, a resource stop like `Stop.fuel` and never UB. A frame
 that returns (`frame`) gives its bytes back: its objects are dead and take none, and the next
-object takes the address of a dead one (`Placement.lifo`, the default: the stack grows down from
-`Placement.stackTop`; a placement that never reuses one is the contrast). -/
+object takes the address of a dead one (`Placement.reuse`, the default: just above the live
+objects; a placement that never reuses one is the contrast). -/
 
 /-- `E` with `n` bytes of stack. -/
 def Es (n : Nat) : Env := { E with stack := n }
@@ -611,37 +610,41 @@ def addrs {α : Type} (x : M α) (m : Mem := #[]) : Option (List (Option Nat)) :
   stops (do let _ ← Libc.malloc 4096; alloca (Es 16) 4) == none
 #guard used (alloca (Es 16) 4) two == some 16
 
--- The stack grows down from `Placement.stackTop`, each object just below the live ones.
+-- The default placement is `Placement.reuse`: each stack object goes just above the live ones
+-- (4096 is the first address; an object of 4 bytes takes 16, one of 40 bytes takes 48).
 #guard addrs (do let _ ← alloca E 4; let _ ← alloca E 40; alloca E 4) ==
-  some [some (Placement.stackTop - 16), some (Placement.stackTop - 64),
-    some (Placement.stackTop - 80)]
+  some [some 4096, some 4112, some 4160]
 -- A stack object that takes a dead frame's address: the second frame's object is where the
--- first's was, under the default `lifo` (the dead one still carries its address) ...
+-- first's was (the dead one still carries its address) ...
 #guard addrs (do let _ ← frame (alloca E 40); let _ ← frame (alloca E 40); pure ()) ==
-  some [some (Placement.stackTop - 48), some (Placement.stackTop - 48)]
+  some [some 4096, some 4096]
 #guard value (do let _ ← frame (alloca E 40)
                  let p ← alloca E 40
                  let a ← ptrtoint E 64 p
                  let m ← get
-                 pure (a.val.toNat, E.addr m 0, E.addr m 1)) ==
-  some (Placement.stackTop - 48, Placement.stackTop - 48, Placement.stackTop - 48)
--- ... and a live object keeps its address: a frame inside another goes lower, and the next frame
--- at that depth goes where the last one did.
+                 pure (a.val.toNat, E.addr m 0, E.addr m 1)) == some (4096, 4096, 4096)
+-- ... and a live object keeps its address: a frame inside another goes above it, and the next
+-- frame at that depth goes where the last one did.
 #guard addrs (do let _ ← alloca E 4
                  let _ ← frame (alloca E 40)
-                 let _ ← frame (alloca E 40); pure ()) ==
-  some [some (Placement.stackTop - 16), some (Placement.stackTop - 64),
-    some (Placement.stackTop - 64)]
--- A placement that never reuses an address (each object 4096 below the one before, dead or
--- alive) is the contrast: the room is the same, the addresses differ, and `Stop.stack` is the same.
+                 let _ ← frame (alloca E 40); pure ()) == some [some 4096, some 4112, some 4112]
+-- It is the same as `Placement.reuse` itself, and `Env.stackPlace` is that by default.
+#guard E.stackPlace #[] 4 == Placement.reuse E.addrBase #[] 4
+#guard E.stackPlace two 40 == Placement.reuse E.addrBase two 40
+-- A placement that never reuses an address (the bump layout, `Placement.fresh`) is the contrast:
+-- the room is the same, the addresses differ, and `Stop.stack` is the same.
 /-- `E` with a stack placement that never reuses an address. -/
-def Efresh : Env :=
-  { E with stackPlace := fun m n => Placement.stackTop - (Mem.reserve n + 4096 * m.size) }
+def Efresh : Env := { E with stackPlace := Placement.fresh E.addrBase }
 
 #guard addrs (do let _ ← frame (alloca Efresh 40); let _ ← frame (alloca Efresh 40); pure ()) ==
-  some [some (Placement.stackTop - 48), some (Placement.stackTop - 4144)]
+  some [some 4096, some 4144]
 #guard stops (alloca { Efresh with stack := 0 } 4) == some .stack
 #guard stops (alloca { Efresh with stack := 16 } 4) == none
+-- A stack object takes the address of a dead heap block, too.
+#guard value (do let h ← Libc.malloc 16; Libc.free h
+                 let p ← alloca E 4; let a ← ptrtoint E 64 p
+                 let m ← get
+                 pure (a.val.toNat, E.addr m 0, E.addr m 1)) == some (4096, 4096, 4096)
 
 /-- The address the placement `E` gives an object of `n` bytes allocated on the stack now is one C
 allows (`Placement.valid`: nonzero, a multiple of 16, within the 64-bit space, apart from every
@@ -657,11 +660,31 @@ def legalAlloca (n : Nat) : M Bool := do
                  let c ← frame (do let x ← legalAlloca 100; let y ← legalAlloca 0; pure (x && y))
                  let d ← legalAlloca 16; let e ← frame (legalAlloca 40)
                  pure (a && b && c && d && e)) two == some true
+-- Whatever the heap holds: a block the allocator put anywhere, at the first address, in the middle
+-- of the address space, near the top of it, or several blocks, live or freed; the stack object is
+-- above every live one, and legal.
+/-- A heap block placed at `a`, then a stack object, then the stack object is legal. -/
+def legalAfterBlockAt (a : Nat) (n : Nat := 16) (free : Bool := false) : M (Bool × Nat) := do
+  let h ← Libc.mallocAt (fun _ _ => a) 16
+  if free then Libc.free h
+  let ok ← legalAlloca n
+  let m ← get
+  pure (ok, E.addr m (m.size - 1))
+
+#guard value (legalAfterBlockAt 4096) == some (true, 4128)
+#guard value (legalAfterBlockAt 4096 4 true) == some (true, 4096)
+#guard value (legalAfterBlockAt (2 ^ 40)) == some (true, 2 ^ 40 + 32)
+#guard value (legalAfterBlockAt (2 ^ 61 + 2 ^ 40)) == some (true, 2 ^ 61 + 2 ^ 40 + 32)
+#guard value (legalAfterBlockAt (2 ^ 62 - 16)) == some (true, 2 ^ 62 + 16)
+#guard value (do let _ ← Libc.mallocAt (fun _ _ => 2 ^ 20) 16
+                 let _ ← Libc.mallocAt (fun _ _ => 2 ^ 30) 16
+                 let a ← legalAlloca 4
+                 let b ← legalAlloca 4000
+                 pure (a && b)) == some true
 -- The heap block allocated after a stack object is above it (the bump goes above every address
--- used, the stack's included), so it is out of the stack's region, and later stack objects are
--- apart from it.
+-- used, the stack's included), and later stack objects are apart from it.
 #guard value (do let _ ← alloca E 40; let p ← Libc.malloc 16; let a ← ptrtoint E 64 p
-                 let ok ← legalAlloca 4; pure (a.val.toNat, ok)) == some (Placement.stackTop, true)
+                 let ok ← legalAlloca 4; pure (a.val.toNat, ok)) == some (4144, true)
 
 /-! ### Quirks: `cmpDeadPtr`, the equality with a pointer to a dead object
 

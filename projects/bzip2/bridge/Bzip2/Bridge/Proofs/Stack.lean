@@ -1,5 +1,6 @@
 import Bzip2.Bridge.Semantics
 import Bzip2.Bridge.Proofs.Ops
+import Bzip2.Bridge.Proofs.Layout
 
 /-!
 # The stack as a resource: what the lifted code does with it
@@ -18,7 +19,9 @@ resource"). This file proves the facts the `<f>_stack` theorems of the functions
   `Step.run` over blocks that have it (`StackNeutral.stepRun`). A block of lifted code that
   contains no `alloca` and no call is neutral, which the tactic `stack_neutral` proves;
 * `Env.CallsFit E P`: what a function that makes calls assumes of the functions it calls (those
-  whose name satisfies `P`): that they use no stack of their own.
+  whose name satisfies `P`): that they use no stack of their own;
+* `alloca_legal`: an `alloca` within the room puts its object at the address of `E.stackPlace`, and
+  that address is one C allows, whatever the heap holds.
 -/
 
 namespace Bzip2.Bridge
@@ -854,5 +857,25 @@ theorem Env.CallsFit.of_unchanged {E : Env} {P : String → Prop}
     (hm : ∀ f, P f → ∀ args m r m', (E.call f args).run m = .ok (r, m') → m' = m) :
     E.CallsFit P :=
   fun f hf args m _ => ⟨hs f hf args m, fun r m' hr => hm f hf args m r m' hr ▸ Mem.Same.refl m⟩
+
+/-! ## The address of a stack object -/
+
+/-- **`alloca` within the room puts its object at a legal address, whatever the heap holds.** In an
+`Env` whose stack placement meets `Placement.StackOk` (the default does, `Env.stackOk_default`), a
+stack allocation that keeps `stackUse` within `E.stack`, in a memory with room, succeeds, and the
+object it pushes carries the address the placement gave it, which meets what C guarantees among
+the objects of `m` that are live (`Placement.Guarantee`). A dead object's address may be taken. -/
+theorem alloca_legal (E : Env) (hP : Placement.StackOk E E.stackPlace) (m : Mem) (n : Nat)
+    (hs : StackRoom E m (Mem.reserve n)) (hr : Placement.Room E m n) :
+    (alloca E n).run m = .ok (.mem m.size 0,
+        m.push { bytes := Array.replicate n .undef, kind := .stack,
+                 addr := some (E.stackPlace m n) }) ∧
+      E.addr (m.push { bytes := Array.replicate n .undef, kind := .stack,
+                       addr := some (E.stackPlace m n) }) m.size = E.stackPlace m n ∧
+      Placement.Guarantee E m n (E.stackPlace m n) :=
+  ⟨run_alloca E n m hs,
+    Env.addr_recorded (o := { bytes := Array.replicate n .undef, kind := .stack,
+                              addr := some (E.stackPlace m n) }) (by simp) rfl,
+    hP m n hs hr⟩
 
 end Bzip2.Bridge

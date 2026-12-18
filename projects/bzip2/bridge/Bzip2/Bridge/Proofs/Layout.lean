@@ -17,7 +17,10 @@ This file proves what the documentation of the layout claims:
   address of a new object among the live ones (`Placement.Ok`), so a theorem that quantifies over
   the placements that meet it covers both (`fresh_ok`, `reuse_ok`);
 * the guarantees say nothing of dead objects, and `reuse` uses that: it gives a new object a dead
-  object's address (`reuse_takes_dead_address`). Nothing in `Placement.Ok` forbids it.
+  object's address (`reuse_takes_dead_address`). Nothing in `Placement.Ok` forbids it;
+* `reuse` is the default placement of stack objects (`Env.stackPlace`), and it gives every stack
+  allocation within `E.stack` a legal address, whatever the heap holds (`Placement.StackOk`,
+  `reuse_stackOk`, `Env.stackOk_default`).
 -/
 
 namespace Bzip2.Bridge
@@ -322,5 +325,19 @@ theorem reuse_takes_dead_address (E : Env) (n size : Nat) :
       Placement.reuse E.addrBase m n = E.addr m 0 ∧ (m[0]?.map Obj.live) = some false := by
   refine ⟨Placement.reuse_ok E, ?_, rfl⟩
   simp [Placement.reuse_eq, reuseStep, Env.addr, Mem.addrOf]
+
+/-- **A stack object gets a legal address whatever the heap holds.** `Placement.reuse`, the default
+placement of `alloca` (`Env.stackPlace`), puts a new object above every live one, wherever they lie
+(a heap's blocks included, whatever placement chose their addresses), so it meets what C
+guarantees (`Placement.StackOk`) while the memory has room. -/
+theorem Placement.reuse_stackOk (E : Env) : Placement.StackOk E (Placement.reuse E.addrBase) :=
+  fun m n _ hr => Placement.reuse_ok E m n hr
+
+/-- An `Env` that has not changed the default placement of its stack objects (`Env.stackPlace`)
+meets `Placement.StackOk`. -/
+theorem Env.stackOk_default (E : Env) (h : E.stackPlace = Placement.reuse E.addrBase) :
+    Placement.StackOk E E.stackPlace := by
+  rw [h]
+  exact Placement.reuse_stackOk E
 
 end Bzip2.Bridge

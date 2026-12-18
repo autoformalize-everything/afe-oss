@@ -1,4 +1,5 @@
 import Png.Decoder.Sequence
+import Png.Spec.Chunk
 import Png.Spec.Sequence
 
 /-!
@@ -17,7 +18,8 @@ open Png.Decoder.Sequence (Placement placement placementRow isApng)
 open Png.Spec.Sequence (Row Place row? placements name)
 open Png.Spec.Chunk (IDAT IEND)
 
-/-- A spec ancillary row expressed with the decoder's flags. -/
+/-- A spec ancillary row expressed with the decoder's flags. The `needsPlte` flag captures
+the hIST requirement that a PLTE be present (`png-3.md §11.3.4.2`). -/
 def toPlacement (r : Row) : Placement :=
   { type := r.type
     multiple := if r.multiple then .yes else .no

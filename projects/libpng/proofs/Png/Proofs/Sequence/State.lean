@@ -1,3 +1,9 @@
+import Png.Decoder.Chunk
+import Png.Decoder.Header
+import Png.Decoder.Sequence
+import Png.Spec.Palette
+import Png.Spec.Quirks
+import Png.Spec.Sequence
 import Png.Proofs.Chunk
 import Png.Proofs.Header
 import Png.Proofs.Sequence.Table
@@ -6,10 +12,19 @@ import Png.Proofs.Sequence.Table
 # State correspondence for chunk ordering
 
 The ordering state for `png-3.md §5.6` relates the decoder's row bits to the spec's two lists
-of names. With duplicate recovery enabled, the bit represents acceptance, matching the
-progressive reader's dispatcher in the default build (`pngrutil.c:3219-3222`). PLTE membership
-in both lists is equivalent to the presence of a palette. An indexed image without a palette
-has yet to accept IDAT or see tRNS or bKGD past their placement checks.
+of names. Placement, multiplicity and a valid CRC suffice to mark most known ancillary rows.
+With duplicate recovery enabled, marking tRNS and bKGD also requires their modelled payload
+checks to pass.
+PLTE is handled separately, and membership in both lists indicates an accepted palette.
+An indexed image without a palette has yet to accept IDAT or see tRNS or bKGD past placement.
+
+In the default build, the progressive reader's dispatcher records a chunk only when its handler
+reports a result of at least `handled_saved` (`pngrutil.c:3204-3222`). For example, an empty gAMA
+with a valid CRC takes the slot in Lean. Libpng skips the chunk at its four-byte length check
+and leaves the slot open for a later valid gAMA (`pngrutil.c:3060`, `pngrutil.c:3163-3164`,
+`pngrutil.c:3204-3222`). The models check only payload length for indexed bKGD. Libpng also
+rejects out-of-range palette indices before recording the chunk (`pngrutil.c:1824-1834`,
+`pngrutil.c:3219-3222`).
 -/
 
 namespace Png.Proofs.Sequence.State

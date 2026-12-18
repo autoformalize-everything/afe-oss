@@ -1,4 +1,8 @@
+import Png.Decoder.Chunk
+import Png.Decoder.Header
 import Png.Decoder.Sequence
+import Png.Spec.Chunk
+import Png.Spec.Quirks
 import Png.Spec.Sequence
 import Png.Oracle.Dispatch
 import Png.Proofs.Chunk
@@ -11,12 +15,12 @@ import Png.Proofs.Sequence.Ancillary
 /-!
 # Agreement of the decoder and spec on PNG chunk order
 
-The one-pass decoder implements the ordering, multiplicity and CRC rules of `png-3.md §5.6`
-(Table 7), `png-3.md §11.2` and `png-3.md §13.1` for every `Quirks`. The comparison takes
-`CheckOrder.libpng`, the order modelled on the progressive reader in the default build. Its
-dispatcher checks placement and duplicates before the CRC of a skipped ancillary chunk
-(`pngrutil.c:3147-3161`, `pngrutil.c:3212-3215`). A non-IDAT chunk ends the IDAT run even
-when the chunk is ignored (`pngpread.c:232-238`).
+The one-pass decoder and the spec agree for every `Quirks` on the chunk ordering, multiplicity and
+CRC rules modelled from `png-3.md §5.6` (Table 7), `png-3.md §11.2` and `png-3.md §13.1`.
+The comparison uses `CheckOrder.libpng`, modelled on the progressive reader with the default
+`pnglibconf.h` configuration. Its dispatcher checks placement and duplicates before the CRC
+of a skipped ancillary chunk (`pngrutil.c:3147-3161`, `pngrutil.c:3212-3215`). A non-IDAT chunk
+ends the IDAT run even when the chunk is ignored (`pngpread.c:232-238`).
 
 The proof relates the states after each chunk and uses the existing conversion of decoder
 chunks and headers. The decoder's reversed accumulator becomes a prefix of the spec's output.

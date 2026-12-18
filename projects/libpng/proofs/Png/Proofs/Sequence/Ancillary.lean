@@ -1,13 +1,23 @@
+import Png.Decoder.Chunk
+import Png.Decoder.Header
+import Png.Decoder.Palette
+import Png.Decoder.Sequence
+import Png.Spec.Palette
+import Png.Spec.Quirks
+import Png.Spec.Sequence
+import Png.Proofs.Chunk
+import Png.Proofs.Header
 import Png.Proofs.Sequence.State
+import Png.Proofs.Sequence.Table
 
 /-!
 # Agreement on known ancillary chunks
 
 For each static-image ancillary row, both steps enforce the same placement and multiplicity
 rules (`png-3.md §5.6`). The comparison uses the progressive reader's check order in the
-default build, with placement and multiplicity ahead of CRC recovery
-(`pngrutil.c:3147-3161`, `pngrutil.c:3212-3215`). The state update records acceptance for
-multiplicity recovery even when the two models retain an invalid tRNS for later decoding.
+default build, where placement and multiplicity can cause a chunk to be skipped before its CRC
+is read (`pngrutil.c:3147-3161`, `pngrutil.c:3212-3215`). With duplicate recovery enabled, an
+invalid tRNS can remain in the models' output for later decoding while leaving its slot open.
 -/
 
 namespace Png.Proofs.Sequence.Ancillary

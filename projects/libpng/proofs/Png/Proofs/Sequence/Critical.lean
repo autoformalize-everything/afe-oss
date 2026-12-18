@@ -1,3 +1,13 @@
+import Png.Decoder.Chunk
+import Png.Decoder.Header
+import Png.Decoder.Palette
+import Png.Decoder.Sequence
+import Png.Spec.Chunk
+import Png.Spec.Header
+import Png.Spec.Quirks
+import Png.Spec.Sequence
+import Png.Proofs.Chunk
+import Png.Proofs.Header
 import Png.Proofs.Sequence.State
 
 /-!
@@ -6,6 +16,11 @@ import Png.Proofs.Sequence.State
 The palette can be required, optional or forbidden depending on the colour type
 (`png-3.md §11.2.2`). In the default build the progressive reader uses the PLTE handler's
 length check before checking for earlier tRNS or bKGD (`pngrutil.c:1005-1024`).
+A zero-length truecolour PLTE passes the size and divisibility checks and can be dropped as
+misplaced after an accepted tRNS or bKGD (`pngrutil.c:1008-1024`). If it reaches the setter, the
+handler passes zero entries (`pngrutil.c:1040-1041`, `pngrutil.c:1060-1064`), and `png_set_PLTE`
+rejects the empty palette under default PNG settings (`pngset.c:777-785`).
+
 For IDAT, the decoder's two flags represent the spec's three phases of the consecutive run
 (`png-3.md §11.2.3`, `pngpread.c:214-238`).
 -/

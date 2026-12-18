@@ -3,6 +3,9 @@
 #   DOCKER_BUILDKIT=0 docker build --memory=12g --memory-swap=12g \
 #     -t afe-bzip2-prooflib:dev -f images/bzip2-prooflib/Dockerfile projects/bzip2/prooflib
 #
+# (Built first as afe-bzip2-prooflib:cv-d0650dd, with --cpuset-cpus=0-15 --memory=32g, for task
+# bzip2/toolchain/prooflib-upgrade; retagged :dev once that task merges.)
+#
 # (The legacy builder because it takes --memory: ProofLib's build runs many Lean processes of up
 # to 2 GB at once.) For afe-fleet's container runtime: the agent CLI runs on the host, its
 # commands run in here as the worker's uid, with the worktree mounted at the same path.
@@ -15,11 +18,15 @@
 #   does not (it hoists the `alphaSize < 1` test out of BZ2_hbAssignCodes' outer loop).
 #   projects/bzip2/prooflib/objects/build.sh compiles the seven library objects with it, and
 #   their SHA-256s are pinned in objects/SHA256SUMS.
-# - google-deepmind/code-verification at COMMIT in /opt/code-verification, read-only, with its Lean
-#   libraries built (Arm64, ProofLib and its VDec decompiler library, Lean 4.35 from lean-toolchain)
-#   and its Rust tools rust-obj2lean, arm64-decompile and bv-smt (rustc 1.98.1, the repo's pin)
-#   in /usr/local/bin. ProofLib's `bv_smt` tactics call bv-smt; rust-obj2lean wants rustc and
-#   cargo on the PATH, so the (minimal) Rust toolchain stays.
+# - code-verification at COMMIT, from our fork autoformalize-everything/code-verification (upstream
+#   google-deepmind/code-verification plus our branch `afe`), in /opt/code-verification, read-only,
+#   with its Lean packages built (asm-core, arm64, prooflib-core, prooflib-arm64 with its opt-in
+#   VDec decompiler library; the Lean version is the engine's own lean-toolchain) and its Rust
+#   tools elf2lean, arm64-decompile and bv-smt (rustc 1.98.1, the repo's pin) in /usr/local/bin.
+#   ProofLib's `bv_smt` tactics call bv-smt; elf2lean wants rustc and cargo on the PATH, so the
+#   (minimal) Rust toolchain stays. The crates the tools build from stay in /opt/cargo/registry,
+#   so a task can rebuild a tool offline (`cargo build --offline`, with a writable CARGO_HOME
+#   holding a copy of the registry).
 # - bash, git (safe.directory '*'), python3, coreutils, GNU time.
 #
 # A checkout uses the prebuilt engine through the symlink
@@ -32,7 +39,8 @@
 # then fail and every proof needs review.
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
-ARG COMMIT=72cffaefbd014bdc9dea1765251eb851cf02914a
+ARG REPO=https://github.com/autoformalize-everything/code-verification
+ARG COMMIT=d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979
 ARG LLVM_VERSION=22.1.8
 ARG LLVM_SHA256=df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384
 ARG RUST_VERSION=1.98.1
@@ -49,36 +57,34 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile min
       --default-toolchain "${RUST_VERSION}" \
   && ln -s /opt/cargo/bin/* /usr/local/bin/ && rustc --version
 
-# Lean, at prooflib/lean-toolchain (code-verification's own pin).
-ENV ELAN_HOME=/opt/elan
-COPY lean-toolchain /tmp/lean-toolchain
-RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-      | sh -s -- -y --no-modify-path --default-toolchain none \
-  && /opt/elan/bin/elan toolchain install "$(cat /tmp/lean-toolchain)" \
-  && /opt/elan/bin/elan default "$(cat /tmp/lean-toolchain)" \
-  && ln -s /opt/elan/bin/* /usr/local/bin/ && lean --version && rm /tmp/lean-toolchain
-
-# code-verification at the pin: the Rust tools, then the Lean libraries. Lake runs out of
-# memory now and then when many large modules build at once; a second `lake build` resumes.
+# code-verification at the pin, then Lean at its own lean-toolchain.
 RUN mkdir -p /opt/code-verification && cd /opt/code-verification \
-  && git init -q && git remote add origin https://github.com/google-deepmind/code-verification \
+  && git init -q && git remote add origin "${REPO}" \
   && git fetch -q --depth 1 origin "${COMMIT}" && git checkout -q --detach FETCH_HEAD \
   && [ "$(git rev-parse HEAD)" = "${COMMIT}" ]
-RUN cd /opt/code-verification/arm64-semantics/tools \
-  && cargo build --release --locked --bin rust-obj2lean --bin arm64-decompile --bin bv-smt \
-  && cp target/release/rust-obj2lean target/release/arm64-decompile target/release/bv-smt /usr/local/bin/ \
-  && rm -rf target /opt/cargo/registry /opt/cargo/git
+ENV ELAN_HOME=/opt/elan
+RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+      | sh -s -- -y --no-modify-path --default-toolchain none \
+  && /opt/elan/bin/elan toolchain install "$(cat /opt/code-verification/lean-toolchain)" \
+  && /opt/elan/bin/elan default "$(cat /opt/code-verification/lean-toolchain)" \
+  && ln -s /opt/elan/bin/* /usr/local/bin/ && lean --version
 
-# A downstream package importing ProofLib and VDec needs facets (`VDec:shared`, the roots' `c.o`)
+# The Rust tools. The registry stays (read-only like the rest), for offline rebuilds.
+RUN cd /opt/code-verification/arm64-semantics/tools \
+  && cargo build --release --locked --bin elf2lean --bin arm64-decompile --bin bv-smt \
+  && cp target/release/elf2lean target/release/arm64-decompile target/release/bv-smt /usr/local/bin/ \
+  && rm -rf target && chmod -R a+rX /opt/cargo
+
+# A downstream package importing ProofLib and VDec (package prooflib-arm64) needs facets (`VDec:shared`, the roots' `c.o`)
 # that `lake build` in ProofLib does not make: a throwaway package that imports them makes them.
 # Then read-only for the agents, in the same layer (a chmod in a layer of its own would copy the
 # 2 GB). Lake runs `git` in packages; see images/bzip2-lean for why the index is refreshed and
 # compared by size and mtime only.
-RUN cd /opt/code-verification/arm64-semantics/ProofLib \
+RUN cd /opt/code-verification/arm64-semantics/ProofLib/Arm64 \
   && (lake build || lake build) && (lake build VDec || lake build VDec) \
   && mkdir /tmp/warm && cd /tmp/warm && cp /opt/code-verification/lean-toolchain . \
   && printf '%s\n' 'import Lake' 'open Lake DSL' 'package warm' \
-       'require prooflib from "/opt/code-verification/arm64-semantics/ProofLib"' \
+       'require «prooflib-arm64» from "/opt/code-verification/arm64-semantics/ProofLib/Arm64"' \
        '@[default_target] lean_lib Warm' > lakefile.lean \
   && printf '%s\n' 'import ProofLib' 'import ProofLib.IPM' 'import ProofLib.VDec' \
        'import ProofLib.VDec.V2' 'import ProofLib.VDec.Lift.FnSound' 'import ProofLib.VDec.Lift.FnCert' \

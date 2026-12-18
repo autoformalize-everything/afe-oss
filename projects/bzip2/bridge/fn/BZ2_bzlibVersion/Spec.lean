@@ -8,11 +8,9 @@ the library is `BZ2_bz__AssertH__fail`, which passes the result to `fprintf` as 
 (`bzlib.c:53`); lifted, that call is `E.call "BZ2_bzlibVersion" []`
 (`fn/BZ2_bz__AssertH__fail/Lifted.lean`).
 
-`Spec E call` says what `E.call "BZ2_bzlibVersion"` must do: the result is a global's address, so
-it depends on where the globals are (`E.glob`), which the form `Spec call` of `bridge/AGENTS.md`
-has no place for (`fn/add_pair_to_block/Spec.lean` takes the `Env` the same way). Called with no
-arguments, from any memory with room for its stack objects (`StackRoom E m 0`: it has none), it
-returns `E.glob "bzlib.c:.str.5"`, the address of `BZ_VERSION`'s literal, and changes no memory.
+`Spec E call` gives the result in terms of the global addresses in `E.glob`.
+With no arguments and `StackRoom E m 0`, the call returns `E.glob "bzlib.c:.str.5"`,
+the address of `BZ_VERSION`'s literal, and changes no memory.
 `entry_spec`: the lifted `entry` meets it, given one block of fuel or more. What the address holds
 is `bzlibVersion_version`'s (`Proof.lean`).
 -/

@@ -59,16 +59,40 @@ How `fn/BZ2_hbAssignCodes/Proof.lean` is built, as steps to repeat for the next 
    only the first `a` lengths) give the oracle's function.
 
 7. **The stack bound.** Add `fn/<f>/Stack.lean` with `<f>_stack` (`AGENTS.md`, "The stack").
-   `X` is the sum of `Mem.reserve n` over the `alloca E n` of `Lifted.lean`, plus the largest
-   bound of any callee at any call site: **a caller's bound is its own frame plus the largest
-   callee bound**, because the callee's objects are pushed while the caller's are still live. So
-   read the callees' `_stack` theorems (or compute their `X` the same way: `README.md`, "The
-   stack", has a table) before you write the caller's. In a function with no `alloca`, every block
-   is `StackNeutral` and `stack_neutral` proves it (`stack_neutral_calls hc` if it makes calls,
-   with `hc : E.CallsFit P` as its theorem's one extra hypothesis); in one with `alloca`s
-   (`StackGrows`, `BZ2_hbMakeCodeLengths`), the entry block grows the stack by the frame and
-   `frame` gives it back. Then take `StackRoom E m X` in each theorem you list, and show in
-   `Example.lean` that `X` is the least bound.
+   Add up `Mem.reserve n` for the `alloca E n` operations in `Lifted.lean`. This is the
+   function's own frame. **Add the largest callee bound**, or zero if there are no calls,
+   to get `X`. The caller's frame stays live throughout each call, and the callees return
+   their space before the next call.
+
+   Only a function that makes calls needs an extra hypothesis, and only on `<f>_stack`.
+   Write it as `(hc : E.CallsFit [("BZ2_bzlibVersion", 0), ("fprintf", 0), ("exit", 0)])`
+   for the assertion handler. List each distinct target once, with a numeral.
+
+   - For `E.call "g"`, read `stack` from `results/g.toml`. Use the bound proved by
+     `g_stack`, even if the call is unreachable on the inputs of your correctness proof.
+   - For `callExt E "g"`, use zero. Libc allocates no stack objects of the semantics.
+   - For `callInd`, use a single `("*", Y)` for every possible target. State the assumption
+     about user code in the record. The allocator callbacks currently assume zero.
+
+   Each pair guarantees that with `StackRoom E m Y` the call avoids `Stop.stack` and
+   restores the live stack objects on return (`Mem.Same`). Use `Env.CallFits.of_stack` with
+   the callee's `_stack` theorem when the environment runs its lifted entry with the same
+   stack budget. `tests/StackLink.lean` proves this through `Library.link` for all the calls
+   of `sendMTFValues`, including `BZ2_hbMakeCodeLengths` at 5216 bytes.
+
+   Prove blocks without allocations by `stack_neutral` or, for zero-byte calls,
+   `stack_neutral_calls hc`. For positive budgets, use `StackWithin.call` with the pair's
+   membership proof and a proof that its bound fits the common maximum. Combine blocks
+   with `StackWithin.bind` and `StackWithin.stepRun`. For a function that allocates in its
+   entry block, prove `StackGrows E own 0` there. Then `StackGrows.bind_within` reserves
+   the maximum for the remaining blocks and `StackGrows.of_frame` restores the stack.
+   The `length_block` and `send_frame` proofs show the two steps for 96 + 5216 bytes.
+
+   Give each recorded theorem `StackRoom E m X`. In `Example.lean`, run with exactly
+   `X` bytes free and show the specified result (including `exit(3)` for the assertion
+   handler). For positive `X`, show the same input stops with `Stop.stack` with 16 bytes
+   less. The checker compares the list with the lifted calls, checks the library and
+   external bounds, and verifies the frame plus maximum against `stack` and the theorems.
 
 8. **Check.** Fill in `results/<f>.toml` (`stack = X` included) and run
    `bridge/check-task.sh <f>`.

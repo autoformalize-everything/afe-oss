@@ -19,8 +19,8 @@ This file proves what the documentation of the layout claims:
 * the guarantees say nothing of dead objects, and `reuse` uses that: it gives a new object a dead
   object's address (`reuse_takes_dead_address`). Nothing in `Placement.Ok` forbids it;
 * `reuse` is the default placement of stack objects (`Env.stackPlace`), and it gives every stack
-  allocation within `E.stack` a legal address, whatever the heap holds (`Placement.StackOk`,
-  `reuse_stackOk`, `Env.stackOk_default`).
+  allocation within `E.stack` a legal address under `Placement.Room`, however the heap is
+  laid out (`Placement.StackOk`, `reuse_stackOk`, `Env.stackOk_default`).
 -/
 
 namespace Bzip2.Bridge

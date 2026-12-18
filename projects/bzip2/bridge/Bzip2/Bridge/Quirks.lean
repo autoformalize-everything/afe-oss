@@ -1,11 +1,9 @@
 /-!
 # Quirks: undefined behaviour the bridge defines on purpose
 
-The semantics (`Bzip2/Bridge/Semantics.lean`) is strict: it stops with `Stop.ub` wherever C11
-leaves behaviour undefined, and in a few places where it is stricter than C. Sometimes the right
-result is "yes, this is UB in C, but it is reasonable to have it defined in this specific case":
-every compiler defines it the same way, and a proof that assumes so says something useful. A
-**quirk** is a named, opt-in definition of one such UB.
+The strict bridge semantics reports undefined behaviour as `Stop.ub`. A **quirk** is a
+named, opt-in definition of one such case. It lets a proof state exactly which assumption
+about compiler behaviour is needed for the result.
 
 * `structure Quirks` has one `Bool` field per quirk, `false` by default. `Quirks.strict` is the
   value with every field `false`, and the default of `Env.quirks`. With every quirk off the
@@ -49,18 +47,13 @@ structure Quirks where
   `free`, an argument of an external function. A pointer without provenance and an invalid one
   (changed in place) stay UB in every use but copying, comparisons included.
 
-  *Why this is reasonable.* GCC and Clang compile `p == q` to a comparison of the two addresses,
-  whatever the lifetime of the objects. The experiment recorded in `bugs.toml` (gcc 12.2 and
-  clang 14, at `-O0` and `-O2`) shows it on the library's own check: after `free(a)` the four
-  owner checks return `BZ_PARAM_ERROR` on a copy at another address, and where clang puts the
-  copy at the address of the original the check passes. WG14 has proposals to drop the rule
-  ("pointer zap": N2369, *Pointer lifetime-end zap*): a pointer to a dead object could still be
-  copied and compared, and only dereferencing it would stay undefined. The standard would then
-  not say what the comparison returns, and the definition takes what the compilers do: the
-  addresses are compared. A dead object's address may equal a live object's, because an
-  allocator reuses freed memory, and the layout allows that (`Env.addr`, `Placement`): then the
-  comparison is true although the two pointers have different provenance, and a proof shows what
-  the program does when that happens.
+  *Why this is reasonable.* The address comparison matches the experiment in
+  `trial/bugs.toml`. With GCC 12.2 and Clang 14 at `-O0` and `-O2`, all four checks return
+  `BZ_PARAM_ERROR` after the original is freed and the copy is at a different address. In
+  Clang's return-by-value example the original and copy have the same address, and the check
+  passes. WG14 has also considered dropping the lifetime-end rule ("pointer zap", N2369).
+  The quirk chooses address equality explicitly. Reusing storage can therefore let a copy
+  pass a check that was meant to identify the original object.
 
   *The code that needs it.* The ownership check `if (s->strm != strm)` of `BZ2_bzCompressEnd`
   (`upstream/bzlib.c:474`; the same check is at `:414`, `:815` and `:868`, in `BZ2_bzCompress`,

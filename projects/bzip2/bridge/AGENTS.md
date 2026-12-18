@@ -46,7 +46,7 @@ task.
 | `bridge/Bzip2/Bridge/Semantics.lean` | what the lifted code means: memory, UB, calls, fuel. Read it. |
 | `bridge/Bzip2/Bridge/Quirks.lean` | the quirks: named opt-in definitions of specific UB (`cmpDeadPtr`). Read it before you state a precondition about a pointer to a dead object. |
 | `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`; `mallocAt`, `extAt` for a placement). |
-| `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`; `Placement.reuse_stackOk`: the default placement of stack objects is legal whatever the heap holds. |
+| `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`; `Placement.reuse_stackOk`: the default placement of stack objects is legal under `Placement.Room` for any heap layout. |
 | `bridge/Bzip2/Bridge/Proofs/Stack.lean` | the stack: what the lifted code does to `Mem.stackUse` (`StackNeutral`, the tactic `stack_neutral`, `StackGrows`/`StackWithin` for a function with `alloca`s), `Env.CallsFit`, `alloca_legal`. |
 | `bridge/Bzip2/Bridge/Proofs/Ops.lean` | the shared lemmas: one `run_` lemma per operation, `run_step_succ`, the byte views `enc8`/`enc32`. |
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
@@ -128,7 +128,7 @@ qualified. `check-task.sh` requires each theorem to mention `Bzip2.Bridge.Fn.<f>
 **L1, safe.** No UB, and termination, under stated preconditions:
 
 ```lean
-theorem <f>_safe (E : Env) (hcallees : ...) (m : Mem) (args ...) (hpre : ...) :
+theorem <f>_safe (E : Env) (hcallees : ...) (m : Mem) (args ...) (hs : StackRoom E m X) (hpre : ...) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) args).run m = .ok (r, m') := ...
 ```
 
@@ -144,7 +144,7 @@ the Oracle's.
 - The memory after the run is given exactly: `m.set! b { o with bytes := ... }`, or an
   equivalent description that also says what is unchanged.
 - Set `oracle` to the Oracle function's full name; the statement must mention it (the round
-  0's `hbAssignCodes_correct` mentions `Bzip2.Oracle.Compress.Huffman.assignCodes`).
+  0's `hbAssignCodes_refines` mentions `Bzip2.Oracle.Compress.Huffman.assignCodes`).
 - From L2 up, also export what a caller may assume, in `fn/<f>/Spec.lean`:
 
   ```lean
@@ -156,7 +156,7 @@ the Oracle's.
   with `X` the function's stack bound ("The stack"). Prove that `entry` meets it, given enough
   fuel, under your own `hcallees`.
 
-**L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec (E.call "g")`,
+**L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec E (E.call "g")`,
 imported from `fn/g/Spec.lean`, and nothing else about `g`.
 - List those functions in `uses`.
 - `check-task.sh` checks that each has a record at L2 or above, or at L1 for a callee with no
@@ -189,21 +189,22 @@ A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it sto
   ```lean
   theorem <f>_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m X) :
       (entry E fuel args).run m ≠ .error .stack ∧
-        ∀ r m', (entry E fuel args).run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m
+        ∀ r m', (entry E fuel args).run m = .ok (r, m') →
+          Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m'
   ```
 
   It has no hypothesis about the arguments or the memory: on every input, undefined behaviour
   included, and with any fuel. Copy `fn/BZ2_hbAssignCodes/Stack.lean` (no `alloca`: every block is
   `StackNeutral`, proved by `stack_neutral`) or `fn/BZ2_hbMakeCodeLengths/Stack.lean` (three
-  `alloca`s in the entry block: `StackGrows`). A function that makes calls takes one more
-  hypothesis, `(hc : E.CallsFit P)`, with `P` the names it calls (or `fun _ => True` for
-  `callInd`), exactly one, and the check requires it iff `Lifted.lean` has a call (`callExt`,
-  `callInd` or `E.call`); its blocks are proved by `stack_neutral_calls hc`. An arbitrary
-  `E.call` can stop with `Stop.stack` itself, so the caller's bound is about calls that fit. Its
-  callees' own `_stack` theorems give it: `Env.CallsFit.of_neutral`
-  (`fn/BZ2_bz__AssertH__fail/Example.lean`). A callee with a bound `Y > 0` is the case where
-  `CallsFit` (which assumes room 0) is not enough: say in `blocked` what the toolchain lacks and
-  stop.
+  `alloca`s in the entry block: `StackGrows`).
+  If the function makes calls, add exactly one assumption to `<f>_stack` alone,
+  `(hc : E.CallsFit B)`. Write `B` as a literal list of pairs, one per distinct lifted callee,
+  e.g. `[("BZ2_bzlibVersion", 0), ("fprintf", 0), ("exit", 0)]`. Use the library callee's
+  `stack`, zero for external functions, and one `("*", 0)` for all `callInd` targets (an
+  assumption on callback code). The checker compares these names with `Lifted.lean` and
+  checks the budgets and total. Use `stack_neutral_calls hc` for zero bounds, and
+  `StackWithin.call` and `StackGrows.bind_within` for positive ones. See `RECIPES.md` and
+  `tests/StackLink.lean` for how the callees' stack theorems compose through `Library.link`.
 - **Every theorem of the record** (the ones the record lists, `Spec`'s conjuncts included) takes
   `StackRoom E m X`, once, for the function's `X`: `StackRoom E m X →` before the preconditions,
   and nothing else about the stack. Where a postcondition gives the final memory exactly, the
@@ -211,10 +212,10 @@ A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it sto
   gave them, `E.stackPlace` of the memory each was placed in (`after` in
   `fn/BZ2_hbMakeCodeLengths/Init.lean`): the theorem holds for every placement that meets C's
   guarantees, reuse included. Never assume anything of `E.stackPlace` but what C guarantees.
-- **`Example.lean`** shows `X` is the least bound: run on some input, the function returns with
-  `StackRoom E m X` and nothing to spare, and stops with `Stop.stack` with one 16-byte step less
-  room (`fn/BZ2_hbMakeCodeLengths/Example.lean`). For `X = 0` there is no step less: run it with
-  `E.stack = 0` and show that it returns (`fn/BZ2_hbAssignCodes/Example.lean`).
+- **`Example.lean`** shows that `X` is tight. Exhibit the specified outcome with exactly
+  `X` bytes free (a return, or a specified stop such as `exit(3)` for the assertion handler).
+  For `X > 0` also show `Stop.stack` with 16 fewer bytes, as in
+  `fn/BZ2_hbMakeCodeLengths/Example.lean`.
 - `check-task.sh` checks the record's `stack`, `<f>_stack`, and the `StackRoom` of each theorem
   (`tests/run-checks.sh` tests the check).
 

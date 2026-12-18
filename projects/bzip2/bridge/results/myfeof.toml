@@ -23,7 +23,7 @@ preconditions = [
   be wholly undefined (lines 92-96). Neither call has to preserve memory.""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
-  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and myfeof_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were. myfeof_stack also takes Env.CallsFit for its two stdio calls (fgetc, ungetc): an Env's call can itself stop with Stop.stack, so the bound is for calls that use no stack of their own (room 0) and leave the live stack objects as they were; the library functions called here (their own *_stack theorems, X = 0) are such calls.",
+  "All listed results require StackRoom E m 0. Only myfeof_stack assumes E.CallsFit for fgetc and ungetc, both external with bound 0. Neither may stop with Stop.stack or change the live stack objects on return. The lifted code has no alloca.",
 ]
 uses = []
 blocked = ""

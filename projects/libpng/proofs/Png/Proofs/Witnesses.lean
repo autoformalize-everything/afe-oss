@@ -32,25 +32,38 @@ modelled. The application and the configuration are part of what the pinned enco
 
 * Benign errors are warnings. The default configuration defines `PNG_BENIGN_READ_ERRORS_SUPPORTED`,
   so a new read struct has `PNG_FLAG_BENIGN_ERRORS_WARN` set (`pngread.c:61-62`), and
-  `png_benign_error` (`pngerror.c:310-330`) warns and goes on instead of stopping. The libpng
-  outcome of `wIgnoreLateIdat` is an image only because its "Too many IDATs found"
-  (`pngpread.c:228-229`) is a benign error.
-* The application starts the image once and ignores later calls of the info callback. A late IDAT,
-  one that follows a chunk of another type, is read as if it were the first: `png_push_read_chunk`
-  (`pngpread.c:269-278`) calls the info callback again. A second `png_start_read_image`
-  (`pngread.c:203-215`) is an application error, and `png_app_error` (`pngerror.c:351-356`) stops
-  the reader unless the application called `png_set_benign_errors` (`pngset.c:1936-1938`), which
-  it does not. Were the second call made, libpng's outcome for `wIgnoreLateIdat` would be a
-  rejection, not the image that witness pins.
+  `png_benign_error` (`pngerror.c:310-330`) issues a warning and returns.
+* A late IDAT is a subsequent IDAT separated from the preceding IDAT by a non-IDAT chunk.
+  The standard requires consecutive IDAT chunks (`png-3.md §11.2.3`), and the progressive reader
+  signals the benign error "Too many IDATs found" (`pngpread.c:203-238`). For `wIgnoreLateIdat`,
+  `png_push_read_chunk` dispatches the info callback again
+  (`pngpread.c:269-278`, `pngpread.c:884-888`). The application starts the image only on the first
+  call of the callback because a duplicate `png_start_read_image` raises a fatal application error
+  under these settings (`pngread.c:203-215`, `pngerror.c:351-356`).
+  The first IDAT has already set the zlib end flag (`pngpread.c:595-597`). With the flag still set,
+  libpng skips inflation, warns "Extra compression data in IDAT", and discards the late payload
+  (`pngpread.c:515-516`, `pngpread.c:600-605`, `pngpread.c:476-483`).
 * The outcome is an image only if no error occurred, the info and end callbacks ran and every row
   of the image arrived, and otherwise `[0]`.
 
-In 18 of the 21 witnesses libpng gives an image and the standard column is a rejection. The other
-three: `wRejectReservedBit`, where libpng rejects the chunk type and the standard decodes the
-image; `wKeepUnmaskedTrns`, where both decode and the standard masks the tRNS sample (0x0005
-against 0x0105); and `wIgnoreUnmaskedBkgd`, where both decode, libpng drops the bKGD and keeps
-the PLTE, and the standard masks the bKGD sample and keeps it, so that the PLTE after it is
-dropped (`allowMisplacedAncillary` stays on).
+In 18 of the 21 witnesses libpng gives an image and the pinned outcome with only the witness's
+field disabled is a rejection. The remaining witnesses show three other effects.
+
+* For `wRejectReservedBit`, libpng rejects the chunk type with "bad header (invalid type)"
+  (`pngrutil.c:152-177`, `pngrutil.c:213-215`). With the field disabled, decoding skips the chunk
+  as unknown ancillary and returns the image, following `png-3.md §13.5`.
+* For `wKeepUnmaskedTrns`, both outcomes are images. Libpng reads and stores the full tRNS sample
+  0x0105, warning that it exceeds the bit depth's range (`pngrutil.c:1713-1715`,
+  `pngset.c:1240-1258`). Disabling the field masks the sample to 0x0005 as required by
+  `png-3.md §11.3.1.1`.
+* For `wIgnoreUnmaskedBkgd`, libpng drops the bKGD because its red sample has nonzero high bits
+  (`pngrutil.c:1867-1874`). The discarded bKGD is absent from libpng's chunk record
+  (`pngrutil.c:3219-3222`), leaving the following PLTE eligible (`pngrutil.c:1022-1024`).
+  The standard requires masking the sample before use (`png-3.md §11.3.4.1`) and placing bKGD
+  after PLTE when both are present (`png-3.md §5.6`). With only `ignoreUnmaskedBkgd` disabled, the
+  models count bKGD as accepted. The enabled `allowMisplacedAncillary` quirk drops the later PLTE
+  and permits an image without a palette. Under `Quirks.strict`, the ordering violation yields
+  `[0]`.
 
 ## The three witnesses on the zlib stream
 

@@ -28,8 +28,8 @@ The module follows no C source: both sides are Lean definitions written from the
   on both sides (`sample_nil`), and a 16-bit sample whose low byte is missing reads it as 0.
 * The padding bits after the last sample are not read on either side: the loops stop after
   `count` samples, and the spec reads only samples below `count`.
-* The statements hold for the five bit depths of `png-3.md §11.2.1`. For any other depth the two
-  `unpackRow`s differ (`Png.Proofs.Adam7`).
+* The statements hold for the five bit depths of `png-3.md §11.2.1`. For any other depth and a
+  nonzero number of samples the two `unpackRow`s differ (`Png.Proofs.Adam7`).
 -/
 
 namespace Png.Proofs.Adam7.Unpack
@@ -43,6 +43,7 @@ theorem sample_nil (d i : Nat) : sample d [] i = 0 := by
     Nat.zero_shiftRight, Nat.zero_mod]
   split_ifs <;> rfl
 
+/-- The first `n` samples of a row with no bytes are `n` zeros. -/
 theorem map_sample_nil (d n : Nat) : (List.range n).map (sample d []) = List.replicate n 0 := by
   rw [show sample d [] = fun _ => 0 from funext (sample_nil d), List.map_const',
     List.length_range]

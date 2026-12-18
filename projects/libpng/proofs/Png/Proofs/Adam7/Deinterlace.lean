@@ -58,6 +58,7 @@ def stridedModify (f : β → γ → γ) (step : Nat) (l : List β) (start : Nat
     Array γ :=
   (l.foldl (fun acc b => (acc.1.modify acc.2 (f b), acc.2 + step)) (a, start)).1
 
+/-- The first write, then the others from the next index on. -/
 theorem stridedModify_cons (f : β → γ → γ) (step : Nat) (b : β) (l : List β) (start : Nat)
     (a : Array γ) :
     stridedModify f step (b :: l) start a =
@@ -148,10 +149,12 @@ theorem step_pos {p : Nat} (hp : p < 7) :
     0 < (passParams p).2.2.1 ∧ 0 < (passParams p).2.2.2 := by
   interval_cases p <;> decide
 
+/-- A number `a + q * s` is at least `a`, and `s` steps of it past `a` are whole. -/
 theorem le_and_mod_of_add_mul {a q s x : Nat} (h : a + q * s = x) :
     a ≤ x ∧ (x - a) % s = 0 := by
   subst h; simp
 
+/-- A number at least `a`, a whole number of steps `s` past `a`, is `a` plus those steps. -/
 theorem add_div_mul_of_mod {a s x : Nat} (h1 : a ≤ x) (h2 : (x - a) % s = 0) :
     a + (x - a) / s * s = x := by
   rw [Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero h2)]; omega

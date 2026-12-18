@@ -19,9 +19,10 @@ sides agree (`png-3.md §8.1`, `png-3.md §7.2`):
   and `decoder_position_eq_spec`: the start and step of each pass, the size of its reduced image
   and the position of its pixels, for every pass number, 7 and above included, and every image
   size. The two sides have the same table and the same formulas.
-* `decoder_deinterlace_eq_spec`: the decoder's `deinterlace`, linear in the size of the image and
-  of the passes, gives the spec's image, for every pixel type, image size and list of passes,
-  passes with missing or extra rows or pixels and lists of other than seven passes included.
+* `decoder_deinterlace_eq_spec`: the decoder's `deinterlace`, which writes the pixels of the
+  passes into arrays where the spec reads each pixel of the image from its pass, gives the spec's
+  image, for every pixel type, image size and list of passes, passes with missing or extra rows
+  or pixels and lists of other than seven passes included.
   `decoder_deinterlace_eq_foldl` turns the decoder's three `for` loops in `Id` into folds, and
   `Png.Proofs.Adam7.Deinterlace` proves that the folds put each pixel of each pass at its
   position, every other position keeping `default`.

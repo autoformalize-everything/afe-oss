@@ -128,10 +128,10 @@ inductive Label where
 def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32)
     (arg5 : Bits 32) : M (Step Label (Bits 32)) := do
   let i ← alloca 80
-  let i6 ← ptrEq arg Ptr.null
-  let i8 ← ptrEq arg1 Ptr.null
+  let i6 ← ptrEq E arg Ptr.null
+  let i8 ← ptrEq E arg1 Ptr.null
   let or_cond := (i6 ||| i8)
-  let i10 ← ptrEq arg2 Ptr.null
+  let i10 ← ptrEq E arg2 Ptr.null
   let or_cond56 := (or_cond ||| i10)
   if (← or_cond56.branch) then
     pure (.jump (.bb55 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))

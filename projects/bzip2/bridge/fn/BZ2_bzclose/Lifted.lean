@@ -86,7 +86,7 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
   let i ← alloca 4
-  let i1 ← ptrEq arg Ptr.null
+  let i1 ← ptrEq E arg Ptr.null
   if (← i1.branch) then
     pure (.jump .bb25)
   else
@@ -131,9 +131,9 @@ def bb16 (E : Env) (arg : Ptr) (i : Ptr) (i6 : Ptr) : M (Step Label Unit) := do
 /-- Block `bb17`. -/
 def bb17 (E : Env) (i6 : Ptr) : M (Step Label Unit) := do
   let i18 ← loadPtr (E.glob "stdin") 8
-  let i19 ← ptrNe i6 i18
+  let i19 ← ptrNe E i6 i18
   let i21 ← loadPtr (E.glob "stdout") 8
-  let i22 ← ptrNe i6 i21
+  let i22 ← ptrNe E i6 i21
   let or_cond ← Bits.select i19 i22 (Bits.ofBool false)
   if (← or_cond.branch) then
     pure (.jump (.bb23 i6))

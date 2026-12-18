@@ -205,7 +205,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg1 : Bits 32) : M (Step Label (Bits 32)) := do
-  let i ← ptrEq arg Ptr.null
+  let i ← ptrEq E arg Ptr.null
   if (← i.branch) then
     pure (.jump (.bb104 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -216,7 +216,7 @@ def bb3 (E : Env) (arg : Ptr) (arg1 : Bits 32) : M (Step Label (Bits 32)) := do
   let i4 ← gep arg [48]
   let i5 ← loadPtr i4 8
   let i6 := i5
-  let i7 ← ptrEq i6 Ptr.null
+  let i7 ← ptrEq E i6 Ptr.null
   if (← i7.branch) then
     pure (.jump (.bb104 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -226,7 +226,7 @@ def bb3 (E : Env) (arg : Ptr) (arg1 : Bits 32) : M (Step Label (Bits 32)) := do
 def bb9 (E : Env) (arg : Ptr) (arg1 : Bits 32) (i6 : Ptr) : M (Step Label (Bits 32)) := do
   let i10 ← gep i6 []
   let i11 ← loadPtr i10 8
-  let i12 ← ptrNe i11 arg
+  let i12 ← ptrNe E i11 arg
   if (← i12.branch) then
     pure (.jump (.bb104 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else

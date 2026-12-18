@@ -147,7 +147,7 @@ def bb (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label (
 
 /-- Block `bb5`. -/
 def bb5 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
-  let i6 ← ptrEq arg Ptr.null
+  let i6 ← ptrEq E arg Ptr.null
   if (← i6.branch) then
     pure (.jump (.bb58 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -177,7 +177,7 @@ def bb13 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label
 def bb18 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
   let i19 ← gep arg [56]
   let i20 ← loadPtr i19 8
-  let i21 ← ptrEq i20 Ptr.null
+  let i21 ← ptrEq E i20 Ptr.null
   if (← i21.branch) then
     pure (.jump (.bb22 arg arg1 arg2))
   else
@@ -193,7 +193,7 @@ def bb22 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label
 def bb24 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label (Bits 32)) := do
   let i25 ← gep arg [64]
   let i26 ← loadPtr i25 8
-  let i27 ← ptrEq i26 Ptr.null
+  let i27 ← ptrEq E i26 Ptr.null
   if (← i27.branch) then
     pure (.jump (.bb28 arg arg1 arg2))
   else
@@ -214,7 +214,7 @@ def bb30 (E : Env) (arg : Ptr) (arg1 : Bits 32) (arg2 : Bits 32) : M (Step Label
   let i35 ← callInd E i32 [.ptr i34, .int 32 (Bits.ofBitVec (64144 : BitVec 32)), .int 32
     (Bits.ofBitVec (1 : BitVec 32))] >>= Val.asPtr
   let i36 := i35
-  let i37 ← ptrEq i36 Ptr.null
+  let i37 ← ptrEq E i36 Ptr.null
   if (← i37.branch) then
     pure (.jump (.bb58 (Bits.ofBitVec (BitVec.ofInt 32 (-3)))))
   else

@@ -127,7 +127,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label (Bits 32)) := do
-  let i ← ptrEq arg Ptr.null
+  let i ← ptrEq E arg Ptr.null
   if (← i.branch) then
     pure (.jump (.bb56 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -138,7 +138,7 @@ def bb2 (E : Env) (arg : Ptr) : M (Step Label (Bits 32)) := do
   let i3 ← gep arg [48]
   let i4 ← loadPtr i3 8
   let i5 := i4
-  let i6 ← ptrEq i5 Ptr.null
+  let i6 ← ptrEq E i5 Ptr.null
   if (← i6.branch) then
     pure (.jump (.bb56 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -148,7 +148,7 @@ def bb2 (E : Env) (arg : Ptr) : M (Step Label (Bits 32)) := do
 def bb8 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
   let i9 ← gep i5 []
   let i10 ← loadPtr i9 8
-  let i11 ← ptrNe i10 arg
+  let i11 ← ptrNe E i10 arg
   if (← i11.branch) then
     pure (.jump (.bb56 (Bits.ofBitVec (BitVec.ofInt 32 (-2)))))
   else
@@ -158,7 +158,7 @@ def bb8 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
 def bb13 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
   let i14 ← gep i5 [3152]
   let i15 ← loadPtr i14 8
-  let i16 ← ptrNe i15 Ptr.null
+  let i16 ← ptrNe E i15 Ptr.null
   if (← i16.branch) then
     pure (.jump (.bb17 arg i5))
   else
@@ -180,7 +180,7 @@ def bb17 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
 def bb25 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
   let i26 ← gep i5 [3160]
   let i27 ← loadPtr i26 8
-  let i28 ← ptrNe i27 Ptr.null
+  let i28 ← ptrNe E i27 Ptr.null
   if (← i28.branch) then
     pure (.jump (.bb29 arg i5))
   else
@@ -202,7 +202,7 @@ def bb29 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
 def bb37 (E : Env) (arg : Ptr) (i5 : Ptr) : M (Step Label (Bits 32)) := do
   let i38 ← gep i5 [3168]
   let i39 ← loadPtr i38 8
-  let i40 ← ptrNe i39 Ptr.null
+  let i40 ← ptrNe E i39 Ptr.null
   if (← i40.branch) then
     pure (.jump (.bb41 arg i5))
   else

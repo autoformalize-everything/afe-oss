@@ -433,20 +433,116 @@ theorem usable_ok {m m' : Mem} {p : Ptr} {what : String} {u : Unit}
   · rw [run_ub] at h; cases h
   · rw [run_ub] at h; cases h
 
-theorem run_ptrEq {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
-    (ptrEq p q).run m = .ok (Bits.ofBool (p == q), m) := by
+/-! ### Equality of pointers, and the quirk `cmpDeadPtr`
+
+Two pointers that may be used are compared as they always were (`run_ptrEq`, `run_ptrNe`), in
+every `Env`: whatever `E.quirks` holds. A pointer into a dead object is compared only under
+`E.quirks.cmpDeadPtr = true` (`run_ptrEq_cmp`, `run_ptrNe_cmp`), and then by address. -/
+
+/-- A pointer that may be used is not dead. -/
+theorem Ptr.dead_of_usable {m : Mem} {p : Ptr} (h : Usable m p) : p.dead m = false := by
+  cases p with
+  | null => rfl
+  | fn _ => rfl
+  | mem b o =>
+    obtain ⟨obj, hb, hl⟩ := h
+    simp [Ptr.dead, hb, hl]
+  | noprov => exact h.elim
+  | invalid => exact h.elim
+
+/-- A pointer into an object of `m` is dead exactly when the object's lifetime ended. -/
+theorem Ptr.dead_mem {m : Mem} {b : Nat} {o : Int} {obj : Obj} (h : m[b]? = some obj) :
+    (Ptr.mem b o).dead m = !obj.live := by
+  simp [Ptr.dead, h]
+
+/-- A dead pointer points into an object of `m` whose lifetime ended. -/
+theorem Ptr.dead_exists {m : Mem} {p : Ptr} (h : p.dead m = true) :
+    ∃ b o obj, p = .mem b o ∧ m[b]? = some obj ∧ obj.live = false := by
+  cases p with
+  | mem b o =>
+    rcases hb : m[b]? with _ | obj
+    · simp [Ptr.dead, hb] at h
+    · simp only [Ptr.dead, hb, Bool.not_eq_true'] at h
+      exact ⟨b, o, obj, rfl, hb, h⟩
+  | null => simp [Ptr.dead] at h
+  | fn _ => simp [Ptr.dead] at h
+  | noprov => simp [Ptr.dead] at h
+  | invalid => simp [Ptr.dead] at h
+
+/-- A pointer that `==` and `!=` accept in `E`: one that may be used, or, under the quirk
+`cmpDeadPtr`, any pointer into an object of `m`, dead or alive. -/
+def Comparable (E : Env) (m : Mem) (p : Ptr) : Prop :=
+  Usable m p ∨
+    (E.quirks.cmpDeadPtr = true ∧ ∃ b o obj, p = .mem b o ∧ m[b]? = some obj)
+
+theorem Comparable.of_usable {E : Env} {m : Mem} {p : Ptr} (h : Usable m p) : Comparable E m p :=
+  Or.inl h
+
+/-- Under the quirk `cmpDeadPtr`, a pointer into an object that exists may be compared, dead or
+alive. -/
+theorem Comparable.of_quirk {E : Env} {m : Mem} {b : Nat} {o : Int} {obj : Obj}
+    (hq : E.quirks.cmpDeadPtr = true) (h : m[b]? = some obj) : Comparable E m (.mem b o) :=
+  Or.inr ⟨hq, b, o, obj, rfl, h⟩
+
+theorem run_cmpOperand {E : Env} {m : Mem} {p : Ptr} (h : Comparable E m p) :
+    (cmpOperand E p).run m = .ok ((), m) := by
+  rcases h with h | ⟨hq, b, o, obj, rfl, hb⟩
+  · cases p with
+    | null => rfl
+    | fn _ => rfl
+    | mem b o =>
+      obtain ⟨obj, hb, hl⟩ := h
+      simp [cmpOperand, StateT.run, get, getThe, MonadStateOf.get, StateT.get, bind, StateT.bind,
+        Except.bind, pure, StateT.pure, Except.pure, hb, hl]
+    | noprov => exact h.elim
+    | invalid => exact h.elim
+  · simp [cmpOperand, StateT.run, get, getThe, MonadStateOf.get, StateT.get, bind, StateT.bind,
+      Except.bind, pure, StateT.pure, Except.pure, hb, hq]
+
+theorem run_ptrEq_cmp {E : Env} {m : Mem} {p q : Ptr} (hp : Comparable E m p)
+    (hq : Comparable E m q) :
+    (ptrEq E p q).run m = .ok (Bits.ofBool (ptrSame E m p q), m) := by
   unfold ptrEq
-  rw [run_bind, run_usable hp]
+  rw [run_bind, run_cmpOperand hp]
   dsimp only
-  rw [run_bind, run_usable hq]
+  rw [run_bind, run_cmpOperand hq]
   rfl
 
-theorem run_ptrNe {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
-    (ptrNe p q).run m = .ok (Bits.ofBool (p != q), m) := by
+theorem run_ptrNe_cmp {E : Env} {m : Mem} {p q : Ptr} (hp : Comparable E m p)
+    (hq : Comparable E m q) :
+    (ptrNe E p q).run m = .ok (Bits.ofBool (!ptrSame E m p q), m) := by
   unfold ptrNe
-  rw [run_bind, run_usable hp]
+  rw [run_bind, run_cmpOperand hp]
   dsimp only
-  rw [run_bind, run_usable hq]
+  rw [run_bind, run_cmpOperand hq]
+  rfl
+
+/-- Two pointers that may be used are equal as they are (provenance and offset), whatever the
+quirks. -/
+theorem ptrSame_usable (E : Env) {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
+    ptrSame E m p q = (p == q) := by
+  simp [ptrSame, Ptr.dead_of_usable hp, Ptr.dead_of_usable hq]
+
+/-- With a dead pointer on the left, `==` compares the addresses (null and a function have none,
+so they are unequal to it). -/
+theorem ptrSame_dead_left (E : Env) {m : Mem} {p : Ptr} (q : Ptr) (h : p.dead m = true) :
+    ptrSame E m p q = p.sameAddr E m q := by
+  simp [ptrSame, h]
+
+/-- The comparison of a dead pointer with a pointer into an object of `m`, under `cmpDeadPtr`:
+the addresses decide. -/
+theorem ptrSame_dead_addr (E : Env) {m : Mem} {p q : Ptr} (hp : p.dead m = true) {x y : Int}
+    (hx : p.addr? E m = some x) (hy : q.addr? E m = some y) : ptrSame E m p q = (x == y) := by
+  rw [ptrSame_dead_left E q hp]
+  simp [Ptr.sameAddr, hx, hy]
+
+theorem run_ptrEq {E : Env} {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
+    (ptrEq E p q).run m = .ok (Bits.ofBool (p == q), m) := by
+  rw [run_ptrEq_cmp (Comparable.of_usable hp) (Comparable.of_usable hq), ptrSame_usable E hp hq]
+
+theorem run_ptrNe {E : Env} {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
+    (ptrNe E p q).run m = .ok (Bits.ofBool (p != q), m) := by
+  rw [run_ptrNe_cmp (Comparable.of_usable hp) (Comparable.of_usable hq), ptrSame_usable E hp hq]
   rfl
 
 theorem run_ptrRel {m : Mem} {b : Nat} {x y : Int} (f : Int → Int → Bool)

@@ -1,3 +1,5 @@
+import Bzip2.Bridge.Quirks
+
 /-!
 # The C bridge: a semantics for lifted LLVM IR
 
@@ -70,10 +72,33 @@ each rule's doc string says which clause of C11 it follows, or that it is strict
   and nothing else.
 * When an object's lifetime ends (`free`, the return of the function that made it) every pointer
   to it is indeterminate: a dereference, arithmetic, a comparison, `ptrtoint`, a call or `free`
-  with it is UB; copying it is not.
+  with it is UB; copying it is not. The one exception is the quirk `cmpDeadPtr` (below): with
+  it on, `==` and `!=` compare the addresses of a dead pointer.
 * A pointer's bytes copied one by one (an `i8` load that is only copied, `loadByte`, then a
   `storeByte`; `memcpy`), all eight in order, are the pointer again; every other use of a fragment
   (arithmetic, a branch, an integer load wider than a byte) is UB.
+
+## Addresses
+
+An object has an address (`Env.addr`) as soon as something looks at it: `ptrtoint`, or a
+comparison with a dead pointer under the quirk `cmpDeadPtr`. A block `malloc`ed by an allocator
+with a placement (`Libc.mallocAt`) records the address the placement chose when it was
+allocated (`Obj.addr`); any other object (a global, a stack slot, an object a test builds) is
+laid out above every object before it, dead ones included. **A placement may give a new object
+the address of a dead one**: C guarantees addresses only among the objects that are live at the
+point of the allocation (`Placement.Guarantee`: nonzero, a multiple of 16, within the 64-bit
+space, no overlap, and a gap that keeps a one-past pointer from equalling another object's
+address, C11 6.5.9p6), and says nothing about a dead object's. Theorems quantify over every
+`Env` and every memory, so over every placement; the bump layout (`Placement.fresh`, which never
+reuses) is one placement, `Placement.reuse` another.
+
+## Quirks
+
+`Env.quirks` (`Bzip2/Bridge/Quirks.lean`) holds named, opt-in definitions of specific undefined
+behaviour; every field is `false` by default, and then the semantics is the strict one described
+here. A quirk turns one UB into a result and nothing else. A `Stop.ub` that a quirk would define
+says so in its message. A theorem that relies on a quirk has the hypothesis
+`E.quirks.<name> = true` in its statement.
 
 ## Undefined behaviour
 
@@ -191,6 +216,11 @@ structure Obj where
   live : Bool := true
   /-- `false` for constants (string literals, `const` globals). -/
   writable : Bool := true
+  /-- The address the allocator chose when it allocated the object (`Libc.mallocAt`), kept after
+  the object dies: the address of a dead object is still what it was. `none` for an object no
+  placement chose the address of (a global, a stack slot, an object a test builds): it is laid
+  out above every object before it (`Mem.addrOf`). -/
+  addr : Option Nat := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- The memory: the objects, by number. -/
@@ -342,14 +372,50 @@ structure Env where
   /-- The bits an `undef` operand has, of each width. None of them is defined (the operand's
   mask is 0), so nothing can depend on them: a theorem holds for every choice. -/
   arb : (w : Nat) → BitVec w
+  /-- The quirks that are on (`Bzip2/Bridge/Quirks.lean`): named definitions of specific
+  undefined behaviour. Every one is off by default, which is the strict semantics. A theorem
+  quantifies over this like the rest of `Env`; one that relies on a quirk says so in a hypothesis
+  `E.quirks.<name> = true`. -/
+  quirks : Quirks := Quirks.strict
 
-/-- The address of object `b`. Reserve each previous allocation, including dead ones,
-then round *strictly* up to the next 16-byte boundary. Thus even a one-past address cannot
-equal the next base (we exclude C11 6.5.9p6 adjacency). Use natural numbers until the
-representability check in `ptrtoint`, so the layout itself cannot wrap. -/
-def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat :=
-  let first := 16 * max 1 ((E.addrBase + 15) / 16)
-  m.foldl (fun a obj => a + 16 * (obj.bytes.size / 16 + 1)) first 0 b
+/-! ## Addresses
+
+The address of an object is a natural number, so that the layout itself cannot wrap; `ptrtoint`
+checks that it fits the 64-bit space. An object carries the address its allocator chose when it
+allocated it (`Obj.addr`). One that carries none is laid out above every object before it. The
+guarantees C gives about addresses are about the objects that are live (`Placement.Guarantee`),
+so the address of a dead object may be a live object's. -/
+
+/-- The first address of the layout: `base` rounded up to a multiple of 16, and at least 16
+(address 0 is null's). -/
+def Mem.first (base : Nat) : Nat := 16 * max 1 ((base + 15) / 16)
+
+/-- The first multiple of 16 *strictly* above the end of an object of `n` bytes at `a`. Thus even
+a one-past address cannot equal the next base (we exclude C11 6.5.9p6 adjacency). For `a` a
+multiple of 16 it is `a + 16 * (n / 16 + 1)`. -/
+def Mem.past (a n : Nat) : Nat := 16 * ((a + n) / 16 + 1)
+
+/-- The first free address above the first `k` objects of `m`: above the end of each of them,
+dead ones included. An object with no recorded address is at the top that its predecessors
+leave. -/
+def Mem.top (base : Nat) (m : Mem) : Nat → Nat
+  | 0 => Mem.first base
+  | k + 1 =>
+    let t := Mem.top base m k
+    match m[k]? with
+    | some o => max t (Mem.past (o.addr.getD t) o.bytes.size)
+    | none => t
+
+/-- The address of object `b`: the one it carries, or else the first free address above the
+objects before it. For a memory in which no object carries an address, each allocation reserves
+`16 * (n / 16 + 1)` bytes, dead ones included: the bump layout. -/
+def Mem.addrOf (base : Nat) (m : Mem) (b : Nat) : Nat :=
+  match m[b]? with
+  | some o => o.addr.getD (Mem.top base m b)
+  | none => Mem.top base m b
+
+/-- The address of object `b` in `m`, from `E.addrBase`. -/
+def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat := Mem.addrOf E.addrBase m b
 
 /-! ## Blocks and fuel -/
 
@@ -566,7 +632,8 @@ The uses of a pointer other than copying it. -/
 /-- A use of `p` other than copying it (`what` names it): UB for a pointer into an object whose
 lifetime ended (C11 6.2.4p2: its value became indeterminate), a pointer without provenance
 (`inttoptr`: stricter than C, TS 6010 lets it pick up one), an invalid one (changed in place:
-stricter than C and TS 6010). -/
+stricter than C and TS 6010). The one use that a quirk defines is `==` and `!=` of a dead pointer
+(`cmpOperand`, quirk `cmpDeadPtr`); every other use is UB whatever the quirks. -/
 def usable (p : Ptr) (what : String) : M Unit := do
   match p with
   | .null | .fn _ => pure ()
@@ -588,18 +655,74 @@ def Usable (m : Mem) : Ptr → Prop
   | .noprov => False
   | .invalid => False
 
-/-- `icmp eq` of pointers (C11 6.5.9p6): any two may be compared; two pointers are equal if both
-are null, or point to the same byte of one object, or are one function. -/
-def ptrEq (a b : Ptr) : M (Bits 1) := do
-  usable a "comparison"
-  usable b "comparison"
-  pure (Bits.ofBool (a == b))
+/-- Whether `p` points into an object whose lifetime ended in `m` (C11 6.2.4p2). A pointer to no
+object, null, a function pointer, a pointer without provenance and an invalid one do not. -/
+def Ptr.dead (p : Ptr) (m : Mem) : Bool :=
+  match p with
+  | .mem b _ =>
+    match m[b]? with
+    | some obj => !obj.live
+    | none => false
+  | _ => false
+
+/-- The address of a pointer into an object of `m`, dead or alive: the object's address
+(`Env.addr`) plus the offset, as `ptrtoint` computes it, without `ptrtoint`'s other checks. A
+pointer that is no pointer into an object has none. -/
+def Ptr.addr? (p : Ptr) (E : Env) (m : Mem) : Option Int :=
+  match p with
+  | .mem b o =>
+    match m[b]? with
+    | some _ => some ((E.addr m b : Nat) + o)
+    | none => none
+  | _ => none
+
+/-- An operand of `==` or `!=` (C11 6.5.9): a null pointer, a function pointer, or a pointer into
+a live object; a pointer into an object whose lifetime ended is UB (C11 6.2.4p2) unless the quirk
+`cmpDeadPtr` is on, and a pointer without provenance or an invalid one is UB whatever the
+quirks. -/
+def cmpOperand (E : Env) (p : Ptr) : M Unit :=
+  match p with
+  | .mem b _ => do
+    match (← get)[b]? with
+    | some obj =>
+      if obj.live || E.quirks.cmpDeadPtr then pure ()
+      else ub "comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2; \
+        defined under quirk cmpDeadPtr)"
+    | none => ub "comparison of a pointer to no object"
+  | _ => usable p "comparison"
+
+/-- Whether two pointers have the same address in `m`: both point into objects of `m` (dead or
+alive) at the same address. Null and a function pointer have none, so a pointer into an object
+is unequal to them. -/
+def Ptr.sameAddr (E : Env) (m : Mem) (p q : Ptr) : Bool :=
+  match p.addr? E m, q.addr? E m with
+  | some x, some y => x == y
+  | _, _ => false
+
+/-- Whether two accepted operands of `==` are equal in `m`. Two pointers into live objects, null
+or function pointers are equal if both are null, or point to the same byte of one object, or are
+one function (C11 6.5.9p6). With a dead pointer among them (only under the quirk `cmpDeadPtr`)
+the addresses compare (`Ptr.sameAddr`): a dead pointer is unequal to null and to a function
+pointer, and equal to a pointer into an object (dead or alive) at the same address. -/
+def ptrSame (E : Env) (m : Mem) (p q : Ptr) : Bool :=
+  if p.dead m || q.dead m then p.sameAddr E m q else p == q
+
+/-- `icmp eq` of pointers (C11 6.5.9p6): any two pointers that may be used may be compared; two
+pointers are equal if both are null, or point to the same byte of one object, or are one function.
+A pointer into an object whose lifetime ended is UB (C11 6.2.4p2), unless
+`E.quirks.cmpDeadPtr` is on: then the addresses are compared (`ptrSame`). -/
+def ptrEq (E : Env) (a b : Ptr) : M (Bits 1) := do
+  cmpOperand E a
+  cmpOperand E b
+  let m ← get
+  pure (Bits.ofBool (ptrSame E m a b))
 
 /-- `icmp ne` of pointers (C11 6.5.9p6), as `ptrEq`. -/
-def ptrNe (a b : Ptr) : M (Bits 1) := do
-  usable a "comparison"
-  usable b "comparison"
-  pure (Bits.ofBool (a != b))
+def ptrNe (E : Env) (a b : Ptr) : M (Bits 1) := do
+  cmpOperand E a
+  cmpOperand E b
+  let m ← get
+  pure (Bits.ofBool (!ptrSame E m a b))
 
 /-- A relational `icmp` of pointers, signed or not (C11 6.5.8p5): both must point into the same
 object, else UB; null and functions are in no object. -/
@@ -637,6 +760,62 @@ def ptrtoint (E : Env) (w : Nat) (p : Ptr) : M (Bits w) := do
 pointer: any use of it but copying is UB (stricter than C, whose TS 6010 gives it the provenance
 of an exposed object; C11 6.3.2.3p5 leaves the result implementation-defined). -/
 def inttoptr {w : Nat} (_ : Bits w) : M Ptr := pure .noprov
+
+/-! ## Placements
+
+A placement is where an allocator puts a new object: the address of an object of `n` bytes
+allocated into the memory `m`. `Libc.mallocAt` records the address in the new block (`Obj.addr`),
+so it stays the block's address after `free`, and a later allocation may be given it.
+`Placement.Guarantee` says what C guarantees about a new address, and only among the objects that
+are live: a dead object's address is free to reuse. `Placement.Ok E P` says that `P` always meets
+it. A theorem takes the memory as it is, with whatever addresses its objects carry, so it holds
+however the allocator reuses memory; a theorem that needs a fact about addresses states it. -/
+
+/-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
+abbrev Placement := Mem → Nat → Nat
+
+namespace Placement
+
+/-- The bump layout: above every object so far, dead ones included, so an address is never
+reused. -/
+def fresh (base : Nat) : Placement := fun m _ => Mem.top base m m.size
+
+/-- A layout that reuses freed memory: just above the objects that are live, so the address of the
+last block freed is the next block's. -/
+def reuse (base : Nat) : Placement := fun m _ =>
+  (List.range m.size).foldl (fun t b =>
+    match m[b]? with
+    | some o => if o.live then max t (Mem.past (Mem.addrOf base m b) o.bytes.size) else t
+    | none => t) (Mem.first base)
+
+/-- What C guarantees about the address `a` of a new object of `n` bytes, among the objects of `m`
+that are live (and nothing about the dead ones, whose addresses it may take):
+* `nonzero`: not 0, which is null's;
+* `aligned`: a multiple of 16, the alignment the bridge gives every object;
+* `fits`: the object, and the address one past its end, lie within the 64-bit space;
+* `separate`: from each live object it is disjoint, one past the end included: no overlap, and a
+  one-past pointer never equals the address of another object (the gap that excludes adjacency
+  under C11 6.5.9p6). -/
+structure Guarantee (E : Env) (m : Mem) (n a : Nat) : Prop where
+  nonzero : 0 < a
+  aligned : a % 16 = 0
+  fits : a + n < 2 ^ 64
+  separate : ∀ b obj, m[b]? = some obj → obj.live = true →
+    a + n < E.addr m b ∨ E.addr m b + obj.bytes.size < a
+
+/-- A memory with room for another object of `n` bytes: everything so far lies in the lower
+quarter of the 64-bit space, so a placement that finds an address above it still fits. -/
+def Room (E : Env) (m : Mem) (n : Nat) : Prop :=
+  E.addrBase < 2 ^ 62 ∧ n < 2 ^ 62 ∧
+    ∀ b obj, m[b]? = some obj → E.addr m b + obj.bytes.size < 2 ^ 62
+
+/-- `P` meets everything C guarantees: whatever the memory and the size, while there is room, the
+address it gives is one C allows (`Guarantee`), among the objects that are live. It says nothing
+of the dead ones, so it does not rule out reuse. -/
+def Ok (E : Env) (P : Placement) : Prop :=
+  ∀ m n, Room E m n → Guarantee E m n (P m n)
+
+end Placement
 
 /-! ## Integer arithmetic -/
 

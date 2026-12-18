@@ -349,6 +349,10 @@ def slot : Mem := Id.run do
                  callExt E "f" [.ptr p]) "invalid pointer" slot
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
                  Libc.free p) "invalid pointer" slot
+-- stored back and loaded again, it is still invalid, so dereferencing it is UB
+#guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
+                 storePtr p (.mem 1 0) 8; let q ← loadPtr (.mem 1 0) 8; load 8 q 1)
+  "invalid pointer" slot
 -- the same byte stored back unchanged keeps the pointer valid (the nearest case that does not fire)
 #guard runs (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1
                 let p ← loadPtr (.mem 2 0) 8
@@ -524,5 +528,23 @@ def constant (writable : Bool) : Mem :=
 -- A call through a pointer that is a function's, and one that is not.
 #guard fires (callInd E (.mem 0 0) []) "is no function's" two
 #guard runs (callInd E (.fn "g") [])
+
+/-! ### `memset` -/
+
+-- `n` copies of the byte, with its mask ...
+#guard (value (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 4)
+                  load 32 p 4)) == some (i32 0x07070707)
+#guard (value (do let p ← alloca 4; memset p hi8 (Bits.ofBitVec 4); load 8 (← gep p [2]) 1))
+  == some hi8
+-- ... the length may not have an undefined bit, and it is an access like any other.
+#guard fires (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.undef 0))
+  "length of a memset"
+#guard fires (do let p ← alloca 4; memset p (Bits.ofBitVec (7 : BitVec 8)) (Bits.ofBitVec 5))
+  "out of bounds"
+-- A `memset` over a byte of a stored pointer changes the pointer in place; over none, it does not.
+#guard (value (do memset (.mem 2 3) (Bits.ofBitVec (0 : BitVec 8)) (Bits.ofBitVec 1)
+                  loadPtr (.mem 2 0) 8) slot) == some Ptr.invalid
+#guard (value (do memset (.mem 2 3) (Bits.ofBitVec (0 : BitVec 8)) (Bits.ofBitVec 0)
+                  loadPtr (.mem 2 0) 8) slot) == some (Ptr.mem 0 2)
 
 end Bzip2.Bridge.Rules

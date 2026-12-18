@@ -77,7 +77,7 @@ theorem io_mem : Io mem := by
   subst hs1
   exact ⟨_, rfl, rfl⟩
 
-/-- `env` meets `Callees` for every `errcode`, with `Io` as above. -/
+/-- `withResult v` meets `Callees` for every `errcode` and every result mask. -/
 theorem callees (arg : BitVec 32) (v : Bits 32) : Callees (withResult v) Io arg where
   version := by
     have h : (withResult v).call "BZ2_bzlibVersion" = Fn.BZ2_bzlibVersion.entry base 1 := rfl
@@ -130,9 +130,9 @@ def outcome (fuel : Nat) (arg : BitVec 32) : Option Stop := outcomeIn mem fuel a
 
 `fprintf` is a `callExt`, which rejects an argument that is a pointer that may not be used (one
 into an object whose lifetime ended, an invalid one) before the `Env` sees it, so no `Env` can make
-those calls return. A memory where `Io` and `StderrHolds` do not hold, because the stream `stderr`
-holds has ended or `stderr` was changed in place, gives undefined behaviour at the first call;
-`outcome 3 1007` and `outcome 2 1001` above are the same runs in `mem`, where they hold. -/
+those calls return. In `memDead` the slot still satisfies `StderrHolds`, but `Io` fails.
+In `memChanged` the slot fails `StderrHolds`. Both runs stop at the first call.
+The same calls in `mem` reach `exit(3)` as checked above. -/
 
 /-- `mem` after the stream's lifetime ended: object 1 is dead, and `stderr` still holds its
 address. -/

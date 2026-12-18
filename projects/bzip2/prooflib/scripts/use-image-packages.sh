@@ -6,8 +6,16 @@
 # (scripts/rebuild.sh; 2.4 GB). The fleet runs it at the start of every attempt (`prepare`);
 # check-task.sh and verify.sh run it too. Outside the image it does nothing: scripts/rebuild.sh
 # makes vendor/ there.
+#
+# With PROOFLIB_ENGINE set (scripts/engine-check.sh), vendor/code-verification points at that
+# checkout of code-verification instead, whatever its commit.
 set -eu
 cd "$(dirname "$0")/.."
+if [ -n "${PROOFLIB_ENGINE:-}" ]; then
+  mkdir -p vendor
+  ln -sfn "$PROOFLIB_ENGINE" vendor/code-verification
+  exit 0
+fi
 image=/opt/code-verification
 commit=d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979
 [ -d "$image" ] || exit 0

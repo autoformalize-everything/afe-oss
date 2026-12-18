@@ -89,11 +89,11 @@ What the operations mean (`Semantics.lean`; the rules, in `README.md`, "The sema
   inserts it where a `Bits N` is expected, so a theorem can say `(BitVec.ofNat 32 n)` for a
   label argument or a result. Every pointer is `Ptr` (`.null`, `.mem obj off` with a byte offset,
   `.fn name`, and `.noprov` and `.invalid`, which can only be copied).
-- **Memory:** an array of objects (`Obj`), each an array of `Byte`s (`.val v`: all bits defined,
-  `.undef`: none, `.part v d`: some, `.frag p i`: a stored pointer's byte), with a kind, `live`
-  and `writable`. Integers are little-endian. A new object (`alloca`, `malloc`) is all `.undef`:
-  a proof about memory a function has not written yet says so (`Byte.undef`), and a load of it
-  is only a value in the proof after something wrote it.
+- **Memory.** An `Obj` has bytes, a kind, `live` and `writable`. A `Byte` is `.val` (defined),
+  `.part` (masked), `.undef`, `.address` (a byte of a tagged address integer) or `.frag` (a pointer
+  fragment). Integers are little-endian. New stack and heap objects start all `.undef`.
+  Loads and stores preserve masks. An integer load rejects pointer fragments. A raw `Byte`
+  can carry them unchanged from `loadByte` to `storeByte`.
 - **Accesses:** `gep p [offsets]` adds byte offsets the lifter computed from the types; struct
   fields are constants, array indices `i.index * size` (`index` is UB for an undefined bit).
   `load w p align`, `store v p align`, `loadPtr`, `storePtr`, `loadByte` (an `i8` load that is

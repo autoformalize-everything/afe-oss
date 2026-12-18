@@ -39,8 +39,11 @@
      `decoder: the oracle differs from the decoder and libpng`   (libpng agrees with the decoder)
      `decoder: the three differ`                                 (libpng agrees with neither)
      `decoder: the reference application failed`                 (LIBPNG_APP_FAILED)
+   A crash of either Lean call (a sanitizer's report, such as a stack overflow) is a finding as
+   well; the harness gives the report room to complete (ALT_STACK_SIZE below).
    The custom mutator is png_custom_mutate (fuzz/ffi/png_mutator.h), which repairs the CRCs a
    mutation breaks and mutates the image data under a valid zlib stream. */
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,11 +63,29 @@ extern lean_object *initialize_libpng_Png_Ffi_Unit_Decoder(uint8_t builtin);
 extern lean_object *png_decoder_lean_decoder(lean_object *input);
 extern lean_object *png_decoder_lean_oracle(lean_object *input);
 
+/* The alternate signal stack the harness installs once the Lean runtime has started. The
+   runtime's start (png_ffi_init) leaves one of 8 kB in place of AddressSanitizer's 32 kB (as
+   sigaltstack reports them before and after unit_init), and on a stack overflow in the Lean code
+   (a loop that is not tail recursive, over a long list) ASan's report overflows that one in turn:
+   the process dies of a second SIGSEGV before libFuzzer has written the input to build/artifacts/.
+   With this stack the report completes and the input is kept. */
+#define ALT_STACK_SIZE (4u << 20)
+
+/* The memory of that stack, kept for the life of the process (and seen by LeakSanitizer). */
+static void *alt_stack;
+
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
+    stack_t ss = {0};
+
     (void)argc;
     (void)argv;
     unit_init(initialize_libpng_Png_Ffi_Unit_Decoder);
+    alt_stack = malloc(ALT_STACK_SIZE);
+    ss.ss_sp = alt_stack;
+    ss.ss_size = ALT_STACK_SIZE;
+    if (alt_stack == NULL || sigaltstack(&ss, NULL) != 0)
+        unit_fail("decoder: cannot install the alternate signal stack");
     return 0;
 }
 

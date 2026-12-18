@@ -1,9 +1,11 @@
 function = "add_pair_to_block"
 level = "L4"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.add_pair_to_block.add_pair_to_block_spec",
   "Bzip2.Bridge.Fn.add_pair_to_block.add_pair_to_block_refines",
   "Bzip2.Bridge.Fn.add_pair_to_block.entry_spec",
+  "Bzip2.Bridge.Fn.add_pair_to_block.add_pair_to_block_stack",
 ]
 oracle = "Bzip2.Oracle.Compress.Blocks.addPairToBlock"
 preconditions = [
@@ -18,6 +20,7 @@ preconditions = [
   "nblock + (len if len <= 3, else 5) < 2^31, so nblock++ does not overflow",
   "E.glob 'BZ2_crc32Table' is byte tof, a multiple of 4, of a live object other than s's (it may be the block's), whose 1024 bytes from tof hold the 256 entries of the Oracle's table Bzip2.Oracle.Crc.table, 32-bit little-endian (Table, fn/add_pair_to_block/Layout.lean); table_of_obj (fn/add_pair_to_block/CrcTable.lean) proves this for the library's own global, laid out by Link.lean's globalAddr and globalMem",
   "entry_spec only: fuel >= fuelBound = 515 blocks (add_pair_to_block_refines and add_pair_to_block_spec need no fuel hypothesis: they give a k <= 515 that suffices with any fuel on top)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and add_pair_to_block_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true

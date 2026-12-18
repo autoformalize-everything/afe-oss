@@ -22,7 +22,14 @@ the function's directory:
   `oracle`; at L4 one of them also mentions a `Bzip2.Spec` constant: the level is the strict
   theorems', a theorem under a quirk is extra and never a substitute; from L3 up each function in
   `uses` has a results record at L2 or above (L1 for a callee that oracle-map.tsv gives no Oracle
-  function).
+  function);
+* the stack (bridge/README.md, "The stack"): from L1 up the record has `stack = X` (bytes) and
+  lists `<f>_stack`, a theorem about the lifted function that mentions `Stop.stack` and
+  `Mem.stackUse`, whose statement takes exactly one `StackRoom E m X` with the numeral `X` and no
+  other hypothesis, except one `Env.CallsFit` if the function makes calls (the calls it makes use
+  no stack of their own); and each of the record's theorems takes `StackRoom E m X` with that
+  `X`: once for every conclusion it states (every conjunct, once the statement's binders are
+  opened, a `Spec` it names included).
 Each failure is printed on a line starting with `check-task: FAIL`.
 
 Options, for the tests of this check (bridge/tests/run-checks.sh): `--results DIR` reads the
@@ -60,7 +67,7 @@ def oracleless(f: str) -> bool:
 
 FIELDS = {"function": str, "level": str, "theorems": list, "oracle": str, "preconditions": list,
           "uses": list, "blocked": str, "notes": str}
-OPTIONAL = {"terminates": bool, "quirks": list}
+OPTIONAL = {"terminates": bool, "quirks": list, "stack": int}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 # Lean source, put before the `#eval` of the theorems. A statement
@@ -108,6 +115,58 @@ def quirkShape (fields calls : Array Name) (type : Expr) : MetaM (List Name × N
     return (hyps, other, hasCall (fun _ => true) && !hasCall fun env => !envs.contains env)
 """ % {"Q": QUIRKS}
 
+# Lean source, put before the `#eval` of the theorems: the `StackRoom` hypotheses of a statement.
+LEAN_STACK_SHAPE = """
+open Lean in
+def stackNum (e : Expr) : String :=
+  match e.nat? with
+  | some n => toString n
+  | none => match e.rawNatLit? with
+    | some n => toString n
+    | none => "?"
+
+open Lean Meta in
+def stackRooms (xs : Array Expr) : MetaM (List String) := do
+  let mut r := []
+  for x in xs do
+    let t ← instantiateMVars (← inferType x)
+    if t.getAppFn.isConstOf `Bzip2.Bridge.StackRoom && t.getAppNumArgs == 3 then
+      r := r ++ [stackNum (t.getArg! 2)]
+  return r
+
+-- The conclusions of a statement, each with the numerals of the `StackRoom` hypotheses that
+-- bind it: the binders are opened (a definition at the head, as `Spec`, is unfolded), and a
+-- conjunction gives one conclusion for each conjunct.
+open Lean Meta in
+partial def stackLeaves (acc : List String) (type : Expr) : MetaM (List (List String)) :=
+  forallTelescopeReducing type fun xs body => do
+    let here := acc ++ (← stackRooms xs)
+    let body ← whnf body
+    if body.isAppOfArity ``And 2 then
+      return (← stackLeaves here (body.getArg! 0)) ++ (← stackLeaves here (body.getArg! 1))
+    else
+      return [here]
+
+-- The hypotheses of a statement as it is written: the numerals of its `StackRoom`s, the number
+-- of `Env.CallsFit` and of other propositions.
+open Lean Meta in
+def stackBinders (type : Expr) : MetaM (List String × Nat × Nat) :=
+  forallTelescope type fun xs _ => do
+    let mut rooms := []
+    let mut fits := 0
+    let mut other := 0
+    for x in xs do
+      let t ← instantiateMVars (← inferType x)
+      if ← isProp t then
+        if t.getAppFn.isConstOf `Bzip2.Bridge.StackRoom && t.getAppNumArgs == 3 then
+          rooms := rooms ++ [stackNum (t.getArg! 2)]
+        else if t.getAppFn.isConstOf `Bzip2.Bridge.Env.CallsFit then
+          fits := fits + 1
+        else
+          other := other + 1
+    return (rooms, fits, other)
+"""
+
 failures: list[str] = []
 
 
@@ -140,6 +199,9 @@ def record(f: str) -> dict | None:
     for k, t in OPTIONAL.items():  # optional: `terminates` is trial/CONTRACT.md section 8's
         if k in rec and not isinstance(rec[k], t):
             fail(f"{path.name}: `{k}` is not a {t.__name__}")
+    if "stack" in rec and isinstance(rec["stack"], int) and (
+            isinstance(rec["stack"], bool) or rec["stack"] < 0):
+        fail(f"{path.name}: `stack` is not a number of bytes (a natural number)")
     if isinstance(rec.get("quirks"), list) and not all(isinstance(q, str) for q in rec["quirks"]):
         fail(f"{path.name}: `quirks` is not a list of strings")
     if rec.get("function") != f:
@@ -151,6 +213,61 @@ def record(f: str) -> dict | None:
 
 def level(rec: dict) -> int:
     return LEVELS.index(rec["level"]) if rec.get("level") in LEVELS else -1
+
+
+def makes_calls(f: str) -> bool:
+    """The lifted code of f calls another function (`callExt`, `callInd` or `E.call`)."""
+    src = (BRIDGE / "fn" / f / "Lifted.lean").read_text()
+    return re.search(r"\bcallExt\b|\bcallInd\b|\bE\.call\b", src) is not None
+
+
+def check_stack(f: str, rec: dict, thms: list[str], lifted: list[str],
+                leaves: dict[str, list[list[str]]],
+                stackthm: tuple[str, set[str], list[str], int, int, set[str]] | None) -> None:
+    """The stack bound (bridge/README.md, "The stack"): the record's `stack`, the theorem
+    `<f>_stack`, and the `StackRoom` hypothesis of each of the record's theorems."""
+    stk = f"Bzip2.Bridge.Fn.{f}.{f}_stack"
+    x = rec.get("stack")
+    if not isinstance(x, int) or isinstance(x, bool):
+        fail(f"level {rec['level']} with no `stack` (the bytes of stack objects the function "
+             "needs: the numeral in its `<f>_stack` theorem)")
+        x = None
+    if stk not in thms:
+        fail(f"theorems: the record does not list {stk} (a function with a results record proves "
+             "its stack bound)")
+    if stackthm is None or stackthm[0] == "missing":
+        fail(f"{stk}: missing")
+    else:
+        kind, axs, rooms, fits, other, used = stackthm
+        if kind != "theorem":
+            fail(f"{stk}: {kind}")
+        else:
+            if axs - AXIOMS:
+                fail(f"{stk} rests on {', '.join(sorted(axs - AXIOMS))}")
+            if not used.intersection(lifted):
+                fail(f"{stk}: its statement is not about the lifted {f} "
+                     f"(Bzip2.Bridge.Fn.{f}.lifted or .entry)")
+            for c in ("Bzip2.Bridge.Stop.stack", "Bzip2.Bridge.Mem.stackUse"):
+                if c not in used:
+                    fail(f"{stk}: its statement does not mention {c}: it must say that the run "
+                         "never stops with `Stop.stack` and leaves `Mem.stackUse` as it was")
+            if len(rooms) != 1:
+                fail(f"{stk}: it must take exactly one `StackRoom E m X` (it takes {len(rooms)})")
+            elif x is not None and rooms[0] != str(x):
+                fail(f"{stk}: its StackRoom is for {rooms[0]} bytes, the record's `stack` is {x}")
+            if other:
+                fail(f"{stk}: {other} hypothesis(es) other than `StackRoom` and `Env.CallsFit`")
+            if fits != (1 if makes_calls(f) else 0):
+                fail(f"{stk}: it takes {fits} `Env.CallsFit` hypothesis(es), and the function "
+                     f"{'makes calls (one is needed)' if makes_calls(f) else 'makes no call (none is allowed)'}")
+    for t in thms:
+        for conclusion in leaves.get(t, []):
+            if x is None:
+                break
+            if conclusion != [str(x)]:
+                fail(f"{t}: every conclusion it states must take exactly one `StackRoom` for the "
+                     f"record's `stack` = {x} bytes (one takes {conclusion or 'none'})")
+                break
 
 
 def check(f: str, rebuild: bool = True) -> None:
@@ -211,8 +328,9 @@ def check(f: str, rebuild: bool = True) -> None:
     names = ", ".join(f"`{t}" for t in thms)
     lifted = [f"Bzip2.Bridge.Fn.{f}.{name}" for name in ("lifted", "entry")]
     calls = ", ".join(f"`{n}" for n in lifted)
+    stk = f"Bzip2.Bridge.Fn.{f}.{f}_stack"
     lean.write_text("\n".join(["import Lean", f"import {QUIRKS}"] + [f"import {m}" for m in mods] +
-                              [LEAN_QUIRK_SHAPE, "",
+                              [LEAN_QUIRK_SHAPE, LEAN_STACK_SHAPE, "",
         "open Lean Elab Command in",
         "#eval show CommandElabM Unit from do",
         "  let env ← getEnv",
@@ -227,6 +345,16 @@ def check(f: str, rebuild: bool = True) -> None:
         f"      let (hyps, other, quantified) ← liftTermElabM <| quirkShape fields #[{calls}] ci.type",
         '      IO.println s!"check-task-thm {n} {kind} axioms {axs.toList} uses {ci.type.getUsedConstants.toList}"',
         '      IO.println s!"check-task-quirks {n} hyps {hyps} other {other} quantified {quantified}"',
+        "      let leaves ← liftTermElabM <| stackLeaves [] ci.type",
+        '      IO.println s!"check-task-stack {n} leaves {leaves}"',
+        f"  match env.find? `{stk} with",
+        f'  | none => IO.println s!"check-task-stackthm {stk} missing"',
+        "  | some ci =>",
+        '    let kind := if ci matches .thmInfo _ then "theorem" else "not-a-theorem"',
+        f"    let axs ← liftCoreM (Lean.collectAxioms `{stk})",
+        "    let (rooms, fits, other) ← liftTermElabM <| stackBinders ci.type",
+        f'    IO.println s!"check-task-stackthm {stk} {{kind}} axioms {{axs.toList}} rooms {{rooms}} '
+        'fits {fits} other {other} uses {ci.type.getUsedConstants.toList}"',
         "",
     ]))
     if not run(["lake", "env", "lean", str(lean)], build / "theorems.log"):
@@ -258,6 +386,21 @@ def check(f: str, rebuild: bool = True) -> None:
         if m:
             states[m.group(1)] = ([x.strip() for x in m.group(2).split(",") if x.strip()],
                                   int(m.group(3)), m.group(4) == "true")
+    leaves: dict[str, list[list[str]]] = {}  # theorem -> the StackRoom numerals of each conclusion
+    stackthm: tuple[str, set[str], list[str], int, int, set[str]] | None = None
+    for ln in (build / "theorems.log").read_text().splitlines():
+        m = re.match(r"check-task-stack (\S+) leaves \[(.*)\]$", ln)
+        if m:
+            leaves[m.group(1)] = [[x.strip() for x in g.split(",") if x.strip()]
+                                  for g in re.findall(r"\[([^\[\]]*)\]", m.group(2))]
+        m = re.match(r"check-task-stackthm (\S+) (missing|theorem|not-a-theorem)"
+                     r"(?: axioms \[(.*?)\] rooms \[(.*?)\] fits (\d+) other (\d+) "
+                     r"uses \[(.*)\])?$", ln)
+        if m:
+            stackthm = (m.group(2), {x.strip() for x in (m.group(3) or "").split(",") if x.strip()},
+                        [x.strip() for x in (m.group(4) or "").split(",") if x.strip()],
+                        int(m.group(5) or 0), int(m.group(6) or 0),
+                        {x.strip() for x in (m.group(7) or "").split(",") if x.strip()})
     oracle = rec.get("oracle", "")
     strict = []   # (theorem, constants) of the theorems that mention no quirk
     needed: dict[str, list[str]] = {}  # quirk -> the theorems whose statements mention it
@@ -301,6 +444,8 @@ def check(f: str, rebuild: bool = True) -> None:
             fail(f"quirks: {ts[0]} needs the quirk {q}, which the record does not list")
     if len(set(listed)) != len(listed):
         fail("quirks: a quirk is listed twice")
+    if lv >= 1:
+        check_stack(f, rec, thms, lifted, leaves, stackthm)
     # the level is the strict theorems': a theorem under a quirk is extra, never a substitute
     if lv >= 1 and thms and not strict:
         fail(f"level {rec['level']} with no theorem that holds without a quirk")

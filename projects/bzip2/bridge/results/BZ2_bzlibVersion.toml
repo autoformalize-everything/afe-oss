@@ -1,16 +1,19 @@
 function = "BZ2_bzlibVersion"
 level = "L1"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzlibVersion.bzlibVersion_safe",
   "Bzip2.Bridge.Fn.BZ2_bzlibVersion.bzlibVersion_returns",
   "Bzip2.Bridge.Fn.BZ2_bzlibVersion.bzlibVersion_version",
   "Bzip2.Bridge.Fn.BZ2_bzlibVersion.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzlibVersion.BZ2_bzlibVersion_stack",
 ]
 oracle = ""
 preconditions = [
   "none for the top theorems, bzlibVersion_returns and bzlibVersion_safe: they have no hypotheses, and hold for every Env E, every memory m and any fuel from 1 up. The function takes void (bzlib.c:1369), calls nothing, and reads and writes no memory; its result is E.glob \"bzlib.c:.str.5\", whatever address E gives BZ_VERSION's literal",
   "entry_spec only: the call passes no arguments (Spec's Pre is args = []), as the library's one call does (fn/BZ2_bz__AssertH__fail/Lifted.lean:56, E.call \"BZ2_bzlibVersion\" []); and fuel >= 1, for the one block",
   "bzlibVersion_version only: E.glob = globalAddr Globals.all ext, for any ext: the library's globals at the addresses the differential test of the linked library gives them (bridge/tests/RunLibrary.lean:16-18), the C library's own globals (stderr, stdin, stdout) anywhere. What it says of the bytes is about the memory the globals start as, globalMem Globals.all ext (bridge/tests/RunLibrary.lean:112)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and BZ2_bzlibVersion_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true

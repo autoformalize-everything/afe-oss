@@ -1,9 +1,11 @@
 function = "BZ2_hbMakeCodeLengths"
 level = "L4"
+stack = 5216
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths.hbMakeCodeLengths_spec",
   "Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths.hbMakeCodeLengths_refines",
   "Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths.BZ2_hbMakeCodeLengths_stack",
 ]
 oracle = "Bzip2.Oracle.Compress.Huffman.makeCodeLengths"
 preconditions = [
@@ -16,6 +18,7 @@ preconditions = [
   "hbMakeCodeLengths_spec (the top theorem): maxLen = 17, as sendMTFValues passes it (compress.c:450-451)",
   "hbMakeCodeLengths_refines and entry_spec: 15 <= maxLen < 2^31 in place of maxLen = 17 (the Oracle's proof that the outer loop ends, Bzip2.Proofs.Huffman.Outer.body_yield, needs maxLen >= 15; the C loops forever when alphaSize > 2^maxLen)",
   "entry_spec only: fuel >= fuelBound = 1034 + 1500600 * (2^22 + 259) blocks, enough for every call that meets the preconditions",
+  "Stack: StackRoom E m 5216. The function's three local arrays (1040 and two of 2064 bytes) take 1056 + 2080 + 2080 = 5216 bytes as the layout reserves them (each size rounded up to a multiple of 16, with a gap); the other theorems hold for every placement that meets C's guarantees, and their final memory has the three arrays dead at the addresses the placement gave them. BZ2_hbMakeCodeLengths_stack says 5216 bytes are all the run needs and the least that do (Example.lean). BZ2_hbMakeCodeLengths_stack also takes Env.CallsFit for its call of BZ2_bz__AssertH__fail: an Env's call can itself stop with Stop.stack, so the bound is for calls that use no stack of their own (room 0) and leave the live stack objects as they were; the library functions called here (their own *_stack theorems, X = 0) are such calls.",
 ]
 uses = []
 terminates = true

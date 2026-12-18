@@ -1,9 +1,11 @@
 function = "mainGtU"
 level = "L4"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.mainGtU.mainGtU_refines",
   "Bzip2.Bridge.Fn.mainGtU.mainGtU_correct",
   "Bzip2.Bridge.Fn.mainGtU.entry_spec",
+  "Bzip2.Bridge.Fn.mainGtU.mainGtU_stack",
 ]
 oracle = "_private.Bzip2.Oracle.Compress.MainSort.0.Bzip2.Oracle.Compress.MainSort.gt"
 preconditions = [
@@ -17,6 +19,7 @@ preconditions = [
   "the decrements of *budget do not overflow: -2^31 <= (gt block quadrant n i1 i2 budget).2, the budget the Oracle leaves ((*budget)-- is a signed decrement, blocksort.c:464). It is exactly the condition for the lifted run to have no overflow, and by gt_budget (fn/mainGtU/Oracle.lean) it holds whenever budget >= -2^31 + (n + 8) / 8 + 1",
   "mainGtU_correct (L4) only: n = w.size >= 10000 for a block w (the main sort runs only then, blocksort.c:1044-1046); Ext w block (block is w followed by its first 34 bytes, blocksort.c:795-796); QuadOk w quadrant (n + 34 values, the last 34 copies of the first 34, and of two places with the same byte, the one with the smaller quadrant value starts the smaller rotation, proofs/Bzip2/Proofs/Compress/MainSort/Basic.lean:75); i1 = x + d and i2 = y + d with x < n, y < n and d <= 15; and the rotations of w at x and y agree on their first d bytes (pre w d x = pre w d y)",
   "entry_spec only: fuel >= fuelBound = 17 * 2^28 + 49 blocks (mainGtU_refines and mainGtU_correct need no fuel hypothesis: they give a k <= 17 * (n / 8) + 49 that suffices with any fuel on top)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and mainGtU_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true

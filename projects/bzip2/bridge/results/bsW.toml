@@ -1,9 +1,11 @@
 function = "bsW"
 level = "L4"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.bsW.bsW_spec",
   "Bzip2.Bridge.Fn.bsW.bsW_refines",
   "Bzip2.Bridge.Fn.bsW.entry_spec",
+  "Bzip2.Bridge.Fn.bsW.bsW_stack",
 ]
 oracle = "Bzip2.Oracle.BitIO.BitWriter.writeBits"
 preconditions = [
@@ -17,6 +19,7 @@ preconditions = [
   "n is a natural number with 1 <= live % 8 + n <= 32: after bsNEEDW, bsLive is live % 8, and the shift 32 - bsLive - n of compress.c:76 must be 0 to 31 (a shift by 32 or more is UB in C and in Semantics.lean's shl); every call in compress.c has 1 <= n <= 24",
   "v < 2^n, as the C ors v in unmasked (compress.c:76) where the Oracle keeps the low n bits",
   "entry_spec only: fuel >= fuelBound = 11 blocks (bsW_refines and bsW_spec need no fuel hypothesis: they give a k <= 11 that suffices with any fuel on top)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and bsW_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true

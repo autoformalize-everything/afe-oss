@@ -1,10 +1,12 @@
 function = "BZ2_hbCreateDecodeTables"
 level = "L4"
+stack = 0
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_spec",
   "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.hbCreateDecodeTables_refines",
   "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables.BZ2_hbCreateDecodeTables_stack",
 ]
 oracle = "Bzip2.Oracle.Decompress.Huffman.createDecodeTables"
 preconditions = [
@@ -20,6 +22,7 @@ preconditions = [
   "the alphaSize length bytes overlap none of limit's 92 bytes, base's 92 bytes and perm's 4 * alphaSize bytes (perm may overlap limit or base)",
   "hbCreateDecodeTables_refines and entry_spec only, in place of the conditions above on alphaSize, the lengths, minLen and maxLen: alphaSize <= 258, every length <= 21 (base[length[i]+1], huffman.c:186), maxLen <= 21 (base[i+1], huffman.c:194), minLen a natural number below 2^31 - 1 (minLen + 1, huffman.c:198), minLen and maxLen otherwise arbitrary; perm needs room only for nPerm entries, the number of symbols whose length is in minLen..maxLen",
   "entry_spec only: fuel >= 24000",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and BZ2_hbCreateDecodeTables_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 blocked = ""

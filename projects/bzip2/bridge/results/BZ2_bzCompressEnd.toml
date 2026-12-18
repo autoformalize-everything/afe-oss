@@ -1,10 +1,12 @@
 function = "BZ2_bzCompressEnd"
 level = "L3"
+stack = 0
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_param_error",
   "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_refines",
   "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_stack",
   "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_param_error_dead_owner",
   "Bzip2.Bridge.Fn.BZ2_bzCompressEnd.BZ2_bzCompressEnd_dead_owner_passes",
 ]
@@ -19,6 +21,7 @@ preconditions = [
   "The lifted theorems allow arbitrary extra fuel above four blocks for parameter errors and eleven blocks for success. The entry contract requires at least eleven blocks.",
   "Quirk cmpDeadPtr, BZ2_bzCompressEnd_param_error_dead_owner (hypothesis E.quirks.cmpDeadPtr = true, and no other assumption about the quirks): the stream and its state are read as for BadParameter.wrongOwner, but the owner the state holds points into an object whose lifetime ended and its address (the object's address plus the offset, as ptrtoint computes it) differs from the stream's (BadParameterDead in fn/BZ2_bzCompressEnd/CmpDeadPtr.lean). The call returns BZ_PARAM_ERROR with memory unchanged. Without the quirk the same call is undefined behaviour (Example.lean:222), with it Example.lean:225-226 runs it.",
   "Quirk cmpDeadPtr, BZ2_bzCompressEnd_dead_owner_passes (hypothesis E.quirks.cmpDeadPtr = true): the owner is dead and its address is the stream's, because the allocator gave the stream the memory the original had (ClosePreDead: its reads are those of ClosePre except that the back pointer is the dead owner, plus owner.dead and the equal addresses), and the allocator contract (TeardownSpec) holds as for a live owner. Example.lean:229-230 runs it and 263-296 shows these premises hold on a memory, so the lemma is not vacuous. A dead workspace passes the comparison with null but its use as an external bzfree argument stays undefined (Example.lean:233-235).",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and BZ2_bzCompressEnd_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were. BZ2_bzCompressEnd_stack also takes Env.CallsFit for the free it makes through the stream's bzfree pointer: an Env's call can itself stop with Stop.stack, so the bound is for calls that use no stack of their own (room 0) and leave the live stack objects as they were; the library functions called here (their own *_stack theorems, X = 0) are such calls.",
 ]
 uses = []
 blocked = "L4 requires an existing Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Compress.close. The proofs tree has no such theorem for allocator teardown."

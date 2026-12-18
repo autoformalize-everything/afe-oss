@@ -1,9 +1,11 @@
 function = "BZ2_hbAssignCodes"
 level = "L4"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_correct",
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_refines",
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes_stack",
 ]
 oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
 preconditions = [
@@ -15,6 +17,7 @@ preconditions = [
   "0 <= minLen < 2^31, as a signed 32-bit value (minLen > maxLen is allowed: then nothing is written)",
   "0 <= maxLen <= 20",
   "every length L[i], i < alphaSize, is in [minLen, maxLen] (hbAssignCodes_correct only: hbAssignCodes_refines and entry_spec hold without it)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and BZ2_hbAssignCodes_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true

@@ -1,10 +1,12 @@
 function = "myfeof"
 level = "L1"
+stack = 0
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.myfeof.myfeof_safe",
   "Bzip2.Bridge.Fn.myfeof.myfeof_returns",
   "Bzip2.Bridge.Fn.myfeof.entry_spec",
+  "Bzip2.Bridge.Fn.myfeof.myfeof_stack",
 ]
 oracle = ""
 preconditions = [
@@ -21,6 +23,7 @@ preconditions = [
   be wholly undefined (lines 91-95). Neither call has to preserve memory.""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and myfeof_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were. myfeof_stack also takes Env.CallsFit for its two stdio calls (fgetc, ungetc): an Env's call can itself stop with Stop.stack, so the bound is for calls that use no stack of their own (room 0) and leave the live stack objects as they were; the library functions called here (their own *_stack theorems, X = 0) are such calls.",
 ]
 uses = []
 blocked = ""

@@ -147,7 +147,8 @@ theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32
   by_cases hz : p[k]! = 0
   · rw [walk_done p j k hz]
     refine ⟨1, by omega, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb272, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+      bb272,run_pure,
       toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega) _ hPk,
       hz, encP_zero, sle_zero_minus_one, Bool.false_eq_true, ↓reduceIte]
   · have hvk := hv k hz
@@ -156,7 +157,8 @@ theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32
       (by omega)
     refine ⟨c + 2, by omega, fun fuel => ?_⟩
     rw [show fuel + (c + 2) = fuel + c + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb272, bb277, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb272,
+      bb277,run_pure,
       toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega) _ hPk,
       encP_pos hz, sle_zero_ofNat32 p[k]! (by omega), ↓reduceIte, run_add_one32 j _ (by omega)]
     exact hrun fuel
@@ -170,7 +172,8 @@ theorem blk269 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : 
       (Step.run (step E) fuel (.bb272 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 0) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
         (flag8 fl) (BitVec.ofNat 32 (c + 1)))).run (St m lb ol LB H W P) := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb269, sle_ofNat32 (c + 1) α (by omega) hα, hc, decide_true,
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb269,
+    sle_ofNat32 (c + 1) α (by omega) hα, hc, decide_true,
     ↓reduceIte, run_pure]
   rfl
 
@@ -188,13 +191,15 @@ theorem blk282 (lo : Nat) (a15 : BitVec 32) (H W P : Nat → Option Nat) (mx c d
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol (LB.set! (lo + c) (.val (BitVec.ofNat 8 d))) H W P) := by
   by_cases hm : mx < d
-  · simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb282, run_bind, run_pure, setWidth_ofNat32,
+  · simp only [bits_simp, Bits.run_index, Bits.run_select, run_bind, run_step_succ, step,
+    bb282,run_pure, setWidth_ofNat32,
       run_sub_one32 (c + 1) _ (by omega) (by omega), Nat.add_sub_cancel,
       toInt_signExtend_ofNat32 c (by omega), gepL_St (LB := LB) hlb hol lo c (by omega),
       storeL_St hlb hol how (lo + c) hlo, slt_ofNat32 mx d hmx hd, hm, decide_true, ↓reduceIte,
       run_add_one32 (c + 1) _ hc]
     rfl
-  · simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb282, run_bind, run_pure, setWidth_ofNat32,
+  · simp only [bits_simp, Bits.run_index, Bits.run_select, run_bind, run_step_succ, step,
+    bb282,run_pure, setWidth_ofNat32,
       run_sub_one32 (c + 1) _ (by omega) (by omega), Nat.add_sub_cancel,
       toInt_signExtend_ofNat32 c (by omega), gepL_St (LB := LB) hlb hol lo c (by omega),
       storeL_St hlb hol how (lo + c) hlo, slt_ofNat32 mx d hmx hd, hm, decide_false,
@@ -234,7 +239,8 @@ theorem lengths_loop (lo : Nat) (H W P : Nat → Option Nat) (mx α N : Nat) (p 
     intro c L fl hc hL
     refine ⟨1, by omega, fun fuel => ?_⟩
     have hc' : ¬ c + 1 ≤ α := by omega
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb269, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb269,
+      sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
       decide_false, Bool.false_eq_true, ↓reduceIte, run_pure, List.range'_zero, List.foldl_nil]
     rw [show c = α by omega]
   | succ r ih =>

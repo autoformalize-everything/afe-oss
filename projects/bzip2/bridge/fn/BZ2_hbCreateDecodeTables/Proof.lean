@@ -200,11 +200,11 @@ theorem hbCreateDecodeTables_refines (E : Env) {m : Mem} {L : Array UInt8}
   unfold lifted
   rw [show fuel + (n1 + n2 + n3 + n4 + n5 + n6 + n7 + 3) =
     fuel + 1 + n7 + 1 + n6 + n5 + n4 + n3 + n2 + n1 + 1 by omega, run_step_succ]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb, run_pure]
+  simp only [bits_simp, step, bb, run_pure]
   rw [h1, h2, h3, h4, h5, h6, run_step_succ]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb96, run_bind, hadd, run_pure]
+  simp only [bits_simp, run_bind, step, bb96,hadd, run_pure]
   rw [h7, run_step_succ]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb115, run_pure, tablesMem_eq]
+  simp only [bits_simp, step, bb115, run_pure, tablesMem_eq]
 
 
 /-! ### L4: the Spec's tables -/

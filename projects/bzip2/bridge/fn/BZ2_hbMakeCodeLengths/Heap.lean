@@ -84,7 +84,8 @@ theorem up_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option Na
     rw [ures_yield w tmp hh zz hlt]
     refine ⟨k + 2, by omega, H', hH', fun fuel => ?_⟩
     rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb55, bb67, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb55,
+      bb67,run_pure,
       toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
       loadW_St tmp (by omega) _ hWt, run_ashr_one32 zz _ (by omega),
       toInt_signExtend_ofNat32 (zz / 2) (by omega), gepH_St (zz / 2) (by omega),
@@ -96,8 +97,8 @@ theorem up_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option Na
     exact hrun fuel
   · rw [ures_done w tmp hh zz hlt]
     refine ⟨1, by omega, H, hH, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb55, run_bind,
-      toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+      bb55,toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
       loadW_St tmp (by omega) _ hWt, run_ashr_one32 zz _ (by omega),
       toInt_signExtend_ofNat32 (zz / 2) (by omega), gepH_St (zz / 2) (by omega),
       loadH_St (zz / 2) (by omega) _ hHq, toInt_signExtend_ofNat32 hh[zz / 2]! (by omega),
@@ -128,7 +129,8 @@ theorem down1_child (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (H W P : Nat → Opt
     have hW0 := hW _ hq0
     refine ⟨3, le_rfl, fun fuel => ?_⟩
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb97, bb101, bb103, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_select, run_bind, run_step_succ,
+      step, bb97, bb101, bb103,run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
       slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false,
       Bool.false_eq_true, ↓reduceIte,
@@ -144,10 +146,11 @@ theorem down1_child (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (H W P : Nat → Opt
     unfold minChild
     by_cases hc : w[hh[zz * 2 + 1]!]! < w[hh[zz * 2]!]!
     · simp only [hc, hlt, and_self, decide_true, ↓reduceIte]
-    · simp only [hc, and_false, decide_false, Bool.false_eq_true, ↓reduceIte, Bool.false_eq_true]
+    · simp only [hc, and_false, decide_false, Bool.false_eq_true, ↓reduceIte]
   · refine ⟨2, by omega, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb97, bb101, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb97, bb101,run_pure,
+      run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
       slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true,
       ↓reduceIte]
@@ -175,7 +178,8 @@ theorem down1_loop (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (W P : Nat → Option
   by_cases h1 : n < zz * 2
   · rw [dres_done w n tmp hh zz (Or.inl h1)]
     refine ⟨1, by omega, H, hH, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb97, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb97,run_pure,
+      run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), h1, decide_true, ↓reduceIte]
   · obtain ⟨k1, hk1, hrun1⟩ := down1_child (E := E) (m := m) (lb := lb) (ol := ol) (LB := LB)
       a a15 a16 x04 i88 H W P hh w tmp n N zz hn hN hW hwlt hs hH (by omega)
@@ -191,7 +195,8 @@ theorem down1_loop (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (W P : Nat → Option
     · rw [dres_done w n tmp hh zz (Or.inr ⟨by omega, by rw [hc]; exact h2⟩)]
       refine ⟨k1 + 1, by omega, H, hH, fun fuel => ?_⟩
       rw [show fuel + (k1 + 1) = fuel + 1 + k1 by omega, hrun1 (fuel + 1)]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb120, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+        bb120,run_pure,
         toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
         loadW_St tmp (by omega) _ hWt, toInt_signExtend_ofNat32 c (by omega),
         gepH_St c (by omega), loadH_St c (by omega) _ hHc,
@@ -211,7 +216,8 @@ theorem down1_loop (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (W P : Nat → Option
       rw [dres_yield w n tmp hh zz (by omega) (by rw [hc]; exact h2), hc]
       refine ⟨k1 + 2 + k, by omega, H', hH', fun fuel => ?_⟩
       rw [show fuel + (k1 + 2 + k) = fuel + k + 1 + 1 + k1 by omega, hrun1 (fuel + k + 1 + 1)]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb120, bb132, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb120,
+        bb132,run_pure,
         toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
         loadW_St tmp (by omega) _ hWt, toInt_signExtend_ofNat32 c (by omega),
         gepH_St c (by omega), loadH_St c (by omega) _ hHc,
@@ -268,7 +274,8 @@ theorem up2_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option N
     rw [ures_yield w tmp hh zz hlt]
     refine ⟨k + 2, by omega, H', hH', fun fuel => ?_⟩
     rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb242, bb254, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb242,
+      bb254,run_pure,
       toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
       loadW_St tmp (by omega) _ hWt, run_ashr_one32 zz _ (by omega),
       toInt_signExtend_ofNat32 (zz / 2) (by omega), gepH_St (zz / 2) (by omega),
@@ -280,8 +287,8 @@ theorem up2_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option N
     exact hrun fuel
   · rw [ures_done w tmp hh zz hlt]
     refine ⟨1, by omega, H, hH, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb242, run_bind,
-      toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+      bb242,toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
       loadW_St tmp (by omega) _ hWt, run_ashr_one32 zz _ (by omega),
       toInt_signExtend_ofNat32 (zz / 2) (by omega), gepH_St (zz / 2) (by omega),
       loadH_St (zz / 2) (by omega) _ hHq, toInt_signExtend_ofNat32 hh[zz / 2]! (by omega),
@@ -312,7 +319,8 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
     have hW0 := hW _ hq0
     refine ⟨3, le_rfl, fun fuel => ?_⟩
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb151, bb155, bb157, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_select, run_bind, run_step_succ,
+      step, bb151, bb155, bb157,run_pure, run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
       slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_true, decide_false,
       Bool.false_eq_true, ↓reduceIte,
@@ -328,10 +336,11 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
     unfold minChild
     by_cases hc : w[hh[zz * 2 + 1]!]! < w[hh[zz * 2]!]!
     · simp only [hc, hlt, and_self, decide_true, ↓reduceIte]
-    · simp only [hc, and_false, decide_false, Bool.false_eq_true, ↓reduceIte, Bool.false_eq_true]
+    · simp only [hc, and_false, decide_false, Bool.false_eq_true, ↓reduceIte]
   · refine ⟨2, by omega, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 by omega]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb151, bb155, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb151, bb155,run_pure,
+      run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), hnz,
       slt_ofNat32 (zz * 2) n (by omega) (by omega), hlt, decide_false, Bool.false_eq_true,
       ↓reduceIte]
@@ -340,8 +349,8 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
 
 /-- The loop of the second `DOWNHEAP` (`bb151`-`bb186`; `huffman.c:47-57`), from position `zz` to
 where it stops (`bb192`), carrying the node `tmp`. -/
-theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → Option Nat) (w : Array Nat)
-    (tmp n N : Nat) (hn : n < 260) (hN : N < 516) (htmp : tmp ≤ N)
+theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → Option Nat)
+    (w : Array Nat) (tmp n N : Nat) (hn : n < 260) (hN : N < 516) (htmp : tmp ≤ N)
     (hW : ∀ j, j ≤ N → W j = some w[j]!) (hwlt : ∀ j : Nat, w[j]! < 2 ^ 31) :
     ∀ d zz (H : Nat → Option Nat) (hh : Array Nat), n + 1 - zz = d → 1 ≤ zz → zz ≤ n + 1 →
       n < hh.size → Small hh n N → (∀ j, j ≤ n → H j = some hh[j]!) →
@@ -359,7 +368,8 @@ theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → O
   by_cases h1 : n < zz * 2
   · rw [dres_done w n tmp hh zz (Or.inl h1)]
     refine ⟨1, by omega, H, hH, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb151, run_bind, run_pure, run_shl_one32,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb151,run_pure,
+      run_shl_one32,
       slt_ofNat32 n (zz * 2) (by omega) (by omega), h1, decide_true, ↓reduceIte]
   · obtain ⟨k1, hk1, hrun1⟩ := down2_child (E := E) (m := m) (lb := lb) (ol := ol) (LB := LB)
       a a15 a16 x04 i88 i142 H W P hh w tmp n N zz hn hN hW hwlt hs hH (by omega)
@@ -375,7 +385,8 @@ theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → O
     · rw [dres_done w n tmp hh zz (Or.inr ⟨by omega, by rw [hc]; exact h2⟩)]
       refine ⟨k1 + 1, by omega, H, hH, fun fuel => ?_⟩
       rw [show fuel + (k1 + 1) = fuel + 1 + k1 by omega, hrun1 (fuel + 1)]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb174, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+        bb174,run_pure,
         toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
         loadW_St tmp (by omega) _ hWt, toInt_signExtend_ofNat32 c (by omega),
         gepH_St c (by omega), loadH_St c (by omega) _ hHc,
@@ -395,7 +406,8 @@ theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → O
       rw [dres_yield w n tmp hh zz (by omega) (by rw [hc]; exact h2), hc]
       refine ⟨k1 + 2 + k, by omega, H', hH', fun fuel => ?_⟩
       rw [show fuel + (k1 + 2 + k) = fuel + k + 1 + 1 + k1 by omega, hrun1 (fuel + k + 1 + 1)]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb174, bb186, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb174,
+        bb186,run_pure,
         toInt_signExtend_ofNat32 tmp (by omega), gepW_St tmp (by omega),
         loadW_St tmp (by omega) _ hWt, toInt_signExtend_ofNat32 c (by omega),
         gepH_St c (by omega), loadH_St c (by omega) _ hHc,

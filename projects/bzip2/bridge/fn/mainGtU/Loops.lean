@@ -120,7 +120,8 @@ theorem proExit_step (M : Mem) (t : Nat) (ht : t < 12) (x y : BitVec 8) :
     (step E (proExit t x y)).run M =
       .ok (.jump (.bb513 (ret8 (decide (x.toNat > y.toNat)))), M) := by
   interval_cases t <;>
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, proExit, step, bb18, bb36, bb54, bb72, bb90, bb108, bb126, bb144, bb162, bb180,
+  simp only [bits_simp, proExit, step, bb18, bb36, bb54, bb72, bb90, bb108, bb126, bb144, bb162,
+    bb180,
     bb198, bb216, slt_byte, ret_of_bool] <;> rfl
 
 /-- An answering block of the byte comparisons of a round. -/
@@ -128,7 +129,8 @@ theorem ebExit_step (M : Mem) (t : Nat) (ht : t < 8) (x y : BitVec 8) :
     (step E (ebExit t x y)).run M =
       .ok (.jump (.bb513 (ret8 (decide (x.toNat > y.toNat)))), M) := by
   interval_cases t <;>
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, ebExit, step, bb236, bb270, bb304, bb338, bb372, bb406, bb440, bb474, slt_byte,
+  simp only [bits_simp, ebExit, step, bb236, bb270, bb304, bb338, bb372, bb406, bb440, bb474,
+    slt_byte,
     ret_of_bool] <;> rfl
 
 /-- An answering block of the quadrant comparisons of a round. -/
@@ -137,7 +139,7 @@ theorem eqExit_step (M : Mem) (t : Nat) (ht : t < 8) (p q : Nat) (hp : p < 2 ^ 1
     (step E (eqExit t (BitVec.ofNat 16 p) (BitVec.ofNat 16 q))).run M =
       .ok (.jump (.bb513 (ret8 (decide (p > q)))), M) := by
   interval_cases t <;>
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, eqExit, step, bb252, bb286, bb320, bb354, bb388, bb422, bb456, bb490,
+  simp only [bits_simp, eqExit, step, bb252, bb286, bb320, bb354, bb388, bb422, bb456, bb490,
     slt_quad p q hp hq, ret_of_bool] <;> rfl
 
 theorem run_sub_k (M : Mem) (k : Int) (h0 : 0 ≤ k) (h1 : k < 2 ^ 31) :
@@ -175,7 +177,8 @@ theorem pro_step_eq (B : Int) (a b : Nat) (ha : a + 12 ≤ n + 34) (hb : b + 12 
       .ok (.jump (pro (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) a b (t + 1)),
         withBudget m kd od obd B) := by
   interval_cases t <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, pro, step, bb, bb24, bb42, bb60, bb78, bb96, bb114, bb132, bb150,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, pro, step, bb, bb24, bb42,
+    bb60, bb78, bb96, bb114, bb132, bb150,
     bb168, bb186, bb204, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc, Nat.reduceAdd,
     Nat.add_zero, gep_blk h, load_blk h, bne_byte, heq, bne_self_eq_false, Bool.false_eq_true,
     ↓reduceIte, run_pure] at heq ⊢
@@ -190,7 +193,8 @@ theorem pro_step_ne (B : Int) (a b : Nat) (ha : a + 12 ≤ n + 34) (hb : b + 12 
   have hb : ((block.get! (a + t)).toNat != (block.get! (b + t)).toNat) = true :=
     bne_iff_ne.mpr hne
   interval_cases t <;> (try simp only [Nat.add_zero] at hb) <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, pro, proExit, step, bb, bb24, bb42, bb60, bb78, bb96, bb114, bb132,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, pro, proExit, step, bb,
+    bb24, bb42, bb60, bb78, bb96, bb114, bb132,
     bb150, bb168, bb186, bb204, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc,
     Nat.reduceAdd, Nat.add_zero, gep_blk h, load_blk h, bne_byte, hb, ↓reduceIte, run_pure]
 
@@ -202,7 +206,8 @@ theorem pro_last (B : Int) (a b : Nat) :
         (withBudget m kd od obd B) =
       .ok (.jump (lb (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) ((n : Int) + 8)
         (a + 12) (b + 12) 0), withBudget m kd od obd B) := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, pro, lb, step, bb222, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc,
+  simp only [bits_simp, pro, lb, step, bb222, run_bind, run_add_plain, ofNat_add_one32,
+    Nat.add_assoc,
     Nat.reduceAdd, ofNat_add_eight32, run_pure]
 
 theorem bne_quad_at (a b : Nat) (ha : a < n + 34) (hb : b < n + 34) :
@@ -218,7 +223,8 @@ theorem lb_step_eq (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
       .ok (.jump (lq (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) k i j t),
         withBudget m kd od obd B) := by
   interval_cases t <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lb, lq, step, bb226, bb258, bb292, bb326, bb360, bb394, bb428,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, lb, lq, step, bb226,
+    bb258, bb292, bb326, bb360, bb394, bb428,
     bb462, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero,
     gep_blk h, load_blk h, bne_byte, heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
     run_pure] at heq ⊢
@@ -234,7 +240,8 @@ theorem lb_step_ne (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
   have hb : ((block.get! (i + t)).toNat != (block.get! (j + t)).toNat) = true :=
     bne_iff_ne.mpr hne
   interval_cases t <;> (try simp only [Nat.add_zero] at hb) <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lb, ebExit, step, bb226, bb258, bb292, bb326, bb360, bb394, bb428,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, lb, ebExit, step, bb226,
+    bb258, bb292, bb326, bb360, bb394, bb428,
     bb462, run_bind, run_add_plain, ofNat_add_one32, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero,
     gep_blk h, load_blk h, bne_byte, hb, ↓reduceIte, run_pure]
 
@@ -247,7 +254,8 @@ theorem lq_step_eq (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
       .ok (.jump (lb (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) k i j (t + 1)),
         withBudget m kd od obd B) := by
   interval_cases t <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lb, lq, step, bb242, bb276, bb310, bb344, bb378, bb412, bb446,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, lb, lq, step, bb242,
+    bb276, bb310, bb344, bb378, bb412, bb446,
     bb480, run_bind, Nat.reduceAdd, Nat.add_zero, gep_quad h, load_quad h,
     bne_quad_at h, heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, run_pure] at heq ⊢
 
@@ -261,7 +269,8 @@ theorem lq_step_ne (B k : Int) (i j : Nat) (hi : i + 8 ≤ n + 34) (hj : j + 8 �
         withBudget m kd od obd B) := by
   have hb : (quadrant[i + t]! != quadrant[j + t]!) = true := bne_iff_ne.mpr hne
   interval_cases t <;> (try simp only [Nat.add_zero] at hb) <;>
-  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lq, eqExit, step, bb242, bb276, bb310, bb344, bb378, bb412, bb446,
+  simp (disch := omega) only [bits_simp, Bits.run_branch, Bits.run_index, lq, eqExit, step, bb242,
+    bb276, bb310, bb344, bb378, bb412, bb446,
     bb480, run_bind, Nat.add_zero, gep_quad h, load_quad h,
     bne_quad_at h, hb, ↓reduceIte, run_pure]
 
@@ -274,7 +283,8 @@ theorem lb_last_loop (B k : Int) (i j : Nat) (hi : i + 8 < 2 ^ 32) (hj : j + 8 <
       .ok (.jump (lb (.mem kb ob) (.mem kq oq) (BitVec.ofNat 32 n) (.mem kd od) (k - 8)
         (wrapped n (i + 8)) (wrapped n (j + 8)) 0), withBudget m kd od obd (B - 1)) := by
   have hn := h.n_lt
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lb, step, bb496, run_bind, run_add_plain, run_sub_plain, ofNat_add_one32,
+  simp only [bits_simp, Bits.run_branch, Bits.run_select, lb, step, bb496, run_bind, run_add_plain,
+    run_sub_plain, ofNat_add_one32,
     Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k (by omega) hk1, load_bud h B,
     run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
     sle_zero_ofInt (k - 8) (by omega) (by omega), decide_eq_true_eq, hk, ↓reduceIte, run_pure]
@@ -288,7 +298,8 @@ theorem lb_last_exit (B k : Int) (i j : Nat)
         (withBudget m kd od obd B) =
       .ok (.jump (.bb513 (ret8 false)), withBudget m kd od obd (B - 1)) := by
   have hn := h.n_lt
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, lb, step, bb496, run_bind, run_add_plain, run_sub_plain, ofNat_add_one32,
+  simp only [bits_simp, Bits.run_branch, Bits.run_select, lb, step, bb496, run_bind, run_add_plain,
+    run_sub_plain, ofNat_add_one32,
     Nat.add_assoc, Nat.reduceAdd, run_sub_k _ k hk0 hk1, load_bud h B,
     run_dec_budget _ B hB0 hB1, store_bud h B (B - 1),
     sle_zero_ofInt (k - 8) (by omega) (by omega), decide_eq_true_eq,

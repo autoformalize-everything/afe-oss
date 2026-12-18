@@ -60,7 +60,9 @@ def inputs : List (String × List Nat) :=
 
 def hex (bs : List Byte) : String :=
   String.intercalate "" (bs.map fun
-    | .val v => let s := String.ofList (Nat.toDigits 16 v.toNat); if s.length < 2 then "0" ++ s else s
+    | .val v =>
+      let s := String.ofList (Nat.toDigits 16 v.toNat)
+      if s.length < 2 then "0" ++ s else s
     | _ => "??")
 
 def fuel : Nat := 100000000

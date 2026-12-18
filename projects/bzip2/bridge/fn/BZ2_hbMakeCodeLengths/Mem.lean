@@ -322,7 +322,8 @@ theorem arr_size (n : Nat) (f : Nat → Option Nat) : (arr n f).bytes.size = 4 *
 
 /-- A new stack object of `4 * n` undefined bytes (`alloca`) is the array of `n` undefined words. -/
 theorem alloca_arr (n : Nat) :
-    ({ bytes := Array.replicate (4 * n) .undef, kind := .stack } : Obj) = arr n (fun _ => none) := by
+    ({ bytes := Array.replicate (4 * n) .undef, kind := .stack } : Obj) =
+      arr n (fun _ => none) := by
   unfold arr
   congr 1
   apply ext!

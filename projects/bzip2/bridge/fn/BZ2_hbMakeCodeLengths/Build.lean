@@ -60,7 +60,7 @@ theorem blk40 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (fuel
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (0 + 1)) (BitVec.ofNat 32 0) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB (upd H 0 0) (upd W 0 0) (upd P 0 4294967294)) := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb40, run_bind, run_pure, run_gep_arr_nil St_H,
+  simp only [bits_simp, run_bind, run_step_succ, step, bb40,run_pure, run_gep_arr_nil St_H,
     run_store_arr0 St_H (by omega), St_setH, run_gep_arr_nil St_W, run_store_arr0 St_W (by omega),
     St_setW, run_gep_arr_nil St_P, run_store_arr0 St_P (by omega), St_setP, toNat_zero32,
     toNat_minus_two32]
@@ -78,7 +78,8 @@ theorem blk46 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : N
         (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 (c + 1)))).run
         (St m lb ol LB (upd H (c + 1) (c + 1)) W (upd P (c + 1) 4294967295)) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb44, bb46, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb44,
+    bb46,run_pure,
     sle_ofNat32 (c + 1) α (by omega) (by omega), hc, decide_true, ↓reduceIte,
     toInt_signExtend_ofNat32 (c + 1) (by omega), gepP_St (c + 1) (by omega),
     storeP_St (c + 1) (by omega), toNat_minus_one32, run_add_one32 c _ (by omega),
@@ -94,7 +95,7 @@ theorem blk75 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (c zz
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (c + 1 + 1)) (BitVec.ofNat 32 (c + 1)) a
         a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB (upd H zz (c + 1)) W P) := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb75, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb75,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 (c + 1) (by omega), run_add_one32 (c + 1) _ (by omega)]
 
@@ -123,7 +124,8 @@ theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Option Nat) (wz : Ar
       simp only [List.range'_zero, List.foldl_nil]
       exact hH j (by omega)
     · have hc' : ¬ c + 1 ≤ α := by omega
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb44, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb44,
+        sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
         decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
       rw [show c = α by omega]
   | succ r ih =>
@@ -189,7 +191,8 @@ theorem blk80 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (α : Nat
         a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb80, bb83, run_pure, slt_260 α hα, ↓reduceIte]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb80, bb83, run_pure,
+    slt_260 α hα, ↓reduceIte]
 
 /-- **The merge loop** (`huffman.c:100-110`), from its head `bb84` to its exit `bb265`: the
 Oracle's loop of `mergeBody`, at most `r + 1` roots. -/
@@ -212,7 +215,8 @@ theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat}
     have hnl : b.2.2.1 < 2 ^ 31 := by omega
     rw [mloop_done b hn]
     refine ⟨1, by omega, H, W, P, hrel, fun fuel => ?_⟩
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb84, slt_one32 b.2.2.1 hnl, hn, decide_false,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb84,
+      slt_one32 b.2.2.1 hnl, hn, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro b H W P hb hmi hrel
@@ -233,7 +237,8 @@ theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat}
     · have hnl : b.2.2.1 < 2 ^ 31 := by omega
       rw [mloop_done b hn]
       refine ⟨1, by omega, H, W, P, hrel, fun fuel => ?_⟩
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb84, slt_one32 b.2.2.1 hnl, hn, decide_false,
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb84,
+        slt_one32 b.2.2.1 hnl, hn, decide_false,
         Bool.false_eq_true, ↓reduceIte, run_pure]
 
 end

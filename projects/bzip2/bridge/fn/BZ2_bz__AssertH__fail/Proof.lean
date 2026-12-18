@@ -121,7 +121,8 @@ pointer load as an invalid pointer, which may be copied and not used (stricter t
 `fprintf` that follows is undefined behaviour. So `StderrHolds` asks nothing that the code's
 first instruction does not need but that the pointer be valid. -/
 theorem stderr_of_run_loadPtr {glob : String → Ptr} {m m' : Mem} {s : Ptr}
-    (h : (loadPtr (glob "stderr") 8).run m = .ok (s, m')) : StderrHolds glob m s ∨ s = .invalid := by
+    (h : (loadPtr (glob "stderr") 8).run m = .ok (s, m')) :
+    StderrHolds glob m s ∨ s = .invalid := by
   unfold loadPtr at h
   rw [run_bind] at h
   rcases ha : (access (glob "stderr") 8 8).run m with e | ⟨⟨b', o', obj'⟩, m1⟩
@@ -164,7 +165,8 @@ structure Callees (E : Env) (Io : Mem → Prop) (arg : BitVec 32) : Prop where
   called as the code calls it, on the stream `stderr` holds, with the note's format string
   `bzlib.c:.str.1` and nothing else, from a memory that has `Io` and where `stderr` holds a
   stream, it returns an `int`. -/
-  fprintf2 : arg = 1007 → ∀ m s, Io m → StderrHolds E.glob m s → ∃ (v : BitVec 32) (m' : Mem),
+  fprintf2 : arg = 1007 → ∀ m s, Io m → StderrHolds E.glob m s →
+    ∃ (v : BitVec 32) (m' : Mem),
     (callExt E "fprintf" [.ptr s, .ptr (E.glob "bzlib.c:.str.1")]).run m = .ok (.int 32 v, m')
   /-- `exit(3)` (`bzlib.c:84`) ends the run with status 3, from any memory, as the track's
   `exit` does (`exit_libc`). -/

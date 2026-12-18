@@ -44,7 +44,8 @@ theorem blk265 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (Nf 
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb265, bb268, run_pure, slt_516 Nf hN, ↓reduceIte]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb265, bb268, run_pure,
+    slt_516 Nf hN, ↓reduceIte]
   rfl
 
 /-- `bb292` and `bb311` (`huffman.c:123`): no length too long, the function returns. -/
@@ -52,7 +53,8 @@ theorem blk292_done (a : Ptr) (a15 a16 : BitVec 32) (S : Mem) (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb292 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (flag8 false))).run S = .ok ((), S) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb292, flag8_ne, Bool.false_eq_true, ↓reduceIte,
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb292, flag8_ne,
+    Bool.false_eq_true, ↓reduceIte,
     run_pure, bb311]
 
 /-- `bb292` (`huffman.c:123`): a length is too long, the scaling starts. -/
@@ -61,7 +63,8 @@ theorem blk292_more (a : Ptr) (a15 a16 : BitVec 32) (S : Mem) (fuel : Nat) :
         (.mem (m.size + 2) 0) (flag8 true))).run S =
       (Step.run (step E) fuel (.bb296 (BitVec.ofNat 32 (0 + 1)) a a15 a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run S := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb292, flag8_ne, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb292, flag8_ne, ↓reduceIte,
+    run_pure]
   rfl
 
 /-- **The scaling** (`huffman.c:142-146`), from leaf `c + 1` back to `bb40`: the Oracle's fold of
@@ -84,7 +87,8 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Option Nat) (α 
     · simp only [List.range'_zero, List.foldl_nil]
       exact hW j h1 h2
     · have hc' : ¬ c + 1 ≤ α := by omega
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb296, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb296,
+        sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
         decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro c W w hc hws hW hwlt
@@ -113,7 +117,8 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Option Nat) (α 
     · rw [List.range'_succ, List.foldl_cons]
       exact hW' j h1 h2
     · rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb296, bb298, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb296,
+        bb298,run_pure,
         sle_ofNat32 (c + 1) α (by omega) (by omega), show c + 1 ≤ α by omega, decide_true,
         ↓reduceIte, toInt_signExtend_ofNat32 (c + 1) (by omega), gepW_St (c + 1) (by omega),
         loadW_St (c + 1) (by omega) _ eW, run_ashr_eight32 w[c + 1]! _ hwc,

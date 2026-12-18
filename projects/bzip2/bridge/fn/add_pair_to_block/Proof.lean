@@ -138,14 +138,16 @@ theorem crc_loop (h : Hyps E.glob m sb so bk bo os ob S c) {tb tof : Nat} {ot : 
     rw [Nat.add_zero] at hj
     subst hj
     rw [show fuel + (2 * 0 + 1) = fuel + 1 by rfl, run_step_succ]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, step, bb3, run_bind, gep_s h 96 (by norm_num) (by norm_num), load_len h,
+    simp only [bits_simp, Bits.run_branch, step, bb3, run_bind,
+      gep_s h 96 (by norm_num) (by norm_num), load_len h,
       slt_ofNat32 S.len S.len (by omega) (by omega), lt_irrefl, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure, List.replicate_zero, List.foldl_nil]
   | succ r ih =>
     intro j x hj fuel
     have hjl : j < S.len := by omega
     rw [show fuel + (2 * (r + 1) + 1) = fuel + (2 * r + 1) + 1 + 1 by ring]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, run_step_succ, step, bb3, run_bind, gep_s h 96 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_step_succ, step, bb3, run_bind,
+      gep_s h 96 (by norm_num) (by norm_num),
       load_len h, slt_ofNat32 j S.len (by omega) (by omega), hjl, decide_true, ↓reduceIte,
       run_pure, bb7, gep_s h 648 (by norm_num) (by norm_num), load_crc h,
       run_shl (show (8 : BitVec 32).toNat < 32 by decide),
@@ -212,7 +214,8 @@ theorem run_eq (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat) :
   conv_lhs => rw [← cur_start E h]
   -- `bzlib.c:219`
   rw [run_step_succ]
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, step, add_pair_to_block.bb, run_bind, gep_s h 92 (by norm_num) (by norm_num),
+  simp only [bits_simp, step, add_pair_to_block.bb, run_bind,
+    gep_s h 92 (by norm_num) (by norm_num),
     load_ch h, run_pure, ch_byte, zero32]
   -- `bzlib.c:220-222`
   rw [hloop, cur_ob (bo := bo) (S := S)]
@@ -221,7 +224,8 @@ theorem run_eq (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat) :
   · -- `case 1`, `bzlib.c:225-227`
     have e1 : (BitVec.ofNat 32 S.len == 1) = true := by rw [hl]; decide
     have hr : runBytes S.len = 1 := by simp [runBytes, hl]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind, gep_s h 128 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind,
+      gep_s h 128 (by norm_num) (by norm_num),
       gep_s h 92 (by norm_num) (by norm_num), load_ch h,
       toInt_setWidth64_ofNat32 c.toNat (by omega), gep_u h c.toNat hc, store_u h c.toNat hc,
       gep_s h 96 (by norm_num) (by norm_num), load_len h, e1, ↓reduceIte, run_pure,
@@ -237,7 +241,8 @@ theorem run_eq (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat) :
     have e1 : (BitVec.ofNat 32 S.len == 1) = false := by rw [hl]; decide
     have e2 : (BitVec.ofNat 32 S.len == 2) = true := by rw [hl]; decide
     have hr : runBytes S.len = 2 := by simp [runBytes, hl]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind, gep_s h 128 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind,
+      gep_s h 128 (by norm_num) (by norm_num),
       gep_s h 92 (by norm_num) (by norm_num), load_ch h,
       toInt_setWidth64_ofNat32 c.toNat (by omega), gep_u h c.toNat hc, store_u h c.toNat hc,
       gep_s h 96 (by norm_num) (by norm_num), load_len h, e1, e2, Bool.false_eq_true,
@@ -258,7 +263,8 @@ theorem run_eq (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat) :
     have e2 : (BitVec.ofNat 32 S.len == 2) = false := by rw [hl]; decide
     have e3 : (BitVec.ofNat 32 S.len == 3) = true := by rw [hl]; decide
     have hr : runBytes S.len = 3 := by simp [runBytes, hl]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind, gep_s h 128 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind,
+      gep_s h 128 (by norm_num) (by norm_num),
       gep_s h 92 (by norm_num) (by norm_num), load_ch h,
       toInt_setWidth64_ofNat32 c.toNat (by omega), gep_u h c.toNat hc, store_u h c.toNat hc,
       gep_s h 96 (by norm_num) (by norm_num), load_len h, e1, e2, e3, Bool.false_eq_true,
@@ -297,7 +303,8 @@ theorem run_eq (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat) :
         .ok (Bits.ofBitVec (BitVec.ofNat 32 (S.len - 4)), m') := fun m' => by
       rw [run_sub_nsw (by rw [ssubOverflow_four S.len hl (by omega)]; simp),
         ofNat_sub_four32 S.len hl]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind, gep_s h 128 (by norm_num) (by norm_num),
+    simp only [bits_simp, Bits.run_index, Bits.run_switch, run_step_succ, step, bb23, run_bind,
+      gep_s h 128 (by norm_num) (by norm_num),
       gep_s h 92 (by norm_num) (by norm_num), load_ch h,
       toInt_setWidth64_ofNat32 c.toNat (by omega), gep_u h c.toNat hc, store_u h c.toNat hc,
       gep_s h 96 (by norm_num) (by norm_num), load_len h, e1, e2, e3, Bool.false_eq_true,

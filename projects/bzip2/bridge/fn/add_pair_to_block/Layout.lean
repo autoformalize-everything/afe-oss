@@ -462,7 +462,8 @@ theorem gep_u (h : Hyps glob m sb so bk bo os ob S c) (i : Nat) (hi : i < 256) (
 /-- `s->inUse[i] = True`. -/
 theorem store_u (h : Hyps glob m sb so bk bo os ob S c) (i : Nat) (hi : i < 256) (nb : BitVec 32)
     (u : Nat → Bool) (crc : BitVec 32) (D : Array Byte) :
-    (store (Bits.ofBitVec (1 : BitVec 8)) (.mem sb (so + 128 + i)) 1).run (cur m sb so os bk ob nb u crc D) =
+    (store (Bits.ofBitVec (1 : BitVec 8)) (.mem sb (so + 128 + i)) 1).run
+        (cur m sb so os bk ob nb u crc D) =
       .ok ((), cur m sb so os bk ob nb (fun j => j == i || u j) crc D) := by
   have := h.s_size
   rw [run_store (cur_sb h nb u crc D) h.s_live h.s_writable (by omega) (by simp; omega)

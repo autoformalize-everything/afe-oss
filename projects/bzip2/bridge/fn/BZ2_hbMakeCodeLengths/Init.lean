@@ -101,7 +101,8 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
     have hW : (fun j => if k + 1 ≤ j ∧ j ≤ F.size then some (leafW F j) else W j) = W := by
       funext j; rw [ite_neg (by omega)]
     rw [hW]
-    simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb19, slt_ofNat32 k F.size (by omega) (by omega),
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb19,
+      slt_ofNat32 k F.size (by omega) (by omega),
       show ¬ (k < F.size) by omega, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro k W hk
@@ -133,9 +134,9 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
       have hv : BitVec.ofNat 32 (1 * 2 ^ 8) = BitVec.ofNat 32 (leafW F (k + 1)) := by
         unfold leafW; simp [hz, Nat.shiftLeft_eq]
       have hz' : (F[k]! == 0) = true := by simp [hz]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb19, slt_ofNat32 k F.size (by omega) (by omega),
-        hkF, decide_true, ↓reduceIte, run_pure, bb21, run_bind,
-        toInt_signExtend_ofNat32 k (by omega),
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb19,
+        slt_ofNat32 k F.size (by omega) (by omega),
+        hkF, decide_true, ↓reduceIte, run_pure, bb21,toInt_signExtend_ofNat32 k (by omega),
         gepF_St (fo := fo) hl hf hfl k hk4, loadF_St hl hf hfl hfa hfv k hkF hfs,
         beq_zero32 F[k]! hFk, hz', bb31,
         one32, eight32, run_shl_ofNat32 1 8 _ (by omega),
@@ -149,9 +150,9 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
       have hv : BitVec.ofNat 32 (F[k]! * 2 ^ 8) = BitVec.ofNat 32 (leafW F (k + 1)) := by
         unfold leafW; simp [hz, Nat.shiftLeft_eq]
       have hz' : (F[k]! == 0) = false := by simp [hz]
-      simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, run_step_succ, step, bb19, slt_ofNat32 k F.size (by omega) (by omega),
-        hkF, decide_true, ↓reduceIte, run_pure, bb21, bb27, run_bind,
-        toInt_signExtend_ofNat32 k (by omega),
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb19,
+        slt_ofNat32 k F.size (by omega) (by omega),
+        hkF, decide_true, ↓reduceIte, run_pure, bb21, bb27,toInt_signExtend_ofNat32 k (by omega),
         gepF_St (fo := fo) hl hf hfl k hk4, loadF_St hl hf hfl hfa hfv k hkF hfs,
         beq_zero32 F[k]! hFk, hz', Bool.false_eq_true, bb31,
         eight32, run_shl_ofNat32 F[k]! 8 _ (by omega), one32,
@@ -180,8 +181,7 @@ theorem blk_entry (E : Env) (m : Mem) (lb : Nat) (ol : Obj) (hl : m[lb]? = some 
       arr 260 (fun _ => none) := alloca_arr 260
   have e2 : ({ bytes := Array.replicate 2064 .undef, kind := .stack } : Obj) =
       arr 516 (fun _ => none) := alloca_arr 516
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select,
-    run_bind, run_step_succ, step, bb, run_alloca, Array.size_push, run_pure]
+  simp only [bits_simp, run_bind, run_step_succ, step, bb, run_alloca, Array.size_push, run_pure]
   rw [St, St_self hl, ← e1, ← e2]
   rfl
 

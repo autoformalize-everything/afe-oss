@@ -23,7 +23,8 @@ def Callees (E : Env) (f : Ptr) (m : Mem) : Prop :=
 /-- The result byte and the memory left by the last stdio call on each path. -/
 def Post (E : Env) (f : Ptr) (m : Mem) (r : BitVec 8) (m' : Mem) : Prop :=
   (r = 1 ∧ (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 (BitVec.ofInt 32 (-1)), m')) ∨
-  (r = 0 ∧ ∃ (c : BitVec 32) (m₁ : Mem) (u : BitVec 32), (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 c, m₁) ∧
+  (r = 0 ∧ ∃ (c : BitVec 32) (m₁ : Mem) (u : BitVec 32),
+    (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 c, m₁) ∧
     c ≠ BitVec.ofInt 32 (-1) ∧
     (callExt E "ungetc" [.int 32 c, .ptr f]).run m₁ = .ok (.int 32 u, m'))
 

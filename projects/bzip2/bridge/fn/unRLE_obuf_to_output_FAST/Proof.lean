@@ -231,7 +231,8 @@ theorem bb_run (h : LayOk E.glob m L) {ds : List (Nat × List Byte)} (hc : Clear
     (step E (.bb (.mem L.sb L.so))).run (cur m L ds zs out) =
       .ok (.jump (if v != 0 then .bb34 (.mem L.sb L.so) else .bb461 (.mem L.sb L.so)),
         cur m L ds zs out) := by
-  simp only [bits_simp, Bits.run_branch, Bits.run_index, Bits.run_switch, Bits.run_select, run_bind, step, bb, run_bind, gep_s h 20 (by norm_num) (by norm_num), load_rnd h hc hv]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb,gep_s h 20 (by norm_num) (by norm_num),
+    load_rnd h hc hv]
   split <;> rfl
 
 theorem bsize_empty : ByteArray.empty.size = 0 := rfl

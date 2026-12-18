@@ -79,7 +79,7 @@ open Lean Elab Command in
         "duplicate": "[cmpDeadPtr] 1 true",
         "wrongEnv": "[] 1 true",
         "updatedHyp": "[] 1 true",
-        "updatedCall": "[] 0 false",
+        "updatedCall": "[] 1 false",
         "hiddenEnabled": "[] 0 false",
     }
     if p.returncode:

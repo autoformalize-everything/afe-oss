@@ -17,9 +17,6 @@ namespace Bzip2.Bridge.Fn.BZ2_bzCompressEnd
 
 open Bzip2.Bridge
 
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-
 /-- Every block of `BZ2_bzCompressEnd` is neutral: it makes no `alloca` and its calls fit (`hc`),
 so from a memory with room it never stops with `Stop.stack` and leaves the live stack objects as
 they were. -/
@@ -27,59 +24,37 @@ theorem step_neutral (E : Env) (hc : E.CallsFit fun _ => True) :
     ∀ l, StackNeutral E (fun _ => True) (step E l)
   | .bb .. => by
     unfold step bb
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb2 .. => by
     unfold step bb2
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb8 .. => by
     unfold step bb8
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb13 .. => by
     unfold step bb13
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb17 .. => by
     unfold step bb17
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb25 .. => by
     unfold step bb25
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb29 .. => by
     unfold step bb29
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb37 .. => by
     unfold step bb37
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb41 .. => by
     unfold step bb41
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb49 .. => by
     unfold step bb49
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb57 .. => by
     unfold step bb57
-    repeat' first
-      | exact StackNeutral.callInd_neutral hc (fun _ => trivial) _ _
-      | stack_neutral_step
+    stack_neutral_calls hc
 
 /-- The blocks, run for `fuel` steps from the entry block: neutral. -/
 theorem lifted_neutral (E : Env) (hc : E.CallsFit fun _ => True) (fuel : Nat) (arg : Ptr) :

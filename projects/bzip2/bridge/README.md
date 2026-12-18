@@ -312,11 +312,12 @@ theorem.
   theorem of a results record takes `StackRoom E m X` with its function's `X`, and nothing else
   about the stack. The record says it (`stack = X`), and `tools/check_task.py` checks that
   (`tests/run-checks.sh` tests the check).
-- **`<f>_stack`** (in `fn/<f>/Stack.lean`) is the bound: in any `Env`, from any memory `m` with
-  `StackRoom E m X`, on any arguments and with any fuel, `(entry E fuel args).run m` never stops
-  with `Stop.stack`, and when it returns `stackUse` of the final memory is `stackUse m`: the
-  frame's objects are dead. It holds on every input, undefined behaviour included, so it needs
-  nothing of the arguments or the memory. As `E.stack` is quantified, it says the run never takes
+- **`<f>_stack`** (in `fn/<f>/Stack.lean`; `assertHFail_stack` for `BZ2_bz__AssertH__fail`,
+  whose `__` the naming linter rejects in a declaration name) is the bound: in any `Env`, from any
+  memory `m` with `StackRoom E m X`, on any arguments and with any fuel, `(entry E fuel args).run
+  m` never stops with `Stop.stack`, and when it returns `stackUse` of the final memory is
+  `stackUse m`: the frame's objects are dead. It holds on every input, undefined behaviour
+  included, so it needs nothing of the arguments or the memory. As `E.stack` is quantified, it says the run never takes
   more than `X` bytes beyond what was in use at the call. `X` is a numeral (libbz2 has no
   recursion and no variable-length array, so it does not depend on the input). Each function's
   `Example.lean` shows `X` is the least bound: it runs the function in a memory where it returns
@@ -324,8 +325,9 @@ theorem.
   `Stop.stack` with one 16-byte step less room. A function whose bound is 0 has no step to
   take: its run returns with `E.stack = 0`, the least room there is. The proof (`Proofs/Stack.lean`)
   is one lemma per block, `StackNeutral` (a block that makes no `alloca`: the tactic
-  `stack_neutral`) or, for `BZ2_hbMakeCodeLengths`, `StackWithin` (the three `alloca`s of its
-  entry block, then neutral blocks).
+  `stack_neutral`, or `stack_neutral_calls hc` when its calls fit) or, for
+  `BZ2_hbMakeCodeLengths`, `StackWithin` (the three `alloca`s of its entry block, then neutral
+  blocks).
 - **Calls.** A caller's bound is its own objects plus the largest bound of any callee at any call
   site (`RECIPES.md`). The callee is the `Env`'s (`E.call`), and an arbitrary `E.call` can stop with
   `Stop.stack` itself (`fun _ _ => throw .stack`), so no statement about a caller alone is true for

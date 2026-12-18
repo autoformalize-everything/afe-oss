@@ -64,10 +64,11 @@ How `fn/BZ2_hbAssignCodes/Proof.lean` is built, as steps to repeat for the next 
    callee bound**, because the callee's objects are pushed while the caller's are still live. So
    read the callees' `_stack` theorems (or compute their `X` the same way: `README.md`, "The
    stack", has a table) before you write the caller's. In a function with no `alloca`, every block
-   is `StackNeutral` and `stack_neutral` proves it; in one with `alloca`s (`StackGrows`,
-   `BZ2_hbMakeCodeLengths`), the entry block grows the stack by the frame and `frame` gives it
-   back. Then take `StackRoom E m X` in each theorem you list, and show in `Example.lean` that `X`
-   is the least bound.
+   is `StackNeutral` and `stack_neutral` proves it (`stack_neutral_calls hc` if it makes calls,
+   with `hc : E.CallsFit P` as its theorem's one extra hypothesis); in one with `alloca`s
+   (`StackGrows`, `BZ2_hbMakeCodeLengths`), the entry block grows the stack by the frame and
+   `frame` gives it back. Then take `StackRoom E m X` in each theorem you list, and show in
+   `Example.lean` that `X` is the least bound.
 
 8. **Check.** Fill in `results/<f>.toml` (`stack = X` included) and run
    `bridge/check-task.sh <f>`.

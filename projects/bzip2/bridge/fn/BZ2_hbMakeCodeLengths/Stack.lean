@@ -15,7 +15,7 @@ started with.
 
 The function calls `BZ2_bz__AssertH__fail` (the `AssertH`s of `huffman.c:98` and `huffman.c:112`)
 on a failed assertion,
-which has a bound of 0 itself (`BZ2_bz__AssertH__fail_stack`), so the theorem assumes of that one
+which has a bound of 0 itself (`assertHFail_stack`), so the theorem assumes of that one
 function that its call fits (`Env.CallsFit`).
 
 The proof: the entry block `bb` is three `alloca`s and a jump (`bb_grows`: it grows the stack by
@@ -26,9 +26,6 @@ The proof: the entry block `bb` is three `alloca`s and a jump (`bb_grows`: it gr
 namespace Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths
 
 open Bzip2.Bridge
-
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
 
 /-- The labels a run is at after the entry block: every one but `bb`, which no block jumps to. -/
 def AfterEntry : Label → Prop
@@ -42,224 +39,136 @@ theorem step_neutral (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"
   | .bb .., h => h.elim
   | .bb19 .., _ => by
     unfold step bb19
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb21 .., _ => by
     unfold step bb21
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb27 .., _ => by
     unfold step bb27
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb31 .., _ => by
     unfold step bb31
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb40 .., _ => by
     unfold step bb40
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb44 .., _ => by
     unfold step bb44
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb46 .., _ => by
     unfold step bb46
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb55 .., _ => by
     unfold step bb55
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb67 .., _ => by
     unfold step bb67
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb75 .., _ => by
     unfold step bb75
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb80 .., _ => by
     unfold step bb80
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb82 .., _ => by
     unfold step bb82
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb83 .., _ => by
     unfold step bb83
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb84 .., _ => by
     unfold step bb84
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb86 .., _ => by
     unfold step bb86
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb97 .., _ => by
     unfold step bb97
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb101 .., _ => by
     unfold step bb101
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb103 .., _ => by
     unfold step bb103
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb120 .., _ => by
     unfold step bb120
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb132 .., _ => by
     unfold step bb132
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb138 .., _ => by
     unfold step bb138
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb151 .., _ => by
     unfold step bb151
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb155 .., _ => by
     unfold step bb155
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb157 .., _ => by
     unfold step bb157
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb174 .., _ => by
     unfold step bb174
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb186 .., _ => by
     unfold step bb186
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb192 .., _ => by
     unfold step bb192
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb218 .., _ => by
     unfold step bb218
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb223 .., _ => by
     unfold step bb223
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb228 .., _ => by
     unfold step bb228
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb242 .., _ => by
     unfold step bb242
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb254 .., _ => by
     unfold step bb254
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb262 .., _ => by
     unfold step bb262
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb265 .., _ => by
     unfold step bb265
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb267 .., _ => by
     unfold step bb267
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb268 .., _ => by
     unfold step bb268
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb269 .., _ => by
     unfold step bb269
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb272 .., _ => by
     unfold step bb272
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb277 .., _ => by
     unfold step bb277
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb282 .., _ => by
     unfold step bb282
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb292 .., _ => by
     unfold step bb292
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb296 .., _ => by
     unfold step bb296
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb298 .., _ => by
     unfold step bb298
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb311 .., _ => by
     unfold step bb311
-    repeat' first
-      | (apply StackNeutral.CallsFit.neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
 
 /-- **The entry block** allocates the three stack objects: it grows the stack by what the layout
 reserves for them, `Mem.reserve 1040 + Mem.reserve 2064 + Mem.reserve 2064 = 5216`, and jumps to a

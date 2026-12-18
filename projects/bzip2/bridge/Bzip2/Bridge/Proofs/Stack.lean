@@ -17,7 +17,8 @@ resource"). This file proves the facts the `<f>_stack` theorems of the functions
   It is closed under the monad's operations (`StackNeutral.bind`, `.pure`, `.ite`, ...), holds for
   every operation of `Semantics.lean` that is not an `alloca` (`StackNeutral.load`, ...), and for
   `Step.run` over blocks that have it (`StackNeutral.stepRun`). A block of lifted code that
-  contains no `alloca` and no call is neutral, which the tactic `stack_neutral` proves;
+  contains no `alloca` and no call is neutral, which the tactic `stack_neutral` proves (and
+  `stack_neutral_calls hc` one whose calls fit, `hc : E.CallsFit P`);
 * `Env.CallsFit E P`: what a function that makes calls assumes of the functions it calls (those
   whose name satisfies `P`): that they use no stack of their own;
 * `alloca_legal`: an `alloca` within the room puts its object at the address of `E.stackPlace`, and
@@ -621,6 +622,17 @@ theorem bound {x : M α} (h : StackNeutral E (fun _ => True) x) {m : Mem} (hm : 
   exact ⟨h1, fun r m' hr => (h2 r m' hr).2.stackUse⟩
 
 end StackNeutral
+
+/-- `stack_neutral`, for a block of a function that makes calls and assumes that they fit
+(`hc : E.CallsFit P`): a call of an external function (`callExt`), of a library function
+(`E.call`) or through a function pointer (`callInd`, with `P := fun _ => True`) is neutral by `hc`,
+the name called satisfying `P` by `decide`. A block with no call is proved as by `stack_neutral`. -/
+macro "stack_neutral_calls " hc:term : tactic =>
+  `(tactic| repeat' first
+    | (apply StackNeutral.callExt_neutral $hc; decide)
+    | (apply StackNeutral.CallsFit.neutral $hc; decide)
+    | exact StackNeutral.callInd_neutral $hc (fun _ => trivial) _ _
+    | stack_neutral_step)
 
 /-! ### A function that allocates stack
 

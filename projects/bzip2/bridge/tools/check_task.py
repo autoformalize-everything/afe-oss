@@ -221,12 +221,22 @@ def makes_calls(f: str) -> bool:
     return re.search(r"\bcallExt\b|\bcallInd\b|\bE\.call\b", src) is not None
 
 
+# A C name with "__" cannot be a declaration name (Mathlib's naming linter warns, and the build must
+# have no warning), so the theorems of such a function use a stem of their own in place of `<f>`.
+STEMS = {"BZ2_bz__AssertH__fail": "assertHFail"}
+
+
+def stack_theorem(f: str) -> str:
+    """The full name of the `<f>_stack` theorem of f (bridge/README.md, "The stack")."""
+    return f"Bzip2.Bridge.Fn.{f}.{STEMS.get(f, f)}_stack"
+
+
 def check_stack(f: str, rec: dict, thms: list[str], lifted: list[str],
                 leaves: dict[str, list[list[str]]],
                 stackthm: tuple[str, set[str], list[str], int, int, set[str]] | None) -> None:
     """The stack bound (bridge/README.md, "The stack"): the record's `stack`, the theorem
     `<f>_stack`, and the `StackRoom` hypothesis of each of the record's theorems."""
-    stk = f"Bzip2.Bridge.Fn.{f}.{f}_stack"
+    stk = stack_theorem(f)
     x = rec.get("stack")
     if not isinstance(x, int) or isinstance(x, bool):
         fail(f"level {rec['level']} with no `stack` (the bytes of stack objects the function "
@@ -328,7 +338,7 @@ def check(f: str, rebuild: bool = True) -> None:
     names = ", ".join(f"`{t}" for t in thms)
     lifted = [f"Bzip2.Bridge.Fn.{f}.{name}" for name in ("lifted", "entry")]
     calls = ", ".join(f"`{n}" for n in lifted)
-    stk = f"Bzip2.Bridge.Fn.{f}.{f}_stack"
+    stk = stack_theorem(f)
     lean.write_text("\n".join(["import Lean", f"import {QUIRKS}"] + [f"import {m}" for m in mods] +
                               [LEAN_QUIRK_SHAPE, LEAN_STACK_SHAPE, "",
         "open Lean Elab Command in",

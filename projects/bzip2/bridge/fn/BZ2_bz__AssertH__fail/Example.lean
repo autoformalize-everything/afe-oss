@@ -182,7 +182,7 @@ theorem test_layout_ub (E : Env) (hglob : E.glob = globalAddr Globals.all fun _ 
 
 /-! ## The stack bound is tight
 
-`BZ2_bz__AssertH__fail_stack` takes `StackRoom E m 0` (and that the calls to `BZ2_bzlibVersion`,
+`assertHFail_stack` takes `StackRoom E m 0` (and that the calls to `BZ2_bzlibVersion`,
 `fprintf` and `exit` fit, `Env.CallsFit`): the function allocates no stack object, so the bound is
 0 bytes, the least a bound can be. Here it is reached with nothing to spare: `noStack` is `env`
 with no stack at all (`E.stack = 0`; `BZ2_bzlibVersion` runs in `noStackBase`) and `mem` has no
@@ -222,10 +222,10 @@ theorem fits : noStack.CallsFit (· ∈ ["BZ2_bzlibVersion", "fprintf", "exit"])
         StackNeutral.bind' (StackNeutral.defd_neutral x _) fun y => StackNeutral.throw_exit _
     · exact StackNeutral.ub _
 
-/-- What `BZ2_bz__AssertH__fail_stack` says of any run from `mem` in `noStack`. -/
+/-- What `assertHFail_stack` says of any run from `mem` in `noStack`. -/
 theorem no_stop (args : List Val) (fuel : Nat) :
     (entry noStack fuel args).run mem ≠ .error .stack :=
-  (BZ2_bz__AssertH__fail_stack noStack fits mem args fuel room.1).1
+  (assertHFail_stack noStack fits mem args fuel room.1).1
 
 /-- How the run in `mem` in `noStack` stops, if it does not return. -/
 def outcomeNoStack (fuel : Nat) (arg : BitVec 32) : Option Stop :=

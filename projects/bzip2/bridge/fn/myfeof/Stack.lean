@@ -17,28 +17,19 @@ namespace Bzip2.Bridge.Fn.myfeof
 
 open Bzip2.Bridge
 
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-
 /-- Every block of `myfeof` is neutral: it makes no `alloca` and its calls fit (`hc`), so from a
 memory with room it never stops with `Stop.stack` and leaves the live stack objects as they were. -/
 theorem step_neutral (E : Env) (hc : E.CallsFit (· ∈ ["fgetc", "ungetc"])) :
     ∀ l, StackNeutral E (fun _ => True) (step E l)
   | .bb .. => by
     unfold step bb
-    repeat' first
-      | (apply StackNeutral.callExt_neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb3 .. => by
     unfold step bb3
-    repeat' first
-      | (apply StackNeutral.callExt_neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
   | .bb5 .. => by
     unfold step bb5
-    repeat' first
-      | (apply StackNeutral.callExt_neutral hc; decide)
-      | stack_neutral_step
+    stack_neutral_calls hc
 
 /-- The blocks, run for `fuel` steps from the entry block: neutral. -/
 theorem lifted_neutral (E : Env) (hc : E.CallsFit (· ∈ ["fgetc", "ungetc"])) (fuel : Nat) (arg :

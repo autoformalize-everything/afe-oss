@@ -182,7 +182,9 @@ A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it sto
 - **`<f>_stack`**, in `fn/<f>/Stack.lean`, for every function with a record (L1 up), listed in the
   record's `theorems` with `stack = X` (bytes). `X` is a numeral: the sum of `Mem.reserve n` over
   the `alloca E n` of `Lifted.lean` (`Mem.reserve n = 16 * (n / 16 + 1)`), plus the largest bound
-  of any callee at any call site. A function with no `alloca` and no call has `X = 0`.
+  of any callee at any call site. A function with no `alloca` and no call has `X = 0`. A C name
+  with `__` draws Mathlib's naming linter in a declaration name, so such a function uses a stem of
+  its own (`assertHFail_stack` for `BZ2_bz__AssertH__fail`; `STEMS` in `tools/check_task.py`).
 
   ```lean
   theorem <f>_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m X) :
@@ -196,10 +198,12 @@ A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it sto
   `alloca`s in the entry block: `StackGrows`). A function that makes calls takes one more
   hypothesis, `(hc : E.CallsFit P)`, with `P` the names it calls (or `fun _ => True` for
   `callInd`), exactly one, and the check requires it iff `Lifted.lean` has a call (`callExt`,
-  `callInd` or `E.call`): an arbitrary `E.call` can stop with `Stop.stack` itself, so the caller's
-  bound is about calls that fit. Its callees' own `_stack` theorems give it: `Env.CallsFit.of_neutral`
-  (`fn/BZ2_bz__AssertH__fail/Example.lean`). A callee with a bound `Y > 0` is the case where `CallsFit`
-  (which assumes room 0) is not enough: say in `blocked` what the toolchain lacks and stop.
+  `callInd` or `E.call`); its blocks are proved by `stack_neutral_calls hc`. An arbitrary
+  `E.call` can stop with `Stop.stack` itself, so the caller's bound is about calls that fit. Its
+  callees' own `_stack` theorems give it: `Env.CallsFit.of_neutral`
+  (`fn/BZ2_bz__AssertH__fail/Example.lean`). A callee with a bound `Y > 0` is the case where
+  `CallsFit` (which assumes room 0) is not enough: say in `blocked` what the toolchain lacks and
+  stop.
 - **Every theorem of the record** (the ones the record lists, `Spec`'s conjuncts included) takes
   `StackRoom E m X`, once, for the function's `X`: `StackRoom E m X →` before the preconditions,
   and nothing else about the stack. Where a postcondition gives the final memory exactly, the

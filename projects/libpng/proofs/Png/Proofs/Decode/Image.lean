@@ -25,9 +25,10 @@ collect into accumulators in reverse. This module proves that the two read the s
   (`Png.Proofs.Adam7.decoder_unpack_row_eq_spec`, `png-3.md §7.2`) into rows of samples, are the
   spec's rows of pixels once the decoder's `pixels` cuts them (`decoder_pixels_eq_spec`), for data
   of any length and any filter type bytes. `decoder_pass_rows_flatten_eq_spec` goes the other way:
-  the spec's rows of pixels flattened are the decoder's rows of samples, since a row unpacks into
-  exactly `width * channels` samples (`Png.Spec.Scanline.length_unpackRow`) and the pixels of a
-  row are its first `width * channels` samples (`flatten_pixels`).
+  the samples of the spec's rows of pixels, one after the other, are those of the decoder's rows,
+  since a row unpacks into exactly `width * channels` samples
+  (`Png.Spec.Scanline.length_unpackRow`) and the pixels of a row hold its first
+  `width * channels` samples (`flatten_pixels`).
 * `decoder_read_passes_eq_spec`: the decoder's `readPasses` walks the pass numbers and computes
   each pass's size (`Png.Proofs.Adam7.decoder_pass_width_eq_spec`,
   `Png.Proofs.Adam7.decoder_pass_height_eq_spec`) where the spec's walks the list of sizes; it

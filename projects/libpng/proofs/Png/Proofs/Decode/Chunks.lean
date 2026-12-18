@@ -9,11 +9,10 @@ import Png.Proofs.Header
 Steps 3 to 5 of the pipeline of `Png.Spec.Decode.decode` read the chunks that
 `Sequence.effective` keeps: the header in the first IHDR chunk (`readHeader`), the palette and the
 tRNS data of the PLTE and tRNS chunks (`colours`) and the data fields of the IDAT chunks
-(`payloads`). `Png.Decoder.Decode` restates them over its own `Chunk`, `Header` and `Colours`,
-testing a chunk type with `==` against a list of bytes where the spec tests `=` against
-`Png.Spec.Sequence.name`. This module proves that the two sides read the same, through
-`Png.Proofs.Chunk.toSpec` and `Png.Proofs.Header.toSpec`, for every `Quirks` and every list of
-chunks, not only the lists `Sequence.effective` gives:
+(`payloads`). `Png.Decoder.Decode` restates them over the decoder's `Chunk`, `Header` and
+`Colours`, testing a chunk's type with `==` where the spec tests `=`. This module proves that the
+two sides read the same, through `Png.Proofs.Chunk.toSpec` and `Png.Proofs.Header.toSpec`, for
+every `Quirks` and every list of chunks, not only the lists `Sequence.effective` gives:
 
 * `decoder_read_header_eq_spec`: the same IHDR chunk, the first of its type and not necessarily the
   head of the list, read into the same header (`png-3.md §11.2.1`,
@@ -33,6 +32,16 @@ chunks, not only the lists `Sequence.effective` gives:
 The chunk types are the same bytes on both sides: the decoder's `ihdrType`, `plteType` and
 `trnsType` are `Sequence.name "IHDR"`, `"PLTE"` and `"tRNS"` (`decoder_ihdr_type_eq_spec` and the
 next two, by `cbv`, as `name` is a `String` function), and its `idatType` is the spec's `IDAT`.
+
+## Edge cases
+
+* A list without an IHDR chunk, or whose first IHDR chunk is not a valid header, has no header on
+  either side; an unknown chunk before the IHDR chunk, which `Quirks.allowUnknownBeforeIhdr`
+  keeps, is passed over on both.
+* A PLTE or tRNS chunk that `Palette.plte` or `Palette.trns` rejects is `none` on both sides, one
+  that it drops is as if absent on both, and a later chunk that is kept replaces an earlier one on
+  both. A tRNS chunk is read against the palette kept before it, on both sides.
+* An IDAT chunk with an empty data field gives an empty payload on both sides.
 
 No C source is followed here: both sides are Lean definitions written from the standard, and what
 is proved is that they agree, nothing about libpng.

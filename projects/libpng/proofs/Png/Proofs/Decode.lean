@@ -59,14 +59,25 @@ decoder's result: `none` ends both sides, and `some` goes on to the next stage.
 ## The limits
 
 `Png.Decoder.Decode.Limits.libpng` is libpng's default user limits, `PNG_USER_WIDTH_MAX` and
-`PNG_USER_HEIGHT_MAX` (`png.c:276-277`), 1,000,000 in the default `pnglibconf.h`;
-`png_check_IHDR` (`png.c:2012-2019`, `png.c:2034-2041`) makes a wider or higher image an invalid
-IHDR (`png.c:2121`), as `Png.Decoder.Decode` says. They are not the spec's: the standard bounds an
-image by the four-byte integers of its header only (`png-3.md §7.1`). `decodeWith` checks its
-limits right after reading the header, and the image it returns has the header's width and
-height. So with limits `l` no larger than `l₀`, a header that fails `l` fails `l₀` too or leads to
-an image that exceeds `l` (`decode_with_eq_filter`). The guard of the limits is the only step at
-which the two decodes differ; `guard_bind_eq_filter` states that step on its own.
+`PNG_USER_HEIGHT_MAX` (`png.c:276-277`), 1,000,000 in the default `pnglibconf.h`. In the
+progressive reader (`png_process_data`), as `Png.Decoder.Decode` says, `png_handle_IHDR` has
+`png_set_IHDR` validate the header (`pngrutil.c:975-976`), and its `png_check_IHDR`
+(`pngset.c:453-455`) makes a width or a height above them an invalid IHDR (`png.c:2012-2019`,
+`png.c:2034-2041`, `png.c:2121`). They are not the spec's: the standard bounds an image by the
+four-byte integers of its header only (`png-3.md §7.1`). `decodeWith` checks its limits right
+after reading the header, and the image it returns has the header's width and height. So with
+limits `l` no larger than `l₀`, a header that fails `l` fails `l₀` too or leads to an image that
+exceeds `l` (`decode_with_eq_filter`). The guard of the limits is the only step at which the two
+decodes differ; `guard_bind_eq_filter` states that step on its own.
+
+## Edge cases
+
+* Every input is covered, whichever stage rejects it: from that stage on both sides are `none`.
+* No header exceeds limits of `2147483647` columns and rows, so the guard of `decodeWith` never
+  rejects a header there. Under libpng's limits a width or a height of exactly 1,000,000 is within
+  them, as in libpng, which rejects only a larger one (`png.c:2012`, `png.c:2034`).
+* An input that the decode with the large limits rejects satisfies the hypothesis of
+  `decode_eq_decode_with_of_small`, and `decode` rejects it too.
 
 ## Choices
 
@@ -75,9 +86,9 @@ which the two decodes differ; `guard_bind_eq_filter` states that step on its own
   `decoder_decode_with_eq_spec`, through `toSpec`, is the stronger statement;
   `decoder_encode_decode_with_eq_spec`, through the encodings, is the one that
   `checks/proofs/decode.lean` asks for.
-* The hypothesis of `decode_eq_decode_with_of_small` is about the decode with the large limits
-  (every image it gives is within 1,000,000 columns and rows), not about the header: an input
-  that this decode rejects satisfies it too, and `decode` rejects it as well.
+* The hypothesis of `decode_eq_decode_with_of_small` is about the outcome of the decode with the
+  large limits (every image it gives is within 1,000,000 columns and rows), not about the header,
+  which an input rejected before its IHDR chunk is read does not have.
 * Resource use is not part of the statements: both functions are mathematical, and what the
   decoder allocates for a header that claims 1,000,000 by 1,000,000 pixels is a matter for tests
   (`Png.Decoder.Decode`, "Memory").

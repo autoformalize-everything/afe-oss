@@ -18,7 +18,8 @@ open VDec.Lift VDec.V2
 open Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Decomp.myfeof
 
 /-- The machine contract for stdio callees satisfying the current execution anchors. -/
-theorem myfeof_safe_withOom (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdioStack : Nat)
+theorem myfeof_safe_withOom (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp)
+    (stdioStack : Nat)
     (ctx : SepProp) [SepPersistent ctx]
     (hcode : ctx ⊢ CodeAtomLoaded myfeofAtom pl)
     (hven : ctx ⊢ AtomVeneersLoaded myfeofAtom pl)
@@ -71,7 +72,8 @@ theorem myfeof_safe (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdi
     (ctx : SepProp) [SepPersistent ctx]
     (hcode : ctx ⊢ CodeAtomLoaded myfeofAtom pl)
     (hven : ctx ⊢ AtomVeneersLoaded myfeofAtom pl)
-    (hgetc : ctx ⊢ StrictFnSpecAt (fun _ => False) (pl.symAddr "fgetc") (fgetcSpec fileOwn stdioStack))
+    (hgetc : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.symAddr "fgetc") (fgetcSpec fileOwn stdioStack))
     (hungetc : ctx ⊢
       StrictFnSpecAt (fun _ => False) (pl.symAddr "ungetc") (ungetcSpec fileOwn stdioStack)) :
     StrictAbiCallOk (fun _ => False) (pl.atomAddr myfeofAtom.id) ctx

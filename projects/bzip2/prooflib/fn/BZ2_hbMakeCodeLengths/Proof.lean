@@ -5,7 +5,7 @@ import fn.BZ2_hbMakeCodeLengths.Machine
 /-!
 # `BZ2_hbMakeCodeLengths` (`huffman.c:63-148`) over its AArch64 machine code
 
-`hbMakeCodeLengths_refines` is the result: a `StrictAbiCallOk` contract (ProofLib's AAPCS64 call rule,
+`hbMakeCodeLengths_refines` is a `StrictAbiCallOk` contract (ProofLib's AAPCS64 call rule,
 over the trusted `Arm64.Step` semantics) for the 960 bytes clang emits for the function, with
 `Spec.hbMakeCodeLengthsSpec` as pre- and postcondition: `len` ends up holding the Oracle's
 `makeCodeLengths freq maxLen`.

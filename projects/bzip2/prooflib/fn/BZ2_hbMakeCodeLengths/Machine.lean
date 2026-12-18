@@ -17,8 +17,8 @@ import ProofLib.IPM
 /-!
 # `BZ2_hbMakeCodeLengths` (`huffman.c:63-148`) over its AArch64 machine code, model level
 
-`hbMakeCodeLengths_model` is `StrictAbiCallOk` for the 960 bytes (240 instructions) clang emits for the
-function, with `modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`,
+`hbMakeCodeLengths_model` is `StrictAbiCallOk` for the 960 bytes (240 instructions) clang emits, with
+`modelSpec` as contract: `len` ends up holding `mcl freq maxLen` (`Model.lean`,
 the Oracle's `makeCodeLengths` copied), `freq` is unchanged. `Proof.lean` shows `mcl` is the
 Oracle's function and so derives the result for `Spec.hbMakeCodeLengthsSpec`. (The Oracle is not
 a Lean `module`, so it cannot be imported here.)
@@ -288,7 +288,8 @@ theorem hbMakeCodeLengths_model (onExit : ProcessOutcome → Prop) (pl : LinkPla
     StrictAbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
       (modelSpec F maxLen sN dq).toAbiSpec :=
   strict_abi_call_ok_of_context
-    (hbMakeCodeLengths_model_withOom onExit pl (strictMode ∗ ctx) F maxLen sN dq hα hα258 hsum h15 hmax
+    (hbMakeCodeLengths_model_withOom onExit pl (strictMode ∗ ctx) F maxLen sN dq
+      hα hα258 hsum h15 hmax
       ((sepConj_elim_right strictMode ctx).trans hcode)
       ((sepConj_elim_right strictMode ctx).trans hven)
       (fn_spec_at_of_strict_context hmemset))

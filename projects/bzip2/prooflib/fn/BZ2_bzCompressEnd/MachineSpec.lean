@@ -43,7 +43,8 @@ allocation and changes the allocator resource from `before` to `after`. -/
 @[expose] def closePre (onExit : ProcessOutcome → Prop) (stack : Nat) (f : CloseFields)
     (initial afterArr1 afterArr2 afterFtab afterState : SepProp)
     (arr1Own arr2Own ftabOwn stateRest : SepProp) (stream : BitVec 64)
-    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) : SepProp :=
+    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) :
+    SepProp :=
   if stream = 0 then emp
   else streamState stream f.state ∗
     if f.state = 0 then emp
@@ -76,7 +77,8 @@ The parameter-error cases require ownership of the fields read before returning.
 @[expose] def bzCompressEndMachineSpec (onExit : ProcessOutcome → Prop) (stack : Nat)
     (f : CloseFields) (initial afterArr1 afterArr2 afterFtab afterState : SepProp)
     (arr1Own arr2Own ftabOwn stateRest : SepProp)
-    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) : CallSpec :=
+    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) :
+    CallSpec :=
   .fn1 (stackNeed := 32 + stack)
     (pre := fun stream => closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState
       arr1Own arr2Own ftabOwn stateRest stream calleeSpec)

@@ -195,7 +195,8 @@ theorem bzCompressEnd_machine_withOom (onExit : ProcessOutcome → Prop) (pl : L
 
 /-- With the strict token, each of the four callback contracts supports the current call
     rules. The error cases require the same resources in either interpretation. -/
-private theorem close_pre_of_strict (onExit : ProcessOutcome → Prop) (stack : Nat) (f : CloseFields)
+private theorem close_pre_of_strict (onExit : ProcessOutcome → Prop) (stack : Nat)
+    (f : CloseFields)
     (initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn stateRest : SepProp)
     (stream : BitVec 64) :
     strictMode ∗ closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState

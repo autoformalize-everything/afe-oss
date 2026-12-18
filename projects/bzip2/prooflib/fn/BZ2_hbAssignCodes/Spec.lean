@@ -12,7 +12,8 @@ The Lean side of the statement in `Proof.lean`:
   from any codes and `vec`, with their unfolding equations. `assignStep` is
   `Bzip2.Proofs.Huffman.Codes.assignStep` (`proofs/Bzip2/Proofs/Huffman/Codes.lean`), `innerFold`
   and `outerFold` are the bridge track's (`bridge/fn/BZ2_hbAssignCodes/Proof.lean`); they are
-  copied because those projects are on Lean 4.36 and this one on 4.35 (ProofLib's toolchain).
+  copied because those projects use Mathlib, which this one does not have (and until the move to
+  code-verification `d0650dd` this one was on Lean 4.35, ProofLib's toolchain then).
 * `codeBytes`, `lengthBytes`: how the C arrays `Int32 code[]` and `UChar length[]` sit in memory.
 * `hbAssignCodesFoldSpec`: an AAPCS64 `CallSpec` (ProofLib V2): five argument registers, no
   result; `code` ends holding the folds run from its initial contents.

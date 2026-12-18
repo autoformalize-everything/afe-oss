@@ -12,7 +12,7 @@ as it is when `sendMTFValues` computes `minLen` and `maxLen` as the least and gr
 `[minLen, maxLen]` and the Oracle starts from zeros, so the two agree once every symbol is written:
 `outerFold_agree` says that two runs from different codes agree at every written symbol.
 
-`assignCodes_eq_outerFold` unfolds the Oracle's `for` loops into the folds (Lean 4.35 has no
+`assignCodes_eq_outerFold` unfolds the Oracle's `for` loops into the folds (core Lean has no
 `ite_pure_yield`, hence `forIn_eq_foldl_assignStep`). `foldl_min_le_getElem`,
 `getElem_le_foldl_max` and `foldl_max_le` are about `minLen` and `maxLen` computed that way.
 

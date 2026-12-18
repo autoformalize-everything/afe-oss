@@ -15,12 +15,12 @@ public import Arm64.Trusted.Surface.IncludeBytes
 /-!
 # `projects/bzip2/prooflib/objects` (decompress.o) — AtomSep.ObjLink Atoms
 
-- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:75b9ad8020060aa8, ../../upstream/decompress.c sha256:31a89f8bf408ef0e)
+- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:805fa0fdfd109365, ../../upstream/decompress.c sha256:31a89f8bf408ef0e)
 - **Object `decompress.o` (prebuilt)**: prebuilt `build/decompress.o` (19600 bytes, sha256 6bc56ff5251be9df3fca3521385e5cba883134b92ae76c46a47e692270b2edf6); 4 sections (`.text`, `.text.BZ2_decompress`, `.text.makeMaps_d`, `.rodata.str1.1`), 17 symbols, 21 relocations
 - **Externs**: 6 functions, 2 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
 - **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
-- **Translation config**: `projects/bzip2/prooflib/objects/decompress.toml` sha256 3c0cec712222fe2c32b03664a86be2dbaf5f13befa844882b0488dcf86ca149f
+- **Translation config**: `projects/bzip2/prooflib/objects/decompress.toml` sha256 d4d8ea3fc1c9374ee576412bc4b8cc71fb3817f52f50c51e70ce8780368f8a96
 -/
 
 public section

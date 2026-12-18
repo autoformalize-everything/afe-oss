@@ -1,3 +1,3 @@
-# The image (images/bzip2-prooflib) needs only lean-toolchain from this directory.
+# The image (images/bzip2-prooflib) takes nothing from this directory, its build context: it
+# installs the engine's own lean-toolchain, which lean-toolchain here copies.
 *
-!lean-toolchain

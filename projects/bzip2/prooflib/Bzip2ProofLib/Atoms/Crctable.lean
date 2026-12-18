@@ -14,12 +14,12 @@ public import ProofLib.Core.ObjUnit
 /-!
 # `projects/bzip2/prooflib/objects` (crctable.o) — AtomSep.ObjLink Atoms
 
-- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:75b9ad8020060aa8, ../../upstream/crctable.c sha256:2fb7a56462938645)
+- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:805fa0fdfd109365, ../../upstream/crctable.c sha256:2fb7a56462938645)
 - **Object `crctable.o` (prebuilt)**: prebuilt `build/crctable.o` (1720 bytes, sha256 cb29c6f55945cab9f920d8bce98527fdebd9213f8d78c6886739f26abd9ffc7d); 2 sections (`.text`, `.data.BZ2_crc32Table`), 4 symbols, 0 relocations
 - **Externs**: 0 functions, 0 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
 - **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
-- **Translation config**: `projects/bzip2/prooflib/objects/crctable.toml` sha256 4c8fb042bf8b76faf1349b08ee04cc5777fab8db76b6f3a23978733347ad5a84
+- **Translation config**: `projects/bzip2/prooflib/objects/crctable.toml` sha256 bec5291c76c83d01eec010a2a7bcef06b9fdd61516ce7470881fcba3851ec5bf
 -/
 
 public section

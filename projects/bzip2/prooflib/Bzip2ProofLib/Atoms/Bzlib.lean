@@ -14,12 +14,12 @@ public import ProofLib.Core.ObjUnit
 /-!
 # `projects/bzip2/prooflib/objects` (bzlib.o) — AtomSep.ObjLink Atoms
 
-- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:75b9ad8020060aa8, ../../upstream/bzlib.c sha256:5a4d0c5581835971)
+- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:805fa0fdfd109365, ../../upstream/bzlib.c sha256:5a4d0c5581835971)
 - **Object `bzlib.o` (prebuilt)**: prebuilt `build/bzlib.o` (26464 bytes, sha256 0e08b2c52fce43c64c00f6cd6459456dc34f0ac13bce9a5658c3530aaef87e81); 43 sections (`.text`, `.text.unlikely.BZ2_bz__AssertH__fail`, `.text.BZ2_bzlibVersion`, `.text.BZ2_bzCompressInit`, `.text.default_bzalloc`, `.text.default_bzfree`, `.text.init_RL`, `.text.prepare_new_block`, `.text.BZ2_bzCompress`, `.text.handle_compress`, `.text.isempty_RL`, `.text.BZ2_bzCompressEnd`, `.text.BZ2_bzDecompressInit`, `.text.BZ2_indexIntoF`, `.text.BZ2_bzDecompress`, `.text.unRLE_obuf_to_output_SMALL`, `.text.unRLE_obuf_to_output_FAST`, `.text.BZ2_bzDecompressEnd`, `.text.BZ2_bzWriteOpen`, `.text.BZ2_bzWrite`, `.text.BZ2_bzWriteClose`, `.text.BZ2_bzWriteClose64`, `.text.BZ2_bzReadOpen`, `.text.BZ2_bzReadClose`, `.text.BZ2_bzRead`, `.text.myfeof`, `.text.BZ2_bzReadGetUnused`, `.text.BZ2_bzBuffToBuffCompress`, `.text.BZ2_bzBuffToBuffDecompress`, `.text.BZ2_bzopen`, `.text.bzopen_or_bzdopen`, `.text.BZ2_bzdopen`, `.text.BZ2_bzread`, `.text.BZ2_bzwrite`, `.text.BZ2_bzflush`, `.text.BZ2_bzclose`, `.text.BZ2_bzerror`, `.text.copy_output_until_stop`, `.text.copy_input_until_stop`, `.text.flush_RL`, `.text.add_pair_to_block`, `.rodata.str1.1`, `.rodata.bzerrorstrings`), 124 symbols, 188 relocations
 - **Externs**: 20 functions, 3 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
 - **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
-- **Translation config**: `projects/bzip2/prooflib/objects/bzlib.toml` sha256 554a760eb14b14c2cc1708e4566391a0f0a69a8bb3a1e868cb03ef1c3ebb4ce7
+- **Translation config**: `projects/bzip2/prooflib/objects/bzlib.toml` sha256 f0e4aa589c89e4fe224d3c89aecfb6dd682fd63a6419c3ec6e337aa7f6c59cef
 -/
 
 public section

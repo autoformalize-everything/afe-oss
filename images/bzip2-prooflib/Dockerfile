@@ -34,9 +34,10 @@
 # projects/bzip2/prooflib/scripts/use-image-packages.sh (the fleet's `prepare`). No network is
 # needed afterwards.
 #
-# 7.5 GB; about 20 minutes from scratch. Rebuild when COMMIT, the LLVM release, the Rust pin or
-# prooflib/lean-toolchain changes. Changing the compiler changes the objects: the pinned hashes
-# then fail and every proof needs review.
+# 7.5 GB; about 20 minutes from scratch. Rebuild when COMMIT (and with it the engine's
+# lean-toolchain, which prooflib/lean-toolchain copies), the LLVM release or the Rust pin changes.
+# Changing the compiler changes the objects: the pinned hashes then fail and every proof needs
+# review.
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ARG REPO=https://github.com/autoformalize-everything/code-verification

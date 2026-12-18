@@ -545,6 +545,74 @@ theorem run_ptrNe {E : Env} {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable
   rw [run_ptrNe_cmp (Comparable.of_usable hp) (Comparable.of_usable hq), ptrSame_usable E hp hq]
   rfl
 
+/-! With the quirk off, everything above is the strict semantics: a pointer may be compared exactly
+when it may be used (`Comparable.iff_usable`), and a comparison with one that may not stops with
+UB (`ptrEq_strict`, `ptrNe_strict`). -/
+
+/-- With the quirk off, a pointer may be compared exactly when it may be used. -/
+theorem Comparable.iff_usable {E : Env} {m : Mem} {p : Ptr} (h : E.quirks.cmpDeadPtr = false) :
+    Comparable E m p ↔ Usable m p := by
+  constructor
+  · rintro (hu | ⟨hq, _⟩)
+    · exact hu
+    · rw [h] at hq; cases hq
+  · exact Comparable.of_usable
+
+/-- With the quirk off, an operand of `==` or `!=` that may not be used stops the run with UB, as
+it did before the quirks existed. -/
+theorem cmpOperand_strict {E : Env} (h : E.quirks.cmpDeadPtr = false) {m : Mem} {p : Ptr}
+    (hn : ¬ Usable m p) : ∃ msg, (cmpOperand E p).run m = .error (.ub msg) := by
+  cases p with
+  | null => exact absurd trivial hn
+  | fn _ => exact absurd trivial hn
+  | noprov => exact ⟨_, rfl⟩
+  | invalid => exact ⟨_, rfl⟩
+  | mem b o =>
+    rcases hb : m[b]? with _ | obj
+    · refine ⟨"comparison of a pointer to no object", ?_⟩
+      simp [cmpOperand, StateT.run, get, getThe, MonadStateOf.get, StateT.get, bind, StateT.bind,
+        Except.bind, pure, Except.pure, hb, ub, throw, throwThe, MonadExceptOf.throw, StateT.lift]
+    · by_cases hl : obj.live = true
+      · exact absurd ⟨obj, hb, hl⟩ hn
+      · have hl' : obj.live = false := by simpa using hl
+        refine ⟨"comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2; \
+          defined under quirk cmpDeadPtr)", ?_⟩
+        simp [cmpOperand, StateT.run, get, getThe, MonadStateOf.get, StateT.get, bind, StateT.bind,
+          Except.bind, pure, Except.pure, hb, hl', h, ub, throw, throwThe, MonadExceptOf.throw,
+          StateT.lift]
+
+/-- **With the quirk off, `==` and `!=` are the strict ones**: a comparison in which either
+operand may not be used stops with UB, in every `Env` whose quirk `cmpDeadPtr` is off. -/
+theorem ptrEq_strict {E : Env} (h : E.quirks.cmpDeadPtr = false) {m : Mem} {p q : Ptr}
+    (hn : ¬ (Usable m p ∧ Usable m q)) : ∃ msg, (ptrEq E p q).run m = .error (.ub msg) := by
+  by_cases hp : Usable m p
+  · have hq : ¬ Usable m q := fun hq => hn ⟨hp, hq⟩
+    obtain ⟨msg, hm⟩ := cmpOperand_strict h hq
+    refine ⟨msg, ?_⟩
+    unfold ptrEq
+    rw [run_bind, run_cmpOperand (Comparable.of_usable hp)]
+    dsimp only
+    rw [run_bind, hm]
+  · obtain ⟨msg, hm⟩ := cmpOperand_strict h hp
+    refine ⟨msg, ?_⟩
+    unfold ptrEq
+    rw [run_bind, hm]
+
+theorem ptrNe_strict {E : Env} (h : E.quirks.cmpDeadPtr = false) {m : Mem} {p q : Ptr}
+    (hn : ¬ (Usable m p ∧ Usable m q)) : ∃ msg, (ptrNe E p q).run m = .error (.ub msg) := by
+  by_cases hp : Usable m p
+  · have hq : ¬ Usable m q := fun hq => hn ⟨hp, hq⟩
+    obtain ⟨msg, hm⟩ := cmpOperand_strict h hq
+    refine ⟨msg, ?_⟩
+    unfold ptrNe
+    rw [run_bind, run_cmpOperand (Comparable.of_usable hp)]
+    dsimp only
+    rw [run_bind, hm]
+  · obtain ⟨msg, hm⟩ := cmpOperand_strict h hp
+    refine ⟨msg, ?_⟩
+    unfold ptrNe
+    rw [run_bind, hm]
+
 theorem run_ptrRel {m : Mem} {b : Nat} {x y : Int} (f : Int → Int → Bool)
     (hx : Usable m (.mem b x)) (hy : Usable m (.mem b y)) :
     (ptrRel f (.mem b x) (.mem b y)).run m = .ok (Bits.ofBool (f x y), m) := by

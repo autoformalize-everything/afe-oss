@@ -141,8 +141,14 @@ bit can decide a branch. No special case for this loop is needed.
   **Where the layout is positional.** Stack slots (`alloca`), globals, the objects of
   `Libc.malloc` and the ones a test builds carry no address: each is laid out above all the
   objects before it, dead ones included, exactly as before (`Env.addr_bump`), so every
-  proof that states addresses or the exact objects a run leaves is unchanged. Only a block
-  from `Libc.mallocAt` can take a dead object's address.
+  proof that states addresses or the exact objects a run leaves is unchanged: the theorems of
+  `BZ2_hbMakeCodeLengths` state the memory its three stack arrays leave, field by field
+  (`fn/BZ2_hbMakeCodeLengths/Mem.lean`), and `BZ2_bzlibVersion`'s `globalMem_version` and
+  `add_pair_to_block/CrcTable.lean` equate global objects with their initial bytes. Only a block from
+  `Libc.mallocAt` can take a dead object's address, so a stack slot never reuses a dead frame's;
+  the run of `trial/bugs.toml` that needs the same address for a copy and its dead original
+  (clang's `make()`) is a memory that records the dead owner at the stream's address
+  (`fn/BZ2_bzCompressEnd/Example.lean:220-222`, `tests/DeadOwner.lean`).
 - `ptrtoint` tags an integer with its object, or tags zero as coming from null.
   An intact store and reload keeps the tag, including through byte copies. Subtracting
   two tagged integers requires the same non-null object and yields an ordinary integer
@@ -235,6 +241,11 @@ that real compilers run with a definite meaning. It is a `Bool` field of `struct
 The definition of the quirk (its doc string, `Quirks.lean`) gives the C clause, what it defines, why
 that is reasonable, the code of libbz2 that needs it (`file:line`) and the `trial/bugs.toml` entry;
 a `Stop.ub` that a quirk would define says so in its message.
+
+**With every quirk off the semantics is the strict one.** `ptrEq E`/`ptrNe E` accept exactly the
+pointers that may be used (`Comparable.iff_usable`, `Proofs/Ops.lean`), compare two of them as
+before (`run_ptrEq`, `run_ptrNe`: provenance and offset) and stop with UB on any other
+(`ptrEq_strict`, `ptrNe_strict`); `tests/Rules.lean` runs the same cases with the quirk off and on.
 
 **Every theorem without a quirk is a result about strict C.** It holds for every `E.quirks`
 (`E` is universally quantified, quirks included), and it never says anything about them: no

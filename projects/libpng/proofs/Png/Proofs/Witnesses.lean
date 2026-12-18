@@ -2,6 +2,7 @@ import Lean.Elab.Tactic.Conv.Cbv
 import Png.Decoder.Decode
 import Png.Decoder.Outcome
 import Png.Decoder.Zlib
+import Png.Oracle.Chunk
 import Png.Proofs.Chunk
 import Png.Spec.Decode
 import Png.Spec.Outcome
@@ -10,18 +11,92 @@ import Png.Spec.Zlib
 /-!
 # Quirk witnesses
 
-The datastreams in `checks/spec/quirks.lean` distinguish each quirk of the default progressive
-reader, given the whole datastream in one call to `png_process_data` (`pngpread.c:50-62`).
-`docs/DEVIATIONS.md` records the departures. Each witness compares `Quirks.libpng` with the same
-settings and one field off. The expected encodings come from `checks/spec/decode.lean`, so the
-proofs check both Lean readers against fixed outcomes, including cases where both produce an
-image with different palette or transparency data.
+`docs/DEVIATIONS.md` has an entry for each field of `Png.Spec.Quirks`, and each entry names a
+datastream that shows the departure. This module pins those 21 datastreams as `all` and proves,
+for the spec and for the decoder, what each decodes to with `Quirks.libpng` (`onEnc`, libpng's
+outcome) and with only its own field off (`offEnc`): `spec_outcomes` and `decoder_outcomes`.
+`on_ne_off` says the two differ, so each field is needed: without it the decoder gives another
+outcome on its own witness.
 
-The stored streams test image data across IDAT boundaries (`png-3.md §10.2`, `png-3.md §11.2.3`).
-Three witnesses exercise branches for extra output, unused input or an error after the image in
-`png_process_IDAT_data` (`pngpread.c:543-567`, `pngpread.c:569-587`, `pngpread.c:595-605`). For
-those cases the proofs evaluate the decoding equations before deciding the encoded equality.
-The decoder proof uses the bitwise CRC through the established chunk framing equivalence.
+## Where the outcomes come from
+
+The bytes are those of `checks/spec/quirks.lean` and the encoded outcomes those of
+`checks/spec/decode.lean`. A module cannot import a check, so they are copied, and
+`checks/proofs/witnesses.lean` pins the copies. The libpng column is what the reference
+application of `docs/PLAN.md` section 3 ("The reference application": `fuzz/ffi/libpng_app.c` in
+C, `Png.Oracle.App` in Lean) makes of the datastream over libpng 1.6.59 in its default
+configuration (`scripts/pnglibconf.h.prebuilt` as `pnglibconf.h`) and the project image's zlib
+1.2.13. It is the progressive reader's behaviour, `png_process_data` (`pngpread.c:50-62`), given
+the whole datastream in one call; the sequential reader and the simplified API differ and are not
+modelled. The application and the configuration are part of what the pinned encodings say:
+
+* Benign errors are warnings. The default configuration defines `PNG_BENIGN_READ_ERRORS_SUPPORTED`,
+  so a new read struct has `PNG_FLAG_BENIGN_ERRORS_WARN` set (`pngread.c:61-62`), and
+  `png_benign_error` (`pngerror.c:310-330`) warns and goes on instead of stopping. The libpng
+  outcome of `wIgnoreLateIdat` is an image only because its "Too many IDATs found"
+  (`pngpread.c:228-229`) is a benign error.
+* The application starts the image once and ignores later calls of the info callback. A late IDAT,
+  one that follows a chunk of another type, is read as if it were the first: `png_push_read_chunk`
+  (`pngpread.c:269-278`) calls the info callback again. A second `png_start_read_image`
+  (`pngread.c:203-215`) is an application error, and `png_app_error` (`pngerror.c:351-356`) stops
+  the reader unless the application called `png_set_benign_errors` (`pngset.c:1936-1938`), which
+  it does not. Were the second call made, libpng's outcome for `wIgnoreLateIdat` would be a
+  rejection, not the image that witness pins.
+* The outcome is an image only if no error occurred, the info and end callbacks ran and every row
+  of the image arrived, and otherwise `[0]`.
+
+In 18 of the 21 witnesses libpng gives an image and the standard column is a rejection. The other
+three: `wRejectReservedBit`, where libpng rejects the chunk type and the standard decodes the
+image; `wKeepUnmaskedTrns`, where both decode and the standard masks the tRNS sample (0x0005
+against 0x0105); and `wIgnoreUnmaskedBkgd`, where both decode, libpng drops the bKGD and keeps
+the PLTE, and the standard masks the bKGD sample and keeps it, so that the PLTE after it is
+dropped (`allowMisplacedAncillary` stays on).
+
+## The three witnesses on the zlib stream
+
+`wAllowExtraImageData`, `wAllowTrailingIdatData` and `wIgnoreZlibErrorAfterImage` are about what
+`png_process_IDAT_data` (`pngpread.c:496-606`) does once the last row is written. In all three
+the filtered image data, two rows of a filter byte and two samples (`00 10 20` and `00 30 40`),
+lies in the first IDAT, as one stored zlib block (`png-3.md §10.1`). They differ in what follows:
+
+* `wAllowExtraImageData`: a single IDAT, whose stored block holds two bytes more than the rows.
+  The surplus output ends the reading with the warning "Extra compressed data in IDAT", and libpng
+  keeps the image (`pngpread.c:576-588`). The standard has the datastream decompress to the
+  filtered image data (`png-3.md §10.2`).
+* `wAllowTrailingIdatData`: the zlib stream ends in the first IDAT, Adler-32 included, followed
+  there by one unused byte, and a second IDAT holds one more. libpng warns "Extra compression data
+  in IDAT" for each and keeps the image (`pngpread.c:600-605`). The standard advises a decoder to
+  ignore unused trailing bytes at the end of the final IDAT chunk (`png-3.md §11.2.3`): that is
+  the byte of the second IDAT, but not the one of the first, which another IDAT follows.
+* `wIgnoreZlibErrorAfterImage`: the first IDAT ends with the last row and has no Adler-32, and
+  the second holds nothing but a wrong one (`01 02 03 04`). The check value ends the zlib
+  datastream (`png-3.md §10.1`) and may lie in a later IDAT chunk (`png-3.md §10.2`). A zlib error
+  after the last row is only the warning "Truncated compressed data in IDAT", and libpng keeps
+  the image (`pngpread.c:553-555`).
+
+## The proofs
+
+Each outcome is a closed computation, and the proofs run `decide +kernel` on the witnesses one at
+a time, within the default limits (no `set_option`). It decides all of them but three: the
+witnesses above. For those the standard's one-call reading of the IDAT payloads
+(`Png.Spec.Zlib.decompress`) does not accept the stream, so libpng's reading call by call decides
+(`readImage`: `Png.Spec.Zlib.readFrom` and `Png.Decoder.Zlib.readLoop` recurse on a measure), and
+`decide +kernel` gets stuck on `readImage`, in the spec and in the decoder. On those three the
+proofs first evaluate the decode with `cbv`, and then decide the equality of the encodings.
+
+`cbv` reaches the maximum recursion depth on the decoder's table-driven CRC-32
+(`Png.Decoder.Crc.crcTable`). So `decoder_outcomes` starts by replacing the decoder's chunk parser
+by the spec's, whose CRC-32 is the bitwise definition, with
+`Png.Proofs.Chunk.decoder_parse_eq_spec`, in every witness, so that one script serves all 21. This
+is only for evaluation: the rest of the decoder is evaluated as it is, and nothing of
+`libpng/proofs/decode` is used.
+
+## Imports
+
+The statements concern the spec and the decoder. `Png.Oracle.Chunk` is imported directly beside
+their modules because `proofs/` imports all three layers (`STYLE.md`), and the oracle layer
+otherwise enters only through `Png.Proofs.Crc`. Nothing here depends on it: the oracle's outcomes
+on the witnesses are those of `checks/oracle/app.lean`.
 -/
 
 namespace Png.Proofs.Witnesses
@@ -201,7 +276,7 @@ private def wIgnoreUnmaskedBkgd : List UInt8 :=
    0x00, 0xd3, 0x1d, 0x22, 0xd0, 0xad, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
    0x42, 0x60, 0x82]
 
-/-- A stored stream with two inflated bytes after the image. -/
+/-- A single IDAT whose stored block holds two bytes more than the image's rows. -/
 private def wAllowExtraImageData : List UInt8 :=
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
    0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
@@ -210,7 +285,8 @@ private def wAllowExtraImageData : List UInt8 :=
    0x31, 0xe8, 0x3b, 0x99, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
    0x82]
 
-/-- Unused bytes in an IDAT chunk that another IDAT follows. -/
+/-- A zlib stream that ends in the first IDAT, with one unused byte after it there and one more
+in the second IDAT. -/
 private def wAllowTrailingIdatData : List UInt8 :=
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
    0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,
@@ -219,7 +295,7 @@ private def wAllowTrailingIdatData : List UInt8 :=
    0xfa, 0xb9, 0x6a, 0x00, 0x00, 0x00, 0x01, 0x49, 0x44, 0x41, 0x54, 0x00, 0x28, 0x38, 0x7d,
    0xe8, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
-/-- A second IDAT chunk containing only an incorrect Adler-32. -/
+/-- The image's stored block in the first IDAT, and in the second only an incorrect Adler-32. -/
 private def wIgnoreZlibErrorAfterImage : List UInt8 :=
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
    0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x57,

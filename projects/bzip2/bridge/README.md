@@ -102,7 +102,8 @@ An undefined bit that reaches any of the following is UB:
 - a called pointer;
 - an argument of an external function (libc, stdio, `bzalloc`/`bzfree`: `callExt`, `callInd`);
 - the bytes handed back to code outside the library: the differential test's compressed and
-  decompressed buffers must be fully defined (`handBack`, in `tests/RunLibrary.lean`).
+  decompressed buffers must be fully defined (`handBack` in `Semantics.lean`, applied by
+  `handBackOutputs` in `tests/RunLibrary.lean`).
 
 `fallbackSort`'s sentinel loop (`blocksort.c:254-257`) passes with no special case. It writes
 `SET_BH(nblock + 2*i)` and `CLEAR_BH(nblock + 2*i + 1)` for `i < 32`, which reads and writes `bhtab`

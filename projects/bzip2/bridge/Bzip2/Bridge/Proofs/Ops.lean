@@ -122,7 +122,8 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
     (BitVec.allOnes w).signExtend n = BitVec.allOnes n := by
   ext i hi
   rw [BitVec.getElem_signExtend]
-  simp
+  simp only [BitVec.getElem_allOnes, dite_eq_ite, Bool.ite_true_left, Bool.or_eq_true,
+    decide_eq_true_eq]
   right
   simp [BitVec.msb_eq_getLsbD_last]
   omega
@@ -175,7 +176,8 @@ theorem signExtend_mask (h : 0 < w) (n : Nat) :
 theorem run_branch (b : Bool) (m : Mem) : (Bits.branch (ofBool b)).run m = .ok (b, m) := by
   cases b <;> rfl
 
-theorem run_index (a : BitVec w) (m : Mem) : (Bits.index (ofBitVec a)).run m = .ok (a.toInt, m) := by
+theorem run_index (a : BitVec w) (m : Mem) :
+    (Bits.index (ofBitVec a)).run m = .ok (a.toInt, m) := by
   simp [Bits.index, ofBitVec]
   rfl
 
@@ -291,7 +293,8 @@ theorem bytes_ofBitVec {w : Nat} (v : BitVec w) : (Bits.ofBitVec v).bytes = enco
   have : (BitVec.allOnes w).extractLsb' (8 * i) 8 = 255 := by
     ext j hj
     have hij : 8 * i + j < w := by omega
-    simp [hij]
+    simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_allOnes, BitVec.ofNat_eq_ofNat, hij,
+      decide_true]
     interval_cases j <;> simp
   simp [this, Byte.of]
 

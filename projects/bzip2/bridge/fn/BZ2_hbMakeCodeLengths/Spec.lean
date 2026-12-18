@@ -38,7 +38,7 @@ dead after them. -/
 def CallPost (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
   r = .void ∧ ∀ (lb lo fb fo : Nat) (ol ofr : Obj) (F : Array Nat) (mx : Nat),
     args = callArgs lb lo fb fo F mx → Hyps m lb lo fb fo ol ofr F → 15 ≤ mx → mx < 2 ^ 31 →
-    ∃ H W P : Nat → Nat,
+    ∃ H W P : Nat → Option Nat,
       m' = after m lb ol (putLens ol.bytes lo (makeCodeLengths F mx) F.size) H W P
 
 /-- What a caller may assume of `E.call "BZ2_hbMakeCodeLengths"`. -/
@@ -53,7 +53,7 @@ theorem run_asInt32 (v : BitVec 32) (m : Mem) : (Val.asInt 32 (.int 32 v)).run m
 /-- `entry` on `callArgs`, with `fuelBound` blocks of fuel or more: `hbMakeCodeLengths_refines`. -/
 theorem entry_run (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol ofr : Obj} {F : Array Nat}
     {mx : Nat} (h : Hyps m lb lo fb fo ol ofr F) (hmx15 : 15 ≤ mx) (hmx : mx < 2 ^ 31) :
-    ∃ H W P : Nat → Nat, ∀ fuel, fuelBound ≤ fuel →
+    ∃ H W P : Nat → Option Nat, ∀ fuel, fuelBound ≤ fuel →
       (entry E fuel (callArgs lb lo fb fo F mx)).run m =
         .ok (.void, after m lb ol (putLens ol.bytes lo (makeCodeLengths F mx) F.size) H W P) := by
   obtain ⟨k, hk, H, W, P, hrun⟩ := hbMakeCodeLengths_refines E h hmx15 hmx

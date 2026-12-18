@@ -52,10 +52,13 @@ of the chunk after the last IDAT (`png_read_chunk_header`, called at `pngrutil.c
   then covers every subset of the departures, and each witness is decoded with only its own field
   off. The fields have no defaults, so a new one cannot be forgotten in `strict` and `libpng`.
 * Where two fields bear on the same chunk, libpng's order of checks decides, and the field doc
-  strings follow it. The type of a chunk is checked when its header is read, before anything else:
-  with `rejectReservedBit` on, a chunk with the reserved bit set is rejected before IHDR too,
-  whatever `allowUnknownBeforeIhdr` says, and with `skipTypeCheckAfterIdat` on, the chunk right
-  after the IDAT chunks is never rejected for its type, whatever `rejectReservedBit` says.
+  strings follow it, except for the order of the CRC, place, repeat and content checks of one chunk:
+  the standard leaves that open, so `Png.Spec.Sequence.effective` takes it as a
+  `Png.Spec.Sequence.CheckOrder`, and libpng's is `CheckOrder.libpng` (`docs/DEVIATIONS.md`,
+  "libpng's order of checks"). The type of a chunk is checked when its header is read, before
+  anything else: with `rejectReservedBit` on, a chunk with the reserved bit set is rejected before
+  IHDR too, whatever `allowUnknownBeforeIhdr` says, and with `skipTypeCheckAfterIdat` on, the chunk
+  right after the IDAT chunks is never rejected for its type, whatever `rejectReservedBit` says.
   `ignoreUnmaskedBkgd` shows only through a PLTE that follows a bKGD in a truecolour image, which
   libpng drops after a bKGD it kept (that is `allowMisplacedAncillary` at work), and keeps after a
   bKGD it dropped.

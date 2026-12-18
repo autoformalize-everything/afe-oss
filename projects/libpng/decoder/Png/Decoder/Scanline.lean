@@ -43,14 +43,15 @@ open Png.Decoder.Header Png.Decoder.Adam7
 
 /-- The `(width, height)` of each pass of the image that has scanlines, in order: the one pass
 of an image that is not interlaced, and the non-empty reduced images of an Adam7 image
-(`png-3.md §8.1`). -/
+(`png-3.md §8.1`). An interlace method other than 0 and 1 (`parse` never gives one) is one pass, as
+in `Png.Spec.Scanline`. -/
 def passSizes (h : Header) : List (Nat × Nat) :=
-  if h.interlaceMethod = 0 then [(h.width, h.height)]
-  else
+  if h.interlaceMethod = 1 then
     (List.range 7).filterMap fun p =>
       let w := passWidth h.width p
       let ht := passHeight h.height p
       if w = 0 ∨ ht = 0 then none else some (w, ht)
+  else [(h.width, h.height)]
 
 /-- The number of bytes the decompressed image data must have: for each pass, `height` scanlines
 of a filter type byte and `rowBytes width` bytes (`png-3.md §7.2`, `png-3.md §9.1`). -/
@@ -83,11 +84,13 @@ def unpackBytes (wide : Bool) : Nat → List UInt8 → List Nat → List Nat
 /-- The first `count` samples of a reconstructed scanline `row` at bit depth `bitDepth`:
 `bitDepth` bits each, most significant bit first for depths 1, 2 and 4, one byte for 8, two
 bytes, most significant first, for 16 (`png-3.md §7.2`); the padding bits after the last sample are
-not read. -/
+not read. Other depths (`parse` never gives one) read as `Png.Spec.Scanline.unpackRow` does: two
+bytes from 16 bits on, one from 8, and below 8 the `bitDepth` bits at bit `i * bitDepth`. -/
 def unpackRow (bitDepth count : Nat) (row : List UInt8) : List Nat :=
   if bitDepth = 1 ∨ bitDepth = 2 ∨ bitDepth = 4 then unpackBits bitDepth count row []
-  else if bitDepth = 8 then unpackBytes false count row []
-  else if bitDepth = 16 then unpackBytes true count row []
-  else []
+  else if 16 ≤ bitDepth then unpackBytes true count row []
+  else if 8 ≤ bitDepth then unpackBytes false count row []
+  else (List.range count).map fun i =>
+    ((row.getD (i * bitDepth / 8) 0).toNat >>> (8 - bitDepth - i * bitDepth % 8)) % 2 ^ bitDepth
 
 end Png.Decoder.Scanline

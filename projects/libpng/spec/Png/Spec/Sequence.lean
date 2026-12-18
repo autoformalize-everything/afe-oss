@@ -35,7 +35,8 @@ the two chunks whose acceptance libpng's rules depend on (tRNS and bKGD, below),
 2. **IHDR first.** Any known chunk but IHDR before it rejects (`png-3.md §11.2.1`, "missing IHDR",
    `pngrutil.c:3142-3144`; for IDAT "Missing IHDR before IDAT", `pngpread.c:212-213`). A second
    IHDR rejects, and so does one `Header.parse` refuses.
-3. **CRC** (`png-3.md §13.1`): a chunk with `crcOk = false` is rejected, except that an ancillary
+3. **CRC** (`png-3.md §13.1`; where it stands among the checks of a chunk is the `CheckOrder`'s,
+   below): a chunk with `crcOk = false` is rejected, except that an ancillary
    chunk is dropped with `ignoreAncillaryCrc`, an IEND kept with `ignoreIendCrc`, and a PLTE in
    a colour type 2 or 6 image kept with `useBadCrcPlteInRgb` (`png_crc_finish_critical`,
    `pngrutil.c:311-357`; the PLTE and IEND handlers ask for ancillary handling,
@@ -54,6 +55,31 @@ the two chunks whose acceptance libpng's rules depend on (tRNS and bKGD, below),
    before it handles it (`pngpread.c:232-238`).
 6. **IEND** with data rejects, unless `ignoreIendData` (`pngrutil.c:1091-1105`). It is the last
    chunk of the list, and an IDAT chunk must precede it (`png-3.md §11.2.3`, `png-3.md §11.2.4`).
+
+## The order of the checks of one chunk
+
+A chunk can fail two checks at once, and the standard does not say which one decides: a wrong
+CRC and a place, a repeat or a content that is wrong too, or a PLTE of a truecolour image that is
+invalid and after a tRNS or bKGD. The outcome can differ (the chunk is dropped under one quirk and
+rejected without the other), so `effective` takes a `CheckOrder`, the decoder's choice, and
+allows each one:
+
+* `crcFirst`: the CRC rule before the position, the multiplicity and the content of an ancillary
+  chunk and of a PLTE. Off, the CRC is looked at last, and a chunk dropped for its place, repeat or
+  content (`dropChunk`) is still an error when its CRC is wrong and `ignoreAncillaryCrc` is off.
+  IHDR, IDAT, IEND and unknown chunks have nothing else to fail first, so their CRC is checked
+  first in every order.
+* `plteContentFirst`: for the PLTE of a colour type 2 or 6 image, whether `Palette.plte`
+  judges what it holds before the rule "after tRNS or bKGD". In either order an empty PLTE is
+  judged last: libpng's length check accepts 0 bytes, and only `png_set_PLTE` rejects it
+  (`pngset.c:777-785`), after the placement check.
+
+`CheckOrder.libpng` is libpng's order: the position and the repeat first (`png_handle_chunk`,
+`pngrutil.c:3147-3161`), then the handler, which checks the length of a PLTE
+(`pngrutil.c:1008-1009`) before the tRNS and bKGD test (`pngrutil.c:1022-1024`) and the CRC last
+(`png_crc_finish`, `pngrutil.c:3214`, and `pngrutil.c:1049-1051`, `pngrutil.c:1076` for PLTE).
+`docs/DEVIATIONS.md` records it. Every other pair of checks is in the same order in the standard's
+reading here and in libpng, so it is not a parameter.
 
 ## Choices
 
@@ -89,6 +115,26 @@ the two chunks whose acceptance libpng's rules depend on (tRNS and bKGD, below),
 namespace Png.Spec.Sequence
 
 open Png.Spec Png.Spec.Chunk Png.Spec.Palette
+
+/-- The order of the checks of one chunk where the standard leaves it open (the module doc,
+"The order of the checks of one chunk"). -/
+structure CheckOrder where
+  /-- The CRC rule before the position, the multiplicity and the content of an ancillary chunk
+  and of a PLTE. -/
+  crcFirst : Bool
+  /-- For the PLTE of a colour type 2 or 6 image: what it holds before "after tRNS or bKGD". -/
+  plteContentFirst : Bool
+  deriving DecidableEq, Repr
+
+/-- libpng's order: the CRC last, and the length of a PLTE before "after tRNS or bKGD"
+(`pngrutil.c:3147-3161`, `pngrutil.c:1008-1024`, `pngrutil.c:3214`). -/
+def CheckOrder.libpng : CheckOrder := { crcFirst := false, plteContentFirst := true }
+
+/-- Every `CheckOrder`. -/
+def CheckOrder.all : List CheckOrder :=
+  [ { crcFirst := true, plteContentFirst := true }, { crcFirst := true, plteContentFirst := false },
+    { crcFirst := false, plteContentFirst := true },
+    { crcFirst := false, plteContentFirst := false } ]
 
 /-- Where a chunk type may stand (`png-3.md §5.6`, Table 7). -/
 inductive Place where
@@ -203,6 +249,12 @@ def State.hasPlte (q : Quirks) (s : State) : Bool :=
 (`some (s, none)`) or kept (`some (s, some c)`), with the state after it. -/
 abbrev Step := Option (State × Option Chunk)
 
+/-- The chunk `c` is dropped for its place, repeat or content: the state is unchanged, unless its
+CRC is wrong and `ignoreAncillaryCrc` is off, which rejects (`png-3.md §13.1`; libpng's handler
+calls `png_crc_finish` on that path too, `pngrutil.c:3214`). -/
+def dropChunk (q : Quirks) (s : State) (c : Chunk) : Step :=
+  if !c.crcOk && !q.ignoreAncillaryCrc then none else some (s, none)
+
 /-- The CRC rule of a chunk (`png-3.md §13.1`): `none` when the datastream is rejected, `some
 true` when the chunk goes on, `some false` when it is dropped. `colorType` is the colour type of
 the image, known once the IHDR is read. An unknown critical chunk with a wrong CRC rejects: in
@@ -234,44 +286,49 @@ def misplaced (q : Quirks) (s : State) (h : Header) (r : Row) : Bool :=
   | .anywhere => false
 
 /-- The PLTE chunk `c` in an image of header `h` (`png-3.md §11.2.2`; libpng:
-`png_handle_PLTE`, `pngrutil.c:988-1082`). -/
-def plteStep (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
+`png_handle_PLTE`, `pngrutil.c:988-1082`), in the order `o`. With `o.crcFirst` the CRC rule has
+passed; otherwise a wrong CRC is looked at last: a PLTE dropped for its place, repeat or content
+goes by `dropChunk`, and one that would be kept is rejected unless `useBadCrcPlteInRgb` lets it
+through in a colour type 2 or 6 image (`pngrutil.c:1049-1051`, `pngrutil.c:1076`). -/
+def plteStep (o : CheckOrder) (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
   let nm := name "PLTE"
   let disp := Palette.plte q h c.data
   let indexed := h.colorType == 3
+  let keep (pal : List Rgb) : Step :=
+    if !c.crcOk && (indexed || !q.useBadCrcPlteInRgb) then none
+    else some ({ s with seen := nm :: s.seen, accepted := nm :: s.accepted,
+                        palette := some pal }, some c)
   -- an indexed image: every error is fatal
   if indexed then
     if s.seen.contains nm || s.phase != .before then none
     else match disp with
-      | .keep pal =>
-        some ({ s with seen := nm :: s.seen, accepted := nm :: s.accepted,
-                       palette := some pal }, some c)
+      | .keep pal => keep pal
       | _ => none
   else
-    let dropped : Step := some (s, none)
+    -- with `o.crcFirst` the CRC rule has let the chunk through, so it is dropped as it is
+    let dropped : Step := if o.crcFirst then some (s, none) else dropChunk q s c
+    -- after a tRNS or bKGD, by name; libpng only notices one it accepted
+    let late : Bool := (h.colorType == 2 || h.colorType == 6) &&
+      (if q.allowMisplacedAncillary then
+        s.accepted.contains (name "tRNS") || s.accepted.contains (name "bKGD")
+      else s.seen.contains (name "tRNS") || s.seen.contains (name "bKGD"))
+    let afterLate : Step := if q.allowMisplacedAncillary then dropped else none
     -- a repeat: only a PLTE that was kept is in `seen`, so this is libpng's "duplicate"
     if s.seen.contains nm then
       if q.allowDuplicateAncillary then dropped else none
     else if s.phase != .before then
       if q.allowMisplacedAncillary then dropped else none
-    else if (h.colorType == 2 || h.colorType == 6) &&
-        (s.seen.contains (name "tRNS") || s.seen.contains (name "bKGD")) &&
-        (!q.allowMisplacedAncillary ||
-          s.accepted.contains (name "tRNS") || s.accepted.contains (name "bKGD")) then
-      -- by name it is misplaced; libpng only notices a tRNS or bKGD it accepted
-      if q.allowMisplacedAncillary then dropped else none
+    else if late && (!o.plteContentFirst || c.data.isEmpty) then afterLate
     else
-      -- the content: a PLTE `Palette.plte` does not keep is dropped or rejected, never kept
+      -- the content: a PLTE `Palette.plte` does not keep is dropped or rejected
       match disp with
-      | .keep pal =>
-        some ({ s with seen := nm :: s.seen, accepted := nm :: s.accepted,
-                       palette := some pal }, some c)
+      | .keep pal => if late then afterLate else keep pal
       | .drop => dropped
       | .reject => none
 
-/-- The chunk `c` of an image of header `h` that is not IHDR, IDAT, IEND or PLTE, and has passed the
-CRC rule: its position and multiplicity (`png-3.md §5.6`), and for tRNS and bKGD whether libpng
-accepts it. -/
+/-- The known chunk `c` of an image of header `h` that is not IHDR, IDAT, IEND or PLTE: its
+position and multiplicity (`png-3.md §5.6`), its CRC (`png-3.md §13.1`) if the CRC rule has not
+already passed it (`CheckOrder.crcFirst`), and for tRNS and bKGD whether libpng accepts it. -/
 def ancillaryStep (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
   match row? c.type with
   | none => some (s, some c)
@@ -287,18 +344,24 @@ def ancillaryStep (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
       some ({ s with seen := r.type :: s.seen,
                      accepted := if counts then r.type :: s.accepted else s.accepted },
         if r.type == name "bKGD" && !counts then none else some c)
-    if misplaced q s h r then (if q.allowMisplacedAncillary then some (s, none) else none)
+    let crcThenKept : Step :=
+      if c.crcOk then kept else if q.ignoreAncillaryCrc then some (s, none) else none
+    if misplaced q s h r then (if q.allowMisplacedAncillary then dropChunk q s c else none)
     else if !r.multiple && s.seen.contains r.type then
       if !q.allowDuplicateAncillary then none
-      else if s.accepted.contains r.type then some (s, none)
-      else kept
-    else kept
+      else if s.accepted.contains r.type then dropChunk q s c
+      else crcThenKept
+    else crcThenKept
 
-/-- One chunk of the list, in state `s` with the IHDR read: what the rules do with it. The IDAT
-run is updated first, for every chunk, as libpng does (`pngpread.c:232-238`). -/
-def stepWithHeader (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
+/-- One chunk of the list, in state `s` with the IHDR read, in the order `o`: what the rules do with
+it. The IDAT run is updated first, for every chunk, as libpng does (`pngpread.c:232-238`). The
+CRC rule comes first for IHDR, IDAT, IEND and unknown chunks, and for the others with
+`o.crcFirst`; otherwise `plteStep` and `ancillaryStep` look at the CRC last. -/
+def stepWithHeader (o : CheckOrder) (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
   let s := if c.type != IDAT && s.phase == .run then { s with phase := .after } else s
-  match crcRule q (some h.colorType) c with
+  let crcFirst : Bool := o.crcFirst || c.type == IDAT || c.type == IEND ||
+    c.type == name "IHDR" || (row? c.type).isNone
+  match (if crcFirst then crcRule q (some h.colorType) c else some true) with
   | none => none
   | some false => some (s, none)
   | some true =>
@@ -313,15 +376,16 @@ def stepWithHeader (q : Quirks) (s : State) (h : Header) (c : Chunk) : Step :=
       if s.phase == .before || (!c.data.isEmpty && !q.ignoreIendData) then none
       else some (s, some c)
     else if c.type = name "IHDR" then none
-    else if c.type = name "PLTE" then plteStep q s h c
+    else if c.type = name "PLTE" then plteStep o q s h c
     else if (row? c.type).isNone && !isAncillary c.type then none
     else ancillaryStep q s h c
 
-/-- One chunk of the list, in state `s`: before the IHDR only an unknown ancillary chunk may come
-(`allowUnknownBeforeIhdr`), and the IHDR itself must have a valid header. -/
-def step (q : Quirks) (s : State) (c : Chunk) : Step :=
+/-- One chunk of the list, in state `s`, in the order `o`: before the IHDR only an unknown
+ancillary chunk may come (`allowUnknownBeforeIhdr`), and the IHDR itself must have a valid
+header. -/
+def step (o : CheckOrder) (q : Quirks) (s : State) (c : Chunk) : Step :=
   match s.header with
-  | some h => stepWithHeader q s h c
+  | some h => stepWithHeader o q s h c
   | none =>
     if c.type = name "IHDR" then
       if !c.crcOk then none
@@ -335,24 +399,25 @@ def step (q : Quirks) (s : State) (c : Chunk) : Step :=
       | some true => some (s, some c)
     else none
 
-/-- The chunks of `cs` from state `s` on that take part in decoding; the datastream is rejected
-(`none`) unless the list ends with its IEND chunk. -/
-def go (q : Quirks) (s : State) : List Chunk → Option (List Chunk)
+/-- The chunks of `cs` from state `s` on that take part in decoding, in the order `o`; the
+datastream is rejected (`none`) unless the list ends with its IEND chunk. -/
+def go (o : CheckOrder) (q : Quirks) (s : State) : List Chunk → Option (List Chunk)
   | [] => none
   | c :: rest =>
-    match step q s c with
+    match step o q s c with
     | none => none
     | some (s', out) =>
       if c.type = IEND then
         (if rest.isEmpty then some out.toList else none)
-      else (go q s' rest).map (out.toList ++ ·)
+      else (go o q s' rest).map (out.toList ++ ·)
 
 /-- The chunks that take part in decoding, in order, of the chunks `cs` of a datastream
 (`Png.Spec.Chunk.parse`), or `none` when the datastream is rejected: the rules of the module
-doc, for the quirks `q`. The result ends with IEND and has an IHDR, the first chunk that is not
-an unknown ancillary one; its IDAT chunks are consecutive, at least one; at most one PLTE is kept,
-before them, and one for every indexed image. -/
-def effective (q : Quirks) (cs : List Chunk) : Option (List Chunk) :=
-  go q State.init cs
+doc, for the quirks `q`, with the checks of one chunk in the order `o`. The result ends with IEND
+and has an IHDR, the first chunk that is not an unknown ancillary one; its IDAT chunks are
+consecutive, at least one; at most one PLTE is kept, before them, and one for every indexed
+image. -/
+def effective (o : CheckOrder) (q : Quirks) (cs : List Chunk) : Option (List Chunk) :=
+  go o q State.init cs
 
 end Png.Spec.Sequence

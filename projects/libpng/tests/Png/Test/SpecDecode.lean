@@ -19,6 +19,11 @@ open Png.Spec.Chunk (Chunk signature)
 
 namespace Png.Test.SpecDecode
 
+/-- `decode` with libpng's order of the checks of one chunk (`Png.Spec.Sequence.CheckOrder`): the
+orders differ only on a chunk that fails two checks, which `Png.Test.SpecSequence` tests in every
+order. -/
+def dec : Inflate → Quirks → List UInt8 → Option Image := decode .libpng
+
 /-- A chunk: its length, type, data and the CRC of the type and the data (`png-3.md §5.3`). -/
 def chunk (type : String) (data : List UInt8) : List UInt8 :=
   let t := type.toUTF8.toList
@@ -70,11 +75,11 @@ def decodesTo (w h depth color interlace : Nat) (data : List UInt8) (samples : L
     { width := w, height := h, bitDepth := depth, colorType := color, interlaced := interlace == 1,
       palette := rgbs plte, trns, samples }
   [Quirks.strict, Quirks.libpng].all fun q =>
-    decode stored q (png w h depth color interlace data (colourChunks plte trns)) == some img
+    dec stored q (png w h depth color interlace data (colourChunks plte trns)) == some img
 
 /-- Whether the datastream is rejected under `Quirks.strict` and under `Quirks.libpng`. -/
 def rejected (input : List UInt8) : Bool :=
-  [Quirks.strict, Quirks.libpng].all fun q => (decode stored q input).isNone
+  [Quirks.strict, Quirks.libpng].all fun q => (dec stored q input).isNone
 
 /-- The 2x2 grey image of `checks/spec/decode.lean`'s `minimal`, the bytes of that check. -/
 def minimal : List UInt8 :=
@@ -85,11 +90,11 @@ def minimal : List UInt8 :=
 -- The builders write the bytes of `minimal`, which `checks/spec/decode.lean` has.
 #guard png 2 2 8 0 0 [0, 16, 32, 0, 48, 64] == minimal
 #guard decodesTo 2 2 8 0 0 [0, 16, 32, 0, 48, 64] [16, 32, 48, 64]
-#guard encode (decode stored .strict minimal) ==
+#guard encode (dec stored .strict minimal) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard decode stored .libpng minimal == decode stored .strict minimal
-example (z : Inflate) (q : Quirks) (x : List UInt8) (i : Image) :
-    Decodes z q x i ↔ decode z q x = some i := Iff.rfl
+#guard dec stored .libpng minimal == dec stored .strict minimal
+example (o : Png.Spec.Sequence.CheckOrder) (z : Inflate) (q : Quirks) (x : List UInt8) (i : Image) :
+    Decodes o z q x i ↔ decode o z q x = some i := Iff.rfl
 
 /-! ### Every colour type and bit depth, each filter type, interlaced and not -/
 
@@ -484,54 +489,54 @@ def grey3Data : List UInt8 := [0, 1, 0, 3, 0, 7, 9, 0, 2, 0, 8, 0, 4, 5, 6]
 /-! ### The whole decode -/
 
 -- The IHDR chunk is found by its type, after unknown ancillary chunks (`allowUnknownBeforeIhdr`).
-#guard decode stored .libpng (signature ++ chunk "teSt" [1] ++ chunk "teST" [] ++
-    (png 2 2 8 0 0 [0, 16, 32, 0, 48, 64]).drop 8) == decode stored .strict minimal
-#guard (decode stored .strict (signature ++ chunk "teSt" [1] ++
+#guard dec stored .libpng (signature ++ chunk "teSt" [1] ++ chunk "teST" [] ++
+    (png 2 2 8 0 0 [0, 16, 32, 0, 48, 64]).drop 8) == dec stored .strict minimal
+#guard (dec stored .strict (signature ++ chunk "teSt" [1] ++
     (png 2 2 8 0 0 [0, 16, 32, 0, 48, 64]).drop 8)).isNone
 -- The IDAT payloads are taken one by one, wherever the chunks end: in the zlib header, between a
 -- stored block's fields, at the trailer, and with empty chunks between them (`png-3.md §10.2`).
 #guard [0, 1, 2, 7, 10, 13, 17].all fun i => [0, 1, 2, 7, 10, 13, 17].all fun j =>
-  j < i || decode stored .strict (stream 2 2 8 0 0 []
+  j < i || dec stored .strict (stream 2 2 8 0 0 []
       [(zlibStored [0, 16, 32, 0, 48, 64]).take i,
        ((zlibStored [0, 16, 32, 0, 48, 64]).take j).drop i,
-       (zlibStored [0, 16, 32, 0, 48, 64]).drop j]) == decode stored .strict minimal
-#guard decode stored .libpng (stream 2 2 8 0 0 [] [[], (zlibStored [0, 16, 32, 0, 48, 64]).take 7,
-    [], (zlibStored [0, 16, 32, 0, 48, 64]).drop 7, []]) == decode stored .strict minimal
+       (zlibStored [0, 16, 32, 0, 48, 64]).drop j]) == dec stored .strict minimal
+#guard dec stored .libpng (stream 2 2 8 0 0 [] [[], (zlibStored [0, 16, 32, 0, 48, 64]).take 7,
+    [], (zlibStored [0, 16, 32, 0, 48, 64]).drop 7, []]) == dec stored .strict minimal
 -- Where the chunks end decides what follows the image (`allowTrailingIdatData`): a byte after
 -- the zlib stream in an IDAT chunk that another follows is an error for the standard, which
 -- ignores such bytes in the final IDAT chunk only (`png-3.md §11.2.3`).
-#guard (decode stored .strict (stream 2 2 8 0 0 []
+#guard (dec stored .strict (stream 2 2 8 0 0 []
     [zlibStored [0, 16, 32, 0, 48, 64] ++ [9], [0]])).isNone
-#guard decode stored .libpng (stream 2 2 8 0 0 []
-    [zlibStored [0, 16, 32, 0, 48, 64] ++ [9], [0]]) == decode stored .strict minimal
-#guard decode stored .strict (stream 2 2 8 0 0 [] [zlibStored [0, 16, 32, 0, 48, 64] ++ [9]]) ==
-  decode stored .strict minimal
+#guard dec stored .libpng (stream 2 2 8 0 0 []
+    [zlibStored [0, 16, 32, 0, 48, 64] ++ [9], [0]]) == dec stored .strict minimal
+#guard dec stored .strict (stream 2 2 8 0 0 [] [zlibStored [0, 16, 32, 0, 48, 64] ++ [9]]) ==
+  dec stored .strict minimal
 
 -- The palette is kept for truecolour images too, and an indexed image may use all of its 256
 -- entries (`png-3.md §11.2.2`).
 #guard decodesTo 2 1 8 2 0 [0, 1, 2, 3, 4, 5, 6] [1, 2, 3, 4, 5, 6] (plte := [1, 2, 3, 4, 5, 6])
 #guard decodesTo 1 1 8 6 0 [0, 1, 2, 3, 4] [1, 2, 3, 4] (plte := [9, 9, 9])
 #guard decodesTo 4 1 8 3 0 [0, 0, 255, 7, 128] [0, 255, 7, 128] (plte := ramp 768)
-#guard (decode stored .strict (png 4 1 8 3 0 [0, 0, 255, 7, 128] (chunk "PLTE" (ramp 768)))).map
+#guard (dec stored .strict (png 4 1 8 3 0 [0, 0, 255, 7, 128] (chunk "PLTE" (ramp 768)))).map
   (·.palette.length) == some 256
 -- The unused high bits of a tRNS sample are masked to 0 (`png-3.md §11.3.1.1`), unless the quirk
 -- `keepUnmaskedTrns` keeps them as libpng does.
-#guard (decode stored .strict (png 2 1 4 0 0 [0, 0x12] (chunk "tRNS" [0x12, 0x34]))).map
+#guard (dec stored .strict (png 2 1 4 0 0 [0, 0x12] (chunk "tRNS" [0x12, 0x34]))).map
   (·.trns) == some (some [0, 4])
-#guard (decode stored .libpng (png 2 1 4 0 0 [0, 0x12] (chunk "tRNS" [0x12, 0x34]))).map
+#guard (dec stored .libpng (png 2 1 4 0 0 [0, 0x12] (chunk "tRNS" [0x12, 0x34]))).map
   (·.trns) == some (some [0x12, 0x34])
 -- A tRNS chunk of the wrong length is an error, or with `ignoreInvalidTrns` dropped.
-#guard (decode stored .strict (png 2 1 8 0 0 [0, 5, 6] (chunk "tRNS" [7]))).isNone
-#guard (decode stored .libpng (png 2 1 8 0 0 [0, 5, 6] (chunk "tRNS" [7]))).map (·.trns) ==
+#guard (dec stored .strict (png 2 1 8 0 0 [0, 5, 6] (chunk "tRNS" [7]))).isNone
+#guard (dec stored .libpng (png 2 1 8 0 0 [0, 5, 6] (chunk "tRNS" [7]))).map (·.trns) ==
   some none
 -- A PLTE chunk in a greyscale image is an error, or with `ignorePlteInGrey` ignored, and the
 -- palette of the image is then empty.
-#guard (decode stored .strict (png 2 1 8 0 0 [0, 5, 6] (chunk "PLTE" [1, 2, 3]))).isNone
-#guard (decode stored .libpng (png 2 1 8 0 0 [0, 5, 6] (chunk "PLTE" [1, 2, 3]))).map
+#guard (dec stored .strict (png 2 1 8 0 0 [0, 5, 6] (chunk "PLTE" [1, 2, 3]))).isNone
+#guard (dec stored .libpng (png 2 1 8 0 0 [0, 5, 6] (chunk "PLTE" [1, 2, 3]))).map
   (·.palette) == some []
 -- `Image.interlaced` is the interlace method.
-#guard (decode stored .strict (png 3 3 8 0 1 grey3Data)).map (·.interlaced) == some true
-#guard (decode stored .strict minimal).map (·.interlaced) == some false
+#guard (dec stored .strict (png 3 3 8 0 1 grey3Data)).map (·.interlaced) == some true
+#guard (dec stored .strict minimal).map (·.interlaced) == some false
 
 -- Any inflate: one that ends its stream at the first call with these bytes decodes the image
 -- they stand for, whatever the IDAT data is; bytes that are not the image's rows are no image
@@ -544,11 +549,11 @@ def writes (out : List UInt8) : Inflate where
   step := fun _ input room =>
     ({ out := out.take room, used := input.length, status := .streamEnd }, ())
 
-#guard decode (writes [0, 16, 32, 0, 48, 64]) .strict minimal == decode stored .strict minimal
-#guard decode (writes [0, 16, 32, 0, 48, 64]) .strict (png 2 2 8 0 0 []) ==
-  decode stored .strict minimal
-#guard (decode (writes [0, 16, 32, 0, 48]) .strict minimal).isNone
-#guard (decode (writes [0, 16, 32, 0, 48, 64, 0]) .strict minimal).isNone
+#guard dec (writes [0, 16, 32, 0, 48, 64]) .strict minimal == dec stored .strict minimal
+#guard dec (writes [0, 16, 32, 0, 48, 64]) .strict (png 2 2 8 0 0 []) ==
+  dec stored .strict minimal
+#guard (dec (writes [0, 16, 32, 0, 48]) .strict minimal).isNone
+#guard (dec (writes [0, 16, 32, 0, 48, 64, 0]) .strict minimal).isNone
 
 -- The room of the calls after the last row is a row and its filter type byte, `1 + rowBytes` of the
 -- width of the image, also in an interlaced image (`pngpread.c:528-529`, `pngpread.c:865-868`).
@@ -568,27 +573,27 @@ def blocks (out extra : List UInt8) : Inflate where
 
 -- 3x1 grey: rows of 4 bytes, so `extra` of 4 bytes is more data than the image, which libpng
 -- takes and the standard does not; of 3 or 5 bytes it is never written, and the IDAT data runs out.
-#guard (decode (blocks [0, 1, 2, 3] [9, 9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).map
+#guard (dec (blocks [0, 1, 2, 3] [9, 9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).map
   (·.samples) == some [1, 2, 3]
-#guard (decode (blocks [0, 1, 2, 3] [9, 9, 9, 9]) .strict (stream 3 1 8 0 0 [] [[0, 0]])).isNone
-#guard (decode (blocks [0, 1, 2, 3] [9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).isNone
-#guard (decode (blocks [0, 1, 2, 3] [9, 9, 9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).isNone
+#guard (dec (blocks [0, 1, 2, 3] [9, 9, 9, 9]) .strict (stream 3 1 8 0 0 [] [[0, 0]])).isNone
+#guard (dec (blocks [0, 1, 2, 3] [9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).isNone
+#guard (dec (blocks [0, 1, 2, 3] [9, 9, 9, 9, 9]) .libpng (stream 3 1 8 0 0 [] [[0, 0]])).isNone
 -- 3x2 grey: the room of the second row is its own, 4 bytes, and that of the call after it too.
-#guard (decode (blocks [0, 1, 2, 3, 0, 4, 5, 6] [9, 9, 9, 9]) .libpng
+#guard (dec (blocks [0, 1, 2, 3, 0, 4, 5, 6] [9, 9, 9, 9]) .libpng
   (stream 3 2 8 0 0 [] [[0, 0, 0]])).map (·.samples) == some [1, 2, 3, 4, 5, 6]
 -- 2x1 RGB: rows of 7 bytes.
-#guard (decode (blocks [0, 1, 2, 3, 4, 5, 6] (List.replicate 7 9)) .libpng
+#guard (dec (blocks [0, 1, 2, 3, 4, 5, 6] (List.replicate 7 9)) .libpng
   (stream 2 1 8 2 0 [] [[0, 0]])).map (·.samples) == some [1, 2, 3, 4, 5, 6]
-#guard (decode (blocks [0, 1, 2, 3, 4, 5, 6] (List.replicate 6 9)) .libpng
+#guard (dec (blocks [0, 1, 2, 3, 4, 5, 6] (List.replicate 6 9)) .libpng
   (stream 2 1 8 2 0 [] [[0, 0]])).isNone
 -- 3x3 grey Adam7: six rows in five passes, and then a row of the image's width, 4 bytes.
-#guard (decode (blocks grey3Data [9, 9, 9, 9]) .libpng
+#guard (dec (blocks grey3Data [9, 9, 9, 9]) .libpng
   (stream 3 3 8 0 1 [] [List.replicate 7 0])).map (·.samples) == some [1, 2, 3, 4, 5, 6, 7, 8, 9]
 -- 3x1 grey Adam7: three passes of a pixel each, the last of them 1 + 1 bytes, and then the room of
 -- the image's width, 1 + 3 bytes: libpng sets it for pass 7, which is empty (`pngpread.c:865-868`).
-#guard (decode (blocks [0, 1, 0, 3, 0, 2] [9, 9, 9, 9]) .libpng
+#guard (dec (blocks [0, 1, 0, 3, 0, 2] [9, 9, 9, 9]) .libpng
   (stream 3 1 8 0 1 [] [List.replicate 4 0])).map (·.samples) == some [1, 2, 3]
-#guard (decode (blocks [0, 1, 0, 3, 0, 2] [9, 9]) .libpng
+#guard (dec (blocks [0, 1, 0, 3, 0, 2] [9, 9]) .libpng
   (stream 3 1 8 0 1 [] [List.replicate 4 0])).isNone
 
 /-! ### Rejections -/
@@ -603,9 +608,9 @@ def blocks (out extra : List UInt8) : Inflate where
 #guard rejected (png 3 3 8 0 1 grey3Data.dropLast)
 -- Too much data is the departure `allowExtraImageData`: `Quirks.libpng` has it, `Quirks.strict`
 -- rejects the image.
-#guard (decode stored .strict (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isNone
-#guard (decode stored .libpng (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isSome
-#guard (decode stored .libpng (png 3 1 8 0 0 [0, 1, 2, 3, 9])).map (·.samples) == some [1, 2, 3]
+#guard (dec stored .strict (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isNone
+#guard (dec stored .libpng (png 3 1 8 0 0 [0, 1, 2, 3, 9])).isSome
+#guard (dec stored .libpng (png 3 1 8 0 0 [0, 1, 2, 3, 9])).map (·.samples) == some [1, 2, 3]
 -- A stream that is no zlib stream; an image that is not one.
 #guard rejected (stream 3 1 8 0 0 [] [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]])
 #guard rejected (stream 3 1 8 0 0 [] [])
@@ -624,20 +629,20 @@ def blocks (out extra : List UInt8) : Inflate where
 -- kept as it is (`png-3.md §13.1` has a viewer show opaque black, which indexes do not). An index
 -- of the number of entries is out of range, the last entry is not.
 #guard decodesTo 2 1 8 3 0 [0, 0, 1] [0, 1] (plte := [1, 2, 3, 4, 5, 6])
-#guard (decode stored .strict (png 2 1 8 3 0 [0, 0, 2] (colourChunks (ramp 6) none))).isNone
-#guard (decode stored .libpng (png 2 1 8 3 0 [0, 0, 2] (colourChunks (ramp 6) none))).map
+#guard (dec stored .strict (png 2 1 8 3 0 [0, 0, 2] (colourChunks (ramp 6) none))).isNone
+#guard (dec stored .libpng (png 2 1 8 3 0 [0, 0, 2] (colourChunks (ramp 6) none))).map
   (·.samples) == some [0, 2]
-#guard (decode stored .strict (png 2 1 8 3 0 [0, 0, 200] (colourChunks (ramp 6) none))).isNone
+#guard (dec stored .strict (png 2 1 8 3 0 [0, 0, 200] (colourChunks (ramp 6) none))).isNone
 -- Only an indexed image's samples are indexes: the samples of a truecolour image are not checked
 -- against the palette it may have.
-#guard (decode stored .strict
+#guard (dec stored .strict
     (png 2 1 8 2 0 [0, 1, 2, 3, 4, 5, 6] (colourChunks (ramp 3) none))).map (·.samples) ==
   some [1, 2, 3, 4, 5, 6]
 -- The check is of the palette kept: the PLTE chunk of three entries in an image of 1 bit is cut to
 -- two by libpng (`truncatePalette`) and an error for the standard.
 #guard decodesTo 2 1 1 3 0 [0, 0b01000000] [0, 1] (plte := [1, 2, 3, 4, 5, 6])
-#guard (decode stored .libpng (png 2 1 1 3 0 [0, 0b01000000] (colourChunks (ramp 9) none))).map
+#guard (dec stored .libpng (png 2 1 1 3 0 [0, 0b01000000] (colourChunks (ramp 9) none))).map
   (·.palette.length) == some 2
-#guard (decode stored .strict (png 2 1 1 3 0 [0, 0b01000000] (colourChunks (ramp 9) none))).isNone
+#guard (dec stored .strict (png 2 1 1 3 0 [0, 0b01000000] (colourChunks (ramp 9) none))).isNone
 
 end Png.Test.SpecDecode

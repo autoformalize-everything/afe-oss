@@ -11,7 +11,7 @@ rather than `#guard`s:
 - `all_length : all.length = 21` and `fields_nodup`. `checks/proofs/witnesses.lean` pins `all` with `#guard`s:
   the fields in the order of `Png.Spec.Quirks`, each witness's length and CRC-32, its `on` and `off`, and the
   two encoded outcomes;
-- `spec_outcomes`: for every witness, `Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.on w.bytes) =
+- `spec_outcomes`: for every witness, `Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng Png.Spec.Zlib.stored w.on w.bytes) =
   w.onEnc` and the same with `w.off` and `w.offEnc`;
 - `decoder_outcomes`: the same for `Png.Decoder.Decode.decode Png.Decoder.Zlib.stored` (no dependence on
   `libpng/proofs/decode`: this is what the decoder does on the witnesses, directly);

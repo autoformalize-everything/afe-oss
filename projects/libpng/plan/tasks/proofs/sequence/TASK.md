@@ -3,7 +3,10 @@
 Prove, in `projects/libpng/proofs/Png/Proofs/Sequence.lean` (module `Png.Proofs.Sequence`), that the decoder's
 one-pass ordering and multiplicity checks equal the spec's (`png-3.md §5.6` Table 7, `§11.2`, `§13.1`) for every
 `Quirks`: `decoder_effective_eq_spec`: `(Png.Decoder.Sequence.effective q cs).map (List.map
-Png.Proofs.Chunk.toSpec) = Png.Spec.Sequence.effective q (cs.map Png.Proofs.Chunk.toSpec)` for every chunk list.
+Png.Proofs.Chunk.toSpec) = Png.Spec.Sequence.effective .libpng q (cs.map Png.Proofs.Chunk.toSpec)` for every chunk
+list. Where the standard leaves the order of two checks of one chunk open, the spec takes it as a
+`Png.Spec.Sequence.CheckOrder`, and the decoder follows libpng's, `CheckOrder.libpng`
+(`docs/DEVIATIONS.md`, "libpng's order of checks").
 The decoder's table of chunk placements was written from the standard independently of the spec's, so the
 proof is also the check that the two tables agree; if they do not, the disagreement is a finding for `debug`.
 
@@ -45,3 +48,9 @@ result's summary.
 `projects/libpng/tools/check-task.sh proofs/sequence` must pass too: `checks/proofs/sequence.lean` states what this
 task provides, under the names other tasks import. Do not edit it; if it is wrong, say so in your
 result's `debug`.
+
+Note (2026-12-18): the first attempt found the statement false: the spec checked the CRC of a
+chunk before its place, repeat and content, and libpng and the decoder after, and the decoder
+dropped an empty PLTE of a greyscale image after a bKGD that libpng rejects. The spec now leaves the
+order open (`CheckOrder`), the statement compares with `CheckOrder.libpng`, and the decoder's PLTE
+case is fixed. A random comparison of the two sides on 200,000 chunk lists found no difference.

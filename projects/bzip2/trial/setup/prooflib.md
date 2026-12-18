@@ -342,3 +342,13 @@ prebuilt):
 `lake build Fn` prints 1,439 warnings, nearly all the deprecated `i*` syntax of the committed
 proofs; porting them to `ipm` is left to whoever next edits each proof. The built engine takes
 2.4 GB (`/opt/code-verification`).
+
+**Review rounds.** Two review rounds followed. Both were answered with documentation and comment
+changes only: no proof, statement, check or generated file changed. The first round's changes
+corrected the proof instructions: the `ipm` recipes in `AGENTS.md`, `BZ2_blockSort`'s
+`decompile.toml` comment, and the wording on what carried over. The second corrected the Musl
+examples: not all of them moved to V4, and `Exit.lean` still shows the `sym_*` route. It also
+corrected one engine path in `BZ2_bz__AssertH__fail`'s record (`infer.rs` is in `src/`, not
+`fn_lift/`). That round started at 2026-12-18T15:37Z and took about 15 minutes, including a full
+rerun of the task's check (`verify.sh -j 4`, then regen-check of the 61 functions). The rerun
+took 3 min 39 s wall and 1,312 s CPU, with a 2.70 GB peak; all 64 records passed at their levels.

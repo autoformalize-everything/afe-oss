@@ -766,9 +766,10 @@ def inttoptr {w : Nat} (_ : Bits w) : M Ptr := pure .noprov
 A placement is where an allocator puts a new object: the address of an object of `n` bytes
 allocated into the memory `m`. `Libc.mallocAt` records the address in the new block (`Obj.addr`),
 so it stays the block's address after `free`, and a later allocation may be given it.
-`Placement.Guarantee` says what C guarantees about a new address, and only among the objects that
-are live: a dead object's address is free to reuse. `Placement.Ok E P` says that `P` always meets
-it. A theorem takes the memory as it is, with whatever addresses its objects carry, so it holds
+`Placement.Guarantee` gives the requirements for a new address among the live objects.
+`Placement.valid` checks these requirements at allocation time. `Placement.Ok E P` says `P`
+meets them under the sufficient space condition `Placement.Room`. A theorem takes the memory
+as it is, with whatever addresses its objects carry, so it holds
 however the allocator reuses memory; a theorem that needs a fact about addresses states it. -/
 
 /-- A placement: the address of a new object of `n` bytes, given the memory it goes into. -/
@@ -802,6 +803,14 @@ structure Guarantee (E : Env) (m : Mem) (n a : Nat) : Prop where
   fits : a + n < 2 ^ 64
   separate : ∀ b obj, m[b]? = some obj → obj.live = true →
     a + n < E.addr m b ∨ E.addr m b + obj.bytes.size < a
+
+/-- Check the guarantees for a candidate address at the point of allocation. -/
+def valid (base : Nat) (m : Mem) (n a : Nat) : Bool :=
+  (0 < a && a % 16 == 0 && a + n < 2 ^ 64) &&
+    (List.range m.size).all fun b =>
+      match m[b]? with
+      | some o => !o.live || a + n < Mem.addrOf base m b || Mem.addrOf base m b + o.bytes.size < a
+      | none => true
 
 /-- A memory with room for another object of `n` bytes: everything so far lies in the lower
 quarter of the 64-bit space, so a placement that finds an address above it still fits. -/

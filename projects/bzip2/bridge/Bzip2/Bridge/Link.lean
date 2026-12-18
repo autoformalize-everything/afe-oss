@@ -60,23 +60,19 @@ def globalMem (gs : List Global) (ext : String → Ptr) : Mem :=
 
 namespace Libc
 
-/-- `malloc(n)` that always succeeds: a fresh heap object of `n` bytes, no bit of which is
-defined. Its address is the first free one above every object so far (`Mem.addrOf`: it records
-none), so an address is never reused. A theorem that should also cover a failing `malloc` takes
-the `Env`'s `malloc` as a hypothesis instead. -/
-def malloc (n : BitVec 64) : M Ptr := do
+/-- Allocate undefined bytes at the chosen address, keeping the address after `free`. If the
+address fails `Placement.valid`, return null with no allocation (C11 7.22.3.4p3). `base` gives the
+layout of objects with no recorded address and must agree with the calling environment. -/
+def mallocAt (place : Placement) (n : BitVec 64) (base : Nat := 4096) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.replicate n.toNat .undef, kind := .heap })
+  let a := place m n.toNat
+  unless Placement.valid base m n.toNat a do return .null
+  set (m.push { bytes := Array.replicate n.toNat .undef, kind := .heap, addr := some a })
   pure (.mem m.size 0)
 
-/-- `malloc(n)` as `malloc`, whose block lies where the placement `place` puts it: the block records
-the address (`Obj.addr`), which stays its address after `free`. With a placement that reuses freed
-memory (`Placement.reuse`), a later block may be given the address of a dead one. -/
-def mallocAt (place : Placement) (n : BitVec 64) : M Ptr := do
-  let m ← get
-  set (m.push { bytes := Array.replicate n.toNat .undef, kind := .heap,
-                addr := some (place m n.toNat) })
-  pure (.mem m.size 0)
+/-- Bump allocation, with the same validation as a custom placement. -/
+def malloc (n : BitVec 64) (base : Nat := 4096) : M Ptr :=
+  mallocAt (Placement.fresh base) n base
 
 /-- `free(p)`: UB unless `p` is null or the start of a live heap object (C11 7.22.3.3p2; a
 pointer into an object that was already freed is indeterminate, C11 6.2.4p2). -/
@@ -102,11 +98,11 @@ def ext (other : String → List Val → M Val) : String → List Val → M Val
   | f, args => other f args
 
 /-- `ext`, with `malloc` placing its blocks with `place` (`mallocAt`). -/
-def extAt (place : Placement) (other : String → List Val → M Val) :
-    String → List Val → M Val
-  | "malloc", [a] => do
-    pure (.ptr (← mallocAt place (← (← a.asInt 64).defd "malloc's size")))
-  | f, args => ext other f args
+def extAt (place : Placement) (other : String → List Val → M Val) (f : String) (args : List Val)
+    (base : Nat := 4096) : M Val :=
+  match f, args with
+  | "malloc", [a] => do pure (.ptr (← mallocAt place (← (← a.asInt 64).defd "malloc's size") base))
+  | _, _ => ext other f args
 
 end Libc
 

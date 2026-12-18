@@ -90,9 +90,8 @@ theorem Mem.top_bump (base : Nat) (m : Mem)
     simp only [Mem.top, ho, hao, Option.getD_none]
     rw [Mem.past_eq _ hdv, max_eq_right (by omega), bumpAddr_succ hlt, ihk]
 
-/-- **The layout is the one it was.** On a memory in which no object carries an address (every
-memory before `Libc.mallocAt`, and what stack slots, globals and `Libc.malloc` make), the address of
-an object is the bump layout of before: the first address, plus `16 * (size / 16 + 1)` for each
+/-- On positional memory, the address of an object follows the bump layout: the first address,
+plus `16 * (size / 16 + 1)` for each
 object before it, dead ones included. -/
 theorem Env.addr_bump (E : Env) (m : Mem)
     (hm : ∀ (b : Nat) (o : Obj), m[b]? = some o → o.addr = none) (b : Nat)
@@ -162,6 +161,24 @@ theorem Mem.top_lt (base : Nat) (m : Mem) (hb : base < 2 ^ 62)
 
 theorem Mem.mem_lt_size {m : Mem} {b : Nat} {o : Obj} (h : m[b]? = some o) : b < m.size :=
   (Array.getElem?_eq_some_iff.mp h).1
+
+/-- The allocation check enforces all guarantees, even outside `Placement.Room`. -/
+theorem Placement.valid_iff (E : Env) (m : Mem) (n a : Nat) :
+    Placement.valid E.addrBase m n a = true ↔ Placement.Guarantee E m n a := by
+  simp only [Placement.valid, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+    List.all_eq_true, List.mem_range]
+  constructor
+  · rintro ⟨⟨⟨hn, ha⟩, hf⟩, hall⟩
+    refine ⟨hn, ha, hf, fun b o h ho => ?_⟩
+    simpa [h, ho, Env.addr] using hall b (Mem.mem_lt_size h)
+  · rintro ⟨hn, ha, hf, hall⟩
+    refine ⟨⟨⟨hn, ha⟩, hf⟩, fun b _ => ?_⟩
+    cases h : m[b]? with
+    | none => rfl
+    | some o =>
+      by_cases ho : o.live
+      · simpa [h, ho, Env.addr] using hall b o h ho
+      · simp [ho]
 
 /-- **The bump placement meets what C guarantees.** `Placement.fresh` puts a new object above
 every object so far, so above every live one. -/

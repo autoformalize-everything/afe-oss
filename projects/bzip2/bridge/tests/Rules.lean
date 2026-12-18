@@ -680,7 +680,7 @@ def reuseRun (P : Placement) : M (Nat × Nat) := do
 
 #guard value (reuseRun (Placement.reuse 4096)) == some (4096, 4096)
 #guard value (reuseRun (Placement.fresh 4096)) == some (4096, 4128)
--- Positional objects (a stack slot, a global, `Libc.malloc`'s) are laid out above all before them.
+-- Standard malloc uses the checked bump placement.
 #guard value (do let p ← Libc.malloc 16; let a ← ptrtoint E 64 p; Libc.free p
                  let q ← Libc.malloc 16; let b ← ptrtoint E 64 q; pure (a.val.toNat, b.val.toNat))
   == some (4096, 4128)
@@ -728,6 +728,16 @@ def staleRun (e : Env) : M (Bits 1) := do
                  match r with
                  | .ptr p => do let a ← ptrtoint E 64 p; pure (some a.val.toNat)
                  | _ => pure none) == some (some 4096)
+
+-- Even outside `Placement.Room`, a successful allocation must satisfy all four guarantees.
+def highDead : Mem := #[{ bytes := #[], kind := .heap, live := false, addr := some (2 ^ 62) }]
+
+#guard ((Libc.mallocAt (fun _ _ => 0) 16).run highDead).toOption == some (.null, highDead)
+#guard ((Libc.mallocAt (fun _ _ => 4097) 16).run #[]).toOption == some (.null, #[])
+#guard ((Libc.mallocAt (fun _ _ => 2 ^ 64 - 16) 16).run #[]).toOption == some (.null, #[])
+#guard value (do let _ ← Libc.malloc 16; Libc.mallocAt (fun _ _ => 4096) 16) == some .null
+#guard value (do let _ ← Libc.malloc 16; Libc.mallocAt (fun _ _ => 4112) 16) == some .null
+#guard value (Libc.mallocAt (fun _ _ => 4096) 16) highDead == some (.mem 1 0)
 
 /-! ### Representation casts and floating-point masks -/
 

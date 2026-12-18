@@ -128,27 +128,18 @@ bit can decide a branch. No special case for this loop is needed.
   **C's guarantees about addresses are about live objects** (nonzero, aligned, within the
   64-bit space, no overlap, no adjacency): `Placement.Guarantee`. The address of a dead
   object is free to be a live object's, as an allocator that reuses freed memory does. A
-  *placement* (`Placement`, a function of the memory and the size) is where an allocator puts
-  a new block; `Placement.Ok E P` says that `P` meets the guarantees among the live objects
-  whenever there is room, and says nothing of the dead ones. `Placement.fresh` is the bump
-  layout (an address is never reused; positional addresses, which the differential test and the
-  examples use, are laid out the same way), and `Placement.reuse` puts a block just above the
-  highest live one, so a block freed at the top is the next block's address; both are
-  `Placement.Ok` (`Proofs/Layout.lean`), and nothing in the semantics or in a hypothesis rules
-  reuse out. A theorem takes the memory as it is, with
-  whatever addresses its objects carry, so it holds under every placement; one about a
-  linked library that allocates states `Placement.Ok E P` for the `P` of `Libc.extAt P`.
-  **Where the layout is positional.** Stack slots (`alloca`), globals, the objects of
-  `Libc.malloc` and the ones a test builds carry no address: each is laid out above all the
-  objects before it, dead ones included, exactly as before (`Env.addr_bump`), so every
-  proof that states addresses or the exact objects a run leaves is unchanged: the theorems of
-  `BZ2_hbMakeCodeLengths` state the memory its three stack arrays leave, field by field
-  (`fn/BZ2_hbMakeCodeLengths/Mem.lean`), and `BZ2_bzlibVersion`'s `globalMem_version` and
-  `add_pair_to_block/CrcTable.lean` equate global objects with their initial bytes. Only a block from
-  `Libc.mallocAt` can take a dead object's address, so a stack slot never reuses a dead frame's;
-  the run of `trial/bugs.toml` that needs the same address for a copy and its dead original
-  (clang's `make()`) is a memory that records the dead owner at the stream's address
-  (`fn/BZ2_bzCompressEnd/Example.lean:220-222`, `tests/DeadOwner.lean`).
+  *placement* (`Placement`, a function of the memory and the size) proposes where an allocator
+  puts a new block. `Libc.mallocAt` checks `Placement.Guarantee` for the proposed address on
+  every request. It returns null without altering memory if the address fails the check.
+  `Placement.Ok E P` guarantees success under its sufficient space condition `Placement.Room`.
+  `Libc.malloc` and the differential test use the bump policy `Placement.fresh`.
+  `Placement.reuse` places a block just above the highest live one, so a block freed at the top
+  can give its address to the next block. `Proofs/Layout.lean` proves `Placement.Ok` for both.
+  `Libc.mallocAt` and `Libc.extAt` accept the `addrBase` of the calling environment for looking
+  up any positional objects. Globals, lifted stack slots and hand-built objects without a
+  recorded address still use `Mem.addrOf`'s positional layout above all prior objects.
+  `fn/BZ2_bzCompressEnd/Example.lean` and `tests/DeadOwner.lean` allocate the original before
+  freeing it and giving its address to the copy with `Placement.reuse`.
 - `ptrtoint` tags an integer with its object, or tags zero as coming from null.
   An intact store and reload keeps the tag, including through byte copies. Subtracting
   two tagged integers requires the same non-null object and yields an ordinary integer
@@ -228,7 +219,7 @@ The rules found one UB in the library, and C has it too: the check `s->strm != s
 copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:72`
 runs it for one function, `tests/DeadOwner.lean` for all four, and `trial/bugs.toml` has the
 entry (`bzip2-owner-check-dangling-pointer`). No other new stop comes from a rule that is
-stricter than C. The quirk `cmpDeadPtr` defines this one comparison: `Example.lean:211-227` and
+stricter than C. The quirk `cmpDeadPtr` defines this one comparison. `Example.lean` and
 `tests/DeadOwner.lean` run it with the quirk on, with the dead owner at another address than the
 stream's (the check returns `BZ_PARAM_ERROR`) and at the stream's (it passes).
 
@@ -256,10 +247,11 @@ names exactly the quirks its theorems' statements mention. Its level is the stri
 theorem under a quirk is extra, never a substitute. `tools/check_task.py` enforces it: every name
 is a field of `Quirks`; the list is the set of quirks whose constant `Bzip2.Bridge.Quirks.<name>`
 occurs in a statement (a record that needs one it does not list fails, and so does one that lists
-one no theorem needs); a statement mentions a quirk only as the hypothesis above; the level checks
-(a theorem, the oracle, a `Bzip2.Spec` constant) look at the strict theorems only. The negative
-tests are `tests/run-checks.sh` (`tests/check_quirks.py`): each runs the real check on a changed
-copy of a record. A function task never adds a quirk (`AGENTS.md`).
+one no theorem needs). The statement checker requires a quantified environment in applications
+of `lifted` and `entry` and checks each quirk hypothesis against that environment. The level
+checks (a theorem, the oracle, a `Bzip2.Spec` constant) look at the strict theorems only.
+`tests/run-checks.sh` exercises the record checker and the Lean analysis of theorem statements.
+A function task never adds a quirk (`AGENTS.md`).
 
 | Quirk | The UB it defines | Definition | Why it is reasonable | The code that needs it | `bugs.toml` entry |
 |---|---|---|---|---|---|

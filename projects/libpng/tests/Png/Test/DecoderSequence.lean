@@ -221,4 +221,28 @@ def rgba : Chunk := mk "IHDR" [0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]
 #guard (effective .libpng ([rgb] ++ List.replicate 2000 (mk "teSt" [1]) ++ [dat, end_])).map
   List.length == some 2003
 
+-- A chunk that fails two checks: the outcome of libpng's order
+-- (`Png.Spec.Sequence.CheckOrder.libpng`, the cases of `Png.Test.SpecSequence`). The CRC of an
+-- ancillary chunk is looked at last.
+#guard rejects { Quirks.strict with ignoreAncillaryCrc := true }
+    [grey, dat, mk "sRGB" [0] false, end_]
+#guard rejects { Quirks.strict with ignoreAncillaryCrc := true }
+    [grey, mk "gAMA" [0, 0, 0, 1], mk "gAMA" [0, 0, 0, 1] false, dat, end_]
+#guard rejects { Quirks.strict with ignoreAncillaryCrc := true }
+    [grey, { plt with crcOk := false }, dat, end_]
+#guard rejects { Quirks.strict with useBadCrcPlteInRgb := true, allowDuplicateAncillary := true }
+    [rgb, plt, { plt with crcOk := false }, dat, end_]
+-- The length of a PLTE is looked at before "after tRNS or bKGD".
+#guard rejects { Quirks.strict with allowMisplacedAncillary := true }
+    [rgb, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE" [0, 0, 0, 0], dat, end_]
+#guard effective { Quirks.strict with ignoreInvalidPlteInRgb := true }
+    [rgb, mk "bKGD", mk "PLTE" [0], dat, end_] == some [rgb, dat, end_]
+-- An empty PLTE after an accepted bKGD: dropped in a truecolour image, an error in a greyscale one
+-- (`pngrutil.c:1005-1006` comes first).
+#guard effective { Quirks.strict with allowMisplacedAncillary := true }
+    [rgb, mk "tRNS" [0, 1, 0, 2, 0, 3], mk "PLTE", dat, end_] ==
+  some [rgb, mk "tRNS" [0, 1, 0, 2, 0, 3], dat, end_]
+#guard rejects { Quirks.strict with allowMisplacedAncillary := true }
+    [mk "IHDR" [0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0], mk "bKGD" [1, 0], mk "PLTE", dat, end_]
+
 end Png.Test.DecoderSequence

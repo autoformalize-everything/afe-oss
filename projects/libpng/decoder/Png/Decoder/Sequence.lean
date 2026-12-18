@@ -279,9 +279,11 @@ def readPlte (q : Quirks) (st : State) (h : Header) (c : Chunk) : Step :=
     match Png.Decoder.Palette.plte q h c.data with
     | .drop => dropChunk q st c
     | .reject =>
-      -- The placement check can discard an empty optional palette before `png_set_PLTE` sees it
-      -- (`pngrutil.c:1005-1024`, `pngrutil.c:1060-1077`, `pngset.c:777-785`).
-      if c.data.isEmpty && late && !indexed && q.allowMisplacedAncillary then dropChunk q st c
+      -- The placement check can discard an empty optional palette of a truecolour image before
+      -- `png_set_PLTE` sees it (`pngrutil.c:1022-1024`, `pngrutil.c:1060-1077`,
+      -- `pngset.c:777-785`); in a greyscale image the test of `pngrutil.c:1005-1006` comes first.
+      if c.data.isEmpty && late && (h.colorType == 2 || h.colorType == 6) &&
+          q.allowMisplacedAncillary then dropChunk q st c
       else none
     | .keep palette =>
       if late then soft q.allowMisplacedAncillary

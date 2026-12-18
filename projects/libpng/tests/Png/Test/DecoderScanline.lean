@@ -67,10 +67,14 @@ def huge : Header :=
   unpackRow 2 4 [b.toUInt8] == (List.range 4).map fun i => b / 4 ^ (3 - i) % 4
 #guard (List.range 256).all fun b =>
   unpackRow 4 2 [b.toUInt8] == [b / 16, b % 16]
--- A row that is too short reads as zeros; a depth no header has gives no samples.
+-- A row that is too short reads as zeros; a depth no header has reads as `Png.Spec.Scanline` does.
 #guard unpackRow 8 3 [5] == [5, 0, 0]
 #guard unpackRow 1 10 [0xFF] == [1, 1, 1, 1, 1, 1, 1, 1, 0, 0]
 #guard unpackRow 16 2 [1, 2, 3] == [258, 768]
 #guard unpackRow 16 1 [] == [0]
-#guard unpackRow 3 2 [0xFF] == []
-#guard unpackRow 0 2 [0xFF] == []
+#guard unpackRow 3 2 [0b10101100] == [0b101, 0b011]
+#guard unpackRow 0 2 [0xFF] == [0, 0]
+#guard unpackRow 12 2 [1, 2] == [1, 2]
+#guard unpackRow 20 1 [1, 2] == [258]
+-- An interlace method other than 0 and 1 is one pass, as in `Png.Spec.Scanline`.
+#guard passSizes { grey3 with interlaceMethod := 2 } == [(3, 3)]

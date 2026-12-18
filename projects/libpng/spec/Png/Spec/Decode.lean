@@ -12,24 +12,28 @@ import Png.Spec.Zlib
 /-!
 # PNG: what a datastream decodes to
 
-`decode inflate q input` is the image that the datastream `input` stands for, or `none` when it is
-an error: the whole of the standard (`standard/png-3.md`), for every `Png.Spec.Quirks` `q` and every
-abstract inflate `inflate` (`Png.Spec.Zlib.Inflate`), put together from the other parts of
-`Png.Spec`. `Decodes inflate q input img` says that `img` is that image. With `Quirks.strict` it is
-the datastream as a validating decoder reads it. With `Quirks.libpng` it is what libpng 1.6.59's
-progressive reader, in its default configuration, gives the reference application of
-`docs/PLAN.md` (the whole datastream in one `png_process_data` call). With any other `q` it is the
+`decode o inflate q input` is the image that the datastream `input` stands for, or `none` when it
+is an error: the whole of the standard (`standard/png-3.md`), for every `Png.Spec.Quirks` `q`,
+every abstract inflate `inflate` (`Png.Spec.Zlib.Inflate`) and every order `o` of the checks
+the standard leaves open (`Png.Spec.Sequence.CheckOrder`), put together from the other parts of
+`Png.Spec`. `Decodes o inflate q input img` says that `img` is that image. With `Quirks.strict`
+it is the datastream as a validating decoder reads it. With `Quirks.libpng` and
+`CheckOrder.libpng` it is what libpng 1.6.59's progressive reader, in its default configuration,
+gives the reference application of `docs/PLAN.md` (the whole datastream in one
+`png_process_data` call). With any other `q` it is the
 standard with exactly the departures that `q` has on.
 
 ## The pipeline
 
 1. `Chunk.parse q` frames the datastream: the signature and the chunks, their CRCs recorded and
    not judged (`png-3.md §5.2`, `png-3.md §5.3`).
-2. `Sequence.effective q` keeps the chunks that take part in decoding, in order. It rejects a
-   datastream whose chunks are out of place, repeated or have a wrong CRC (`png-3.md §5.6`,
-   `png-3.md §13.1`) unless a departure of `q` accepts it, which can leave a chunk out of the
-   list. The chunks it keeps end with IEND (`png-3.md §11.2.4`) and have an IHDR, one or more IDAT
-   chunks in a row (`png-3.md §11.2.3`) and, for an indexed image, a PLTE.
+2. `Sequence.effective o q` keeps the chunks that take part in decoding, in order, with the
+   checks of one chunk in the order `o` where the standard leaves it open
+   (`Sequence.CheckOrder`). It rejects a datastream whose chunks are out of place, repeated or
+   have a wrong CRC (`png-3.md §5.6`, `png-3.md §13.1`) unless a departure of `q` accepts it,
+   which can leave a chunk out of the list. The chunks it keeps end with IEND
+   (`png-3.md §11.2.4`) and have an IHDR, one or more IDAT chunks in a row (`png-3.md §11.2.3`)
+   and, for an indexed image, a PLTE.
 3. `readHeader`: the IHDR chunk is the first chunk of the type `IHDR` of that list, **not its
    head**: with `Quirks.allowUnknownBeforeIhdr` the list keeps an unknown ancillary chunk in front
    of it. `Header.parse` reads its data (`png-3.md §11.2.1`).
@@ -191,10 +195,12 @@ def imageRows (h : Header) (data : List UInt8) : Option Rows :=
     (readPasses h (Scanline.passSizes h) data).map List.flatten
 
 /-- The image that the datastream `input` decodes to with `inflate` as the zlib and under the
-departures `q`, or `none` when it is an error: the module doc has the pipeline. -/
-def decode (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) : Option Outcome.Image := do
+departures `q`, with the checks of one chunk in the order `o` (`Sequence.CheckOrder`), or `none`
+when it is an error: the module doc has the pipeline. -/
+def decode (o : Sequence.CheckOrder) (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) :
+    Option Outcome.Image := do
   let chunks ← Chunk.parse q input
-  let kept ← Sequence.effective q chunks
+  let kept ← Sequence.effective o q chunks
   let h ← readHeader kept
   let col ← colours q h {} kept
   guard (h.colorType ≠ 3 ∨ col.palette.isSome)
@@ -207,11 +213,11 @@ def decode (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) : Option O
   pure { width := h.width, height := h.height, bitDepth := h.bitDepth, colorType := h.colorType,
          interlaced := decide (h.interlaceMethod = 1), palette, trns := col.trns, samples }
 
-/-- `img` is the image that the datastream `input` decodes to with `inflate` as the zlib and under
-the departures `q`. -/
-def Decodes (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) (img : Outcome.Image) :
-    Prop :=
-  decode inflate q input = some img
+/-- `img` is the image that the datastream `input` decodes to with `inflate` as the zlib, under
+the departures `q` and in the order `o`. -/
+def Decodes (o : Sequence.CheckOrder) (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8)
+    (img : Outcome.Image) : Prop :=
+  decode o inflate q input = some img
 
 /-- The passes of `Scanline.passSizes` of an Adam7 image are the non-empty ones of the seven. -/
 theorem passSizes_eq_filter {h : Header} (hi : h.interlaceMethod = 1) :

@@ -526,3 +526,31 @@ PLTE in an indexed or truecolour image, a wrong CRC in IHDR or IDAT, a length ab
 Adler-32 right after the image data in the same IDAT chunk and the unused trailing bytes of the
 final IDAT chunk are handled alike), and `docs/PLAN.md` section 6 says where each departure of
 `docs/surface-area/format.md` went.
+
+## libpng's order of checks
+
+Not a departure, so not a field: a choice the standard leaves open. A chunk can fail two checks at
+once, and the standard says what each check does, not which one decides. The outcome differs when
+two quirks treat the two failures differently (one drops the chunk, the other rejects the
+datastream), so `Png.Spec.Sequence.effective` takes the order as a `CheckOrder` and allows each one;
+the decoder follows libpng's, `CheckOrder.libpng`, and `libpng/proofs/sequence` and
+`libpng/proofs/decode` compare it with the spec in that order.
+
+- **The CRC last** (`crcFirst := false`). libpng tests the place and the repeat of a known chunk in
+  `png_handle_chunk` (`pngrutil.c:3147-3152`, `pngrutil.c:3157-3161`) before its handler reads the
+  CRC (`png_crc_finish`, `pngrutil.c:3214`); a PLTE handler judges the chunk first and reads the CRC
+  on each path (`pngrutil.c:1049-1051` for one it keeps, `pngrutil.c:1076`, as an ancillary chunk's,
+  for one it drops). So with `ignoreAncillaryCrc` on and `allowMisplacedAncillary` off, an sRGB
+  after IDAT with a wrong CRC is an error, not dropped; with `ignorePlteInGrey` off, a PLTE with a
+  wrong CRC in a greyscale image is an error; and a repeated PLTE with a wrong CRC in a truecolour
+  image, with `useBadCrcPlteInRgb` and `allowDuplicateAncillary` on, is an error unless
+  `ignoreAncillaryCrc` is on. IHDR, IDAT, IEND and unknown chunks have nothing else to fail first.
+- **The length of a PLTE before "after tRNS or bKGD"** (`plteContentFirst := true`). In a colour
+  type 2 or 6 image the length test (`pngrutil.c:1008-1009`) comes before the test for a tRNS or
+  bKGD already read (`pngrutil.c:1022-1024`). An empty PLTE passes the length test and is refused
+  only by `png_set_PLTE` (`pngset.c:777-785`), after the placement test, so it is dropped as late
+  in every order; in a greyscale image the test of `pngrutil.c:1005-1006` comes first.
+
+The witnesses are the guards of `tests/Png/Test/SpecSequence.lean` ("The order of the checks of one
+chunk"), each with its outcome in every order, and `tests/Png/Test/DecoderSequence.lean` gives the
+decoder's, libpng's. Every other pair of checks is in the same order in the spec and in libpng.

@@ -26,6 +26,18 @@ Samples of depth 1, 2 or 4 are packed with the leftmost sample in the high-order
 the bits of the last byte after the last pixel are unused and their contents are not specified
 (`png-3.md §7.2`).
 
+## What libpng does
+
+libpng sizes a scanline as `Header.rowBytes` does, with `PNG_ROWBYTES` (`pngpriv.h:754-757`):
+`(width * pixel_bits + 7) >> 3` below 8 bits per pixel, `width * (pixel_bits >> 3)` from 8 on.
+Both readers inflate `rowbytes + 1` bytes per scanline, the filter type byte and the row: the
+sequential reader in `png_read_row` (`pngread.c:310`, `pngread.c:448`), the progressive reader in
+`png_process_IDAT_data` (`pngpread.c:528-529`), where `rowbytes` is that of the width of the
+current pass. Both skip an empty pass, as `passSizes` does; `Png.Spec.Adam7` says where
+(`png_read_finish_row`, `pngrutil.c:4380-4401`). When the application asks for one sample per
+byte (`png_set_packing`), `png_do_unpack` (`pngrtran.c:2293-2381`) reads the samples of depths 1,
+2 and 4 most significant bit first and only `width` of them, so it never reads the padding bits.
+
 ## Choices made here
 
 * This module is about the datastream, so it has no `Quirks` argument and does not say what a reader
@@ -37,8 +49,7 @@ the bits of the last byte after the last pixel are unused and their contents are
 * `rowSizes` is the `rows` argument of `Png.Spec.Zlib.decompress`, and `dataSize` is its sum.
 * `unpackRow` is total: a byte the row does not have reads as 0, so a row that is too short gives
   samples from what is there and zeros after it. Its depths are the five of `png-3.md §11.2.1`;
-  any other depth below 8 is read as the packed layout of depths 1, 2 and 4, and any between 9 and
-  16 as the layout of 8 or 16, which no valid header has, a value nothing reads.
+  for any other depth, which no valid header has, the samples are some value nothing reads.
 -/
 
 namespace Png.Spec.Scanline

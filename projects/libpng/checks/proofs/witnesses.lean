@@ -110,8 +110,8 @@ def crc32 (l : List UInt8) : UInt32 :=
    [0]]
 
 example : ∀ w ∈ all,
-    Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.on w.bytes) = w.onEnc ∧
-    Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.off w.bytes) = w.offEnc :=
+    Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng Png.Spec.Zlib.stored w.on w.bytes) = w.onEnc ∧
+    Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng Png.Spec.Zlib.stored w.off w.bytes) = w.offEnc :=
   spec_outcomes
 
 example : ∀ w ∈ all,

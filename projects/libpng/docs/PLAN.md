@@ -71,8 +71,10 @@ samples   = width * height * channels samples, row by row, de-interlaced, each 2
 
 The 2x2 grey image with samples 16, 32, 48, 64 is `01 00000002 00000002 08 00 00 00000000 00 0010 0020 0030 0040`
 (25 bytes). `Option Image` is what the decoders and the oracle return; `none` is an error and encodes as `[0]`. Samples are the
-file's, unscaled: a 1-bit sample is 0 or 1. The spec's entry point is `Png.Spec.Decode.decode (inflate : Inflate) (q : Quirks)
-(bytes : List UInt8) : Option Image`; the decoder's is `Png.Decoder.Decode.decode` with the same arguments, libpng's user
+file's, unscaled: a 1-bit sample is 0 or 1. The spec's entry point is `Png.Spec.Decode.decode (o : CheckOrder) (inflate : Inflate) (q : Quirks)
+(bytes : List UInt8) : Option Image`, `o` the order of the checks of one chunk where the standard leaves it open
+(`Png.Spec.Sequence.CheckOrder`); the decoder's is `Png.Decoder.Decode.decode` with the other arguments, in libpng's
+order (`CheckOrder.libpng`), libpng's user
 limits (`Limits`) built in, and `decodeWith (limits : Limits)` with the limits as an argument; the oracle's is
 `Png.Oracle.App.decodeAll (I : Zlib.Impl) (input : ByteArray)`.
 

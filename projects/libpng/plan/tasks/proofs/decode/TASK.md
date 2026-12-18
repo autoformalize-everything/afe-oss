@@ -6,7 +6,8 @@ inflate and every input.
 
 - `decoder_encode_decode_with_eq_spec`: with the decoder's limits at the largest an IHDR can hold,
   `Png.Decoder.Outcome.encode (Png.Decoder.Decode.decodeWith ⟨2147483647, 2147483647⟩ i q x) =
-  Png.Spec.Outcome.encode (Png.Spec.Decode.decode (Png.Proofs.Zlib.toSpec i) q x)`: the images are compared
+  Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng (Png.Proofs.Zlib.toSpec i) q x)`, the spec with
+  libpng's order of the checks of one chunk (`Png.Spec.Sequence.CheckOrder.libpng`): the images are compared
   through the canonical encoding, which is how the harnesses compare them (`docs/PLAN.md`, "How the decoder and
   the oracle meet");
 - `decode_eq_decode_with_of_small`: `Png.Decoder.Decode.decode` (libpng's limits, 1,000,000 columns and rows) is the

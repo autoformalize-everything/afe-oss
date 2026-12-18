@@ -46,3 +46,9 @@ result's summary.
 `projects/libpng/tools/check-task.sh proofs/adam7` must pass too: `checks/proofs/adam7.lean` states what this
 task provides, under the names other tasks import. Do not edit it; if it is wrong, say so in your
 result's `debug`.
+
+Note (2026-12-18): the first attempt found three statements false on headers and depths `parse`
+never gives: the decoder treated every interlace method but 0 as Adam7 and gave no samples at a
+bit depth other than 1, 2, 4, 8 and 16. The decoder now agrees with the spec there (one pass for a
+method other than 1; the spec's samples at every depth), so the statements hold as written, with
+no hypothesis on the header.

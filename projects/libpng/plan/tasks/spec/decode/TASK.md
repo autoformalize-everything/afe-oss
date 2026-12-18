@@ -3,8 +3,8 @@
 Define, in `projects/libpng/spec/Png/Spec/Decode.lean` (module `Png.Spec.Decode`), what image a datastream
 decodes to, from the parts:
 
-- `decode (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) : Option Outcome.Image`: `Chunk.parse q`,
-  `Sequence.effective q`, `Header.parse` of the IHDR data, `Palette.plte` / `Palette.trns` for the PLTE and
+- `decode (o : Sequence.CheckOrder) (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) :
+  Option Outcome.Image`: `Chunk.parse q`, `Sequence.effective o q`, `Header.parse` of the IHDR data, `Palette.plte` / `Palette.trns` for the PLTE and
   tRNS chunks that remain (`keep`: used, `drop`: as if absent, `reject`: `none`), the data fields of
   the IDAT chunks that remain, in order, and
   `Zlib.decompress q inflate (Scanline.rowSizes h) (1 + h.rowBytes h.width) payloads`. These are the
@@ -18,7 +18,7 @@ decodes to, from the parts:
   checks, and the sequential reader only reports it, `pngread.c:695-700`), in which case the sample stays
   as it is;
   an indexed image without a PLTE chunk is rejected (`png-3.md §11.2.2`; `Sequence.effective` guarantees one);
-- `Decodes (inflate) (q) (input) (img) : Prop := decode inflate q input = some img`.
+- `Decodes (o) (inflate) (q) (input) (img) : Prop := decode o inflate q input = some img`.
 
 The IHDR chunk is taken from `Sequence.effective`'s list by its type, not as its head: with
 `allowUnknownBeforeIhdr` that list keeps an unknown ancillary chunk in front of it (`wAllowUnknownBeforeIhdr`),

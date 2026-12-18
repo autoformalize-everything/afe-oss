@@ -15,10 +15,10 @@ sample and keeps the chunk, so the PLTE after it is dropped, `allowMisplacedAnci
 
 open Png.Spec Png.Spec.Decode Png.Spec.Zlib Png.Spec.Outcome
 
-#check (decode : Inflate → Quirks → List UInt8 → Option Image)
-#check (Decodes : Inflate → Quirks → List UInt8 → Image → Prop)
-example (z : Inflate) (q : Quirks) (x : List UInt8) (i : Image) :
-    Decodes z q x i ↔ decode z q x = some i := Iff.rfl
+#check (decode : Png.Spec.Sequence.CheckOrder → Inflate → Quirks → List UInt8 → Option Image)
+#check (Decodes : Png.Spec.Sequence.CheckOrder → Inflate → Quirks → List UInt8 → Image → Prop)
+example (o : Png.Spec.Sequence.CheckOrder) (z : Inflate) (q : Quirks) (x : List UInt8) (i : Image) :
+    Decodes o z q x i ↔ decode o z q x = some i := Iff.rfl
 
 /-- A minimal datastream: IHDR (2x2 grey, 8 bits), one IDAT with a stored zlib stream, IEND. -/
 def minimal : List UInt8 :=
@@ -26,10 +26,10 @@ def minimal : List UInt8 :=
      0, 0, 87, 221, 82, 248, 0, 0, 0, 17, 73, 68, 65, 84, 120, 1, 1, 6, 0, 249, 255, 0, 16, 32, 0,
      48, 64, 1, 118, 0, 161, 159, 112, 134, 228, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
 
-#guard encode (decode stored .strict minimal) ==
+#guard encode (decode .libpng stored .strict minimal) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored .libpng minimal) == encode (decode stored .strict minimal)
-#guard encode (decode stored .strict []) == [0]
+#guard encode (decode .libpng stored .libpng minimal) == encode (decode .libpng stored .strict minimal)
+#guard encode (decode .libpng stored .strict []) == [0]
 
 /-- `rejectReservedBit`: chunk `tEst` (third letter lower case: reserved bit set) before IDAT. -/
 def wRejectReservedBit : List UInt8 :=
@@ -239,134 +239,134 @@ def wAllowIndexBeyondPalette : List UInt8 :=
      0x10, 0xcc, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
 
 /- `rejectReservedBit`: with every quirk on, libpng's outcome; with only `rejectReservedBit` off, the standard's. -/
-#guard encode (decode stored .libpng wRejectReservedBit) ==
+#guard encode (decode .libpng stored .libpng wRejectReservedBit) ==
   [0]
-#guard encode (decode stored { Quirks.libpng with rejectReservedBit := false } wRejectReservedBit) ==
+#guard encode (decode .libpng stored { Quirks.libpng with rejectReservedBit := false } wRejectReservedBit) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
 
 /- `skipTypeCheckAfterIdat`: with every quirk on, libpng's outcome; with only `skipTypeCheckAfterIdat` off, the standard's. -/
-#guard encode (decode stored .libpng wSkipTypeCheckAfterIdat) ==
+#guard encode (decode .libpng stored .libpng wSkipTypeCheckAfterIdat) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with skipTypeCheckAfterIdat := false } wSkipTypeCheckAfterIdat) ==
+#guard encode (decode .libpng stored { Quirks.libpng with skipTypeCheckAfterIdat := false } wSkipTypeCheckAfterIdat) ==
   [0]
 
 /- `allowUnknownBeforeIhdr`: with every quirk on, libpng's outcome; with only `allowUnknownBeforeIhdr` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowUnknownBeforeIhdr) ==
+#guard encode (decode .libpng stored .libpng wAllowUnknownBeforeIhdr) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with allowUnknownBeforeIhdr := false } wAllowUnknownBeforeIhdr) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowUnknownBeforeIhdr := false } wAllowUnknownBeforeIhdr) ==
   [0]
 
 /- `ignoreTrailingData`: with every quirk on, libpng's outcome; with only `ignoreTrailingData` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreTrailingData) ==
+#guard encode (decode .libpng stored .libpng wIgnoreTrailingData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreTrailingData := false } wIgnoreTrailingData) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreTrailingData := false } wIgnoreTrailingData) ==
   [0]
 
 /- `ignoreIendData`: with every quirk on, libpng's outcome; with only `ignoreIendData` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreIendData) ==
+#guard encode (decode .libpng stored .libpng wIgnoreIendData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreIendData := false } wIgnoreIendData) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreIendData := false } wIgnoreIendData) ==
   [0]
 
 /- `ignoreIendCrc`: with every quirk on, libpng's outcome; with only `ignoreIendCrc` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreIendCrc) ==
+#guard encode (decode .libpng stored .libpng wIgnoreIendCrc) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreIendCrc := false } wIgnoreIendCrc) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreIendCrc := false } wIgnoreIendCrc) ==
   [0]
 
 /- `ignoreAncillaryCrc`: with every quirk on, libpng's outcome; with only `ignoreAncillaryCrc` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreAncillaryCrc) ==
+#guard encode (decode .libpng stored .libpng wIgnoreAncillaryCrc) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreAncillaryCrc := false } wIgnoreAncillaryCrc) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreAncillaryCrc := false } wIgnoreAncillaryCrc) ==
   [0]
 
 /- `allowMisplacedAncillary`: with every quirk on, libpng's outcome; with only `allowMisplacedAncillary` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowMisplacedAncillary) ==
+#guard encode (decode .libpng stored .libpng wAllowMisplacedAncillary) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with allowMisplacedAncillary := false } wAllowMisplacedAncillary) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowMisplacedAncillary := false } wAllowMisplacedAncillary) ==
   [0]
 
 /- `allowDuplicateAncillary`: with every quirk on, libpng's outcome; with only `allowDuplicateAncillary` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowDuplicateAncillary) ==
+#guard encode (decode .libpng stored .libpng wAllowDuplicateAncillary) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with allowDuplicateAncillary := false } wAllowDuplicateAncillary) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowDuplicateAncillary := false } wAllowDuplicateAncillary) ==
   [0]
 
 /- `ignoreLateIdat`: with every quirk on, libpng's outcome; with only `ignoreLateIdat` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreLateIdat) ==
+#guard encode (decode .libpng stored .libpng wIgnoreLateIdat) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreLateIdat := false } wIgnoreLateIdat) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreLateIdat := false } wIgnoreLateIdat) ==
   [0]
 
 /- `truncatePalette`: with every quirk on, libpng's outcome; with only `truncatePalette` off, the standard's. -/
-#guard encode (decode stored .libpng wTruncatePalette) ==
+#guard encode (decode .libpng stored .libpng wTruncatePalette) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 2, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 1]
-#guard encode (decode stored { Quirks.libpng with truncatePalette := false } wTruncatePalette) ==
+#guard encode (decode .libpng stored { Quirks.libpng with truncatePalette := false } wTruncatePalette) ==
   [0]
 
 /- `ignorePlteInGrey`: with every quirk on, libpng's outcome; with only `ignorePlteInGrey` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnorePlteInGrey) ==
+#guard encode (decode .libpng stored .libpng wIgnorePlteInGrey) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignorePlteInGrey := false } wIgnorePlteInGrey) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignorePlteInGrey := false } wIgnorePlteInGrey) ==
   [0]
 
 /- `ignoreInvalidPlteInRgb`: with every quirk on, libpng's outcome; with only `ignoreInvalidPlteInRgb` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreInvalidPlteInRgb) ==
+#guard encode (decode .libpng stored .libpng wIgnoreInvalidPlteInRgb) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50, 0, 60]
-#guard encode (decode stored { Quirks.libpng with ignoreInvalidPlteInRgb := false } wIgnoreInvalidPlteInRgb) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreInvalidPlteInRgb := false } wIgnoreInvalidPlteInRgb) ==
   [0]
 
 /- `useBadCrcPlteInRgb`: with every quirk on, libpng's outcome; with only `useBadCrcPlteInRgb` off, the standard's. -/
-#guard encode (decode stored .libpng wUseBadCrcPlteInRgb) ==
+#guard encode (decode .libpng stored .libpng wUseBadCrcPlteInRgb) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 1, 1, 2, 3, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50,
    0, 60]
-#guard encode (decode stored { Quirks.libpng with useBadCrcPlteInRgb := false } wUseBadCrcPlteInRgb) ==
+#guard encode (decode .libpng stored { Quirks.libpng with useBadCrcPlteInRgb := false } wUseBadCrcPlteInRgb) ==
   [0]
 
 /- `ignoreInvalidTrns`: with every quirk on, libpng's outcome; with only `ignoreInvalidTrns` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreInvalidTrns) ==
+#guard encode (decode .libpng stored .libpng wIgnoreInvalidTrns) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreInvalidTrns := false } wIgnoreInvalidTrns) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreInvalidTrns := false } wIgnoreInvalidTrns) ==
   [0]
 
 /- `keepUnmaskedTrns`: with every quirk on, libpng's outcome; with only `keepUnmaskedTrns` off, the standard's. -/
-#guard encode (decode stored .libpng wKeepUnmaskedTrns) ==
+#guard encode (decode .libpng stored .libpng wKeepUnmaskedTrns) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 1, 5, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with keepUnmaskedTrns := false } wKeepUnmaskedTrns) ==
+#guard encode (decode .libpng stored { Quirks.libpng with keepUnmaskedTrns := false } wKeepUnmaskedTrns) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 5, 0, 16, 0, 32, 0, 48, 0, 64]
 
 /- `ignoreUnmaskedBkgd`: with every quirk on, libpng's outcome; with only `ignoreUnmaskedBkgd` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreUnmaskedBkgd) ==
+#guard encode (decode .libpng stored .libpng wIgnoreUnmaskedBkgd) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 1, 1, 2, 3, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50,
    0, 60]
-#guard encode (decode stored { Quirks.libpng with ignoreUnmaskedBkgd := false } wIgnoreUnmaskedBkgd) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreUnmaskedBkgd := false } wIgnoreUnmaskedBkgd) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0, 10, 0, 20, 0, 30, 0, 40, 0, 50, 0, 60]
 
 /- `allowExtraImageData`: with every quirk on, libpng's outcome; with only `allowExtraImageData` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowExtraImageData) ==
+#guard encode (decode .libpng stored .libpng wAllowExtraImageData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with allowExtraImageData := false } wAllowExtraImageData) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowExtraImageData := false } wAllowExtraImageData) ==
   [0]
 
 /- `allowTrailingIdatData`: with every quirk on, libpng's outcome; with only `allowTrailingIdatData` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowTrailingIdatData) ==
+#guard encode (decode .libpng stored .libpng wAllowTrailingIdatData) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with allowTrailingIdatData := false } wAllowTrailingIdatData) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowTrailingIdatData := false } wAllowTrailingIdatData) ==
   [0]
 /- `png-3.md §11.2.3`: the standard ignores the unused byte at the end of the final IDAT, as libpng does. -/
-#guard encode (decode stored .strict unusedInFinalIdat) ==
+#guard encode (decode .libpng stored .strict unusedInFinalIdat) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored .libpng unusedInFinalIdat) ==
+#guard encode (decode .libpng stored .libpng unusedInFinalIdat) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
 
 /- `ignoreZlibErrorAfterImage`: with every quirk on, libpng's outcome; with only `ignoreZlibErrorAfterImage` off, the standard's. -/
-#guard encode (decode stored .libpng wIgnoreZlibErrorAfterImage) ==
+#guard encode (decode .libpng stored .libpng wIgnoreZlibErrorAfterImage) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 32, 0, 48, 0, 64]
-#guard encode (decode stored { Quirks.libpng with ignoreZlibErrorAfterImage := false } wIgnoreZlibErrorAfterImage) ==
+#guard encode (decode .libpng stored { Quirks.libpng with ignoreZlibErrorAfterImage := false } wIgnoreZlibErrorAfterImage) ==
   [0]
 
 /- `allowIndexBeyondPalette`: with every quirk on, libpng's outcome; with only `allowIndexBeyondPalette` off, the standard's. -/
-#guard encode (decode stored .libpng wAllowIndexBeyondPalette) ==
+#guard encode (decode .libpng stored .libpng wAllowIndexBeyondPalette) ==
   [1, 0, 0, 0, 2, 0, 0, 0, 1, 8, 3, 0, 0, 0, 0, 2, 9, 9, 9, 8, 8, 8, 0, 0, 0, 0, 5]
-#guard encode (decode stored { Quirks.libpng with allowIndexBeyondPalette := false } wAllowIndexBeyondPalette) ==
+#guard encode (decode .libpng stored { Quirks.libpng with allowIndexBeyondPalette := false } wAllowIndexBeyondPalette) ==
   [0]

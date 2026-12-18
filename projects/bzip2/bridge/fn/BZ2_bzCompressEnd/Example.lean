@@ -1,3 +1,4 @@
+import Bzip2.Bridge.Link
 import fn.BZ2_bzCompressEnd.Proof
 
 /-!
@@ -10,9 +11,13 @@ two places, and each has a run here that is undefined behaviour:
   `bzlib.c:474`) be `Usable`. The lifted code compares that pointer with the stream (block `bb8`),
   and a comparison that uses a pointer into an object whose lifetime ended is undefined behaviour
   (C11 6.2.4p2, 6.5.9p6): no `BZ_PARAM_ERROR` is returned then, so the statement does not cover it.
+  The quirk `cmpDeadPtr` (`Bzip2/Bridge/Quirks.lean`) defines exactly this comparison, as one of
+  addresses: the last section runs the dead owner with the quirk off (the undefined behaviour
+  above) and on, at an address other than the stream's (`BZ_PARAM_ERROR`) and at the stream's (the
+  check passes and the teardown frees the state).
 * `FreeSpec.callback` is stated with `callExt` (the free through `strm->bzfree`, `callInd`), which
   rejects an argument that is a pointer that may not be used: the target of the free, or the
-  `opaque` pointer, after its lifetime ended.
+  `opaque` pointer, after its lifetime ended. No quirk defines these.
 
 The lifted `BZ2_bzCompressEnd` runs on a stream (object 0) whose state (object 1) holds the owner
 in its first field. `result` and `stop` say what the run returns or how it stops. Each run with a
@@ -30,6 +35,12 @@ def env : Env where
   glob _ := .null
   call f _ := if f = "bzfree" then pure .void else ub s!"{f} called"
   arb _ := 0
+
+/-- What a comparison with a pointer to an object whose lifetime ended stops with when the quirk
+`cmpDeadPtr` is off: its message names the quirk that would define it. -/
+def deadMsg : String :=
+  "comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2; defined under quirk \
+    cmpDeadPtr)"
 
 /-- How the run on the stream stops, if it does not return. -/
 def stop (m : Mem) : Option Stop :=
@@ -58,8 +69,7 @@ def mem (owner : Ptr) (live : Bool) : Mem :=
 #guard result (mem (.mem 2 0) true) == some (BitVec.ofInt 32 (-2))
 #guard result (mem .null true) == some (BitVec.ofInt 32 (-2))
 -- An owner that points into an object whose lifetime ended: undefined behaviour at the comparison.
-#guard stop (mem (.mem 2 0) false) ==
-  some (.ub "comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2)")
+#guard stop (mem (.mem 2 0) false) == some (.ub deadMsg)
 -- So is one that was changed in place, or made by `inttoptr`.
 #guard stop (mem .invalid true) ==
   some (.ub "comparison of an invalid pointer (changed in place: stricter than C)")
@@ -73,12 +83,13 @@ theorem live_owner_bad : BadParameter (mem (.mem 2 0) true) (.mem 0 0) :=
     ⟨_, rfl, rfl⟩ (by decide)
 
 /-- With its lifetime ended, it does not: the run above is undefined behaviour, and the
-parameter-error theorem would give `BZ_PARAM_ERROR` for the same memory. -/
+parameter-error theorem would give `BZ_PARAM_ERROR` for the same memory. (The theorems under the
+quirk `cmpDeadPtr` cover it: the last section.) -/
 theorem dead_owner_not_bad : ¬ BadParameter (mem (.mem 2 0) false) (.mem 0 0) := by
   intro h
   have h1 := BZ2_bzCompressEnd_param_error env h 0
   have h2 : (lifted env (0 + 4) (.mem 0 0)).run (mem (.mem 2 0) false) =
-      .error (.ub "comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2)") := rfl
+      .error (.ub deadMsg) := rfl
   rw [h2] at h1
   cases h1
 
@@ -102,8 +113,7 @@ def memFree (workspaceLive opaqueLive : Bool) : Mem :=
 #guard result (memFree true true) == some 0
 -- The workspace has had its lifetime ended (it was freed before): its pointer is compared with
 -- null before the call (`s->arr1 != NULL`), which already is a use of it.
-#guard stop (memFree false true) ==
-  some (.ub "comparison of a pointer to an object whose lifetime ended (C11 6.2.4p2)")
+#guard stop (memFree false true) == some (.ub deadMsg)
 -- The `opaque` pointer is only passed on, as the first argument of `bzfree`: `callExt` rejects it
 -- when its object's lifetime has ended.
 #guard stop (memFree true false) ==
@@ -144,5 +154,134 @@ theorem old_teardown (w o : Bool) :
       all_goals exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
     · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
     · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+
+/-! ## A dead owner, under the quirk `cmpDeadPtr`
+
+The quirk (`Bzip2/Bridge/Quirks.lean`) makes the comparison of the owner with the stream defined
+when the owner is dead: the two addresses are compared (`bzlib.c:474`). `envQ q` is `env` with the
+quirk set to `q`, and with a `bzfree` that frees its target (`Libc.free`), so that a run shows which
+objects the teardown frees. `memDead at` is `memFree true true` with an owner that is a stream whose
+lifetime ended: object 4, which the allocator had placed at `at` (`Obj.addr`; the stream is object
+0, at `streamAt`). The state's workspace is object 2, `opaque` points into object 3. -/
+
+/-- `env` with the quirk `cmpDeadPtr` set to `q`, and a `bzfree` that frees its second argument. -/
+def envQ (q : Bool) : Env where
+  glob _ := .null
+  call f args :=
+    match f, args with
+    | "bzfree", [_, .ptr p] => do Libc.free p; pure .void
+    | _, _ => ub s!"{f} called"
+  arb _ := 0
+  quirks := { cmpDeadPtr := q }
+
+/-- The address of the stream, object 0: the first object, at `addrBase`. -/
+def streamAt : Nat := env.addr (memFree true true) 0
+
+/-- `memFree true true`, with a state whose owner is object 4, a stream whose lifetime ended that
+the allocator had placed at the address `ownerAt`. -/
+def memDead (ownerAt : Nat) : Mem :=
+  ((memFree true true).set! 1
+    { bytes := (encodePtr (.mem 4 0)).toArray ++ Array.replicate 16 (.val 0) ++
+        (encodePtr (.mem 2 0)).toArray ++ (encodePtr .null).toArray ++ (encodePtr .null).toArray,
+      kind := .heap }).push
+    { bytes := Array.replicate 80 (.val 0), kind := .heap, live := false, addr := some ownerAt }
+
+/-- How the run on the stream stops under the quirk `q`, if it does not return. -/
+def stopQ (q : Bool) (m : Mem) : Option Stop :=
+  match (lifted (envQ q) 11 (.mem 0 0)).run m with
+  | .ok _ => none
+  | .error e => some e
+
+/-- What the run on the stream returns under the quirk `q`, if it does. -/
+def resultQ (q : Bool) (m : Mem) : Option (BitVec 32) :=
+  match (lifted (envQ q) 11 (.mem 0 0)).run m with
+  | .ok (r, _) => some r.val
+  | .error _ => none
+
+/-- The memory the run on the stream leaves under the quirk `q`, if it returns. -/
+def finalQ (q : Bool) (m : Mem) : Option Mem :=
+  match (lifted (envQ q) 11 (.mem 0 0)).run m with
+  | .ok (_, m') => some m'
+  | .error _ => none
+
+/-- Which objects are live in the memory the run leaves. -/
+def liveQ (q : Bool) (m : Mem) : Option (Array Bool) := (finalQ q m).map (·.map (·.live))
+
+-- Without the quirk the dead owner is undefined behaviour, whatever its address.
+#guard stopQ false (memDead streamAt) == some (.ub deadMsg)
+#guard stopQ false (memDead (streamAt + 4096)) == some (.ub deadMsg)
+-- With the quirk, at an address other than the stream's the check catches the stale owner:
+-- `BZ_PARAM_ERROR`, memory as it was.
+#guard resultQ true (memDead (streamAt + 4096)) == some (BitVec.ofInt 32 (-2))
+#guard finalQ true (memDead (streamAt + 4096)) == some (memDead (streamAt + 4096))
+-- At the stream's address (the allocator gave the stream the original's memory) the check
+-- passes: the run goes on, returns `BZ_OK` and frees the workspace and the state (objects 2 and
+-- 1), the same as for a state whose owner is the stream.
+#guard resultQ true (memDead streamAt) == some 0
+#guard liveQ true (memDead streamAt) == some #[true, false, false, true, false]
+#guard liveQ true (memFree true true) == some #[true, false, false, true]
+-- The quirk defines the comparison and nothing else: a dead workspace passes its comparison with
+-- null but its pointer is then an argument of the external `bzfree`, which stays undefined.
+#guard stopQ true (memFree false true) ==
+  some (.ub "use in an argument of external function bzfree of a pointer to an object whose \
+    lifetime ended (C11 6.2.4p2)")
+
+/-- The allocator of `envQ`: `bzfree` ends the lifetime of its target. Its representation
+predicate is trivial. -/
+def allocatorQ : Allocator :=
+  ⟨fun p m => m.modify p.block fun o => { o with live := false }, fun _ => True⟩
+
+/-- At another address, the premises of `BadParameterDead` hold: the theorem
+`BZ2_bzCompressEnd_param_error_dead_owner` applies to this memory. -/
+theorem other_address_bad : BadParameterDead (envQ true) (memDead (streamAt + 4096)) (.mem 0 0) :=
+  .deadOwner (b := 0) (off := 0) (s := 1) (stateOff := 0) (owner := .mem 4 0) rfl
+    ⟨⟨rfl, by decide, by decide⟩, by decide⟩ rfl ⟨⟨rfl, by decide, by decide⟩, by decide⟩
+    rfl (by decide)
+
+/-- It returns `BZ_PARAM_ERROR` and leaves memory as it was, as `#guard` above ran. -/
+theorem other_address_param_error :
+    (lifted (envQ true) (0 + 4) (.mem 0 0)).run (memDead (streamAt + 4096)) =
+      .ok (BitVec.ofInt 32 (-2), memDead (streamAt + 4096)) :=
+  BZ2_bzCompressEnd_param_error_dead_owner (envQ true) rfl other_address_bad 0
+
+/-- The teardown of the stream at `streamAt`, with the dead owner at the same address. -/
+def deadState : AllocatorState := ⟨memDead streamAt, [⟨2, 0⟩, ⟨1, 0⟩], none⟩
+
+/-- At the stream's address, the premises of `BZ2_bzCompressEnd_dead_owner_passes` hold (so the
+theorem is not vacuous: the dead owner's address can equal the stream's). -/
+theorem same_address_pre :
+    ClosePreDead (envQ true) layout allocatorQ deadState (.mem 4 0) ∧
+      TeardownSpec (envQ true) layout allocatorQ deadState := by
+  refine ⟨⟨?_, ?_, rfl, by decide, ?_, ?_, ?_, ?_, ?_⟩, trivial, by decide, ?_, ?_, ?_, ?_,
+    fun _ => trivial⟩
+  -- The reads of pointer fields and the final write: each is in range in the memory it is in.
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩
+  · exact ⟨_, rfl, ⟨rfl, by decide, by decide⟩, by decide⟩
+  -- The calls of `bzfree`: on the workspace (object 2), then on the state (object 1).
+  · intro p hp
+    obtain rfl : p = ⟨2, 0⟩ := (Option.some.inj hp).symm
+    exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 3 0,
+      ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩,
+      ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩, rfl⟩⟩
+  · intro p hp
+    cases hp
+  · intro p hp
+    cases hp
+  · exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 3 0,
+      ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩,
+      ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩, rfl⟩⟩
+
+/-- The teardown that goes on frees the workspace and then the state, as the run above shows. -/
+theorem released_example : layout.released = [⟨2, 0⟩, ⟨1, 0⟩] := rfl
+
+-- The theorem for this memory: the owner is not the stream, the call returns `BZ_OK`, and the
+-- allocations the teardown released are those of `Layout.released`.
+example :=
+  BZ2_bzCompressEnd_dead_owner_passes (envQ true) rfl same_address_pre.1 same_address_pre.2 0
 
 end Bzip2.Bridge.Fn.BZ2_bzCompressEnd.Example

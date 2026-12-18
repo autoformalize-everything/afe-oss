@@ -283,12 +283,12 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 #guard fires (ptrLe (.mem 0 1) (.mem 1 2)) "different objects" two
 #guard fires (ptrLt Ptr.null Ptr.null) "one object" two
 #guard fires (ptrLt (.mem 0 0) Ptr.null) "one object" two
-#guard (value (ptrEq (.mem 0 1) (.mem 1 2)) two) == some (Bits.ofBool false)   -- equality: any two
-#guard (value (ptrEq (.mem 0 1) (.mem 0 1)) two) == some (Bits.ofBool true)
-#guard (value (ptrEq (.mem 0 0) Ptr.null) two) == some (Bits.ofBool false)
-#guard (value (ptrNe (.mem 0 0) Ptr.null) two) == some (Bits.ofBool true)
-#guard (value (ptrEq Ptr.null Ptr.null)) == some (Bits.ofBool true)
-#guard (value (ptrEq (.fn "f") (.fn "f"))) == some (Bits.ofBool true)
+#guard (value (ptrEq E (.mem 0 1) (.mem 1 2)) two) == some (Bits.ofBool false)   -- equality: any two
+#guard (value (ptrEq E (.mem 0 1) (.mem 0 1)) two) == some (Bits.ofBool true)
+#guard (value (ptrEq E (.mem 0 0) Ptr.null) two) == some (Bits.ofBool false)
+#guard (value (ptrNe E (.mem 0 0) Ptr.null) two) == some (Bits.ofBool true)
+#guard (value (ptrEq E Ptr.null Ptr.null)) == some (Bits.ofBool true)
+#guard (value (ptrEq E (.fn "f") (.fn "f"))) == some (Bits.ofBool true)
 
 /-! ### `ptrtoint`, the difference of two, and `inttoptr` -/
 
@@ -307,7 +307,7 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 #guard fires (do let a ← ptrtoint E 64 (.mem 0 0); let q ← inttoptr a; load 8 q 1)
   "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); load 8 q 1) "without provenance" two
-#guard fires (do let q ← inttoptr (i32 0); ptrEq q Ptr.null) "without provenance" two
+#guard fires (do let q ← inttoptr (i32 0); ptrEq E q Ptr.null) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); gep q [0]) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); ptrtoint E 64 q) "without provenance" two
 #guard fires (do let q ← inttoptr (i32 0); callInd E q []) "without provenance" two
@@ -340,7 +340,7 @@ def slot : Mem := Id.run do
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
                  gep p [0]) "invalid pointer" slot
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
-                 ptrEq p Ptr.null) "invalid pointer" slot
+                 ptrEq E p Ptr.null) "invalid pointer" slot
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
                  ptrtoint E 64 p) "invalid pointer" slot
 #guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
@@ -388,7 +388,7 @@ def afterFree {α : Type} (x : M α) : M α := do
 -- a dereference, arithmetic, a comparison, `ptrtoint`, a call, `free` after the free are UB ...
 #guard fires (afterFree (load 8 (.mem 2 0) 1)) "dead object" slot
 #guard fires (afterFree (gep (.mem 2 0) [1])) "dead object" slot
-#guard fires (afterFree (ptrEq (.mem 2 0) Ptr.null)) "lifetime ended" slot
+#guard fires (afterFree (ptrEq E (.mem 2 0) Ptr.null)) "lifetime ended" slot
 #guard fires (afterFree (ptrLt (.mem 2 0) (.mem 2 1))) "lifetime ended" slot
 #guard fires (afterFree (ptrtoint E 64 (.mem 2 0))) "lifetime ended" slot
 #guard fires (afterFree (callExt E "f" [.ptr (.mem 2 0)])) "lifetime ended" slot
@@ -408,7 +408,7 @@ def afterFree {α : Type} (x : M α) : M α := do
 -- Before the free, all of these are fine.
 #guard runs (do
   let _ ← gep (.mem 2 0) [1]
-  let _ ← ptrEq (.mem 2 0) Ptr.null
+  let _ ← ptrEq E (.mem 2 0) Ptr.null
   let _ ← ptrtoint E 64 (.mem 2 0)
   let _ ← callExt E "f" [.ptr (.mem 2 0)]) slot
 -- A stack object ends with the function that made it (`frame`): its pointers become indeterminate.
@@ -418,7 +418,7 @@ def afterFree {α : Type} (x : M α) : M α := do
 #guard fires (do let p ← frame (do let p ← alloca 4; store (i32 1) p 4; pure p); load 32 p 4)
   "dead object" two
 #guard fires (do let p ← frame (alloca 4); gep p [0]) "dead object" two
-#guard fires (do let p ← frame (alloca 4); ptrEq p Ptr.null) "lifetime ended" two
+#guard fires (do let p ← frame (alloca 4); ptrEq E p Ptr.null) "lifetime ended" two
 #guard fires (do let p ← frame (alloca 4); callExt E "f" [.ptr p]) "lifetime ended" two
 #guard fires (do let p ← frame (alloca 4); ptrtoint E 64 p) "lifetime ended" two
 #guard runs (frame (do let p ← alloca 4; ptrtoint E 64 p)) two
@@ -517,7 +517,7 @@ def gap (n : Nat) : M Bool := do
   let last ← gep p [n]
   let hi ← ptrtoint E 64 last
   let lo ← ptrtoint E 64 q
-  pure ((← (← ptrNe last q).branch) && hi.val < lo.val)
+  pure ((← (← ptrNe E last q).branch) && hi.val < lo.val)
 
 #guard value (gap 0) == some true
 #guard value (gap 4095) == some true
@@ -526,6 +526,206 @@ def gap (n : Nat) : M Bool := do
 #guard fires (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 1 0))
   "address space exhausted" two
 #guard runs (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 0 0)) two
+
+/-! ### Quirks: `cmpDeadPtr`, the equality with a pointer to a dead object
+
+`E` has every quirk off, the strict semantics. `Eon` is `E` with the quirk `cmpDeadPtr` on
+(`Bzip2/Bridge/Quirks.lean`): `==` and `!=` accept a pointer into an object whose lifetime ended and
+compare addresses (the object's address, as `ptrtoint` computes it, plus the offset). It defines
+that and nothing else: every other use of a dead pointer stays UB, and so does the comparison of a
+pointer without provenance or of an invalid one. -/
+
+/-- `E` with the quirk `cmpDeadPtr` on. -/
+def Eon : Env := { E with quirks := { cmpDeadPtr := true } }
+
+/-- `two` and a third object, a heap block whose lifetime ended. `a` is the address its allocator
+had put it at (`none`: it has none recorded, so it is above the first two, at 4128). The first two
+are at 4096 and 4112. -/
+def deadAt (a : Option Nat) : Mem :=
+  two.push { bytes := Array.replicate 8 (.val 9), kind := .heap, live := false, addr := a }
+
+#guard E.quirks == Quirks.strict
+#guard !E.quirks.cmpDeadPtr
+#guard Eon.quirks.cmpDeadPtr
+#guard (Quirks.strict).cmpDeadPtr == false
+#guard (deadAt none).size == 3 && E.addr (deadAt none) 2 == 4128
+#guard E.addr (deadAt (some 4096)) 2 == 4096 && E.addr (deadAt (some 4096)) 0 == 4096
+
+-- The quirk off: a dead pointer in `==` or `!=` is UB, as it was, and the message names the quirk
+-- that would define it. Either operand; a pointer with itself; whatever the address.
+#guard fires (ptrEq E (.mem 2 0) Ptr.null) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrNe E (.mem 2 0) Ptr.null) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrEq E Ptr.null (.mem 2 0)) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrNe E (.fn "f") (.mem 2 0)) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrEq E (.mem 0 0) (.mem 2 0)) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrEq E (.mem 2 0) (.mem 2 0)) "cmpDeadPtr" (deadAt none)
+#guard fires (ptrEq E (.mem 2 0) (.mem 0 0)) "cmpDeadPtr" (deadAt (some 4096))
+#guard fires (ptrNe E (.mem 2 0) (.mem 0 0)) "cmpDeadPtr" (deadAt (some 4096))
+#guard fires (ptrEq E (.mem 2 0) Ptr.null) "lifetime ended" (deadAt none)
+
+-- The quirk on: a result. A dead pointer is unequal to null and to a function pointer.
+#guard value (ptrEq Eon (.mem 2 0) Ptr.null) (deadAt none) == some (Bits.ofBool false)
+#guard value (ptrNe Eon (.mem 2 0) Ptr.null) (deadAt none) == some (Bits.ofBool true)
+#guard value (ptrEq Eon Ptr.null (.mem 2 0)) (deadAt none) == some (Bits.ofBool false)
+#guard value (ptrNe Eon Ptr.null (.mem 2 0)) (deadAt none) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 0) (.fn "f")) (deadAt none) == some (Bits.ofBool false)
+#guard value (ptrNe Eon (.fn "f") (.mem 2 0)) (deadAt none) == some (Bits.ofBool true)
+-- ... whatever its address and offset (even a made-up address, 0, or a one-past offset).
+#guard value (ptrEq Eon (.mem 2 8) Ptr.null) (deadAt (some 0)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 0) Ptr.null) (deadAt (some 0)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 0) (.fn "f")) (deadAt (some 0)) == some (Bits.ofBool false)
+
+-- The quirk on, the dead pointer's address equals a live pointer's: equal. The address is the
+-- object's, plus the offset.
+#guard value (ptrEq Eon (.mem 2 0) (.mem 0 0)) (deadAt (some 4096)) == some (Bits.ofBool true)
+#guard value (ptrNe Eon (.mem 2 0) (.mem 0 0)) (deadAt (some 4096)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 0 0) (.mem 2 0)) (deadAt (some 4096)) == some (Bits.ofBool true)
+#guard value (ptrNe Eon (.mem 0 0) (.mem 2 0)) (deadAt (some 4096)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 4) (.mem 0 4)) (deadAt (some 4096)) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 5) (.mem 0 0)) (deadAt (some 4091)) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 1 0)) (deadAt (some 4112)) == some (Bits.ofBool true)
+-- ... differs: unequal.
+#guard value (ptrEq Eon (.mem 2 0) (.mem 0 0)) (deadAt (some 8192)) == some (Bits.ofBool false)
+#guard value (ptrNe Eon (.mem 2 0) (.mem 0 0)) (deadAt (some 8192)) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 1 0)) (deadAt (some 4096)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 4) (.mem 0 0)) (deadAt (some 4096)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 0 4)) (deadAt (some 4096)) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 0 0)) (deadAt none) == some (Bits.ofBool false)
+-- Two dead pointers compare by address as well.
+#guard value (ptrEq Eon (.mem 2 0) (.mem 2 0)) (deadAt none) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 2 1)) (deadAt none) == some (Bits.ofBool false)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 3 0))
+    ((deadAt (some 4096)).push { bytes := #[], kind := .heap, live := false, addr := some 4096 })
+  == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 2 0) (.mem 3 0))
+    ((deadAt (some 4096)).push { bytes := #[], kind := .heap, live := false, addr := some 4112 })
+  == some (Bits.ofBool false)
+
+-- Two usable pointers compare as before, the quirk on or off: by provenance and offset, not by
+-- address (even for objects that a memory no placement makes give the same address).
+#guard value (ptrEq Eon (.mem 0 1) (.mem 1 2)) two == value (ptrEq E (.mem 0 1) (.mem 1 2)) two
+#guard value (ptrEq Eon (.mem 0 1) (.mem 0 1)) two == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 0 0) Ptr.null) two == some (Bits.ofBool false)
+#guard value (ptrEq Eon Ptr.null Ptr.null) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.fn "f") (.fn "f")) == some (Bits.ofBool true)
+#guard value (ptrEq Eon (.mem 0 0) (.mem 1 0))
+    (#[{ bytes := Array.replicate 8 (.val 7), kind := .heap, addr := some 4096 },
+       { bytes := Array.replicate 8 (.val 8), kind := .heap, addr := some 4096 }])
+  == some (Bits.ofBool false)
+#guard value (ptrEq E (.mem 0 0) (.mem 1 0))
+    (#[{ bytes := Array.replicate 8 (.val 7), kind := .heap, addr := some 4096 },
+       { bytes := Array.replicate 8 (.val 8), kind := .heap, addr := some 4096 }])
+  == some (Bits.ofBool false)
+
+-- The quirk on: every other use of a dead pointer is UB. A relational comparison (it does not take
+-- the `Env`: no quirk changes it), `ptrtoint`, arithmetic, a load, a store, a call through it, an
+-- argument of an external function, `free`.
+#guard fires (ptrLt (.mem 2 0) (.mem 2 1)) "lifetime ended" (deadAt none)
+#guard fires (ptrLe (.mem 2 0) (.mem 2 1)) "lifetime ended" (deadAt none)
+#guard fires (ptrLt (.mem 2 0) (.mem 0 1)) "lifetime ended" (deadAt none)
+#guard fires (ptrLt (.mem 0 1) (.mem 2 0)) "lifetime ended" (deadAt none)
+#guard fires (ptrtoint Eon 64 (.mem 2 0)) "lifetime ended" (deadAt none)
+#guard fires (ptrtoint Eon 64 (.mem 2 0)) "lifetime ended" (deadAt (some 4096))
+#guard fires (gep (.mem 2 0) [1]) "dead object" (deadAt none)
+#guard fires (load 8 (.mem 2 0) 1) "dead object" (deadAt none)
+#guard fires (store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 0) 1) "dead object" (deadAt none)
+#guard fires (callInd Eon (.mem 2 0) []) "no function's" (deadAt none)
+#guard fires (callExt Eon "f" [.ptr (.mem 2 0)]) "lifetime ended" (deadAt none)
+#guard fires (Libc.free (.mem 2 0)) "free" (deadAt none)
+-- ... as they are with the quirk off.
+#guard fires (ptrtoint E 64 (.mem 2 0)) "lifetime ended" (deadAt none)
+#guard fires (callExt E "f" [.ptr (.mem 2 0)]) "lifetime ended" (deadAt none)
+-- A copy is still allowed, the quirk on or off: it is the use that is UB.
+#guard runs (do storePtr (.mem 2 0) (.mem 1 0) 8; let p ← loadPtr (.mem 1 0) 8
+                let _ ← select (Bits.ofBool true) p Ptr.null; pure ()) (deadAt none)
+
+-- The quirk on: a pointer without provenance or an invalid one is UB in a comparison, whatever
+-- the other operand (and the quirk is not about them).
+#guard fires (do let q ← inttoptr (i32 0); ptrEq Eon q Ptr.null) "without provenance" two
+#guard fires (do let q ← inttoptr (i32 0); ptrNe Eon q Ptr.null) "without provenance" two
+#guard fires (do let q ← inttoptr (i32 0); ptrEq Eon Ptr.null q) "without provenance" two
+#guard fires (do let q ← inttoptr (i32 0); ptrNe Eon (.mem 2 0) q) "without provenance"
+  (deadAt none)
+#guard fires (do let q ← inttoptr (i32 0); ptrEq Eon q (.mem 2 0)) "without provenance"
+  (deadAt none)
+#guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
+                 ptrEq Eon p Ptr.null) "invalid pointer" slot
+#guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
+                 ptrNe Eon p Ptr.null) "invalid pointer" slot
+#guard fires (do store (Bits.ofBitVec (0 : BitVec 8)) (.mem 2 3) 1; let p ← loadPtr (.mem 2 0) 8
+                 ptrEq Eon (.mem 0 0) p) "invalid pointer" slot
+-- A pointer to no object is UB too, with or without the quirk.
+#guard fires (ptrEq Eon (.mem 7 0) Ptr.null) "no object" two
+#guard fires (ptrEq E (.mem 7 0) Ptr.null) "no object" two
+
+/-! ### Placements: a new object may take the address of a dead one
+
+`Libc.mallocAt P` puts a new heap block where the placement `P` says and records the address
+(`Obj.addr`), which stays the block's after `free`. `Placement.fresh` is the bump layout (an address
+is never reused), `Placement.reuse` puts a block just above the live ones, so a freed block's
+address is the next block's. C guarantees nothing about dead objects' addresses; `Placement.Ok`
+(proved for both in `Bzip2/Bridge/Proofs/Layout.lean`) is about the live ones. -/
+
+/-- Allocate 16 bytes, take the address, free the block, allocate 16 bytes again, take the address:
+the two addresses. -/
+def reuseRun (P : Placement) : M (Nat × Nat) := do
+  let p ← Libc.mallocAt P 16
+  let a ← ptrtoint E 64 p
+  Libc.free p
+  let q ← Libc.mallocAt P 16
+  let b ← ptrtoint E 64 q
+  pure (a.val.toNat, b.val.toNat)
+
+#guard value (reuseRun (Placement.reuse 4096)) == some (4096, 4096)
+#guard value (reuseRun (Placement.fresh 4096)) == some (4096, 4128)
+-- Positional objects (a stack slot, a global, `Libc.malloc`'s) are laid out above all before them.
+#guard value (do let p ← Libc.malloc 16; let a ← ptrtoint E 64 p; Libc.free p
+                 let q ← Libc.malloc 16; let b ← ptrtoint E 64 q; pure (a.val.toNat, b.val.toNat))
+  == some (4096, 4128)
+-- A live block is never given a live block's address, even with `reuse` (a block of 16 bytes
+-- reserves 32, so that its one-past address is not the next block's).
+#guard value (do let p ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let q ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let a ← ptrtoint E 64 p; let b ← ptrtoint E 64 q
+                 pure (a.val.toNat, b.val.toNat)) == some (4096, 4128)
+-- With `reuse`, the block freed last (the highest) is reused; a lower one is not, while a live
+-- block is above it.
+#guard value (do let p ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let q ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let b ← ptrtoint E 64 q
+                 Libc.free q
+                 let r ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let c ← ptrtoint E 64 r
+                 let a ← ptrtoint E 64 p
+                 pure (a.val.toNat, b.val.toNat, c.val.toNat)) == some (4096, 4128, 4128)
+#guard value (do let p ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let q ← Libc.mallocAt (Placement.reuse 4096) 16
+                 Libc.free p
+                 let r ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let a ← ptrtoint E 64 q; let b ← ptrtoint E 64 r
+                 pure (a.val.toNat, b.val.toNat)) == some (4128, 4160)
+-- The quirk makes the dead block's pointer equal to the new block's, which is the hazard the
+-- check of `BZ2_bzCompressEnd` runs into; without it the comparison is UB.
+def staleRun (e : Env) : M (Bits 1) := do
+  let p ← Libc.mallocAt (Placement.reuse 4096) 16
+  Libc.free p
+  let q ← Libc.mallocAt (Placement.reuse 4096) 16
+  ptrEq e p q
+
+#guard value (staleRun Eon) == some (Bits.ofBool true)
+#guard fires (staleRun E) "cmpDeadPtr"
+-- Live objects stay apart whatever the placement does with the dead ones: the one-past pointer of
+-- the first block is not equal to the second's start.
+#guard value (do let p ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let q ← Libc.mallocAt (Placement.reuse 4096) 16
+                 let e ← gep p [16]
+                 ptrNe E e q) == some (Bits.ofBool true)
+-- `Libc.extAt` is `Libc.ext` with `malloc` placed by `P`.
+#guard value (do let r ← (Libc.extAt (Placement.reuse 4096) (fun _ _ => pure .void)) "malloc"
+                   [.int 64 (Bits.ofBitVec (16 : BitVec 64))]
+                 match r with
+                 | .ptr p => do let a ← ptrtoint E 64 p; pure (some a.val.toNat)
+                 | _ => pure none) == some (some 4096)
 
 /-! ### Representation casts and floating-point masks -/
 

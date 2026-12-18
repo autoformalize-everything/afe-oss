@@ -468,7 +468,8 @@ reading of a `select` is in section 1: `select true 9 hi8` is 9.) -/
 
 -- A byte of a stored pointer under the operations that are pure functions of `Bits` does not
 -- look at the tag (the lifter never applies them to one: the doc of `loadByte`): `and` with a
--- defined 0 is a defined 0, `zext` has undefined bytes, and a pointer stored from them is invalid.
+-- defined 0 is a defined 0, `zext` leaves the byte undefined, and a pointer stored from it is
+-- invalid.
 #guard (value (do let b ← loadByte (.mem 2 0) 1; pure (b &&& Bits.ofBitVec 0)) slot)
   == some (Bits.ofBitVec 0)
 #guard ((value (do let b ← loadByte (.mem 2 0) 1; pure (b.setWidth 32)) slot).map (·.mask))

@@ -180,9 +180,9 @@ which is stricter than LLVM.
 - A byte of a stored pointer is UB under `add`, `sub`, `mul`, the shifts and the divisions, and
   under a branch or an address, which need defined bits it does not have. `and`, `or`, `xor`,
   `not`, `trunc`, `zext`, `sext` and `icmp` are functions of the value and the mask and do not look
-  at the tag: `and` of such a byte with a defined 0 is a defined 0, and `zext` of it has undefined
-  bytes (a pointer stored from them is invalid). The lifter keeps them away: it emits `loadByte`
-  only for an `i8` load whose every use is the value of a `store` (`copy_only_loads` in
+  at the tag: `and` of such a byte with a defined 0 is a defined 0, and `zext` of it leaves the
+  byte undefined (a pointer stored from it is invalid). The lifter keeps them away: it emits
+  `loadByte` only for an `i8` load whose every use is the value of a `store` (`copy_only_loads` in
   `tools/lift_llvm.py`), so no lifted code has the byte as an operand.
 
 The cases are in `tests/Rules.lean`: `null + 0` in the section on arithmetic, the `select` where the

@@ -458,14 +458,14 @@ def load (w : Nat) (p : Ptr) (align : Nat) : M (Bits w) := do
 
 /-- `load i8` of a value that is only stored again (the lifter decides from the IR's uses): a
 byte of a stored pointer loads as a fragment, which `store` puts back and nothing else may use
-(its mask is 0, so every operation on it has an undefined result, and arithmetic on it is UB).
+(its mask is 0: an operation that mixes bits has an undefined result, and arithmetic on it is UB).
 
 What keeps a fragment from every other use is the lifter, not this file: `copy_only_loads`
 (`tools/lift_llvm.py`) emits `loadByte` only for an `i8` load all of whose uses are the value of a
 `store`. The operations that are pure functions of `Bits` (`and`, `or`, `xor`, `not`, `trunc`,
 `zext`, `sext`, `icmp`) do not look at the tag, so applied to a fragment by hand they are not UB:
-`and` with a defined 0 gives a defined 0, `zext` gives undefined bytes (and a pointer stored from
-those loads as invalid). The monadic ones (`add`, `sub`, `mul`, the shifts, the divisions) are UB. -/
+`and` with a defined 0 gives a defined 0, `zext` leaves the byte undefined (a pointer stored from
+it is invalid). The monadic ones (`add`, `sub`, `mul`, the shifts, the divisions) are UB. -/
 def loadByte (p : Ptr) (align : Nat) : M (Bits 8) := do
   let (_, o, obj) ← access p 1 align
   match obj.bytes[o]! with

@@ -34,11 +34,12 @@ that a wrong constant in the oracle shows up as a difference.
   depend on the zlib shim.
 * The header fields are set as `png_handle_IHDR` sets them in the read struct
   (`pngrutil.c:933-967`): `channels` from the colour type, `pixel_depth` and `rowbytes` from them.
-* The loop of `steps` and `expand` is the harness's, not the C functions': it stops when `pass` is
-  7, at `maxCalls` calls at the latest (`70 * 70 * 7`, as the harness), and, since the `pass` of a
-  non-interlaced image never leaves 0, after `height + 1` calls for such an image: one call past
-  the last row shows that the row number keeps counting and `pass` does not move
-  (`pngpread.c:841-842`). The C side applies the same rule.
+* The loop of `steps` and `expand` (`fold`) is the harness's, not the C functions': it stops when
+  `pass` is 7, at `maxCalls` calls at the latest (`70 * 70 * 7`, as the harness), for every image.
+  The `pass` of a non-interlaced image never leaves 0 (`pngpread.c:841-842`), so its run always
+  makes the `maxCalls` calls, and the row number keeps counting past `num_rows`. The C side
+  applies the same rule. `fold` hands each call's states to the caller instead of keeping them,
+  so that such a run stores only the tuples.
 * A row's buffer is `PNG_ROWBYTES(pixel_depth, iwidth * png_pass_inc[pass])` bytes (the width
   `png_do_read_interlace` writes, `pngrutil.c:3728`) and `slack` more, zero but for the pass row
   at its start. The whole buffer is returned, so that a byte written outside the expanded row
@@ -133,22 +134,19 @@ image with `PNG_INTERLACE` and a pass below 6 (`pngpread.c:656-661`). -/
 def expands (s : PngStruct noZlib) : Bool :=
   s.interlaced != 0 && s.transformations &&& Transformation.interlace != 0 && s.pass < 6
 
-/-- The number of calls of `readPushFinishRow` the harness makes: until `pass` is 7, `maxCalls` at
-most, and `height + 1` for a non-interlaced image. -/
-def callLimit (s : PngStruct noZlib) : Nat :=
-  if s.interlaced != 0 then maxCalls else min maxCalls (s.height.toNat + 1)
-
-/-- The run: for each call, the state it starts at and the state after it, in order. -/
-def calls (p : Params) : Array (PngStruct noZlib × PngStruct noZlib) := Id.run do
+/-- The run of the harness, folded: from `init`, `f` takes each call of `readPushFinishRow` in
+order, with the state it starts at and the state after it. The calls go on until `pass` is 7,
+`maxCalls` at most. -/
+def fold {α : Type} (p : Params) (init : α) (f : α → PngStruct noZlib → PngStruct noZlib → α) :
+    α := Id.run do
   let mut s := started p
-  let limit := callLimit s
-  let mut out := #[]
-  for _ in [0:limit] do
+  let mut acc := init
+  for _ in [0:maxCalls] do
     if s.pass ≥ 7 then break
     let t := (run (readPushFinishRow (I := noZlib)) s).2
-    out := out.push (s, t)
+    acc := f acc s t
     s := t
-  return out
+  return acc
 
 /-- The start record of `p`, as words. -/
 def start (p : Params) : ByteArray :=
@@ -156,7 +154,7 @@ def start (p : Params) : ByteArray :=
 
 /-- The tuples after each call, as words. -/
 def steps (p : Params) : ByteArray :=
-  Png.Ffi.Unit.Bytes.ofNats ((calls p).foldl (fun acc (_, t) => acc ++ tuple t) #[])
+  fold p ByteArray.empty fun out _ t => (tuple t).foldl Png.Ffi.Unit.Bytes.pushWord out
 
 /-- The row buffer of the call that starts at `s`: the `PNG_ROWBYTES(pixel_depth, iwidth)` bytes of
 the pass row from `data` at `pos` (0 past its end), then zeros up to the expanded row and
@@ -169,21 +167,18 @@ def rowBuffer (s : PngStruct noZlib) (data : ByteArray) (pos : Nat) : ByteArray 
     if i.val < irowbytes then data.get! (pos + i.val) else 0
 
 /-- The expanded rows of `p` over the input bytes `data`, as `rows_diff.c` lists them. -/
-def expand (p : Params) (data : ByteArray) : ByteArray := Id.run do
-  let mut out := ByteArray.empty
-  let mut pos := 0
-  for (s, _) in calls p do
+def expand (p : Params) (data : ByteArray) : ByteArray :=
+  (fold p (ByteArray.empty, 0) fun (out, pos) s _ =>
     if expands s then
       let rowInfo : RowInfo :=
         { width := s.iwidth, rowbytes := pngRowbytes s.pixelDepth s.iwidth,
           colorType := s.colorType, bitDepth := s.bitDepth, channels := s.channels,
           pixelDepth := s.pixelDepth }
       let (info, row) := doReadInterlace rowInfo (rowBuffer s data pos) s.pass s.transformations
-      out := Png.Ffi.Unit.Bytes.pushWord out info.width.toNat
-      out := Png.Ffi.Unit.Bytes.pushWord out info.rowbytes.toNat
-      out := out ++ row
-      pos := pos + rowInfo.rowbytes.toNat
-  return out
+      let out := Png.Ffi.Unit.Bytes.pushWord out info.width.toNat
+      let out := Png.Ffi.Unit.Bytes.pushWord out info.rowbytes.toNat
+      (out ++ row, pos + rowInfo.rowbytes.toNat)
+    else (out, pos)).1
 
 /-- `png_rows_lean_start`: the start record (`start`) for the parameter words `params`. -/
 @[export png_rows_lean_start]

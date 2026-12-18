@@ -39,10 +39,10 @@
    (png_do_read_interlace indexes png_pass_inc with it).
 
    The calls. After png_read_start_row the harness calls png_read_push_finish_row until pass is 7,
-   at most 70 * 70 * 7 times. The pass of a non-interlaced image never leaves 0
+   at most 70 * 70 * 7 times, for every image. The pass of a non-interlaced image never leaves 0
    (pngpread.c:841-842, the function returns when row_number < num_rows and does nothing else
-   for such an image), so for it the harness stops after height + 1 calls, one more than the rows
-   there are. Before each call, png_do_read_interlace runs on the bytes that follow in the input
+   for such an image), so its run always makes the 70 * 70 * 7 calls, and row_number keeps
+   counting past num_rows. Before each call, png_do_read_interlace runs on the bytes that follow in the input
    when the image is interlaced, PNG_INTERLACE is set and pass < 6 (pngpread.c:656-661).
 
    What the oracle returns (the Lean module's header says how it is built):
@@ -84,7 +84,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     return 0;
 }
 
-/* The 15 valid pairs of colour type and bit depth (png-3.md §11.2.2), in the order of byte 2. */
+/* The 15 valid pairs of colour type and bit depth (png-3.md §11.2.1, Table 12), in the order of byte 2. */
 static const struct {
     uint8_t color_type, bit_depth;
 } kinds[15] = {
@@ -163,7 +163,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     png_structp png_ptr;
     buf lib_start = {0}, lib_steps = {0}, lib_rows = {0};
     uint32_t params[6];
-    unsigned calls_max;
 
     if (flags & 2)
         transformations |= PNG_INTERLACE;
@@ -213,8 +212,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     buf_word(&lib_start, png_ptr->transformations & PNG_INTERLACE);
 
     /* The calls (header comment). */
-    calls_max = interlaced ? MAX_CALLS : height + 1;
-    for (unsigned call = 0; call < calls_max && png_ptr->pass < 7; call++) {
+    for (unsigned call = 0; call < MAX_CALLS && png_ptr->pass < 7; call++) {
         if (interlaced && (png_ptr->transformations & PNG_INTERLACE) != 0 && png_ptr->pass < 6) {
             unsigned pass = png_ptr->pass;
             png_row_info row_info;

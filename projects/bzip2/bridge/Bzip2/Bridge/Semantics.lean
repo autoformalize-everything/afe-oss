@@ -230,10 +230,9 @@ structure Obj where
   live : Bool := true
   /-- `false` for constants (string literals, `const` globals). -/
   writable : Bool := true
-  /-- The address the allocator chose when it allocated the object (`Libc.mallocAt`), kept after
-  the object dies: the address of a dead object is still what it was. `none` for an object no
-  placement chose the address of (a global, a stack slot, an object a test builds): it is laid
-  out above every object before it (`Mem.addrOf`). -/
+  /-- Both `Libc.mallocAt` and `alloca` record the chosen address here. It stays with the
+  object after its lifetime ends. For an object with `none`, such as a global, `Mem.addrOf`
+  computes an address above every preceding object. -/
   addr : Option Nat := none
   deriving Repr, DecidableEq, Inhabited
 

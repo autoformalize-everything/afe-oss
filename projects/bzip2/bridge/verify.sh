@@ -3,9 +3,8 @@
 #   1. the shared library (Semantics, Link, Proofs/) builds with no warning;
 #   2. the globals and the linked library (Lifted/) are what the lifter generates now, and build;
 #   3. bridge/check-task.sh passes for every function that has a results record;
-#   4. the tests of that check's rules about quirks: a record that needs a quirk it does not list,
-#      lists one no theorem needs, or one that is not a field of `Quirks`, fails
-#      (tests/run-checks.sh);
+#   4. the record and theorem checks for quirks and stack bounds, including callee budgets,
+#      and a proof that the linked library supplies those budgets (tests/run-checks.sh);
 #   5. the tests of the semantics' rules: for each rule of the strict memory model, a case where
 #      it fires and the nearest case where it does not, and the quirks on and off
 #      (tests/run-rules.sh);

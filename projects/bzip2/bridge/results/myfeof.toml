@@ -9,10 +9,16 @@ theorems = [
 oracle = ""
 preconditions = [
   """For the stream pointer f and initial memory m, the environment's fgetc(f) returns \
-  a 32-bit integer c and memory m1 normally (bzlib.c:908).""",
+  a 32-bit integer c and memory m1 normally (bzlib.c:908). The call is callExt's, which \
+  first checks its argument: f must be usable in m (null, a function, or a pointer into a live \
+  object; a pointer to a dead object, an invalid one, or one made by inttoptr is undefined \
+  behaviour, C11 6.2.4p2). So Callees also says that f is usable in m.""",
   """If c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 must return \
   a 32-bit integer and memory m2 normally (bzlib.c:909-910). Its result may be EOF. \
-  When c is EOF there is no assumption on ungetc. Neither call has to preserve memory.""",
+  When c is EOF there is no assumption on ungetc. Neither call has to preserve memory. \
+  ungetc is callExt's too: f must be usable in m1. Both c and u are values of BitVec 32, so \
+  every bit is defined: the lifted code branches on c = EOF, and a branch on an undefined \
+  bit is undefined behaviour, as is passing one to ungetc.""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
 ]
@@ -21,7 +27,8 @@ blocked = ""
 notes = '''
 Three blocks suffice for myfeof (bzlib.c:906-912). If fgetc returns EOF, the result is 1
 with memory m1. Otherwise the result is 0 with the memory left by ungetc. The lifted
-function never dereferences f itself, so Callees leaves stream validity to the environment.
+function never dereferences f itself, so Callees leaves stream validity to the environment,
+except that callExt rejects a dead, invalid or provenance-free f before the environment is asked.
 Spec describes both outcomes for BZ2_bzRead (bzlib.c:1192, bzlib.c:1207).
 L1 is the highest level because trial/oracle-map.tsv:49 gives myfeof no Oracle function.
 '''

@@ -48,9 +48,10 @@ one function (`trial/CONTRACT.md` §5).
 The semantics is as strict as C: it stops with UB (`Stop.ub`, with a message that names the rule)
 wherever C's rules, read strictly, do not say what a program does. There are two parts, which
 bits of a value are defined and which pointers are valid. Each rule's doc string in
-`Semantics.lean` cites the clause of C11 it follows, or says "stricter than C" (ISO/IEC TS 6010 is C's
-pointer provenance specification; where it is lenient the semantics is not). `tests/Rules.lean` has, for each rule, a case where it fires and the
-nearest case where it does not (`tests/run-rules.sh`, run by `verify.sh`).
+`Semantics.lean` cites the clause of C11 it follows, or says "stricter than C" (ISO/IEC TS 6010
+is C's pointer provenance specification; where it is lenient the semantics is not).
+`tests/Rules.lean` has, for each rule, a case where it fires and the nearest case where it does
+not (`tests/run-rules.sh`, run by `verify.sh`).
 
 **Blocks.** Each function is an inductive `Label` of its blocks (each constructor carries the
 block's phis and live-in values) and one non-recursive definition per block that returns the

@@ -17,6 +17,18 @@ The cases are the ones of the contract of quirks (bridge/README.md, "Quirks"):
 * a `quirks` that is not a list of strings fails.
 The Lean statement analysis also checks duplicate hypotheses, hypotheses on a different or
 constructed environment, and calls with explicit or hidden quirk settings.
+
+And the ones of the stack (bridge/README.md, "The stack"):
+* control: the committed records of `BZ2_bzlibVersion` (bound 0, no call) and of
+  `BZ2_hbMakeCodeLengths` (bound 5216, a call) pass;
+* a record with no `stack`, one whose `stack` is negative or not a number, and one whose `stack`
+  differs from the numeral of `<f>_stack` fail;
+* a record that does not list `<f>_stack` fails;
+* a record that lists a theorem about the lifted function that does not take `StackRoom` fails.
+The Lean statement analysis also checks the `StackRoom` hypotheses of a statement: none, one
+(with each numeral), two, one that binds only a conjunct, one under a definition that is unfolded
+(`Spec`); and the hypotheses of a `<f>_stack` theorem: its `StackRoom`s, `Env.CallsFit` and
+others.
 Usage (from projects/bzip2): python3 bridge/tests/check_quirks.py <scratch directory>
 """
 
@@ -96,6 +108,72 @@ open Lean Elab Command in
     return passed, len(cases)
 
 
+STACK_STATEMENTS = {
+    # name: (leaves of the conclusions with the numerals of the StackRooms binding each,
+    #        (the StackRooms, (the number of Env.CallsFit, the number of other propositions)))
+    "noRoom": ("[[]]", "([], (0, 0))"),
+    "room0": ("[[0]]", "([0], (0, 0))"),
+    "room16": ("[[16]]", "([16], (0, 0))"),
+    "twoRooms": ("[[0, 16]]", "([0, 16], (0, 0))"),
+    "inConjunct": ("[[], [0]]", "([], (0, 0))"),
+    "viaSpec": ("[[0]]", "([], (0, 0))"),
+    "fitsHyp": ("[[0]]", "([0], (1, 0))"),
+    "otherHyp": ("[[0]]", "([0], (0, 1))"),
+}
+
+
+def stack_statement_cases(out: Path) -> tuple[int, int]:
+    """Run the checker's analysis of `StackRoom` hypotheses on elaborated Lean declarations."""
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(BRIDGE / "tools"))
+    from check_task import LEAN_STACK_SHAPE
+
+    path = out / "StackStatements.lean"
+    run = "(entry E 0 []).run m = (entry E 0 []).run m"
+    path.write_text(f"""import Lean
+import fn.BZ2_bzlibVersion.Spec
+import fn.BZ2_bzlibVersion.Stack
+{LEAN_STACK_SHAPE}
+open Bzip2.Bridge Bzip2.Bridge.Fn.BZ2_bzlibVersion
+namespace CheckerTests
+theorem noRoom (E : Env) (m : Mem) : {run} := rfl
+theorem room0 (E : Env) (m : Mem) (_ : StackRoom E m 0) : {run} := rfl
+theorem room16 (E : Env) (m : Mem) (_ : StackRoom E m 16) : {run} := rfl
+theorem twoRooms (E : Env) (m : Mem) (_ : StackRoom E m 0) (_ : StackRoom E m 16) : {run} := rfl
+theorem inConjunct (E : Env) (m : Mem) : {run} ∧ (StackRoom E m 0 → {run}) :=
+  ⟨rfl, fun _ => rfl⟩
+theorem viaSpec (E : Env) : Spec E (entry E 1) := entry_spec E 1 (by omega)
+theorem fitsHyp (E : Env) (_ : E.CallsFit fun _ => True) (m : Mem) (_ : StackRoom E m 0) :
+    {run} := rfl
+theorem otherHyp (E : Env) (m : Mem) (_ : StackRoom E m 0) (_ : 1 = 1) : {run} := rfl
+end CheckerTests
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  for n in [{", ".join(f"`{k}" for k in STACK_STATEMENTS)}] do
+    let info ← getConstInfo (`CheckerTests ++ n)
+    let leaves ← liftTermElabM <| stackLeaves [] info.type
+    let binders ← liftTermElabM <| stackBinders info.type
+    IO.println s!"stack-statement {{n}} leaves {{leaves}} binders {{binders}}"
+""")
+    p = subprocess.run(["lake", "env", "lean", str(path)], cwd=PROJECT,
+                       capture_output=True, text=True)
+    (out / "stack-statements.log").write_text(p.stdout + p.stderr)
+    if p.returncode:
+        print(f"check-quirks: stack statement analysis failed:\n{p.stdout}{p.stderr}")
+        return 0, len(STACK_STATEMENTS)
+    passed = 0
+    lines = p.stdout.splitlines()
+    for name, (leaves, binders) in STACK_STATEMENTS.items():
+        if f"stack-statement {name} leaves {leaves} binders {binders}" in lines:
+            print(f"check-quirks: stack statement {name}: {leaves} {binders} as it should")
+            passed += 1
+        else:
+            print(f"check-quirks: expected stack statement {name} leaves {leaves} binders "
+                  f"{binders}, got {p.stdout}")
+    return passed, len(STACK_STATEMENTS)
+
+
 def theorems(names: list[str]) -> str:
     return "theorems = [\n" + "".join(f'  "{CE}{n}",\n' for n in names) + "]\n"
 
@@ -121,6 +199,30 @@ def edit_quirks(value: str | None):
     return go
 
 
+def edit_stack(value: str | None):
+    """Replace the `stack = ...` line by `value`, or drop it."""
+    def go(text: str) -> str:
+        new, n = re.subn(r"^stack = .*\n", "" if value is None else f"stack = {value}\n", text,
+                         count=1, flags=re.M)
+        assert n == 1, "no stack line in the record"
+        return new
+    return go
+
+
+def edit_theorem_list(change):
+    """Rewrite the record's list of theorems with `change` (a function of the list of names)."""
+    def go(text: str) -> str:
+        m = re.search(r"theorems = \[(.*?)\n\]\n", text, flags=re.S)
+        assert m, "no theorems list in the record"
+        names = change(re.findall(r'"([^"]+)"', m.group(1)))
+        body = "theorems = [\n" + "".join(f'  "{n}",\n' for n in names) + "]\n"
+        return text[:m.start()] + body + text[m.end():]
+    return go
+
+
+BV = "Bzip2.Bridge.Fn.BZ2_bzlibVersion."
+HM = "Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths."
+
 # (name, function, how to change its record, whether the check passes, text its output must have)
 CASES = [
     ("control", "BZ2_bzCompressEnd", lambda t: t, True, "ok (L3)"),
@@ -136,6 +238,27 @@ CASES = [
      "no theorem that holds without a quirk"),
     ("quirks-not-a-list", "BZ2_bzCompressEnd", edit_quirks('"cmpDeadPtr"'), False,
      "`quirks` is not a list"),
+    ("stack-control", "BZ2_bzlibVersion", lambda t: t, True, "ok (L1)"),
+    ("stack-control-with-calls", "BZ2_hbMakeCodeLengths", lambda t: t, True, "ok (L4)"),
+    ("stack-missing", "BZ2_bzlibVersion", edit_stack(None), False, "with no `stack`"),
+    ("stack-negative", "BZ2_bzlibVersion", edit_stack("-16"), False,
+     "`stack` is not a number of bytes"),
+    ("stack-not-a-number", "BZ2_bzlibVersion", edit_stack('"0"'), False, "`stack`"),
+    ("stack-differs", "BZ2_bzlibVersion", edit_stack("16"), False,
+     f"{BV}BZ2_bzlibVersion_stack: its StackRoom is for 0 bytes, the record's `stack` is 16"),
+    ("stack-differs-5216", "BZ2_hbMakeCodeLengths", edit_stack("5200"), False,
+     f"{HM}BZ2_hbMakeCodeLengths_stack: its StackRoom is for 5216 bytes, the record's `stack` "
+     "is 5200"),
+    ("stack-theorems-differ", "BZ2_hbMakeCodeLengths", edit_stack("5200"), False,
+     f"{HM}entry_spec: every conclusion it states must take exactly one `StackRoom` for the "
+     "record's `stack` = 5200 bytes"),
+    ("stack-not-listed", "BZ2_bzlibVersion",
+     edit_theorem_list(lambda ts: [t for t in ts if not t.endswith("_stack")]), False,
+     f"the record does not list {BV}BZ2_bzlibVersion_stack"),
+    ("stack-theorem-without-room", "BZ2_bzlibVersion",
+     edit_theorem_list(lambda ts: ts + [f"{BV}Example.no_stop"]), False,
+     f"{BV}Example.no_stop: every conclusion it states must take exactly one `StackRoom` for the "
+     "record's `stack` = 0 bytes (one takes none)"),
 ]
 
 
@@ -168,6 +291,9 @@ def main() -> int:
         bad += not good
     passed, total = statement_cases(out)
     bad += total - passed
+    passed2, total2 = stack_statement_cases(out)
+    bad += total2 - passed2
+    total += total2
     total += len(CASES)
     print(f"check-quirks: {total - bad}/{total} as expected")
     return 1 if bad else 0

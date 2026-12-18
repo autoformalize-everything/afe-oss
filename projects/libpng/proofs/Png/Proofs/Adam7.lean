@@ -26,37 +26,18 @@ sides agree (`png-3.md §8.1`, `png-3.md §7.2`):
   `decoder_deinterlace_eq_foldl` turns the decoder's three `for` loops in `Id` into folds, and
   `Png.Proofs.Adam7.Deinterlace` proves that the folds put each pixel of each pass at its
   position, every other position keeping `default`.
-* `decoder_pass_sizes_eq_spec_of_le` and `decoder_data_size_eq_spec_of_le`: the passes that have
-  scanlines, and the number of bytes the image data must have, for a header of interlace method
-  0 or 1, the two methods of `png-3.md §11.2.1` and the only ones `Png.Decoder.Header.parse`
-  accepts. The decoder keeps the passes of nonzero width and height with a `filterMap` where the
-  spec filters the seven `(width, height)` (`filterMap_eq_filter_map`), and adds up
-  `height * (1 + rowBytes width)` where the spec sums the list of the sizes of the scanlines
-  (`foldl_eq_sum_flatMap`); the decoder's `rowBytes` is the spec's
-  (`Png.Proofs.Header.decoder_row_bytes_eq_spec`).
-* `decoder_unpack_row_eq_spec_of_mem`: the samples of a scanline at bit depth 1, 2, 4, 8 or 16,
-  the depths of `png-3.md §11.2.1`, for every number of samples and every row, one too short for
-  them included (`Png.Proofs.Adam7.Unpack`).
+* `decoder_pass_sizes_eq_spec` and `decoder_data_size_eq_spec` apply to every header through
+  `Png.Proofs.Header.toSpec`. For method 1, the decoder keeps the passes of nonzero width and
+  height with a `filterMap` (`filterMap_eq_filter_map`). Both sides use one pass for every other
+  method, including the values reserved by `png-3.md §8.1`. The decoder sums
+  `height * (1 + rowBytes width)` for each pass, which counts a filter type byte and the packed
+  bytes for each scanline (`foldl_eq_sum_flatMap`, `png-3.md §7.2`, `png-3.md §9.1`).
+* `decoder_unpack_row_eq_spec` applies to every bit depth, sample count and row, including short
+  rows. `Png.Proofs.Adam7.Unpack` handles the byte loops for the five depths of `png-3.md §11.2.1`.
+  At other depths both sides read two bytes from depth 16 on, one byte from depth 8 through 15,
+  and use the same formula below 8.
 
-The module follows no C source: both sides are Lean definitions written from the standard, and
-what is proved is that they agree, nothing about libpng.
-
-## What is not here
-
-`checks/proofs/adam7.lean` states `decoder_pass_sizes_eq_spec` and `decoder_data_size_eq_spec`
-for every decoder header and `decoder_unpack_row_eq_spec` for every bit depth. The three are false
-on values that no valid header has, where the two sides choose different values that nothing
-reads:
-
-* For an interlace method other than 0 and 1 (reserved, `png-3.md §8.1`), the decoder's
-  `passSizes` takes the image to be interlaced (any method but 0) and the spec's takes it not to
-  be (any method but 1). For a 3-by-3 header of colour type 0, bit depth 8 and interlace method
-  2, the decoder has the passes `[(1, 1), (1, 1), (2, 1), (1, 2), (3, 1)]` and 15 bytes of image
-  data, the spec `[(3, 3)]` and 12 bytes.
-* For a bit depth other than 1, 2, 4, 8 and 16, the decoder's `unpackRow` gives no sample and the
-  spec's gives `count` of them: `unpackRow 3 1 []` is `[]` for the decoder and `[0]` for the spec.
-
-The theorems here state the three on the headers and the depths where they hold.
+The decoder and spec are both written from the PNG standard.
 -/
 
 namespace Png.Proofs.Adam7
@@ -128,18 +109,12 @@ theorem filterMap_eq_filter_map (f g : Nat → Nat) : ∀ l : List Nat,
     · have h' : 0 < f p ∧ 0 < g p := by omega
       simp [h, h']
 
-/-- For interlace method 0 or 1 (`png-3.md §11.2.1`), the decoder's passes with scanlines are the
-spec's: the whole image for method 0, the non-empty passes of Adam7 for method 1
-(`png-3.md §8.1`). -/
-theorem decoder_pass_sizes_eq_spec_of_le (h : Png.Decoder.Header.Header)
-    (hi : h.interlaceMethod ≤ 1) :
+/-- The decoder selects the same passes as the spec for every header. Method 1 uses the non-empty
+passes of Adam7 (`png-3.md §8.1`), and every other method uses the whole image as one pass. -/
+theorem decoder_pass_sizes_eq_spec (h : Png.Decoder.Header.Header) :
     Png.Decoder.Scanline.passSizes h = Png.Spec.Scanline.passSizes (toSpec h) := by
-  unfold Png.Decoder.Scanline.passSizes Png.Spec.Scanline.passSizes
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hi with h0 | h1
-  · simp [toSpec, h0]
-  · simp only [toSpec, h1, one_ne_zero, ↓reduceIte, decoder_pass_width_eq_spec,
-      decoder_pass_height_eq_spec]
-    exact filterMap_eq_filter_map _ _ _
+  dsimp only [Png.Decoder.Scanline.passSizes, Png.Spec.Scanline.passSizes, toSpec]
+  simp only [decoder_pass_width_eq_spec, decoder_pass_height_eq_spec, filterMap_eq_filter_map]
 
 /-- Adding up `height * (1 + r width)` over passes is summing their scanlines of `1 + r width`
 bytes each. -/
@@ -152,30 +127,34 @@ theorem foldl_eq_sum_flatMap (r : Nat → Nat) : ∀ (l : List (Nat × Nat)) (a 
       List.sum_replicate, smul_eq_mul]
     omega
 
-/-- For interlace method 0 or 1 (`png-3.md §11.2.1`), the decoder's size of the image data is the
-spec's: a filter type byte and `rowBytes width` bytes for each scanline of each pass
-(`png-3.md §7.2`, `png-3.md §8.1`). -/
-theorem decoder_data_size_eq_spec_of_le (h : Png.Decoder.Header.Header)
-    (hi : h.interlaceMethod ≤ 1) :
+/-- For every header, the decoder counts the same number of decompressed bytes as the spec.
+Each scanline of each pass contributes a filter type byte and the packed row bytes
+(`png-3.md §7.2`, `png-3.md §8.1`, `png-3.md §9.1`). -/
+theorem decoder_data_size_eq_spec (h : Png.Decoder.Header.Header) :
     Png.Decoder.Scanline.dataSize h = Png.Spec.Scanline.dataSize (toSpec h) := by
   have e : Png.Decoder.Scanline.dataSize h = (Png.Decoder.Scanline.passSizes h).foldl
       (fun n s => n + s.2 * (1 + h.rowBytes s.1)) 0 := rfl
-  rw [e, foldl_eq_sum_flatMap, decoder_pass_sizes_eq_spec_of_le h hi, Nat.zero_add,
+  rw [e, foldl_eq_sum_flatMap, decoder_pass_sizes_eq_spec, Nat.zero_add,
     Png.Spec.Scanline.dataSize, Png.Spec.Scanline.rowSizes]
   simp only [decoder_row_bytes_eq_spec]
 
-/-- At bit depth 1, 2, 4, 8 or 16 (`png-3.md §11.2.1`), the decoder reads the spec's samples from
-a scanline (`png-3.md §7.2`), for every number of samples and every row. -/
-theorem decoder_unpack_row_eq_spec_of_mem {depth : Nat} (hd : depth ∈ [1, 2, 4, 8, 16])
-    (n : Nat) (row : List UInt8) :
+/-- The decoder reads the spec's scanline samples (`png-3.md §7.2`) for every bit depth, sample
+count and row. -/
+theorem decoder_unpack_row_eq_spec (depth n : Nat) (row : List UInt8) :
     Png.Decoder.Scanline.unpackRow depth n row = Png.Spec.Scanline.unpackRow depth n row := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
   unfold Png.Decoder.Scanline.unpackRow Png.Spec.Scanline.unpackRow
-  rcases hd with rfl | rfl | rfl | rfl | rfl
-  · simp [Unpack.unpackBits_eq_map_sample (Or.inl rfl)]
-  · simp [Unpack.unpackBits_eq_map_sample (Or.inr (Or.inl rfl))]
-  · simp [Unpack.unpackBits_eq_map_sample (Or.inr (Or.inr rfl))]
-  · simp [Unpack.unpackBytes_false_eq_map_sample]
-  · simp [Unpack.unpackBytes_true_eq_map_sample]
+  split_ifs with hBits hWide hByte
+  · simp only [Unpack.unpackBits_eq_map_sample hBits, List.reverse_nil, List.nil_append]
+  · rw [Unpack.unpackBytes_true_eq_map_sample, List.reverse_nil, List.nil_append]
+    apply List.map_congr_left
+    intro i _
+    simp [Png.Spec.Scanline.sample, hWide]
+  · rw [Unpack.unpackBytes_false_eq_map_sample, List.reverse_nil, List.nil_append]
+    apply List.map_congr_left
+    intro i _
+    simp [Png.Spec.Scanline.sample, hWide, hByte]
+  · apply List.map_congr_left
+    intro i _
+    simp [Png.Spec.Scanline.sample, hWide, hByte]
 
 end Png.Proofs.Adam7

@@ -4,10 +4,10 @@ import Png.Spec.Scanline
 /-!
 # Proofs: the decoder's loops over the bytes of a scanline
 
-`Png.Decoder.Scanline.unpackRow` reads the samples of a reconstructed scanline with two tail
-recursive loops over its bytes: `unpackBits` for the depths 1, 2 and 4, which takes the
-`8 / depth` samples of a byte at once, and `unpackBytes` for the depths 8 (`wide = false`, a byte
-per sample) and 16 (`wide = true`, two bytes per sample, most significant first). The spec's
+For the depths of `png-3.md §11.2.1`, `Png.Decoder.Scanline.unpackRow` uses two tail-recursive
+loops. `unpackBits` takes the `8 / depth` samples of a byte at once for depths 1, 2 and 4.
+`unpackBytes` reads one byte per sample at depth 8 (`wide = false`) and two bytes, most
+significant first, at depth 16 (`wide = true`). The spec's
 `Png.Spec.Scanline.unpackRow` maps `Png.Spec.Scanline.sample` over the sample numbers. This
 module proves that each loop appends the spec's samples to those it has read
 (`png-3.md §7.2`: samples of less than a byte are packed leftmost sample in the high-order bits,
@@ -20,7 +20,7 @@ module proves that each loop appends the spec's samples to those it has read
 * `unpackBytes_false_eq_map_sample` and `unpackBytes_true_eq_map_sample`: at depth 8 sample `i`
   is byte `i`, at depth 16 the bytes `2 * i` and `2 * i + 1`.
 
-The module follows no C source: both sides are Lean definitions written from the standard.
+The decoder and spec are both written from the PNG standard.
 
 ## Edge cases
 
@@ -28,8 +28,8 @@ The module follows no C source: both sides are Lean definitions written from the
   on both sides (`sample_nil`), and a 16-bit sample whose low byte is missing reads it as 0.
 * The padding bits after the last sample are not read on either side: the loops stop after
   `count` samples, and the spec reads only samples below `count`.
-* The statements hold for the five bit depths of `png-3.md §11.2.1`. For any other depth and a
-  nonzero number of samples the two `unpackRow`s differ (`Png.Proofs.Adam7`).
+* The same byte loops are used for other depths of at least 8. `Png.Proofs.Adam7` applies their
+  results to those depths and handles the remaining depths below 8.
 -/
 
 namespace Png.Proofs.Adam7.Unpack

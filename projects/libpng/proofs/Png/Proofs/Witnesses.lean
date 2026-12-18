@@ -428,10 +428,12 @@ private theorem decoder_parse_eq (q : Quirks) (bytes : List UInt8) :
   rw [← Png.Proofs.Chunk.decoder_parse_eq_spec, Option.map_map]
   simp [List.map_map, Function.comp_def, Png.Proofs.Chunk.toSpec]
 
-/-- The spec produces the two pinned encodings for every witness. -/
+/-- The spec, with libpng's order of the checks of one chunk, produces the two pinned encodings
+for every witness. -/
 theorem spec_outcomes : ∀ w ∈ all,
-    Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.on w.bytes) = w.onEnc ∧
-    Png.Spec.Outcome.encode (Png.Spec.Decode.decode Png.Spec.Zlib.stored w.off w.bytes) =
+    Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng Png.Spec.Zlib.stored w.on w.bytes) =
+      w.onEnc ∧
+    Png.Spec.Outcome.encode (Png.Spec.Decode.decode .libpng Png.Spec.Zlib.stored w.off w.bytes) =
       w.offEnc := by
   simp only [all, List.forall_mem_cons]
   repeat' apply And.intro

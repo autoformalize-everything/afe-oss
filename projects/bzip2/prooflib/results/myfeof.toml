@@ -14,6 +14,7 @@ terminates = true
 blocked = ""
 notes = """
 The proof uses the certified AArch64 blocks. It returns stream ownership on both branches.
+myfeof_safe takes the original StrictFnSpecAt contracts for fgetc and ungetc.
 The low 32 bits of the fgetc result select the EOF path or establish the ungetc
 precondition (bzlib.c:908-911). The C discards the pushback result (bzlib.c:910-911).
 BZ2_bzReadOpen stores f in bzf->handle (bzlib.c:1120), and BZ2_bzRead passes that

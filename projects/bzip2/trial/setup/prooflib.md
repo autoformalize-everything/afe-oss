@@ -83,15 +83,17 @@ theorem (`checkFnDecompiled atom MachCFG Hints IR = true`, `decide +kernel` per 
 checks: each block's instructions decode from the bytes, and each block's LowIR is its lifting.
 
 Blockers:
-- `sendMTFValues`: no scalar floating point in the decompiler. `fmov d8, x10` (the constant
+- `sendMTFValues` (at `72cffaef`; at `d0650dd` see "Move to code-verification `d0650dd`"
+  below): no scalar floating point in the decompiler. `fmov d8, x10` (the constant
   100.0 of a verbosity >= 3 report, hoisted by clang onto the main path) and
   `scvtf/fcvt/fmul/fdiv` are `unsupported leaf instruction`. The ISA model has them; the
   decompiler and VDec's certificate do not. Toolchain work (Rust and Lean, in ProofLib).
 - `generateMTFValues`: `cannot materialize32 EntrySp(-320)`: `sub w15, w15, w12` takes the low
   32 bits of a stack address (`j = ryy_j - &(yy[0])`, a pointer difference into a local array).
 - `bz_config_ok`: no code (folded by clang).
-- `BZ2_blockSort` is at L0 with one block (the `verbosity >= 2` report with a float ratio) lifted
-  as unreachable, so its proofs need `s->verbosity < 2`. Same floating-point gap.
+- `BZ2_blockSort` is at L0 with one block (the `verbosity >= 3` report with a float ratio) lifted
+  as unreachable, so its proofs need `s->verbosity < 3`. Same floating-point gap. (This said
+  `>= 2` and `< 2` until the move to `d0650dd`: see the corrections below.)
 - Downstream: `BZ2_compressBlock` calls `sendMTFValues` and `generateMTFValues`, so its L3 needs
   their specs, which cannot be proved; it can reach L1/L2 with them as hypotheses.
 
@@ -227,11 +229,151 @@ To decide (the user):
    without it 22 functions have no code. Other tracks compiling C should know the choice.
 3. **`level = "none"` with `blocked`** for a function that does not reach L0: the contract's
    level set has no name for it; align it across tracks.
-4. **`BZ2_blockSort`'s dead block**: its L0 is for the code with block 11 (verbosity >= 2
-   report) pruned; every proof about it carries `verbosity < 2`. Accept as L0, or count it as
+4. **`BZ2_blockSort`'s dead block**: its L0 is for the code with block 11 (verbosity >= 3
+   report; corrected from `>= 2`, below) pruned; every proof about it carries `verbosity < 3`.
+   Accept as L0, or count it as
    blocked until the decompiler lifts floating point.
 5. **L4** cannot be one kernel check here: the `Oracle ⊑ Spec` theorems live in `../proofs/`
    (Lean 4.36 + Mathlib), which a Lean 4.35 package cannot import. As AGENTS.md says, the chain
    is by name (the record's `notes` names the `Oracle ⊑ Spec` theorem). Accept, or ask for a
-   ProofLib port to 4.36 (toolchain work).
+   ProofLib port to 4.36 (toolchain work). (Upstream moved to 4.36 in `d0650dd`, and the track
+   with it, below; Mathlib, which this package does not require, still keeps `../proofs` out.)
 6. **Image size**: 7.49 GB, mostly the Lean toolchain (3.15 GB) and the built engine (2.14 GB).
+
+## Move to code-verification `d0650dd` (Lean 4.36)
+
+Task `bzip2/toolchain/prooflib-upgrade`, epoch 3 (the attempt before it did not start: the
+fleet's prepare still ran the old `use-image-packages.sh`, which checks the pin). Start
+2026-12-18T14:31:03Z, end 2026-12-18T15:11:41Z (41 min wall, the last check included), one
+agent (Claude Opus 5.5), in the image `afe-bzip2-prooflib:cv-d0650dd`
+(`images/bzip2-prooflib/Dockerfile` on master, built by hand beforehand).
+
+**The pin.** code-verification `d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979` (upstream,
+2026-12-17), taken from our fork autoformalize-everything/code-verification, branch `afe`
+(upstream's commit, nothing of ours yet); Lean 4.36.0, the version of the Oracle, Spec and proofs
+and of the trial's other Lean tracks. clang 22.1.8 and the seven objects are unchanged
+(`objects/build.sh`: all seven match `objects/SHA256SUMS`).
+
+**What changed upstream, as it reached this track.**
+- Lean 4.35 to 4.36, and the engine split into layered Lake packages: `asm-core`, `arm64`,
+  `prooflib-core` and `prooflib-arm64` (with the opt-in `VDec` library). Module names stayed
+  (`ProofLib.VDec.V2.Sound`, ...), but `prooflib-core` and `prooflib-arm64` both build modules
+  under `ProofLib/`, so `lake env lean <file>` (one `LEAN_PATH`) looks for `ProofLib.olean` in the
+  wrong package and fails; `lake lean <file>` works.
+- `rust-obj2lean` became `elf2lean`, with the same options. The atoms it writes have the same
+  bodies (bytes, relocations, names). Its trusted part hashes differently (`trusted_common`,
+  `trusted_extractor`: sha256 `9c1a9d25...` at `72cffaef`, `900107d5...` now), and its module doc
+  gives the configuration's path relative to the engine's checkout (absolute in the image).
+- The statements' vocabulary kept its names and definitions (`AbiCallOk`, `FnSpecAt`, `CallSpec`,
+  `CodeAtomLoaded`, `checkFnDecompiled`, the `liftFn_abiCallOk_decompiled*` bridges). Under it,
+  `ExecAt` now joins the old strict anchor with two that tolerate out-of-memory, and `Reaches`,
+  `ptsTo`, ... are AArch64 instances of new generic definitions. The bridges' side conditions
+  default to `decide +kernel` and `v2_chk_spec`, and there are new `_mod16` bridges. Details:
+  `prooflib/AGENTS.md`, "Moving to `d0650dd`".
+- The `i*` proof-mode tactics are deprecated (since 2026-12-10) for the `ipm <verb>` language;
+  they still elaborate, with a warning each.
+- Files moved and grew (the WP lemmas to `VDec/V2/WPGeneric.lean`, `ExecAt`'s body to
+  `Core/ModelCore.lean`, ...), so every engine `file:line` a record cited had moved.
+  `VDec/V2/AGENT_MEMORY.md` is gone, though other guides still cite it (`VDec/V2/README.md` is the
+  one-page entry now). Most Musl proofs are now ProofLib V4, `Memset.lean` (round 0's model)
+  among them, so they show contracts rather than tactics for this V2 track. Not all moved:
+  `Exit.lean` still uses `sym_stack_alloc`, `sym_steps` and `sym_call` on `Reaches`, like several
+  other start-up and exit proofs, and remains the current example of the symbolic-execution route
+  that `BZ2_bz__AssertH__fail`'s proof follows.
+- The decompiler lifts some scalar floating point (`fmov d8, x10`; `scvtf` and `ucvtf` from a `w`
+  register), not yet `scvtf s1, s1` or `fdiv`, and spreads `BZ2_decompress`'s blocks differently
+  over its 8 shards.
+
+**What had to change here.**
+- `lean-toolchain` (the engine's), `lakefile.lean` (requires `«prooflib-arm64»` from
+  `vendor/code-verification/arm64-semantics/ProofLib/Arm64`; the Oracle now builds with its own
+  Lean), `lake-manifest.json` (four path packages); `scripts/use-image-packages.sh` and
+  `scripts/rebuild.sh` (the pin, the fork, the packages, `elf2lean`).
+- `scripts/prooflib.py`: `elf2lean` for the atoms, and the configuration's path in their module
+  doc written from the repository root (provenance only: regen-check compares the files without
+  the module doc, as before).
+- `check-task.sh`: the theorem meta-check elaborates with `lake lean` instead of `lake env lean`.
+  It checks the same things with the same axiom allow-list: the engine's axioms did not change
+  (every theorem still rests on `propext`, `Classical.choice` and `Quot.sound` only). It still
+  fails a wrong atom, a missing oracle, an unknown theorem and a conclusion that is not
+  `AbiCallOk`/`FnSpecAt` (each tried, then restored).
+- Regenerated: the seven atoms modules (only their provenance lines changed) and all 61
+  `Decomp.lean`: the same except `BZ2_decompress`'s `Decomp/` (the same blocks, other shard
+  boundaries). regen-check still fails on a changed byte in a `Decomp.lean` or an atoms module
+  and on a missing shard (tried, then restored).
+- The original proof bodies built against the new API. Review identified a semantic change in
+  the contracts for external calls and indirect callbacks. The strict compatibility proofs
+  described below preserve the original callee hypotheses and caller guarantees.
+- Records: engine citations moved to their new files and lines; `sendMTFValues`' and
+  `generateMTFValues`' `blocked` describe the new decompiler; `BZ2_blockSort`'s note corrected
+  (below); "this Lean 4.35 package" now says what still keeps `../proofs` out: Mathlib.
+- Docs: `AGENTS.md` (pin, fork, Lean, guides, `lake lean`, the recipes in `ipm` syntax, `elf2lean
+  layout`, "Moving to `d0650dd`"), `README.md` (a note on the move), comments.
+
+**The blocked records with the new decompiler** (each rerun with `arm64-decompile`; none is
+unblocked):
+- `sendMTFValues`: gets past the hoisted `fmov d8, x10` (+0x164) and the report's first
+  conversion, `scvtf s0, w26` (+0x268), and stops at `scvtf s1, s1` (+0x280, `unsupported leaf
+  instruction at +0x280: 0x5e21d821`) in the verbosity >= 3 report. Pruning that block
+  (`--unreachable-block 28`) gets past it and then fails with `32-bit load from private slot 2
+  expected i32, got Some(SavedD(0))`. For bzip2/toolchain/prooflib-decompiler.
+- `generateMTFValues`: still `cannot materialize32 EntrySp(-320)`, with or without
+  `--allocas 0:256`.
+- `BZ2_blockSort` (L0 with block 11 pruned): unpruned, it lifts `ucvtf s1, w21` and
+  `scvtf s0, w2` and stops at `fdiv s0, s0, s1` (+0x148).
+- `bz_config_ok`: no code, as before.
+
+**Corrections to the phase-1 text above.** Block 11 of `BZ2_blockSort` is the `verbosity >= 3`
+report (blocksort.c:1069-1074, entered from `cmp w23, #0x3; b.ge` at +0x9c..+0xa0), not the
+`>= 2` one (the block at +0x15c, without floating point): its proofs need `s->verbosity < 3`.
+`sendMTFValues`' `fmov d8, x10` is at +0x164, not +0x168, and `generateMTFValues`' pointer
+difference is compress.c:205, not 162.
+
+**Times** (in the image, container quota 8 CPUs, on a 64-core host shared with the fleet; engine
+prebuilt):
+
+| Check | Wall | CPU (user + sys) | Peak RSS |
+|---|---|---|---|
+| `verify.sh -j 4` (cold: no `.lake`, no objects) | 3 min 35 s | 1,322 s | 2.70 GB |
+| `lake build Fn` (every module under `fn/`) | 2 min 57 s | 1,110 s (user) | 2.70 GB |
+| `check-task.sh BZ2_hbAssignCodes` (L4) | 8.5 s | | 2.27 GB |
+| regen-check of the 61 functions with a `Decomp.lean` | 6.4 s | | |
+
+`verify.sh`: 64 records, 0 failing, each at the level it had (6 L4, 1 L3, 4 L1, 50 L0, 3 none).
+`lake build Fn` prints 1,439 warnings, nearly all the deprecated `i*` syntax of the committed
+proofs; porting them to `ipm` is left to whoever next edits each proof. The built engine takes
+2.4 GB (`/opt/code-verification`).
+
+**Review rounds.** Two review rounds followed. Both were answered with documentation and comment
+changes only: no proof, statement, check or generated file changed. The first round's changes
+corrected the proof instructions: the `ipm` recipes in `AGENTS.md`, `BZ2_blockSort`'s
+`decompile.toml` comment, and the wording on what carried over. The second corrected the Musl
+examples: not all of them moved to V4, and `Exit.lean` still shows the `sym_*` route. It also
+corrected one engine path in `BZ2_bz__AssertH__fail`'s record (`infer.rs` is in `src/`, not
+`fn_lift/`). That round started at 2026-12-18T15:37Z and took about 15 minutes, including a full
+rerun of the task's check (`verify.sh -j 4`, then regen-check of the 61 functions). The rerun
+took 3 min 39 s wall and 1,312 s CPU, with a 2.70 GB peak; all 64 records passed at their levels.
+
+The next review round checked `FnSpecAt` at the level of its execution anchors. At `72cffaef`,
+the continuation and result of `WpAt` both used strict execution. At `d0650dd`, both use the
+conjunction of strict, OOM-tolerant total and OOM-tolerant partial execution. Projecting the
+strict result alone still requires a continuation for all three anchors.
+
+The compatibility proofs in `prooflib/Bzip2ProofLib/StrictExec.lean` mint the engine's persistent
+strict-mode token from the strict machine interpretation. The token rules out the machine
+premises of the two OOM-tolerant anchors. `StrictABI.lean` uses these facts to supply the callee
+and return continuations in the current proof and recover the original strict contract. Both
+Huffman-length theorems, `myfeof_safe` and `bz__AssertH__fail_safe` take the original strict callee
+contracts. The four `bzfree` contracts in `bzCompressEnd_refines` use the same conversion inside
+`closePre`. The acceptance check recognizes `StrictAbiCallOk` at the head of a theorem conclusion
+and applies the existing atom, Oracle, level and axiom checks.
+
+The strict-contract follow-up took about 14 minutes, including verification in the prebuilt
+image. The reviewer command printed `verify: 64 records, 0 failing`. Standalone regeneration
+passed for all 61 functions with generated blocks. The two MTF failures and the unpruned
+`BZ2_blockSort` failure reproduced at the documented instructions.
+
+The L3 recipe follow-up took about four minutes. The example in `prooflib/AGENTS.md` uses the
+recorded `myfeof_safe` theorem to derive `StrictFnSpecAt`, then supplies the V2 call contract
+in `strictMode ∗ ctx`. The example extracted from the guide passed `lake lean` in the image.
+The reviewer command passed all 64 record checks and all 61 standalone regeneration checks.

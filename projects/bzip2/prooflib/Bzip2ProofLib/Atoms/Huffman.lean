@@ -14,12 +14,12 @@ public import ProofLib.Core.ObjUnit
 /-!
 # `projects/bzip2/prooflib/objects` (huffman.o) — AtomSep.ObjLink Atoms
 
-- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:75b9ad8020060aa8, ../../upstream/huffman.c sha256:bdeb45f3f535546a)
+- **Crate directory**: `projects/bzip2/prooflib/objects` (build.sh sha256:805fa0fdfd109365, ../../upstream/huffman.c sha256:bdeb45f3f535546a)
 - **Object `huffman.o` (prebuilt)**: prebuilt `build/huffman.o` (2848 bytes, sha256 38bd5e431b4735296d736284a1d9692c75e998aa94b5f9faf7ef4ed80e0df90e); 4 sections (`.text`, `.text.BZ2_hbMakeCodeLengths`, `.text.BZ2_hbAssignCodes`, `.text.BZ2_hbCreateDecodeTables`), 10 symbols, 3 relocations
 - **Externs**: 2 functions, 0 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
-- **Exporter (TCB)**: `tools/rust-obj2lean/src/{trusted_common,trusted_extractor}` sha256 9c1a9d2507b400e5a266ba1314cde1051e57eb680b7ff31acbd4897f5d627ea1
-- **Translation config**: `../../../afe-oss-t-prooflib/projects/bzip2/prooflib/objects/huffman.toml` sha256 1527b2908b7e020260a62a46e7518e359ee912b48354a97ade40fd91af308f81
+- **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
+- **Translation config**: `projects/bzip2/prooflib/objects/huffman.toml` sha256 d1a8c5a0ddd1734208a07d6d416e4cce38352134e684f2e4955a56000e22168f
 -/
 
 public section

@@ -1,4 +1,4 @@
-# `rust-obj2lean` configuration: the code and data atoms of `crctable.o` (objects/build.sh) as
+# `elf2lean` configuration: the code and data atoms of `crctable.o` (objects/build.sh) as
 # Bzip2ProofLib/Atoms/Crctable.lean (`scripts/prooflib.py atoms crctable`). One atom per section
 # (-ffunction-sections -fdata-sections); every defined symbol is exported.
 obj_name = "bzip2_crctable"

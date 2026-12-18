@@ -13,7 +13,7 @@ are those loops as functions of their own, and `gt_eq` shows by `rfl` that `gt` 
 `return`s of `do` notation end in `Break.runK`, whose matcher `rfl` needs to see: with a `match` of
 our own the elaborator cannot unify the two matchers. (The same decomposition is
 `Bzip2.Proofs.Compress.MainSort.Gt.gt_eq`, `proofs/Bzip2/Proofs/Compress/MainSort/Gt.lean:136`,
-in Lean 4.36; `../proofs` cannot be imported here, Lean 4.35.) Then:
+in Lean 4.36 + Mathlib; `../proofs` cannot be imported here: no Mathlib.) Then:
 
 * `cmp12_fst`, `cmp12_snd` and `cmp8_fst`, `cmp8_snd`: the `for` loops, by induction over their
   ranges (`List.forIn_cons`), are `cmpRun` and `cmpRound`;

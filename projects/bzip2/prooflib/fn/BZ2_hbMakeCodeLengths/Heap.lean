@@ -18,8 +18,8 @@ copied), what the merge loop needs:
   other nodes (`huffman.c:101-102`).
 
 The proofs are those of the bzip2 project's `proofs/Bzip2/Proofs/Huffman/Heap/Defs.lean`,
-`Up.lean`, `Down.lean` and `Loops.lean` (Lean 4.36 + Mathlib, which this Lean 4.35 package cannot
-import), ported to core Lean over the copies in `Model.lean`.
+`Up.lean`, `Down.lean` and `Loops.lean` (Lean 4.36 + Mathlib, which this package, without Mathlib,
+cannot import), ported to core Lean over the copies in `Model.lean`.
 -/
 
 public section

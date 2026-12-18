@@ -16,7 +16,7 @@ const char * BZ_API(BZ2_bzlibVersion)(void)
 
 with `#define BZ_VERSION "1.0.8, 13-Jul-2019"` (`bzlib_private.h:39`). clang (`-O2`) emits three
 instructions: `adrp x0` and `add x0` of the string's address, `.rodata.str1.1 + 0x607`, which
-`rust-obj2lean` cuts out as the data atom `str1_1_off607Atom` (`Bzip2ProofLib/Atoms/Bzlib.lean`),
+`elf2lean` cuts out as the data atom `str1_1_off607Atom` (`Bzip2ProofLib/Atoms/Bzlib.lean`),
 then `ret`. The function reads no memory and writes none: the string's bytes are not touched.
 
 There is no Oracle function for it (`trial/oracle-map.tsv`: "returns the BZ_VERSION string; not

@@ -22,6 +22,92 @@ namespace Bzip2ProofLib.Decomp.BZ2_decompress
 
 open Arm64 AtomSep AtomSep.ObjLink VDec.IR VDec.Lift Bzip2ProofLib.Atoms.Decompress
 
+@[expose] def decompress_blkBytes_268 : List (BitVec 8) :=
+  [0xf4#8, 0x03#8, 0x0b#8, 0x2a#8, 0x0b#8, 0x20#8, 0x40#8, 0xb9#8, 0xe1#8, 0x03#8, 0x18#8, 0x2a#8, 0xe6#8, 0x03#8, 0x04#8, 0xaa#8, 0xe4#8, 0x03#8, 0x05#8, 0xaa#8, 0xe5#8, 0x03#8, 0x17#8, 0x2a#8, 0xf7#8, 0x03#8, 0x19#8, 0xaa#8, 0xee#8, 0x03#8, 0x1c#8, 0x2a#8, 0xfc#8, 0x03#8, 0x02#8, 0xaa#8, 0xf3#8, 0x03#8, 0x10#8, 0x2a#8, 0xf9#8, 0x03#8, 0x1b#8, 0x2a#8, 0xef#8, 0x03#8, 0x12#8, 0x2a#8, 0xf8#8, 0x03#8, 0x15#8, 0x2a#8, 0xfb#8, 0x03#8, 0x11#8, 0x2a#8, 0x88#8, 0x00#8, 0x00#8, 0x14#8]
+
+@[expose] def decompress_blk_268 : FnMachBlock :=
+  { startOff := 6676,
+    insts := [
+      { inst := .logicalShift .W32 .ORR (.gpr 20#5) (.xzr) (.gpr 11#5) .LSL 0 },
+      { inst := .ldr .W32 .W32 false (.gpr 11#5) (.Offset (.gpr 0#5) 0x20#64) },
+      { inst := .logicalShift .W32 .ORR (.gpr 1#5) (.xzr) (.gpr 24#5) .LSL 0 },
+      { inst := .logicalShift .W64 .ORR (.gpr 6#5) (.xzr) (.gpr 4#5) .LSL 0 },
+      { inst := .logicalShift .W64 .ORR (.gpr 4#5) (.xzr) (.gpr 5#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 5#5) (.xzr) (.gpr 23#5) .LSL 0 },
+      { inst := .logicalShift .W64 .ORR (.gpr 23#5) (.xzr) (.gpr 25#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 14#5) (.xzr) (.gpr 28#5) .LSL 0 },
+      { inst := .logicalShift .W64 .ORR (.gpr 28#5) (.xzr) (.gpr 2#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 19#5) (.xzr) (.gpr 16#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 25#5) (.xzr) (.gpr 27#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 15#5) (.xzr) (.gpr 18#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 24#5) (.xzr) (.gpr 21#5) .LSL 0 },
+      { inst := .logicalShift .W32 .ORR (.gpr 27#5) (.xzr) (.gpr 17#5) .LSL 0 }
+    ],
+    term := some { inst := .b 0x220#64 } }
+
+-- Block 268 (%0=x11, %1=x0, %2=x24, %3=x4, %4=x5, %5=x23, %6=x25, %7=x28, %8=x2, %9=x16, %10=x27, %11=x18, %12=x21, %13=x17, %14=x8, %15=x3, %16=x30, %17=x7, %18=x22, %19=x26)
+@[expose] def decompress_ir_268 : BasicBlock :=
+  { params := [.i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64],
+    ops := [
+      .pure (.const32 0x0#32) [],  -- %20
+      .pure .trunc64to32 [20],  -- %21
+      .pure .or32 [1, 0],  -- %22
+      .pure (.const64 0x20#64) [],  -- %23
+      .pure .add64 [22, 0],  -- %24
+      .load .W32 false false 0,  -- %25
+      .pure (.const32 0x0#32) [],  -- %26
+      .pure .trunc64to32 [24],  -- %27
+      .pure .or32 [1, 0],  -- %28
+      .pure (.const64 0x0#64) [],  -- %29
+      .pure .or64 [0, 26],  -- %30
+      .pure (.const64 0x0#64) [],  -- %31
+      .pure .or64 [0, 27],  -- %32
+      .pure (.const32 0x0#32) [],  -- %33
+      .pure .trunc64to32 [28],  -- %34
+      .pure .or32 [1, 0],  -- %35
+      .pure (.const64 0x0#64) [],  -- %36
+      .pure .or64 [0, 30],  -- %37
+      .pure (.const32 0x0#32) [],  -- %38
+      .pure .trunc64to32 [31],  -- %39
+      .pure .or32 [1, 0],  -- %40
+      .pure (.const64 0x0#64) [],  -- %41
+      .pure .or64 [0, 33],  -- %42
+      .pure (.const32 0x0#32) [],  -- %43
+      .pure .trunc64to32 [34],  -- %44
+      .pure .or32 [1, 0],  -- %45
+      .pure (.const32 0x0#32) [],  -- %46
+      .pure .trunc64to32 [36],  -- %47
+      .pure .or32 [1, 0],  -- %48
+      .pure (.const32 0x0#32) [],  -- %49
+      .pure .trunc64to32 [38],  -- %50
+      .pure .or32 [1, 0],  -- %51
+      .pure (.const32 0x0#32) [],  -- %52
+      .pure .trunc64to32 [40],  -- %53
+      .pure .or32 [1, 0],  -- %54
+      .pure (.const32 0x0#32) [],  -- %55
+      .pure .trunc64to32 [42],  -- %56
+      .pure .or32 [1, 0],  -- %57
+      .pure .zext32to64 [32],  -- %58
+      .pure .zext32to64 [1],  -- %59
+      .pure .zext32to64 [5],  -- %60
+      .pure .zext32to64 [12],  -- %61
+      .pure .zext32to64 [10],  -- %62
+      .pure .zext32to64 [40],  -- %63
+      .pure .zext32to64 [23],  -- %64
+      .pure .zext32to64 [19],  -- %65
+      .pure .zext32to64 [30],  -- %66
+      .pure .zext32to64 [38]  -- %67
+    ],
+    term := .jump 287 [9, 53, 66, 8, 7, 6, 5, 25, 4, 3, 2, 30, 1, 35, 37, 0, 52, 51, 50, 49, 48] }
+
+theorem decompress_blk268_mach :
+    checkFnMachBlockBytes bZ2_decompressAtom.relocs decompress_blkBytes_268 decompress_blk_268 = true := by
+  decide +kernel
+
+theorem decompress_blk268_lift :
+    (liftFnBlockFast decompressBlockOffs decompressHints 268 decompress_blk_268 == some decompress_ir_268) = true := by
+  decide +kernel
+
 @[expose] def decompress_blkBytes_269 : List (BitVec 8) :=
   [0xe9#8, 0x03#8, 0x03#8, 0x2a#8, 0xf2#8, 0x4b#8, 0x00#8, 0xb9#8, 0xf2#8, 0x03#8, 0x19#8, 0xaa#8, 0xf9#8, 0x03#8, 0x02#8, 0xaa#8, 0xe2#8, 0x03#8, 0x15#8, 0x2a#8, 0xf5#8, 0x03#8, 0x09#8, 0x2a#8, 0x09#8, 0x00#8, 0x40#8, 0xf9#8, 0xe3#8, 0x03#8, 0x1e#8, 0x2a#8, 0xfe#8, 0x03#8, 0x18#8, 0x2a#8, 0xf8#8, 0x03#8, 0x10#8, 0x2a#8, 0xf0#8, 0x03#8, 0x11#8, 0x2a#8, 0xf1#8, 0x03#8, 0x1a#8, 0x2a#8, 0x2a#8, 0x09#8, 0x40#8, 0xb9#8, 0xfa#8, 0x03#8, 0x07#8, 0x2a#8, 0xe7#8, 0x03#8, 0x0b#8, 0x2a#8, 0x4a#8, 0x05#8, 0x00#8, 0x51#8, 0x04#8, 0x00#8, 0x00#8, 0x14#8]
 
@@ -4394,108 +4480,23 @@ theorem decompress_blk365_lift :
     (liftFnBlockFast decompressBlockOffs decompressHints 365 decompress_blk_365 == some decompress_ir_365) = true := by
   decide +kernel
 
-@[expose] def decompress_blkBytes_366 : List (BitVec 8) :=
-  [0xe0#8, 0x03#8, 0x1f#8, 0x2a#8, 0x02#8, 0x00#8, 0x00#8, 0x14#8]
-
-@[expose] def decompress_blk_366 : FnMachBlock :=
-  { startOff := 8896,
-    insts := [
-      { inst := .logicalShift .W32 .ORR (.gpr 0#5) (.xzr) (.xzr) .LSL 0 }
-    ],
-    term := some { inst := .b 0x8#64 } }
-
--- Block 366 (%0=x15, %1=x28, %2=x20, %3=x14, %4=x19, %5=x23, %6=x5, %7=x4, %8=x6, %9=x1, %10=x22, %11=x30, %12=x3, %13=x21, %14=x17, %15=x27, %16=x26)
-@[expose] def decompress_ir_366 : BasicBlock :=
-  { params := [.i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64],
-    ops := [
-      .pure (.const32 0x0#32) [],  -- %17
-      .pure (.const32 0x0#32) [],  -- %18
-      .pure .or32 [1, 0],  -- %19
-      .pure .zext32to64 [0]  -- %20
-    ],
-    term := .jump 368 [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 0] }
-
-theorem decompress_blk366_mach :
-    checkFnMachBlockBytes bZ2_decompressAtom.relocs decompress_blkBytes_366 decompress_blk_366 = true := by
-  decide +kernel
-
-theorem decompress_blk366_lift :
-    (liftFnBlockFast decompressBlockOffs decompressHints 366 decompress_blk_366 == some decompress_ir_366) = true := by
-  decide +kernel
-
-@[expose] def decompress_blkBytes_367 : List (BitVec 8) :=
-  [0x60#8, 0x00#8, 0x80#8, 0x12#8]
-
-@[expose] def decompress_blk_367 : FnMachBlock :=
-  { startOff := 8904,
-    insts := [
-      { inst := .moveWide .W32 .MOVN (.gpr 0#5) 0x3#16 0 }
-    ],
-    term := none }
-
--- Block 367 (%0=x15, %1=x28, %2=x20, %3=x14, %4=x19, %5=x23, %6=x5, %7=x4, %8=x6, %9=x1, %10=x22, %11=x30, %12=x3, %13=x21, %14=x17, %15=x27, %16=x26)
-@[expose] def decompress_ir_367 : BasicBlock :=
-  { params := [.i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64],
-    ops := [
-      .pure (.const32 0xfffffffc#32) [],  -- %17
-      .pure .zext32to64 [0]  -- %18
-    ],
-    term := .jump 368 [18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 0] }
-
-theorem decompress_blk367_mach :
-    checkFnMachBlockBytes bZ2_decompressAtom.relocs decompress_blkBytes_367 decompress_blk_367 = true := by
-  decide +kernel
-
-theorem decompress_blk367_lift :
-    (liftFnBlockFast decompressBlockOffs decompressHints 367 decompress_blk_367 == some decompress_ir_367) = true := by
-  decide +kernel
-
-@[expose] def decompress_blkBytes_368 : List (BitVec 8) :=
-  [0xf2#8, 0x03#8, 0x0f#8, 0x2a#8, 0x92#8, 0x01#8, 0x00#8, 0x14#8]
-
-@[expose] def decompress_blk_368 : FnMachBlock :=
-  { startOff := 8908,
-    insts := [
-      { inst := .logicalShift .W32 .ORR (.gpr 18#5) (.xzr) (.gpr 15#5) .LSL 0 }
-    ],
-    term := some { inst := .b 0x648#64 } }
-
--- Block 368 (%0=x15, %1=x28, %2=x20, %3=x14, %4=x19, %5=x23, %6=x5, %7=x4, %8=x6, %9=x1, %10=x22, %11=x30, %12=x3, %13=x21, %14=x17, %15=x27, %16=x26, %17=x0)
-@[expose] def decompress_ir_368 : BasicBlock :=
-  { params := [.i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64, .i64],
-    ops := [
-      .pure (.const32 0x0#32) [],  -- %18
-      .pure .trunc64to32 [18],  -- %19
-      .pure .or32 [1, 0],  -- %20
-      .pure .zext32to64 [0]  -- %21
-    ],
-    term := .jump 426 [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 0, 9, 8, 7, 6, 5, 4] }
-
-theorem decompress_blk368_mach :
-    checkFnMachBlockBytes bZ2_decompressAtom.relocs decompress_blkBytes_368 decompress_blk_368 = true := by
-  decide +kernel
-
-theorem decompress_blk368_lift :
-    (liftFnBlockFast decompressBlockOffs decompressHints 368 decompress_blk_368 == some decompress_ir_368) = true := by
-  decide +kernel
-
 @[expose] def decompress_shard3_chunks : List (List (BitVec 8) × List (BitVec 8)) :=
-  (List.append (List.append (List.append [([], decompress_blkBytes_269), ([], decompress_blkBytes_270), ([], decompress_blkBytes_271), ([], decompress_blkBytes_272), ([], decompress_blkBytes_273), ([], decompress_blkBytes_274), ([], decompress_blkBytes_275), ([], decompress_blkBytes_276), ([], decompress_blkBytes_277), ([], decompress_blkBytes_278), ([], decompress_blkBytes_279), ([], decompress_blkBytes_280)] [([], decompress_blkBytes_281), ([], decompress_blkBytes_282), ([], decompress_blkBytes_283), ([], decompress_blkBytes_284), ([], decompress_blkBytes_285), ([], decompress_blkBytes_286), ([], decompress_blkBytes_287), ([], decompress_blkBytes_288), ([], decompress_blkBytes_289), ([], decompress_blkBytes_290), ([], decompress_blkBytes_291), ([], decompress_blkBytes_292), ([], decompress_blkBytes_293)]) (List.append [([], decompress_blkBytes_294), ([], decompress_blkBytes_295), ([], decompress_blkBytes_296), ([], decompress_blkBytes_297), ([], decompress_blkBytes_298), ([], decompress_blkBytes_299), ([], decompress_blkBytes_300), ([], decompress_blkBytes_301), ([], decompress_blkBytes_302), ([], decompress_blkBytes_303), ([], decompress_blkBytes_304), ([], decompress_blkBytes_305)] [([], decompress_blkBytes_306), ([], decompress_blkBytes_307), ([], decompress_blkBytes_308), ([], decompress_blkBytes_309), ([], decompress_blkBytes_310), ([], decompress_blkBytes_311), ([], decompress_blkBytes_312), ([], decompress_blkBytes_313), ([], decompress_blkBytes_314), ([], decompress_blkBytes_315), ([], decompress_blkBytes_316), ([], decompress_blkBytes_317), ([], decompress_blkBytes_318)])) (List.append (List.append [([], decompress_blkBytes_319), ([], decompress_blkBytes_320), ([], decompress_blkBytes_321), ([], decompress_blkBytes_322), ([], decompress_blkBytes_323), ([], decompress_blkBytes_324), ([], decompress_blkBytes_325), ([], decompress_blkBytes_326), ([], decompress_blkBytes_327), ([], decompress_blkBytes_328), ([], decompress_blkBytes_329), ([], decompress_blkBytes_330)] [([], decompress_blkBytes_331), ([], decompress_blkBytes_332), ([], decompress_blkBytes_333), ([], decompress_blkBytes_334), ([], decompress_blkBytes_335), ([], decompress_blkBytes_336), ([], decompress_blkBytes_337), ([], decompress_blkBytes_338), ([], decompress_blkBytes_339), ([], decompress_blkBytes_340), ([], decompress_blkBytes_341), ([], decompress_blkBytes_342), ([], decompress_blkBytes_343)]) (List.append [([], decompress_blkBytes_344), ([], decompress_blkBytes_345), ([], decompress_blkBytes_346), ([], decompress_blkBytes_347), ([], decompress_blkBytes_348), ([], decompress_blkBytes_349), ([], decompress_blkBytes_350), ([], decompress_blkBytes_351), ([], decompress_blkBytes_352), ([], decompress_blkBytes_353), ([], decompress_blkBytes_354), ([], decompress_blkBytes_355)] [([], decompress_blkBytes_356), ([], decompress_blkBytes_357), ([], decompress_blkBytes_358), ([], decompress_blkBytes_359), ([], decompress_blkBytes_360), ([], decompress_blkBytes_361), ([], decompress_blkBytes_362), ([], decompress_blkBytes_363), ([], decompress_blkBytes_364), ([], decompress_blkBytes_365), ([], decompress_blkBytes_366), ([], decompress_blkBytes_367), ([], decompress_blkBytes_368)])))
+  (List.append (List.append (List.append [([], decompress_blkBytes_268), ([], decompress_blkBytes_269), ([], decompress_blkBytes_270), ([], decompress_blkBytes_271), ([], decompress_blkBytes_272), ([], decompress_blkBytes_273), ([], decompress_blkBytes_274), ([], decompress_blkBytes_275), ([], decompress_blkBytes_276), ([], decompress_blkBytes_277), ([], decompress_blkBytes_278), ([], decompress_blkBytes_279)] [([], decompress_blkBytes_280), ([], decompress_blkBytes_281), ([], decompress_blkBytes_282), ([], decompress_blkBytes_283), ([], decompress_blkBytes_284), ([], decompress_blkBytes_285), ([], decompress_blkBytes_286), ([], decompress_blkBytes_287), ([], decompress_blkBytes_288), ([], decompress_blkBytes_289), ([], decompress_blkBytes_290), ([], decompress_blkBytes_291)]) (List.append [([], decompress_blkBytes_292), ([], decompress_blkBytes_293), ([], decompress_blkBytes_294), ([], decompress_blkBytes_295), ([], decompress_blkBytes_296), ([], decompress_blkBytes_297), ([], decompress_blkBytes_298), ([], decompress_blkBytes_299), ([], decompress_blkBytes_300), ([], decompress_blkBytes_301), ([], decompress_blkBytes_302), ([], decompress_blkBytes_303)] [([], decompress_blkBytes_304), ([], decompress_blkBytes_305), ([], decompress_blkBytes_306), ([], decompress_blkBytes_307), ([], decompress_blkBytes_308), ([], decompress_blkBytes_309), ([], decompress_blkBytes_310), ([], decompress_blkBytes_311), ([], decompress_blkBytes_312), ([], decompress_blkBytes_313), ([], decompress_blkBytes_314), ([], decompress_blkBytes_315), ([], decompress_blkBytes_316)])) (List.append (List.append [([], decompress_blkBytes_317), ([], decompress_blkBytes_318), ([], decompress_blkBytes_319), ([], decompress_blkBytes_320), ([], decompress_blkBytes_321), ([], decompress_blkBytes_322), ([], decompress_blkBytes_323), ([], decompress_blkBytes_324), ([], decompress_blkBytes_325), ([], decompress_blkBytes_326), ([], decompress_blkBytes_327), ([], decompress_blkBytes_328)] [([], decompress_blkBytes_329), ([], decompress_blkBytes_330), ([], decompress_blkBytes_331), ([], decompress_blkBytes_332), ([], decompress_blkBytes_333), ([], decompress_blkBytes_334), ([], decompress_blkBytes_335), ([], decompress_blkBytes_336), ([], decompress_blkBytes_337), ([], decompress_blkBytes_338), ([], decompress_blkBytes_339), ([], decompress_blkBytes_340)]) (List.append [([], decompress_blkBytes_341), ([], decompress_blkBytes_342), ([], decompress_blkBytes_343), ([], decompress_blkBytes_344), ([], decompress_blkBytes_345), ([], decompress_blkBytes_346), ([], decompress_blkBytes_347), ([], decompress_blkBytes_348), ([], decompress_blkBytes_349), ([], decompress_blkBytes_350), ([], decompress_blkBytes_351), ([], decompress_blkBytes_352)] [([], decompress_blkBytes_353), ([], decompress_blkBytes_354), ([], decompress_blkBytes_355), ([], decompress_blkBytes_356), ([], decompress_blkBytes_357), ([], decompress_blkBytes_358), ([], decompress_blkBytes_359), ([], decompress_blkBytes_360), ([], decompress_blkBytes_361), ([], decompress_blkBytes_362), ([], decompress_blkBytes_363), ([], decompress_blkBytes_364), ([], decompress_blkBytes_365)])))
 
 @[expose] def decompress_shard3_blks : List FnMachBlock :=
-  (List.append (List.append (List.append [decompress_blk_269, decompress_blk_270, decompress_blk_271, decompress_blk_272, decompress_blk_273, decompress_blk_274, decompress_blk_275, decompress_blk_276, decompress_blk_277, decompress_blk_278, decompress_blk_279, decompress_blk_280] [decompress_blk_281, decompress_blk_282, decompress_blk_283, decompress_blk_284, decompress_blk_285, decompress_blk_286, decompress_blk_287, decompress_blk_288, decompress_blk_289, decompress_blk_290, decompress_blk_291, decompress_blk_292, decompress_blk_293]) (List.append [decompress_blk_294, decompress_blk_295, decompress_blk_296, decompress_blk_297, decompress_blk_298, decompress_blk_299, decompress_blk_300, decompress_blk_301, decompress_blk_302, decompress_blk_303, decompress_blk_304, decompress_blk_305] [decompress_blk_306, decompress_blk_307, decompress_blk_308, decompress_blk_309, decompress_blk_310, decompress_blk_311, decompress_blk_312, decompress_blk_313, decompress_blk_314, decompress_blk_315, decompress_blk_316, decompress_blk_317, decompress_blk_318])) (List.append (List.append [decompress_blk_319, decompress_blk_320, decompress_blk_321, decompress_blk_322, decompress_blk_323, decompress_blk_324, decompress_blk_325, decompress_blk_326, decompress_blk_327, decompress_blk_328, decompress_blk_329, decompress_blk_330] [decompress_blk_331, decompress_blk_332, decompress_blk_333, decompress_blk_334, decompress_blk_335, decompress_blk_336, decompress_blk_337, decompress_blk_338, decompress_blk_339, decompress_blk_340, decompress_blk_341, decompress_blk_342, decompress_blk_343]) (List.append [decompress_blk_344, decompress_blk_345, decompress_blk_346, decompress_blk_347, decompress_blk_348, decompress_blk_349, decompress_blk_350, decompress_blk_351, decompress_blk_352, decompress_blk_353, decompress_blk_354, decompress_blk_355] [decompress_blk_356, decompress_blk_357, decompress_blk_358, decompress_blk_359, decompress_blk_360, decompress_blk_361, decompress_blk_362, decompress_blk_363, decompress_blk_364, decompress_blk_365, decompress_blk_366, decompress_blk_367, decompress_blk_368])))
+  (List.append (List.append (List.append [decompress_blk_268, decompress_blk_269, decompress_blk_270, decompress_blk_271, decompress_blk_272, decompress_blk_273, decompress_blk_274, decompress_blk_275, decompress_blk_276, decompress_blk_277, decompress_blk_278, decompress_blk_279] [decompress_blk_280, decompress_blk_281, decompress_blk_282, decompress_blk_283, decompress_blk_284, decompress_blk_285, decompress_blk_286, decompress_blk_287, decompress_blk_288, decompress_blk_289, decompress_blk_290, decompress_blk_291]) (List.append [decompress_blk_292, decompress_blk_293, decompress_blk_294, decompress_blk_295, decompress_blk_296, decompress_blk_297, decompress_blk_298, decompress_blk_299, decompress_blk_300, decompress_blk_301, decompress_blk_302, decompress_blk_303] [decompress_blk_304, decompress_blk_305, decompress_blk_306, decompress_blk_307, decompress_blk_308, decompress_blk_309, decompress_blk_310, decompress_blk_311, decompress_blk_312, decompress_blk_313, decompress_blk_314, decompress_blk_315, decompress_blk_316])) (List.append (List.append [decompress_blk_317, decompress_blk_318, decompress_blk_319, decompress_blk_320, decompress_blk_321, decompress_blk_322, decompress_blk_323, decompress_blk_324, decompress_blk_325, decompress_blk_326, decompress_blk_327, decompress_blk_328] [decompress_blk_329, decompress_blk_330, decompress_blk_331, decompress_blk_332, decompress_blk_333, decompress_blk_334, decompress_blk_335, decompress_blk_336, decompress_blk_337, decompress_blk_338, decompress_blk_339, decompress_blk_340]) (List.append [decompress_blk_341, decompress_blk_342, decompress_blk_343, decompress_blk_344, decompress_blk_345, decompress_blk_346, decompress_blk_347, decompress_blk_348, decompress_blk_349, decompress_blk_350, decompress_blk_351, decompress_blk_352] [decompress_blk_353, decompress_blk_354, decompress_blk_355, decompress_blk_356, decompress_blk_357, decompress_blk_358, decompress_blk_359, decompress_blk_360, decompress_blk_361, decompress_blk_362, decompress_blk_363, decompress_blk_364, decompress_blk_365])))
 
 @[expose] def decompress_shard3_irs : List BasicBlock :=
-  (List.append (List.append (List.append [decompress_ir_269, decompress_ir_270, decompress_ir_271, decompress_ir_272, decompress_ir_273, decompress_ir_274, decompress_ir_275, decompress_ir_276, decompress_ir_277, decompress_ir_278, decompress_ir_279, decompress_ir_280] [decompress_ir_281, decompress_ir_282, decompress_ir_283, decompress_ir_284, decompress_ir_285, decompress_ir_286, decompress_ir_287, decompress_ir_288, decompress_ir_289, decompress_ir_290, decompress_ir_291, decompress_ir_292, decompress_ir_293]) (List.append [decompress_ir_294, decompress_ir_295, decompress_ir_296, decompress_ir_297, decompress_ir_298, decompress_ir_299, decompress_ir_300, decompress_ir_301, decompress_ir_302, decompress_ir_303, decompress_ir_304, decompress_ir_305] [decompress_ir_306, decompress_ir_307, decompress_ir_308, decompress_ir_309, decompress_ir_310, decompress_ir_311, decompress_ir_312, decompress_ir_313, decompress_ir_314, decompress_ir_315, decompress_ir_316, decompress_ir_317, decompress_ir_318])) (List.append (List.append [decompress_ir_319, decompress_ir_320, decompress_ir_321, decompress_ir_322, decompress_ir_323, decompress_ir_324, decompress_ir_325, decompress_ir_326, decompress_ir_327, decompress_ir_328, decompress_ir_329, decompress_ir_330] [decompress_ir_331, decompress_ir_332, decompress_ir_333, decompress_ir_334, decompress_ir_335, decompress_ir_336, decompress_ir_337, decompress_ir_338, decompress_ir_339, decompress_ir_340, decompress_ir_341, decompress_ir_342, decompress_ir_343]) (List.append [decompress_ir_344, decompress_ir_345, decompress_ir_346, decompress_ir_347, decompress_ir_348, decompress_ir_349, decompress_ir_350, decompress_ir_351, decompress_ir_352, decompress_ir_353, decompress_ir_354, decompress_ir_355] [decompress_ir_356, decompress_ir_357, decompress_ir_358, decompress_ir_359, decompress_ir_360, decompress_ir_361, decompress_ir_362, decompress_ir_363, decompress_ir_364, decompress_ir_365, decompress_ir_366, decompress_ir_367, decompress_ir_368])))
+  (List.append (List.append (List.append [decompress_ir_268, decompress_ir_269, decompress_ir_270, decompress_ir_271, decompress_ir_272, decompress_ir_273, decompress_ir_274, decompress_ir_275, decompress_ir_276, decompress_ir_277, decompress_ir_278, decompress_ir_279] [decompress_ir_280, decompress_ir_281, decompress_ir_282, decompress_ir_283, decompress_ir_284, decompress_ir_285, decompress_ir_286, decompress_ir_287, decompress_ir_288, decompress_ir_289, decompress_ir_290, decompress_ir_291]) (List.append [decompress_ir_292, decompress_ir_293, decompress_ir_294, decompress_ir_295, decompress_ir_296, decompress_ir_297, decompress_ir_298, decompress_ir_299, decompress_ir_300, decompress_ir_301, decompress_ir_302, decompress_ir_303] [decompress_ir_304, decompress_ir_305, decompress_ir_306, decompress_ir_307, decompress_ir_308, decompress_ir_309, decompress_ir_310, decompress_ir_311, decompress_ir_312, decompress_ir_313, decompress_ir_314, decompress_ir_315, decompress_ir_316])) (List.append (List.append [decompress_ir_317, decompress_ir_318, decompress_ir_319, decompress_ir_320, decompress_ir_321, decompress_ir_322, decompress_ir_323, decompress_ir_324, decompress_ir_325, decompress_ir_326, decompress_ir_327, decompress_ir_328] [decompress_ir_329, decompress_ir_330, decompress_ir_331, decompress_ir_332, decompress_ir_333, decompress_ir_334, decompress_ir_335, decompress_ir_336, decompress_ir_337, decompress_ir_338, decompress_ir_339, decompress_ir_340]) (List.append [decompress_ir_341, decompress_ir_342, decompress_ir_343, decompress_ir_344, decompress_ir_345, decompress_ir_346, decompress_ir_347, decompress_ir_348, decompress_ir_349, decompress_ir_350, decompress_ir_351, decompress_ir_352] [decompress_ir_353, decompress_ir_354, decompress_ir_355, decompress_ir_356, decompress_ir_357, decompress_ir_358, decompress_ir_359, decompress_ir_360, decompress_ir_361, decompress_ir_362, decompress_ir_363, decompress_ir_364, decompress_ir_365])))
 
 theorem decompress_shard3_mach :
     ListForall2 (fun (p : List (BitVec 8) × List (BitVec 8)) (b : FnMachBlock) => checkFnMachBlockBytes bZ2_decompressAtom.relocs p.2 b = true)
       decompress_shard3_chunks decompress_shard3_blks :=
-  (ListForall2.append (ListForall2.append (ListForall2.append (.cons decompress_blk269_mach (.cons decompress_blk270_mach (.cons decompress_blk271_mach (.cons decompress_blk272_mach (.cons decompress_blk273_mach (.cons decompress_blk274_mach (.cons decompress_blk275_mach (.cons decompress_blk276_mach (.cons decompress_blk277_mach (.cons decompress_blk278_mach (.cons decompress_blk279_mach (.cons decompress_blk280_mach .nil)))))))))))) (.cons decompress_blk281_mach (.cons decompress_blk282_mach (.cons decompress_blk283_mach (.cons decompress_blk284_mach (.cons decompress_blk285_mach (.cons decompress_blk286_mach (.cons decompress_blk287_mach (.cons decompress_blk288_mach (.cons decompress_blk289_mach (.cons decompress_blk290_mach (.cons decompress_blk291_mach (.cons decompress_blk292_mach (.cons decompress_blk293_mach .nil)))))))))))))) (ListForall2.append (.cons decompress_blk294_mach (.cons decompress_blk295_mach (.cons decompress_blk296_mach (.cons decompress_blk297_mach (.cons decompress_blk298_mach (.cons decompress_blk299_mach (.cons decompress_blk300_mach (.cons decompress_blk301_mach (.cons decompress_blk302_mach (.cons decompress_blk303_mach (.cons decompress_blk304_mach (.cons decompress_blk305_mach .nil)))))))))))) (.cons decompress_blk306_mach (.cons decompress_blk307_mach (.cons decompress_blk308_mach (.cons decompress_blk309_mach (.cons decompress_blk310_mach (.cons decompress_blk311_mach (.cons decompress_blk312_mach (.cons decompress_blk313_mach (.cons decompress_blk314_mach (.cons decompress_blk315_mach (.cons decompress_blk316_mach (.cons decompress_blk317_mach (.cons decompress_blk318_mach .nil))))))))))))))) (ListForall2.append (ListForall2.append (.cons decompress_blk319_mach (.cons decompress_blk320_mach (.cons decompress_blk321_mach (.cons decompress_blk322_mach (.cons decompress_blk323_mach (.cons decompress_blk324_mach (.cons decompress_blk325_mach (.cons decompress_blk326_mach (.cons decompress_blk327_mach (.cons decompress_blk328_mach (.cons decompress_blk329_mach (.cons decompress_blk330_mach .nil)))))))))))) (.cons decompress_blk331_mach (.cons decompress_blk332_mach (.cons decompress_blk333_mach (.cons decompress_blk334_mach (.cons decompress_blk335_mach (.cons decompress_blk336_mach (.cons decompress_blk337_mach (.cons decompress_blk338_mach (.cons decompress_blk339_mach (.cons decompress_blk340_mach (.cons decompress_blk341_mach (.cons decompress_blk342_mach (.cons decompress_blk343_mach .nil)))))))))))))) (ListForall2.append (.cons decompress_blk344_mach (.cons decompress_blk345_mach (.cons decompress_blk346_mach (.cons decompress_blk347_mach (.cons decompress_blk348_mach (.cons decompress_blk349_mach (.cons decompress_blk350_mach (.cons decompress_blk351_mach (.cons decompress_blk352_mach (.cons decompress_blk353_mach (.cons decompress_blk354_mach (.cons decompress_blk355_mach .nil)))))))))))) (.cons decompress_blk356_mach (.cons decompress_blk357_mach (.cons decompress_blk358_mach (.cons decompress_blk359_mach (.cons decompress_blk360_mach (.cons decompress_blk361_mach (.cons decompress_blk362_mach (.cons decompress_blk363_mach (.cons decompress_blk364_mach (.cons decompress_blk365_mach (.cons decompress_blk366_mach (.cons decompress_blk367_mach (.cons decompress_blk368_mach .nil))))))))))))))))
+  (ListForall2.append (ListForall2.append (ListForall2.append (.cons decompress_blk268_mach (.cons decompress_blk269_mach (.cons decompress_blk270_mach (.cons decompress_blk271_mach (.cons decompress_blk272_mach (.cons decompress_blk273_mach (.cons decompress_blk274_mach (.cons decompress_blk275_mach (.cons decompress_blk276_mach (.cons decompress_blk277_mach (.cons decompress_blk278_mach (.cons decompress_blk279_mach .nil)))))))))))) (.cons decompress_blk280_mach (.cons decompress_blk281_mach (.cons decompress_blk282_mach (.cons decompress_blk283_mach (.cons decompress_blk284_mach (.cons decompress_blk285_mach (.cons decompress_blk286_mach (.cons decompress_blk287_mach (.cons decompress_blk288_mach (.cons decompress_blk289_mach (.cons decompress_blk290_mach (.cons decompress_blk291_mach .nil))))))))))))) (ListForall2.append (.cons decompress_blk292_mach (.cons decompress_blk293_mach (.cons decompress_blk294_mach (.cons decompress_blk295_mach (.cons decompress_blk296_mach (.cons decompress_blk297_mach (.cons decompress_blk298_mach (.cons decompress_blk299_mach (.cons decompress_blk300_mach (.cons decompress_blk301_mach (.cons decompress_blk302_mach (.cons decompress_blk303_mach .nil)))))))))))) (.cons decompress_blk304_mach (.cons decompress_blk305_mach (.cons decompress_blk306_mach (.cons decompress_blk307_mach (.cons decompress_blk308_mach (.cons decompress_blk309_mach (.cons decompress_blk310_mach (.cons decompress_blk311_mach (.cons decompress_blk312_mach (.cons decompress_blk313_mach (.cons decompress_blk314_mach (.cons decompress_blk315_mach (.cons decompress_blk316_mach .nil))))))))))))))) (ListForall2.append (ListForall2.append (.cons decompress_blk317_mach (.cons decompress_blk318_mach (.cons decompress_blk319_mach (.cons decompress_blk320_mach (.cons decompress_blk321_mach (.cons decompress_blk322_mach (.cons decompress_blk323_mach (.cons decompress_blk324_mach (.cons decompress_blk325_mach (.cons decompress_blk326_mach (.cons decompress_blk327_mach (.cons decompress_blk328_mach .nil)))))))))))) (.cons decompress_blk329_mach (.cons decompress_blk330_mach (.cons decompress_blk331_mach (.cons decompress_blk332_mach (.cons decompress_blk333_mach (.cons decompress_blk334_mach (.cons decompress_blk335_mach (.cons decompress_blk336_mach (.cons decompress_blk337_mach (.cons decompress_blk338_mach (.cons decompress_blk339_mach (.cons decompress_blk340_mach .nil))))))))))))) (ListForall2.append (.cons decompress_blk341_mach (.cons decompress_blk342_mach (.cons decompress_blk343_mach (.cons decompress_blk344_mach (.cons decompress_blk345_mach (.cons decompress_blk346_mach (.cons decompress_blk347_mach (.cons decompress_blk348_mach (.cons decompress_blk349_mach (.cons decompress_blk350_mach (.cons decompress_blk351_mach (.cons decompress_blk352_mach .nil)))))))))))) (.cons decompress_blk353_mach (.cons decompress_blk354_mach (.cons decompress_blk355_mach (.cons decompress_blk356_mach (.cons decompress_blk357_mach (.cons decompress_blk358_mach (.cons decompress_blk359_mach (.cons decompress_blk360_mach (.cons decompress_blk361_mach (.cons decompress_blk362_mach (.cons decompress_blk363_mach (.cons decompress_blk364_mach (.cons decompress_blk365_mach .nil))))))))))))))))
 
 theorem decompress_shard3_lift :
     ListForall2 (fun (p : FnMachBlock × Nat) (ir : BasicBlock) => (liftFnBlockFast decompressBlockOffs decompressHints p.2 p.1 .sysv == some ir) = true)
-      (decompress_shard3_blks.zipIdx 269) decompress_shard3_irs :=
-  (ListForall2.append_zipIdx 319 (ListForall2.append_zipIdx 294 (ListForall2.append_zipIdx 281 (.cons decompress_blk269_lift (.cons decompress_blk270_lift (.cons decompress_blk271_lift (.cons decompress_blk272_lift (.cons decompress_blk273_lift (.cons decompress_blk274_lift (.cons decompress_blk275_lift (.cons decompress_blk276_lift (.cons decompress_blk277_lift (.cons decompress_blk278_lift (.cons decompress_blk279_lift (.cons decompress_blk280_lift .nil)))))))))))) (.cons decompress_blk281_lift (.cons decompress_blk282_lift (.cons decompress_blk283_lift (.cons decompress_blk284_lift (.cons decompress_blk285_lift (.cons decompress_blk286_lift (.cons decompress_blk287_lift (.cons decompress_blk288_lift (.cons decompress_blk289_lift (.cons decompress_blk290_lift (.cons decompress_blk291_lift (.cons decompress_blk292_lift (.cons decompress_blk293_lift .nil)))))))))))))) (ListForall2.append_zipIdx 306 (.cons decompress_blk294_lift (.cons decompress_blk295_lift (.cons decompress_blk296_lift (.cons decompress_blk297_lift (.cons decompress_blk298_lift (.cons decompress_blk299_lift (.cons decompress_blk300_lift (.cons decompress_blk301_lift (.cons decompress_blk302_lift (.cons decompress_blk303_lift (.cons decompress_blk304_lift (.cons decompress_blk305_lift .nil)))))))))))) (.cons decompress_blk306_lift (.cons decompress_blk307_lift (.cons decompress_blk308_lift (.cons decompress_blk309_lift (.cons decompress_blk310_lift (.cons decompress_blk311_lift (.cons decompress_blk312_lift (.cons decompress_blk313_lift (.cons decompress_blk314_lift (.cons decompress_blk315_lift (.cons decompress_blk316_lift (.cons decompress_blk317_lift (.cons decompress_blk318_lift .nil))))))))))))))) (ListForall2.append_zipIdx 344 (ListForall2.append_zipIdx 331 (.cons decompress_blk319_lift (.cons decompress_blk320_lift (.cons decompress_blk321_lift (.cons decompress_blk322_lift (.cons decompress_blk323_lift (.cons decompress_blk324_lift (.cons decompress_blk325_lift (.cons decompress_blk326_lift (.cons decompress_blk327_lift (.cons decompress_blk328_lift (.cons decompress_blk329_lift (.cons decompress_blk330_lift .nil)))))))))))) (.cons decompress_blk331_lift (.cons decompress_blk332_lift (.cons decompress_blk333_lift (.cons decompress_blk334_lift (.cons decompress_blk335_lift (.cons decompress_blk336_lift (.cons decompress_blk337_lift (.cons decompress_blk338_lift (.cons decompress_blk339_lift (.cons decompress_blk340_lift (.cons decompress_blk341_lift (.cons decompress_blk342_lift (.cons decompress_blk343_lift .nil)))))))))))))) (ListForall2.append_zipIdx 356 (.cons decompress_blk344_lift (.cons decompress_blk345_lift (.cons decompress_blk346_lift (.cons decompress_blk347_lift (.cons decompress_blk348_lift (.cons decompress_blk349_lift (.cons decompress_blk350_lift (.cons decompress_blk351_lift (.cons decompress_blk352_lift (.cons decompress_blk353_lift (.cons decompress_blk354_lift (.cons decompress_blk355_lift .nil)))))))))))) (.cons decompress_blk356_lift (.cons decompress_blk357_lift (.cons decompress_blk358_lift (.cons decompress_blk359_lift (.cons decompress_blk360_lift (.cons decompress_blk361_lift (.cons decompress_blk362_lift (.cons decompress_blk363_lift (.cons decompress_blk364_lift (.cons decompress_blk365_lift (.cons decompress_blk366_lift (.cons decompress_blk367_lift (.cons decompress_blk368_lift .nil))))))))))))))))
+      (decompress_shard3_blks.zipIdx 268) decompress_shard3_irs :=
+  (ListForall2.append_zipIdx 317 (ListForall2.append_zipIdx 292 (ListForall2.append_zipIdx 280 (.cons decompress_blk268_lift (.cons decompress_blk269_lift (.cons decompress_blk270_lift (.cons decompress_blk271_lift (.cons decompress_blk272_lift (.cons decompress_blk273_lift (.cons decompress_blk274_lift (.cons decompress_blk275_lift (.cons decompress_blk276_lift (.cons decompress_blk277_lift (.cons decompress_blk278_lift (.cons decompress_blk279_lift .nil)))))))))))) (.cons decompress_blk280_lift (.cons decompress_blk281_lift (.cons decompress_blk282_lift (.cons decompress_blk283_lift (.cons decompress_blk284_lift (.cons decompress_blk285_lift (.cons decompress_blk286_lift (.cons decompress_blk287_lift (.cons decompress_blk288_lift (.cons decompress_blk289_lift (.cons decompress_blk290_lift (.cons decompress_blk291_lift .nil))))))))))))) (ListForall2.append_zipIdx 304 (.cons decompress_blk292_lift (.cons decompress_blk293_lift (.cons decompress_blk294_lift (.cons decompress_blk295_lift (.cons decompress_blk296_lift (.cons decompress_blk297_lift (.cons decompress_blk298_lift (.cons decompress_blk299_lift (.cons decompress_blk300_lift (.cons decompress_blk301_lift (.cons decompress_blk302_lift (.cons decompress_blk303_lift .nil)))))))))))) (.cons decompress_blk304_lift (.cons decompress_blk305_lift (.cons decompress_blk306_lift (.cons decompress_blk307_lift (.cons decompress_blk308_lift (.cons decompress_blk309_lift (.cons decompress_blk310_lift (.cons decompress_blk311_lift (.cons decompress_blk312_lift (.cons decompress_blk313_lift (.cons decompress_blk314_lift (.cons decompress_blk315_lift (.cons decompress_blk316_lift .nil))))))))))))))) (ListForall2.append_zipIdx 341 (ListForall2.append_zipIdx 329 (.cons decompress_blk317_lift (.cons decompress_blk318_lift (.cons decompress_blk319_lift (.cons decompress_blk320_lift (.cons decompress_blk321_lift (.cons decompress_blk322_lift (.cons decompress_blk323_lift (.cons decompress_blk324_lift (.cons decompress_blk325_lift (.cons decompress_blk326_lift (.cons decompress_blk327_lift (.cons decompress_blk328_lift .nil)))))))))))) (.cons decompress_blk329_lift (.cons decompress_blk330_lift (.cons decompress_blk331_lift (.cons decompress_blk332_lift (.cons decompress_blk333_lift (.cons decompress_blk334_lift (.cons decompress_blk335_lift (.cons decompress_blk336_lift (.cons decompress_blk337_lift (.cons decompress_blk338_lift (.cons decompress_blk339_lift (.cons decompress_blk340_lift .nil))))))))))))) (ListForall2.append_zipIdx 353 (.cons decompress_blk341_lift (.cons decompress_blk342_lift (.cons decompress_blk343_lift (.cons decompress_blk344_lift (.cons decompress_blk345_lift (.cons decompress_blk346_lift (.cons decompress_blk347_lift (.cons decompress_blk348_lift (.cons decompress_blk349_lift (.cons decompress_blk350_lift (.cons decompress_blk351_lift (.cons decompress_blk352_lift .nil)))))))))))) (.cons decompress_blk353_lift (.cons decompress_blk354_lift (.cons decompress_blk355_lift (.cons decompress_blk356_lift (.cons decompress_blk357_lift (.cons decompress_blk358_lift (.cons decompress_blk359_lift (.cons decompress_blk360_lift (.cons decompress_blk361_lift (.cons decompress_blk362_lift (.cons decompress_blk363_lift (.cons decompress_blk364_lift (.cons decompress_blk365_lift .nil))))))))))))))))
 
 end Bzip2ProofLib.Decomp.BZ2_decompress

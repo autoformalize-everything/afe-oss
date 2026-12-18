@@ -11,8 +11,8 @@
 #   6. no `sorry`, `admit` or `axiom` declaration under fn/<f>/;
 #   7. each theorem in `theorems` is declared under fn/<f>/, depends only on propext,
 #      Classical.choice and Quot.sound, and mentions <f>'s code atom; from L1 its conclusion is
-#      an `AbiCallOk` (or `FnSpecAt`) statement; from L2 it involves `oracle`; from L3 each of
-#      `uses` has a record at L2 or above, or at L1 if oracle-map.tsv gives it
+#      an `AbiCallOk`, `FnSpecAt` or `StrictAbiCallOk` statement; from L2 it involves `oracle`;
+#      from L3 each of `uses` has a record at L2 or above, or at L1 if oracle-map.tsv gives it
 #      no Oracle function.
 #
 # Each failure is printed on a line starting with `check-task: FAIL`. Run it in the
@@ -127,15 +127,22 @@ partial def ourClosure (env : Environment) (roots : Array Name) : NameSet := Id.
     if level ≥ 1 then
       let concl ← forallTelescope ci.type fun _ b => pure b
       let heads := concl.getUsedConstants.map (·.components.getLast!.toString)
-      unless heads.contains "AbiCallOk" || heads.contains "FnSpecAt" do
-        fail "from L1 the conclusion must be an AbiCallOk (or FnSpecAt) statement"
+      let strict := concl.getAppFn.isConstOf \`Bzip2ProofLib.StrictAbiCallOk
+      unless heads.contains "AbiCallOk" || heads.contains "FnSpecAt" || strict do
+        fail "from L1 the conclusion must be an AbiCallOk, FnSpecAt or StrictAbiCallOk statement"
     if level ≥ 2 then
       -- a private oracle (\`private def\`) is matched by its user-facing name
       let o := oracle.toName
       unless reach.toList.any (fun c => c == o || c.toString == oracle || privateToUserName? c == some o) do fail s!"its statement does not involve the oracle {oracle}"
 EOF
   } > "$chk"
-  out=$(lake env lean "$chk" 2>&1) || fail "the theorem check did not elaborate: $(printf '%s' "$out" | head -5)"
+  # `lake lean`, not `lake env lean`: the engine's packages prooflib-core and prooflib-arm64 both
+  # build modules under `ProofLib/`, and Lean's search through LEAN_PATH stops at the first of
+  # them (`object file .../ProofLib/Core/.lake/build/lib/lean/ProofLib.olean ... does not exist`);
+  # `lake lean` gives Lean each imported module's own file. It also replays the warnings of
+  # building the imports, hence the error lines first in the message.
+  out=$(lake lean "$chk" 2>&1) \
+    || fail "the theorem check did not elaborate: $({ printf '%s\n' "$out" | grep -m5 'error' || printf '%s\n' "$out" | head -5; } | tr '\n' ' ')"
   printf '%s\n' "$out" | grep '^check-task: FAIL' && status=1
 fi
 

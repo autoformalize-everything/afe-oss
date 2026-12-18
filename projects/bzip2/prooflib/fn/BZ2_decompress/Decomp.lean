@@ -78,7 +78,7 @@ theorem decompress_decompiled :
     checkFnDecompiled bZ2_decompressAtom decompressMachCFG decompressHints decompressIR = true :=
   checkFnDecompiled_of_perBlock decompressChunks decompressTail decompressBlockOffs decompress_meta_ok
     (ListForall2.append (ListForall2.append (ListForall2.append decompress_shard0_mach decompress_shard1_mach) (ListForall2.append decompress_shard2_mach decompress_shard3_mach)) (ListForall2.append (ListForall2.append decompress_shard4_mach decompress_shard5_mach) (ListForall2.append decompress_shard6_mach decompress_shard7_mach)))
-    (ListForall2.append_zipIdx 369 (ListForall2.append_zipIdx 183 (ListForall2.append_zipIdx 87 decompress_shard0_lift decompress_shard1_lift) (ListForall2.append_zipIdx 269 decompress_shard2_lift decompress_shard3_lift)) (ListForall2.append_zipIdx 514 (ListForall2.append_zipIdx 446 decompress_shard4_lift decompress_shard5_lift) (ListForall2.append_zipIdx 593 decompress_shard6_lift decompress_shard7_lift)))
+    (ListForall2.append_zipIdx 366 (ListForall2.append_zipIdx 183 (ListForall2.append_zipIdx 87 decompress_shard0_lift decompress_shard1_lift) (ListForall2.append_zipIdx 268 decompress_shard2_lift decompress_shard3_lift)) (ListForall2.append_zipIdx 515 (ListForall2.append_zipIdx 447 decompress_shard4_lift decompress_shard5_lift) (ListForall2.append_zipIdx 595 decompress_shard6_lift decompress_shard7_lift)))
 
 theorem decompress_all64 : decompressHints.allBlockIn64 = true := by
   decide +kernel

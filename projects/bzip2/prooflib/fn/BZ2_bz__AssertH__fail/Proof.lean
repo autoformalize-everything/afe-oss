@@ -1,5 +1,6 @@
 module
 
+public import Bzip2ProofLib.StrictABI
 public import fn.BZ2_bz__AssertH__fail.Spec
 public import Bzip2ProofLib.Atoms.Bzlib
 public import ProofLib
@@ -8,7 +9,7 @@ public import ProofLib.ABI.V2
 /-!
 # `BZ2_bz__AssertH__fail` (`bzlib.c:41-85`) over its AArch64 machine code
 
-`bz__AssertH__fail_safe` is the L1 statement: an `AbiCallOk` contract for the code atom
+`bz__AssertH__fail_safe` is the L1 statement: a `StrictAbiCallOk` contract for the code atom
 `bZ2_bz_AssertH_failAtom` (the 92 bytes of `.text.unlikely.BZ2_bz__AssertH__fail`, listed in
 `Spec.lean`), placed anywhere, with `Spec.assertHFailSpec` as pre- and postcondition. The C
 library's `fprintf`, `fwrite` and `exit` are hypotheses, with the contracts of `Spec.lean`.
@@ -19,13 +20,13 @@ Not through `Decomp.lean`. `arm64-decompile` lifts this function's blocks 1 (the
 `0x3c`-`0x50`) and 2 (`0x54`-`0x58`, `exit(3)`) as empty `isUnreachable` blocks, whatever
 `decompile.toml` says. In the engine's `tools/arm64-decompile/src/fn_lift/mach_cfg.rs`
 (`vendor/code-verification/arm64-semantics/`), `scan_raw_blocks` makes a `bl` a cold terminator
-when its target is noreturn (`exit` is, `fn_lift/mod.rs:309`) or when it is the atom's last
+when its target is noreturn (`exit` is, `fn_lift/mod.rs:313`) or when it is the atom's last
 instruction (`mach_cfg.rs:274`; `bl exit` at `0x58` is both); a block other than the entry that
 ends in one is cold (`mach_cfg.rs:313-318`), and so is one that can only reach cold blocks
-(`mach_cfg.rs:404`: the `fwrite` block); cold blocks are emitted empty (`mach_cfg.rs:1450-1458`).
+(`mach_cfg.rs:404`: the `fwrite` block); cold blocks are emitted empty (`mach_cfg.rs:1606-1614`).
 A V2 proof over those blocks would meet `wpTerm .unreachable = ⌜False⌝`
-(`ProofLib/VDec/V2/WP.lean:547-548`) on every run, right after `fprintf` returns, and
-`liftFn_abiCallOk_decompiled_deadBlocks` (`ProofLib/VDec/V2/Sound.lean:1610`) needs it proved.
+(`ProofLib/VDec/V2/WPGeneric.lean:522-523`) on every run, right after `fprintf` returns, and
+`liftFn_abiCallOk_decompiled_deadBlocks` (`ProofLib/VDec/V2/Sound.lean:1919`) needs it proved.
 
 The proof is instead the engine's relocation-native symbolic execution over the atom's bytes
 (`ProofLib/SymExec`, the `sym_*` tactics on `Reaches`), the way `VerifiedLibraries/Musl/Proofs/
@@ -100,17 +101,8 @@ theorem callTarget_fnSpecAt {onExit : ProcessOutcome → Prop} {pl : LinkPlaceme
   simp only [LinkPlacement.resolveTarget_zero, LinkPlacement.callTargetAddend_zero] at h
   exact Entails.trans (pers_sepConj_intro hven hspec) h
 
-/-- **L1.** `BZ2_bz__AssertH__fail` as compiled by clang -O2 for AArch64, with its code atom
-placed anywhere (`pl`) and called by the AAPCS64 rules, meets `assertHFailSpec`: from any call
-(any `errcode`, `sp` 16-byte aligned, `32 + sN` bytes of stack), it does not fault, and every run
-ends, after finitely many steps, with the process exiting in an outcome `onExit` accepts (in the
-code, by the call `exit(3)`); it never returns to `x30` (the postcondition is `False`).
-
-Hypotheses: the context `ctx` (persistent) holds the code atom, its veneers and its three
-strings (`assertHFailCtx`); and the C library's `fprintf`, `fwrite` and `exit`, at the
-addresses the link gives their symbols, meet the contracts of `Spec.lean` for the calls this
-function makes, with the stdio state `IO` and `sN` bytes of stack. -/
-theorem bz__AssertH__fail_safe (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+/-- The machine contract for libc callees satisfying the current execution anchors. -/
+theorem bz__AssertH__fail_safe_withOom (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
     (ctx : SepProp) [SepPersistent ctx] (IO : SepProp) (dq : Dfrac) (stream : BitVec 64)
     (sN : Nat)
     (hctx : ctx ⊢ assertHFailCtx pl)
@@ -179,5 +171,34 @@ theorem bz__AssertH__fail_safe (onExit : ProcessOutcome → Prop) (pl : LinkPlac
     sym_call he
     refine Reaches.mono_pre (P' := ⌜False⌝ ∗ emp) (by sep_cancel) ?_
     exact Reaches.pure_left False.elim
+
+/-- **L1.** `BZ2_bz__AssertH__fail` as compiled by clang -O2 for AArch64, with its code atom
+placed anywhere (`pl`) and called by the AAPCS64 rules, meets `assertHFailSpec`: from any call
+(any `errcode`, `sp` 16-byte aligned, `32 + sN` bytes of stack), it does not fault, and every run
+ends, after finitely many steps, with the process exiting in an outcome `onExit` accepts (in the
+code, by the call `exit(3)`); it never returns to `x30` (the postcondition is `False`).
+
+Hypotheses: the context `ctx` (persistent) holds the code atom, its veneers and its three
+strings (`assertHFailCtx`); and the C library's `fprintf`, `fwrite` and `exit`, at the
+addresses the link gives their symbols, meet the contracts of `Spec.lean` for the calls this
+function makes, with the stdio state `IO` and `sN` bytes of stack. -/
+theorem bz__AssertH__fail_safe (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (ctx : SepProp) [SepPersistent ctx] (IO : SepProp) (dq : Dfrac) (stream : BitVec 64)
+    (sN : Nat)
+    (hctx : ctx ⊢ assertHFailCtx pl)
+    (hfprintf : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "fprintf")
+      (fprintfSpec IO stream (pl.atomAddr str1_1_off0AtomId) (pl.atomAddr str1_1_off607AtomId)
+        sN))
+    (hfwrite : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "fwrite")
+      (fwriteSpec IO stream (pl.atomAddr str1_1_off19dAtomId) sN))
+    (hexit : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "exit") (exitSpec IO sN)) :
+    StrictAbiCallOk onExit (pl.atomAddr bZ2_bz_AssertH_failAtom.id) ctx
+      (assertHFailSpec pl IO dq stream sN).toAbiSpec :=
+  strict_abi_call_ok_of_context
+    (bz__AssertH__fail_safe_withOom onExit pl (strictMode ∗ ctx) IO dq stream sN
+      ((sepConj_elim_right strictMode ctx).trans hctx)
+      (fn_spec_at_of_strict_context hfprintf)
+      (fn_spec_at_of_strict_context hfwrite)
+      (fn_spec_at_of_strict_context hexit))
 
 end Bzip2ProofLib.Fn.BZ2_bz__AssertH__fail

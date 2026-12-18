@@ -119,6 +119,14 @@ what = "Setup for bzip2/toolchain/bridge-strict-memory. Added per-bit definednes
 measured = false
 
 [[intervention]]
+track = "prooflib"
+round = "M1"
+by = "fleet"
+hours = 0.7
+what = "Setup task bzip2/toolchain/prooflib-upgrade: moved the track from code-verification 72cffaef (Lean 4.35) to d0650dd (Lean 4.36), taken from our fork (autoformalize-everything/code-verification, branch afe). lean-toolchain, lakefile (requires prooflib-arm64), manifest, the pin in the scripts; elf2lean for the atoms; check-task's theorem check through `lake lean` (same checks, same axiom allow-list). Atoms and Decomp regenerated from the unchanged objects (same bodies; BZ2_decompress's shards split differently). The original proof bodies built, and the later strict ABI compatibility proofs preserve the old callee assumptions and caller guarantees. verify.sh checks all 64 records at their levels. Records' engine citations, the sendMTFValues/generateMTFValues blocked texts (new decompiler: stops at scvtf s1, s1; still materialize32) and BZ2_blockSort's dead block (the verbosity >= 3 report, not >= 2) updated; AGENTS.md says what became what (setup/prooflib.md). The hours record the initial setup. The later review rounds are described in setup/prooflib.md."
+measured = true
+
+[[intervention]]
 track = "bridge"
 round = "M1"
 by = "fleet"

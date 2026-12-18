@@ -77,7 +77,7 @@ Two things differ from the C:
 The three strings are the read-only data atoms `str1_1_off0Atom` (413 bytes: the format string
 of `bzlib.c:44-51` and its NUL, whose only conversions are `%d` and `%s`), `str1_1_off19dAtom`
 (1057 bytes: the note of `bzlib.c:58-80` and its NUL) and `str1_1_off607Atom` (19 bytes), cut
-out of `.rodata.str1.1` by `rust-obj2lean` (`Bzip2ProofLib/Atoms/Bzlib.lean`). None of them has
+out of `.rodata.str1.1` by `elf2lean` (`Bzip2ProofLib/Atoms/Bzlib.lean`). None of them has
 a relocation.
 
 ## The contracts

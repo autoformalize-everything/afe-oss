@@ -143,7 +143,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard (value (ashr (part 0x20 0x7F) (Bits.ofBitVec 4))).map (·.mask) == some 0x07
 -- `bitcast` of a pointer to another pointer type is a copy: the lifter emits the same value.
 
--- Every other operation: all result bits are undefined when any input bit is.
+-- Arithmetic and comparisons lose the whole mask on a partial input.
 #guard (value (add false false hi8 (Bits.ofBitVec 1))) == some (Bits.undef 0)
 #guard (value (add false false (Bits.ofBitVec (1 : BitVec 8)) (Bits.ofBitVec 2)))
   == some (Bits.ofBitVec 3)
@@ -153,6 +153,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard (Bits.eq hi8 (Bits.ofBitVec 0xA0)) == Bits.undef 0       -- a comparison of `?`s
 #guard (Bits.ult hi8 (Bits.ofBitVec 0xFF)) == Bits.undef 0  -- even where the high nibble decides
 #guard (Bits.eq (Bits.ofBitVec (0xA0 : BitVec 8)) (Bits.ofBitVec 0xA0)) == Bits.ofBool true
+-- Select and phi carry the chosen mask unchanged.
 #guard (value (Bits.select (Bits.ofBool true) hi8 (Bits.ofBitVec 0))) == some hi8
 #guard (value (Bits.select (Bits.ofBool true) (Bits.ofBitVec 9) hi8)) == some (Bits.ofBitVec 9)
 #guard (value (Bits.select (Bits.ofBool false) (Bits.ofBitVec 9) hi8)) == some hi8
@@ -176,7 +177,7 @@ def hi8 : Bits 8 := part 0xA0 0xF0
 #guard fires (Bits.index (part 0x01 0xFE)) "index"
 #guard fires (Bits.index u32) "index"
 #guard (value (Bits.index (Bits.ofBitVec (-3 : BitVec 8)))) == some (-3)
--- ... and a pointer: one made of undefined bytes is an invalid pointer, whose every use is UB.
+-- A pointer assembled from undefined bytes can only be copied.
 #guard fires (do let s ← alloca 8; let p ← loadPtr s 8; gep p [0]) "invalid pointer"
 #guard fires (do let s ← alloca 8; let p ← loadPtr s 8; load 8 p 1) "invalid pointer"
 -- a divisor
@@ -255,8 +256,7 @@ def isSet (k : Nat) : M Bool := do
 
 /-! ## 2. Pointers, as C has them -/
 
-/-- A heap object of eight bytes (the first four, bytes of an integer) and another of the same
-size, then the pointer `p` to the first; run in the memory they make. -/
+/-- Two live heap objects of eight defined bytes each. -/
 def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
                    { bytes := Array.replicate 8 (.val 8), kind := .heap }]
 
@@ -298,7 +298,7 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 -- ... of two objects it is UB (C11 6.5.6p9), whatever their addresses.
 #guard fires (do let a ← ptrtoint E 64 (.mem 1 6); let b ← ptrtoint E 64 (.mem 0 2)
                  sub false false a b) "different objects" two
--- `ptrtoint` remembers the object, and nothing else does: an integer is plain.
+-- Subtracting a plain integer from a tagged address yields a plain integer.
 #guard (value (ptrtoint E 64 (.mem 1 6)) two).map (·.tag) == some (Tag.addr 1)
 #guard (value (do let a ← ptrtoint E 64 (.mem 0 6); sub false false a (Bits.ofBitVec 2)) two)
   == some (Bits.ofBitVec (4096 + 4))
@@ -365,6 +365,13 @@ def slot : Mem := Id.run do
 #guard fires (load 64 (.mem 2 0) 8) "integer load of a pointer's bytes" slot
 #guard fires (load 8 (.mem 2 0) 1) "integer load of a pointer's bytes" slot
 
+-- Overwriting a byte of a stored callback also prevents an indirect call.
+#guard runs (do storePtr (.fn "f") (.mem 2 0) 8
+                callInd E (← loadPtr (.mem 2 0) 8) []) slot
+#guard fires (do storePtr (.fn "f") (.mem 2 0) 8
+                 store u8 (.mem 2 7) 1
+                 callInd E (← loadPtr (.mem 2 0) 8) []) "invalid pointer" slot
+
 /-! ### When an object's lifetime ends, every pointer to it is indeterminate -/
 
 /-- `free` of object 2 (a heap block) in `slot`, then `x`. -/
@@ -372,7 +379,12 @@ def afterFree {α : Type} (x : M α) : M α := do
   Libc.free (.mem 2 0)
   x
 
-#guard runs (do let _ ← load 8 (.mem 0 0) 1; pure ()) slot
+#guard runs (Libc.free .null)
+#guard runs (Libc.free (.mem 2 0)) slot
+#guard fires (Libc.free (.mem 2 1)) "free" slot
+#guard fires (do Libc.free (← alloca 8)) "free"
+#guard runs (do Libc.free (← Libc.malloc 8))
+#guard runs (loadPtr (.mem 2 0) 8) slot
 -- a dereference, arithmetic, a comparison, `ptrtoint`, a call, `free` after the free are UB ...
 #guard fires (afterFree (load 8 (.mem 2 0) 1)) "dead object" slot
 #guard fires (afterFree (gep (.mem 2 0) [1])) "dead object" slot
@@ -381,6 +393,13 @@ def afterFree {α : Type} (x : M α) : M α := do
 #guard fires (afterFree (ptrtoint E 64 (.mem 2 0))) "lifetime ended" slot
 #guard fires (afterFree (callExt E "f" [.ptr (.mem 2 0)])) "lifetime ended" slot
 #guard fires (afterFree (Libc.free (.mem 2 0))) "free" slot
+-- A copy stored before free is subject to the same lifetime check on return.
+#guard runs (do handBackVal (.ptr (← loadPtr (.mem 2 0) 8))) slot
+#guard fires (do Libc.free (.mem 0 0)
+                 handBackVal (.ptr (← loadPtr (.mem 2 0) 8))) "lifetime ended" slot
+#guard fires (handBackVal (.ptr .invalid)) "invalid pointer"
+#guard fires (do handBackVal (.ptr (← inttoptr (i32 0)))) "without provenance"
+#guard runs (handBackVal (.ptr .null))
 -- ... but copying the pointer is not.
 #guard runs (afterFree (do
   storePtr (.mem 2 0) (.mem 1 0) 8
@@ -401,10 +420,13 @@ def afterFree {α : Type} (x : M α) : M α := do
 #guard fires (do let p ← frame (alloca 4); gep p [0]) "dead object" two
 #guard fires (do let p ← frame (alloca 4); ptrEq p Ptr.null) "lifetime ended" two
 #guard fires (do let p ← frame (alloca 4); callExt E "f" [.ptr p]) "lifetime ended" two
+#guard fires (do let p ← frame (alloca 4); ptrtoint E 64 p) "lifetime ended" two
+#guard runs (frame (do let p ← alloca 4; ptrtoint E 64 p)) two
+#guard runs (do let p ← alloca 4; let _ ← frame (alloca 4); ptrtoint E 64 p) two
 
 /-! ### A pointer's bytes copied one by one keep it valid; any other use of one is UB -/
 
-/-- Copy the `n` bytes at `s` to `d`, one `i8` load and store at a time, in the order `is`. -/
+/-- Copy the bytes at offsets `is` from `s` to `d`, one `i8` load and store at a time. -/
 def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
   is.forM fun i => do
     let b ← loadByte (← gep s [i]) 1

@@ -29,7 +29,7 @@ The callers can meet the preconditions (bsPutUInt32, bsPutUChar, sendMTFValues a
 
 One behaviour of the code: with n = 0 and bsLive % 8 = 0 the C shifts v by 32 (compress.c:76, undefined in C). The compiled code shifts by 0 (LSLV takes the amount mod 32), and v = 0 then, so the result is the Oracle's. No call passes n = 0.
 
-terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is, for every 16-byte-aligned sp, a Reaches judgment from the entry to x30. The engine documents Reaches as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:2241-2244), and its runs are SafeRunTrace (ProofLib/Core/Model.lean:508), an inductive predicate: finitely many steps, each of which exists (no fault). bsW_refines holds for every onExit, including one that allows no exit, so every run returns to x30. The code makes no calls.
+terminates: AbiCallOk (vendor/code-verification/arm64-semantics/ProofLib/Logic/ABI.lean:271) is, for every 16-byte-aligned sp, a Reaches judgment from the entry to x30. The engine documents Reaches as a "continuation-passing total-correctness Hoare judgment" (ProofLib/Logic/Core.lean:1089-1092), and its runs are SafeRunTrace (ProofLib/Core/Model.lean:395, SafeRunTraceCore in ProofLib/Core/ModelCore.lean:687), an inductive predicate: finitely many steps, each of which exists (no fault). bsW_refines holds for every onExit, including one that allows no exit, so every run returns to x30. The code makes no calls.
 
 L3: bsW calls no function. targets.tsv lists no callees, Decomp.lean has no bl or blr, and the atom has no relocations (Decomp.bsW_relocs_eq). So there are no callee specs to use: uses = [].
 

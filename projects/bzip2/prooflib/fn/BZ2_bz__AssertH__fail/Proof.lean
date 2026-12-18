@@ -19,13 +19,13 @@ Not through `Decomp.lean`. `arm64-decompile` lifts this function's blocks 1 (the
 `0x3c`-`0x50`) and 2 (`0x54`-`0x58`, `exit(3)`) as empty `isUnreachable` blocks, whatever
 `decompile.toml` says. In the engine's `tools/arm64-decompile/src/fn_lift/mach_cfg.rs`
 (`vendor/code-verification/arm64-semantics/`), `scan_raw_blocks` makes a `bl` a cold terminator
-when its target is noreturn (`exit` is, `fn_lift/mod.rs:309`) or when it is the atom's last
+when its target is noreturn (`exit` is, `fn_lift/mod.rs:313`) or when it is the atom's last
 instruction (`mach_cfg.rs:274`; `bl exit` at `0x58` is both); a block other than the entry that
 ends in one is cold (`mach_cfg.rs:313-318`), and so is one that can only reach cold blocks
-(`mach_cfg.rs:404`: the `fwrite` block); cold blocks are emitted empty (`mach_cfg.rs:1450-1458`).
+(`mach_cfg.rs:404`: the `fwrite` block); cold blocks are emitted empty (`mach_cfg.rs:1606-1614`).
 A V2 proof over those blocks would meet `wpTerm .unreachable = ⌜False⌝`
-(`ProofLib/VDec/V2/WP.lean:547-548`) on every run, right after `fprintf` returns, and
-`liftFn_abiCallOk_decompiled_deadBlocks` (`ProofLib/VDec/V2/Sound.lean:1610`) needs it proved.
+(`ProofLib/VDec/V2/WPGeneric.lean:522-523`) on every run, right after `fprintf` returns, and
+`liftFn_abiCallOk_decompiled_deadBlocks` (`ProofLib/VDec/V2/Sound.lean:1919`) needs it proved.
 
 The proof is instead the engine's relocation-native symbolic execution over the atom's bytes
 (`ProofLib/SymExec`, the `sym_*` tactics on `Reaches`), the way `VerifiedLibraries/Musl/Proofs/

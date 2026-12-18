@@ -14,10 +14,14 @@ with the bytes it holds.
 
 After the 8 bytes of the signature, which are not looked at, a chunk is a 4-byte big-endian
 length (`Png.Oracle.Chunk.getUint32`, `pngrutil.c:62-72`), the 4-byte type, the data and the
-4-byte CRC over the type and the data (`png-3.md §5.3`, `§5.5`). A chunk *lies inside* the data
-when its `12 + length` bytes all do, the length taken as an unsigned 32-bit number (`png-3.md
-§5.3`: decoders should treat it as unsigned); `chunks` lists the chunks that lie inside, up to
-the first one that does not.
+4-byte CRC over the type and the data (`png-3.md §5.3`, `png-3.md §5.5`).
+
+The standard says decoders should treat the length as unsigned and that its value shall not
+exceed `2^31 - 1` (`png-3.md §5.3`); libpng's reader enforces that maximum when it reads the
+length, with `png_get_uint_31` (`pngrutil.c:40-48`). This harness does not: like the mutator, it
+walks every complete chunk, the length being the full unsigned 32-bit field. A chunk *lies
+inside* the data when its `12 + length` bytes all do; `chunks` lists the chunks that lie inside,
+up to the first one that does not.
 
 ## The call
 
@@ -65,7 +69,8 @@ private def sig : ByteArray := ⟨#[137, 80, 78, 71, 13, 10, 26, 10]⟩
 -- A chunk that runs past the end is not listed, nor is a partial header.
 #guard (chunks (sig ++ iend ++ ⟨#[0, 0, 0, 1, 73, 68, 65, 84, 0]⟩)).size == 1
 #guard (chunks (sig ++ iend ++ ⟨#[0, 0, 0, 0, 73]⟩)).size == 1
--- A length above 2^31 - 1 is a length like any other: no input holds that many bytes here.
+-- A length above 2^31 - 1 is a length like any other here (the standard's maximum is not
+-- enforced): this one runs past the end, so the walk stops.
 #guard (chunks (sig ++ ⟨#[255, 255, 255, 255, 73, 68, 65, 84, 0, 0, 0, 0]⟩)).size == 0
 
 end Png.Ffi.Unit.Mutator

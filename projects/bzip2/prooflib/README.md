@@ -41,6 +41,16 @@ The script clones code-verification into `vendor/` (or links `$CODE_VERIFICATION
 that `Bzip2ProofLib/Generated/` regenerates identically from it, builds the proofs and checks
 `#print axioms`. Heavy steps run under a 24 GB memory cap.
 
+```sh
+scripts/engine-check.sh ENGINE [NEW...]   # check a changed engine checkout against the track
+```
+
+For engine work (in our fork): it builds `ENGINE`'s `arm64-decompile`, regenerates every
+function's blocks with it and compares them with the committed ones, decompiles the `NEW`
+functions (which do not decompile at the pin), and builds the whole track against `ENGINE`'s
+ProofLib. In the image it starts from the image's prebuilt engine, so it takes minutes. It
+changes `vendor/` and `fn/<NEW>/`: run it in a scratch clone.
+
 ```
 upstream/huffman.c ──clang -O2 (Implementation/build.sh)──▶ huffman.o (SHA-256 pinned)
    ──rust-obj2lean (now elf2lean)──▶ Generated/HuffmanAtoms.lean   (100 bytes, no relocations)

@@ -3,8 +3,9 @@
 
     scripts/prooflib.py atoms [--out DIR] [OBJ...]   regenerate Bzip2ProofLib/Atoms/<Obj>.lean
     scripts/prooflib.py decomp [--out DIR] F...      regenerate fn/<F>/Decomp.lean
-    scripts/prooflib.py regen-check F                regenerate F's atoms and blocks in a temporary
-                                                     directory and compare with what is committed
+    scripts/prooflib.py regen-check [--blocks-only] F  regenerate F's atoms and blocks in a
+                                                     temporary directory and compare with what is
+                                                     committed (--blocks-only: only the blocks)
     scripts/prooflib.py record F                     check results/<F>.toml; print shell variables
     scripts/prooflib.py modules F                    the Lean modules under fn/<F>/
     scripts/prooflib.py init F...                    (setup) write fn/<F>/decompile.toml from
@@ -13,7 +14,8 @@
                                                      blocks, relocations, callees
 
 Objects come from objects/build.sh (objects/build/<obj>.o). F is a function name as in
-../trial/targets.tsv. Paths are relative to projects/bzip2/prooflib.
+../trial/targets.tsv. Paths are relative to projects/bzip2/prooflib. With PROOFLIB_ENGINE set to
+a checkout of code-verification (scripts/engine-check.sh), the tools it has built are used.
 """
 
 import argparse
@@ -52,7 +54,13 @@ OPTIONAL = {"terminates": bool}
 
 
 def tool(name: str) -> str:
-    """A code-verification tool: on the PATH (the image), else the vendored checkout's build."""
+    """A code-verification tool: the build of the checkout in PROOFLIB_ENGINE if it has one
+    (scripts/engine-check.sh), else on the PATH (the image), else the vendored checkout's build."""
+    engine = os.environ.get("PROOFLIB_ENGINE")
+    if engine:
+        built = Path(engine) / "arm64-semantics/tools/target/release" / name
+        if built.exists():
+            return str(built)
     found = shutil.which(name)
     if found:
         return found
@@ -181,17 +189,22 @@ def compare_trees(new: Path, old: Path, rel: str) -> list[str]:
     return fails
 
 
-def regen_check(fn: str) -> int:
+def regen_check(fn: str, blocks_only: bool = False) -> int:
+    """Regenerate fn's atoms and blocks in a temporary directory and compare them with what is
+    committed; with blocks_only, only the blocks, from the committed atoms (no objects needed)."""
     t = targets()[fn]
     obj = t["object"]
     fails = []
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
-        gen_atoms([obj], tmpdir)
-        fails += compare_trees(tmpdir, HERE, f"Bzip2ProofLib/Atoms/{module_name(obj)}.lean")
-        binf = f"Bzip2ProofLib/Atoms/{module_name(obj)}.bin"
-        if (tmpdir / binf).exists() or (HERE / binf).exists():
-            fails += compare_trees(tmpdir, HERE, binf)
+        if blocks_only:
+            shutil.copytree(HERE / "Bzip2ProofLib" / "Atoms", tmpdir / "Bzip2ProofLib" / "Atoms")
+        else:
+            gen_atoms([obj], tmpdir)
+            fails += compare_trees(tmpdir, HERE, f"Bzip2ProofLib/Atoms/{module_name(obj)}.lean")
+            binf = f"Bzip2ProofLib/Atoms/{module_name(obj)}.bin"
+            if (tmpdir / binf).exists() or (HERE / binf).exists():
+                fails += compare_trees(tmpdir, HERE, binf)
         if (HERE / "fn" / fn / "decompile.toml").exists():
             gen_decomp([fn], tmpdir)
             out = tmpdir / "fn" / fn
@@ -429,6 +442,9 @@ def main() -> int:
     d = sub.add_parser("decomp"); d.add_argument("--out", type=Path); d.add_argument("fns", nargs="+")
     for name in ("regen-check", "record", "modules"):
         s = sub.add_parser(name); s.add_argument("fn")
+        if name == "regen-check":
+            s.add_argument("--blocks-only", action="store_true",
+                           help="compare only the blocks, from the committed atoms")
     fa = sub.add_parser("facts"); fa.add_argument("fns", nargs="*")
     i = sub.add_parser("init"); i.add_argument("--set", action="append", default=[],
                                                help="KEY=TOML: extra [[fn]] field")
@@ -440,7 +456,7 @@ def main() -> int:
     elif args.cmd == "decomp":
         gen_decomp(args.fns, args.out)
     elif args.cmd == "regen-check":
-        return regen_check(args.fn)
+        return regen_check(args.fn, args.blocks_only)
     elif args.cmd == "record":
         return record(args.fn)
     elif args.cmd == "modules":

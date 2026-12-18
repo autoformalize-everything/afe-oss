@@ -35,6 +35,7 @@ in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f
 | `objects/build.sh`, `objects/SHA256SUMS` | compiles the seven objects of libbz2.a with the pinned clang 22.1.8 and flags; their pinned hashes | setup |
 | `objects/<obj>.toml` | `elf2lean` configuration of each object | setup |
 | `Bzip2ProofLib/Atoms/<Obj>.lean` (+ `.bin`) | generated: each function and data section of `<obj>.o` as an `AtomSep.ObjLink.CodeAtom`/`ObjDataAtom` (bytes and relocations), e.g. `Bzip2ProofLib.Atoms.Huffman.bZ2_hbAssignCodesAtom` | setup |
+| `Bzip2ProofLib/StrictABI.lean` | strict call contracts and the compatibility lemmas for the old execution anchor | setup |
 | `fn/<f>/decompile.toml` | `arm64-decompile` configuration of `<f>`: atom, ABI, callee signatures, dead blocks | setup; you may edit it (below) |
 | `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`); for `BZ2_decompress` split into `Decomp/Meta.lean` and eight `Decomp/Shard<i>.lean` that build in parallel (`shards = 8`) | setup; regenerated from `decompile.toml` |
 | `fn/<f>/*.lean` | your spec and proofs (modules `fn.<f>.<Name>`) | you |
@@ -89,7 +90,8 @@ theorem in `fn/<f>/Proof.lean`, namespace `Bzip2ProofLib.Fn.<f>` (round 0 predat
   theorem `Bzip2ProofLib.Decomp.<f>.<fn>_decompiled : checkFnDecompiled <atom> <fn>MachCFG
   <fn>Hints <fn>IR = true`, proved by `decide +kernel` block by block: the blocks are the bytes.
 - **L1, safe**: `theorem <f>_safe ... : AbiCallOk onExit (pl.atomAddr <atom>.id) ctx
-  spec.toAbiSpec` (or `ctx ⊢ FnSpecAt onExit (pl.atomAddr <atom>.id) spec`), where `spec`'s
+  spec.toAbiSpec` (or `ctx ⊢ FnSpecAt onExit (pl.atomAddr <atom>.id) spec`). Existing proofs
+  with strict-only callee contracts use `StrictAbiCallOk` in the same form (see below). The `spec`'s
   precondition is the stated preconditions (pure facts, `⌜...⌝`) and ownership (`ptsTo p .full
   bs`, or a fraction `dq` for read-only memory) of exactly the memory the function touches, and
   its postcondition gives that memory back, with **no claim about the values computed**: new
@@ -200,16 +202,15 @@ in its verbosity report, +0x280), `generateMTFValues` (a 32-bit view of a stack 
 
 The track moved from google-deepmind/code-verification `72cffaef` (Lean 4.35) to `d0650dd` (Lean
 4.36) from our fork (task `bzip2/toolchain/prooflib-upgrade`; `../trial/setup/prooflib.md` has the
-account). The L1 and higher proofs and theorem statements carried over verbatim. Regeneration
-redistributed `BZ2_decompress`'s blocks across its eight shards. For anything written against
+account). Callers that relied on strict callee contracts retain those contracts through the
+compatibility lemmas below. Regeneration redistributed `BZ2_decompress`'s blocks across its eight shards. For anything written against
 the old engine:
 
-- **No renames in the statements.** `AbiCallOk` (`ProofLib/Logic/ABI.lean`), `FnSpecAt`
+- **Engine statement vocabulary.** `AbiCallOk` (`ProofLib/Logic/ABI.lean`), `FnSpecAt`
   (`ProofLib/ABI/V2/FnSpecAt.lean`), `CallSpec` and `CallSpec.toAbiSpec`, `CodeAtomLoaded`,
   `AtomVeneersLoaded`, `checkFnDecompiled` and the bridges `liftFn_abiCallOk_decompiled`,
-  `_noRelocs`, `_noCallRelocs`, `_deadBlocks`, `_withMaxCalleeStack`, `_got` have the same names
-  and the same definitions or statements (but for the bridges' defaults, below). What moved under
-  them: `CallSpec` is
+  `_noRelocs`, `_noCallRelocs`, `_deadBlocks`, `_withMaxCalleeStack`, `_got` keep their names
+  and outer signatures. `ExecAt` affects the meaning of the call contracts. `CallSpec` is
   `GenericCallSpec CallSig SepProp` (the structure is now in `ProofLib/ABI/V2/Generic.lean`, same
   fields); `Reaches`, `ptsTo`, `regsOwn`, `codeAt` and `ExecAt` are the AArch64 instances of
   generic definitions (`ProofLib/Logic/CoreGeneric.lean`, `ProofLib/Core/ModelCore.lean`);
@@ -222,9 +223,29 @@ the old engine:
   `ProofLib/Core/ModelCore.lean:1205-1209`): the strict one, `ExecAtStrictRawCore`
   (`ModelCore.lean:1162-1169`: the old `ExecAt`'s body, in generic form), and two that also let a
   run end in out-of-memory (`ExecAtOomRawCore`, total, and `ExecAtOomPartialRawCore`, partial).
-  `AbiCallOk` (through `Reaches`) and `FnSpecAt` (through `WpAt`) are written with `ExecAt`, so a
-  statement now asserts the same call contract in a model that also accounts for memory
-  exhaustion. The bridges conclude it as before, so no proof changed.
+  `AbiCallOk` uses `Reaches` and `FnSpecAt` uses `WpAt` (`ProofLib/IPM/Arm64.lean:145-147`).
+  Each uses `ExecAt` for both the entry and the continuation. A callee hypothesis written with
+  `FnSpecAt` now needs a continuation and guarantee interpreted with the three anchors.
+- **Strict contracts from `72cffaef`.** `Bzip2ProofLib/StrictABI.lean` uses `StrictWpAt` with
+  `StrictExecAt` on both sides of the continuation wand. `StrictFnSpecAt` and `StrictAbiCallOk`
+  use that weakest precondition with the original ABI resources, arguments and return values.
+  `Bzip2ProofLib/StrictExec.lean` uses the pinned engine's `stateInterpCore_mint_strictMode`
+  (`ProofLib/Core/WorldCore.lean:2073`) to mint a persistent token when interpreting the strict
+  entry anchor. The token contradicts the machine premise of both OOM-tolerant anchors
+  (`WorldCore.lean:2125`). This lets `fn_spec_at_of_strict` supply a current callee contract
+  inside the strict proof. `strict_abi_call_ok_of_abi_call_ok` supplies the current return
+  continuation using the same token and recovers the strict guarantee with the original
+  precondition, stack budget and postcondition. `StrictExec.lean` uses `import all` to access the
+  sealed `SepProp` representation from the pinned engine. Caller proofs import `StrictABI.lean`.
+- **Using the compatibility lemmas.** For a callee in `ctx`, use
+  `fn_spec_at_of_strict_context` with `ctx ⊢ StrictFnSpecAt onExit entry spec`, and apply the
+  current caller proof with context `strictMode ∗ ctx`. `strict_abi_call_ok_of_context` then
+  gives the original theorem over `ctx`. This is how both `hbMakeCodeLengths_refines` theorems
+  use `memset`, how `myfeof_safe` uses `fgetc` and `ungetc`, and how `bz__AssertH__fail_safe`
+  uses `fprintf`, `fwrite` and `exit`. `bzCompressEnd_refines` uses `fn_spec_at_of_strict` for
+  the four `bzfree` contracts in `closePre` on the valid-stream path and has the same allocator
+  postcondition. For a proof already established with its original precondition and current
+  `AbiCallOk`, `strict_abi_call_ok` gives the strict guarantee directly.
 - **The proof mode.** The `i*` tactics (`iStart`, `iDestruct`, `iFrame`, `iSplit`, `iFocus`,
   `iFocusRo`, ...) are deprecated: they still work, and warn (most of `lake build`'s warnings
   here: the committed proofs use them). The `ipm <verb>` language replaces them

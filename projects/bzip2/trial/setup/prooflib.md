@@ -301,8 +301,9 @@ and of the trial's other Lean tracks. clang 22.1.8 and the seven objects are unc
   `Decomp.lean`: the same except `BZ2_decompress`'s `Decomp/` (the same blocks, other shard
   boundaries). regen-check still fails on a changed byte in a `Decomp.lean` or an atoms module
   and on a missing shard (tried, then restored).
-- The L1 and higher proofs and theorem statements carried over verbatim. All modules under
-  `fn/`, including the regenerated `BZ2_decompress` shards, built against the new ProofLib.
+- The original proof bodies built against the new API. Review identified a semantic change in
+  the contracts for external calls and indirect callbacks. The strict compatibility proofs
+  described below preserve the original callee hypotheses and caller guarantees.
 - Records: engine citations moved to their new files and lines; `sendMTFValues`' and
   `generateMTFValues`' `blocked` describe the new decompiler; `BZ2_blockSort`'s note corrected
   (below); "this Lean 4.35 package" now says what still keeps `../proofs` out: Mathlib.
@@ -352,3 +353,22 @@ corrected one engine path in `BZ2_bz__AssertH__fail`'s record (`infer.rs` is in 
 `fn_lift/`). That round started at 2026-12-18T15:37Z and took about 15 minutes, including a full
 rerun of the task's check (`verify.sh -j 4`, then regen-check of the 61 functions). The rerun
 took 3 min 39 s wall and 1,312 s CPU, with a 2.70 GB peak; all 64 records passed at their levels.
+
+The next review round checked `FnSpecAt` at the level of its execution anchors. At `72cffaef`,
+the continuation and result of `WpAt` both used strict execution. At `d0650dd`, both use the
+conjunction of strict, OOM-tolerant total and OOM-tolerant partial execution. Projecting the
+strict result alone still requires a continuation for all three anchors.
+
+The compatibility proofs in `prooflib/Bzip2ProofLib/StrictExec.lean` mint the engine's persistent
+strict-mode token from the strict machine interpretation. The token rules out the machine
+premises of the two OOM-tolerant anchors. `StrictABI.lean` uses these facts to supply the callee
+and return continuations in the current proof and recover the original strict contract. Both
+Huffman-length theorems, `myfeof_safe` and `bz__AssertH__fail_safe` take the original strict callee
+contracts. The four `bzfree` contracts in `bzCompressEnd_refines` use the same conversion inside
+`closePre`. The acceptance check recognizes `StrictAbiCallOk` at the head of a theorem conclusion
+and applies the existing atom, Oracle, level and axiom checks.
+
+The strict-contract follow-up took about 14 minutes, including verification in the prebuilt
+image. The reviewer command printed `verify: 64 records, 0 failing`. Standalone regeneration
+passed for all 61 functions with generated blocks. The two MTF failures and the unpruned
+`BZ2_blockSort` failure reproduced at the documented instructions.

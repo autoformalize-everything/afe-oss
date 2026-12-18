@@ -19,7 +19,9 @@
 > `prooflib-arm64` with `VDec`). The names in the statement below (`AbiCallOk`,
 > `CodeAtomLoaded`, `CallSpec.toAbiSpec`, `liftFn_abiCallOk_decompiled_noRelocs`) are unchanged;
 > `AGENTS.md` ("Moving to `d0650dd`") says what changed under them, and
-> `../trial/setup/prooflib.md` how the move went.
+> `../trial/setup/prooflib.md` how the move went. The Oracle builds from `../oracle` with its
+> own Lean 4.36 toolchain. `StrictFnSpecAt` and `StrictAbiCallOk` preserve the original contracts
+> in the proofs that relied on strict-only callee hypotheses.
 
 
 An experiment for WS6: the same function as the Lean bridge in PR #62 (`bridge/`) and the

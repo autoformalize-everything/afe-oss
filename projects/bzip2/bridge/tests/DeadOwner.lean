@@ -68,6 +68,21 @@ def mem (owner : Ptr) (live : Bool) (placedAt : Option Nat := none) : Mem :=
 /-- The address of the stream, object 0: the first object, at `addrBase`. -/
 def streamAt : Nat := (env false).addr (mem .null true) 0
 
+/-- End the original stream's lifetime before placing the copy at its address. The state points
+back to object 0, the dead original. The copy and state are objects 1 and 2. -/
+def reused : Mem :=
+  let base := (env false).addrBase
+  let setup : M Unit := do
+    let original ← Libc.mallocAt (Placement.reuse base) 80
+    Libc.free original
+    let copy ← Libc.mallocAt (Placement.reuse base) 80
+    let _ ← Libc.malloc 3200
+    let fixture := mem original true
+    modify fun m => (m.modify 1 fun o => { o with bytes := fixture[0]!.bytes }).modify 2
+      fun o => { o with bytes := fixture[1]!.bytes }
+    storePtr (.mem 2 0) (← gep copy [48]) 8
+  ((setup.run #[]).toOption.map Prod.snd).getD #[]
+
 /-- The status a run returns, if it does. -/
 def status (r : Except Stop (Bits 32 × Mem)) : Option Int :=
   match r with
@@ -88,11 +103,14 @@ def dead : String :=
 
 /-- The four lifted functions on the stream, object 0, with the quirk `cmpDeadPtr` set to `q`
 (`BZ2_bzCompress` with `BZ_RUN`). -/
-def compress (q : Bool) (m : Mem) := (Fn.BZ2_bzCompress.lifted (env q) 30 (.mem 0 0) 0).run m
-def compressEnd (q : Bool) (m : Mem) := (Fn.BZ2_bzCompressEnd.lifted (env q) 30 (.mem 0 0)).run m
-def decompress (q : Bool) (m : Mem) := (Fn.BZ2_bzDecompress.lifted (env q) 30 (.mem 0 0)).run m
-def decompressEnd (q : Bool) (m : Mem) :=
-  (Fn.BZ2_bzDecompressEnd.lifted (env q) 30 (.mem 0 0)).run m
+def compress (q : Bool) (m : Mem) (stream : Nat := 0) :=
+  (Fn.BZ2_bzCompress.lifted (env q) 30 (.mem stream 0) 0).run m
+def compressEnd (q : Bool) (m : Mem) (stream : Nat := 0) :=
+  (Fn.BZ2_bzCompressEnd.lifted (env q) 30 (.mem stream 0)).run m
+def decompress (q : Bool) (m : Mem) (stream : Nat := 0) :=
+  (Fn.BZ2_bzDecompress.lifted (env q) 30 (.mem stream 0)).run m
+def decompressEnd (q : Bool) (m : Mem) (stream : Nat := 0) :=
+  (Fn.BZ2_bzDecompressEnd.lifted (env q) 30 (.mem stream 0)).run m
 
 -- The owner is another live object, or null: `BZ_PARAM_ERROR`, with the quirk off or on.
 #guard status (compress false (mem (.mem 2 0) true)) == some (-2)
@@ -114,10 +132,10 @@ def decompressEnd (q : Bool) (m : Mem) :=
 #guard ubMsg (compressEnd false (mem (.mem 2 0) false)) == some dead
 #guard ubMsg (decompress false (mem (.mem 2 0) false)) == some dead
 #guard ubMsg (decompressEnd false (mem (.mem 2 0) false)) == some dead
-#guard ubMsg (compress false (mem (.mem 2 0) false (some streamAt))) == some dead
-#guard ubMsg (compressEnd false (mem (.mem 2 0) false (some streamAt))) == some dead
-#guard ubMsg (decompress false (mem (.mem 2 0) false (some streamAt))) == some dead
-#guard ubMsg (decompressEnd false (mem (.mem 2 0) false (some streamAt))) == some dead
+#guard ubMsg (compress false reused 1) == some dead
+#guard ubMsg (compressEnd false reused 1) == some dead
+#guard ubMsg (decompress false reused 1) == some dead
+#guard ubMsg (decompressEnd false reused 1) == some dead
 
 -- The quirk on, the dead owner at another address than the stream's: the check catches it.
 #guard status (compress true (mem (.mem 2 0) false (some (streamAt + 4096)))) == some (-2)
@@ -129,16 +147,16 @@ def decompressEnd (q : Bool) (m : Mem) :=
 
 -- The quirk on, the dead owner at the stream's address: the check passes, and the function goes
 -- on as for a state that is the stream's. `BZ_SEQUENCE_ERROR` for the two that start a sequence
--- (the state is idle), `BZ_OK` for the two that end it: `bzfree` frees the state (object 1).
-#guard status (compress true (mem (.mem 2 0) false (some streamAt))) == some (-1)
-#guard status (decompress true (mem (.mem 2 0) false (some streamAt))) == some (-1)
-#guard status (compressEnd true (mem (.mem 2 0) false (some streamAt))) == some 0
-#guard status (decompressEnd true (mem (.mem 2 0) false (some streamAt))) == some 0
-#guard (match compressEnd true (mem (.mem 2 0) false (some streamAt)) with
+-- (the state is idle), `BZ_OK` for the two that end it: `bzfree` frees the state (object 2).
+#guard status (compress true reused 1) == some (-1)
+#guard status (decompress true reused 1) == some (-1)
+#guard status (compressEnd true reused 1) == some 0
+#guard status (decompressEnd true reused 1) == some 0
+#guard (match compressEnd true reused 1 with
     | .ok (_, m) => some (m.map (·.live))
-    | .error _ => none) == some #[true, false, false]
-#guard (match decompressEnd true (mem (.mem 2 0) false (some streamAt)) with
+    | .error _ => none) == some #[false, true, false]
+#guard (match decompressEnd true reused 1 with
     | .ok (_, m) => some (m.map (·.live))
-    | .error _ => none) == some #[true, false, false]
+    | .error _ => none) == some #[false, true, false]
 
 end Bzip2.Bridge.DeadOwner

@@ -210,7 +210,7 @@ do after `free(a)`. A dead owner at the stream's address, which is what clang's 
 (its local `s` is the caller's `b`) and what an allocator that reuses freed memory does, passes the check, \
 and BZ2_bzCompressEnd goes on and frees the state and the workspaces the state names \
 (BZ2_bzCompressEnd_dead_owner_passes): the check cannot tell the copy from the original, which is the \
-hazard. bridge/fn/BZ2_bzCompressEnd/Example.lean:211-227 and bridge/tests/DeadOwner.lean run the lifted \
+hazard. bridge/fn/BZ2_bzCompressEnd/Example.lean and bridge/tests/DeadOwner.lean run the lifted \
 functions with the quirk off (the UB) and on, at another address and at the same one.
 
 In C: upstream built with gcc 12.2 and clang 14, at -O0 and -O2. After `free(a)` all four calls on the \

@@ -111,16 +111,16 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
 theorem gepL_St {H W P : Nat → Option Nat} (hlb : lb < m.size) (hol : ol.live = true) (lo k : Nat)
     (hk : lo + k ≤ LB.size) :
-    (gep (.mem lb (lo : Int)) [((k : Nat) : Int)]).run (St m lb ol LB H W P) =
-      .ok (.mem lb ((lo + k : Nat) : Int), St m lb ol LB H W P) := by
+    (gep (.mem lb (lo : Int)) [((k : Nat) : Int)]).run (St E m lb ol LB H W P) =
+      .ok (.mem lb ((lo + k : Nat) : Int), St E m lb ol LB H W P) := by
   rw [run_gep (St_lb (LB := LB) (H := H) (W := W) (P := P) hlb) hol
     (by simp [inbounds]; omega)]
   simp
 
 theorem storeL_St {H W P : Nat → Option Nat} (hlb : lb < m.size) (hol : ol.live = true)
     (how : ol.writable = true) (o : Nat) (ho : o < LB.size) (v : BitVec 8) :
-    (store (Bits.ofBitVec v) (.mem lb (o : Int)) 1).run (St m lb ol LB H W P) =
-      .ok ((), St m lb ol (LB.set! o (.val v)) H W P) := by
+    (store (Bits.ofBitVec v) (.mem lb (o : Int)) 1).run (St E m lb ol LB H W P) =
+      .ok ((), St E m lb ol (LB.set! o (.val v)) H W P) := by
   rw [run_store (St_lb (LB := LB) (H := H) (W := W) (P := P) hlb) hol how (by omega)
     (by simp; omega) (by simp), St_setL hlb]
   simp [encode, writeBytes]
@@ -135,10 +135,10 @@ theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32
       ∃ c ≤ 2 * d + 1, ∀ fuel,
         (Step.run (step E) (fuel + c) (.bb272 (BitVec.ofNat 32 k) (BitVec.ofNat 32 j) a a15 a16
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) fl i)).run
-          (St m lb ol LB H W P) =
+          (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb282 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0) fl i (BitVec.ofNat 32 (walkLoop p j k).1))).run
-          (St m lb ol LB H W P) := by
+          (St E m lb ol LB H W P) := by
   intro d
   induction d using Nat.strong_induction_on with
   | _ d ih =>
@@ -168,10 +168,10 @@ theorem blk269 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : 
     (hc : c + 1 ≤ α) (hα : α < 2 ^ 31) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb269 (flag8 fl) (BitVec.ofNat 32 (c + 1)) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-        (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+        (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb272 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 0) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
-        (flag8 fl) (BitVec.ofNat 32 (c + 1)))).run (St m lb ol LB H W P) := by
+        (flag8 fl) (BitVec.ofNat 32 (c + 1)))).run (St E m lb ol LB H W P) := by
   simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb269,
     sle_ofNat32 (c + 1) α (by omega) hα, hc, decide_true,
     ↓reduceIte, run_pure]
@@ -185,11 +185,11 @@ theorem blk282 (lo : Nat) (a15 : BitVec 32) (H W P : Nat → Option Nat) (mx c d
     (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb282 (.mem lb (lo : Int)) a15 (BitVec.ofNat 32 mx)
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (flag8 fl)
-        (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 d))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 d))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb269 (flag8 (if mx < d then true else fl))
         (BitVec.ofNat 32 (c + 1 + 1)) (.mem lb (lo : Int)) a15 (BitVec.ofNat 32 mx)
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol (LB.set! (lo + c) (.val (BitVec.ofNat 8 d))) H W P) := by
+        (St E m lb ol (LB.set! (lo + c) (.val (BitVec.ofNat 8 d))) H W P) := by
   by_cases hm : mx < d
   · simp only [bits_simp, Bits.run_index, Bits.run_select, run_bind, run_step_succ, step,
     bb282,run_pure, setWidth_ofNat32,
@@ -227,11 +227,11 @@ theorem lengths_loop (lo : Nat) (H W P : Nat → Option Nat) (mx α N : Nat) (p 
         (Step.run (step E) (fuel + k) (.bb269 (flag8 fl) (BitVec.ofNat 32 (c + 1))
           (.mem lb (lo : Int)) (BitVec.ofNat 32 α) (BitVec.ofNat 32 mx) (.mem m.size 0)
           (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-          (St m lb ol (putLens LB0 lo L c) H W P) =
+          (St E m lb ol (putLens LB0 lo L c) H W P) =
         (Step.run (step E) fuel (.bb292 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
           (flag8 ((List.range' (c + 1) r).foldl (lengthStep p mx) (L, fl)).2))).run
-          (St m lb ol (putLens LB0 lo ((List.range' (c + 1) r).foldl (lengthStep p mx)
+          (St E m lb ol (putLens LB0 lo ((List.range' (c + 1) r).foldl (lengthStep p mx)
             (L, fl)).1 α) H W P) := by
   intro r
   induction r with

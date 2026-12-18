@@ -46,7 +46,8 @@ variable (E : Env) {m : Mem} {kb ob kq oq kd od : Nat} {obk obq obd : Obj} {bloc
 at most `17 * (nblock / 8) + 49` blocks, such that for every `fuel` the lifted function run
 with `fuel + k` returns the Oracle's answer (1 for "greater", 0 for not) and leaves the memory
 `m` with only the budget's four bytes changed, to the Oracle's budget. -/
-theorem mainGtU_refines (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i2 budget) :
+theorem mainGtU_refines (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i2 budget)
+    (_hstack : StackRoom E m 0) :
     ∃ k, k ≤ 17 * (n / 8) + 49 ∧ ∀ fuel,
       (lifted E (fuel + k) (BitVec.ofNat 32 i1) (BitVec.ofNat 32 i2) (.mem kb ob) (.mem kq oq)
           (BitVec.ofNat 32 n) (.mem kd od)).run m =
@@ -72,7 +73,7 @@ is right for `Spec.Bwt`'s order of the rotations of `w` (`Spec.Bwt.le`, on
 rotation at `x` is not above the one at `y`; the budget is not raised. -/
 theorem mainGtU_correct (w : ByteArray) (x y d : Nat)
     (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant w.size (x + d) (y + d) budget)
-    (hw : 10000 ≤ w.size) (hext : Ext w block) (hq : QuadOk w quadrant) (hx : x < w.size)
+    (hstack : StackRoom E m 0) (hw : 10000 ≤ w.size) (hext : Ext w block) (hq : QuadOk w quadrant) (hx : x < w.size)
     (hy : y < w.size) (hd : d ≤ 15) (hpre : pre w d x = pre w d y) :
     (∃ k, k ≤ 17 * (w.size / 8) + 49 ∧ ∀ fuel,
       (lifted E (fuel + k) (BitVec.ofNat 32 (x + d)) (BitVec.ofNat 32 (y + d)) (.mem kb ob)
@@ -89,7 +90,7 @@ theorem mainGtU_correct (w : ByteArray) (x y d : Nat)
   obtain ⟨h1, h2, h3⟩ :=
     Bzip2.Proofs.Compress.MainSort.Gt.gt_sound w block quadrant x y d budget hw hext hq hx hy hd
       hpre
-  refine ⟨mainGtU_refines E h, fun hb => ?_, fun hb => ?_, h3⟩
+  refine ⟨mainGtU_refines E h hstack, fun hb => ?_, fun hb => ?_, h3⟩
   · unfold Bzip2.Spec.Bwt.le
     rw [Bzip2.Proofs.Compress.Fallback.Sort.key_rotation,
       Bzip2.Proofs.Compress.Fallback.Sort.key_rotation]
@@ -104,11 +105,11 @@ theorem mainGtU_correct (w : ByteArray) (x y d : Nat)
 /-- `entry`, as `Env.call` runs it, with the arguments of a call that meets `Hyps` and at least
 `fuelBound` fuel: `mainGtU_refines`'s result. -/
 theorem entry_run (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 i2 budget)
-    (fuel : Nat) (hf : fuelBound ≤ fuel) :
+    (hstack : StackRoom E m 0) (fuel : Nat) (hf : fuelBound ≤ fuel) :
     (entry E fuel (callArgs kb ob kq oq kd od n i1 i2)).run m =
       .ok (.int 8 (ret8 (gt block quadrant n i1 i2 budget).1),
         withBudget m kd od obd (gt block quadrant n i1 i2 budget).2) := by
-  obtain ⟨k, hk, hkf⟩ := mainGtU_refines E h
+  obtain ⟨k, hk, hkf⟩ := mainGtU_refines E h hstack
   have hn := h.n_lt
   have e := hkf (fuel - k)
   rw [show fuel - k + k = fuel by unfold fuelBound at hf; omega] at e
@@ -116,13 +117,13 @@ theorem entry_run (h : Hyps m kb ob kq oq kd od obk obq obd block quadrant n i1 
 
 /-- **`entry` meets `Spec`** (`Spec.lean`, what a caller may assume of `E.call "mainGtU"`), in
 any `Env`, given at least `fuelBound` fuel. -/
-theorem entry_spec (fuel : Nat) (hf : fuelBound ≤ fuel) : Spec (entry E fuel) := by
-  rintro args m ⟨kb, ob, kq, oq, kd, od, obk, obq, obd, block, quadrant, n, i1, i2, budget, rfl,
-    h⟩
-  refine ⟨_, _, entry_run E h fuel hf, ?_⟩
+theorem entry_spec (fuel : Nat) (hf : fuelBound ≤ fuel) : Spec E (entry E fuel) := by
+  rintro args m hstack ⟨kb, ob, kq, oq, kd, od, obk, obq, obd, block, quadrant, n, i1, i2, budget,
+    rfl, h⟩
+  refine ⟨_, _, entry_run E h hstack fuel hf, ?_⟩
   intro kb' ob' kq' oq' kd' od' obk' obq' obd' block' quadrant' n' i1' i2' budget' hargs h'
-  have e := entry_run E h' fuel hf
-  rw [← hargs, entry_run E h fuel hf] at e
+  have e := entry_run E h' hstack fuel hf
+  rw [← hargs, entry_run E h hstack fuel hf] at e
   simp only [Except.ok.injEq, Prod.mk.injEq] at e
   exact ⟨e.1, e.2⟩
 

@@ -48,10 +48,10 @@ theorem up_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option Na
       ∃ k ≤ 2 * zz, ∃ H' : Nat → Option Nat, (∀ j, j ≤ n → H' j = (ures w tmp hh zz).1[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb55 (BitVec.ofNat 32 zz) a a15 a16
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x19 i49
-          (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+          (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb75 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0) x19 i49 (BitVec.ofNat 32 tmp)
-          (BitVec.ofNat 32 (ures w tmp hh zz).2))).run (St m lb ol LB H' W P) := by
+          (BitVec.ofNat 32 (ures w tmp hh zz).2))).run (St E m lb ol LB H' W P) := by
   intro zz
   induction zz using Nat.strong_induction_on with
   | _ zz ih =>
@@ -114,11 +114,11 @@ theorem down1_child (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (H W P : Nat → Opt
     (hs : Small hh n N) (hH : ∀ j, j ≤ n → H j = some hh[j]!) (h2 : zz * 2 ≤ n) :
     ∃ k ≤ 3, ∀ fuel, (Step.run (step E) (fuel + k) (.bb97 (BitVec.ofNat 32 zz) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88
-        (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb120 (BitVec.ofNat 32 (minChild hh w n zz)) a a15
         a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88
         (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp) (BitVec.ofNat 32 zz))).run
-        (St m lb ol LB H W P) := by
+        (St E m lb ol LB H W P) := by
   have hnz : ¬ n < zz * 2 := by omega
   by_cases hlt : zz * 2 < n
   · have hq1 := hs (zz * 2 + 1) (by omega)
@@ -167,10 +167,10 @@ theorem down1_loop (a : Ptr) (a15 a16 x04 i88 : BitVec 32) (W P : Nat → Option
       ∃ k ≤ 5 * d + 4, ∃ H' : Nat → Option Nat, (∀ j, j ≤ n → H' j = (dres w n tmp hh zz).1[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb97 (BitVec.ofNat 32 zz) a a15 a16
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88
-          (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+          (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb138 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0) x04 i88 (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp)
-          (BitVec.ofNat 32 (dres w n tmp hh zz).2))).run (St m lb ol LB H' W P) := by
+          (BitVec.ofNat 32 (dres w n tmp hh zz).2))).run (St E m lb ol LB H' W P) := by
   intro d
   induction d using Nat.strong_induction_on with
   | _ d ih =>
@@ -238,10 +238,10 @@ theorem up2_loop (a : Ptr) (a15 a16 x19 i49 : BitVec 32) (W P : Nat → Option N
       ∃ k ≤ 2 * zz, ∃ H' : Nat → Option Nat, (∀ j, j ≤ n → H' j = (ures w tmp hh zz).1[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb242 (BitVec.ofNat 32 zz) a a15 a16
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x19 i49
-          (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+          (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb262 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0) x19 i49 (BitVec.ofNat 32 tmp)
-          (BitVec.ofNat 32 (ures w tmp hh zz).2))).run (St m lb ol LB H' W P) := by
+          (BitVec.ofNat 32 (ures w tmp hh zz).2))).run (St E m lb ol LB H' W P) := by
   intro zz
   induction zz using Nat.strong_induction_on with
   | _ zz ih =>
@@ -304,11 +304,11 @@ theorem down2_child (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (H W P : Nat �
     (hs : Small hh n N) (hH : ∀ j, j ≤ n → H j = some hh[j]!) (h2 : zz * 2 ≤ n) :
     ∃ k ≤ 3, ∀ fuel, (Step.run (step E) (fuel + k) (.bb151 (BitVec.ofNat 32 zz) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88 i142
-        (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb174 (BitVec.ofNat 32 (minChild hh w n zz)) a a15
         a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88 i142
         (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp) (BitVec.ofNat 32 zz))).run
-        (St m lb ol LB H W P) := by
+        (St E m lb ol LB H W P) := by
   have hnz : ¬ n < zz * 2 := by omega
   by_cases hlt : zz * 2 < n
   · have hq1 := hs (zz * 2 + 1) (by omega)
@@ -357,10 +357,10 @@ theorem down2_loop (a : Ptr) (a15 a16 x04 i88 i142 : BitVec 32) (W P : Nat → O
       ∃ k ≤ 5 * d + 4, ∃ H' : Nat → Option Nat, (∀ j, j ≤ n → H' j = (dres w n tmp hh zz).1[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb151 (BitVec.ofNat 32 zz) a a15 a16
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) x04 i88 i142
-          (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St m lb ol LB H W P) =
+          (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb192 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0) x04 i88 i142 (BitVec.ofNat 32 n) (BitVec.ofNat 32 tmp)
-          (BitVec.ofNat 32 (dres w n tmp hh zz).2))).run (St m lb ol LB H' W P) := by
+          (BitVec.ofNat 32 (dres w n tmp hh zz).2))).run (St E m lb ol LB H' W P) := by
   intro d
   induction d using Nat.strong_induction_on with
   | _ d ih =>

@@ -183,6 +183,13 @@ theorem ub (w : String) : StackNeutral E P (Bzip2.Bridge.ub w : M α) := by
 
 theorem throw_ub (w : String) : StackNeutral E P (throw (Stop.ub w) : M α) := ub w
 
+/-- `exit` ends the run: a stop that is not `Stop.stack`, and it never returns. -/
+theorem throw_exit (status : Int) : StackNeutral E P (throw (Stop.exit status) : M α) := by
+  intro m _
+  refine ⟨fun h => ?_, fun r m' h => ?_⟩
+  · cases h
+  · cases h
+
 theorem get : StackNeutral E (fun _ => True) (get : M Mem) := by
   intro m _
   refine ⟨(by rw [run_get]; intro h; cases h), fun r m' h => ?_⟩
@@ -821,5 +828,31 @@ theorem StackWithin.bound {d : Nat} {x : M α} (h : StackWithin E d (fun _ => Tr
   exact ⟨h1, fun r m' hr => (h2 r m' hr).2.stackUse⟩
 
 end Grows
+
+/-! ### Environments whose calls fit -/
+
+/-- Neutrality depends on the `Env` only through its stack: an `Env` with the same `stack` has it
+too. -/
+theorem StackNeutral.of_stack_eq {E E' : Env} (h : E.stack = E'.stack) {α : Type} {P : α → Prop}
+    {x : M α} (hx : StackNeutral E P x) : StackNeutral E' P x :=
+  StackNeutral.intro fun m hm => hx.apply (by unfold StackRoom at *; rw [h]; exact hm)
+
+/-- The calls of `E` to the functions `P` names fit when each is neutral: from a memory with room,
+it never stops with `Stop.stack`, and where it returns, the live stack objects are the ones it
+started with. A function with a bound of 0 (its `<f>_stack` theorem, which is neutral by
+`entry_neutral`) is such a call, and so is an environment's stub that does not touch the stack. -/
+theorem Env.CallsFit.of_neutral {E : Env} {P : String → Prop}
+    (h : ∀ f, P f → ∀ args, StackNeutral E (fun _ => True) (E.call f args)) : E.CallsFit P :=
+  fun f hf args _ hm =>
+    let h' := (h f hf args).apply hm
+    ⟨h'.1, fun r m' hr => (h'.2 r m' hr).2⟩
+
+/-- The calls of `E` to the functions `P` names fit when none stops with `Stop.stack` and none
+changes the memory it returns (a stub for a library function that only returns a value). -/
+theorem Env.CallsFit.of_unchanged {E : Env} {P : String → Prop}
+    (hs : ∀ f, P f → ∀ args m, (E.call f args).run m ≠ .error .stack)
+    (hm : ∀ f, P f → ∀ args m r m', (E.call f args).run m = .ok (r, m') → m' = m) :
+    E.CallsFit P :=
+  fun f hf args m _ => ⟨hs f hf args m, fun r m' hr => hm f hf args m r m' hr ▸ Mem.Same.refl m⟩
 
 end Bzip2.Bridge

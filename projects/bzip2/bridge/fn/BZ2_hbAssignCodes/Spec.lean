@@ -15,8 +15,9 @@ object, the `EState`. So the arrays here are anywhere inside any objects:
 * `length` is byte `lo` of object `lb`, possibly the same object, and its `alphaSize` bytes from
   there hold the lengths `L` (so `alphaSize = L.size`, as in `trial/oracle-map.tsv`).
 
-`putSlots` describes the code object after the call; `Spec` is what `E.call "BZ2_hbAssignCodes"`
-must do, proved of the lifted `entry` in `Proof.lean` (`entry_spec`).
+`putSlots` describes the code object after the call; `Spec E` is what `E.call "BZ2_hbAssignCodes"`
+must do, from a memory with room for the function's stack objects (`StackRoom E m 0`: it has
+none), proved of the lifted `entry` in `Proof.lean` (`entry_spec`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_hbAssignCodes
@@ -81,9 +82,11 @@ def Post (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
     r = .void ∧ m' = m.set! cb { oc with bytes := (putSlots oc.bytes co L.size
       (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx)) (fun i => (assignCodes L mn mx)[i]!)) }
 
-/-- What a caller may assume of `E.call "BZ2_hbAssignCodes"`. -/
-def Spec (call : List Val → M Val) : Prop :=
-  ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+/-- What a caller may assume of `E.call "BZ2_hbAssignCodes"`: from a memory with room for its
+stack objects (`StackRoom E m 0`: it has none). -/
+def Spec (E : Env) (call : List Val → M Val) : Prop :=
+  ∀ args m, StackRoom E m 0 → Pre args m →
+    ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
 
 /-! ## Reading the slots back -/
 

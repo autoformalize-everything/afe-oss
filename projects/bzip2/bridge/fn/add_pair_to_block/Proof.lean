@@ -349,7 +349,8 @@ returns without undefined behaviour, and the only changes to memory are those of
 `blockCRC` hold its block's size, its flags and its CRC; in the block, `block[i]` holds its
 block's byte `i` for `S.block.size ≤ i < (addPairToBlock S).block.size`. Every other byte of
 every object is unchanged (`est` and `blk` keep them). -/
-theorem add_pair_to_block_refines (h : Hyps E.glob m sb so bk bo os ob S c) :
+theorem add_pair_to_block_refines (h : Hyps E.glob m sb so bk bo os ob S c)
+    (_hroom : StackRoom E m 0) :
     ∃ k, k ≤ fuelBound ∧ ∀ fuel, (lifted E (fuel + k) (.mem sb so)).run m =
       .ok ((), (m.set! sb { os with bytes := (est os.bytes so
           (BitVec.ofNat 32 (addPairToBlock S).block.size)
@@ -375,7 +376,8 @@ of `len` more bytes `c`; the flags of `c`, and of `len - 4` when `len ≥ 4`, ar
 byte is unchanged. It chains `add_pair_to_block_refines` with
 `Proofs.Rle.Split.addPairToBlock_block`, `Proofs.Rle.Split.addPairToBlock_crc_inUse` and
 `Proofs.Crc.updateByte_eq_spec`. -/
-theorem add_pair_to_block_spec (h : Hyps E.glob m sb so bk bo os ob S c) :
+theorem add_pair_to_block_spec (h : Hyps E.glob m sb so bk bo os ob S c)
+    (hroom : StackRoom E m 0) :
     ∃ k, k ≤ fuelBound ∧ ∀ fuel, (lifted E (fuel + k) (.mem sb so)).run m =
       .ok ((), (m.set! sb { os with bytes := (est os.bytes so
           (BitVec.ofNat 32 (S.block.size + (Bzip2.Spec.Rle1.pair c S.len).length))
@@ -383,7 +385,7 @@ theorem add_pair_to_block_spec (h : Hyps E.glob m sb so bk bo os ob S c) :
           ((List.replicate S.len c.toBitVec).foldl Bzip2.Spec.Crc.crcUpdate S.crc.toBitVec)) }).set!
         bk { ob with bytes := (blk ob.bytes bo S.block.size
           (S.block.data.toList ++ Bzip2.Spec.Rle1.pair c S.len)) }) := by
-  obtain ⟨k, hk, hrun⟩ := add_pair_to_block_refines E h
+  obtain ⟨k, hk, hrun⟩ := add_pair_to_block_refines E h hroom
   refine ⟨k, hk, fun fuel => ?_⟩
   rw [hrun fuel, apb_size S c h.ch_eq, pair_length,
     (Bzip2.Proofs.Rle.Split.addPairToBlock_crc_inUse S c h.ch_eq).1, foldl_updateByte,

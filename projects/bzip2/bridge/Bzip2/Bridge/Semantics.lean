@@ -438,9 +438,9 @@ structure Env where
   stack : Nat := 8 * 2 ^ 20
   /-- Where `alloca` puts a stack object, given the memory before it: chosen by the `Env`, recorded
   in the object (`Obj.addr`) and kept after the object dies. The placement must give a legal address
-  (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within `stack`, whatever
-  the heap holds (`Placement.StackLegal`, `Proofs/Layout.lean`): the stack's room is the `Env`'s to
-  provide. `alloca` does not check it, so a theorem needs nothing of the placement but the room
+  (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within `stack`,
+  whatever the heap holds (`Placement.StackLegal`, `Proofs/Layout.lean`): the stack's room is the
+  `Env`'s to provide. `alloca` does not check it, so a theorem needs nothing of the placement but the room
   (`StackRoom`), and holds for every placement. The default is `Placement.lifo`. -/
   stackPlace : Placement := Placement.lifo
 
@@ -483,10 +483,13 @@ def Mem.addrOf (base : Nat) (m : Mem) (b : Nat) : Nat :=
 /-- The address of object `b` in `m`, from `E.addrBase`. -/
 def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat := Mem.addrOf E.addrBase m b
 
-/-- **Room for `X` more bytes of stack objects** in `m`: what the live ones take, and `X`, are within
-`E.stack`. A function that needs at most `X` bytes of stack never stops with `Stop.stack` when
+/-- **Room for `X` more bytes of stack objects** in `m`: what the live ones take, and `X`, are
+within `E.stack`. A function that needs at most `X` bytes of stack never stops with `Stop.stack` when
 called with `StackRoom E m X` (its `<f>_stack` theorem). -/
 def StackRoom (E : Env) (m : Mem) (X : Nat) : Prop := Mem.stackUse m + X ≤ E.stack
+
+instance (E : Env) (m : Mem) (X : Nat) : Decidable (StackRoom E m X) :=
+  inferInstanceAs (Decidable (Mem.stackUse m + X ≤ E.stack))
 
 /-- **The calls of `E` to the functions `P` names use no stack of the semantics' objects.** The
 bound of a function (`<f>_stack`) counts the stack objects of its own code; a call hands control to
@@ -495,8 +498,8 @@ caller's `X` includes it). `CallsFit E P` is what a caller's `<f>_stack` theorem
 callee whose bound is 0, the code outside the library and the library functions that allocate no
 stack object alike: with room (`StackRoom E m 0`) a call to `f` with `P f` never stops with
 `Stop.stack`, and when it returns, the memory has every object it had and the live stack objects
-are the ones it started with (`Mem.Same`). Nothing in `E.call` makes this true, so a theorem about a function that makes calls states
-it; the theorems of a function that makes none do not. -/
+are the ones it started with (`Mem.Same`). Nothing in `E.call` makes this true, so a theorem about
+a function that makes calls states it; the theorems of a function that makes none do not. -/
 def Env.CallsFit (E : Env) (P : String → Prop) : Prop :=
   ∀ f, P f → ∀ (args : List Val) (m : Mem), StackRoom E m 0 →
     (E.call f args).run m ≠ .error .stack ∧
@@ -684,7 +687,8 @@ was). If the live stack objects and this one would take more than `E.stack`, the
 def alloca (E : Env) (n : Nat) : M Ptr := do
   let m ← get
   if Mem.stackUse m + Mem.reserve n ≤ E.stack then
-    set (m.push { bytes := Array.replicate n .undef, kind := .stack, addr := some (E.stackPlace m n) })
+    set (m.push
+      { bytes := Array.replicate n .undef, kind := .stack, addr := some (E.stackPlace m n) })
     pure (.mem m.size 0)
   else throw .stack
 

@@ -16,7 +16,8 @@ open Bzip2.Bridge
 
 /-- Three blocks suffice on both paths. The result and final memory are independent of
 the extra fuel. -/
-theorem myfeof_returns (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m) :
+theorem myfeof_returns (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m)
+    (_hroom : StackRoom E m 0) :
     ∃ r m', Post E f m r m' ∧ ∀ fuel, (lifted E (fuel + 3) f).run m = .ok (r, m') := by
   obtain ⟨x, m₁, hm, hget, hput⟩ := hc
   have heq : Bits.eq x (Bits.ofBitVec (BitVec.ofInt 32 (-1))) =
@@ -34,15 +35,16 @@ theorem myfeof_returns (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m) :
     rfl
 
 /-- L1 safety and termination for any stream and memory satisfying the stdio assumptions. -/
-theorem myfeof_safe (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m) :
+theorem myfeof_safe (E : Env) (m : Mem) (f : Ptr) (hc : Callees E f m)
+    (hroom : StackRoom E m 0) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) f).run m = .ok (r, m') := by
-  obtain ⟨r, m', _, hrun⟩ := myfeof_returns E m f hc
+  obtain ⟨r, m', _, hrun⟩ := myfeof_returns E m f hc hroom
   exact ⟨3, fun fuel => ⟨r, m', hrun fuel⟩⟩
 
 /-- The lifted entry point meets the caller's specification with at least three blocks. -/
 theorem entry_spec (E : Env) (fuel : Nat) (hfuel : 3 ≤ fuel) : Spec E (entry E fuel) := by
-  intro f m hc
-  obtain ⟨r, m', hpost, hrun⟩ := myfeof_returns E m f hc
+  intro f m hroom hc
+  obtain ⟨r, m', hpost, hrun⟩ := myfeof_returns E m f hc hroom
   refine ⟨r, m', ?_, hpost⟩
   rw [← Nat.sub_add_cancel hfuel]
   simp only [entry, Val.asPtr, pure_bind, StateT.run_bind, hrun]

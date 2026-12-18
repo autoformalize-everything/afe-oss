@@ -153,7 +153,7 @@ structure Callees (E : Env) (Io : Mem → Prop) (arg : BitVec 32) : Prop where
   /-- `BZ2_bzlibVersion` meets the spec its own task proved of its lifted code
   (`fn/BZ2_bzlibVersion/Spec.lean`, `entry_spec`): called with no arguments it returns the address
   of `BZ_VERSION`'s literal, `E.glob "bzlib.c:.str.5"`, and changes no memory. -/
-  version : Fn.BZ2_bzlibVersion.Spec E.glob (E.call "BZ2_bzlibVersion")
+  version : Fn.BZ2_bzlibVersion.Spec E (E.call "BZ2_bzlibVersion")
   /-- The first `fprintf` (`bzlib.c:43-54`): called as the code calls it, on the stream `stderr`
   holds, with the report's format string `bzlib.c:.str`, `errcode` and `BZ_VERSION`'s address,
   from a memory that has `Io` and where `stderr` holds a stream, it returns an `int`, and the
@@ -197,9 +197,9 @@ blocks of fuel or more: no undefined behaviour, and the run stops with the proce
 status 3. With `errcode = 1007` it passes through `bb`, `bb4` and `bb7`; otherwise through `bb`
 and `bb7`. -/
 theorem assertHFail_exits (E : Env) (Io : Mem → Prop) (arg : BitVec 32) (hc : Callees E Io arg)
-    (m : Mem) (s : Ptr) (hio : Io m) (hs : StderrHolds E.glob m s) (fuel : Nat) :
-    (lifted E (fuel + 3) arg).run m = .error (.exit 3) := by
-  obtain ⟨r, m0, hr, hr0, hm0⟩ := hc.version [] m rfl
+    (m : Mem) (s : Ptr) (hio : Io m) (hs : StderrHolds E.glob m s) (hroom : StackRoom E m 0)
+    (fuel : Nat) : (lifted E (fuel + 3) arg).run m = .error (.exit 3) := by
+  obtain ⟨r, m0, hr, hr0, hm0⟩ := hc.version [] m hroom rfl
   rw [hr0, hm0] at hr
   obtain ⟨v, m1, h1, next⟩ := hc.fprintf1 m s hio hs
   unfold lifted
@@ -223,9 +223,9 @@ theorem assertHFail_exits (E : Env) (Io : Mem → Prop) (arg : BitVec 32) (hc : 
 `assertHFail_exits`, there is a fuel `k` (3 blocks) from which on the run ends with `exit(3)`, with
 no undefined behaviour. -/
 theorem assertHFail_safe (E : Env) (Io : Mem → Prop) (arg : BitVec 32) (hc : Callees E Io arg)
-    (m : Mem) (s : Ptr) (hio : Io m) (hs : StderrHolds E.glob m s) :
+    (m : Mem) (s : Ptr) (hio : Io m) (hs : StderrHolds E.glob m s) (hroom : StackRoom E m 0) :
     ∃ k, ∀ fuel, (lifted E (fuel + k) arg).run m = .error (.exit 3) :=
-  ⟨3, assertHFail_exits E Io arg hc m s hio hs⟩
+  ⟨3, assertHFail_exits E Io arg hc m s hio hs hroom⟩
 
 /-! ## Without `stderr` -/
 
@@ -239,8 +239,8 @@ theorem globalAddr_stderr (ext : String → Ptr) :
 test, whose `ext` makes every C library global null (`bridge/tests/RunLibrary.lean`), the run
 is undefined behaviour at its first instruction, the load of `stderr`, whatever the callees and
 the memory. -/
-theorem assertHFail_stderr_null (E : Env) (arg : BitVec 32) (m : Mem) (fuel : Nat)
-    (h : E.glob "stderr" = .null) :
+theorem assertHFail_stderr_null (E : Env) (arg : BitVec 32) (m : Mem) (_hroom : StackRoom E m 0)
+    (fuel : Nat) (h : E.glob "stderr" = .null) :
     (lifted E (fuel + 1) arg).run m = .error (.ub "access through the null pointer") := by
   unfold lifted
   rw [run_step_succ]

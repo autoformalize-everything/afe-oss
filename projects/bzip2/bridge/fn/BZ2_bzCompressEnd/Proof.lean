@@ -63,7 +63,7 @@ private theorem store_state_null {m : Mem} {d : Layout} {obj : Obj}
 
 /-- Each parameter error returns `BZ_PARAM_ERROR` and preserves memory. -/
 theorem BZ2_bzCompressEnd_param_error (E : Env) {m : Mem} {arg : Ptr}
-    (h : BadParameter m arg) (fuel : Nat) :
+    (h : BadParameter m arg) (_hs : StackRoom E m 0) (fuel : Nat) :
     (lifted E (fuel + 4) arg).run m = .ok (BitVec.ofInt 32 (-2), m) := by
   cases h with
   | nullStream =>
@@ -260,7 +260,8 @@ private theorem view_close {E : Env} {a : Allocator} {s : AllocatorState} {d : L
 /-- The lift returns `BZ_OK` with the exact memory from the callback effects and null store.
 With all three workspaces present, its new allocation state refines the Oracle. -/
 theorem BZ2_bzCompressEnd_refines (E : Env) {d : Layout} {a : Allocator} {s : AllocatorState}
-    (h : ClosePre d a s) (hfree : TeardownSpec E d a s) (fuel : Nat) :
+    (h : ClosePre d a s) (hfree : TeardownSpec E d a s) (_hs : StackRoom E s.memory 0)
+    (fuel : Nat) :
     (lifted E (fuel + 11) d.arg).run s.memory = .ok (0, (d.closedState a s).memory) ∧
       a.Represents (d.closedState a s) ∧
       (HasWorkspaces d → ∀ state : State, (d.closedState a s).view = close state s.view) :=
@@ -270,12 +271,12 @@ theorem BZ2_bzCompressEnd_refines (E : Env) {d : Layout} {a : Allocator} {s : Al
 /-- Callers can use the contract at any fuel budget of at least eleven blocks. -/
 theorem entry_spec (E : Env) (fuel : Nat) (hf : 11 ≤ fuel) : Spec E (entry E fuel) := by
   constructor
-  · intro m arg h
-    have e := BZ2_bzCompressEnd_param_error E h (fuel - 4)
+  · intro m arg hs h
+    have e := BZ2_bzCompressEnd_param_error E h hs (fuel - 4)
     rw [show fuel - 4 + 4 = fuel by omega] at e
     simp only [entry, Val.asPtr, run_bind, run_pure, e]
-  · intro d a s h hfree
-    obtain ⟨e, hpost⟩ := BZ2_bzCompressEnd_refines E h hfree (fuel - 11)
+  · intro d a s hs h hfree
+    obtain ⟨e, hpost⟩ := BZ2_bzCompressEnd_refines E h hfree hs (fuel - 11)
     rw [show fuel - 11 + 11 = fuel by omega] at e
     refine ⟨?_, hpost⟩
     simp only [entry, Val.asPtr, run_bind, run_pure, e]
@@ -294,7 +295,7 @@ stream's, the function returns `BZ_PARAM_ERROR` and leaves memory as it was (a c
 different addresses, `bzlib.c:474`). The same call is undefined behaviour without the quirk
 (`Example.lean`). -/
 theorem BZ2_bzCompressEnd_param_error_dead_owner (E : Env) (hq : E.quirks.cmpDeadPtr = true)
-    {m : Mem} {arg : Ptr} (h : BadParameterDead E m arg) (fuel : Nat) :
+    {m : Mem} {arg : Ptr} (h : BadParameterDead E m arg) (_hs : StackRoom E m 0) (fuel : Nat) :
     (lifted E (fuel + 4) arg).run m = .ok (BitVec.ofInt 32 (-2), m) := by
   cases h with
   | deadOwner ho hp hs hb hdead hdiff =>
@@ -393,7 +394,8 @@ in turn), stores null in the stream's `state` field, and returns `BZ_OK`. This i
 the quirk: the owner is a different object, and the library cannot tell. -/
 theorem BZ2_bzCompressEnd_dead_owner_passes (E : Env) (hq : E.quirks.cmpDeadPtr = true)
     {d : Layout} {a : Allocator} {s : AllocatorState} {owner : Ptr}
-    (h : ClosePreDead E d a s owner) (hfree : TeardownSpec E d a s) (fuel : Nat) :
+    (h : ClosePreDead E d a s owner) (hfree : TeardownSpec E d a s)
+    (_hs : StackRoom E s.memory 0) (fuel : Nat) :
     owner ≠ d.arg ∧
       (lifted E (fuel + 11) d.arg).run s.memory = .ok (0, (d.closedState a s).memory) ∧
       a.Represents (d.closedState a s) ∧

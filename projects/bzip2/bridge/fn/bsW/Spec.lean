@@ -6,9 +6,10 @@ import fn.bsW.Proof
 `bsW (s, n, v)` is called by `bsPutUInt32` (`compress.c:85-88`), `bsPutUChar` (`compress.c:96`),
 `sendMTFValues` (`compress.c:505-586`) and `BZ2_compressBlock` (`compress.c:648`, `650`), each
 with the `EState` pointer it was given; their lifted code passes
-`[.ptr arg, .int 32 n, .int 32 v]`. `Spec call` says what `E.call "bsW"` must do: called with
-`callArgs sb so n v` on a memory that meets `Hyps` for some writer `(Z, buff, live)`, it returns
-`void` and leaves `after`, the memory of `bsW_refines`. `entry_spec`: the lifted `entry` meets
+`[.ptr arg, .int 32 n, .int 32 v]`. `Spec E call` says what `E.call "bsW"` must do: called with
+`callArgs sb so n v` on a memory that meets `Hyps` for some writer `(Z, buff, live)` and has room
+for the function's stack objects (`StackRoom E m 0`: it has none), it returns `void` and leaves
+`after`, the memory of `bsW_refines`. `entry_spec`: the lifted `entry` meets
 it, with `fuelBound` (11) blocks of fuel or more.
 
 `Post` holds for every reading of the arguments and the memory that meets `Hyps`: the run is one
@@ -61,42 +62,46 @@ def Post (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
       r = .void ∧ m' = after m sb so zb zo os oz Z buff live n v
 
 /-- What a caller may assume of `E.call "bsW"`. -/
-def Spec (call : List Val → M Val) : Prop :=
-  ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+def Spec (E : Env) (call : List Val → M Val) : Prop :=
+  ∀ args m, StackRoom E m 0 → Pre args m →
+    ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
 
 section
 variable {m : Mem} {sb so zb zo : Nat} {os oz : Obj} {Z : List UInt8} {buff : BitVec 32}
   {live n : Nat} {v : UInt32}
 
 /-- `bsW_refines`'s memory is `after`. -/
-theorem run_after (E : Env) (h : Hyps m sb so zb zo os oz Z buff live n v) :
+theorem run_after (E : Env) (h : Hyps m sb so zb zo os oz Z buff live n v)
+    (hstack : StackRoom E m 0) :
     ∃ k, k ≤ fuelBound ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem sb so) (BitVec.ofNat 32 n) v.toBitVec).run m =
         .ok ((), after m sb so zb zo os oz Z buff live n v) := by
-  obtain ⟨k, hk, m', Z', buff', live', hrun, hZ', hbuff', hlive', hm', -, -⟩ := bsW_refines E h
+  obtain ⟨k, hk, m', Z', buff', live', hrun, hZ', hbuff', hlive', hm', -, -⟩ :=
+    bsW_refines E h hstack
   subst hZ' hbuff' hlive' hm'
   exact ⟨k, hk, hrun⟩
 
 /-- `entry`, as `Env.call` runs it, with the arguments of a call that meets `Hyps` and at least
 `fuelBound` fuel: `bsW_refines`'s result. -/
-theorem entry_run (E : Env) (h : Hyps m sb so zb zo os oz Z buff live n v) (fuel : Nat)
-    (hfuel : fuelBound ≤ fuel) :
+theorem entry_run (E : Env) (h : Hyps m sb so zb zo os oz Z buff live n v)
+    (hstack : StackRoom E m 0) (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
     (entry E fuel (callArgs sb so n v)).run m =
       .ok (.void, after m sb so zb zo os oz Z buff live n v) := by
-  obtain ⟨k, hk, hkf⟩ := run_after E h
+  obtain ⟨k, hk, hkf⟩ := run_after E h hstack
   have e := hkf (fuel - k)
   rw [show fuel - k + k = fuel by omega] at e
   simp only [entry, callArgs, Val.asPtr, Val.asInt, dite_true, pure_bind, run_bind, e, run_pure]
 
 /-- **`entry` meets `Spec`** (what a caller may assume of `E.call "bsW"`), in any `Env`, given at
 least `fuelBound` fuel. -/
-theorem entry_spec (E : Env) (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec (entry E fuel) := by
-  rintro args m ⟨sb, so, zb, zo, os, oz, Z, buff, live, n, v, rfl, h⟩
-  refine ⟨.void, _, entry_run E h fuel hfuel, ?_⟩
+theorem entry_spec (E : Env) (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
+    Spec E (entry E fuel) := by
+  rintro args m hstack ⟨sb, so, zb, zo, os, oz, Z, buff, live, n, v, rfl, h⟩
+  refine ⟨.void, _, entry_run E h hstack fuel hfuel, ?_⟩
   intro sb' so' zb' zo' os' oz' Z' buff' live' n' v' hargs h'
   refine ⟨rfl, ?_⟩
-  have e := entry_run E h' fuel hfuel
-  rw [← hargs, entry_run E h fuel hfuel] at e
+  have e := entry_run E h' hstack fuel hfuel
+  rw [← hargs, entry_run E h hstack fuel hfuel] at e
   simpa using e
 
 /-! ## Reading `after` -/

@@ -1,12 +1,13 @@
 import fn.BZ2_hbMakeCodeLengths.Lifted
 import fn.BZ2_hbMakeCodeLengths.Mem
+import Bzip2.Bridge.Proofs.Stack
 
 /-!
 # `BZ2_hbMakeCodeLengths`: the entry, the weights loop and the memory it leaves
 
 * `blk_entry`: the entry block's three `alloca`s (`heap`, `weight`, `parent`, `huffman.c:75-77`;
   `Lifted.lean`, block `bb`) push three stack objects with no defined bit; read as 32-bit words
-  (`alloca_arr`) the memory is then `St m lb ol ol.bytes H W P` with `H`, `W` and `P` all
+  (`alloca_arr`) the memory is then `St E m lb ol ol.bytes H W P` with `H`, `W` and `P` all
   `fun _ => none`.
 * `init_loop`: `for (i = 0; i < alphaSize; i++) weight[i+1] = (freq[i] == 0 ? 1 : freq[i]) << 8;`
   (`huffman.c:79-80`), `bb19` to `bb40`, sets word `j` of `weight` to `leafW F j` for
@@ -28,7 +29,7 @@ def FreqAt (o : Obj) (fo : Nat) (F : Array Nat) : Prop :=
 def leafW (F : Array Nat) (j : Nat) : Nat := (if F[j - 1]! == 0 then 1 else F[j - 1]!) <<< 8
 
 section
-variable {m : Mem} {lb : Nat} {ol : Obj} {H W P : Nat → Option Nat}
+variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {H W P : Nat → Option Nat}
 
 /-- Writing an object's own bytes back changes nothing. -/
 theorem St_self (hl : m[lb]? = some ol) :
@@ -50,13 +51,13 @@ theorem St_self (hl : m[lb]? = some ol) :
 /-- `&freq[k]` (`huffman.c:80`), before `len` is written. -/
 theorem gepF_St {fb fo : Nat} {ofr : Obj} (hl : m[lb]? = some ol) (hf : m[fb]? = some ofr)
     (hfl : ofr.live = true) (k : Nat) (hk : fo + 4 * k ≤ ofr.bytes.size) :
-    (gep (.mem fb (fo : Int)) [(k : Int) * 4]).run (St m lb ol ol.bytes H W P) =
-      .ok (.mem fb ((fo : Int) + (k : Int) * 4), St m lb ol ol.bytes H W P) := by
+    (gep (.mem fb (fo : Int)) [(k : Int) * 4]).run (St E m lb ol ol.bytes H W P) =
+      .ok (.mem fb ((fo : Int) + (k : Int) * 4), St E m lb ol ol.bytes H W P) := by
   have hfb : fb < m.size := by
     rcases Nat.lt_or_ge fb m.size with h | h
     · exact h
     · simp [Array.getElem?_eq_none h] at hf
-  have e : (St m lb ol ol.bytes H W P)[fb]? = some ofr := by
+  have e : (St E m lb ol ol.bytes H W P)[fb]? = some ofr := by
     rw [St_lt hfb, St_self hl, hf]
   rw [run_gep e hfl (by simp [inbounds]; omega)]
   simp
@@ -65,13 +66,13 @@ theorem gepF_St {fb fo : Nat} {ofr : Obj} (hl : m[lb]? = some ol) (hf : m[fb]? =
 theorem loadF_St {fb fo : Nat} {ofr : Obj} {F : Array Nat} (hl : m[lb]? = some ol)
     (hf : m[fb]? = some ofr) (hfl : ofr.live = true) (hfa : fo % 4 = 0) (hfv : FreqAt ofr fo F)
     (k : Nat) (hk : k < F.size) (hks : fo + 4 * F.size ≤ ofr.bytes.size) :
-    (load 32 (.mem fb ((fo : Int) + (k : Int) * 4)) 4).run (St m lb ol ol.bytes H W P) =
-      .ok (Bits.ofBitVec (BitVec.ofNat 32 F[k]!), St m lb ol ol.bytes H W P) := by
+    (load 32 (.mem fb ((fo : Int) + (k : Int) * 4)) 4).run (St E m lb ol ol.bytes H W P) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 F[k]!), St E m lb ol ol.bytes H W P) := by
   have hfb : fb < m.size := by
     rcases Nat.lt_or_ge fb m.size with h | h
     · exact h
     · simp [Array.getElem?_eq_none h] at hf
-  have e : (St m lb ol ol.bytes H W P)[fb]? = some ofr := by
+  have e : (St E m lb ol ol.bytes H W P)[fb]? = some ofr := by
     rw [St_lt hfb, St_self hl, hf]
   rw [run_load e hfl (by omega) (by omega) (by omega)]
   have : ((fo : Int) + (k : Int) * 4).toNat = fo + 4 * k := by omega
@@ -88,10 +89,10 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
     ∀ r k (W : Nat → Option Nat), k + r = F.size → ∃ n ≤ 4 * r + 1, ∀ fuel,
       (Step.run (step E) (fuel + n) (.bb19 (BitVec.ofNat 32 k) (.mem lb lo) (.mem fb fo)
           (BitVec.ofNat 32 F.size) (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0)
-          (.mem (m.size + 2) 0))).run (St m lb ol ol.bytes H W P) =
+          (.mem (m.size + 2) 0))).run (St E m lb ol ol.bytes H W P) =
       (Step.run (step E) fuel (.bb40 (.mem lb lo) (BitVec.ofNat 32 F.size) (BitVec.ofNat 32 mx)
           (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol ol.bytes H
+        (St E m lb ol ol.bytes H
           (fun j => if k + 1 ≤ j ∧ j ≤ F.size then some (leafW F j) else W j) P) := by
   intro r
   induction r with
@@ -165,32 +166,58 @@ theorem init_loop (E : Env) (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Ar
 
 /-- **The entry block** `bb`: the three `alloca`s (1040, 2064 and 2064 bytes: `heap[260]`,
 `weight[516]`, `parent[516]`, `huffman.c:75-77`), then `bb19` with `i = 0`. The arrays have no
-defined word. -/
+defined word, and the addresses the placement gave them (`aH`, `aW`, `aP`). There is room for the
+three (`StackRoom E m 5216`): 1056 + 2080 + 2080 bytes, as the layout reserves them. -/
 theorem blk_entry (E : Env) (m : Mem) (lb : Nat) (ol : Obj) (hl : m[lb]? = some ol)
-    (a a14 : Ptr) (a15 a16 : Bits 32) (fuel : Nat) :
+    (hs : StackRoom E m 5216) (a a14 : Ptr) (a15 a16 : Bits 32) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb a a14 a15 a16)).run m =
       (Step.run (step E) fuel (.bb19 (BitVec.ofNat 32 0) a a14 a15 a16 (.mem m.size 0)
           (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol ol.bytes (fun _ => none) (fun _ => none) (fun _ => none)) := by
-  have e1 : ({ bytes := Array.replicate 1040 .undef, kind := .stack } : Obj) =
-      arr 260 (fun _ => none) := alloca_arr 260
-  have e2 : ({ bytes := Array.replicate 2064 .undef, kind := .stack } : Obj) =
-      arr 516 (fun _ => none) := alloca_arr 516
-  simp only [bits_simp, run_bind, run_step_succ, step, bb, run_alloca, Array.size_push, run_pure]
-  rw [St, St_self hl, ← e1, ← e2]
+        (St E m lb ol ol.bytes (fun _ => none) (fun _ => none) (fun _ => none)) := by
+  have e1 := alloca_arr (E.stackPlace m 1040) 260
+  have e2 := alloca_arr (E.stackPlace (m.push (arr (aH E m) 260 fun _ => none)) 2064) 516
+  have e3 := alloca_arr (E.stackPlace ((m.push (arr (aH E m) 260 fun _ => none)).push
+    (arr (aW E m) 516 fun _ => none)) 2064) 516
+  simp only [Nat.reduceMul] at e1 e2 e3
+  have u1 : Mem.stackUse (m.push (arr (aH E m) 260 fun _ => none)) = Mem.stackUse m + 1056 := by
+    rw [Mem.stackUse_push_stack _ _ rfl rfl]
+    simp [arr, Mem.reserve]
+  have u2 : Mem.stackUse ((m.push (arr (aH E m) 260 fun _ => none)).push
+      (arr (aW E m) 516 fun _ => none)) = Mem.stackUse m + 1056 + 2080 := by
+    rw [Mem.stackUse_push_stack _ _ rfl rfl, u1]
+    simp [arr, Mem.reserve]
+  unfold StackRoom at hs
+  have h1 : Mem.stackUse m + Mem.reserve 1040 ≤ E.stack := by simp [Mem.reserve]; omega
+  have h2 : Mem.stackUse (m.push (arr (aH E m) 260 fun _ => none)) + Mem.reserve 2064 ≤
+      E.stack := by rw [u1]; simp [Mem.reserve]; omega
+  have h3 : Mem.stackUse ((m.push (arr (aH E m) 260 fun _ => none)).push
+      (arr (aW E m) 516 fun _ => none)) + Mem.reserve 2064 ≤ E.stack := by
+    rw [u2]; simp [Mem.reserve]; omega
+  simp only [bits_simp, run_bind, run_step_succ, step, bb]
+  rw [run_alloca E 1040 m h1]
+  simp only [e1]
+  rw [run_alloca E 2064 _ h2]
+  simp only [e2]
+  rw [run_alloca E 2064 _ h3]
+  simp only [e3, run_pure]
+  rw [St, St_self hl]
+  simp only [Array.size_push]
   rfl
 
 /-! ## The return -/
 
 /-- The memory `BZ2_hbMakeCodeLengths` leaves: `len`'s object `lb` with the bytes `LB`, and the
-three local arrays (words `H`, `W`, `P`) pushed after the caller's objects, dead. -/
-def after (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte) (H W P : Nat → Option Nat) : Mem :=
-  (((m.set! lb { ol with bytes := LB }).push { arr 260 H with live := false }).push
-    { arr 516 W with live := false }).push { arr 516 P with live := false }
+three local arrays (words `H`, `W`, `P`) pushed after the caller's objects, dead, at the addresses
+the placement gave them (`aH`, `aW`, `aP`; a dead object keeps its address). -/
+def after (E : Env) (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte) (H W P : Nat → Option Nat) :
+    Mem :=
+  (((m.set! lb { ol with bytes := LB }).push { arr (aH E m) 260 H with live := false }).push
+    { arr (aW E m) 516 W with live := false }).push { arr (aP E m) 516 P with live := false }
 
 /-- `frame`'s `killStack` at the return: the three local arrays die, nothing else changes. -/
-theorem killStack_St (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte) (H W P : Nat → Option Nat) :
-    killStack m.size (St m lb ol LB H W P) = after m lb ol LB H W P := by
+theorem killStack_St (E : Env) (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte)
+    (H W P : Nat → Option Nat) :
+    killStack m.size (St E m lb ol LB H W P) = after E m lb ol LB H W P := by
   unfold killStack St after
   rw [Array.mapIdx_push, Array.mapIdx_push, Array.mapIdx_push]
   have e : (m.set! lb { ol with bytes := LB }).mapIdx

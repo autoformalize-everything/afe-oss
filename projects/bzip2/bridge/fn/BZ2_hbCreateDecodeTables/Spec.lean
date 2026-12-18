@@ -3,9 +3,10 @@ import fn.BZ2_hbCreateDecodeTables.Proof
 /-!
 # What a caller may assume of `BZ2_hbCreateDecodeTables`
 
-`Spec call`: called with `limit`, `base`, `perm`, `length`, `minLen`, `maxLen`, `alphaSize` as
+`Spec E call`: called with `limit`, `base`, `perm`, `length`, `minLen`, `maxLen`, `alphaSize` as
 `callArgs` gives them, on a memory that meets `Pre` (`Proof.lean`) for the lengths `L`
-(`alphaSize = L.size`), the call returns `void` and leaves `tablesMem`: the Oracle's tables
+(`alphaSize = L.size`) and has room for the function's stack objects (`StackRoom E m 0`: it has
+none), the call returns `void` and leaves `tablesMem`: the Oracle's tables
 (`Oracle.Decompress.Huffman.createDecodeTables L minLen maxLen`) in the three arrays, every other
 byte as it was. `entry_spec`: `entry` meets it with 24000 blocks of fuel or more.
 
@@ -38,9 +39,11 @@ def CallPost (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
     Pre m L mn mx bL oL bB oB bP oP bN oN →
     m' = tablesMem m bL oL bB oB bP oP (createDecodeTables L mn mx) (nPerm L mn mx)
 
-/-- What a caller may assume of `E.call "BZ2_hbCreateDecodeTables"`. -/
-def Spec (call : List Val → M Val) : Prop :=
-  ∀ args m, CallPre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ CallPost args m r m'
+/-- What a caller may assume of `E.call "BZ2_hbCreateDecodeTables"`: from a memory with room for
+its stack objects (`StackRoom E m 0`: it has none). -/
+def Spec (E : Env) (call : List Val → M Val) : Prop :=
+  ∀ args m, StackRoom E m 0 → CallPre args m →
+    ∃ r m', (call args).run m = .ok (r, m') ∧ CallPost args m r m'
 
 theorem ofNat32_inj {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)
     (h : BitVec.ofNat 32 a = BitVec.ofNat 32 b) : a = b := by
@@ -89,9 +92,9 @@ theorem run_asInt32 (v : BitVec 32) (m : Mem) : (Val.asInt 32 (.int 32 v)).run m
   rfl
 
 /-- `entry` meets `Spec` with 24000 blocks of fuel or more (`hbCreateDecodeTables_refines`). -/
-theorem entry_spec (E : Env) (fuel : Nat) (hfuel : 24000 ≤ fuel) : Spec (entry E fuel) := by
-  rintro args m ⟨L, mn, mx, bL, oL, bB, oB, bP, oP, bN, oN, rfl, h⟩
-  obtain ⟨k, hk, hrun⟩ := hbCreateDecodeTables_refines E h
+theorem entry_spec (E : Env) (fuel : Nat) (hfuel : 24000 ≤ fuel) : Spec E (entry E fuel) := by
+  rintro args m hroom ⟨L, mn, mx, bL, oL, bB, oB, bP, oP, bN, oN, rfl, h⟩
+  obtain ⟨k, hk, hrun⟩ := hbCreateDecodeTables_refines E h hroom
   have hrun' := hrun (fuel - k)
   rw [show fuel - k + k = fuel by omega] at hrun'
   refine ⟨.void, tablesMem m bL oL bB oB bP oP (createDecodeTables L mn mx) (nPerm L mn mx), ?_,

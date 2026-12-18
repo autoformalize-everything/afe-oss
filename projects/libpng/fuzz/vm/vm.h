@@ -32,7 +32,9 @@
      05 length(2) text                                                      an error
 
    with the warnings of the 19 chunks the oracle does not interpret ("tEXt: ...") dropped, which is
-   what Png.Oracle.Vm.filterWarnings does on the other side (docs/PLAN.md, "Normalisation").
+   what Png.Oracle.Vm.filterWarnings does on the other side (docs/PLAN.md, "Normalisation"); vm_run
+   drops as well the warnings libpng raises while it handles one of those chunks without writing
+   the name (the sPLT handler's png_warning texts: vm.c, in_skipped_chunk).
 
    libpng allocates through this file's malloc and free functions, which keep a table of the live
    blocks (png_create_read_struct_2, png.h:885-888, and PNG_USER_MEM_SUPPORTED,
@@ -86,11 +88,11 @@ extern "C" {
                                     jump back to.
 
    On a run that was not resumed these judge libpng alone: a finding there is an upstream bug
-   (docs/upstream-bugs/), not a change to the oracle. A run is *resumed* when a FEED or FEEDALL
-   ran after an error: then the first two are not reported (a free of a pointer that is not live
-   is ignored, and the blocks still live after png_destroy_read_struct are freed), the traces
-   are still compared, since the oracle mirrors libpng's code there too. No allocation is made to
-   fail. */
+   (reported where plan/fuzz.toml's `upstream_bugs` says), not a change to the oracle. A run is
+   *resumed* when a FEED or FEEDALL ran after an error: then the first two are not reported (a
+   free of a pointer that is not live is ignored, and the blocks still live after
+   png_destroy_read_struct are freed), the traces are still compared, since the oracle mirrors
+   libpng's code there too. No allocation is made to fail. */
 int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t size,
            uint8_t **trace, size_t *trace_len);
 

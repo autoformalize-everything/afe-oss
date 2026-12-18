@@ -23,7 +23,8 @@
    The oracle is given the same bytes (Png.Ffi.Unit.PushVm.trace): the program decoded by
    decodeProgram, run by Png.Oracle.Vm.run on real zlib (Png.Ffi.Zlib.real), the warnings of the
    chunks it does not interpret dropped (filterWarnings), the events written by encodeTrace. Both
-   sides drop those warnings: the C side as it writes.
+   sides drop those warnings: the C side as it writes, and with them what libpng warns while it
+   handles one of those chunks in words that do not start with its name (vm.c, in_skipped_chunk).
 
    The preconditions of png_process_data, and how vm_run meets them:
 

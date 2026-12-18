@@ -9,12 +9,12 @@ checks/oracle/vm.lean has `#guard`s that run a program on the oracle and expect 
 Adam7 image without and with SETINTERLACE), `[error "Not a PNG file"]`, and no events for a program
 that feeds 10 bytes. The traces in those `#guard`s "were measured on libpng 1.6.59". This script
 makes each of those programs and datastreams (fuzz/vm/vmprog.py), runs the harness on it
-(fuzz/build/push_vm_diff, which build.sh builds; `AFE_FUZZ_DUMP` makes it write libpng's trace) and
-checks that
+(fuzz/build/push_vm_diff, which build.sh builds) twice, and checks that
 
-  * the harness did not abort (libpng's trace is the oracle's: push_vm_diff compares them), and
-  * libpng's trace is the bytes of the events the check expects, written as `encodeTrace` writes
-    them (fuzz/vm/vm.h, "The trace"): the events are read from checks/oracle/vm.lean, the encoder
+  * the harness does not abort: libpng's trace is the oracle's (push_vm_diff compares them), and
+  * with `AFE_FUZZ_DUMP` set, when the harness writes libpng's trace and compares nothing, that
+    trace is the bytes of the events the check expects, written as `encodeTrace` writes them
+    (fuzz/vm/vm.h, "The trace"): the events are read from checks/oracle/vm.lean, and the encoder
     here is tried on the check's own `doneTrace` and `encodeTrace` examples first.
 
 Prints one line for each program and `vmcheck: ok` at the end; exits 1 if any differs. Python 3
@@ -135,12 +135,18 @@ def main() -> int:
             path, dump = Path(tmp) / "input.bin", Path(tmp) / "trace.bin"
             path.write_bytes(vmprog.harness_input(prog, stream))
             dump.unlink(missing_ok=True)
-            r = subprocess.run([str(HARNESS), "-runs=0", str(path)], capture_output=True,
-                               text=True, timeout=120, env=dict(os.environ, AFE_FUZZ_DUMP=str(dump)))
+            compared = subprocess.run([str(HARNESS), "-runs=0", str(path)], capture_output=True,
+                                      text=True, timeout=120)
+            dumped = subprocess.run([str(HARNESS), "-runs=0", str(path)], capture_output=True,
+                                    text=True, timeout=120,
+                                    env=dict(os.environ, AFE_FUZZ_DUMP=str(dump)))
             got = dump.read_bytes() if dump.exists() else None
             want = encode(events)
-            if r.returncode != 0:
-                status = f"the harness exited {r.returncode}: {r.stderr.strip().splitlines()[-1:]}"
+            if compared.returncode != 0:
+                status = (f"the harness found the traces differ (exit {compared.returncode}): "
+                          f"{compared.stderr.strip().splitlines()[-1:]}")
+            elif dumped.returncode != 0:
+                status = f"the harness exited {dumped.returncode} when it dumped the trace"
             elif got != want:
                 status = f"libpng's trace is {got!r}, the check's is {want!r}"
             else:

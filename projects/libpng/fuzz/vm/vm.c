@@ -53,7 +53,8 @@
 static const unsigned char pass_inc[7] = {8, 8, 4, 4, 2, 2, 1};
 
 /* The chunks the oracle does not interpret: a warning whose text starts with the name and `: `
-   is dropped (docs/PLAN.md, "The VM", "Normalisation"; Png.Oracle.Vm.skippedChunks). */
+   is dropped (docs/PLAN.md, "The VM", "Normalisation"; Png.Oracle.Vm.skippedChunks), and so is
+   any other warning raised while one of them is the chunk libpng handles (in_skipped_chunk). */
 static const char *const skipped_chunks[] = {
     "cHRM", "cICP", "cLLI", "eXIf", "gAMA", "hIST", "iCCP", "iTXt", "mDCV", "oFFs",
     "pCAL", "pHYs", "sBIT", "sCAL", "sPLT", "sRGB", "tEXt", "tIME", "zTXt"};
@@ -318,6 +319,27 @@ static int is_skipped_warning(png_const_charp message)
     return 0;
 }
 
+/* Whether the chunk libpng is handling is one of the same 19: png_ptr->chunk_name, set when the
+   chunk header is read (pngrutil.c:198, pngpread.c:417), names them as pngpriv.h:892-918 does.
+   png_chunk_warning writes that name in front of its message (pngerror.c:443-452), but a handler
+   can also use png_warning, which writes none: the sPLT handler does, "sPLT chunk has bad length"
+   and four more (pngrutil.c:1586, 1621, 1635, 1644, 1655), and the first minute of fuzzing found
+   them. The oracle skips these chunks and says nothing of them but a CRC error, which has the
+   prefix, so what libpng says while it handles one of them is dropped whatever its text: the
+   rule of the PLAN, for the warnings it did not think of. */
+static int in_skipped_chunk(png_const_structrp png_ptr)
+{
+    switch (png_ptr->chunk_name) {
+    case png_cHRM: case png_cICP: case png_cLLI: case png_eXIf: case png_gAMA: case png_hIST:
+    case png_iCCP: case png_iTXt: case png_mDCV: case png_oFFs: case png_pCAL: case png_pHYs:
+    case png_sBIT: case png_sCAL: case png_sPLT: case png_sRGB: case png_tEXt: case png_tIME:
+    case png_zTXt:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 /* png_error calls this (pngerror.c:38-49); it must not return, so the event is recorded and
    control goes back to the setjmp of run_program (or of png_create_png_struct, while the read
    struct is made). */
@@ -340,7 +362,7 @@ static void vm_warning(png_structp png_ptr, png_const_charp message)
 {
     vm_state *vm = png_get_error_ptr(png_ptr);
 
-    if (vm->recording && !is_skipped_warning(message))
+    if (vm->recording && !is_skipped_warning(message) && !in_skipped_chunk(png_ptr))
         put_text(vm, 4, message);
 }
 

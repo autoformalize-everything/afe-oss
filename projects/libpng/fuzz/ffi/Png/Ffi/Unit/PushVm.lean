@@ -22,7 +22,8 @@ harness compares them. This module is what the C harness calls for the oracle's 
   links): the events of the whole run;
 * `filterWarnings`: the normalisation both sides apply, which drops the warnings whose text
   starts with the name and `: ` of a chunk the oracle does not interpret (the C side drops them
-  as it writes);
+  as it writes, and with them the warnings libpng raises while it handles one of those chunks
+  in words that do not start with its name: the sPLT handler's, `fuzz/vm/vm.c`);
 * `encodeTrace`: the events as bytes.
 
 ## Choices

@@ -1,5 +1,6 @@
 module
 
+public import Bzip2ProofLib.StrictABI
 public import fn.BZ2_bzCompressEnd.MachineSpec
 public import Bzip2ProofLib.Atoms.Bzlib
 import fn.BZ2_bzCompressEnd.Decomp
@@ -33,7 +34,7 @@ private theorem loadFreeFields {onExit : ProcessOutcome → Prop} {cfg : CallCfg
   simpa only [haddr, BitVec.add_assoc, ← BitVec.ofNat_add, word64OfBytesLE_leBytes64, ptsToU64]
     using h
 
-theorem bzCompressEnd_machine (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+theorem bzCompressEnd_machine_withOom (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
     (stack : Nat) (f : CloseFields)
     (initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn stateRest : SepProp) :
     AbiCallOk onExit (pl.atomAddr bZ2_bzCompressEndAtom.id)
@@ -191,5 +192,52 @@ theorem bzCompressEnd_machine (onExit : ProcessOutcome → Prop) (pl : LinkPlace
     wp_ret_raw
     simp only [ite_eq_right hnonnull, ite_eq_right hstate, ite_eq_left hownerNe]
     iFrame!
+
+/-- With the strict token, each of the four callback contracts supports the current call
+    rules. The error cases require the same resources in either interpretation. -/
+private theorem close_pre_of_strict (onExit : ProcessOutcome → Prop) (stack : Nat) (f : CloseFields)
+    (initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn stateRest : SepProp)
+    (stream : BitVec 64) :
+    strictMode ∗ closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState
+      arr1Own arr2Own ftabOwn stateRest stream StrictFnSpecAt ⊢
+    closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState
+      arr1Own arr2Own ftabOwn stateRest stream := by
+  by_cases hstream : stream = 0
+  · simp only [closePre, ite_eq_left hstream]
+    exact sepConj_elim_right _ _
+  by_cases hstate : f.state = 0
+  · simp only [closePre, ite_eq_right hstream, ite_eq_left hstate]
+    exact sepConj_elim_right _ _
+  by_cases howner : f.owner ≠ stream
+  · simp only [closePre, ite_eq_right hstream, ite_eq_right hstate, ite_eq_left howner]
+    exact sepConj_elim_right _ _
+  simp only [closePre, ite_eq_right hstream, ite_eq_right hstate, ite_eq_right howner]
+  ipm enter as [pers hm, hstr, hown, hnonzero, hfree, hopaque, hbufs, hrest, hini, ha1, ha2,
+    hft, pers hfree1, pers hfree2, pers hfree3, pers hfree4]
+  ipm have pers hf1 consuming [hm, hfree1] by fn_spec_at_of_strict
+  ipm have pers hf2 consuming [hm, hfree2] by fn_spec_at_of_strict
+  ipm have pers hf3 consuming [hm, hfree3] by fn_spec_at_of_strict
+  ipm have pers hf4 consuming [hm, hfree4] by fn_spec_at_of_strict
+  ipm frame
+
+/-- The machine code meets the original contract with strict-only `bzfree` callbacks. -/
+theorem bzCompressEnd_machine (onExit : ProcessOutcome → Prop) (pl : LinkPlacement)
+    (stack : Nat) (f : CloseFields)
+    (initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn stateRest : SepProp) :
+    StrictAbiCallOk onExit (pl.atomAddr bZ2_bzCompressEndAtom.id)
+      (CodeAtomLoaded bZ2_bzCompressEndAtom pl)
+      (bzCompressEndMachineSpec onExit stack f initial afterArr1 afterArr2 afterFtab afterState
+        arr1Own arr2Own ftabOwn stateRest StrictFnSpecAt).toAbiSpec := by
+  refine strict_abi_call_ok_of_abi_call_ok
+    (bzCompressEnd_machine_withOom onExit pl stack f initial afterArr1 afterArr2 afterFtab
+      afterState arr1Own arr2Own ftabOwn stateRest) ?_
+  intro rb
+  dsimp only [bzCompressEndMachineSpec, CallSpec.toAbiSpec, CallSpec.fn1, CallSig.c,
+    CallSig.readArgs, CallSpec.a64, AbiVal.as64]
+  ipm enter as [pers hm, hcode, hpre]
+  ipm have hready consuming [hm, hpre] by close_pre_of_strict
+    onExit stack f initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn
+    stateRest rb.x0
+  ipm frame
 
 end Bzip2ProofLib.Fn.BZ2_bzCompressEnd

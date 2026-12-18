@@ -39,9 +39,11 @@ allocation and changes the allocator resource from `before` to `after`. -/
     (pre := fun arg0 arg1 => ⌜arg0 = opaqueArg ∧ arg1 = address⌝ ∗ before ∗ allocation)
     (post := fun _ _ => after)
 
+/-- Resources for the fields read and the four callbacks on the valid-stream path. -/
 @[expose] def closePre (onExit : ProcessOutcome → Prop) (stack : Nat) (f : CloseFields)
     (initial afterArr1 afterArr2 afterFtab afterState : SepProp)
-    (arr1Own arr2Own ftabOwn stateRest : SepProp) (stream : BitVec 64) : SepProp :=
+    (arr1Own arr2Own ftabOwn stateRest : SepProp) (stream : BitVec 64)
+    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) : SepProp :=
   if stream = 0 then emp
   else streamState stream f.state ∗
     if f.state = 0 then emp
@@ -53,10 +55,10 @@ allocation and changes the allocator resource from `before` to `after`. -/
       ptsToU64 (stream + 0x48#64) .full f.opaqueArg ∗
       stateBuffers f ∗ stateRest ∗
       initial ∗ arr1Own ∗ arr2Own ∗ ftabOwn ∗
-      FnSpecAt onExit f.freeFn (freeSpec stack initial afterArr1 f.opaqueArg f.arr1 arr1Own) ∗
-      FnSpecAt onExit f.freeFn (freeSpec stack afterArr1 afterArr2 f.opaqueArg f.arr2 arr2Own) ∗
-      FnSpecAt onExit f.freeFn (freeSpec stack afterArr2 afterFtab f.opaqueArg f.ftab ftabOwn) ∗
-      FnSpecAt onExit f.freeFn
+      calleeSpec onExit f.freeFn (freeSpec stack initial afterArr1 f.opaqueArg f.arr1 arr1Own) ∗
+      calleeSpec onExit f.freeFn (freeSpec stack afterArr1 afterArr2 f.opaqueArg f.arr2 arr2Own) ∗
+      calleeSpec onExit f.freeFn (freeSpec stack afterArr2 afterFtab f.opaqueArg f.ftab ftabOwn) ∗
+      calleeSpec onExit f.freeFn
         (freeSpec stack afterFtab afterState f.opaqueArg f.state (stateAllocation f stateRest))
 
 @[expose] def closePost (f : CloseFields) (afterState : SepProp) (stream ret : BitVec 64) : SepProp :=
@@ -73,9 +75,11 @@ allocation and changes the allocator resource from `before` to `after`. -/
 The parameter-error cases require ownership of the fields read before returning. -/
 @[expose] def bzCompressEndMachineSpec (onExit : ProcessOutcome → Prop) (stack : Nat)
     (f : CloseFields) (initial afterArr1 afterArr2 afterFtab afterState : SepProp)
-    (arr1Own arr2Own ftabOwn stateRest : SepProp) : CallSpec :=
+    (arr1Own arr2Own ftabOwn stateRest : SepProp)
+    (calleeSpec : (ProcessOutcome → Prop) → BitVec 64 → CallSpec → SepProp := FnSpecAt) : CallSpec :=
   .fn1 (stackNeed := 32 + stack)
-    (pre := closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState arr1Own arr2Own ftabOwn stateRest)
+    (pre := fun stream => closePre onExit stack f initial afterArr1 afterArr2 afterFtab afterState
+      arr1Own arr2Own ftabOwn stateRest stream calleeSpec)
     (post := closePost f afterState)
 
 end Bzip2ProofLib.Fn.BZ2_bzCompressEnd

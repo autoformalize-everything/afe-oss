@@ -18,7 +18,7 @@ read (`bzlib.c:471-483`). -/
 theorem bzCompressEnd_refines (pl : LinkPlacement)
     (stack : Nat) (f : CloseFields) (s : Compress.State)
     (allocOwn : Alloc → SepProp) (alloc : Alloc) (arr1Own arr2Own ftabOwn stateRest : SepProp) :
-    AbiCallOk (fun _ => False) (pl.atomAddr bZ2_bzCompressEndAtom.id)
+    StrictAbiCallOk (fun _ => False) (pl.atomAddr bZ2_bzCompressEndAtom.id)
       (CodeAtomLoaded bZ2_bzCompressEndAtom pl)
       (bzCompressEndSpec (fun _ => False) stack f s allocOwn alloc
         arr1Own arr2Own ftabOwn stateRest).toAbiSpec :=

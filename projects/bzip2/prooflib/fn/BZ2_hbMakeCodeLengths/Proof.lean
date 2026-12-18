@@ -5,7 +5,7 @@ import fn.BZ2_hbMakeCodeLengths.Machine
 /-!
 # `BZ2_hbMakeCodeLengths` (`huffman.c:63-148`) over its AArch64 machine code
 
-`hbMakeCodeLengths_refines` is the result: an `AbiCallOk` contract (ProofLib's AAPCS64 call rule,
+`hbMakeCodeLengths_refines` is the result: a `StrictAbiCallOk` contract (ProofLib's AAPCS64 call rule,
 over the trusted `Arm64.Step` semantics) for the 960 bytes clang emits for the function, with
 `Spec.hbMakeCodeLengthsSpec` as pre- and postcondition: `len` ends up holding the Oracle's
 `makeCodeLengths freq maxLen`.
@@ -47,7 +47,7 @@ lengths.** For every placement `pl` of the function's code atom (the 960 bytes o
 
 a call that follows AAPCS64 does not fault, returns to `x30` with the callee-saved registers and
 `sp` preserved and all other memory unchanged, `freq` unchanged and `len` holding
-`makeCodeLengths freq maxLen`. `AbiCallOk` is total: the call does return.
+`makeCodeLengths freq maxLen`. `StrictAbiCallOk` is total: the call does return.
 
 Hypotheses on the context `ctx` (persistent): the code atom is loaded (`hcode`), so are the
 linker's veneers for its calls, if any (`hven`), and the C library's `memset`, at the address the
@@ -59,8 +59,8 @@ theorem hbMakeCodeLengths_refines (onExit : ProcessOutcome → Prop) (pl : LinkP
     (h15 : 15 ≤ maxLen) (hmax : maxLen < 2 ^ 31)
     (hcode : ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl)
     (hven : ctx ⊢ AtomVeneersLoaded bZ2_hbMakeCodeLengthsAtom pl)
-    (hmemset : ctx ⊢ FnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
-    AbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
+    (hmemset : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
+    StrictAbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
       (hbMakeCodeLengthsSpec F maxLen sN dq).toAbiSpec := by
   rw [spec_eq F maxLen sN dq]
   exact hbMakeCodeLengths_model onExit pl ctx F maxLen sN dq hα hα258 hsum h15 hmax hcode hven
@@ -74,8 +74,8 @@ theorem hbMakeCodeLengths_refines_maxCodeLen (onExit : ProcessOutcome → Prop)
     (dq : Dfrac) (hα : 1 ≤ F.size) (hα258 : F.size ≤ 258) (hsum : F.toList.sum ≤ 2 ^ 22)
     (hcode : ctx ⊢ CodeAtomLoaded bZ2_hbMakeCodeLengthsAtom pl)
     (hven : ctx ⊢ AtomVeneersLoaded bZ2_hbMakeCodeLengthsAtom pl)
-    (hmemset : ctx ⊢ FnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
-    AbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
+    (hmemset : ctx ⊢ StrictFnSpecAt onExit (pl.symAddr "memset") (memsetSpec sN)) :
+    StrictAbiCallOk onExit (pl.atomAddr bZ2_hbMakeCodeLengthsAtom.id) ctx
       (hbMakeCodeLengthsSpec F maxCodeLen sN dq).toAbiSpec :=
   hbMakeCodeLengths_refines onExit pl ctx F maxCodeLen sN dq hα hα258 hsum (by decide)
     (by decide) hcode hven hmemset

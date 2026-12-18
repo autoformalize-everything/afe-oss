@@ -22,7 +22,7 @@ The relocation-free AArch64 atom is verified for all three BZ_PARAM_ERROR paths 
 and the successful close of an initialized compressor in any mode. The successful path returns
 BZ_OK, clears strm->state, and yields the allocator resource at Compress.close s alloc
 (bzlib.c:476-483). The four indirect bzfree calls (bzlib_private.h:103) use the supplied
-FnSpecAt contracts. The loaded address can be the default callback installed by Init
+StrictFnSpecAt contracts. The loaded address can be the default callback installed by Init
 (bzlib.c:166), subject to those same contracts.
 
 Followups

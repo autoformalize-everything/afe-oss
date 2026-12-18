@@ -334,7 +334,11 @@ The sizes in parentheses are the original allocation sizes before rounding.
 | `BZ2_bzBuffToBuffCompress` | 96 | `BZ2_bzCompress` 5312 | 5408 | |
 | `BZ2_bzclose` | 16 | `BZ2_bzWriteClose` 5312 | 5328 | |
 | `BZ2_bzwrite` | 16 | `BZ2_bzWrite` 5312 | 5328 | |
-| `BZ2_bzCompress`, `BZ2_bzWrite`, `BZ2_bzWriteClose`, `BZ2_bzWriteClose64`, `BZ2_compressBlock`, `handle_compress` | 0 | `sendMTFValues` 5312 (down the chain) | 5312 | |
+| `BZ2_bzWriteClose` | 0 | `BZ2_bzWriteClose64` 5312 | 5312 | |
+| `BZ2_bzWrite`, `BZ2_bzWriteClose64` | 0 | `BZ2_bzCompress` 5312 | 5312 | |
+| `BZ2_bzCompress` | 0 | `handle_compress` 5312 | 5312 | |
+| `handle_compress` | 0 | `BZ2_compressBlock` 5312 | 5312 | |
+| `BZ2_compressBlock` | 0 | `sendMTFValues` 5312 | 5312 | |
 | `sendMTFValues` | 96 (12, 24, 6, 16) | `BZ2_hbMakeCodeLengths` 5216 | 5312 | |
 | `BZ2_hbMakeCodeLengths` | 5216 (1040, 2064, 2064) | `BZ2_bz__AssertH__fail` 0 | 5216 | yes |
 | `BZ2_bzopen`, `BZ2_bzdopen` | 0 | `bzopen_or_bzdopen` 5040 | 5040 | |
@@ -347,7 +351,8 @@ The sizes in parentheses are the original allocation sizes before rounding.
 | `generateMTFValues` | 272 (256) | | 272 | |
 | `BZ2_bzBuffToBuffDecompress` | 96 | `BZ2_bzDecompress` 16 | 112 | |
 | `BZ2_bzread` | 16 | `BZ2_bzRead` 16 | 32 | |
-| `BZ2_bzDecompress`, `BZ2_bzRead` | 0 | `BZ2_decompress` 16 | 16 | |
+| `BZ2_bzRead` | 0 | `BZ2_bzDecompress` 16 | 16 | |
+| `BZ2_bzDecompress` | 0 | `BZ2_decompress` 16 | 16 | |
 | `BZ2_decompress` | 16 (6) | | 16 | |
 | `BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `BZ2_bzlibVersion`, `BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `add_pair_to_block`, `bsW`, `mainGtU`, `myfeof`, `unRLE_obuf_to_output_FAST` | 0 | | 0 | yes |
 | `BZ2_bsInitWrite`, `BZ2_bzCompressInit`, `BZ2_bzDecompressEnd`, `BZ2_bzDecompressInit`, `BZ2_bzReadClose`, `BZ2_bzReadGetUnused` | 0 | | 0 | |

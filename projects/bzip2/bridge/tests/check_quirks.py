@@ -28,12 +28,15 @@ And the ones of the stack (bridge/README.md, "The stack"):
 The Lean statement analysis also checks the `StackRoom` hypotheses of a statement: none, one
 (with each numeral), two, one that binds only a conjunct, one under a definition that is unfolded
 (`Spec`); and the hypotheses of a `<f>_stack` theorem: its `StackRoom`s, `Env.CallsFit` and
-others.
+others. CallsFit cases check the literal pairs, the exact set of targets, library and
+external budgets, and the frame plus the largest callee (including a 5216-byte callee).
 Usage (from projects/bzip2): python3 bridge/tests/check_quirks.py <scratch directory>
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import shutil
 import subprocess
@@ -110,15 +113,17 @@ open Lean Elab Command in
 
 STACK_STATEMENTS = {
     # name: (leaves of the conclusions with the numerals of the StackRooms binding each,
-    #        (the StackRooms, (the number of Env.CallsFit, the number of other propositions)))
-    "noRoom": ("[[]]", "([], (0, 0))"),
-    "room0": ("[[0]]", "([0], (0, 0))"),
-    "room16": ("[[16]]", "([16], (0, 0))"),
-    "twoRooms": ("[[0, 16]]", "([0, 16], (0, 0))"),
-    "inConjunct": ("[[], [0]]", "([], (0, 0))"),
-    "viaSpec": ("[[0]]", "([], (0, 0))"),
-    "fitsHyp": ("[[0]]", "([0], (1, 0))"),
-    "otherHyp": ("[[0]]", "([0], (0, 1))"),
+    #        (the StackRooms, (the CallsFit lists, the number of other propositions)))
+    "noRoom": ("[[]]", "([], ([], 0))"),
+    "room0": ("[[0]]", "([0], ([], 0))"),
+    "room16": ("[[16]]", "([16], ([], 0))"),
+    "twoRooms": ("[[0, 16]]", "([0, 16], ([], 0))"),
+    "inConjunct": ("[[], [0]]", "([], ([], 0))"),
+    "viaSpec": ("[[0]]", "([], ([], 0))"),
+    "fitsHyp": ("[[5216]]", '([5216], ([[["BZ2_hbMakeCodeLengths",5216],["*",0]]], 0))'),
+    "variableBudget": ("[[0]]", "([0], ([null], 0))"),
+    "wrongBudgetEnv": ("[[0]]", "([0], ([], 1))"),
+    "otherHyp": ("[[0]]", "([0], ([], 1))"),
 }
 
 
@@ -143,7 +148,12 @@ theorem twoRooms (E : Env) (m : Mem) (_ : StackRoom E m 0) (_ : StackRoom E m 16
 theorem inConjunct (E : Env) (m : Mem) : {run} ∧ (StackRoom E m 0 → {run}) :=
   ⟨rfl, fun _ => rfl⟩
 theorem viaSpec (E : Env) : Spec E (entry E 1) := entry_spec E 1 (by omega)
-theorem fitsHyp (E : Env) (_ : E.CallsFit fun _ => True) (m : Mem) (_ : StackRoom E m 0) :
+theorem fitsHyp (E : Env) (_ : E.CallsFit [("BZ2_hbMakeCodeLengths", 5216), ("*", 0)])
+    (m : Mem) (_ : StackRoom E m 5216) : {run} := rfl
+theorem variableBudget (E : Env) (n : Nat) (_ : E.CallsFit [("f", n)])
+    (m : Mem) (_ : StackRoom E m 0) : {run} := rfl
+theorem wrongBudgetEnv (E : Env) (_ : ({{E with stack := 99}}).CallsFit [("f", 0)])
+    (m : Mem) (_ : StackRoom E m 0) :
     {run} := rfl
 theorem otherHyp (E : Env) (m : Mem) (_ : StackRoom E m 0) (_ : 1 = 1) : {run} := rfl
 end CheckerTests
@@ -153,7 +163,8 @@ open Lean Elab Command in
   for n in [{", ".join(f"`{k}" for k in STACK_STATEMENTS)}] do
     let info ← getConstInfo (`CheckerTests ++ n)
     let leaves ← liftTermElabM <| stackLeaves [] info.type
-    let binders ← liftTermElabM <| stackBinders info.type
+    let (rooms, fits, other) ← liftTermElabM <| stackBinders info.type
+    let binders := (rooms, (Lean.toJson fits).compress, other)
     IO.println s!"stack-statement {{n}} leaves {{leaves}} binders {{binders}}"
 """)
     p = subprocess.run(["lake", "env", "lean", str(path)], cwd=PROJECT,
@@ -172,6 +183,41 @@ open Lean Elab Command in
             print(f"check-quirks: expected stack statement {name} leaves {leaves} binders "
                   f"{binders}, got {p.stdout}")
     return passed, len(STACK_STATEMENTS)
+
+
+def call_cases() -> tuple[int, int]:
+    """Feed the checker budgets for real lifted functions without modifying their proofs."""
+    import check_task
+
+    send = [("BZ2_hbMakeCodeLengths", 5216), ("BZ2_hbAssignCodes", 0), ("bsW", 0),
+            ("BZ2_bz__AssertH__fail", 0), ("fprintf", 0)]
+    stdio = [("fgetc", 0), ("ungetc", 0)]
+    cases = [
+        ("positive-callee", "sendMTFValues", 5312, [send], ""),
+        ("wrong-total", "sendMTFValues", 5216, [send], "frame 96 + largest callee bound 5216"),
+        ("wrong-library-bound", "sendMTFValues", 96,
+         [[("BZ2_hbMakeCodeLengths", 0)] + send[1:]], "its record says 5216"),
+        ("missing-name", "myfeof", 0, [stdio[:1]], "exactly once"),
+        ("extra-name", "myfeof", 0, [stdio + [("exit", 0)]], "exactly once"),
+        ("duplicate-name", "myfeof", 0, [stdio + stdio], "exactly once"),
+        ("external-bound", "myfeof", 16, [[("fgetc", 16), ("ungetc", 0)]], "must have bound 0"),
+        ("nonliteral", "myfeof", 0, [None], "literal list"),
+        ("two-fits", "myfeof", 0, [stdio, stdio], "got 2"),
+        ("unneeded-fits", "BZ2_bzlibVersion", 0, [[]], "expected 0"),
+        ("missing-indirect", "BZ2_bzCompressEnd", 0, [], "expected 1"),
+        ("one-target", "BZ2_bzCompressEnd", 0, [[("bzfree", 0)]], "exactly once"),
+    ]
+    passed = 0
+    for case, name, x, fits, expected in cases:
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            check_task.check_calls(name, x, fits)
+        actual = log.getvalue()
+        if (expected in actual if expected else not actual):
+            print(f"check-quirks: {case}: {'fails' if expected else 'passes'} as it should")
+            passed += 1
+        else:
+            print(f"check-quirks: {case}: expected {expected!r}, got {actual!r}")
+    return passed, len(cases)
 
 
 def theorems(names: list[str]) -> str:
@@ -236,6 +282,9 @@ CASES = [
      edit_theorems(UNDER_QUIRK + STRICT), False, "list the strict theorems first"),
     ("only-quirk-theorems", "BZ2_bzCompressEnd", edit_theorems(UNDER_QUIRK), False,
      "no theorem that holds without a quirk"),
+    ("stack-and-quirk-only", "BZ2_bzCompressEnd",
+     edit_theorems(["BZ2_bzCompressEnd_stack"] + UNDER_QUIRK), False,
+     "no theorem that holds without a quirk"),
     ("quirks-not-a-list", "BZ2_bzCompressEnd", edit_quirks('"cmpDeadPtr"'), False,
      "`quirks` is not a list"),
     ("stack-control", "BZ2_bzlibVersion", lambda t: t, True, "ok (L1)"),
@@ -294,6 +343,9 @@ def main() -> int:
     passed2, total2 = stack_statement_cases(out)
     bad += total2 - passed2
     total += total2
+    passed3, total3 = call_cases()
+    bad += total3 - passed3
+    total += total3
     total += len(CASES)
     print(f"check-quirks: {total - bad}/{total} as expected")
     return 1 if bad else 0

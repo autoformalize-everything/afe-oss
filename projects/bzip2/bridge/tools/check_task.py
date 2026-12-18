@@ -26,8 +26,10 @@ the function's directory:
 * the stack (bridge/README.md, "The stack"): from L1 up the record has `stack = X` (bytes) and
   lists `<f>_stack`, a theorem about the lifted function that mentions `Stop.stack` and
   `Mem.stackUse`, whose statement takes exactly one `StackRoom E m X` with the numeral `X` and no
-  other hypothesis, except one `Env.CallsFit` if the function makes calls (the calls it makes use
-  no stack of their own); and each of the record's theorems takes `StackRoom E m X` with that
+  other hypothesis, except one `Env.CallsFit` for functions making calls. Its literal list must
+  cover exactly the lifted calls, with the library callees' recorded bounds, zero for externals
+  and one assumed bound for indirect calls. The frame plus the largest bound must equal `X`.
+  Each of the record's theorems takes `StackRoom E m X` with that
   `X`: once for every conclusion it states (every conjunct, once the statement's binders are
   opened, a `Spec` it names included).
 Each failure is printed on a line starting with `check-task: FAIL`.
@@ -39,6 +41,7 @@ function's modules (it still checks every theorem against the built ones).
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -147,21 +150,37 @@ partial def stackLeaves (acc : List String) (type : Expr) : MetaM (List (List St
     else
       return [here]
 
--- The hypotheses of a statement as it is written: the numerals of its `StackRoom`s, the number
--- of `Env.CallsFit` and of other propositions.
+-- Read the literal pairs of a CallsFit list from the elaborated statement. Do not
+-- reduce arbitrary expressions or accept a variable budget in place of a numeral.
+open Lean in
+partial def callBounds? (e : Expr) : Option (List (String × Nat)) := do
+  if e.isAppOfArity ``List.nil 1 then return []
+  guard (e.isAppOfArity ``List.cons 3)
+  let pair := e.getArg! 1
+  guard (pair.isAppOfArity ``Prod.mk 4)
+  let .lit (.strVal f) := pair.getArg! 2 | none
+  let some y := (stackNum (pair.getArg! 3)).toNat? | none
+  return (f, y) :: (← callBounds? (e.getArg! 2))
+
+-- Check that the stack theorem's two resource assumptions use its quantified Env.
 open Lean Meta in
-def stackBinders (type : Expr) : MetaM (List String × Nat × Nat) :=
+def stackBinders (type : Expr) :
+    MetaM (List String × List (Option (List (String × Nat))) × Nat) :=
   forallTelescope type fun xs _ => do
     let mut rooms := []
-    let mut fits := 0
+    let mut fits := []
     let mut other := 0
+    let mut env := none
     for x in xs do
       let t ← instantiateMVars (← inferType x)
-      if ← isProp t then
-        if t.getAppFn.isConstOf `Bzip2.Bridge.StackRoom && t.getAppNumArgs == 3 then
+      if t.isConstOf `Bzip2.Bridge.Env then
+        if env.isSome then other := other + 1
+        env := some x
+      else if ← isProp t then
+        if t.isAppOfArity `Bzip2.Bridge.StackRoom 3 && env == some (t.getArg! 0) then
           rooms := rooms ++ [stackNum (t.getArg! 2)]
-        else if t.getAppFn.isConstOf `Bzip2.Bridge.Env.CallsFit then
-          fits := fits + 1
+        else if t.isAppOfArity `Bzip2.Bridge.Env.CallsFit 2 && env == some (t.getArg! 0) then
+          fits := fits ++ [callBounds? (t.getArg! 1)]
         else
           other := other + 1
     return (rooms, fits, other)
@@ -215,10 +234,55 @@ def level(rec: dict) -> int:
     return LEVELS.index(rec["level"]) if rec.get("level") in LEVELS else -1
 
 
-def makes_calls(f: str) -> bool:
-    """The lifted code of f calls another function (`callExt`, `callInd` or `E.call`)."""
+Bounds = list[tuple[str, int]]
+StackTheorem = tuple[str, set[str], list[str], list[Bounds | None], int, set[str]]
+
+
+def lifted_stack(f: str) -> tuple[int, set[str], set[str], bool]:
+    """Read the lifter's operations, skipping the IR header and block documentation."""
     src = (BRIDGE / "fn" / f / "Lifted.lean").read_text()
-    return re.search(r"\bcallExt\b|\bcallInd\b|\bE\.call\b", src) is not None
+    code = re.sub(r"/-.*?-/", "", src, flags=re.S)
+    frame = sum(16 * (int(n) // 16 + 1) for n in re.findall(r"\balloca\s+E\s+(\d+)", code))
+    library = set(re.findall(r'\bE\.call\s+"(\w+)"', code))
+    external = set(re.findall(r'\bcallExt\s+E\s+"(\w+)"', code))
+    indirect = bool(re.search(r"\bcallInd\s+E\b", code))
+    return frame, library, external, indirect
+
+
+def check_calls(f: str, x: int | None, fits: list[Bounds | None]) -> None:
+    """Match the elaborated CallsFit list against the generated code and callee records."""
+    frame, library, external, indirect = lifted_stack(f)
+    names = library | external | ({"*"} if indirect else set())
+    stk = stack_theorem(f)
+    if len(fits) != int(bool(names)):
+        fail(f"{stk}: expected {int(bool(names))} Env.CallsFit hypotheses, got {len(fits)}")
+        return
+    pairs = fits[0] if fits else []
+    if pairs is None:
+        fail(f"{stk}: CallsFit requires a literal list of (name, numeral) pairs")
+        return
+    budgets = dict(pairs)
+    if len(budgets) != len(pairs) or set(budgets) != names:
+        fail(f"{stk}: CallsFit must name each lifted callee exactly once: expected "
+             f"{sorted(names)}, got {[name for name, _ in pairs]}")
+        return
+    for name in sorted(library):
+        callee = record(name)
+        if callee is None:
+            continue
+        y = callee.get("stack")
+        if (level(callee) < 1 or type(y) is not int
+                or not isinstance(callee.get("theorems"), list)
+                or stack_theorem(name) not in callee["theorems"]):
+            fail(f"{stk}: library callee {name} has no recorded stack theorem and bound")
+        elif budgets[name] != y:
+            fail(f"{stk}: CallsFit gives {name} {budgets[name]} bytes, its record says {y}")
+    for name in sorted(external):
+        if budgets[name] != 0:
+            fail(f"{stk}: external call {name} must have bound 0")
+    largest = max(budgets.values(), default=0)
+    if x is not None and x != frame + largest:
+        fail(f"{stk}: stack {x} differs from frame {frame} + largest callee bound {largest}")
 
 
 # A C name with "__" cannot be a declaration name (Mathlib's naming linter warns, and the build must
@@ -233,7 +297,7 @@ def stack_theorem(f: str) -> str:
 
 def check_stack(f: str, rec: dict, thms: list[str], lifted: list[str],
                 leaves: dict[str, list[list[str]]],
-                stackthm: tuple[str, set[str], list[str], int, int, set[str]] | None) -> None:
+                stackthm: StackTheorem | None) -> None:
     """The stack bound (bridge/README.md, "The stack"): the record's `stack`, the theorem
     `<f>_stack`, and the `StackRoom` hypothesis of each of the record's theorems."""
     stk = stack_theorem(f)
@@ -257,19 +321,18 @@ def check_stack(f: str, rec: dict, thms: list[str], lifted: list[str],
             if not used.intersection(lifted):
                 fail(f"{stk}: its statement is not about the lifted {f} "
                      f"(Bzip2.Bridge.Fn.{f}.lifted or .entry)")
-            for c in ("Bzip2.Bridge.Stop.stack", "Bzip2.Bridge.Mem.stackUse"):
+            for c in ("Bzip2.Bridge.Stop.stack", "Bzip2.Bridge.Mem.stackUse",
+                      "Bzip2.Bridge.Mem.Same"):
                 if c not in used:
                     fail(f"{stk}: its statement does not mention {c}: it must say that the run "
-                         "never stops with `Stop.stack` and leaves `Mem.stackUse` as it was")
+                         "never stops with `Stop.stack` and restores the live stack and its size")
             if len(rooms) != 1:
                 fail(f"{stk}: it must take exactly one `StackRoom E m X` (it takes {len(rooms)})")
             elif x is not None and rooms[0] != str(x):
                 fail(f"{stk}: its StackRoom is for {rooms[0]} bytes, the record's `stack` is {x}")
             if other:
                 fail(f"{stk}: {other} hypothesis(es) other than `StackRoom` and `Env.CallsFit`")
-            if fits != (1 if makes_calls(f) else 0):
-                fail(f"{stk}: it takes {fits} `Env.CallsFit` hypothesis(es), and the function "
-                     f"{'makes calls (one is needed)' if makes_calls(f) else 'makes no call (none is allowed)'}")
+            check_calls(f, x, fits)
     for t in thms:
         for conclusion in leaves.get(t, []):
             if x is None:
@@ -364,7 +427,7 @@ def check(f: str, rebuild: bool = True) -> None:
         f"    let axs ← liftCoreM (Lean.collectAxioms `{stk})",
         "    let (rooms, fits, other) ← liftTermElabM <| stackBinders ci.type",
         f'    IO.println s!"check-task-stackthm {stk} {{kind}} axioms {{axs.toList}} rooms {{rooms}} '
-        'fits {fits} other {other} uses {ci.type.getUsedConstants.toList}"',
+        'fits {(Lean.toJson fits).compress} other {other} uses {ci.type.getUsedConstants.toList}"',
         "",
     ]))
     if not run(["lake", "env", "lean", str(lean)], build / "theorems.log"):
@@ -397,19 +460,19 @@ def check(f: str, rebuild: bool = True) -> None:
             states[m.group(1)] = ([x.strip() for x in m.group(2).split(",") if x.strip()],
                                   int(m.group(3)), m.group(4) == "true")
     leaves: dict[str, list[list[str]]] = {}  # theorem -> the StackRoom numerals of each conclusion
-    stackthm: tuple[str, set[str], list[str], int, int, set[str]] | None = None
+    stackthm: StackTheorem | None = None
     for ln in (build / "theorems.log").read_text().splitlines():
         m = re.match(r"check-task-stack (\S+) leaves \[(.*)\]$", ln)
         if m:
             leaves[m.group(1)] = [[x.strip() for x in g.split(",") if x.strip()]
                                   for g in re.findall(r"\[([^\[\]]*)\]", m.group(2))]
         m = re.match(r"check-task-stackthm (\S+) (missing|theorem|not-a-theorem)"
-                     r"(?: axioms \[(.*?)\] rooms \[(.*?)\] fits (\d+) other (\d+) "
+                     r"(?: axioms \[(.*?)\] rooms \[(.*?)\] fits (\[.*\]) other (\d+) "
                      r"uses \[(.*)\])?$", ln)
         if m:
             stackthm = (m.group(2), {x.strip() for x in (m.group(3) or "").split(",") if x.strip()},
                         [x.strip() for x in (m.group(4) or "").split(",") if x.strip()],
-                        int(m.group(5) or 0), int(m.group(6) or 0),
+                        json.loads(m.group(5) or "[]"), int(m.group(6) or 0),
                         {x.strip() for x in (m.group(7) or "").split(",") if x.strip()})
     oracle = rec.get("oracle", "")
     strict = []   # (theorem, constants) of the theorems that mention no quirk
@@ -425,6 +488,8 @@ def check(f: str, rebuild: bool = True) -> None:
         if not used.intersection(lifted):
             fail(f"{t}: its statement is not about the lifted {f} (Bzip2.Bridge.Fn.{f}.lifted)")
             continue
+        if t != stk and "Bzip2.Bridge.Env.CallsFit" in used:
+            fail(f"{t}: only the stack theorem may assume Env.CallsFit")
         mentions = {q for q in fields if f"{QUIRKS}.{q}" in used}
         stated, other, quantified = states.get(t, ([], 0, False))
         if not quantified:
@@ -439,7 +504,8 @@ def check(f: str, rebuild: bool = True) -> None:
         if mentions:
             seen_quirk = seen_quirk or t
         else:
-            strict.append((t, used))
+            if t != stk:  # resource bounds alone cannot establish safety or refinement
+                strict.append((t, used))
             if seen_quirk:
                 fail(f"{t} holds without a quirk but is listed after {seen_quirk}, which needs "
                      "one: list the strict theorems first")

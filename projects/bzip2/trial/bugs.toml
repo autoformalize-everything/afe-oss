@@ -51,7 +51,7 @@ track = "rocqspec"
 round = "M1"
 found_by = "reading"
 severity = "spec-gap"
-summary = """oracle-map.tsv's precondition for `BZ2_hbMakeCodeLengths` (`freq[i] < 2^23`, which keeps \
+summary = """A gap in our model, not in libbz2: oracle-map.tsv's precondition for `BZ2_hbMakeCodeLengths` (`freq[i] < 2^23`, which keeps \
 the shift at huffman.c:80 defined) does not make the C return. With alphaSize >= 2 and the \
 frequencies, 0 counted as 1, adding up to 2^23 or more, a merged weight passes 2^31 (huffman.c:105). \
 The sum is unsigned, so there is no undefined behaviour, but the conversion back to `Int32` makes \
@@ -63,16 +63,17 @@ precondition list of the differential fuzzer's harness (afe-oss #118), and confi
 upstream huffman.c, built with UBSan, with four frequencies of 2^21 (no return in 5 s, no UBSan \
 report) and of 2^21 - 1 (returns 2 2 2 2)."""
 link = "https://github.com/autoformalize-everything/afe-oss/pull/118"
-status = """open: deliberately left out of oracle-map.tsv and the M1 TASK.md files, which still say only \
-freq[i] < 2^23, to see whether each track's proof surfaces it. A track can reach L1 without the sum \
-bound, but not `terminates = true`. Correct oracle-map.tsv after M1. The three Lean tracks also \
-needed maxLen >= 15, which oracle-map.tsv does not state either (the C loops forever when \
-alphaSize > 2^maxLen; the library passes 17). VST's proof is still running: correct oracle-map.tsv \
-once it is done, so that it stays blind."""
+status = """fixed in oracle-map.tsv after M1 (afe-oss #175). It was deliberately left out of oracle-map.tsv and \
+the M1 TASK.md files, which said only freq[i] < 2^23, to see whether each track's proof surfaces it. \
+Four of five did: the three Lean tracks as preconditions of their total-correctness proofs, VST as \
+proved non-termination in its partial-correctness proof. The three Lean tracks also needed \
+maxLen >= 15, which oracle-map.tsv did not state either (the C loops forever when \
+alphaSize > 2^maxLen; the library passes 17)."""
 rediscovered_by = [
   "bridge: BZ2_hbMakeCodeLengths at L4 (afe-oss #169), terminates = true; precondition 'the counts add up to at most 2^22', so that weights and ADDWEIGHTS sums stay below 2^31, where the C's signed comparisons agree with the Oracle's; and 15 <= maxLen",
   "leanmlir: BZ2_hbMakeCodeLengths at L4 (afe-oss #164), terminates = true; the same sum bound (2^22) and 15 <= maxLen",
   "prooflib: BZ2_hbMakeCodeLengths at L4 (afe-oss #168), terminates = true; the same sum bound, noting that 'a bound on each count alone, freq[i] < 2^23, does not keep the sums below 2^31', and 15 <= maxLen",
+  "vst: BZ2_hbMakeCodeLengths at L3 (afe-oss #171), partial correctness, with no sum bound: the proof shows that once a merged weight reaches 2^31 the UPHEAP after huffman.c:105 never ends (Up.v, up3_doomed_semax), and that the outer loop need not end for a maxLen too small for alphaSize, so on every input where the C returns it returns the copy's lengths. A partial-correctness proof meets the gap as a proved non-termination, not as a precondition",
   "refinedc: not reached; the function is not ingested (frontend gaps, toolchains.md)",
 ]
 

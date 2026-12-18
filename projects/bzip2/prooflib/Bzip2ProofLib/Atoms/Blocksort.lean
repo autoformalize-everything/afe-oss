@@ -18,8 +18,8 @@ public import ProofLib.Core.ObjUnit
 - **Object `blocksort.o` (prebuilt)**: prebuilt `build/blocksort.o` (11904 bytes, sha256 e655ef47e3a90679e1af8307b8eaf290d23439443ce29552d7667a8247489c08); 12 sections (`.text`, `.text.BZ2_blockSort`, `.text.fallbackSort`, `.text.mainSort`, `.text.fallbackQSort3`, `.text.fallbackSimpleSort`, `.text.mainQSort3`, `.text.mainSimpleSort`, `.text.mmed3`, `.text.mainGtU`, `.rodata.str1.1`, `.rodata.incs`), 39 symbols, 75 relocations
 - **Externs**: 5 functions, 1 objects, 0 TLS; definitions looked up in 0 dependency rlibs and 0 sysroot rlibs
 - **Toolchain**: rustc 1.98.1 (48a229cea 2026-09-01) / binary: rustc / commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985 / commit-date: 2026-09-01 / host: x86_64-unknown-linux-gnu / release: 1.98.1 / LLVM version: 22.1.8
-- **Exporter (TCB)**: `tools/rust-obj2lean/src/{trusted_common,trusted_extractor}` sha256 9c1a9d2507b400e5a266ba1314cde1051e57eb680b7ff31acbd4897f5d627ea1
-- **Translation config**: `../../../afe-oss-t-prooflib/projects/bzip2/prooflib/objects/blocksort.toml` sha256 e6dcf46aab85e6af55b3447c737821308dc34206a433d4e797aa81adecb58e0e
+- **Exporter (TCB)**: `tools/elf2lean/src/{trusted_common,trusted_extractor}` sha256 900107d5534300598b2a9a22d44cc7da91073e9fbc87577aa43c31f1b79701e2
+- **Translation config**: `projects/bzip2/prooflib/objects/blocksort.toml` sha256 e6dcf46aab85e6af55b3447c737821308dc34206a433d4e797aa81adecb58e0e
 -/
 
 public section

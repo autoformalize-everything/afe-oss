@@ -135,7 +135,13 @@ partial def ourClosure (env : Environment) (roots : Array Name) : NameSet := Id.
       unless reach.toList.any (fun c => c == o || c.toString == oracle || privateToUserName? c == some o) do fail s!"its statement does not involve the oracle {oracle}"
 EOF
   } > "$chk"
-  out=$(lake env lean "$chk" 2>&1) || fail "the theorem check did not elaborate: $(printf '%s' "$out" | head -5)"
+  # `lake lean`, not `lake env lean`: the engine's packages prooflib-core and prooflib-arm64 both
+  # build modules under `ProofLib/`, and Lean's search through LEAN_PATH stops at the first of
+  # them (`object file .../ProofLib/Core/.lake/build/lib/lean/ProofLib.olean ... does not exist`);
+  # `lake lean` gives Lean each imported module's own file. It also replays the warnings of
+  # building the imports, hence the error lines first in the message.
+  out=$(lake lean "$chk" 2>&1) \
+    || fail "the theorem check did not elaborate: $({ printf '%s\n' "$out" | grep -m5 'error' || printf '%s\n' "$out" | head -5; } | tr '\n' ' ')"
   printf '%s\n' "$out" | grep '^check-task: FAIL' && status=1
 fi
 

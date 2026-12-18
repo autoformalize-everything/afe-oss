@@ -46,7 +46,7 @@ task.
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
 | `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
 | `bridge/tools/lift_llvm.py` | the lifter. |
-| `bridge/tests/` | the differential test: the lifted library run in Lean against the C library. |
+| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics; the differential test: the lifted library run in Lean against the C library. |
 | `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
 
 ## Commands
@@ -60,7 +60,7 @@ All in the image (`afe-bzip2-bridge:dev`), from `projects/bzip2`, after
 | `bridge/check-task.sh <f>` | the task's check: what the reviewer and the trial run. It must pass. |
 | `python3 bridge/tools/lift_llvm.py <f> --check` | is `Lifted.lean` what the lifter generates? |
 | `lake env lean bridge/build/scratch.lean` | try something; `bridge/build/` is not committed |
-| `bridge/verify.sh` | the whole track (all records, the differential test); slow, not needed for a task |
+| `bridge/verify.sh` | the whole track (all records, the rules' tests, the differential test); slow, not needed for a task |
 
 A cold build of a small function's directory takes a few seconds; `Bzip2.Proofs.*` and
 Mathlib come prebuilt or are built once. `BZ2_decompress`'s `Lifted.lean` alone takes about a

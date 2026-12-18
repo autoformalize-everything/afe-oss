@@ -27,7 +27,9 @@ one function (`trial/CONTRACT.md` §5).
     regenerates and compares.
   - `--all` also writes `Lifted/Globals.lean` and `Lifted/Library.lean`.
 - `fn/<f>/Lifted.lean`: function `<f>`, lifted; generated, do not edit. `fn/<f>/*.lean`: its
-  proofs.
+  proofs. An `Example.lean` runs the lifted function in a small memory (`#guard`s); where a
+  statement needs a pointer that may be used (`Usable`), it has the run that is UB without it,
+  next to the one that is not (`BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `myfeof`).
 - `results/<f>.toml`: the level each function reached (`trial/CONTRACT.md` §4).
 - `Bzip2/Bridge/Semantics.lean`: what the lifted code means (below).
 - `Bzip2/Bridge/Link.lean`: globals' initial memory, `Libc` (`malloc`, `free`, `exit`): a new
@@ -105,7 +107,7 @@ An undefined bit that reaches any of the following is UB:
 `fallbackSort`'s sentinel loop (`blocksort.c:254-257`) passes with no special case. It writes
 `SET_BH(nblock + 2*i)` and `CLEAR_BH(nblock + 2*i + 1)` for `i < 32`, which reads and writes `bhtab`
 words up to `(nblock + 63) >> 5`, but only words below `2 + nblock/32` were cleared
-(`blocksort.c:242-243`): when `nblock % 32 ≠ 0` the word `nblock/32 + 2` is read before it is
+(`blocksort.c:243-244`): when `nblock % 32 ≠ 0` the word `nblock/32 + 2` is read before it is
 written. This is not UB in C (heap memory read as `unsigned int`, never tested) and not here:
 `|=` with a defined 1 and `&=` with a defined 0 each define the one bit and copy the other bits'
 masks, and no undefined bit reaches a branch, because the scans stop at the sentinels. (Round 1
@@ -162,7 +164,28 @@ which is stricter than LLVM.
 - A byte of a stored pointer may only be copied (`loadByte`, an `i8` load whose result is only
   stored); any other use of it is UB, where C reads an unspecified value through `unsigned char`.
   (An integer load wider than a byte of a pointer's bytes is UB in C too: C11 6.5p7.)
-- It is more lenient on `null + 0`, which C11 6.5.6p8 gives no meaning and C++ allows.
+
+### Where it reads a rule in the narrower way
+
+- `null + 0` is allowed (C11 6.5.6p8 gives null arithmetic no meaning; C++ allows it).
+- The input of a `select` or a phi is the value it takes: the arm a `select` chooses, the value a
+  phi gets from the block it came from. An undefined bit in the other arm does not reach the
+  result (`tests/Rules.lean:158-160`: `select true 9 hi8` is 9). C's `?:` evaluates one operand, and
+  `simplifycfg` may turn a branch and a phi into a `select` with both arms computed ahead; reading
+  "any input bit" as both arms would make a bit C never reads undefined.
+- The object a `ptrtoint` remembers belongs to the integer as a value. Stored and loaded again it
+  is a plain integer, which is C's rule: it constrains pointer subtraction, which clang lowers to
+  `ptrtoint`, `ptrtoint`, `sub` in one expression, and `(uintptr_t)p - (uintptr_t)q` is none.
+- A byte of a stored pointer is UB under `add`, `sub`, `mul`, the shifts and the divisions, and
+  under a branch or an address, which need defined bits it does not have. `and`, `or`, `xor`,
+  `not`, `trunc`, `zext`, `sext` and `icmp` are functions of the value and the mask and do not look
+  at the tag: `and` of such a byte with a defined 0 is a defined 0, and `zext` of it has undefined
+  bytes (a pointer stored from them is invalid). The lifter keeps them away: it emits `loadByte`
+  only for an `i8` load whose every use is the value of a `store` (`copy_only_loads` in
+  `tools/lift_llvm.py`), so no lifted code has the byte as an operand.
+
+The cases are in `tests/Rules.lean`: `null + 0` in the section on arithmetic, the `select` where the
+rules for bits are, the last two in "Where a rule is read narrowly".
 
 ### The IR the library uses, and what the lifter does with it
 

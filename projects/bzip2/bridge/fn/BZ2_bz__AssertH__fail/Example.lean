@@ -7,8 +7,13 @@ An `Env` and a memory that meet every hypothesis of `assertHFail_exits`, so that
 not vacuous. Object 0 is `stderr`, holding a pointer to object 1, the stream. In `env`,
 `BZ2_bzlibVersion` is its own lifted code, `fprintf` returns 0 and changes nothing (a stand-in:
 the bridge has no model of the C library's `fprintf`), and `exit` is the track's (`Libc.ext`).
-`callees` and `stderr_holds` check the hypotheses, with `Io := fun _ => True`, `exits` applies the
-theorem, and the `#guard`s run the lifted code: both paths stop with `exit(3)`.
+`callees`, `io_mem` and `stderr_holds` check the hypotheses, with `Io` the property that the stream
+`stderr` holds may be used (`Usable`: what `callExt` needs of `fprintf`'s first argument), `exits`
+applies the theorem, and the `#guard`s run the lifted code: both paths stop with `exit(3)`.
+
+`memDead` and `memChanged`: the same runs where `Io` or `StderrHolds` fails, because the stream
+`stderr` holds has ended or `stderr` was changed in place, are undefined behaviour at the first
+`fprintf` (`callExt` rejects its first argument), so the `Io` that the record asks for is needed.
 
 `test_layout_ub`: in the layout of the differential test (`bridge/tests/RunLibrary.lean`), where
 every C library global is null, the run is undefined behaviour at the load of `stderr`.
@@ -104,17 +109,48 @@ theorem exits (arg : BitVec 32) (fuel : Nat) :
     (lifted env (fuel + 3) arg).run mem = .error (.exit 3) :=
   assertHFail_exits env Io arg (callees arg) mem _ io_mem stderr_holds fuel
 
-/-- How the run with `fuel` blocks of fuel stops, if it does not return. -/
-def outcome (fuel : Nat) (arg : BitVec 32) : Option Stop :=
-  match (lifted env fuel arg).run mem with
+/-- How the run with `fuel` blocks of fuel in the memory `m` stops, if it does not return. -/
+def outcomeIn (m : Mem) (fuel : Nat) (arg : BitVec 32) : Option Stop :=
+  match (lifted env fuel arg).run m with
   | .ok _ => none
   | .error e => some e
+
+/-- How the run in `mem` stops, if it does not return. -/
+def outcome (fuel : Nat) (arg : BitVec 32) : Option Stop := outcomeIn mem fuel arg
 
 -- Both paths stop with `exit(3)`: `errcode = 1007` passes three blocks, any other two.
 #guard outcome 3 1007 == some (.exit 3)
 #guard outcome 2 1007 == some .fuel
 #guard outcome 2 1001 == some (.exit 3)
 #guard outcome 3 3001 == some (.exit 3)
+
+/-! ## Why `Io` says the stream may be used
+
+`fprintf` is a `callExt`, which rejects an argument that is a pointer that may not be used (one
+into an object whose lifetime ended, an invalid one) before the `Env` sees it, so no `Env` can make
+those calls return. A memory where `Io` and `StderrHolds` do not hold, because the stream `stderr`
+holds has ended or `stderr` was changed in place, gives undefined behaviour at the first call;
+`outcome 3 1007` and `outcome 2 1001` above are the same runs in `mem`, where they hold. -/
+
+/-- `mem` after the stream's lifetime ended: object 1 is dead, and `stderr` still holds its
+address. -/
+def memDead : Mem := mem.modify 1 fun o => { o with live := false }
+
+/-- `mem` with a byte of the pointer `stderr` holds overwritten by an integer: `stderr` loads as an
+invalid pointer. -/
+def memChanged : Mem :=
+  mem.modify 0 fun o => { o with bytes := o.bytes.set! 3 (.val 0) }
+
+-- The stream is dead: the first `fprintf` is passed a pointer into an object whose lifetime ended
+-- (with either `errcode`, since it is the first call that stops).
+#guard outcomeIn memDead 3 1007 ==
+  some (.ub "use in an argument of external function fprintf of a pointer to an object whose \
+    lifetime ended (C11 6.2.4p2)")
+#guard outcomeIn memDead 2 1001 == outcomeIn memDead 3 1007
+-- `stderr` was changed in place: it loads as an invalid pointer, which the call is passed.
+#guard outcomeIn memChanged 3 1007 ==
+  some (.ub "use in an argument of external function fprintf of an invalid pointer (changed in \
+    place: stricter than C)")
 
 /-- In the layout of the differential test (`bridge/tests/RunLibrary.lean`: the globals at
 `globalAddr Globals.all fun _ => .null`), `stderr` is null, so the run is undefined behaviour at

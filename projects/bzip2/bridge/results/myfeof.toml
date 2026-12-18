@@ -12,13 +12,27 @@ preconditions = [
   a 32-bit integer c and memory m1 normally (bzlib.c:908). The call is callExt's, which \
   first checks its argument: f must be usable in m (null, a function, or a pointer into a live \
   object; a pointer to a dead object, an invalid one, or one made by inttoptr is undefined \
-  behaviour, C11 6.2.4p2). So Callees also says that f is usable in m.""",
+  behaviour, C11 6.2.4p2). So Callees also says that f is usable in m. Before the strict \
+  memory model Callees was about E.call, which checks no argument. The runs that show it are \
+  fn/myfeof/Example.lean:64-66 (the lifted function, with the stream in an object whose \
+  lifetime ended: undefined behaviour, 'use in an argument of external function fgetc of a \
+  pointer to an object whose lifetime ended (C11 6.2.4p2)') and :78-83 (an invalid pointer, one \
+  without provenance), next to :60 and :76-77 (a live stream, null, a function: the run \
+  returns). bridge/tests/Rules.lean:383 has the call (afterFree (callExt ...), 'lifetime \
+  ended').""",
   """If c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 must return \
   a 32-bit integer and memory m2 normally (bzlib.c:909-910). Its result may be EOF. \
   When c is EOF there is no assumption on ungetc. Neither call has to preserve memory. \
   ungetc is callExt's too: f must be usable in m1. Both c and u are values of BitVec 32, so \
   every bit is defined: the lifted code branches on c = EOF, and a branch on an undefined \
-  bit is undefined behaviour, as is passing one to ungetc.""",
+  bit is undefined behaviour, as is passing one to ungetc. The runs: \
+  fn/myfeof/Example.lean:69-71 (fgetc ends the stream's lifetime, as fclose would, and returns \
+  a character: ungetc is passed a pointer that may not be used, undefined behaviour), next to \
+  :73 (EOF: there is no ungetc, and the run returns 1); :87-89 (a character with an undefined \
+  bit: its comparison with EOF has no defined bit and the branch on it is undefined behaviour, \
+  'undefined bit in a branch condition'), next to :90 (every bit defined: the run returns). \
+  bridge/tests/Rules.lean:201-202 has the argument check (callExt with an undefined bit: \
+  'argument of external function f').""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
 ]

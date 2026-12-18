@@ -13,7 +13,7 @@ returns. A `#guard` that fails stops the file with an error: run it with
 1. Undefined bits: new objects, loads and stores, propagation, the uses that are UB, the sentinel
    loop of `fallbackSort`, `undef`.
 2. Pointers: arithmetic, comparisons, `ptrtoint` and `inttoptr`, a pointer changed in place, the
-   end of an object's lifetime, a pointer copied byte by byte.
+   end of an object's lifetime, a pointer copied byte by byte, where a rule is read narrowly.
 3. The rules the semantics had before: poison (`nsw`/`nuw`), shifts, division, accesses, stores to
    constants, calls.
 -/
@@ -448,6 +448,37 @@ def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
 #guard fires (load 8 (.mem 2 0) 1) "integer load of a pointer's bytes" slot
 -- A byte of an integer is an ordinary value to `loadByte`.
 #guard (value (loadByte (.mem 0 0) 1) two) == some (Bits.ofBitVec 7)
+
+/-! ### Where a rule is read narrowly (`README.md`, "Where it reads a rule in the narrower way")
+
+Each case pins a reading that the documentation states, so that the two cannot drift apart. (The
+reading of a `select` is in section 1: `select true 9 hi8` is 9.) -/
+
+-- The object a `ptrtoint` remembers belongs to the integer as a value: stored and loaded again it
+-- is a plain integer ...
+#guard (value (do let a ← ptrtoint E 64 (.mem 1 6); let s ← alloca 8; store a s 8; load 64 s 8)
+  two).map (·.tag) == some Tag.none
+-- ... so the difference of two such is no pointer subtraction, as in C, where
+-- `(uintptr_t)p - (uintptr_t)q` is none (without the round trip it is UB: the section on
+-- `ptrtoint`, above).
+#guard runs (do let a ← ptrtoint E 64 (.mem 1 6); let b ← ptrtoint E 64 (.mem 0 2)
+                let s ← alloca 16; store a s 8; store b (← gep s [8]) 8
+                let a' ← load 64 s 8; let b' ← load 64 (← gep s [8]) 8
+                sub false false a' b') two
+
+-- A byte of a stored pointer under the operations that are pure functions of `Bits` does not
+-- look at the tag (the lifter never applies them to one: the doc of `loadByte`): `and` with a
+-- defined 0 is a defined 0, `zext` has undefined bytes, and a pointer stored from them is invalid.
+#guard (value (do let b ← loadByte (.mem 2 0) 1; pure (b &&& Bits.ofBitVec 0)) slot)
+  == some (Bits.ofBitVec 0)
+#guard ((value (do let b ← loadByte (.mem 2 0) 1; pure (b.setWidth 32)) slot).map (·.mask))
+  == some 0xFFFFFF00
+#guard (value (do let b ← loadByte (.mem 2 3) 1; store ((b.setWidth 32).setWidth 8) (.mem 2 3) 1
+                  loadPtr (.mem 2 0) 8) slot) == some Ptr.invalid
+-- (Stored back as it is, the byte keeps the pointer valid: the section on a pointer's bytes
+-- copied one by one, above.)
+#guard (value (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1; loadPtr (.mem 2 0) 8) slot)
+  == some (Ptr.mem 0 2)
 
 /-! ## 3. The rules the semantics had before
 

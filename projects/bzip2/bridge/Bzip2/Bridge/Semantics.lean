@@ -43,7 +43,7 @@ the bytes of one integer (`load`), a pointer load the eight fragments of one poi
 a defined 1; `xor`, `not`, `trunc`, `zext`, `sext`, `bitcast` and a shift by a defined amount carry
 the mask bit by bit (`zext` and a shift bring in defined zeros, `sext` copies the sign bit's
 mask). Every other operation has every result bit undefined when any input bit is: arithmetic,
-comparisons, the result of a `select`, a phi.
+comparisons, the result of a `select`, a phi (the input of the last two is the value they take).
 
 An undefined bit that reaches any of these is UB: a branch, `switch` or `select` condition; a
 `getelementptr` index; a divisor; a shift amount; a pointer that is called (a pointer made of
@@ -196,7 +196,9 @@ inductive Tag where
   /-- Nothing. -/
   | none
   /-- `ptrtoint` of a pointer into object `blk`: a difference of two such integers needs the same
-  object (C11 6.5.6p9). -/
+  object (C11 6.5.6p9). The tag belongs to the integer as a value, as clang lowers `p - q`
+  (`ptrtoint`, `ptrtoint`, `sub` in one expression): an integer that is stored and loaded again
+  is a plain one, as in C, where `(uintptr_t)p - (uintptr_t)q` is no pointer subtraction. -/
   | addr (blk : Nat)
   /-- An `i8` loaded for copying (`loadByte`) from byte `i` of the stored pointer `p`: storing it
   puts the fragment back; every other use is UB. -/
@@ -263,7 +265,11 @@ when every input is, else every bit undefined. -/
 def mixed (ok : Bool) (r : BitVec w) : Bits w := if ok then ofBitVec r else undef 0
 
 /-- Keep `a` if every bit is defined, else make every bit undefined: what a phi does to its
-value, and a `select` to the value it chooses (an operation that is not carried bit by bit). -/
+value, and a `select` to the value it chooses (an operation that is not carried bit by bit). The
+input of a phi is the value it takes (the one for the edge control came by; the others are not
+inputs on this path), and that of a `select` is the arm it chooses (as in C's `?:`, which
+evaluates one: an undefined bit in the other arm, which `simplifycfg` may have computed ahead of
+the `select`, does not reach its result). -/
 def phi (a : Bits w) : Bits w := if a.mask = BitVec.allOnes _ then a else undef 0
 
 /-- `and`: defined where both bits are, or either is a defined 0. -/
@@ -312,7 +318,7 @@ def slt (a b : Bits w) : Bits 1 := icmp BitVec.slt a b
 def sle (a b : Bits w) : Bits 1 := icmp BitVec.sle a b
 
 /-- `select`: UB if the condition has an undefined bit; the result is the chosen value, if every
-bit of it is defined, else all undefined. -/
+bit of it is defined, else all undefined (the arm it does not choose is not an input: `phi`). -/
 def select (c : Bits 1) (a b : Bits w) : M (Bits w) :=
   if c.mask = BitVec.allOnes _ then pure (phi (if c.val == 1 then a else b))
   else ub "undefined bit in a select condition"
@@ -452,7 +458,14 @@ def load (w : Nat) (p : Ptr) (align : Nat) : M (Bits w) := do
 
 /-- `load i8` of a value that is only stored again (the lifter decides from the IR's uses): a
 byte of a stored pointer loads as a fragment, which `store` puts back and nothing else may use
-(its mask is 0, so every operation on it has an undefined result, and arithmetic on it is UB). -/
+(its mask is 0, so every operation on it has an undefined result, and arithmetic on it is UB).
+
+What keeps a fragment from every other use is the lifter, not this file: `copy_only_loads`
+(`tools/lift_llvm.py`) emits `loadByte` only for an `i8` load all of whose uses are the value of a
+`store`. The operations that are pure functions of `Bits` (`and`, `or`, `xor`, `not`, `trunc`,
+`zext`, `sext`, `icmp`) do not look at the tag, so applied to a fragment by hand they are not UB:
+`and` with a defined 0 gives a defined 0, `zext` gives undefined bytes (and a pointer stored from
+those loads as invalid). The monadic ones (`add`, `sub`, `mul`, the shifts, the divisions) are UB. -/
 def loadByte (p : Ptr) (align : Nat) : M (Bits 8) := do
   let (_, o, obj) ← access p 1 align
   match obj.bytes[o]! with

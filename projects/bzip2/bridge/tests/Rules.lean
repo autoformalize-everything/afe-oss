@@ -13,7 +13,7 @@ returns. A `#guard` that fails stops the file with an error: run it with
 1. Undefined bits: new objects, loads and stores, propagation, the uses that are UB, the sentinel
    loop of `fallbackSort`, `undef`.
 2. Pointers: arithmetic, comparisons, `ptrtoint` and `inttoptr`, a pointer changed in place, the
-   end of an object's lifetime, a pointer copied byte by byte, where a rule is read narrowly.
+   end of an object's lifetime, a pointer copied byte by byte and gaps between objects.
 3. The rules the semantics had before: poison (`nsw`/`nuw`), shifts, division, accesses, stores to
    constants, calls.
 -/
@@ -23,15 +23,13 @@ open Bzip2.Bridge
 namespace Bzip2.Bridge.Rules
 
 /-- An environment with no external function but `f` (which returns `void`) and `g` (which
-returns the integer 5); object `b` is at address `4096 * (b + 1)`; an `undef` operand has the bits
-`0x5A`. -/
+returns the integer 5); the first object starts at 4096. An `undef` operand has the bits `0x5A`. -/
 def E : Env where
   glob := fun _ => .null
   call := fun
     | "f", _ => pure .void
     | "g", _ => pure (.int 32 5)
     | f, _ => ub s!"external {f} called"
-  addr := fun b => BitVec.ofNat 64 (4096 * (b + 1))
   arb := fun _ => 0x5A
 
 /-- The UB message of a run, if it stops with UB. -/
@@ -304,7 +302,7 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 #guard (value (ptrtoint E 64 (.mem 1 6)) two).map (·.tag) == some (Tag.addr 1)
 #guard (value (do let a ← ptrtoint E 64 (.mem 0 6); sub false false a (Bits.ofBitVec 2)) two)
   == some (Bits.ofBitVec (4096 + 4))
-#guard (value (ptrtoint E 64 Ptr.null)) == some (Bits.ofBitVec 0)
+#guard (value (ptrtoint E 64 Ptr.null)) == some ⟨0, BitVec.allOnes 64, .nullAddr⟩
 -- `inttoptr` gives a pointer without provenance, whatever the integer ...
 #guard fires (do let a ← ptrtoint E 64 (.mem 0 0); let q ← inttoptr a; load 8 q 1)
   "without provenance" two
@@ -354,11 +352,11 @@ def slot : Mem := Id.run do
                  storePtr p (.mem 1 0) 8; let q ← loadPtr (.mem 1 0) 8; load 8 q 1)
   "invalid pointer" slot
 -- the same byte stored back unchanged keeps the pointer valid (the nearest case that does not fire)
-#guard runs (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1
+#guard runs (do let b ← loadByte (.mem 2 3) 1; storeByte b (.mem 2 3) 1
                 let p ← loadPtr (.mem 2 0) 8
                 load 8 p 1) slot
 -- a fragment of another pointer in its place, or an undefined byte, also makes it invalid
-#guard (value (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 4) 1; loadPtr (.mem 2 0) 8) slot)
+#guard (value (do let b ← loadByte (.mem 2 3) 1; storeByte b (.mem 2 4) 1; loadPtr (.mem 2 0) 8) slot)
   == some Ptr.invalid                                                 -- fragment 3 where 4 was
 #guard (value (do store (Bits.undef (0 : BitVec 8)) (.mem 2 5) 1; loadPtr (.mem 2 0) 8) slot)
   == some Ptr.invalid
@@ -409,7 +407,7 @@ def afterFree {α : Type} (x : M α) : M α := do
 def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
   is.forM fun i => do
     let b ← loadByte (← gep s [i]) 1
-    store b (← gep d [i]) 1
+    storeByte b (← gep d [i]) 1
 
 -- All eight in order: the copy holds the same pointer.
 #guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6, 7]
@@ -421,7 +419,7 @@ def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
   == some (Ptr.mem 0 2)             -- each byte goes to its own place: the order of copying is free
 #guard (value (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6]; loadPtr (.mem 1 0) 8) slot)
   == some Ptr.invalid               -- the eighth byte is still the old integer
-#guard (value (do let b ← loadByte (.mem 2 0) 1; store b (.mem 1 1) 1
+#guard (value (do let b ← loadByte (.mem 2 0) 1; storeByte b (.mem 1 1) 1
                   copyBytes (.mem 2 0) (.mem 1 0) [0, 2, 3, 4, 5, 6, 7]
                   loadPtr (.mem 1 0) 8) slot) == some Ptr.invalid  -- byte 0 copied to position 1
 -- `memcpy` copies bytes as they are, fragments included.
@@ -432,54 +430,96 @@ def copyBytes (s d : Ptr) (is : List Int) : M Unit :=
 #guard fires (memcpy (.mem 1 0) (.mem 2 0) (Bits.undef 0)) "memcpy" slot
 #guard fires (memcpy (.mem 2 0) (.mem 2 2) (Bits.ofBitVec 4)) "overlapping" slot
 #guard runs (memcpy (.mem 2 0) (.mem 2 4) (Bits.ofBitVec 4)) slot
--- Any other use of a fragment is UB: arithmetic ...
-#guard fires (do let b ← loadByte (.mem 2 0) 1; add false false b (Bits.ofBitVec 1))
-  "stored pointer" slot
-#guard fires (do let b ← loadByte (.mem 2 0) 1; sub false false b b) "stored pointer" slot
-#guard fires (do let b ← loadByte (.mem 2 0) 1; shl false false b (Bits.ofBitVec 1))
-  "stored pointer" slot
-#guard fires (do let b ← loadByte (.mem 2 0) 1; udiv (Bits.ofBitVec 1) b) "divisor" slot
--- ... a branch (its value has no defined bit) ...
-#guard fires (do let b ← loadByte (.mem 2 0) 1; Bits.branch (Bits.eq b (Bits.ofBitVec 0)))
-  "branch" slot
-#guard fires (do let b ← loadByte (.mem 2 0) 1; Bits.index (b.setWidth 64)) "index" slot
--- ... an integer load wider than a byte, or an `i8` load that is not a copy.
-#guard fires (load 32 (.mem 2 0) 4) "integer load of a pointer's bytes" slot
-#guard fires (load 8 (.mem 2 0) 1) "integer load of a pointer's bytes" slot
--- A byte of an integer is an ordinary value to `loadByte`.
-#guard (value (loadByte (.mem 0 0) 1) two) == some (Bits.ofBitVec 7)
+-- A second pointer with a different offset, even within the same object.
+#guard value (do storePtr (.mem 0 3) (.mem 1 0) 8
+                 storeByte (← loadByte (.mem 1 3) 1) (.mem 2 3) 1
+                 loadPtr (.mem 2 0) 8) slot == some Ptr.invalid
+#guard runs (do copyBytes (.mem 2 0) (.mem 1 0) [0, 1, 2, 3, 4, 5, 6, 7]
+                load 8 (← loadPtr (.mem 1 0) 8) 1) slot
 
-/-! ### Where a rule is read narrowly (`README.md`, "Where it reads a rule in the narrower way")
+/-- Any use of the raw byte as an integer must first interpret it as one. -/
+def useByte {α : Type} (b : Nat) (op : Bits 8 → M α) : M α := do
+  op (← asInteger 8 [← loadByte (.mem b 0) 1])
 
-Each case pins a reading that the documentation states, so that the two cannot drift apart. (The
-reading of a `select` is in section 1: `select true 9 hi8` is 9.) -/
+-- Fragments cannot be operands, even of pure operations that would erase undefined bits.
+#guard fires (useByte 2 (fun v => add false false v 1)) "fragment" slot
+#guard runs (useByte 0 (fun v => add false false v 1)) slot
+#guard fires (useByte 2 (fun v => sub false false v v)) "fragment" slot
+#guard fires (useByte 2 (fun v => shl false false v 1)) "fragment" slot
+#guard fires (useByte 2 (fun v => udiv 1 v)) "fragment" slot
+#guard fires (useByte 2 (fun v => (Bits.eq v 0).branch)) "fragment" slot
+#guard runs (useByte 0 (fun v => (Bits.eq v 0).branch)) slot
+#guard fires (useByte 2 (fun v => pure (v &&& 0))) "fragment" slot
+#guard value (useByte 0 (fun v => pure (v &&& 0))) slot == some 0
+#guard fires (useByte 2 (fun v => pure (v.setWidth 32))) "fragment" slot
+#guard value (useByte 0 (fun v => pure (v.setWidth 32))) slot == some 7
+#guard fires (load 16 (.mem 2 0) 2) "integer load of a pointer's bytes" slot
+#guard runs (load 16 (.mem 0 0) 2) slot
+#guard value (loadByte (.mem 0 0) 1) two == some (.val 7)
+#guard value (do let s ← object [.part 64 64, .undef]
+                 memcpy (.mem 1 0) s 2
+                 load 16 (.mem 1 0) 2) two == some ⟨64, 64, .none⟩
 
--- The object a `ptrtoint` remembers belongs to the integer as a value: stored and loaded again it
--- is a plain integer ...
-#guard (value (do let a ← ptrtoint E 64 (.mem 1 6); let s ← alloca 8; store a s 8; load 64 s 8)
-  two).map (·.tag) == some Tag.none
--- ... so the difference of two such is no pointer subtraction, as in C, where
--- `(uintptr_t)p - (uintptr_t)q` is none (without the round trip it is UB: the section on
--- `ptrtoint`, above).
-#guard runs (do let a ← ptrtoint E 64 (.mem 1 6); let b ← ptrtoint E 64 (.mem 0 2)
-                let s ← alloca 16; store a s 8; store b (← gep s [8]) 8
-                let a' ← load 64 s 8; let b' ← load 64 (← gep s [8]) 8
-                sub false false a' b') two
+/-! ### Address integers and the gap after each object -/
 
--- A byte of a stored pointer under the operations that are pure functions of `Bits` does not
--- look at the tag (the lifter never applies them to one: the doc of `loadByte`): `and` with a
--- defined 0 is a defined 0, `zext` leaves the byte undefined, and a pointer stored from it is
--- invalid.
-#guard (value (do let b ← loadByte (.mem 2 0) 1; pure (b &&& Bits.ofBitVec 0)) slot)
-  == some (Bits.ofBitVec 0)
-#guard ((value (do let b ← loadByte (.mem 2 0) 1; pure (b.setWidth 32)) slot).map (·.mask))
-  == some 0xFFFFFF00
-#guard (value (do let b ← loadByte (.mem 2 3) 1; store ((b.setWidth 32).setWidth 8) (.mem 2 3) 1
-                  loadPtr (.mem 2 0) 8) slot) == some Ptr.invalid
--- (Stored back as it is, the byte keeps the pointer valid: the section on a pointer's bytes
--- copied one by one, above.)
-#guard (value (do let b ← loadByte (.mem 2 3) 1; store b (.mem 2 3) 1; loadPtr (.mem 2 0) 8) slot)
-  == some (Ptr.mem 0 2)
+/-- Store, byte-copy, and reload an address before subtracting another one. -/
+def difference (b : Nat) : M (Bits 64) := do
+  let a ← ptrtoint E 64 (.mem b 6)
+  let s ← alloca 16
+  store a s 8
+  let dst ← gep s [8]
+  copyBytes s dst [0, 1, 2, 3, 4, 5, 6, 7]
+  let a' ← load 64 dst 8
+  let x ← ptrtoint E 64 (.mem 0 2)
+  sub false false a' x
+
+#guard fires (difference 1) "different objects" two
+#guard value (difference 0) two == some 4
+#guard fires (do let a ← ptrtoint E 64 .null; sub false false a a) "null pointer"
+#guard fires (do let x ← ptrtoint E 64 (.mem 0 1)
+                 let y ← ptrtoint E 64 (.mem 1 2)
+                 let z ← Bits.select (Bits.ofBool false) x y
+                 sub false false (Bits.phi z) x) "different objects" two
+#guard runs (do let a ← ptrtoint E 64 (.mem 0 1)
+                let s ← alloca 8; store a s 8; handBack s 8) two
+#guard fires (ptrtoint E 64 (.fn "f")) "function pointer"
+#guard fires (ptrtoint E 64 (.mem 0 9)) "outside its object" two
+#guard runs (ptrtoint E 64 (.mem 0 8)) two
+
+/-- In particular an exact multiple of the alignment, even the old stride of 4096,
+must leave room between a one-past pointer and the next allocation. -/
+def gap (n : Nat) : M Bool := do
+  let p ← alloca n
+  let q ← Libc.malloc 1
+  let last ← gep p [n]
+  let hi ← ptrtoint E 64 last
+  let lo ← ptrtoint E 64 q
+  pure ((← (← ptrNe last q).branch) && hi.val < lo.val)
+
+#guard value (gap 0) == some true
+#guard value (gap 4095) == some true
+#guard value (gap 4096) == some true
+#guard value (gap 4097) == some true
+#guard fires (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 1 0))
+  "address space exhausted" two
+#guard runs (ptrtoint { E with addrBase := 2 ^ 64 - 16 } 64 (.mem 0 0)) two
+
+/-! ### Representation casts and floating-point masks -/
+
+#guard Bits.bitcast hi8 == hi8
+#guard Bits.bitcast (i32 7) == i32 7
+#guard (sitofp32 hi8).mask == 0
+#guard (sitofp32 (i32 1)) == Bits.ofFloat32 1
+#guard (fpext (sitofp32 hi8)).mask == 0
+#guard fptrunc (fpext (Bits.ofFloat32 1)) == Bits.ofFloat32 1
+#guard value (fp32 true (· / ·) u32 (Bits.ofFloat32 1)) == some (Bits.undef 0)
+#guard fires (fp32 true (· / ·) (Bits.ofFloat32 1) u32) "divisor"
+#guard fires (fp64 true (· / ·) (Bits.ofFloat 1) (fpext u32)) "divisor"
+#guard value (fp64 false (· * ·) (Bits.ofFloat 1) (fpext u32)) == some (Bits.undef 0)
+#guard fires (callExt E "f" [.f64 (fpext u32)]) "undefined bit"
+#guard runs (callExt E "f" [.f64 (fpext (i32 0))])
+#guard fires (handBackVal (.f32 u32)) "undefined bit"
+#guard runs (handBackVal (.f32 (i32 0)))
 
 /-! ## 3. The rules the semantics had before
 
@@ -592,9 +632,9 @@ def constant (writable : Bool) : Mem :=
 #guard fires (Val.asPtr (.int 32 (i32 1))) "expected a pointer"
 #guard runs (Val.asPtr (.ptr .null))
 #guard fires (Val.asF32 (.int 32 (i32 1))) "expected a float"
-#guard runs (Val.asF32 (.f32 1.5))
+#guard runs (Val.asF32 (.f32 (Bits.ofFloat32 1.5)))
 #guard fires (Val.asF64 (.int 32 (i32 1))) "expected a double"
-#guard runs (Val.asF64 (.f64 1.5))
+#guard runs (Val.asF64 (.f64 (Bits.ofFloat 1.5)))
 -- A call through a pointer that is a function's, and one that is not.
 #guard fires (callInd E (.mem 0 0) []) "is no function's" two
 #guard runs (callInd E (.fn "g") [])

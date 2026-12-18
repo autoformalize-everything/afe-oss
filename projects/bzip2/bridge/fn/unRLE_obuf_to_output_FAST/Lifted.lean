@@ -1013,7 +1013,7 @@ def bb47 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i51 ← loadPtr i50 8
   let i52 ← gep i51 [24]
   let i53 ← loadPtr i52 8
-  store i49 i53 1
+  storeByte i49 i53 1
   let i54 ← gep arg [3184]
   let i55 ← load 32 i54 8
   let i56 ← shl false false i55 (Bits.ofBitVec (8 : BitVec 32))

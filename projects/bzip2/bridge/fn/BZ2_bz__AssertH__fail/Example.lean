@@ -30,7 +30,6 @@ def glob (name : String) : Ptr := if name = "stderr" then .mem 0 0 else .null
 def base : Env where
   glob := glob
   call _ _ := ub "no call"
-  addr _ := 0
   arb _ := 0
 
 /-- The `Env` of the example: `BZ2_bzlibVersion` is its lifted code with one block of fuel,

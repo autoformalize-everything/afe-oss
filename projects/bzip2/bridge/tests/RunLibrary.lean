@@ -21,7 +21,6 @@ def glob : String → Ptr := globalAddr gs fun _ => .null
 def base : Env where
   glob := glob
   call := Libc.ext fun f _ => ub s!"external {f} called"
-  addr := fun b => BitVec.ofNat 64 (4096 * (b + 1))
   arb := fun _ => 0xAA
 
 /-- `Library.link base`, with the name of each function a UB passes through added to its

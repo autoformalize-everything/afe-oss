@@ -4067,14 +4067,14 @@ def bb160 (E : Env) (arg : Ptr) (i : Ptr) (i51 : Ptr) (i52 : Ptr) (i53 : Ptr) (i
     (i71 : Bits 32) (x_346 : Bits 32) (x_050 : Bits 32) (x_049 : Bits 32) (x_022 : Bits 32)
     (x_148 : Bits 32) (x_126 : Bits 32) : M (Step Label Unit) := do
   let i161 ← loadPtr (E.glob "stderr") 8
-  let i162 ← sitofp32 x_148
-  let i163 := (i162.toFloat)
-  let i164 := ((100.0 : Float) * i163)
+  let i162 := sitofp32 x_148
+  let i163 := fpext i162
+  let i164 ← fp64 false (· * ·) (Bits.ofFloat 100.0) i163
   let i165 ← gep arg [668]
   let i166 ← load 32 i165 4
-  let i167 ← sitofp32 i166
-  let i168 := (i167.toFloat)
-  let i169 := (i164 / i168)
+  let i167 := sitofp32 i166
+  let i168 := fpext i167
+  let i169 ← fp64 true (· / ·) i164 i168
   let i170 ← callExt E "fprintf" [.ptr i161, .ptr (E.glob "compress.c:.str.3"), .int 32 x_049, .int
     32 x_022, .int 32 x_126, .int 32 x_148, .f64 i169] >>= Val.asInt 32
   pure (.jump (.bb171 arg i i51 i52 i53 i55 i71 x_346 x_050 x_049 x_022 x_148 x_126))

@@ -469,7 +469,7 @@ theorem loadByte_s8 (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : Di
     {v : BitVec 8} (hm : (c, [Byte.val v]) ∈ ds) (hc : c + 1 ≤ 64084) {a : Nat}
     (ha : (L.so + c) % a = 0) (zs : List (Nat × List Byte)) (out : List UInt8) :
     (loadByte (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
-      .ok (Bits.ofBitVec v, cur m L ds zs out) := by
+      .ok (.val v, cur m L ds zs out) := by
   have := h.s_size
   apply run_loadByte (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
     (by exact_mod_cast ha)

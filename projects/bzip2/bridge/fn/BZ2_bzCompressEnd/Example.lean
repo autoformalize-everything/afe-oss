@@ -29,7 +29,6 @@ for the allocator's callback: the bridge has no model of it). -/
 def env : Env where
   glob _ := .null
   call f _ := if f = "bzfree" then pure .void else ub s!"{f} called"
-  addr _ := 0
   arb _ := 0
 
 /-- How the run on the stream stops, if it does not return. -/

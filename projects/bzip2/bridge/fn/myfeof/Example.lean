@@ -29,7 +29,6 @@ def env (c : Bits 32) (kill : Option Nat := none) : Env where
       pure (.int 32 c)
     else if f = "ungetc" then pure (.int 32 0)
     else ub s!"{f} called"
-  addr _ := 0
   arb _ := 0
 
 /-- The stream: object 0, a live heap object (`myfeof` never reads it). -/

@@ -45,7 +45,6 @@ theorem spec_codes (E : Env) :
 def env : Env where
   glob _ := .null
   call _ _ := ub "no call"
-  addr _ := 0
   arb _ := 0
 
 /-- The memory after running the lifted code on the call, with enough fuel. -/

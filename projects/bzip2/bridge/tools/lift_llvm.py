@@ -812,14 +812,16 @@ def library_functions() -> set[str]:
 
 def lean_ty(t) -> str:
     k = t[0]
+    if k == "byte":
+        return "Byte"
     if k == "int":
         return f"Bits {t[1]}"
     if k == "ptr":
         return "Ptr"
     if k == "float":
-        return "Float32"
+        return "Bits 32"
     if k == "double":
-        return "Float"
+        return "Bits 64"
     if k == "void":
         return "Unit"
     raise LiftError(f"type of a value not modelled: {tstr(t)}")
@@ -865,7 +867,8 @@ class Emitter:
         if k == "float":
             if not isinstance(v[1], float):
                 raise LiftError(f"hexadecimal float constant {v[1]}")
-            return f"({v[1]!r} : {lean_ty(ty)})"
+            fn = "ofFloat32" if ty == ("float",) else "ofFloat"
+            return f"(Bits.{fn} {v[1]!r})"
         if k == "gepc":
             _, st, base, idx, inb = v
             if base[0] != "glob" or any(x[0] != "int" for _, x in idx):
@@ -984,14 +987,18 @@ class Emitter:
         if op in FP_BINOPS:
             (at, av), (_, bv) = ins.args
             sym = {"fadd": "+", "fsub": "-", "fmul": "*", "fdiv": "/"}[op]
-            return False, f"({o(at, av)} {sym} {o(at, bv)})"
+            width = 32 if at == ("float",) else 64
+            div = "true" if op == "fdiv" else "false"
+            return True, f"fp{width} {div} (· {sym} ·) {o(at, av)} {o(at, bv)}"
         if op in CASTS:
             ((ft, fv),) = ins.args
             a = o(ft, fv)
             if op == "bitcast":
                 if ft[0] == "ptr" and ty[0] == "ptr":
                     return False, a
-                raise LiftError(f"bitcast between non-pointers: {ins.text}")
+                if lean_ty(ft) == lean_ty(ty) and lean_ty(ty).startswith("Bits "):
+                    return False, f"(Bits.bitcast {a})"
+                raise LiftError(f"unsupported bitcast: {ins.text}")
             if op == "ptrtoint":
                 return True, f"ptrtoint E {ty[1]} {a}"
             if op == "inttoptr":
@@ -1004,11 +1011,11 @@ class Emitter:
                 fn = {"sext": "signExtend", "zext": "setWidth", "trunc": "setWidth"}[op]
                 return False, f"({a}.{fn} {ty[1]})"
             if op in ("sitofp", "uitofp") and ft[0] == "int" and ty[0] in ("float", "double"):
-                return True, f"{op[:-2]}fp{32 if ty[0] == 'float' else 64} {a}"
+                return False, f"{op[:-2]}fp{32 if ty[0] == 'float' else 64} {a}"
             if op == "fpext" and ft == ("float",) and ty == ("double",):
-                return False, f"({a}.toFloat)"
+                return False, f"fpext {a}"
             if op == "fptrunc" and ft == ("double",) and ty == ("float",):
-                return False, f"({a}.toFloat32)"
+                return False, f"fptrunc {a}"
             raise LiftError(f"cast not modelled: {ins.text}")
         if op == "select":
             (ct, cv), (at, av), (_, bv) = ins.args
@@ -1032,6 +1039,8 @@ class Emitter:
         if op == "store":
             (vt, vv), (pt, pv) = ins.args
             al = ins.extra["align"]
+            if vv[0] == "reg" and vv[1] in self.copy_only:
+                return True, f"storeByte {o(vt, vv)} {o(pt, pv)} {al}"
             if vt[0] == "int" and vt[1] % 8 == 0:
                 return True, f"store {o(vt, vv)} {o(pt, pv)} {al}"
             if vt[0] == "ptr":
@@ -1080,6 +1089,8 @@ class Emitter:
                     env_ty[i.dest] = ("ptr", None)
                 if i.op == "call" and i.dest and i.ty == ("void",):
                     raise LiftError(f"void call with a result: {i.text}")
+        for v in self.copy_only:
+            env_ty[v] = ("byte",)
         names = {}
         for v in env_ty:
             n = ident(v)

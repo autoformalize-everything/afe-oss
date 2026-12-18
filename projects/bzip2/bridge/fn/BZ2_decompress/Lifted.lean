@@ -7103,7 +7103,7 @@ inductive Label0 where
       (i427 : Bits 32) (i429 : Bits 32) (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32)
       (i437 : Bits 32) (i439 : Bits 32) (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr)
       (x_185 : Bits 32) (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32)
-      (i2309 : Bits 8)
+      (i2309 : Byte)
 
 /-- Blocks 200 to 399 of `BZ2_decompress`, each with the values it takes. -/
 inductive Label1 where
@@ -7111,12 +7111,12 @@ inductive Label1 where
       (i421 : Bits 32) (i423 : Bits 32) (i425 : Bits 32) (i427 : Bits 32) (i429 : Bits 32)
       (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32) (i437 : Bits 32) (i439 : Bits 32)
       (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr) (x_185 : Bits 32) (x_263 : Bits 32)
-      (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Bits 8) (x_1368 : Bits 8)
+      (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Byte) (x_1368 : Bits 8)
   | bb2322 (arg : Ptr) (i : Ptr) (i413 : Bits 32) (i415 : Bits 32) (i417 : Bits 32) (i419 : Bits 32)
       (i421 : Bits 32) (i423 : Bits 32) (i425 : Bits 32) (i427 : Bits 32) (i429 : Bits 32)
       (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32) (i437 : Bits 32) (i439 : Bits 32)
       (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr) (x_185 : Bits 32) (x_263 : Bits 32)
-      (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Bits 8)
+      (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Byte)
   | bb2330 (x_0229 : Bits 32) (x_4110 : Bits 32) (x_488 : Bits 32) (x_566 : Bits 32)
       (x_042 : Bits 32) (x_922 : Bits 32) (x_13 : Bits 32) (arg : Ptr) (i413 : Bits 32)
       (i415 : Bits 32) (i417 : Bits 32) (i419 : Bits 32) (i421 : Bits 32) (i423 : Bits 32)
@@ -13178,7 +13178,7 @@ def bb2310 (E : Env) (x_1368 : Bits 8) (arg : Ptr) (i : Ptr) (i413 : Bits 32) (i
     (i427 : Bits 32) (i429 : Bits 32) (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32)
     (i437 : Bits 32) (i439 : Bits 32) (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr)
     (x_185 : Bits 32) (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32)
-    (i2309 : Bits 8) : M (Step Label (Bits 32)) := do
+    (i2309 : Byte) : M (Step Label (Bits 32)) := do
   let i2311 := (x_1368.setWidth 32)
   let i2312 := (Bits.slt (Bits.ofBitVec (0 : BitVec 32)) i2311)
   if (← i2312.branch) then
@@ -13193,7 +13193,7 @@ def bb2313 (E : Env) (arg : Ptr) (i : Ptr) (i413 : Bits 32) (i415 : Bits 32) (i4
     (i419 : Bits 32) (i421 : Bits 32) (i423 : Bits 32) (i425 : Bits 32) (i427 : Bits 32)
     (i429 : Bits 32) (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32) (i437 : Bits 32)
     (i439 : Bits 32) (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr) (x_185 : Bits 32)
-    (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Bits 8)
+    (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Byte)
     (x_1368 : Bits 8) : M (Step Label (Bits 32)) := do
   let i2314 := (x_1368.setWidth 32)
   let i2315 ← sub true false i2314 (Bits.ofBitVec (1 : BitVec 32))
@@ -13204,7 +13204,7 @@ def bb2313 (E : Env) (arg : Ptr) (i : Ptr) (i413 : Bits 32) (i415 : Bits 32) (i4
   let i2319 := (x_1368.setWidth 64)
   let i2320_ix1 ← i2319.index
   let i2320 ← gep i [i2320_ix1]
-  store i2318 i2320 1
+  storeByte i2318 i2320 1
   let i2321 ← add false false x_1368 (Bits.ofBitVec (BitVec.ofInt 8 (-1)))
   pure (.jump (.g0 (.bb2310 (Bits.phi i2321) arg i i413 i415 i417 i419 i421 i423 i425 i427 i429 i431
     i433 i435 i437 i439 i441 i443 i445 i447 x_185 x_263 x_619 spec_select x_12 i2309)))
@@ -13214,15 +13214,15 @@ def bb2322 (E : Env) (arg : Ptr) (i : Ptr) (i413 : Bits 32) (i415 : Bits 32) (i4
     (i419 : Bits 32) (i421 : Bits 32) (i423 : Bits 32) (i425 : Bits 32) (i427 : Bits 32)
     (i429 : Bits 32) (i431 : Bits 32) (i433 : Bits 32) (i435 : Bits 32) (i437 : Bits 32)
     (i439 : Bits 32) (i441 : Bits 32) (i443 : Ptr) (i445 : Ptr) (i447 : Ptr) (x_185 : Bits 32)
-    (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Bits 8)
+    (x_263 : Bits 32) (x_619 : Bits 32) (spec_select : Bits 32) (x_12 : Bits 32) (i2309 : Byte)
     : M (Step Label (Bits 32)) := do
   let i2323 ← gep i []
-  store i2309 i2323 1
+  storeByte i2309 i2323 1
   let i2324 ← gep arg [7884]
   let i2325 := (x_12.signExtend 64)
   let i2326_ix1 ← i2325.index
   let i2326 ← gep i2324 [i2326_ix1]
-  store i2309 i2326 1
+  storeByte i2309 i2326 1
   let i2328 ← add true false x_12 (Bits.ofBitVec (1 : BitVec 32))
   pure (.jump (.g0 (.bb2300 (Bits.phi i2328) arg i i413 i415 i417 i419 i421 i423 i425 i427 i429 i431
     i433 i435 i437 i439 i441 i443 i445 i447 x_185 x_263 x_619 spec_select)))
@@ -15490,7 +15490,7 @@ def bb3169 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3177 := (i3170.signExtend 64)
   let i3178_ix1 ← i3177.index
   let i3178 ← gep i3176 [i3178_ix1]
-  store i3175 i3178 1
+  storeByte i3175 i3178 1
   let i3179 ← gep arg [3724]
   let i3180 ← sub true false i3170 (Bits.ofBitVec (2 : BitVec 32))
   let i3181 := (i3180.signExtend 64)
@@ -15502,7 +15502,7 @@ def bb3169 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3186 := (i3185.signExtend 64)
   let i3187_ix1 ← i3186.index
   let i3187 ← gep i3184 [i3187_ix1]
-  store i3183 i3187 1
+  storeByte i3183 i3187 1
   let i3188 ← gep arg [3724]
   let i3189 ← sub true false i3170 (Bits.ofBitVec (3 : BitVec 32))
   let i3190 := (i3189.signExtend 64)
@@ -15514,7 +15514,7 @@ def bb3169 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3195 := (i3194.signExtend 64)
   let i3196_ix1 ← i3195.index
   let i3196 ← gep i3193 [i3196_ix1]
-  store i3192 i3196 1
+  storeByte i3192 i3196 1
   let i3197 ← gep arg [3724]
   let i3198 ← sub true false i3170 (Bits.ofBitVec (4 : BitVec 32))
   let i3199 := (i3198.signExtend 64)
@@ -15526,7 +15526,7 @@ def bb3169 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3204 := (i3203.signExtend 64)
   let i3205_ix1 ← i3204.index
   let i3205 ← gep i3202 [i3205_ix1]
-  store i3201 i3205 1
+  storeByte i3201 i3205 1
   let i3206 ← sub false false x_01 (Bits.ofBitVec (4 : BitVec 32))
   pure (.jump (.g1 (.bb3167 (Bits.phi i3206) arg i431 x_4348 x_4333 x_4318 x_4303 x_4288 x_2275
     x_2263 x_3252 x_10239 x_0220 x_0206 x_3194 x_3182 x_0170 x_4159 x_4144 x_3131 x_13119 x_1397
@@ -15568,7 +15568,7 @@ def bb3210 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3219 := (i3218.setWidth 64)
   let i3220_ix1 ← i3219.index
   let i3220 ← gep i3217 [i3220_ix1]
-  store i3216 i3220 1
+  storeByte i3216 i3220 1
   let i3221 ← add false false x_1 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   pure (.jump (.g1 (.bb3208 (Bits.phi i3221) arg i431 x_4348 x_4333 x_4318 x_4303 x_4288 x_2275
     x_2263 x_3252 x_10239 x_0220 x_0206 x_3194 x_3182 x_0170 x_4159 x_4144 x_3131 x_13119 x_1397
@@ -15653,7 +15653,7 @@ def bb3244 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3251 := (x_0248.signExtend 64)
   let i3252_ix1 ← i3251.index
   let i3252 ← gep i3250 [i3252_ix1]
-  store i3249 i3252 1
+  storeByte i3249 i3252 1
   let i3253 ← add true false x_0248 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   pure (.jump (.g1 (.bb3238 (Bits.phi i3253) arg i431 x_4348 x_4333 x_4318 x_4303 x_4288 x_2275
     x_2263 x_3252 x_10239 x_0220 x_0206 x_3194 x_3182 x_0170 x_4159 x_4144 x_3131 x_13119 x_1397
@@ -15730,7 +15730,7 @@ def bb3262 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3284 := (i3283.signExtend 64)
   let i3285_ix1 ← i3284.index
   let i3285 ← gep i3279 [i3285_ix1]
-  store i3278 i3285 1
+  storeByte i3278 i3285 1
   let i3286 ← add true false x_08 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   pure (.jump (.g1 (.bb3260 (Bits.phi i3286) arg i431 x_4348 x_4333 x_4318 x_4303 x_4288 x_2275
     x_2263 x_3252 x_10239 x_0220 x_0206 x_3194 x_3182 x_0170 x_4159 x_4144 x_3131 x_13119 x_1397
@@ -15828,7 +15828,7 @@ def bb3308 (E : Env) (arg : Ptr) (i431 : Bits 32) (x_4348 : Ptr) (x_4333 : Ptr) 
   let i3319 := (x_1360.signExtend 64)
   let i3320_ix1 ← i3319.index
   let i3320 ← gep i3318 [i3320_ix1]
-  store i3317 i3320 1
+  storeByte i3317 i3320 1
   let i3321 ← add true false x_1360 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   let i3323 ← add true false x_0361 (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
   pure (.jump (.g1 (.bb3306 (Bits.phi i3323) (Bits.phi i3321) arg i431 x_4348 x_4333 x_4318 x_4303

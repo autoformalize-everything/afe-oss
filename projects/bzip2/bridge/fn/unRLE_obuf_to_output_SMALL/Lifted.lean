@@ -1179,7 +1179,7 @@ def bb17 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i21 ← loadPtr i20 8
   let i22 ← gep i21 [24]
   let i23 ← loadPtr i22 8
-  store i19 i23 1
+  storeByte i19 i23 1
   let i24 ← gep arg [3184]
   let i25 ← load 32 i24 8
   let i26 ← shl false false i25 (Bits.ofBitVec (8 : BitVec 32))
@@ -1927,7 +1927,7 @@ def bb528 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i532 ← loadPtr i531 8
   let i533 ← gep i532 [24]
   let i534 ← loadPtr i533 8
-  store i530 i534 1
+  storeByte i530 i534 1
   let i535 ← gep arg [3184]
   let i536 ← load 32 i535 8
   let i537 ← shl false false i536 (Bits.ofBitVec (8 : BitVec 32))

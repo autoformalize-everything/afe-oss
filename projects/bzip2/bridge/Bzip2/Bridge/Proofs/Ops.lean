@@ -236,6 +236,7 @@ theorem decodeNat2_of_decodeNat : ∀ (bs : List Byte) (n : Nat),
   | .undef :: _, n, h => by simp [decodeNat] at h
   | .part _ _ :: _, n, h => by simp [decodeNat] at h
   | .frag _ _ :: _, n, h => by simp [decodeNat] at h
+  | .address .. :: _, n, h => by simp [decodeNat] at h
 
 theorem ofNat_allOnes (w : Nat) : BitVec.ofNat w (2 ^ w - 1) = BitVec.allOnes w := by
   apply BitVec.eq_of_toNat_eq
@@ -249,7 +250,11 @@ theorem decode_bits {w : Nat} {bs : List Byte} {v : BitVec w} (h : decode w bs =
   obtain ⟨n, hn, rfl⟩ := h
   have e := decodeNat2_of_decodeNat bs n hn
   have h8 : 8 * bs.length = w := by omega
-  simp [Bits.decode, e, h8, ofNat_allOnes, Bits.ofBitVec]
+  have ht : addressTag bs = .none := by
+    cases bs with
+    | nil => rfl
+    | cons b bs => cases b <;> first | rfl | simp [decodeNat] at hn
+  simp [Bits.decode, e, h8, ofNat_allOnes, Bits.ofBitVec, ht]
 
 theorem run_load {w b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : BitVec w}
     (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + w / 8 ≤ obj.bytes.size)
@@ -260,7 +265,7 @@ theorem run_load {w b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : 
   rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
   have hlen : (readBytes obj.bytes o.toNat (w / 8)).length = w / 8 :=
     readBytes_length _ _ _ (by omega)
-  simp only [decode_bits hv hlen hw]
+  simp only [asInteger, decode_bits hv hlen hw]
   rfl
 
 theorem run_storeBytes {bs : List Byte} {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
@@ -378,17 +383,15 @@ theorem run_ptrNe {m : Mem} {p q : Ptr} (hp : Usable m p) (hq : Usable m q) :
 /-- The arguments of an external function that `callExt` lets through: integers whose every bit
 is defined, pointers that may be used. -/
 def ArgOk (m : Mem) : Val → Prop
-  | .int w b => b.mask = BitVec.allOnes w
+  | .int _ b | .f32 b | .f64 b => b.mask = BitVec.allOnes _
   | .ptr p => Usable m p
   | _ => True
 
 theorem run_checkArg {m : Mem} {v : Val} (f : String) (h : ArgOk m v) :
     (v.checkArg f).run m = .ok ((), m) := by
   cases v with
-  | int w b => simp [ArgOk] at h; simp [Val.checkArg, Val.check, h]; rfl
+  | int _ b | f32 b | f64 b => simp [ArgOk] at h; simp [Val.checkArg, Val.check, h]; rfl
   | ptr p => exact run_usable h _
-  | f32 _ => rfl
-  | f64 _ => rfl
   | void => rfl
 
 theorem run_callExt {E : Env} {f : String} {args : List Val} {m : Mem}
@@ -409,7 +412,7 @@ theorem run_callExt {E : Env} {f : String} {args : List Val} {m : Mem}
 theorem checkArg_ok {m m' : Mem} {v : Val} {f : String} {u : Unit}
     (h : (v.checkArg f).run m = .ok (u, m')) : ArgOk m v ∧ m' = m := by
   cases v with
-  | int w b =>
+  | int _ b | f32 b | f64 b =>
     unfold Val.checkArg Val.check at h
     dsimp only at h
     split_ifs at h with hm
@@ -418,8 +421,6 @@ theorem checkArg_ok {m m' : Mem} {v : Val} {f : String} {u : Unit}
       exact ⟨hm, rfl⟩
     · rw [run_ub] at h; cases h
   | ptr p => exact usable_ok h
-  | f32 _ => cases h; exact ⟨trivial, rfl⟩
-  | f64 _ => cases h; exact ⟨trivial, rfl⟩
   | void => cases h; exact ⟨trivial, rfl⟩
 
 /-- A call of an external function that has no undefined behaviour had arguments `callExt` lets
@@ -469,7 +470,7 @@ theorem run_add {w : Nat} {a b : BitVec w} {m : Mem} {nsw nuw : Bool}
     constructor
     · rintro ⟨h, h'⟩; exact h2 h (by simpa using h')
     · intro h; exact h.elim
-  simp [add, Bits.noFrag, Bits.ofBitVec, e1, e2]
+  simp [add, Bits.ofBitVec, e1, e2]
   rfl
 
 theorem run_add_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.saddOverflow a b) :
@@ -487,7 +488,7 @@ theorem run_sub {w : Nat} {a b : BitVec w} {m : Mem} {nsw nuw : Bool}
     constructor
     · rintro ⟨h, h'⟩; exact h2 h (by simpa using h')
     · intro h; exact h.elim
-  simp [sub, Bits.noFrag, Bits.ofBitVec, e1, e2]
+  simp [sub, Bits.ofBitVec, e1, e2]
   rfl
 
 theorem run_sub_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.ssubOverflow a b) :
@@ -505,24 +506,24 @@ theorem run_mul {w : Nat} {a b : BitVec w} {m : Mem} {nsw nuw : Bool}
     constructor
     · rintro ⟨h, h'⟩; exact h2 h (by simpa using h')
     · intro h; exact h.elim
-  simp [mul, Bits.noFrag, Bits.ofBitVec, e1, e2]
+  simp [mul, Bits.ofBitVec, e1, e2]
   rfl
 
 theorem run_shl {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
     (shl false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
       .ok (Bits.ofBitVec (a <<< b.toNat), m) := by
-  simp [shl, Bits.noFrag, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
+  simp [shl, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
   rfl
 
 theorem run_lshr {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
     (lshr (Bits.ofBitVec a) (Bits.ofBitVec b)).run m = .ok (Bits.ofBitVec (a >>> b.toNat), m) := by
-  simp [lshr, Bits.noFrag, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
+  simp [lshr, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
   rfl
 
 theorem run_ashr {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
     (ashr (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
       .ok (Bits.ofBitVec (a.sshiftRight b.toNat), m) := by
-  simp [ashr, Bits.noFrag, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
+  simp [ashr, Bits.defd, Bits.ofBitVec, show ¬ w ≤ b.toNat by omega]
   rfl
 
 /-! ## Byte views of integer arrays -/
@@ -580,15 +581,20 @@ theorem readBytes_four (a : Array Byte) (o : Nat) (h : o + 4 ≤ a.size) :
 theorem run_loadByte {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {v : BitVec 8}
     (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + 1 ≤ obj.bytes.size)
     (ha : o % align = 0) (hv : readBytes obj.bytes o.toNat 1 = [.val v]) :
-    (loadByte (.mem b o) align).run m = .ok (Bits.ofBitVec v, m) := by
+    (loadByte (.mem b o) align).run m = .ok (.val v, m) := by
   unfold loadByte
   rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
   have e : obj.bytes[o.toNat]! = .val v := by
     have := readBytes_one obj.bytes o.toNat (by omega)
     rw [hv] at this
     exact (List.cons.inj this).1.symm
-  simp only [e, Byte.bits]
-  rfl
+  simp only [e, run_pure]
+
+/-- Copying a fully defined byte has exactly the effect of an integer store. -/
+@[bits_simp] theorem storeByte_val (v : BitVec 8) (p : Ptr) (a : Nat) :
+    storeByte (.val v) p a = store (Bits.ofBitVec v) p a := by
+  rw [store, bytes_ofBitVec]
+  simp [storeByte, encode, List.range_succ]
 
 theorem decode8_enc8 (c : Array Nat) (j : Nat) (h : j < c.size) :
     decode 8 (readBytes (enc8 c) j 1) = some (BitVec.ofNat 8 c[j]!) := by

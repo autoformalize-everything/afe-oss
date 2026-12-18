@@ -560,7 +560,7 @@ def bb84 (E : Env) (arg : Ptr) (arg4 : Bits 32) (arg5 : Bits 32) (i54 : Ptr) (x_
   let i89 := (i88.signExtend 64)
   let i90_ix1 ← i89.index
   let i90 ← gep i86 [i90_ix1]
-  store i85 i90 1
+  storeByte i85 i90 1
   let i91 ← gep i54 [5008]
   let i92 ← load 32 i91 8
   let i93 ← add true false i92 (Bits.ofBitVec (1 : BitVec 32))

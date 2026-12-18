@@ -238,12 +238,12 @@ def bb41 (E : Env) (arg : Ptr) (i : Ptr) (i4 : Ptr) (i8 : Ptr) (i10 : Bits 32) (
   let i44 ← sub true false i39 i43
   let i45 ← load 32 i 4
   let i46 ← sub true false i39 i45
-  let i47 ← sitofp32 i46
+  let i47 := sitofp32 i46
   let i48 := (Bits.eq i10 (Bits.ofBitVec (0 : BitVec 32)))
   let x_i10 ← Bits.select i48 (Bits.ofBitVec (1 : BitVec 32)) i10
-  let i53 ← sitofp32 x_i10
-  let i54 := (i47 / i53)
-  let i55 := (i54.toFloat)
+  let i53 := sitofp32 x_i10
+  let i54 ← fp32 true (· / ·) i47 i53
+  let i55 := fpext i54
   let i56 ← callExt E "fprintf" [.ptr i42, .ptr (E.glob "blocksort.c:.str"), .int 32 i44, .int 32
     i10, .f64 i55] >>= Val.asInt 32
   pure (.jump (.bb57 arg i i4 i8 i10 i12))

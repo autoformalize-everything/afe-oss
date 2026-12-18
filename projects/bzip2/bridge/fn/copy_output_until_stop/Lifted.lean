@@ -157,7 +157,7 @@ def bb14 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i23 ← loadPtr i22 8
   let i24 ← gep i23 [24]
   let i25 ← loadPtr i24 8
-  store i21 i25 1
+  storeByte i21 i25 1
   let i26 ← gep arg [120]
   let i27 ← load 32 i26 8
   let i28 ← add true false i27 (Bits.ofBitVec (1 : BitVec 32))

@@ -149,7 +149,7 @@ theorem load_ch_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte)) 
 theorem loadByte_ch_r (h : LayOk glob m L) (d : DSv) (zs : List (Nat × List Byte))
     (out : List UInt8) :
     (loadByte (.mem L.sb ((L.so : Int) + 12)) 4).run (cur m L (randDs d) zs out) =
-      .ok (d.ch, cur m L (randDs d) zs out) := by
+      .ok (.val d.ch, cur m L (randDs d) zs out) := by
   have := h.s_align
   exact loadByte_s8 h (randDs_disj d) (c := 12) (by simp [randDs]) (by norm_num) (by omega) zs
     out

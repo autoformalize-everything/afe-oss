@@ -532,7 +532,7 @@ def bb100 (E : Env) (x_39 : Bits 32) (x_25 : Bits 32) (arg : Ptr) (i : Ptr) (i13
   let i103 ← gep i []
   let i104 ← loadByte i103 16
   let i105 ← gep i [1]
-  store i104 i105 1
+  storeByte i104 i105 1
   let i106 ← gep i [1]
   pure (.jump (.bb107 (Bits.phi i102) i106 arg i i13 i15 i17 i20 x_2 i62 x_39 x_25))
 

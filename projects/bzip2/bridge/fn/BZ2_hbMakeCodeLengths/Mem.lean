@@ -172,7 +172,7 @@ theorem run_sdiv_two32 (a : Nat) (m : Mem) (h : a < 2 ^ 31) :
     rw [BitVec.udiv_eq, BitVec.toNat_udiv]
     simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
     omega
-  simp [sdiv, Bits.noFrag, Bits.defd, Bits.mixed, Bits.ofBitVec, e]
+  simp [sdiv, Bits.defd, Bits.mixed, Bits.ofBitVec, e]
   rfl
 
 /-- `x << k` (`shl`, no flags), for `x * 2 ^ k < 2 ^ 32`. -/

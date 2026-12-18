@@ -1240,7 +1240,7 @@ def bb140 (E : Env) (arg : Ptr) (arg23 : Ptr) (arg24 : Ptr) (arg25 : Ptr) (arg26
   let i145 := (i144.signExtend 64)
   let i146_ix0 ← i145.index
   let i146 ← gep arg23 [i146_ix0]
-  store i143 i146 1
+  storeByte i143 i146 1
   let i147 ← add true false arg26 x_316
   let i148 := (i147.signExtend 64)
   let i149_ix0 ← i148.index

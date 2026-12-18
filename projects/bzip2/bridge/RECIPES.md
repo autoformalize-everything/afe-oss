@@ -58,7 +58,19 @@ How `fn/BZ2_hbAssignCodes/Proof.lean` is built, as steps to repeat for the next 
    overwrites. Then `assignCodes_eq_loop` and a congruence (`outerFold_congr`: the loops read
    only the first `a` lengths) give the oracle's function.
 
-7. **Check.** Fill in `results/<f>.toml` and run `bridge/check-task.sh <f>`.
+7. **The stack bound.** Add `fn/<f>/Stack.lean` with `<f>_stack` (`AGENTS.md`, "The stack").
+   `X` is the sum of `Mem.reserve n` over the `alloca E n` of `Lifted.lean`, plus the largest
+   bound of any callee at any call site: **a caller's bound is its own frame plus the largest
+   callee bound**, because the callee's objects are pushed while the caller's are still live. So
+   read the callees' `_stack` theorems (or compute their `X` the same way: `README.md`, "The
+   stack", has a table) before you write the caller's. In a function with no `alloca`, every block
+   is `StackNeutral` and `stack_neutral` proves it; in one with `alloca`s (`StackGrows`,
+   `BZ2_hbMakeCodeLengths`), the entry block grows the stack by the frame and `frame` gives it
+   back. Then take `StackRoom E m X` in each theorem you list, and show in `Example.lean` that `X`
+   is the least bound.
+
+8. **Check.** Fill in `results/<f>.toml` (`stack = X` included) and run
+   `bridge/check-task.sh <f>`.
 
 Pitfalls met:
 - `rw [h]` with `h : ∀ c, …` instantiates it once. Rewrite each occurrence (`rw [h c, h c']`).

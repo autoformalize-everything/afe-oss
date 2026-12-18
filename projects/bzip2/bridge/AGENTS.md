@@ -41,17 +41,18 @@ task.
 | Path | What it is |
 |---|---|
 | `bridge/fn/<f>/Lifted.lean` | `<f>` lifted (module `fn.<f>.Lifted`, namespace `Bzip2.Bridge.Fn.<f>`). Generated. |
-| `bridge/fn/<f>/*.lean` | your proofs: `Proof.lean`, and `Spec.lean` from L2 up (below). Same namespace. |
+| `bridge/fn/<f>/*.lean` | your proofs: `Proof.lean`, `Spec.lean` from L2 up, `Stack.lean` (the stack bound `<f>_stack`) and `Example.lean` (below). Same namespace. |
 | `bridge/results/<f>.toml` | the results record (`trial/CONTRACT.md` §4). |
 | `bridge/Bzip2/Bridge/Semantics.lean` | what the lifted code means: memory, UB, calls, fuel. Read it. |
 | `bridge/Bzip2/Bridge/Quirks.lean` | the quirks: named opt-in definitions of specific UB (`cmpDeadPtr`). Read it before you state a precondition about a pointer to a dead object. |
 | `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`; `mallocAt`, `extAt` for a placement). |
-| `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`. |
+| `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`; `Placement.reuse_stackOk`: the default placement of stack objects is legal whatever the heap holds. |
+| `bridge/Bzip2/Bridge/Proofs/Stack.lean` | the stack: what the lifted code does to `Mem.stackUse` (`StackNeutral`, the tactic `stack_neutral`, `StackGrows`/`StackWithin` for a function with `alloca`s), `Env.CallsFit`, `alloca_legal`. |
 | `bridge/Bzip2/Bridge/Proofs/Ops.lean` | the shared lemmas: one `run_` lemma per operation, `run_step_succ`, the byte views `enc8`/`enc32`. |
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
 | `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
 | `bridge/tools/lift_llvm.py` | the lifter. |
-| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics, the quirks and the placements included; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it, with the quirk off and on; `run-checks.sh`: the check's rules about quirks; the differential test: the lifted library run in Lean against the C library. |
+| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics, the quirks and the placements included; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it, with the quirk off and on; `run-checks.sh`: the check's rules about quirks and the stack; the differential test: the lifted library run in Lean against the C library. |
 | `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
 
 ## Commands
@@ -148,11 +149,12 @@ the Oracle's.
 
   ```lean
   /-- What a caller may assume of `E.call "<f>"`. -/
-  def Spec (call : List Val → M Val) : Prop :=
-    ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+  def Spec (E : Env) (call : List Val → M Val) : Prop :=
+    ∀ args m, StackRoom E m X → Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
   ```
 
-  Prove that `entry` meets it, given enough fuel, under your own `hcallees`.
+  with `X` the function's stack bound ("The stack"). Prove that `entry` meets it, given enough
+  fuel, under your own `hcallees`.
 
 **L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec (E.call "g")`,
 imported from `fn/g/Spec.lean`, and nothing else about `g`.
@@ -171,6 +173,46 @@ theorem for the Oracle function, the function stops at L3; say so in `blocked`.
 Not yet provided by the setup: a lemma that `Library.link base n` meets the callees' `Spec`s
 for `n` large enough, which needs fuel monotonicity. An L3 theorem is therefore about any
 `E` that meets the callees' specs, not about the linked library.
+
+## The stack
+
+A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it stops with
+`Stop.stack` (`README.md`, "The stack"). So every statement says how much room it needs:
+
+- **`<f>_stack`**, in `fn/<f>/Stack.lean`, for every function with a record (L1 up), listed in the
+  record's `theorems` with `stack = X` (bytes). `X` is a numeral: the sum of `Mem.reserve n` over
+  the `alloca E n` of `Lifted.lean` (`Mem.reserve n = 16 * (n / 16 + 1)`), plus the largest bound
+  of any callee at any call site. A function with no `alloca` and no call has `X = 0`.
+
+  ```lean
+  theorem <f>_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m X) :
+      (entry E fuel args).run m ≠ .error .stack ∧
+        ∀ r m', (entry E fuel args).run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m
+  ```
+
+  It has no hypothesis about the arguments or the memory: on every input, undefined behaviour
+  included, and with any fuel. Copy `fn/BZ2_hbAssignCodes/Stack.lean` (no `alloca`: every block is
+  `StackNeutral`, proved by `stack_neutral`) or `fn/BZ2_hbMakeCodeLengths/Stack.lean` (three
+  `alloca`s in the entry block: `StackGrows`). A function that makes calls takes one more
+  hypothesis, `(hc : E.CallsFit P)`, with `P` the names it calls (or `fun _ => True` for
+  `callInd`), exactly one, and the check requires it iff `Lifted.lean` has a call (`callExt`,
+  `callInd` or `E.call`): an arbitrary `E.call` can stop with `Stop.stack` itself, so the caller's
+  bound is about calls that fit. Its callees' own `_stack` theorems give it: `Env.CallsFit.of_neutral`
+  (`fn/BZ2_bz__AssertH__fail/Example.lean`). A callee with a bound `Y > 0` is the case where `CallsFit`
+  (which assumes room 0) is not enough: say in `blocked` what the toolchain lacks and stop.
+- **Every theorem of the record** (the ones the record lists, `Spec`'s conjuncts included) takes
+  `StackRoom E m X`, once, for the function's `X`: `StackRoom E m X →` before the preconditions,
+  and nothing else about the stack. Where a postcondition gives the final memory exactly, the
+  stack objects the run allocated are in it, dead (`live := false`), at the addresses the placement
+  gave them, `E.stackPlace` of the memory each was placed in (`after` in
+  `fn/BZ2_hbMakeCodeLengths/Init.lean`): the theorem holds for every placement that meets C's
+  guarantees, reuse included. Never assume anything of `E.stackPlace` but what C guarantees.
+- **`Example.lean`** shows `X` is the least bound: run on some input, the function returns with
+  `StackRoom E m X` and nothing to spare, and stops with `Stop.stack` with one 16-byte step less
+  room (`fn/BZ2_hbMakeCodeLengths/Example.lean`). For `X = 0` there is no step less: run it with
+  `E.stack = 0` and show that it returns (`fn/BZ2_hbAssignCodes/Example.lean`).
+- `check-task.sh` checks the record's `stack`, `<f>_stack`, and the `StackRoom` of each theorem
+  (`tests/run-checks.sh` tests the check).
 
 ## Quirks
 
@@ -221,7 +263,8 @@ theorems. A theorem under a quirk is extra, never a substitute. Describe each in
 (the addresses it assumes) and `notes`.
 
 **Addresses.** The address of an object is `E.addr m b`: the one its allocator recorded in it
-(`Obj.addr`, from `Libc.mallocAt`), or else its place in the bump layout. A dead object's
+(`Obj.addr`, from `Libc.mallocAt`, or from `alloca`: `E.stackPlace`), or else its place in the
+bump layout. A dead object's
 address may be a live object's: C's guarantees about addresses (nonzero, 16-aligned, no overlap,
 no adjacency) are about live objects only. So state what you need of addresses as a hypothesis
 on the memory (`(Ptr.mem b o).addr? E m ≠ ...`, `Ptr.addr?`), never that a new object cannot take

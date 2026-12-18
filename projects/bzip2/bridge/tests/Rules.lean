@@ -285,7 +285,7 @@ def two : Mem := #[{ bytes := Array.replicate 8 (.val 7), kind := .heap },
 #guard fires (ptrLe (.mem 0 1) (.mem 1 2)) "different objects" two
 #guard fires (ptrLt Ptr.null Ptr.null) "one object" two
 #guard fires (ptrLt (.mem 0 0) Ptr.null) "one object" two
-#guard (value (ptrEq E (.mem 0 1) (.mem 1 2)) two) == some (Bits.ofBool false)   -- equality: any two
+#guard (value (ptrEq E (.mem 0 1) (.mem 1 2)) two) == some (Bits.ofBool false)  -- equality: any two
 #guard (value (ptrEq E (.mem 0 1) (.mem 0 1)) two) == some (Bits.ofBool true)
 #guard (value (ptrEq E (.mem 0 0) Ptr.null) two) == some (Bits.ofBool false)
 #guard (value (ptrNe E (.mem 0 0) Ptr.null) two) == some (Bits.ofBool true)

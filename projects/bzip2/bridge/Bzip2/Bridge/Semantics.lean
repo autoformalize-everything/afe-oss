@@ -499,8 +499,8 @@ structure Env where
 def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat := Mem.addrOf E.addrBase m b
 
 /-- **Room for `X` more bytes of stack objects** in `m`: what the live ones take, and `X`, are
-within `E.stack`. A function that needs at most `X` bytes of stack never stops with `Stop.stack` when
-called with `StackRoom E m X` (its `<f>_stack` theorem). -/
+within `E.stack`. A function that needs at most `X` bytes of stack never stops with `Stop.stack`
+when called with `StackRoom E m X` (its `<f>_stack` theorem). -/
 def StackRoom (E : Env) (m : Mem) (X : Nat) : Prop := Mem.stackUse m + X ≤ E.stack
 
 instance (E : Env) (m : Mem) (X : Nat) : Decidable (StackRoom E m X) :=

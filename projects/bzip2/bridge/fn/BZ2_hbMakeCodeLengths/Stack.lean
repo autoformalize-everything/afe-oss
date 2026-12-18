@@ -5,12 +5,13 @@ import Bzip2.Bridge.Proofs.Stack
 # `BZ2_hbMakeCodeLengths` needs 5216 bytes of stack
 
 `BZ2_hbMakeCodeLengths_stack` is the stack bound of `BZ2_hbMakeCodeLengths` (`bridge/README.md`,
-"The stack"). The function has three stack objects of its own, allocated in its entry block:
-`weight` (`Int32 weight[BZ_MAX_ALPHA_SIZE * 2]`, 1040 bytes), `parent` and `heap`
-(`Int32 [BZ_MAX_ALPHA_SIZE * 2]`, 2064 bytes each), which the layout reserves 1056 + 2080 + 2080 =
-5216 bytes for (`Mem.reserve`). From a memory with room for them (`StackRoom E m 5216`), on every
-input, undefined behaviour included, the run never stops with `Stop.stack`, and when it returns
-the objects are dead and the live stack objects are those it started with.
+"The stack"). The function has three stack objects of its own, allocated in its entry block
+(`huffman.c:75-77`): `heap` (`Int32 heap[BZ_MAX_ALPHA_SIZE + 2]`, 1040 bytes), `weight` and
+`parent` (`Int32 [BZ_MAX_ALPHA_SIZE * 2]`, 2064 bytes each), which the layout reserves
+1056 + 2080 + 2080 = 5216 bytes for (`Mem.reserve`). From a memory with room for them
+(`StackRoom E m 5216`), on every input, undefined behaviour included, the run never stops with
+`Stop.stack`, and when it returns the objects are dead and the live stack objects are those it
+started with.
 
 The function calls `BZ2_bz__AssertH__fail` (the `AssertH`s of `huffman.c:98` and `huffman.c:112`)
 on a failed assertion,

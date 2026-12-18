@@ -40,9 +40,11 @@ one function (`trial/CONTRACT.md` §5).
   stepping, byte views of arrays).
 - `check-task.sh` (with `tools/check_task.py`), `verify.sh`, `upstream.sha256`: the checks.
 - `tests/`: `Rules.lean`, a case for each rule of the semantics where it fires and the nearest
-  case where it does not (`run-rules.sh`); and the differential test: the lifted
-  `BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`, run by `#eval` in Lean through
-  `Library.link`, are compared with the C library on five inputs (`run-library.sh`).
+  case where it does not, and `DeadOwner.lean`, the one UB the rules found in the library, on
+  the four lifted functions that have it (`run-rules.sh` runs both); and the differential
+  test: the lifted `BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`, run by `#eval`
+  in Lean through `Library.link`, are compared with the C library on five inputs
+  (`run-library.sh`).
 - `RECIPES.md`: how the proofs are written.
 
 ## The semantics (`Semantics.lean`)
@@ -103,7 +105,9 @@ bit can decide a branch. No special case for this loop is needed.
   exception to C11 6.5.6p8. **Member bounds are a gap.** That clause also constrains
   pointers into array members of a struct. The bridge tracks only the enclosing allocation.
 - Equality can compare any two usable pointers (C11 6.5.9p6). Signed and unsigned ordering
-  both require two offsets in the same live object (C11 6.5.8p5).
+  both require two offsets in the same live object (C11 6.5.8p5). Null and function pointers
+  point into no object, so ordering one is UB, `null < null` included: C11 6.5.8p5 gives no
+  result for it either.
 - `E.addr m b` starts the first object at `addrBase` (default 4096) rounded up to a
   positive multiple of 16. Each allocation of size `n`, even a dead or zero-sized one,
   advances the next base by `16 * (n / 16 + 1)` using integer division. The gap puts
@@ -181,6 +185,13 @@ These runs cover the allocation callbacks, pointer fields, the pointer differenc
 exercise separate models of external calls. `tests/Rules.lean` pairs failing and passing
 cases, including operations absent from the 64 lifted functions such as `inttoptr`,
 relational pointer comparisons and `memcpy`. `verify.sh` runs both suites.
+
+The rules found one UB in the library, and C has it too: the check `s->strm != strm`
+(`upstream/bzlib.c:414`, `474`, `815`, `868`) compares a pointer to a dead object when a
+copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:61-62`
+runs it for one function, `tests/DeadOwner.lean` for all four, and `trial/bugs.toml` has the
+entry (`bzip2-owner-check-dangling-pointer`). No other new stop comes from a rule that is
+stricter than C.
 
 ## Stage 0: which lifter (decided 2026-12-04)
 

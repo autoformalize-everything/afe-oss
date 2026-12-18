@@ -46,7 +46,7 @@ task.
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
 | `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
 | `bridge/tools/lift_llvm.py` | the lifter. |
-| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics; the differential test: the lifted library run in Lean against the C library. |
+| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it; the differential test: the lifted library run in Lean against the C library. |
 | `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
 
 ## Commands

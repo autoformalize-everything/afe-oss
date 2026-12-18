@@ -173,6 +173,13 @@ L1 of `fallbackSort` and of every caller up to `BZ2_bzCompress`. New objects (`a
 `Libc.malloc`) now start with values from `Env.junk`, so a theorem must hold for every initial
 content. `Byte.undef` loads remain UB, but nothing produces such bytes any more.
 
+> **Superseded (2026-12-18).** Task `bzip2/toolchain/bridge-strict-memory` (afe-oss#209) replaced
+> `Env.junk` with per-bit tracking of undefined bits (MemorySanitizer's propagation): a new
+> object's bytes have no defined bit, copying them is not UB, and UB comes only when an undefined
+> bit decides something. `fallbackSort`'s sentinel loop passes under it. That task also added C's
+> pointer rules (provenance, lifetime, pointers changed in place). See `bridge/README.md`, "The
+> semantics", and the bridge row of `trial/toolchains.md`.
+
 **Lifter bugs met while building it** (setup iterations, not in any committed version):
 - calls whose result was unused were emitted as a bare `M Val` statement (type error);
 - `Library.link`'s structure-instance syntax was wrong.

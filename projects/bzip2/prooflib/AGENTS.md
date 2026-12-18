@@ -124,9 +124,9 @@ Bridges from a proof over the blocks (`FnV2Ok ... <fn>IR spec`) to `AbiCallOk`
   ...)`): each block's parameters are the live registers. Write one lemma per loop.
 - **Loops without wands** (round 0): each loop lemma takes, as an ordinary Lean hypothesis, what
   holds where the loop exits (for every value of the exit registers, the resources entail the
-  weakest precondition there); prove the loop by induction on the iterations left (plain
-  structural recursion or `Nat.strongRecOn`, not `termination_by` on IPM goals); compose with
-  `iApply`. The engine's alternative is `wp_nat_loop Inv with measure` for a single loop.
+  weakest precondition there). Prove the loop by induction on the iterations left using
+  structural recursion or `Nat.strongRecOn` and compose with `ipm goal apply by <lemma>`.
+  The engine's alternative is `wp_nat_loop Inv with measure` for a single loop.
 - **Invariants tie registers to the Oracle's variables**: pointers walk (`x11 = length + j`,
   `x12 = code + 4 j`) while counters count down (`x10 = a - j`).
 - **32-bit words**: an `Int32` lives in a `w` register; state values mod `2 ^ 32` on both sides
@@ -196,8 +196,9 @@ in its verbosity report, +0x280), `generateMTFValues` (a 32-bit view of a stack 
 
 The track moved from google-deepmind/code-verification `72cffaef` (Lean 4.35) to `d0650dd` (Lean
 4.36) from our fork (task `bzip2/toolchain/prooflib-upgrade`; `../trial/setup/prooflib.md` has the
-account). Every theorem kept its statement, word for word, and every module under `fn/` built
-against the new ProofLib without a change. For anything written against the old engine:
+account). The L1 and higher proofs and theorem statements carried over verbatim. Regeneration
+redistributed `BZ2_decompress`'s blocks across its eight shards. For anything written against
+the old engine:
 
 - **No renames in the statements.** `AbiCallOk` (`ProofLib/Logic/ABI.lean`), `FnSpecAt`
   (`ProofLib/ABI/V2/FnSpecAt.lean`), `CallSpec` and `CallSpec.toAbiSpec`, `CodeAtomLoaded`,

@@ -1,13 +1,12 @@
-# `arm64-decompile` configuration for `BZ2_blockSort` (blocksort.c:1031-1089): lift the
-# function's code atom `bZ2_blockSortAtom` (objects/build/blocksort.o) to LowIR with a
-# kernel-checked certificate that the blocks are the bytes (fn/<F>/Decomp.lean).
-# Written by hand from `arm64-decompile --inspect` of a copy with the four floating-point
-# instructions replaced by NOPs (the decompiler lifts no scalar floating point).
-# Block 11 (+0x128..+0x158) is the `verb >= 2` report, `VPrintf3("%d work, %d block, ratio
-# %5.2f\n", ..., (float)(budgetInit - budget) / (float)nblock)` (blocksort.c:1076-1080): ucvtf,
-# scvtf, fdiv and fcvt, then fprintf. It is lifted as unreachable (block 12, reached only from
-# it, goes too): a proof needs `s->verbosity < 2` and the dead-blocks bridge
-# (`liftFn_abiCallOk_decompiled_deadBlocks`).
+# `arm64-decompile` lifts the code atom `bZ2_blockSortAtom` from `objects/build/blocksort.o`
+# to LowIR for `BZ2_blockSort` (`blocksort.c:1031-1089`). The kernel-checked lifting certificate
+# lives in `fn/BZ2_blockSort/Decomp.lean`.
+# Block 11 (+0x128..+0x158) is the `verb >= 3` work and ratio report (`blocksort.c:1069-1074`).
+# At d0650dd the unpruned decompiler lifts `ucvtf s1, w21` and `scvtf s0, w2` and stops at
+# `fdiv s0, s0, s1` (+0x148). Block 11 is lifted as unreachable. A proof can use
+# `s->verbosity < 3` to avoid the block and `liftFn_abiCallOk_decompiled_deadBlocks` to
+# connect the proof to the bytes. Block 12 (+0x15c), the `verb >= 2` fallback report
+# (`blocksort.c:1075-1078`), is still lifted.
 base_dir = "../.."
 atoms = "Bzip2ProofLib/Atoms/Blocksort.lean"
 out_dir = "fn/BZ2_blockSort"

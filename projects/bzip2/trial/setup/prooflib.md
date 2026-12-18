@@ -297,8 +297,8 @@ and of the trial's other Lean tracks. clang 22.1.8 and the seven objects are unc
   `Decomp.lean`: the same except `BZ2_decompress`'s `Decomp/` (the same blocks, other shard
   boundaries). regen-check still fails on a changed byte in a `Decomp.lean` or an atoms module
   and on a missing shard (tried, then restored).
-- Proofs: none changed. Every module under `fn/` built against the new ProofLib as it was, and
-  each L1+ theorem's statement is word for word the old one.
+- The L1 and higher proofs and theorem statements carried over verbatim. All modules under
+  `fn/`, including the regenerated `BZ2_decompress` shards, built against the new ProofLib.
 - Records: engine citations moved to their new files and lines; `sendMTFValues`' and
   `generateMTFValues`' `blocked` describe the new decompiler; `BZ2_blockSort`'s note corrected
   (below); "this Lean 4.35 package" now says what still keeps `../proofs` out: Mathlib.

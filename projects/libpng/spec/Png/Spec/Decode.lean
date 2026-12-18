@@ -17,18 +17,19 @@ an error: the whole of the standard (`standard/png-3.md`), for every `Png.Spec.Q
 abstract inflate `inflate` (`Png.Spec.Zlib.Inflate`), put together from the other parts of
 `Png.Spec`. `Decodes inflate q input img` says that `img` is that image. With `Quirks.strict` it is
 the datastream as a validating decoder reads it. With `Quirks.libpng` it is what libpng 1.6.59's
-progressive reader gives the reference application of `docs/PLAN.md` (the whole datastream in one
-`png_process_data` call), and with one field on and the others off, the standard with that one
-departure.
+progressive reader, in its default configuration, gives the reference application of
+`docs/PLAN.md` (the whole datastream in one `png_process_data` call). With any other `q` it is the
+standard with exactly the departures that `q` has on.
 
 ## The pipeline
 
 1. `Chunk.parse q` frames the datastream: the signature and the chunks, their CRCs recorded and
    not judged (`png-3.md §5.2`, `png-3.md §5.3`).
-2. `Sequence.effective q` keeps the chunks that take part in decoding, in order, and rejects a
+2. `Sequence.effective q` keeps the chunks that take part in decoding, in order. It rejects a
    datastream whose chunks are out of place, repeated or have a wrong CRC (`png-3.md §5.6`,
-   `png-3.md §13.1`). Its IDAT chunks are consecutive (`png-3.md §11.2.3`) and its last chunk is
-   IEND (`png-3.md §11.2.4`).
+   `png-3.md §13.1`) unless a departure of `q` accepts it, which can leave a chunk out of the
+   list. The chunks it keeps end with IEND (`png-3.md §11.2.4`) and have an IHDR, one or more IDAT
+   chunks in a row (`png-3.md §11.2.3`) and, for an indexed image, a PLTE.
 3. `readHeader`: the IHDR chunk is the first chunk of the type `IHDR` of that list, **not its
    head**: with `Quirks.allowUnknownBeforeIhdr` the list keeps an unknown ancillary chunk in front
    of it. `Header.parse` reads its data (`png-3.md §11.2.1`).
@@ -56,11 +57,13 @@ departure.
    file stores them (a 1-bit sample is 0 or 1). In an indexed image each is the index of an entry
    of the palette, or the image is an error: `png-3.md §11.2.2` calls a pixel value out of range
    an error, and `png-3.md §13.1` has a viewer show it as opaque black, which an outcome of
-   indexes does not show. `Quirks.allowIndexBeyondPalette` keeps such a sample as it is: libpng's
-   progressive reader checks the indexes only when the application set a transformation
-   (`pngpread.c:637-639`, `pngrtran.c:5115-5120`) and never reports them, and the sequential
-   reader only reports them, in `png_read_end` (`pngread.c:695-700`). It is the one field this
-   module reads itself; the parts read the others.
+   indexes does not show. `Quirks.allowIndexBeyondPalette` keeps such a sample as it is, as libpng's
+   progressive reader does. It runs the row transformations, the index check among them
+   (`pngrtran.c:5115-5120`), only when the application has set one (`pngpread.c:637-639`; the
+   sequential reader runs them for the check too, `pngread.c:476-481`), and the check only records
+   the largest index (`pngtrans.c:728-826`). The report, a benign error, is in `png_read_end`
+   (`pngread.c:695-700`), which the progressive reader does not call. `decode` reads this field
+   itself; the parts read the others.
 
 `Image.palette` is the PLTE entries that were kept, also for colour types 2 and 6, `Image.trns` is
 the data that `Palette.trns` kept and `Image.interlaced` says whether the interlace method is 1.
@@ -90,7 +93,8 @@ The other ancillary chunks are not interpreted (`docs/PLAN.md`, scope of v1).
   0 and 1.
 * Examples of the whole `decode` are `#guard`s (`tests/Png/Test/SpecDecode.lean`): `Chunk.parse`
   is defined by well-founded recursion, which `decide` does not unfold. The stages below do not
-  use it, and have `example`s.
+  use it, and have `example`s at the end of this module; those that read a chunk type use
+  `decide +kernel`, as `Sequence.name` is a `String` operation.
 -/
 
 namespace Png.Spec.Decode
@@ -213,5 +217,54 @@ def Decodes (inflate : Zlib.Inflate) (q : Quirks) (input : List UInt8) (img : Ou
 theorem passSizes_eq_filter {h : Header} (hi : h.interlaceMethod = 1) :
     Scanline.passSizes h = (sevenPassSizes h).filter fun s => 0 < s.1 && 0 < s.2 := by
   simp [Scanline.passSizes, sevenPassSizes, hi]
+
+-- Two pixels of three samples each.
+example : pixels 3 2 [1, 2, 3, 4, 5, 6] = [[1, 2, 3], [4, 5, 6]] := by decide
+
+-- A pass of one RGB pixel, filter type None; of two grey pixels, filter type Sub, the second
+-- being 5 + 3 (`png-3.md §9.2`); of three 1-bit pixels, whose five padding bits are not read
+-- (`png-3.md §7.2`); of one 16-bit pixel, most significant byte first (`png-3.md §7.1`).
+example : passRows ⟨1, 1, 8, 2, 0, 0, 0⟩ 1 1 [0, 1, 2, 3] = some [[[1, 2, 3]]] := by decide
+example : passRows ⟨2, 1, 8, 0, 0, 0, 0⟩ 2 1 [1, 5, 3] = some [[[5], [8]]] := by decide
+example : passRows ⟨3, 1, 1, 0, 0, 0, 0⟩ 3 1 [0, 0xA5] = some [[[1], [0], [1]]] := by decide
+example : passRows ⟨1, 1, 16, 0, 0, 0, 0⟩ 1 1 [0, 1, 2] = some [[[258]]] := by decide
+-- A filter type above 4 is an error (`png-3.md §9.2`); so is a pass that is not all there.
+example : passRows ⟨2, 1, 8, 0, 0, 0, 0⟩ 2 1 [5, 5, 3] = none := by decide
+example : passRows ⟨2, 1, 8, 0, 0, 0, 0⟩ 2 1 [0, 5] = none := by decide
+
+-- The seven passes of a 3 × 3 Adam7 image (`png-3.md §8.1`): the second and the third are empty,
+-- so that their filter type bytes are not in the data.
+example : sevenPassSizes ⟨3, 3, 8, 0, 0, 0, 1⟩ =
+    [(1, 1), (0, 1), (1, 0), (1, 1), (2, 1), (1, 2), (3, 1)] := by decide
+example : readPasses ⟨3, 3, 8, 0, 0, 0, 1⟩ (sevenPassSizes ⟨3, 3, 8, 0, 0, 0, 1⟩)
+      [0, 1, 0, 3, 0, 7, 9, 0, 2, 0, 8, 0, 4, 5, 6] =
+    some [[[[1]]], [], [], [[[3]]], [[[7], [9]]], [[[2]], [[8]]], [[[4], [5], [6]]]] := by decide
+-- The data must be used up.
+example : readPasses ⟨1, 1, 8, 0, 0, 0, 0⟩ [(1, 1)] [0, 1, 2] = none := by decide
+-- The image of the seven passes, and of the one pass of an image without interlacing.
+example : imageRows ⟨3, 3, 8, 0, 0, 0, 1⟩ [0, 1, 0, 3, 0, 7, 9, 0, 2, 0, 8, 0, 4, 5, 6] =
+    some [[[1], [2], [3]], [[4], [5], [6]], [[7], [8], [9]]] := by decide
+example : imageRows ⟨2, 2, 8, 0, 0, 0, 0⟩ [0, 16, 32, 0, 48, 64] =
+    some [[[16], [32]], [[48], [64]]] := by decide
+
+-- The IHDR chunk is the first of its type, not the head: an unknown ancillary chunk can come first.
+example : readHeader [⟨[0x61, 0x62, 0x43, 0x64], [9], true⟩,
+    ⟨Sequence.name "IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0], true⟩] =
+    some ⟨1, 1, 8, 2, 0, 0, 0⟩ := by decide +kernel
+example : readHeader [⟨Sequence.name "IEND", [], true⟩] = none := by decide +kernel
+
+-- One payload for each IDAT chunk, an empty one included.
+example : payloads [⟨IDAT, [1, 2], true⟩, ⟨[0x61, 0x62, 0x43, 0x64], [9], true⟩, ⟨IDAT, [], true⟩,
+    ⟨IDAT, [3], true⟩] = [[1, 2], [], [3]] := by decide
+
+-- The palette of an indexed image and the alpha values that follow it.
+example : colours .strict ⟨1, 1, 1, 3, 0, 0, 0⟩ {}
+    [⟨Sequence.name "PLTE", [1, 2, 3, 4, 5, 6], true⟩, ⟨Sequence.name "tRNS", [128], true⟩] =
+    some { palette := some [(1, 2, 3), (4, 5, 6)], trns := some [128] } := by decide +kernel
+-- A PLTE chunk in a grey image is an error, or with `ignorePlteInGrey` taken as if it were absent.
+example : colours .strict ⟨1, 1, 8, 0, 0, 0, 0⟩ {}
+    [⟨Sequence.name "PLTE", [1, 2, 3], true⟩] = none := by decide +kernel
+example : colours .libpng ⟨1, 1, 8, 0, 0, 0, 0⟩ {}
+    [⟨Sequence.name "PLTE", [1, 2, 3], true⟩] = some {} := by decide +kernel
 
 end Png.Spec.Decode

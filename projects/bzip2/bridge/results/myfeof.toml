@@ -1,26 +1,29 @@
 function = "myfeof"
 level = "L1"
+stack = 0
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.myfeof.myfeof_safe",
   "Bzip2.Bridge.Fn.myfeof.myfeof_returns",
   "Bzip2.Bridge.Fn.myfeof.entry_spec",
+  "Bzip2.Bridge.Fn.myfeof.myfeof_stack",
 ]
 oracle = ""
 preconditions = [
   """The checked fgetc(f) returns a fully defined 32-bit character c and memory m1. The
   stream pointer must be usable at that call (C11 6.2.4p2). The comparison with EOF
   needs every bit of c because its result controls the branch (bzlib.c:908-909).
-  See fn/myfeof/Example.lean:59-65 for the live and dead stream runs and lines 86-89 for
+  See fn/myfeof/Example.lean:60-66 for the live and dead stream runs and lines 87-90 for
   the branch on a partially undefined character and its defined neighbour.""",
   """If c is not EOF, ungetc(c, f) returns a 32-bit integer and memory m2 normally
   (bzlib.c:910-911). The stream pointer must still be usable in m1 on this path.
-  fn/myfeof/Example.lean:68-72 checks the failure if fgetc ends the stream's lifetime,
-  and success if it returns EOF instead. Lines 97-105 check that the old unchecked calls
+  fn/myfeof/Example.lean:69-73 checks the failure if fgetc ends the stream's lifetime,
+  and success if it returns EOF instead. Lines 98-106 check that the old unchecked calls
   return normally for both dead-stream inputs. The ungetc result is ignored and may
-  be wholly undefined (lines 91-95). Neither call has to preserve memory.""",
+  be wholly undefined (lines 92-96). Neither call has to preserve memory.""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
+  "All listed results require StackRoom E m 0. Only myfeof_stack assumes E.CallsFit for fgetc and ungetc, both external with bound 0. Neither may stop with Stop.stack or change the live stack objects on return. The lifted code has no alloca.",
 ]
 uses = []
 blocked = ""

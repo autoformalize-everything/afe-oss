@@ -1,4 +1,5 @@
 import fn.bsW.Spec
+import fn.bsW.Stack
 
 /-!
 # A call laid out as the compressor lays it out
@@ -69,11 +70,11 @@ theorem hyps : Hyps mem 1 0 2 4 es zs Z buff 13 7 0x55 where
   v_lt := by decide +kernel
 
 /-- What `bsW_refines` gives for this call, in any `Env`: the run returns and leaves `after`. -/
-theorem run_mem (E : Env) :
+theorem run_mem (E : Env) (hstack : StackRoom E mem 0) :
     ∃ k, k ≤ fuelBound ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem 1 0) (BitVec.ofNat 32 7) (0x55 : UInt32).toBitVec).run mem =
         .ok ((), after mem 1 0 2 4 es zs Z buff 13 7 0x55) :=
-  run_after E hyps
+  run_after E hyps hstack
 
 /-- An `Env` to run with (the function calls nothing). -/
 def env : Env where
@@ -105,5 +106,33 @@ def fields (w : BitWriter) : List UInt8 × UInt64 × Nat := (w.buf.data.toList, 
 #guard fields ((writer Z buff 13).writeBits 7 0x55) == ([0xAB, 0xCD, 0xAC, 0xBD], 0b0101, 4)
 #guard fields (writer (newZ Z buff 13) (newBuff buff 13 7 0x55) (13 % 8 + 7)) ==
   fields ((writer Z buff 13).writeBits 7 0x55)
+
+/-! ## The stack bound is tight
+
+`bsW_stack` takes `StackRoom E m 0`: the function allocates no stack object, so the bound is 0
+bytes, the least a bound can be. Here it is reached with nothing to spare: `noStack` is `env` with
+no stack at all (`E.stack = 0`) and `mem` has no stack object, so `StackRoom noStack mem 0` holds
+with equality, and the run above still returns, with the same memory. -/
+
+/-- `env` with no stack at all: `E.stack = 0`. -/
+def noStack : Env := { env with stack := 0 }
+
+/-- The room is exactly 0 bytes: `stackUse mem + 0 = noStack.stack`. -/
+theorem room : StackRoom noStack mem 0 ∧ Mem.stackUse mem = noStack.stack := ⟨by decide, rfl⟩
+
+/-- What `bsW_stack` says of any run from `mem` in `noStack`. -/
+theorem no_stop (args : List Val) (fuel : Nat) :
+    (entry noStack fuel args).run mem ≠ .error .stack :=
+  (bsW_stack noStack mem args fuel room.1).1
+
+/-- The memory after the call in `noStack`, with enough fuel. -/
+def runNoStack : Option Mem :=
+  match (lifted noStack fuelBound (.mem 1 0) (BitVec.ofNat 32 7) (0x55 : UInt32).toBitVec).run
+      mem with
+  | .ok ((), m') => some m'
+  | .error _ => none
+
+-- The run returns with no room to spare, leaving the same memory.
+#guard runNoStack.isSome && runNoStack == run
 
 end Bzip2.Bridge.Fn.bsW.Example

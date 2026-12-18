@@ -237,7 +237,7 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (arg5 : Bits 32)
     : M (Step Label Ptr) := do
-  let i ← ptrNe arg Ptr.null
+  let i ← ptrNe E arg Ptr.null
   if (← i.branch) then
     pure (.jump (.bb6 arg arg2 arg3 arg4 arg5))
   else
@@ -252,7 +252,7 @@ def bb6 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (ar
 /-- Block `bb7`. -/
 def bb7 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (arg5 : Bits 32)
     : M (Step Label Ptr) := do
-  let i8 ← ptrNe Ptr.null Ptr.null
+  let i8 ← ptrNe E Ptr.null Ptr.null
   if (← i8.branch) then
     pure (.jump (.bb9 arg arg2 arg3 arg4 arg5))
   else
@@ -268,7 +268,7 @@ def bb9 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (ar
 /-- Block `bb11`. -/
 def bb11 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (arg5 : Bits 32)
     : M (Step Label Ptr) := do
-  let i12 ← ptrEq arg2 Ptr.null
+  let i12 ← ptrEq E arg2 Ptr.null
   let i14 := (Bits.slt arg3 (Bits.ofBitVec (1 : BitVec 32)))
   let or_cond := (i12 ||| i14)
   let i16 := (Bits.slt (Bits.ofBitVec (9 : BitVec 32)) arg3)
@@ -288,7 +288,7 @@ def bb11 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
 
 /-- Block `bb25`. -/
 def bb25 (E : Env) (arg : Ptr) : M (Step Label Ptr) := do
-  let i26 ← ptrNe arg Ptr.null
+  let i26 ← ptrNe E arg Ptr.null
   if (← i26.branch) then
     pure (.jump (.bb27 arg))
   else
@@ -301,7 +301,7 @@ def bb27 (E : Env) (arg : Ptr) : M (Step Label Ptr) := do
 
 /-- Block `bb28`. -/
 def bb28 (E : Env) : M (Step Label Ptr) := do
-  let i29 ← ptrNe Ptr.null Ptr.null
+  let i29 ← ptrNe E Ptr.null Ptr.null
   if (← i29.branch) then
     pure (.jump .bb30)
   else
@@ -325,7 +325,7 @@ def bb33 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
 
 /-- Block `bb36`. -/
 def bb36 (E : Env) (arg : Ptr) : M (Step Label Ptr) := do
-  let i37 ← ptrNe arg Ptr.null
+  let i37 ← ptrNe E arg Ptr.null
   if (← i37.branch) then
     pure (.jump (.bb38 arg))
   else
@@ -338,7 +338,7 @@ def bb38 (E : Env) (arg : Ptr) : M (Step Label Ptr) := do
 
 /-- Block `bb39`. -/
 def bb39 (E : Env) : M (Step Label Ptr) := do
-  let i40 ← ptrNe Ptr.null Ptr.null
+  let i40 ← ptrNe E Ptr.null Ptr.null
   if (← i40.branch) then
     pure (.jump .bb41)
   else
@@ -355,7 +355,7 @@ def bb44 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
     : M (Step Label Ptr) := do
   let i45 ← callExt E "malloc" [.int 64 (Bits.ofBitVec (5104 : BitVec 64))] >>= Val.asPtr
   let i46 := i45
-  let i47 ← ptrEq i46 Ptr.null
+  let i47 ← ptrEq E i46 Ptr.null
   if (← i47.branch) then
     pure (.jump (.bb48 arg i46))
   else
@@ -363,7 +363,7 @@ def bb44 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
 
 /-- Block `bb48`. -/
 def bb48 (E : Env) (arg : Ptr) (i46 : Ptr) : M (Step Label Ptr) := do
-  let i49 ← ptrNe arg Ptr.null
+  let i49 ← ptrNe E arg Ptr.null
   if (← i49.branch) then
     pure (.jump (.bb50 arg i46))
   else
@@ -376,7 +376,7 @@ def bb50 (E : Env) (arg : Ptr) (i46 : Ptr) : M (Step Label Ptr) := do
 
 /-- Block `bb51`. -/
 def bb51 (E : Env) (i46 : Ptr) : M (Step Label Ptr) := do
-  let i52 ← ptrNe i46 Ptr.null
+  let i52 ← ptrNe E i46 Ptr.null
   if (← i52.branch) then
     pure (.jump (.bb53 i46))
   else
@@ -391,7 +391,7 @@ def bb53 (E : Env) (i46 : Ptr) : M (Step Label Ptr) := do
 /-- Block `bb56`. -/
 def bb56 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (arg5 : Bits 32)
     (i46 : Ptr) : M (Step Label Ptr) := do
-  let i57 ← ptrNe arg Ptr.null
+  let i57 ← ptrNe E arg Ptr.null
   if (← i57.branch) then
     pure (.jump (.bb58 arg arg2 arg3 arg4 arg5 i46))
   else
@@ -406,7 +406,7 @@ def bb58 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
 /-- Block `bb59`. -/
 def bb59 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (arg5 : Bits 32)
     (i46 : Ptr) : M (Step Label Ptr) := do
-  let i60 ← ptrNe i46 Ptr.null
+  let i60 ← ptrNe E i46 Ptr.null
   if (← i60.branch) then
     pure (.jump (.bb61 arg arg2 arg3 arg4 arg5 i46))
   else
@@ -452,7 +452,7 @@ def bb63 (E : Env) (arg : Ptr) (arg2 : Ptr) (arg3 : Bits 32) (arg4 : Bits 32) (a
 
 /-- Block `bb80`. -/
 def bb80 (E : Env) (arg : Ptr) (i46 : Ptr) (i78 : Bits 32) : M (Step Label Ptr) := do
-  let i81 ← ptrNe arg Ptr.null
+  let i81 ← ptrNe E arg Ptr.null
   if (← i81.branch) then
     pure (.jump (.bb82 arg i46 i78))
   else
@@ -465,7 +465,7 @@ def bb82 (E : Env) (arg : Ptr) (i46 : Ptr) (i78 : Bits 32) : M (Step Label Ptr) 
 
 /-- Block `bb83`. -/
 def bb83 (E : Env) (i46 : Ptr) (i78 : Bits 32) : M (Step Label Ptr) := do
-  let i84 ← ptrNe i46 Ptr.null
+  let i84 ← ptrNe E i46 Ptr.null
   if (← i84.branch) then
     pure (.jump (.bb85 i46 i78))
   else

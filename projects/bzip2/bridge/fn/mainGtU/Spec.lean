@@ -24,8 +24,9 @@ The only caller, `mainSimpleSort` (`blocksort.c:514-516`, `528-530`, `542-544`),
 `quadrant` pointers it is given, which `BZ2_blockSort` sets to two places of one object
 (`s->arr2`, `blocksort.c:1052-1054`, `bzlib.c:178`, `bzlib.c:198`), and a pointer to
 `BZ2_blockSort`'s local `budget` (`blocksort.c:1040`, `blocksort.c:1068`), an object of its
-own. `Hyps` is what the theorems assume of such a call; `Spec` is what `E.call "mainGtU"` must
-do, proved of the lifted `entry` in `Proof.lean` (`entry_spec`).
+own. `Hyps` is what the theorems assume of such a call; `Spec E` is what `E.call "mainGtU"` must
+do, from a memory with room for the function's stack objects (`StackRoom E m 0`: it has none),
+proved of the lifted `entry` in `Proof.lean` (`entry_spec`).
 -/
 
 namespace Bzip2.Bridge.Fn.mainGtU
@@ -116,8 +117,10 @@ def Post (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
       r = .int 8 (ret8 (gt block quadrant n i1 i2 budget).1) ∧
         m' = withBudget m kd od obd (gt block quadrant n i1 i2 budget).2
 
-/-- What a caller may assume of `E.call "mainGtU"`. -/
-def Spec (call : List Val → M Val) : Prop :=
-  ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+/-- What a caller may assume of `E.call "mainGtU"`: from a memory with room for its stack objects
+(`StackRoom E m 0`: it has none). -/
+def Spec (E : Env) (call : List Val → M Val) : Prop :=
+  ∀ args m, StackRoom E m 0 → Pre args m →
+    ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
 
 end Bzip2.Bridge.Fn.mainGtU

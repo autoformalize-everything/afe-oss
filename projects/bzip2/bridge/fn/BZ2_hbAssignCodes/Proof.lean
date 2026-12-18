@@ -638,7 +638,8 @@ returns without undefined behaviour, and the only change to memory is to the cod
 `i` of the code array holds `Oracle.Compress.Huffman.assignCodes L minLen maxLen`'s code of
 symbol `i`, for each `i < alphaSize` whose length is in `[minLen, maxLen]`; every other byte is
 unchanged. -/
-theorem hbAssignCodes_refines (h : Hyps m cb co lb lo oc ol L mn mx) :
+theorem hbAssignCodes_refines (h : Hyps m cb co lb lo oc ol L mn mx)
+    (_hroom : StackRoom E m 0) :
     ∃ k, ∀ fuel,
       (lifted E (fuel + k) (.mem cb co) (.mem lb lo) (BitVec.ofNat 32 mn) (BitVec.ofNat 32 mx)
           (BitVec.ofNat 32 L.size)).run m =
@@ -654,14 +655,14 @@ returns without undefined behaviour, and the only change to memory is that slot 
 array holds `Spec.Huffman.code L.toList i`, the spec's canonical code of symbol `i`, for every
 `i < alphaSize`. It chains `hbAssignCodes_refines` with
 `Proofs.Huffman.Codes.assignCodes_eq_spec`, through `assignCodes_of_range`. -/
-theorem hbAssignCodes_correct (h : Hyps m cb co lb lo oc ol L mn mx)
+theorem hbAssignCodes_correct (h : Hyps m cb co lb lo oc ol L mn mx) (hroom : StackRoom E m 0)
     (hrange : ∀ i < L.size, mn ≤ L[i]! ∧ L[i]! ≤ mx) :
     ∃ k, ∀ fuel,
       (lifted E (fuel + k) (.mem cb co) (.mem lb lo) (BitVec.ofNat 32 mn) (BitVec.ofNat 32 mx)
           (BitVec.ofNat 32 L.size)).run m =
         .ok ((), m.set! cb { oc with bytes := (putSlots oc.bytes co L.size (fun _ => true)
           (Bzip2.Spec.Huffman.code L.toList)) }) := by
-  obtain ⟨k, hk⟩ := hbAssignCodes_refines E h
+  obtain ⟨k, hk⟩ := hbAssignCodes_refines E h hroom
   refine ⟨k, fun fuel => ?_⟩
   rw [hk fuel]
   have hp : putSlots oc.bytes co L.size (fun i => decide (mn ≤ L[i]! ∧ L[i]! ≤ mx))
@@ -693,8 +694,8 @@ theorem entry_run (h : Hyps m cb co lb lo oc ol L mn mx) (fuel : Nat) (hfuel : f
 
 /-- **`entry` meets `Spec`** (`Spec.lean`, what a caller may assume of
 `E.call "BZ2_hbAssignCodes"`), in any `Env`, given at least `fuelBound` fuel. -/
-theorem entry_spec (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec (entry E fuel) := by
-  rintro args m ⟨cb, co, lb, lo, oc, ol, L, mn, mx, rfl, h⟩
+theorem entry_spec (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec E (entry E fuel) := by
+  rintro args m _ ⟨cb, co, lb, lo, oc, ol, L, mn, mx, rfl, h⟩
   refine ⟨.void, _, entry_run E h fuel hfuel, ?_⟩
   intro cb' co' lb' lo' oc' ol' L' mn' mx' hargs h'
   refine ⟨rfl, ?_⟩

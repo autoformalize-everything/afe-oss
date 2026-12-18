@@ -19,5 +19,5 @@ while read -r name status hex; do
   if grep -qx "$name decompress 0 same" "$out/lean.txt"; then echo "run-library: $name: round trip"
   else echo "run-library: $name: the lifted decompressor did not give the input back"; fail=1; fi
 done < "$out/c.txt"
-grep -E "UB|fuel|exit" "$out/lean.txt" && fail=1
+grep -E "UB|fuel|exit|stack" "$out/lean.txt" && fail=1
 [ "$fail" = 0 ] && echo "run-library: ok" || { echo "run-library: FAILED"; exit 1; }

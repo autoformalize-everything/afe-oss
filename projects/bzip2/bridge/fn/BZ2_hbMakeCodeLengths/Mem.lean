@@ -8,7 +8,7 @@ import Bzip2.Bridge.Proofs.Ops
 `alloca`s (`Lifted.lean`, block `bb`), which push three stack objects of 1040, 2064 and 2064
 bytes after the caller's memory `m`, numbered `m.size`, `m.size + 1` and `m.size + 2`. It reads
 `freq` (32-bit counts at byte `fo` of object `fb`) and writes `len` (bytes at byte `lo` of object
-`lb`). So while it runs the memory is `St m lb ol LB H W P`:
+`lb`). So while it runs the memory is `St E m lb ol LB H W P`:
 
 * `m` with the object `lb` (`ol` in `m`) holding the bytes `LB`;
 * the three stack arrays, each a 32-bit word array given as a function `Nat → Option Nat` of its
@@ -246,9 +246,10 @@ bytes). -/
 def encW (c : Array (Option Nat)) : Array Byte :=
   Array.ofFn (n := 4 * c.size) fun i => wbyte c[i.1 / 4]! (i.1 % 4)
 
-/-- A stack object holding `n` 32-bit words, word `j` holding `f j`. -/
-def arr (n : Nat) (f : Nat → Option Nat) : Obj :=
-  { bytes := encW (Array.ofFn (n := n) fun j => f j.1), kind := .stack }
+/-- A stack object holding `n` 32-bit words, word `j` holding `f j`, at address `a` (the one the
+stack placement gave it: `Obj.addr`). -/
+def arr (a n : Nat) (f : Nat → Option Nat) : Obj :=
+  { bytes := encW (Array.ofFn (n := n) fun j => f j.1), kind := .stack, addr := some a }
 
 @[simp] theorem encW_size (c : Array (Option Nat)) : (encW c).size = 4 * c.size := by
   simp [encW]
@@ -317,13 +318,14 @@ theorem ofFn_set! (n : Nat) (f : Nat → Option Nat) (j v : Nat) :
     · subst h; simp
     · rw [ite_neg h, ite_neg (Ne.symm h)]
 
-theorem arr_size (n : Nat) (f : Nat → Option Nat) : (arr n f).bytes.size = 4 * n := by
+theorem arr_size (a n : Nat) (f : Nat → Option Nat) : (arr a n f).bytes.size = 4 * n := by
   simp [arr]
 
-/-- A new stack object of `4 * n` undefined bytes (`alloca`) is the array of `n` undefined words. -/
-theorem alloca_arr (n : Nat) :
-    ({ bytes := Array.replicate (4 * n) .undef, kind := .stack } : Obj) =
-      arr n (fun _ => none) := by
+/-- A new stack object of `4 * n` undefined bytes at address `a` (`alloca`) is the array of `n`
+undefined words at `a`. -/
+theorem alloca_arr (a n : Nat) :
+    ({ bytes := Array.replicate (4 * n) .undef, kind := .stack, addr := some a } : Obj) =
+      arr a n (fun _ => none) := by
   unfold arr
   congr 1
   apply ext!
@@ -335,14 +337,15 @@ theorem alloca_arr (n : Nat) :
       encW_get! _ _ hi2, ofFn_get! n (fun _ => none) (i / 4) (by omega)]
     rfl
 
-theorem run_gep_arr {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f))
+theorem run_gep_arr {M : Mem} {a b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr a n f))
     (d : Int) (h0 : 0 ≤ d) (hd : d ≤ 4 * n) :
     (gep (.mem b 0) [d]).run M = .ok (.mem b d, M) := by
   rw [run_gep h rfl (by simp [inbounds, arr_size]; omega)]
   simp
 
 /-- Loading word `j`, which holds the value `v`. -/
-theorem run_load_arr {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f))
+theorem run_load_arr {M : Mem} {a b n : Nat} {f : Nat → Option Nat}
+    (h : M[b]? = some (arr a n f))
     (j : Nat) (hj : j < n) (v : Nat) (hv : f j = some v) :
     (load 32 (.mem b ((j : Int) * 4)) 4).run M = .ok (Bits.ofBitVec (BitVec.ofNat 32 v), M) := by
   have e : ((j : Int) * 4).toNat = 4 * j := by omega
@@ -351,10 +354,11 @@ theorem run_load_arr {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? =
   unfold arr
   exact decode32_encW _ _ (by simpa using hj) v (by rw [ofFn_get! n f j hj]; exact hv)
 
-theorem run_store_arr {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f))
+theorem run_store_arr {M : Mem} {a b n : Nat} {f : Nat → Option Nat}
+    (h : M[b]? = some (arr a n f))
     (j : Nat) (hj : j < n) (v : BitVec 32) :
     (store (Bits.ofBitVec v) (.mem b ((j : Int) * 4)) 4).run M =
-      .ok ((), M.set! b (arr n (upd f j v.toNat))) := by
+      .ok ((), M.set! b (arr a n (upd f j v.toNat))) := by
   rw [run_store h rfl rfl (by omega) (by rw [arr_size]; omega) (by omega)]
   have e : ((j : Int) * 4).toNat = 4 * j := by omega
   rw [e]
@@ -362,10 +366,27 @@ theorem run_store_arr {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? 
   simp only
   rw [store32_encW _ _ _ (by simpa using hj), ofFn_set! n f j _]
 
+/-- The addresses the stack placement gives the three arrays when the function runs from `m`:
+`heap` is the first stack object, `weight` the second and `parent` the third, each placed in the
+memory with the ones before it (`alloca`, `Env.stackPlace`). -/
+abbrev aH (E : Env) (m : Mem) : Nat := E.stackPlace m 1040
+
+/-- The address of `weight`: placed in `m` with `heap` (see `aH`). -/
+abbrev aW (E : Env) (m : Mem) : Nat :=
+  E.stackPlace (m.push (arr (aH E m) 260 fun _ => none)) 2064
+
+/-- The address of `parent`: placed in `m` with `heap` and `weight` (see `aH`). -/
+abbrev aP (E : Env) (m : Mem) : Nat :=
+  E.stackPlace ((m.push (arr (aH E m) 260 fun _ => none)).push
+    (arr (aW E m) 516 fun _ => none)) 2064
+
 /-- The memory while the function runs: `m` with object `lb` holding `LB`, then the stack
-arrays `heap` (`H`), `weight` (`W`) and `parent` (`P`). -/
-def St (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte) (H W P : Nat → Option Nat) : Mem :=
-  (((m.set! lb { ol with bytes := LB }).push (arr 260 H)).push (arr 516 W)).push (arr 516 P)
+arrays `heap` (`H`), `weight` (`W`) and `parent` (`P`), at the addresses the placement `E` gave
+them (`aH`, `aW`, `aP`). -/
+def St (E : Env) (m : Mem) (lb : Nat) (ol : Obj) (LB : Array Byte) (H W P : Nat → Option Nat) :
+    Mem :=
+  (((m.set! lb { ol with bytes := LB }).push (arr (aH E m) 260 H)).push
+    (arr (aW E m) 516 W)).push (arr (aP E m) 516 P)
 
 theorem set!_push_self {α : Type} (a : Array α) (x y : α) (i : Nat) (hi : i = a.size) :
     (a.push x).set! i y = a.push y := by
@@ -398,60 +419,61 @@ theorem set!_push_lt {α : Type} (a : Array α) (x y : α) (i : Nat) (h : i < a.
       · rfl
 
 section St
-variable {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte} {H W P : Nat → Option Nat}
+variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte} {H W P : Nat → Option Nat}
 
-theorem St_size : (St m lb ol LB H W P).size = m.size + 3 := by
+theorem St_size : (St E m lb ol LB H W P).size = m.size + 3 := by
   simp [St]
 
-theorem St_H : (St m lb ol LB H W P)[m.size]? = some (arr 260 H) := by
+theorem St_H : (St E m lb ol LB H W P)[m.size]? = some (arr (aH E m) 260 H) := by
   have h1 : m.size ≠ m.size + 1 + 1 := by omega
   have h2 : m.size ≠ m.size + 1 := by omega
   simp only [St, Array.getElem?_push, Array.size_push, Array.size_set!, h1, h2, ↓reduceIte]
 
-theorem St_W : (St m lb ol LB H W P)[m.size + 1]? = some (arr 516 W) := by
+theorem St_W : (St E m lb ol LB H W P)[m.size + 1]? = some (arr (aW E m) 516 W) := by
   have h1 : m.size + 1 ≠ m.size + 1 + 1 := by omega
   simp only [St, Array.getElem?_push, Array.size_push, Array.size_set!, h1, ↓reduceIte]
 
-theorem St_P : (St m lb ol LB H W P)[m.size + 2]? = some (arr 516 P) := by
+theorem St_P : (St E m lb ol LB H W P)[m.size + 2]? = some (arr (aP E m) 516 P) := by
   simp only [St, Array.getElem?_push, Array.size_push, Array.size_set!, ↓reduceIte]
 
 theorem St_lt {b : Nat} (hb : b < m.size) :
-    (St m lb ol LB H W P)[b]? = (m.set! lb { ol with bytes := LB })[b]? := by
+    (St E m lb ol LB H W P)[b]? = (m.set! lb { ol with bytes := LB })[b]? := by
   have h1 : b ≠ m.size + 1 + 1 := by omega
   have h2 : b ≠ m.size + 1 := by omega
   have h3 : b ≠ m.size := by omega
   simp only [St, Array.getElem?_push, Array.size_push, Array.size_set!, h1, h2, h3, ↓reduceIte]
 
 theorem St_lb (hlb : lb < m.size) :
-    (St m lb ol LB H W P)[lb]? = some { ol with bytes := LB } := by
+    (St E m lb ol LB H W P)[lb]? = some { ol with bytes := LB } := by
   rw [St_lt hlb]
   simp [Array.set!, hlb]
 
-theorem St_ne {b : Nat} (hb : b < m.size) (hne : b ≠ lb) : (St m lb ol LB H W P)[b]? = m[b]? := by
+theorem St_ne {b : Nat} (hb : b < m.size) (hne : b ≠ lb) :
+    (St E m lb ol LB H W P)[b]? = m[b]? := by
   rw [St_lt hb]
   simp [Array.set!, Ne.symm hne]
 
 theorem St_setH (H' : Nat → Option Nat) :
-    (St m lb ol LB H W P).set! m.size (arr 260 H') = St m lb ol LB H' W P := by
+    (St E m lb ol LB H W P).set! m.size (arr (aH E m) 260 H') = St E m lb ol LB H' W P := by
   unfold St
   rw [set!_push_lt _ _ _ _ (by simp only [Array.size_push, Array.size_set!]; omega),
     set!_push_lt _ _ _ _ (by simp only [Array.size_push, Array.size_set!]; omega),
     set!_push_self _ _ _ _ (by simp only [Array.size_set!])]
 
 theorem St_setW (W' : Nat → Option Nat) :
-    (St m lb ol LB H W P).set! (m.size + 1) (arr 516 W') = St m lb ol LB H W' P := by
+    (St E m lb ol LB H W P).set! (m.size + 1) (arr (aW E m) 516 W') = St E m lb ol LB H W' P := by
   unfold St
   rw [set!_push_lt _ _ _ _ (by simp only [Array.size_push, Array.size_set!]; omega),
     set!_push_self _ _ _ _ (by simp only [Array.size_push, Array.size_set!])]
 
 theorem St_setP (P' : Nat → Option Nat) :
-    (St m lb ol LB H W P).set! (m.size + 2) (arr 516 P') = St m lb ol LB H W P' := by
+    (St E m lb ol LB H W P).set! (m.size + 2) (arr (aP E m) 516 P') = St E m lb ol LB H W P' := by
   unfold St
   rw [set!_push_self _ _ _ _ (by simp only [Array.size_push, Array.size_set!])]
 
 theorem St_setL (hlb : lb < m.size) (LB' : Array Byte) :
-    (St m lb ol LB H W P).set! lb { { ol with bytes := LB } with bytes := LB' } =
-      St m lb ol LB' H W P := by
+    (St E m lb ol LB H W P).set! lb { { ol with bytes := LB } with bytes := LB' } =
+      St E m lb ol LB' H W P := by
   unfold St
   rw [set!_push_lt _ _ _ _ (by simp only [Array.size_push, Array.size_set!]; omega),
     set!_push_lt _ _ _ _ (by simp only [Array.size_push, Array.size_set!]; omega),
@@ -462,48 +484,48 @@ theorem St_setL (hlb : lb < m.size) (LB' : Array Byte) :
 /-! ### The operations on the stack arrays -/
 
 theorem gepH_St (j : Nat) (hj : j ≤ 260) :
-    (gep (.mem m.size 0) [(j : Int) * 4]).run (St m lb ol LB H W P) =
-      .ok (.mem m.size ((j : Int) * 4), St m lb ol LB H W P) :=
+    (gep (.mem m.size 0) [(j : Int) * 4]).run (St E m lb ol LB H W P) =
+      .ok (.mem m.size ((j : Int) * 4), St E m lb ol LB H W P) :=
   run_gep_arr St_H _ (by omega) (by omega)
 
 theorem gepW_St (j : Nat) (hj : j ≤ 516) :
-    (gep (.mem (m.size + 1) 0) [(j : Int) * 4]).run (St m lb ol LB H W P) =
-      .ok (.mem (m.size + 1) ((j : Int) * 4), St m lb ol LB H W P) :=
+    (gep (.mem (m.size + 1) 0) [(j : Int) * 4]).run (St E m lb ol LB H W P) =
+      .ok (.mem (m.size + 1) ((j : Int) * 4), St E m lb ol LB H W P) :=
   run_gep_arr St_W _ (by omega) (by omega)
 
 theorem gepP_St (j : Nat) (hj : j ≤ 516) :
-    (gep (.mem (m.size + 2) 0) [(j : Int) * 4]).run (St m lb ol LB H W P) =
-      .ok (.mem (m.size + 2) ((j : Int) * 4), St m lb ol LB H W P) :=
+    (gep (.mem (m.size + 2) 0) [(j : Int) * 4]).run (St E m lb ol LB H W P) =
+      .ok (.mem (m.size + 2) ((j : Int) * 4), St E m lb ol LB H W P) :=
   run_gep_arr St_P _ (by omega) (by omega)
 
 theorem loadH_St (j : Nat) (hj : j < 260) (v : Nat) (hv : H j = some v) :
-    (load 32 (.mem m.size ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St m lb ol LB H W P) :=
+    (load 32 (.mem m.size ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St E m lb ol LB H W P) :=
   run_load_arr St_H j hj v hv
 
 theorem loadW_St (j : Nat) (hj : j < 516) (v : Nat) (hv : W j = some v) :
-    (load 32 (.mem (m.size + 1) ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St m lb ol LB H W P) :=
+    (load 32 (.mem (m.size + 1) ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St E m lb ol LB H W P) :=
   run_load_arr St_W j hj v hv
 
 theorem loadP_St (j : Nat) (hj : j < 516) (v : Nat) (hv : P j = some v) :
-    (load 32 (.mem (m.size + 2) ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St m lb ol LB H W P) :=
+    (load 32 (.mem (m.size + 2) ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), St E m lb ol LB H W P) :=
   run_load_arr St_P j hj v hv
 
 theorem storeH_St (j : Nat) (hj : j < 260) (v : BitVec 32) :
-    (store (Bits.ofBitVec v) (.mem m.size ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok ((), St m lb ol LB (upd H j v.toNat) W P) := by
+    (store (Bits.ofBitVec v) (.mem m.size ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok ((), St E m lb ol LB (upd H j v.toNat) W P) := by
   rw [run_store_arr St_H j hj, St_setH]
 
 theorem storeW_St (j : Nat) (hj : j < 516) (v : BitVec 32) :
-    (store (Bits.ofBitVec v) (.mem (m.size + 1) ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok ((), St m lb ol LB H (upd W j v.toNat) P) := by
+    (store (Bits.ofBitVec v) (.mem (m.size + 1) ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok ((), St E m lb ol LB H (upd W j v.toNat) P) := by
   rw [run_store_arr St_W j hj, St_setW]
 
 theorem storeP_St (j : Nat) (hj : j < 516) (v : BitVec 32) :
-    (store (Bits.ofBitVec v) (.mem (m.size + 2) ((j : Int) * 4)) 4).run (St m lb ol LB H W P) =
-      .ok ((), St m lb ol LB H W (upd P j v.toNat)) := by
+    (store (Bits.ofBitVec v) (.mem (m.size + 2) ((j : Int) * 4)) 4).run (St E m lb ol LB H W P) =
+      .ok ((), St E m lb ol LB H W (upd P j v.toNat)) := by
   rw [run_store_arr St_P j hj, St_setP]
 
 end St

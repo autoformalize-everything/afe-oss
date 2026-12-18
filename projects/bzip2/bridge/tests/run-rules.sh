@@ -1,8 +1,10 @@
 #!/bin/sh
 # Tests of the semantics' rules (tests/Rules.lean): for each rule of the strict memory model, a
-# case where it fires and the nearest case where it does not. Then the one UB the rules found in
-# the library, on the four lifted functions that have it (tests/DeadOwner.lean). Each is a
-# `#guard`; one that fails is an error. From projects/bzip2, in the image.
+# case where it fires and the nearest case where it does not; the quirk `cmpDeadPtr` off and on
+# (what it defines, and the UB it leaves); and the placements that reuse addresses. Then the one
+# UB the rules found in the library, on the four lifted functions that have it, with the quirk off
+# and on (tests/DeadOwner.lean). Each is a `#guard`; one that fails is an error. From
+# projects/bzip2, in the image.
 set -eu
 cd "$(dirname "$0")/../.."
 out=bridge/build/rules

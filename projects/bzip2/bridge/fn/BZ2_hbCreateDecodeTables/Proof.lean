@@ -131,7 +131,8 @@ theorem tablesMem_eq (m : Mem) (L : Array UInt8) (mn mx bL oL bB oB bP oP : Nat)
 and leaves the Oracle's tables (`createDecodeTables L mn mx`) in `limit`, `base` and the first
 `nPerm L mn mx` entries of `perm`, every other byte of memory unchanged (`tablesMem`). -/
 theorem hbCreateDecodeTables_refines (E : Env) {m : Mem} {L : Array UInt8}
-    {mn mx bL oL bB oB bP oP bN oN : Nat} (h : Pre m L mn mx bL oL bB oB bP oP bN oN) :
+    {mn mx bL oL bB oB bP oP bN oN : Nat} (h : Pre m L mn mx bL oL bB oB bP oP bN oN)
+    (_hroom : StackRoom E m 0) :
     ∃ k, k ≤ 24000 ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem bL oL) (.mem bB oB) (.mem bP oP) (.mem bN oN)
           (BitVec.ofNat 32 mn) (BitVec.ofNat 32 mx) (BitVec.ofNat 32 L.size)).run m =
@@ -225,7 +226,8 @@ within 24000 blocks and leaves the Spec's `limit`, `base` and `perm` (`specMem`)
 `tablesOf_eq_spec`. `perm` needs room for `alphaSize` entries. -/
 theorem hbCreateDecodeTables_spec (E : Env) {m : Mem} {L : Array UInt8}
     {bL oL bB oB bP oP bN oN : Nat} (hne : 0 < L.size) (hle : L.size ≤ 258)
-    (hlegal : Spec.Huffman.Legal (lensOf L)) (h : Regions m L L.size bL oL bB oB bP oP bN oN) :
+    (hlegal : Spec.Huffman.Legal (lensOf L)) (h : Regions m L L.size bL oL bB oB bP oP bN oN)
+    (hroom : StackRoom E m 0) :
     ∃ k, k ≤ 24000 ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem bL oL) (.mem bB oB) (.mem bP oP) (.mem bN oN)
           (BitVec.ofNat 32 (Spec.Huffman.minLen (lensOf L)))
@@ -260,7 +262,7 @@ theorem hbCreateDecodeTables_spec (E : Env) {m : Mem} {L : Array UInt8}
       maxLen := by omega
       minLen := by omega
       lengths := hlens }
-  obtain ⟨k, hk, hrun⟩ := hbCreateDecodeTables_refines E hpre
+  obtain ⟨k, hk, hrun⟩ := hbCreateDecodeTables_refines E hpre hroom
   refine ⟨k, hk, fun fuel => ?_⟩
   rw [hrun fuel]
   -- the Oracle's tables are the Spec's

@@ -956,8 +956,9 @@ class Emitter:
             pred = ins.extra["pred"]
             if at[0] == "ptr":
                 # a comparison of pointers: monadic (a dead pointer, one without provenance or an
-                # invalid one may only be copied), and a relational one needs one object
-                table = {"eq": f"ptrEq {a} {b}", "ne": f"ptrNe {a} {b}", "slt": f"ptrLt {a} {b}",
+                # invalid one may only be copied: `==` and `!=` read `E.quirks`, which can define
+                # the dead pointer's), and a relational one needs one object
+                table = {"eq": f"ptrEq E {a} {b}", "ne": f"ptrNe E {a} {b}", "slt": f"ptrLt {a} {b}",
                          "ult": f"ptrLt {a} {b}", "sle": f"ptrLe {a} {b}", "ule": f"ptrLe {a} {b}",
                          "sgt": f"ptrLt {b} {a}", "ugt": f"ptrLt {b} {a}", "sge": f"ptrLe {b} {a}",
                          "uge": f"ptrLe {b} {a}"}
@@ -1049,7 +1050,7 @@ class Emitter:
         if op == "alloca":
             if ins.extra["align"] > 16:
                 raise LiftError(f"alloca aligned beyond 16: {ins.text}")
-            return True, f"alloca {self.mod.size_align(ins.extra['alloc'])[0]}"
+            return True, f"alloca E {self.mod.size_align(ins.extra['alloc'])[0]}"
         if op == "call":
             callee = ins.extra["callee"]
             if callee.startswith("llvm."):

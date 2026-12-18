@@ -1,9 +1,11 @@
 function = "unRLE_obuf_to_output_FAST"
 level = "L3"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.unRLE_obuf_to_output_FAST_refines",
   "Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.unRLE_obuf_to_output_FAST_safe",
   "Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.entry_spec",
+  "Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.unRLE_obuf_to_output_FAST_stack",
 ]
 oracle = "Bzip2.Oracle.Stream.Decompress.Output.run"
 preconditions = [
@@ -20,11 +22,12 @@ preconditions = [
   "E.glob 'BZ2_crc32Table' points to offset co, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 1024 bytes there hold the 256 32-bit little-endian entries of Bzip2.Oracle.Crc.table.",
   "In a randomised block E.glob 'BZ2_rNums' points to offset ro, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 2048 bytes there hold the 512 32-bit little-endian entries of Bzip2.Oracle.Decompress.Block.Rand.rNums.",
   "Only entry_spec requires fuel >= fuelBound = 2^40. Its Pre requires a single pointer argument s and some layout and values satisfying the above hypotheses (Hyps). The refinement and safety theorems supply sufficient fuel themselves.",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and unRLE_obuf_to_output_FAST_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true
 blocked = """
-L4 requires an existing theorem relating Output.run to Bzip2.Spec (bridge/AGENTS.md:161-164).
+L4 requires an existing theorem relating Output.run to Bzip2.Spec (bridge/AGENTS.md:168-171).
 There is none in proofs/. StreamInvariance/Output.lean:456 in proofs/Bzip2/Proofs gives
 run_spec for non-corrupt calls in terms of rem (line 124), a list and corruption flag
 defined using the Oracle. StreamInvariance/Single.lean:175 gives output_pass for an
@@ -65,10 +68,10 @@ Then R gives the original state, no bytes and all A bytes of room
 and written gives the unreported bytes from fastLoop. Randomised writes advance the stream
 immediately (`bzlib.c:547-553`).
 
-entry_spec proves Spec E.glob (entry E fuel) at sufficient fuel. Post gives Fits, the byte
+entry_spec proves Spec E (entry E fuel) at sufficient fuel. Post gives Fits, the byte
 result and exact memory for every interpretation satisfying Pre. A caller can assume
-Spec E.glob (E.call "unRLE_obuf_to_output_FAST"). The extra glob parameter accounts for
-the table addresses, as in fn/add_pair_to_block/Spec.lean:53.
+Spec E (E.call "unRLE_obuf_to_output_FAST"), from a memory with StackRoom E m 0. Pre and Post
+read E.glob for the table addresses, as in fn/add_pair_to_block/Spec.lean:54.
 
 Why callers can meet Hyps
 
@@ -119,6 +122,6 @@ Follow-ups outside this function
 * Prove the decoder's initial and resumed state bounds in proofs/ and connect Output.run
   to Bzip2.Spec. The caller argument above is informal. The Oracle could separately expose
   physical writes on plain corruption.
-* Document the glob parameter for specs that read globals and prove the fuel monotonicity
-  needed to instantiate specs with Library.link (bridge/AGENTS.md:166-168).
+* Prove the fuel monotonicity needed to instantiate specs with Library.link
+  (bridge/AGENTS.md:173-175).
 '''

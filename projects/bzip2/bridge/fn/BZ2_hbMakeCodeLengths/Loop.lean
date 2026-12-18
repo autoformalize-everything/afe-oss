@@ -28,8 +28,8 @@ theorem outer_loop (lo α mx : Nat) (h2 : 2 ≤ α) (h258 : α ≤ 258) (hmx : m
       ∃ k ≤ 1500600 * (M + 1), ∃ H' W' P' : Nat → Option Nat, ∀ fuel,
         (Step.run (step E) (fuel + k) (.bb40 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-          (St m lb ol LBs H W P) =
-        .ok ((), St m lb ol (putLens LBs lo (forIn (m := Id) Lean.Loop.mk s (body α mx)).2 α)
+          (St E m lb ol LBs H W P) =
+        .ok ((), St E m lb ol (putLens LBs lo (forIn (m := Id) Lean.Loop.mk s (body α mx)).2 α)
           H' W' P') := by
   intro M
   induction M using Nat.strong_induction_on with

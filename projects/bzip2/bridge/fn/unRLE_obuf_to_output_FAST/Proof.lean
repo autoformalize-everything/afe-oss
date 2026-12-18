@@ -355,7 +355,7 @@ output buffer holding `written o A` (the Oracle's bytes, but on a corrupt plain 
 bytes `fastLoop` wrote, unreported), every other byte as it was. All writes fit (`Fits`) and
 `fuelBound` blocks suffice. -/
 theorem unRLE_obuf_to_output_FAST_refines (E : Env) {m : Mem} {L : Lay} {o : State} {A : Nat}
-    {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) :
+    {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) (_hroom : StackRoom E m 0) :
     Fits o A ∧ ∃ k, k ≤ fuelBound ∧ ∀ fuel,
       (lifted E (fuel + k) (.mem L.sb L.so)).run m =
         .ok (if (run false o A).corrupt then 1 else 0, after m L o A lo hi) := by
@@ -369,9 +369,9 @@ theorem unRLE_obuf_to_output_FAST_refines (E : Env) {m : Mem} {L : Lay} {o : Sta
 
 /-- **No undefined behaviour, and termination**, under `Hyps`. -/
 theorem unRLE_obuf_to_output_FAST_safe (E : Env) {m : Mem} {L : Lay} {o : State} {A : Nat}
-    {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) :
+    {lo hi : BitVec 32} (h : Hyps E.glob m L o A lo hi) (hroom : StackRoom E m 0) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) (.mem L.sb L.so)).run m = .ok (r, m') := by
-  obtain ⟨-, k, -, e⟩ := unRLE_obuf_to_output_FAST_refines E h
+  obtain ⟨-, k, -, e⟩ := unRLE_obuf_to_output_FAST_refines E h hroom
   exact ⟨k, fun fuel => ⟨_, _, e fuel⟩⟩
 
 end Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST

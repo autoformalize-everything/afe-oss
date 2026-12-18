@@ -32,9 +32,10 @@ def Post (E : Env) (f : Ptr) (m : Mem) (r : BitVec 8) (m' : Mem) : Prop :=
       (callExt E "ungetc" [.int 32 c, .ptr f]).run m₁ = .ok (.int 32 u, m')))
 
 /-- What `BZ2_bzRead` can assume at its calls with `bzf->handle` (`bzlib.c:1192`,
-`bzlib.c:1207`), given the behaviour of the two stdio functions in `E`. -/
+`bzlib.c:1207`), given the behaviour of the two stdio functions in `E`, from a memory with room for
+the function's stack objects (`StackRoom E m 0`: it has none). -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
-  ∀ f m, Callees E f m → ∃ (r : BitVec 8) (m' : Mem),
+  ∀ f m, StackRoom E m 0 → Callees E f m → ∃ (r : BitVec 8) (m' : Mem),
     (call [.ptr f]).run m = .ok (.int 8 r, m') ∧ Post E f m r m'
 
 end Bzip2.Bridge.Fn.myfeof

@@ -34,15 +34,17 @@ theorem slt_516 (a : Nat) (h : a < 516) :
     (by omega)]
   simp [h]
 
-theorem run_gep_arr_nil {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f)) :
+theorem run_gep_arr_nil {M : Mem} {a b n : Nat} {f : Nat → Option Nat}
+    (h : M[b]? = some (arr a n f)) :
     (gep (.mem b 0) []).run M = .ok (.mem b 0, M) := by
   rw [run_gep h rfl (by simp [inbounds])]
   simp
 
-theorem run_store_arr0 {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f))
+theorem run_store_arr0 {M : Mem} {a b n : Nat} {f : Nat → Option Nat}
+    (h : M[b]? = some (arr a n f))
     (hn : 0 < n) (v : BitVec 32) :
     (store (Bits.ofBitVec v) (.mem b 0) 16).run M =
-      .ok ((), M.set! b (arr n (upd f 0 v.toNat))) := by
+      .ok ((), M.set! b (arr a n (upd f 0 v.toNat))) := by
   rw [run_store h rfl rfl (by omega) (by rw [arr_size]; omega) (by omega)]
   have e : (0 : Int).toNat = 4 * 0 := by omega
   rw [e]
@@ -56,10 +58,10 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 /-- `bb40` (`huffman.c:85-87`): `heap[0] = 0; weight[0] = 0; parent[0] = -2`. -/
 theorem blk40 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb40 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-        (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+        (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (0 + 1)) (BitVec.ofNat 32 0) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB (upd H 0 0) (upd W 0 0) (upd P 0 4294967294)) := by
+        (St E m lb ol LB (upd H 0 0) (upd W 0 0) (upd P 0 4294967294)) := by
   simp only [bits_simp, run_bind, run_step_succ, step, bb40,run_pure, run_gep_arr_nil St_H,
     run_store_arr0 St_H (by omega), St_setH, run_gep_arr_nil St_W, run_store_arr0 St_W (by omega),
     St_setW, run_gep_arr_nil St_P, run_store_arr0 St_P (by omega), St_setP, toNat_zero32,
@@ -72,11 +74,11 @@ theorem blk46 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : N
     (hα : α < 259) (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb44 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 c) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-        (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+        (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb55 (BitVec.ofNat 32 (c + 1)) a (BitVec.ofNat 32 α) a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 (c + 1))
         (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 (c + 1)))).run
-        (St m lb ol LB (upd H (c + 1) (c + 1)) W (upd P (c + 1) 4294967295)) := by
+        (St E m lb ol LB (upd H (c + 1) (c + 1)) W (upd P (c + 1) 4294967295)) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb44,
     bb46,run_pure,
@@ -91,10 +93,10 @@ theorem blk75 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (c zz
     (hc : c + 1 + 1 < 2 ^ 31) (hz : zz < 260) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb75 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 (c + 1))
-        (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 zz))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 zz))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (c + 1 + 1)) (BitVec.ofNat 32 (c + 1)) a
         a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB (upd H zz (c + 1)) W P) := by
+        (St E m lb ol LB (upd H zz (c + 1)) W P) := by
   simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb75,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 (c + 1) (by omega), run_add_one32 (c + 1) _ (by omega)]
@@ -111,10 +113,10 @@ theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Option Nat) (wz : Ar
         (∀ j, c < j → j ≤ α → P' j = some 4294967295) ∧ (∀ j, j ≤ c → P' j = P j) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb44 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 c)
           a (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-          (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+          (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb80 a (BitVec.ofNat 32 α) a16 (.mem m.size 0)
           (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 α))).run
-          (St m lb ol LB H' W P') := by
+          (St E m lb ol LB H' W P') := by
   intro r
   induction r with
   | zero =>
@@ -186,10 +188,10 @@ theorem blk80 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (α : Nat
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb80 a (BitVec.ofNat 32 α) a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 α))).run
-        (St m lb ol LB H W P) =
+        (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb84 (BitVec.ofNat 32 α) (BitVec.ofNat 32 α) a (BitVec.ofNat 32 α)
         a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB H W P) := by
+        (St E m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
   simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb80, bb83, run_pure,
     slt_260 α hα, ↓reduceIte]
@@ -202,11 +204,11 @@ theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat}
         Rel H' W' P' (forIn (m := Id) Lean.Loop.mk b mergeBody) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb84 (BitVec.ofNat 32 b.2.2.1)
           (BitVec.ofNat 32 b.2.1) a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-          (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+          (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb265 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0)
           (BitVec.ofNat 32 (forIn (m := Id) Lean.Loop.mk b mergeBody).2.1))).run
-          (St m lb ol LB H' W' P') := by
+          (St E m lb ol LB H' W' P') := by
   intro r
   induction r with
   | zero =>

@@ -1,4 +1,6 @@
 import fn.BZ2_bz__AssertH__fail.Spec
+import fn.BZ2_bz__AssertH__fail.Stack
+import fn.BZ2_bzlibVersion.Stack
 
 /-!
 # The hypotheses can all hold
@@ -109,7 +111,7 @@ theorem callees (arg : BitVec 32) (v : Bits 32) : Callees (withResult v) Io arg 
 with `exit(3)`, whatever `errcode`. -/
 theorem exits (arg : BitVec 32) (fuel : Nat) :
     (lifted env (fuel + 3) arg).run mem = .error (.exit 3) :=
-  assertHFail_exits env Io arg (callees arg 0) mem _ io_mem stderr_holds fuel
+  assertHFail_exits env Io arg (callees arg 0) mem _ io_mem stderr_holds (by decide) fuel
 
 /-- How the run with `fuel` blocks of fuel in the memory `m` stops, if it does not return. -/
 def outcomeIn (m : Mem) (fuel : Nat) (arg : BitVec 32) : Option Stop :=
@@ -157,7 +159,7 @@ def memChanged : Mem :=
 /-- Both ignored `fprintf` results can be entirely undefined. -/
 example : (lifted (withResult (Bits.undef 0)) 3 1007).run mem = .error (.exit 3) :=
   assertHFail_exits (withResult (Bits.undef 0)) Io 1007 (callees 1007 (Bits.undef 0))
-    mem (.mem 1 0) io_mem stderr_holds 0
+    mem (.mem 1 0) io_mem stderr_holds (by decide) 0
 
 /-- The old assumptions allow `Io := fun _ => True` for this stub. The unchecked
 `fprintf` returns a defined integer and preserves every memory and hence `StderrHolds`. -/
@@ -174,8 +176,65 @@ its first instruction. That test does not model the C library's stdio (its `fpri
 undefined behaviour too), so a run of it that reached this function would stop there with
 undefined behaviour instead of `exit(3)`. -/
 theorem test_layout_ub (E : Env) (hglob : E.glob = globalAddr Globals.all fun _ => .null)
-    (arg : BitVec 32) (m : Mem) (fuel : Nat) :
+    (arg : BitVec 32) (m : Mem) (hroom : StackRoom E m 0) (fuel : Nat) :
     (lifted E (fuel + 1) arg).run m = .error (.ub "access through the null pointer") :=
-  assertHFail_stderr_null E arg m fuel (by rw [hglob, globalAddr_stderr])
+  assertHFail_stderr_null E arg m hroom fuel (by rw [hglob, globalAddr_stderr])
+
+/-! ## The stack bound is tight
+
+`assertHFail_stack` takes `StackRoom E m 0` (and that the calls to `BZ2_bzlibVersion`,
+`fprintf` and `exit` fit, `Env.CallsFit`): the function allocates no stack object, so the bound is
+0 bytes, the least a bound can be. Here it is reached with nothing to spare: `noStack` is `env`
+with no stack at all (`E.stack = 0`; `BZ2_bzlibVersion` runs in `noStackBase`) and `mem` has no
+stack object, so `StackRoom noStack mem 0` holds with equality, and the run above still ends with
+`exit(3)`, not with `Stop.stack`. -/
+
+/-- `base` with no stack at all. -/
+def noStackBase : Env := { base with stack := 0 }
+
+/-- `env` with no stack at all: `E.stack = 0`. -/
+def noStack : Env :=
+  { env with
+    stack := 0
+    call := fun f args =>
+      if f = "BZ2_bzlibVersion" then Fn.BZ2_bzlibVersion.entry noStackBase 1 args
+      else env.call f args }
+
+/-- The room is exactly 0 bytes: `stackUse mem + 0 = noStack.stack`. -/
+theorem room : StackRoom noStack mem 0 ∧ Mem.stackUse mem = noStack.stack := ⟨by decide, rfl⟩
+
+/-- The calls fit: `BZ2_bzlibVersion` by its own bound (0), `fprintf` returns a value and changes
+nothing, and `exit` ends the run. -/
+theorem fits : noStack.CallsFit [("BZ2_bzlibVersion", 0), ("fprintf", 0), ("exit", 0)] := by
+  refine Env.CallsFit.of_neutral fun f Y hf args => ?_
+  have hf : f = "BZ2_bzlibVersion" ∨ f = "fprintf" ∨ f = "exit" := by simp at hf; grind
+  rcases hf with rfl | rfl | rfl
+  · have h : noStack.call "BZ2_bzlibVersion" args =
+        Fn.BZ2_bzlibVersion.entry noStackBase 1 args := by simp [noStack]
+    rw [h]
+    exact StackNeutral.of_stack_eq (E := noStackBase) (E' := noStack) rfl
+      (Fn.BZ2_bzlibVersion.entry_neutral noStackBase 1 args)
+  · exact StackNeutral.pure trivial
+  · show StackNeutral noStack _ (Libc.ext (fun g _ => ub s!"{g} called") "exit" args)
+    rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩
+    · exact StackNeutral.ub _
+    · exact StackNeutral.bind' (StackNeutral.valAsInt_neutral 32 a) fun x =>
+        StackNeutral.bind' (StackNeutral.defd_neutral x _) fun y => StackNeutral.throw_exit _
+    · exact StackNeutral.ub _
+
+/-- What `assertHFail_stack` says of any run from `mem` in `noStack`. -/
+theorem no_stop (args : List Val) (fuel : Nat) :
+    (entry noStack fuel args).run mem ≠ .error .stack :=
+  (assertHFail_stack noStack fits mem args fuel room.1).1
+
+/-- How the run in `mem` in `noStack` stops, if it does not return. -/
+def outcomeNoStack (fuel : Nat) (arg : BitVec 32) : Option Stop :=
+  match (lifted noStack fuel arg).run mem with
+  | .ok _ => none
+  | .error e => some e
+
+-- Both paths end with `exit(3)` with no room to spare, as with room.
+#guard outcomeNoStack 3 1007 == some (.exit 3)
+#guard outcomeNoStack 2 1001 == some (.exit 3)
 
 end Bzip2.Bridge.Fn.BZ2_bz__AssertH__fail.Example

@@ -151,11 +151,12 @@ structure TeardownSpec (E : Env) (d : Layout) (a : Allocator) (s : AllocatorStat
 def HasWorkspaces (d : Layout) : Prop :=
   d.arr1.isSome = true ∧ d.arr2.isSome = true ∧ d.ftab.isSome = true
 
-/-- What a caller may assume, for both parameter errors and successful teardown. -/
+/-- What a caller may assume, for both parameter errors and successful teardown, from a memory
+with room for the function's stack objects (`StackRoom E m 0`: it has none). -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
-  (∀ m arg, BadParameter m arg →
+  (∀ m arg, StackRoom E m 0 → BadParameter m arg →
     (call [.ptr arg]).run m = .ok (.int 32 (BitVec.ofInt 32 (-2)), m)) ∧
-  (∀ d a s, ClosePre d a s → TeardownSpec E d a s →
+  (∀ d a s, StackRoom E s.memory 0 → ClosePre d a s → TeardownSpec E d a s →
     (call [.ptr d.arg]).run s.memory = .ok (.int 32 0, (d.closedState a s).memory) ∧
     a.Represents (d.closedState a s) ∧
     (HasWorkspaces d → ∀ state : State, (d.closedState a s).view = close state s.view))

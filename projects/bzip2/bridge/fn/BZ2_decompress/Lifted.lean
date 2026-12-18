@@ -8607,7 +8607,7 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label (Bits 32)) := do
-  let i ← alloca 6
+  let i ← alloca E 6
   let i369 ← gep arg []
   let i370 ← loadPtr i369 8
   let i371 ← gep arg [8]
@@ -9598,7 +9598,7 @@ def bb749 (E : Env) (arg : Ptr) (i : Ptr) (i370 : Ptr) (i401 : Bits 32) (i403 : 
   storePtr i775 i776 8
   let i777 ← gep arg [3160]
   let i778 ← loadPtr i777 8
-  let i779 ← ptrEq i778 Ptr.null
+  let i779 ← ptrEq E i778 Ptr.null
   if (← i779.branch) then
     pure (.jump (.g2 (.bb4782 i447 i445 i443 (Bits.phi i441) (Bits.phi i439) (Bits.phi i437)
       (Bits.phi i435) (Bits.phi i433) (Bits.phi i429) (Bits.phi i427) (Bits.phi i425) (Bits.phi
@@ -9618,7 +9618,7 @@ def bb780 (E : Env) (arg : Ptr) (i : Ptr) (i401 : Bits 32) (i403 : Bits 32) (i40
     : M (Step Label (Bits 32)) := do
   let i781 ← gep arg [3168]
   let i782 ← loadPtr i781 8
-  let i783 ← ptrEq i782 Ptr.null
+  let i783 ← ptrEq E i782 Ptr.null
   if (← i783.branch) then
     pure (.jump (.g2 (.bb4782 i447 i445 i443 (Bits.phi i441) (Bits.phi i439) (Bits.phi i437)
       (Bits.phi i435) (Bits.phi i433) (Bits.phi i429) (Bits.phi i427) (Bits.phi i425) (Bits.phi
@@ -9653,7 +9653,7 @@ def bb786 (E : Env) (arg : Ptr) (i : Ptr) (i370 : Ptr) (i401 : Bits 32) (i403 : 
   storePtr i798 i799 8
   let i800 ← gep arg [3152]
   let i801 ← loadPtr i800 8
-  let i802 ← ptrEq i801 Ptr.null
+  let i802 ← ptrEq E i801 Ptr.null
   if (← i802.branch) then
     pure (.jump (.g2 (.bb4782 i447 i445 i443 (Bits.phi i441) (Bits.phi i439) (Bits.phi i437)
       (Bits.phi i435) (Bits.phi i433) (Bits.phi i429) (Bits.phi i427) (Bits.phi i425) (Bits.phi

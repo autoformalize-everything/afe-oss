@@ -46,8 +46,8 @@ section
 variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
 theorem gepH4_St {H W P : Nat → Option Nat} :
-    (gep (.mem m.size 0) [4]).run (St m lb ol LB H W P) =
-      .ok (.mem m.size (((1 : Nat) : Int) * 4), St m lb ol LB H W P) := by
+    (gep (.mem m.size 0) [4]).run (St E m lb ol LB H W P) =
+      .ok (.mem m.size (((1 : Nat) : Int) * 4), St E m lb ol LB H W P) := by
   have h : ([4] : List Int) = [((1 : Nat) : Int) * 4] := by norm_num
   rw [h]
   exact gepH_St 1 (by omega)
@@ -59,10 +59,11 @@ theorem blk86 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N 
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB H W P) =
+        (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb97 (BitVec.ofNat 32 1) a a15 a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 h1)
-        (BitVec.ofNat 32 (n - 1)) (BitVec.ofNat 32 hn))).run (St m lb ol LB (upd H 1 hn) W P) := by
+        (BitVec.ofNat 32 (n - 1)) (BitVec.ofNat 32 hn))).run
+        (St E m lb ol LB (upd H 1 hn) W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb84,
     bb86,run_pure, slt_one32 n (by omega), hn1,
@@ -79,11 +80,11 @@ theorem blk138 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N
     (e1 : upd H zz t1 1 = some a1) (e2 : upd H zz t1 (n - 1) = some a2) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb138 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1) (BitVec.ofNat 32 (n - 1))
-        (BitVec.ofNat 32 t1) (BitVec.ofNat 32 zz))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 t1) (BitVec.ofNat 32 zz))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb151 (BitVec.ofNat 32 1) a a15 a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1)
         (BitVec.ofNat 32 a1) (BitVec.ofNat 32 (n - 1 - 1)) (BitVec.ofNat 32 a2))).run
-        (St m lb ol LB (upd (upd H zz t1) 1 a2) W P) := by
+        (St E m lb ol LB (upd (upd H zz t1) 1 a2) W P) := by
   simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb138,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 t1 ht1, gepH4_St, loadH_St 1 (by omega) _ e1,
@@ -103,11 +104,11 @@ theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat)
     (Step.run (step E) (fuel + 3) (.bb192 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1) (BitVec.ofNat 32 n2)
         (BitVec.ofNat 32 n') (BitVec.ofNat 32 t2) (BitVec.ofNat 32 zz))).run
-        (St m lb ol LB H W P) =
+        (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb242 (BitVec.ofNat 32 (n' + 1)) a a15 a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 (N + 1))
         (BitVec.ofNat 32 (n' + 1)) (BitVec.ofNat 32 (N + 1)))).run
-        (St m lb ol LB (upd (upd H zz t2) (n' + 1) (N + 1))
+        (St E m lb ol LB (upd (upd H zz t2) (n' + 1) (N + 1))
           (upd W (N + 1) (((w1 &&& 0xffffff00) + (w2 &&& 0xffffff00)) |||
             (1 + max (w1 &&& 0xff) (w2 &&& 0xff))))
           (upd (upd (upd P n2 (N + 1)) n1 (N + 1)) (N + 1) 4294967295)) := by
@@ -174,10 +175,10 @@ theorem blk262 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N
     (hz : zz < 260) (hN : N < 2 ^ 32) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb262 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n) (BitVec.ofNat 32 N)
-        (BitVec.ofNat 32 zz))).run (St m lb ol LB H W P) =
+        (BitVec.ofNat 32 zz))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB (upd H zz N) W P) := by
+        (St E m lb ol LB (upd H zz N) W P) := by
   simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb262,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 N hN]
@@ -228,10 +229,10 @@ theorem merge_step (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) 
     ∃ k ≤ 4000, ∃ H' W' P' : Nat → Option Nat, Rel H' W' P' (mergeStep w N n hh p) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a
           a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-          (St m lb ol LB H W P) =
+          (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb84 (BitVec.ofNat 32 (mergeStep w N n hh p).2.2.1)
           (BitVec.ofNat 32 (mergeStep w N n hh p).2.1) a a15 a16 (.mem m.size 0)
-          (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run (St m lb ol LB H' W' P') := by
+          (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run (St E m lb ol LB H' W' P') := by
   have hwlt' := mi_wlt hmi hn
   have hinv := hmi.inv
   have hwlt := hmi.wlt

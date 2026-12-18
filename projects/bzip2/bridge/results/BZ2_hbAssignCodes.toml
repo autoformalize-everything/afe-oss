@@ -1,9 +1,11 @@
 function = "BZ2_hbAssignCodes"
 level = "L4"
+stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_correct",
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.hbAssignCodes_refines",
   "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_hbAssignCodes.BZ2_hbAssignCodes_stack",
 ]
 oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
 preconditions = [
@@ -15,6 +17,7 @@ preconditions = [
   "0 <= minLen < 2^31, as a signed 32-bit value (minLen > maxLen is allowed: then nothing is written)",
   "0 <= maxLen <= 20",
   "every length L[i], i < alphaSize, is in [minLen, maxLen] (hbAssignCodes_correct only: hbAssignCodes_refines and entry_spec hold without it)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and BZ2_hbAssignCodes_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
 ]
 uses = []
 terminates = true
@@ -23,7 +26,7 @@ notes = """
 Statements (fn/BZ2_hbAssignCodes/Proof.lean). All but the last precondition are the structure Hyps (fn/BZ2_hbAssignCodes/Spec.lean). In any Env, for code = .mem cb co, length = .mem lb lo, minLen = mn, maxLen = mx, alphaSize = L.size:
 - hbAssignCodes_refines (L2): there is a k such that for every fuel, (lifted E (fuel + k) ...).run m = .ok ((), m.set! cb { oc with bytes := putSlots oc.bytes co L.size (fun i => decide (mn <= L[i]! /\\ L[i]! <= mx)) (fun i => (assignCodes L mn mx)[i]!) }). So: no undefined behaviour, the function returns, and the only change to memory is that slot i of the code array (bytes co + 4i to co + 4i + 3, little-endian) holds the Oracle's code of symbol i, for each i < alphaSize whose length is in [minLen, maxLen]; every other byte, of that object and of every other, is unchanged. The statement applies the Oracle function assignCodes itself to the lengths (alphaSize = length.size, as in trial/oracle-map.tsv). The Oracle starts code from zeros and the C from whatever code holds; both set code[i] only when length[i] is in [minLen, maxLen] (huffman.c:161-163), so when every length is in range the code array is exactly assignCodes L minLen maxLen.
 - hbAssignCodes_correct (L4): with every length in [minLen, maxLen], every slot i < alphaSize holds Bzip2.Spec.Huffman.code L.toList i. It chains hbAssignCodes_refines with Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec (stated for the least and greatest length) through assignCodes_of_range: lengths in [minLen, maxLen] that no symbol has change no code, since vec stays 0 before the least length and nothing is written after the greatest.
-- entry_spec: with fuel >= fuelBound = 21738 (1 + 21 * (4 * 258 + 3) + 2 blocks, enough for every call that meets Hyps), entry E fuel meets Spec (Spec.lean), what a caller may assume of E.call "BZ2_hbAssignCodes", in the form AGENTS.md gives (forall args m, Pre args m -> exists r m', run = .ok (r, m') /\\ Post args m r m'). Pre: the arguments are callArgs cb co lb lo L mn mx and Hyps holds. Post: r = .void and the memory is hbAssignCodes_refines's. For callers, Spec.lean also has decode32_putSlots (a 32-bit load of slot i reads its code) and putSlots_get_of_not (every other byte is unchanged).
+- entry_spec: with fuel >= fuelBound = 21738 (1 + 21 * (4 * 258 + 3) + 2 blocks, enough for every call that meets Hyps), entry E fuel meets Spec E (Spec.lean), what a caller may assume of E.call "BZ2_hbAssignCodes", in the form AGENTS.md gives (forall args m, StackRoom E m 0 -> Pre args m -> exists r m', run = .ok (r, m') /\\ Post args m r m'). Pre: the arguments are callArgs cb co lb lo L mn mx and Hyps holds. Post: r = .void and the memory is hbAssignCodes_refines's. For callers, Spec.lean also has decode32_putSlots (a 32-bit load of slot i reads its code) and putSlots_get_of_not (every other byte is unchanged).
 
 fn/BZ2_hbAssignCodes/Example.lean is a small call laid out as sendMTFValues lays it out: lengths (unaligned) and codes (undef bytes) in one object. Its theorem hyps proves Hyps for it, spec_codes applies hbAssignCodes_correct to it, and its #guards run the lifted code on it: it writes the codes [2, 0, 8, 3] (assignCodes's, and Spec.Huffman.code's) and nothing else.
 
@@ -33,7 +36,7 @@ What changed from round 0 (PR #62): round 0 took code and length at byte 0 of tw
 
 No undefined behaviour in the bridge's semantics of the -O0 + mem2reg IR: every gep, load and store in bounds of a live object and aligned, every length byte an integer byte, no nsw overflow of vec++, i++ or n++. vec <<= 1 is a shl without nsw in the IR, so an overflow there would not be UB in this semantics; the proof's invariant (vec + 2 * alphaSize) * 2^s <= alphaSize * 2^22 keeps vec below 2^31 at every step anyway.
 
-L3: the function calls nothing (its lifted code has no E.call, and targets.tsv lists no callee), so uses = [] and the theorems assume nothing of E. L4 is the highest level; nothing is blocked.
+L3: the function calls nothing (its lifted code has no E.call, and targets.tsv lists no callee), so uses = [] and the theorems assume nothing of E but the room for the function's stack objects (StackRoom E m 0, the last precondition). L4 is the highest level; nothing is blocked.
 
 Follow-ups, outside this task's files: (1) For the shared library (bridge/Bzip2/Bridge/Proofs/Ops.lean): putSlots with putSlots_get, putSlots_get_of_not, decode32_putSlots, putSlots_store, putSlots_congr and putSlots_none (a 32-bit array at an offset inside an object, which struct fields will need from M2 on), lt_size_of_get? and get!_of_get?, and the memory shape mk, mk_cb, mk_ne, mk_set, mk_self. (2) For proofs/Bzip2/Proofs/Huffman/Codes.lean, next to assignCodes_eq_spec: assignCodes_of_range, with innerFold_skip, outerFold_append and outerFold_skip (Oracle facts, not bridge ones). (3) bridge/README.md (section Round 0, and Not yet: Arrays at an offset) and bridge/AGENTS.md (the example in the L2 paragraph) still describe round 0's two theorems: hbAssignCodes_refines is now the L2 statement, the one that mentions the Oracle, and hbAssignCodes_correct the L4 one. (4) As AGENTS.md says, no lemma yet shows that Library.link meets the callees' Specs (fuel monotonicity); entry_spec gives the fuel this function needs.
 """

@@ -6,10 +6,11 @@ import fn.add_pair_to_block.Proof
 `add_pair_to_block (s)` is called by `flush_RL` (`bzlib.c:254`) and by the macro
 `ADD_CHAR_TO_BLOCK` (`bzlib.c:277-278`), which `copy_input_until_stop` uses at `bzlib.c:302` and
 `bzlib.c:320`, each with the `EState` pointer it was given, and each only when
-`state_in_ch < 256`. `Spec glob call` says what `E.call "add_pair_to_block"` must do, for
-`glob = E.glob` (the function reads `BZ2_crc32Table`, so what it does depends on where that
-global is): called with `callArgs sb so` on a memory that meets `Hyps` for some Oracle state `S`,
-it returns `void` and leaves `after`, the memory of `add_pair_to_block_refines`.
+`state_in_ch < 256`. `Spec E call` says what `E.call "add_pair_to_block"` must do (the function
+reads `BZ2_crc32Table`, so what it does depends on where that global is, `E.glob`): called with
+`callArgs sb so` on a memory that meets `Hyps` for some Oracle state `S` and has room for the
+function's stack objects (`StackRoom E m 0`: it has none), it returns `void` and leaves `after`,
+the memory of `add_pair_to_block_refines`.
 `entry_spec`: the lifted `entry` meets it, with `fuelBound` (515) blocks of fuel or more.
 
 `Post` holds for every reading of the arguments that meets `Hyps`: the run is one run, so two
@@ -49,19 +50,20 @@ def Post (glob : String → Ptr) (args : List Val) (m : Mem) (r : Val) (m' : Mem
     args = callArgs sb so → Hyps glob m sb so bk bo os ob S c →
       r = .void ∧ m' = after m sb so bk bo os ob S
 
-/-- What a caller may assume of `E.call "add_pair_to_block"`, with `glob = E.glob`. -/
-def Spec (glob : String → Ptr) (call : List Val → M Val) : Prop :=
-  ∀ args m, Pre glob args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post glob args m r m'
+/-- What a caller may assume of `E.call "add_pair_to_block"`. -/
+def Spec (E : Env) (call : List Val → M Val) : Prop :=
+  ∀ args m, StackRoom E m 0 → Pre E.glob args m →
+    ∃ r m', (call args).run m = .ok (r, m') ∧ Post E.glob args m r m'
 
 section
 variable {m : Mem} {sb so bk bo : Nat} {os ob : Obj} {S : State} {c : UInt8}
 
 /-- `entry`, as `Env.call` runs it, with the arguments of a call that meets `Hyps` and at least
 `fuelBound` fuel: `add_pair_to_block_refines`'s result. -/
-theorem entry_run (E : Env) (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Nat)
-    (hfuel : fuelBound ≤ fuel) :
+theorem entry_run (E : Env) (h : Hyps E.glob m sb so bk bo os ob S c) (hroom : StackRoom E m 0)
+    (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
     (entry E fuel (callArgs sb so)).run m = .ok (.void, after m sb so bk bo os ob S) := by
-  obtain ⟨k, hk, hkf⟩ := add_pair_to_block_refines E h
+  obtain ⟨k, hk, hkf⟩ := add_pair_to_block_refines E h hroom
   have e := hkf (fuel - k)
   rw [show fuel - k + k = fuel by omega] at e
   simp only [entry, callArgs, Val.asPtr, pure_bind, run_bind, e, run_pure]
@@ -70,13 +72,13 @@ theorem entry_run (E : Env) (h : Hyps E.glob m sb so bk bo os ob S c) (fuel : Na
 /-- **`entry` meets `Spec`** (what a caller may assume of `E.call "add_pair_to_block"`), in any
 `Env`, given at least `fuelBound` fuel. -/
 theorem entry_spec (E : Env) (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
-    Spec E.glob (entry E fuel) := by
-  rintro args m ⟨sb, so, bk, bo, os, ob, S, c, rfl, h⟩
-  refine ⟨.void, _, entry_run E h fuel hfuel, ?_⟩
+    Spec E (entry E fuel) := by
+  rintro args m hroom ⟨sb, so, bk, bo, os, ob, S, c, rfl, h⟩
+  refine ⟨.void, _, entry_run E h hroom fuel hfuel, ?_⟩
   intro sb' so' bk' bo' os' ob' S' c' hargs h'
   refine ⟨rfl, ?_⟩
-  have e := entry_run E h' fuel hfuel
-  rw [← hargs, entry_run E h fuel hfuel] at e
+  have e := entry_run E h' hroom fuel hfuel
+  rw [← hargs, entry_run E h hroom fuel hfuel] at e
   simpa using e
 
 /-! ## Reading `after` -/

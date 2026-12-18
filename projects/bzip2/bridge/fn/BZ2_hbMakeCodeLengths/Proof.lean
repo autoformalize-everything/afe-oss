@@ -10,7 +10,9 @@ lengths for the `alphaSize` counts at `freq`, at most `maxLen` long, into the by
 * `hbMakeCodeLengths_refines` (L2): with at least `fuelBound` blocks of fuel the lifted function
   returns, with no UB, and leaves `after`: `len`'s bytes `0 ..< alphaSize` hold the Oracle's
   `makeCodeLengths F maxLen` (`F` the counts at `freq`), every other byte of every object of the
-  caller as it was, and the three local arrays pushed after them, dead.
+  caller as it was, and the three local arrays pushed after them, dead, at the addresses the
+  stack placement gave them. Both theorems need room for the three arrays, `StackRoom E m 5216`
+  (`Stack.lean`: 5216 bytes, as the layout reserves them).
 * `hbMakeCodeLengths_spec` (L4): with `maxLen = 17`, as `sendMTFValues` calls it
   (`compress.c:450-451`), and the project's `Oracle ⊑ Spec` theorem
   `Bzip2.Proofs.Huffman.Tables.table_lengths`, the lengths are `alphaSize` numbers in `1 ..= 17`
@@ -73,14 +75,16 @@ theorem leafW_eq (F : Array Nat) (j : Nat) (h1 : 1 ≤ j) (h2 : j ≤ F.size) :
 function returns with no UB, given `fuelBound` blocks of fuel or more, and leaves `after`: `len`'s
 bytes `lo ..< lo + alphaSize` hold the Oracle's lengths `makeCodeLengths F maxLen` (as `UChar`s:
 `BitVec.ofNat 8`), every other byte of the caller's objects is as it was, and the three local
-arrays are dead (their last words `H`, `W`, `P`). -/
+arrays are dead (their last words `H`, `W`, `P`), at the addresses the placement `E` gave them
+(`aH`, `aW`, `aP`: whatever a placement that meets C's guarantees chose, a dead frame's
+included). -/
 theorem hbMakeCodeLengths_refines (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol ofr : Obj}
-    {F : Array Nat} {mx : Nat} (h : Hyps m lb lo fb fo ol ofr F) (hmx15 : 15 ≤ mx)
-    (hmx : mx < 2 ^ 31) :
+    {F : Array Nat} {mx : Nat} (h : Hyps m lb lo fb fo ol ofr F) (hs : StackRoom E m 5216)
+    (hmx15 : 15 ≤ mx) (hmx : mx < 2 ^ 31) :
     ∃ k ≤ fuelBound, ∃ H W P : Nat → Option Nat, ∀ fuel,
       (lifted E (fuel + k) (.mem lb lo) (.mem fb fo) (BitVec.ofNat 32 F.size)
           (BitVec.ofNat 32 mx)).run m =
-        .ok ((), after m lb ol (putLens ol.bytes lo (makeCodeLengths F mx) F.size) H W P) := by
+        .ok ((), after E m lb ol (putLens ol.bytes lo (makeCodeLengths F mx) F.size) H W P) := by
   have hlb : lb < m.size := by
     rcases Nat.lt_or_ge lb m.size with h' | h'
     · exact h'
@@ -107,8 +111,8 @@ theorem hbMakeCodeLengths_refines (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol of
   · unfold lifted
     rw [run_frame _ m () _ ?_]
     · rw [killStack_St, makeCodeLengths_eq, outer_eq]
-    · rw [show fuel + (1 + n + ko) = fuel + ko + n + 1 by omega, blk_entry E m lb ol h.len_obj,
-        hinit, hout]
+    · rw [show fuel + (1 + n + ko) = fuel + ko + n + 1 by omega,
+        blk_entry E m lb ol h.len_obj hs, hinit, hout]
 
 /-- **L4.** Called as `sendMTFValues` calls it, with `maxLen = 17` (`compress.c:450-451`), on a
 memory that meets `Hyps`: the lifted function returns with no UB, given `fuelBound` blocks of fuel
@@ -118,16 +122,16 @@ or more, and leaves in `len`'s bytes `lo ..< lo + alphaSize` the Oracle's length
 `Huffman.Complete`, by `Bzip2.Proofs.Huffman.Tables.table_lengths`), so each byte is the length
 itself. -/
 theorem hbMakeCodeLengths_spec (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol ofr : Obj}
-    {F : Array Nat} (h : Hyps m lb lo fb fo ol ofr F) :
+    {F : Array Nat} (h : Hyps m lb lo fb fo ol ofr F) (hs : StackRoom E m 5216) :
     (∃ k ≤ fuelBound, ∃ H W P : Nat → Option Nat, ∀ fuel,
       (lifted E (fuel + k) (.mem lb lo) (.mem fb fo) (BitVec.ofNat 32 F.size)
           (BitVec.ofNat 32 17)).run m =
-        .ok ((), after m lb ol (putLens ol.bytes lo (makeCodeLengths F maxCodeLen) F.size)
+        .ok ((), after E m lb ol (putLens ol.bytes lo (makeCodeLengths F maxCodeLen) F.size)
           H W P)) ∧
     (makeCodeLengths F maxCodeLen).size = F.size ∧
     (∀ l ∈ makeCodeLengths F maxCodeLen, 1 ≤ l ∧ l ≤ 17) ∧
     Bzip2.Spec.Huffman.Complete (makeCodeLengths F maxCodeLen).toList :=
-  ⟨hbMakeCodeLengths_refines E h (by decide) (by decide),
+  ⟨hbMakeCodeLengths_refines E h hs (by decide) (by decide),
     Bzip2.Proofs.Huffman.Tables.table_lengths F h.alpha_ge h.alpha_le⟩
 
 end Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths

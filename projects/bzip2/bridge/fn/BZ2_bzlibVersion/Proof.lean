@@ -39,15 +39,15 @@ open Bzip2.Bridge
 /-- **The run.** In any `Env`, from any memory `m`, with one block of fuel or more (the function
 is one block): no undefined behaviour, the function returns the address `E` gives
 `BZ_VERSION`'s literal, and the memory is `m`, unchanged. -/
-theorem bzlibVersion_returns (E : Env) (m : Mem) (fuel : Nat) :
+theorem bzlibVersion_returns (E : Env) (m : Mem) (_hstack : StackRoom E m 0) (fuel : Nat) :
     (lifted E (fuel + 1)).run m = .ok (E.glob "bzlib.c:.str.5", m) := by
   simp only [lifted, run_step_succ, step, bb, run_pure]
 
 /-- **L1, safe**, in the form `bridge/AGENTS.md` gives: no undefined behaviour, and the function
 returns, in any `Env` and from any memory, with `k = 1` block of fuel and any more. -/
-theorem bzlibVersion_safe (E : Env) (m : Mem) :
+theorem bzlibVersion_safe (E : Env) (m : Mem) (hstack : StackRoom E m 0) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k)).run m = .ok (r, m') :=
-  ⟨1, fun fuel => ⟨_, _, bzlibVersion_returns E m fuel⟩⟩
+  ⟨1, fun fuel => ⟨_, _, bzlibVersion_returns E m hstack fuel⟩⟩
 
 /-! ## What the result points at -/
 
@@ -80,9 +80,11 @@ test gives them (`bridge/tests/RunLibrary.lean`: `globalAddr Globals.all ext`, f
 (`globalMem Globals.all ext`) is `versionObj`: `BZ_VERSION`'s 18 characters and its NUL, live
 and read-only. -/
 theorem bzlibVersion_version (E : Env) (ext : String → Ptr)
-    (hglob : E.glob = globalAddr Globals.all ext) (m : Mem) (fuel : Nat) :
+    (hglob : E.glob = globalAddr Globals.all ext) (m : Mem) (hstack : StackRoom E m 0)
+    (fuel : Nat) :
     ∃ b, (lifted E (fuel + 1)).run m = .ok (.mem b 0, m) ∧
       (globalMem Globals.all ext)[b]? = some versionObj :=
-  ⟨30, by rw [bzlibVersion_returns, hglob, globalAddr_version], globalMem_version ext⟩
+  ⟨30, by rw [bzlibVersion_returns E m hstack, hglob, globalAddr_version],
+    globalMem_version ext⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzlibVersion

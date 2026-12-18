@@ -39,10 +39,10 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 theorem blk265 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (Nf : Nat) (hN : Nf < 516)
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb265 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-        (.mem (m.size + 2) 0) (BitVec.ofNat 32 Nf))).run (St m lb ol LB H W P) =
+        (.mem (m.size + 2) 0) (BitVec.ofNat 32 Nf))).run (St E m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb269 (flag8 false) (BitVec.ofNat 32 1) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-        (St m lb ol LB H W P) := by
+        (St E m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
   simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb265, bb268, run_pure,
     slt_516 Nf hN, ↓reduceIte]
@@ -76,9 +76,9 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Option Nat) (α 
         (∀ j, 1 ≤ j → j ≤ α → W' j = some ((List.range' (c + 1) r).foldl flattenStep w)[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb296 (BitVec.ofNat 32 (c + 1)) a
           (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
-          (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
+          (.mem (m.size + 2) 0))).run (St E m lb ol LB H W P) =
         (Step.run (step E) fuel (.bb40 a (BitVec.ofNat 32 α) a16 (.mem m.size 0)
-          (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run (St m lb ol LB H W' P) := by
+          (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run (St E m lb ol LB H W' P) := by
   intro r
   induction r with
   | zero =>
@@ -141,11 +141,11 @@ theorem trip_run (lo : Nat) (H W P : Nat → Option Nat) (LBs : Array Byte) (α 
       (∀ j : Nat, (pass w α mx len).1[j]! < 2 ^ 31) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (.bb40 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
-          (St m lb ol LBs H W P) =
+          (St E m lb ol LBs H W P) =
         (Step.run (step E) fuel (.bb292 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
           (flag8 (pass w α mx len).2.2))).run
-          (St m lb ol (putLens LBs lo (pass w α mx len).2.1 α) H' W' P') := by
+          (St E m lb ol (putLens LBs lo (pass w α mx len).2.1 α) H' W' P') := by
   obtain ⟨hws, hls, -⟩ := hinv
   simp only at hws hls
   have hwz0 : (w.set! 0 0)[0]! = 0 := by rw [getElem!_set!, ite_of_true ⟨rfl, by omega⟩]

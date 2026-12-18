@@ -9,13 +9,16 @@ Lean. Read this file, then `RECIPES.md`, then the round-0 proof
 
 A task for function `<f>` writes only:
 - files under `bridge/fn/<f>/`, except `Lifted.lean`;
-- `bridge/results/<f>.toml`.
+- `bridge/results/<f>.toml`;
+- `trial/bugs.toml`, only to add the entry for UB that you think a quirk should define
+  ("Quirks", below).
 
 Never edit:
 - `bridge/fn/<f>/Lifted.lean`: it is generated, and `check-task.sh` regenerates it and
   compares;
 - anything under `upstream/`, `bridge/tools/`, `bridge/Bzip2/`, or another function's
-  directory.
+  directory. **A function task never adds a quirk** (`bridge/Bzip2/Bridge/Quirks.lean`), or
+  changes what one defines: only a setup task does, by the user's decision. See "Quirks".
 
 You may import a callee's modules (`import fn.<g>.Spec`), never edit them. A lemma that belongs
 in the shared library (`bridge/Bzip2/Bridge/Proofs/`) goes in your own directory, and you name
@@ -38,15 +41,18 @@ task.
 | Path | What it is |
 |---|---|
 | `bridge/fn/<f>/Lifted.lean` | `<f>` lifted (module `fn.<f>.Lifted`, namespace `Bzip2.Bridge.Fn.<f>`). Generated. |
-| `bridge/fn/<f>/*.lean` | your proofs: `Proof.lean`, and `Spec.lean` from L2 up (below). Same namespace. |
+| `bridge/fn/<f>/*.lean` | your proofs: `Proof.lean`, `Spec.lean` from L2 up, `Stack.lean` (the stack bound `<f>_stack`) and `Example.lean` (below). Same namespace. |
 | `bridge/results/<f>.toml` | the results record (`trial/CONTRACT.md` §4). |
 | `bridge/Bzip2/Bridge/Semantics.lean` | what the lifted code means: memory, UB, calls, fuel. Read it. |
-| `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`). |
+| `bridge/Bzip2/Bridge/Quirks.lean` | the quirks: named opt-in definitions of specific UB (`cmpDeadPtr`). Read it before you state a precondition about a pointer to a dead object. |
+| `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`; `mallocAt`, `extAt` for a placement). |
+| `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`; `Placement.reuse_stackOk`: the default placement of stack objects is legal under `Placement.Room` for any heap layout. |
+| `bridge/Bzip2/Bridge/Proofs/Stack.lean` | the stack: what the lifted code does to `Mem.stackUse` (`StackNeutral`, the tactic `stack_neutral`, `StackGrows`/`StackWithin` for a function with `alloca`s), `Env.CallsFit`, `alloca_legal`. |
 | `bridge/Bzip2/Bridge/Proofs/Ops.lean` | the shared lemmas: one `run_` lemma per operation, `run_step_succ`, the byte views `enc8`/`enc32`. |
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
 | `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
 | `bridge/tools/lift_llvm.py` | the lifter. |
-| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it; the differential test: the lifted library run in Lean against the C library. |
+| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics, the quirks and the placements included; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it, with the quirk off and on; `run-checks.sh`: the check's rules about quirks and the stack; the differential test: the lifted library run in Lean against the C library. |
 | `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
 
 ## Commands
@@ -122,7 +128,7 @@ qualified. `check-task.sh` requires each theorem to mention `Bzip2.Bridge.Fn.<f>
 **L1, safe.** No UB, and termination, under stated preconditions:
 
 ```lean
-theorem <f>_safe (E : Env) (hcallees : ...) (m : Mem) (args ...) (hpre : ...) :
+theorem <f>_safe (E : Env) (hcallees : ...) (m : Mem) (args ...) (hs : StackRoom E m X) (hpre : ...) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) args).run m = .ok (r, m') := ...
 ```
 
@@ -138,18 +144,19 @@ the Oracle's.
 - The memory after the run is given exactly: `m.set! b { o with bytes := ... }`, or an
   equivalent description that also says what is unchanged.
 - Set `oracle` to the Oracle function's full name; the statement must mention it (the round
-  0's `hbAssignCodes_correct` mentions `Bzip2.Oracle.Compress.Huffman.assignCodes`).
+  0's `hbAssignCodes_refines` mentions `Bzip2.Oracle.Compress.Huffman.assignCodes`).
 - From L2 up, also export what a caller may assume, in `fn/<f>/Spec.lean`:
 
   ```lean
   /-- What a caller may assume of `E.call "<f>"`. -/
-  def Spec (call : List Val → M Val) : Prop :=
-    ∀ args m, Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
+  def Spec (E : Env) (call : List Val → M Val) : Prop :=
+    ∀ args m, StackRoom E m X → Pre args m → ∃ r m', (call args).run m = .ok (r, m') ∧ Post args m r m'
   ```
 
-  Prove that `entry` meets it, given enough fuel, under your own `hcallees`.
+  with `X` the function's stack bound ("The stack"). Prove that `entry` meets it, given enough
+  fuel, under your own `hcallees`.
 
-**L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec (E.call "g")`,
+**L3, modular.** Every hypothesis about a library callee `g` is exactly `Fn.g.Spec E (E.call "g")`,
 imported from `fn/g/Spec.lean`, and nothing else about `g`.
 - List those functions in `uses`.
 - `check-task.sh` checks that each has a record at L2 or above, or at L1 for a callee with no
@@ -166,6 +173,107 @@ theorem for the Oracle function, the function stops at L3; say so in `blocked`.
 Not yet provided by the setup: a lemma that `Library.link base n` meets the callees' `Spec`s
 for `n` large enough, which needs fuel monotonicity. An L3 theorem is therefore about any
 `E` that meets the callees' specs, not about the linked library.
+
+## The stack
+
+A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it stops with
+`Stop.stack` (`README.md`, "The stack"). So every statement says how much room it needs:
+
+- **`<f>_stack`**, in `fn/<f>/Stack.lean`, for every function with a record (L1 up), listed in the
+  record's `theorems` with `stack = X` (bytes). `X` is a numeral: the sum of `Mem.reserve n` over
+  the `alloca E n` of `Lifted.lean` (`Mem.reserve n = 16 * (n / 16 + 1)`), plus the largest bound
+  of any callee at any call site. A function with no `alloca` and no call has `X = 0`. A C name
+  with `__` draws Mathlib's naming linter in a declaration name, so such a function uses a stem of
+  its own (`assertHFail_stack` for `BZ2_bz__AssertH__fail`; `STEMS` in `tools/check_task.py`).
+
+  ```lean
+  theorem <f>_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m X) :
+      (entry E fuel args).run m ≠ .error .stack ∧
+        ∀ r m', (entry E fuel args).run m = .ok (r, m') →
+          Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m'
+  ```
+
+  It has no hypothesis about the arguments or the memory: on every input, undefined behaviour
+  included, and with any fuel. Copy `fn/BZ2_hbAssignCodes/Stack.lean` (no `alloca`: every block is
+  `StackNeutral`, proved by `stack_neutral`) or `fn/BZ2_hbMakeCodeLengths/Stack.lean` (three
+  `alloca`s in the entry block: `StackGrows`).
+  If the function makes calls, add exactly one assumption to `<f>_stack` alone,
+  `(hc : E.CallsFit B)`. Write `B` as a literal list of pairs, one per distinct lifted callee,
+  e.g. `[("BZ2_bzlibVersion", 0), ("fprintf", 0), ("exit", 0)]`. Use the library callee's
+  `stack`, zero for external functions, and one `("*", 0)` for all `callInd` targets (an
+  assumption on callback code). The checker compares these names with `Lifted.lean` and
+  checks the budgets and total. Use `stack_neutral_calls hc` for zero bounds, and
+  `StackWithin.call` and `StackGrows.bind_within` for positive ones. See `RECIPES.md` and
+  `tests/StackLink.lean` for how the callees' stack theorems compose through `Library.link`.
+- **Every theorem of the record** (the ones the record lists, `Spec`'s conjuncts included) takes
+  `StackRoom E m X`, once, for the function's `X`: `StackRoom E m X →` before the preconditions,
+  and nothing else about the stack. Where a postcondition gives the final memory exactly, the
+  stack objects the run allocated are in it, dead (`live := false`), at the addresses the placement
+  gave them, `E.stackPlace` of the memory each was placed in (`after` in
+  `fn/BZ2_hbMakeCodeLengths/Init.lean`): the theorem holds for every placement that meets C's
+  guarantees, reuse included. Never assume anything of `E.stackPlace` but what C guarantees.
+- **`Example.lean`** shows that `X` is tight. Exhibit the specified outcome with exactly
+  `X` bytes free (a return, or a specified stop such as `exit(3)` for the assertion handler).
+  For `X > 0` also show `Stop.stack` with 16 fewer bytes, as in
+  `fn/BZ2_hbMakeCodeLengths/Example.lean`.
+- `check-task.sh` checks the record's `stack`, `<f>_stack`, and the `StackRoom` of each theorem
+  (`tests/run-checks.sh` tests the check).
+
+## Quirks
+
+The semantics is strict: a pointer into a dead object cannot be compared, `ptrEq E`/`ptrNe E`
+stop with UB (C11 6.2.4p2). A **quirk** (`bridge/Bzip2/Bridge/Quirks.lean`, `README.md`
+"Quirks") is a named, opt-in definition of one such UB: a `Bool` field of `Quirks`, `false` by
+default, in `E.quirks`. The one quirk is `cmpDeadPtr`: with `E.quirks.cmpDeadPtr = true`,
+`ptrEq`/`ptrNe` accept a dead pointer and compare addresses (the object's address plus the
+offset); everything else on a dead pointer stays UB. Read its doc string: it gives the C clause,
+the definition, why it is reasonable, the libbz2 code that needs it and the `bugs.toml` entry.
+
+**You never add a quirk.** If you meet UB that you think a quirk should define:
+1. prove the strict theorem with the narrower precondition (the pointer is `Usable`, as
+   `BZ2_bzCompressEnd`'s owner is), under every `E.quirks`;
+2. record the UB in `trial/bugs.toml` (one entry: where, the C clause, what you ran, the
+   code), if it has none;
+3. propose the quirk in the record's `followups`: what it would define, the UB, the code that
+   needs it. The setup task that adds it, and the theorems under it, come after.
+
+**Stating a theorem that uses a quirk.** A theorem that does not name a quirk is about strict C
+and holds for every `E.quirks`: write `E` universally quantified and never add `E.quirks =
+Quirks.strict` or a quirk `= false` as a hypothesis (the check rejects it). A theorem that needs
+the quirk `q` has the hypothesis `(hq : E.quirks.q = true)` and no other assumption about
+quirks, one such hypothesis for each quirk it needs:
+
+```lean
+theorem <f>_<case> (E : Env) (hq : E.quirks.cmpDeadPtr = true) (m : Mem) ... : ...
+```
+
+Keep the strict theorems as they are (the narrower precondition stays); the theorems under the
+quirk are extra results, in their own lemmas, in your own directory (`fn/<f>/Proof.lean` or a
+module of its own). `BZ2_bzCompressEnd` is the example: `BZ2_bzCompressEnd_param_error_dead_owner`
+(a dead owner at another address than the stream's: `BZ_PARAM_ERROR`, memory unchanged) and
+`BZ2_bzCompressEnd_dead_owner_passes` (at the same address the check passes, and the theorem says
+what the function then does: the objects it frees), with their premises in
+`fn/BZ2_bzCompressEnd/CmpDeadPtr.lean`. A quirk theorem must also say what the quirk lets
+through, not only the good case: where the quirk makes a check pass that the strict reading
+rejects, state what the function does then.
+
+**The record.** `theorems` lists the strict theorems first, then the ones under a quirk.
+`quirks = ["cmpDeadPtr"]` lists exactly the quirks the statements of its theorems mention
+(through the constant `Bzip2.Bridge.Quirks.<name>`): `check-task.sh` fails if a theorem needs one
+the record does not list, if the record lists one that no theorem needs or a name that is not a
+field of `Quirks`, if a theorem states a quirk in any way but `E.quirks.<name> = true`, or if a
+strict theorem comes after one under a quirk. The `level` is the strict theorems' level: the
+oracle, the `Bzip2.Spec` constant and the first theorem the level asks for must be in strict
+theorems. A theorem under a quirk is extra, never a substitute. Describe each in `preconditions`
+(the addresses it assumes) and `notes`.
+
+**Addresses.** The address of an object is `E.addr m b`: the one its allocator recorded in it
+(`Obj.addr`, from `Libc.mallocAt`, or from `alloca`: `E.stackPlace`), or else its place in the
+bump layout. A dead object's
+address may be a live object's: C's guarantees about addresses (nonzero, 16-aligned, no overlap,
+no adjacency) are about live objects only. So state what you need of addresses as a hypothesis
+on the memory (`(Ptr.mem b o).addr? E m ≠ ...`, `Ptr.addr?`), never that a new object cannot take
+an old address; a theorem is about the memory it is given, so it holds for every placement.
 
 ## Recipes and pitfalls (round 0)
 

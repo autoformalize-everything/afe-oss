@@ -190,15 +190,28 @@ end of its lifetime (6.2.4p2), and J.2 lists the use of such a value.
 
 Run (bridge): bridge/fn/BZ2_bzCompressEnd/Example.lean lays out the stream, its state and the owner's \
 object as a memory. With that object alive, or the owner null, the lifted function returns \
-BZ_PARAM_ERROR (lines 58-59). With its lifetime ended it stops with `UB: comparison of a pointer to an \
-object whose lifetime ended (C11 6.2.4p2)` (lines 61-62), and `dead_owner_not_bad` (lines 77-83) shows \
-that the premise of the parameter-error theorem does not hold there, which is why \
-bridge/results/BZ2_bzCompressEnd.toml asks for a usable owner. The other three functions lift the same \
+BZ_PARAM_ERROR (lines 70-71). With its lifetime ended it stops with `UB: comparison of a pointer to an \
+object whose lifetime ended (C11 6.2.4p2; defined under quirk cmpDeadPtr)` (line 73), and \
+`dead_owner_not_bad` (lines 89-95) shows that the premise of the parameter-error theorem does not hold \
+there, which is why bridge/results/BZ2_bzCompressEnd.toml asks for a usable owner. The other three functions lift the same \
 comparison, a `ptrNe` of the loaded owner and the argument (bridge/fn/BZ2_bzCompress/Lifted.lean:229, \
 bridge/fn/BZ2_bzDecompress/Lifted.lean:252, bridge/fn/BZ2_bzDecompressEnd/Lifted.lean:151; \
 CompressEnd's is bridge/fn/BZ2_bzCompressEnd/Lifted.lean:152). bridge/tests/DeadOwner.lean runs all \
 four on the three memories (owner alive, null, dead): the first two return -2, the third stops with \
 the message above. bridge/tests/run-rules.sh, and so bridge/verify.sh, runs it.
+
+Quirk: `cmpDeadPtr` (bridge/Bzip2/Bridge/Quirks.lean) defines this comparison, and nothing else. With \
+`E.quirks.cmpDeadPtr = true` the lifted `ptrEq`/`ptrNe` accept a pointer into a dead object and compare \
+addresses (the object's address plus the offset, as `ptrtoint` computes it): the results above are the \
+strict semantics, and the UB stays recorded here as UB. Under the quirk, bridge/fn/BZ2_bzCompressEnd/Proof.lean \
+proves the two cases the C experiment below shows. A dead owner at another address than the stream's \
+returns BZ_PARAM_ERROR with memory unchanged (BZ2_bzCompressEnd_param_error_dead_owner), as gcc and clang \
+do after `free(a)`. A dead owner at the stream's address, which is what clang's `make()` run below does \
+(its local `s` is the caller's `b`) and what an allocator that reuses freed memory does, passes the check, \
+and BZ2_bzCompressEnd goes on and frees the state and the workspaces the state names \
+(BZ2_bzCompressEnd_dead_owner_passes): the check cannot tell the copy from the original, which is the \
+hazard. bridge/fn/BZ2_bzCompressEnd/Example.lean and bridge/tests/DeadOwner.lean run the lifted \
+functions with the quirk off (the UB) and on, at another address and at the same one.
 
 In C: upstream built with gcc 12.2 and clang 14, at -O0 and -O2. After `free(a)` all four calls on the \
 copy return BZ_PARAM_ERROR (-2), and BZ2_bzCompressEnd returns at bzlib.c:474, before the frees, so the \

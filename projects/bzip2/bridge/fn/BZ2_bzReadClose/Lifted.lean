@@ -125,7 +125,7 @@ inductive Label where
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) (arg1 : Ptr) : M (Step Label Unit) := do
   let i := arg1
-  let i2 ← ptrNe arg Ptr.null
+  let i2 ← ptrNe E arg Ptr.null
   if (← i2.branch) then
     pure (.jump (.bb3 arg i))
   else
@@ -159,7 +159,7 @@ def bb6 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
 
 /-- Block `bb10`. -/
 def bb10 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i11 ← ptrNe arg Ptr.null
+  let i11 ← ptrNe E arg Ptr.null
   if (← i11.branch) then
     pure (.jump (.bb12 arg i))
   else
@@ -172,7 +172,7 @@ def bb12 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
 
 /-- Block `bb13`. -/
 def bb13 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i14 ← ptrNe i Ptr.null
+  let i14 ← ptrNe E i Ptr.null
   if (← i14.branch) then
     pure (.jump (.bb15 i))
   else
@@ -186,7 +186,7 @@ def bb15 (E : Env) (i : Ptr) : M (Step Label Unit) := do
 
 /-- Block `bb22`. -/
 def bb22 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
-  let i23 ← ptrNe arg Ptr.null
+  let i23 ← ptrNe E arg Ptr.null
   if (← i23.branch) then
     pure (.jump (.bb24 arg i))
   else
@@ -199,7 +199,7 @@ def bb24 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
 
 /-- Block `bb25`. -/
 def bb25 (E : Env) (i : Ptr) : M (Step Label Unit) := do
-  let i26 ← ptrNe i Ptr.null
+  let i26 ← ptrNe E i Ptr.null
   if (← i26.branch) then
     pure (.jump (.bb27 i))
   else

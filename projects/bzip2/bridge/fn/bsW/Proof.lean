@@ -206,7 +206,8 @@ other byte of these two objects, and every other object, is unchanged. The memor
 writer `(Z', buff', live')` (`Holds`), and the Oracle's writer of that state is
 `Oracle.BitIO.BitWriter.writeBits n v` of the Oracle's writer of the state `m` holds
 (`writer`, the abstraction of `trial/oracle-map.tsv`). -/
-theorem bsW_refines (h : Hyps m sb so zb zo os oz Z buff live n v) :
+theorem bsW_refines (h : Hyps m sb so zb zo os oz Z buff live n v)
+    (_hstack : StackRoom E m 0) :
     ∃ k, k ≤ fuelBound ∧ ∃ (m' : Mem) (Z' : List UInt8) (buff' : BitVec 32) (live' : Nat),
       (∀ fuel, (lifted E (fuel + k) (.mem sb so) (BitVec.ofNat 32 n) v.toBitVec).run m =
         .ok ((), m')) ∧
@@ -237,7 +238,7 @@ Spec's own reader of an `n`-bit field, `Bzip2.Spec.Format.readNat n`, reads back
 chains `bsW_refines` with the project's `Oracle ⊑ Spec` theorem for the writer,
 `Bzip2.Proofs.Compress.Writer.writeBits_spec`, and with
 `Bzip2.Proofs.Compress.Parse.reads_readNat`. -/
-theorem bsW_spec (h : Hyps m sb so zb zo os oz Z buff live n v) :
+theorem bsW_spec (h : Hyps m sb so zb zo os oz Z buff live n v) (hstack : StackRoom E m 0) :
     ∃ k, k ≤ fuelBound ∧ ∃ (m' : Mem) (Z' : List UInt8) (buff' : BitVec 32) (live' : Nat),
       (∀ fuel, (lifted E (fuel + k) (.mem sb so) (BitVec.ofNat 32 n) v.toBitVec).run m =
         .ok ((), m')) ∧
@@ -253,7 +254,7 @@ theorem bsW_spec (h : Hyps m sb so zb zo os oz Z buff live n v) :
       ∀ rest, (Bzip2.Spec.Format.readNat n).run (written n v.toNat ++ rest) =
         .ok (v.toNat, rest) := by
   obtain ⟨k, hk, m', Z', buff', live', hrun, hZ', hbuff', hlive', hm', hholds, hw⟩ :=
-    bsW_refines E h
+    bsW_refines E h hstack
   refine ⟨k, hk, m', Z', buff', live', hrun, hZ', hbuff', hlive', hm', hholds, ?_,
     fun rest => Bzip2.Proofs.Compress.Parse.reads_readNat n v.toNat h.v_lt rest⟩
   have hspec := (writeBits_spec (writer Z buff live) (wf_writer Z buff live) n

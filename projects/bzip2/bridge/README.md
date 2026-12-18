@@ -29,19 +29,33 @@ one function (`trial/CONTRACT.md` §5).
 - `fn/<f>/Lifted.lean`: function `<f>`, lifted; generated, do not edit. `fn/<f>/*.lean`: its
   proofs. An `Example.lean` runs the lifted function in a small memory (`#guard`s); where a
   statement needs a pointer that may be used (`Usable`), it has the run that is UB without it,
-  next to the one that is not (`BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `myfeof`).
+  next to the one that is not (`BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `myfeof`). Every
+  function at L1 or above has a `Stack.lean`, which proves its stack bound `<f>_stack`
+  ("The stack"), and an `Example.lean` that shows the bound tight.
 - `results/<f>.toml`: the level each function reached (`trial/CONTRACT.md` §4).
 - `Bzip2/Bridge/Semantics.lean`: what the lifted code means (below).
+- `Bzip2/Bridge/Quirks.lean`: the quirks, named opt-in definitions of specific undefined
+  behaviour; every theorem without one is about strict C ("Quirks", below).
 - `Bzip2/Bridge/Link.lean`: globals' initial memory, `Libc` (`malloc`, `free`, `exit`): a new
-  heap block has no defined bit, and `free` kills it.
+  heap block has no defined bit, and `free` kills it. `Libc.mallocAt P` is `malloc` with a
+  placement `P`: the block records the address `P` gave it, and `Libc.extAt P` links it.
 - `Bzip2/Bridge/Lifted/`: generated. `Globals.lean` holds every global of the seven objects;
   `Library.lean` links the 64 functions through an `Env`.
 - `Bzip2/Bridge/Proofs/Ops.lean`: the shared lemmas (one `run_` lemma per operation, block
-  stepping, byte views of arrays).
+  stepping, byte views of arrays). `Proofs/Layout.lean`: the layout of addresses: on a memory
+  with no recorded address it is the bump layout of before (`Env.addr_bump`), `Placement.fresh`
+  and `Placement.reuse` meet what C guarantees among live objects (`Placement.Ok`), `reuse`
+  gives a new object a dead one's address (`reuse_takes_dead_address`), and it is the default
+  placement of stack objects, legal under `Placement.Room` (`Placement.reuse_stackOk`).
+  `Proofs/Stack.lean`: what the lifted code does to `Mem.stackUse` (`StackNeutral`, the tactic
+  `stack_neutral`), and what `alloca` puts where (`alloca_legal`).
 - `check-task.sh` (with `tools/check_task.py`), `verify.sh`, `upstream.sha256`: the checks.
+  `tests/run-checks.sh` tests the checker and runs `tests/StackLink.lean`, which composes
+  stack bounds through the linked library.
 - `tests/`: `Rules.lean`, a case for each rule of the semantics where it fires and the nearest
-  case where it does not, and `DeadOwner.lean`, the one UB the rules found in the library, on
-  the four lifted functions that have it (`run-rules.sh` runs both); and the differential
+  case where it does not, the quirk `cmpDeadPtr` off and on, and the placements; and
+  `DeadOwner.lean`, the one UB the rules found in the library, on the four lifted functions that
+  have it, with the quirk off and on (`run-rules.sh` runs both); and the differential
   test: the lifted `BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`, run by `#eval`
   in Lean through `Library.link`, are compared with the C library on five inputs
   (`run-library.sh`).
@@ -104,15 +118,35 @@ bit can decide a branch. No special case for this loop is needed.
   for dereferencing. The bridge permits only zero steps on null. This is a deliberate
   exception to C11 6.5.6p8. **Member bounds are a gap.** That clause also constrains
   pointers into array members of a struct. The bridge tracks only the enclosing allocation.
-- Equality can compare any two usable pointers (C11 6.5.9p6). Signed and unsigned ordering
+- Equality can compare any two usable pointers (C11 6.5.9p6): `ptrEq E`, `ptrNe E`. A pointer
+  into a dead object is not usable: comparing it is UB, unless the quirk `cmpDeadPtr` is on
+  ("Quirks"). Signed and unsigned ordering
   both require two offsets in the same live object (C11 6.5.8p5). Null and function pointers
   point into no object, so ordering one is UB, `null < null` included: C11 6.5.8p5 gives no
   result for it either.
-- `E.addr m b` starts the first object at `addrBase` (default 4096) rounded up to a
+- `E.addr m b` is the address of object `b`: the one its allocator recorded in it (`Obj.addr`,
+  set by `Libc.mallocAt`; it stays after `free`), or else the first free address above the
+  objects before it. The first object starts at `addrBase` (default 4096) rounded up to a
   positive multiple of 16. Each allocation of size `n`, even a dead or zero-sized one,
   advances the next base by `16 * (n / 16 + 1)` using integer division. The gap puts
   one past strictly before the next base, excluding adjacency under C11 6.5.9p6.
   `ptrtoint` checks that the range through one past fits the 64-bit address space.
+  **C's guarantees about addresses are about live objects** (nonzero, aligned, within the
+  64-bit space, no overlap, no adjacency): `Placement.Guarantee`. The address of a dead
+  object is free to be a live object's, as an allocator that reuses freed memory does. A
+  *placement* (`Placement`, a function of the memory and the size) proposes where an allocator
+  puts a new block. `Libc.mallocAt` checks `Placement.Guarantee` for the proposed address on
+  every request. It returns null without altering memory if the address fails the check.
+  `Placement.Ok E P` guarantees success under its sufficient space condition `Placement.Room`.
+  `Libc.malloc` and the differential test use the bump policy `Placement.fresh`.
+  `Placement.reuse` places a block just above the highest live one, so a block freed at the top
+  can give its address to the next block. `Proofs/Layout.lean` proves `Placement.Ok` for both.
+  `Libc.mallocAt` and `Libc.extAt` accept the `addrBase` of the calling environment for looking
+  up any positional objects. A stack object (`alloca`) records the address `Env.stackPlace` gave
+  it, `Placement.reuse` by default (see "The stack"). Globals and hand-built objects without a
+  recorded address still use `Mem.addrOf`'s positional layout above all prior objects.
+  `fn/BZ2_bzCompressEnd/Example.lean` and `tests/DeadOwner.lean` allocate the original before
+  freeing it and giving its address to the copy with `Placement.reuse`.
 - `ptrtoint` tags an integer with its object, or tags zero as coming from null.
   An intact store and reload keeps the tag, including through byte copies. Subtracting
   two tagged integers requires the same non-null object and yields an ordinary integer
@@ -130,9 +164,10 @@ bit can decide a branch. No special case for this loop is needed.
   than C's permission to access an object through a character type.
 - `Libc.free` accepts null or the base of a live heap allocation (C11 7.22.3.3p2).
   It ends the allocation's lifetime. `frame` ends the lifetime of the returning
-  function's stack allocations. All pointers into those objects become indeterminate
+  function's stack allocations, and gives back the room they took ("The stack"). All pointers into those objects become indeterminate
   (C11 6.2.4p2), including previously stored copies. Dereferencing, comparing, doing
-  arithmetic, converting to an integer, calling or freeing them is UB.
+  arithmetic, converting to an integer, calling or freeing them is UB. The quirk `cmpDeadPtr`
+  defines the equality comparison (`==`, `!=`) of such a pointer, and nothing else.
 
 ### Calls and public outputs
 
@@ -162,9 +197,9 @@ undefined. Unused capacity is outside the result.
 | varargs (`fprintf` in the assert and verbose paths) | `BZ2_bz__AssertH__fail`, `VPrintf` | an ordinary external call with all arguments (`callExt`) |
 | `malloc`/`free`, `FILE*` functions | `bzlib.c` | external calls through `Env`; `Libc` gives `malloc`/`free`/`exit` |
 | `llvm.memset` | `bzopen_or_bzdopen` | `memset` |
-| `alloca` (32, address-taken locals, local arrays) | sorts, `sendMTFValues`, stdio layer | fresh stack objects with no defined bit, killed on return (`frame`) |
+| `alloca` (32, address-taken locals, local arrays) | sorts, `sendMTFValues`, stdio layer | `alloca E n`: fresh stack objects with no defined bit, taking room from `E.stack` (`Stop.stack` past it), killed on return (`frame`) |
 | `ptrtoint` (a pointer difference; null tests that `simplifycfg` made integer compares) | `generateMTFValues`; `BZ2_bzWrite`, `BZ2_bzRead`, `BZ2_bzReadClose` | `E.addr` of the object plus the offset, tagged with the object |
-| pointer `icmp` (`eq`, `ne`) | everywhere | `ptrEq`, `ptrNe` |
+| pointer `icmp` (`eq`, `ne`) | everywhere | `ptrEq E`, `ptrNe E` (the `Env` carries the quirks) |
 | globals (CRC table, `BZ2_rNums`, `incs`, strings, `bzerrorstrings`) | all objects | `E.glob`, `Lifted/Globals.lean` |
 | `undef` operand (1) | `sendMTFValues`'s `nSelectors` phi | `E.arb`: no defined bit |
 | `unreachable` (1) | after `exit` | `ub "unreachable"` |
@@ -188,10 +223,143 @@ relational pointer comparisons and `memcpy`. `verify.sh` runs both suites.
 
 The rules found one UB in the library, and C has it too: the check `s->strm != strm`
 (`upstream/bzlib.c:414`, `474`, `815`, `868`) compares a pointer to a dead object when a
-copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:61-62`
+copied stream outlives the original (C11 6.2.4p2). `fn/BZ2_bzCompressEnd/Example.lean:73`
 runs it for one function, `tests/DeadOwner.lean` for all four, and `trial/bugs.toml` has the
 entry (`bzip2-owner-check-dangling-pointer`). No other new stop comes from a rule that is
-stricter than C.
+stricter than C. The quirk `cmpDeadPtr` defines this one comparison. `Example.lean` and
+`tests/DeadOwner.lean` run it with the quirk on, with the dead owner at another address than the
+stream's (the check returns `BZ_PARAM_ERROR`) and at the stream's (it passes).
+
+## Quirks (`Bzip2/Bridge/Quirks.lean`)
+
+The semantics is strict C: where C leaves behaviour undefined, a run stops with `Stop.ub`. A
+*quirk* is a named, opt-in definition of one specific piece of that undefined behaviour, for code
+that real compilers run with a definite meaning. It is a `Bool` field of `structure Quirks`, all
+`false` by default (`Quirks.strict`), in `Env.quirks`; the semantics reads it where the UB is.
+The definition of the quirk (its doc string, `Quirks.lean`) gives the C clause, what it defines, why
+that is reasonable, the code of libbz2 that needs it (`file:line`) and the `trial/bugs.toml` entry;
+a `Stop.ub` that a quirk would define says so in its message.
+
+**With every quirk off the semantics is the strict one.** `ptrEq E`/`ptrNe E` accept exactly the
+pointers that may be used (`Comparable.iff_usable`, `Proofs/Ops.lean`), compare two of them as
+before (`run_ptrEq`, `run_ptrNe`: provenance and offset) and stop with UB on any other
+(`ptrEq_strict`, `ptrNe_strict`); `tests/Rules.lean` runs the same cases with the quirk off and on.
+
+**Every theorem without a quirk is a result about strict C.** It holds for every `E.quirks`
+(`E` is universally quantified, quirks included), and it never says anything about them: no
+`E.quirks = Quirks.strict`, no quirk `= false`, as a hypothesis. A theorem that relies on a quirk
+has the hypothesis `E.quirks.<name> = true`, one for each quirk it needs, and no other assumption
+about quirks. A results record lists such theorems after the strict ones, and `quirks = [...]`
+names exactly the quirks its theorems' statements mention. Its level is the strict theorems'; a
+theorem under a quirk is extra, never a substitute. `tools/check_task.py` enforces it: every name
+is a field of `Quirks`; the list is the set of quirks whose constant `Bzip2.Bridge.Quirks.<name>`
+occurs in a statement (a record that needs one it does not list fails, and so does one that lists
+one no theorem needs). The statement checker requires a quantified environment in applications
+of `lifted` and `entry` and checks each quirk hypothesis against that environment. The level
+checks (a theorem, the oracle, a `Bzip2.Spec` constant) look at the strict theorems only.
+`tests/run-checks.sh` exercises the record checker and the Lean analysis of theorem statements.
+A function task never adds a quirk (`AGENTS.md`).
+
+| Quirk | The UB it defines | Definition | Why it is reasonable | The code that needs it | `bugs.toml` entry |
+|---|---|---|---|---|---|
+| `cmpDeadPtr` | `==` or `!=` with an operand that points into an object whose lifetime ended: the pointer is indeterminate (C11 6.2.4p2), and using its value is UB (6.5.9) | `ptrEq E`, `ptrNe E` accept such a pointer (a dead `.mem b o`, the object exists) and compare addresses: the object's address plus `o`, as `ptrtoint` computes it, without its other checks. It is unequal to null and to a function pointer, and equal to a pointer into any object, dead or live, at the same address. Two usable pointers compare as before (provenance and offset), and only a comparison with a dead pointer looks at addresses | compilers compare the addresses: gcc 12.2 and clang 14, at `-O0` and `-O2`, return `BZ_PARAM_ERROR` from all four checks on a copy whose original was freed, and clang's check passes when the copy sits at the original's address (`trial/bugs.toml`). The address of a dead object is what it was, and an allocator may give it to a new object (`Placement.reuse`). WG14 has proposals to drop the rule ("pointer zap", N2369) | `upstream/bzlib.c:414`, `474`, `815`, `868`: the owner check `s->strm != strm` of `BZ2_bzCompress`, `BZ2_bzCompressEnd`, `BZ2_bzDecompress`, `BZ2_bzDecompressEnd`, when a copied stream outlives the original | `bzip2-owner-check-dangling-pointer` |
+
+What `cmpDeadPtr` leaves undefined (`tests/Rules.lean` runs each with the quirk on): a relational
+comparison of a dead pointer, `ptrtoint`, a dereference, arithmetic, a call, `free`, and the
+pointer as an argument of an external function (`callExt`). A pointer without provenance or an
+invalid one stays UB in every use but copying, comparisons included. So under the quirk
+`BZ2_bzCompressEnd` compares a dead owner (`fn/BZ2_bzCompressEnd/Proof.lean`, last section: a
+dead owner at another address gets `BZ_PARAM_ERROR`; at the stream's address the check passes and
+the teardown frees the workspaces and the state, which is the hazard), and a dead workspace or
+`opaque` pointer is still UB at the call of `bzfree`.
+
+## The stack
+
+`Env.stack` is the budget for live stack objects, in bytes (default 8 MiB). `Mem.stackUse m`
+adds up `Mem.reserve n = 16 * (n / 16 + 1)` for each live stack object of size `n`, using integer
+division. The next multiple of 16 strictly above `n` leaves a gap after the object. These are
+**bytes of the semantics' objects**. Compiled frames can also hold saved registers, return
+addresses and spills, or omit an object kept in a register.
+
+`StackRoom E m X` means `Mem.stackUse m + X ≤ E.stack`. An `alloca E n` with insufficient room
+for `Mem.reserve n` stops with **`Stop.stack`**. Like `Stop.fuel`, this is a resource stop.
+Running out of stack says nothing about undefined behaviour in the program. With room, the
+allocation succeeds. Returning from a `frame` ends the lifetimes of its stack objects and
+restores the caller's room.
+
+**Placement.** Each stack object records the address chosen by `E.stackPlace m n`. The
+placement owes a proof of `Placement.StackOk`. Given both the byte budget and address space
+(`Placement.Room E m n`), it must satisfy `Placement.Guarantee` among the live objects,
+however the heap blocks are arranged. The default `Placement.reuse` puts the object above
+the highest live one. It can reuse a returned frame's address. See `Placement.reuse_stackOk`
+and `Env.stackOk_default` in `Proofs/Layout.lean`, and `alloca_legal` in `Proofs/Stack.lean`.
+The function theorems take only the byte budget and hold for every placement. For example,
+`hbMakeCodeLengths_refines` records the three arrays at their actual addresses (`aH`, `aW`,
+`aP` in `fn/BZ2_hbMakeCodeLengths/Mem.lean`), dead on return. A heap allocation still may
+return null. `tests/Rules.lean` exercises both reuse and the budget.
+
+**Bounds.** Each function at L1 or above records `stack = X` and proves `<f>_stack` in
+`fn/<f>/Stack.lean` (`assertHFail_stack` for `BZ2_bz__AssertH__fail`, whose double underscores
+the naming linter rejects). Every theorem in its record takes `StackRoom E m X`. The stack
+theorem covers **all inputs**, including UB, and all fuel values. The run cannot stop with
+`Stop.stack`. On return it preserves the live stack objects and their sizes (`Mem.Same`),
+hence also `Mem.stackUse`. Quantifying over the budget bounds the extra stack used by the
+call. Each `Example.lean` demonstrates the specified outcome with exactly `X` bytes free,
+including `exit(3)` for the assertion handler. At 5216 bytes `BZ2_hbMakeCodeLengths` returns,
+and at 5200 it stops with `Stop.stack`. Zero is already the least possible bound.
+
+**Calls.** An arbitrary `E.call` can itself stop with `Stop.stack`. Only a caller's stack
+theorem takes the extra hypothesis `E.CallsFit B`. Each pair `(f, Y)` in `B` says that a call
+of `f` with `StackRoom E m Y` avoids `Stop.stack` and restores the live stack objects on return.
+A library call uses the callee's proved bound. External functions such as `fprintf` use
+zero bytes of the model's stack. The single wildcard entry `("*", 0)` for indirect calls
+covers every possible target. **This is an assumption about user code**, including the
+`bzalloc` and `bzfree` callbacks.
+
+The caller needs its own frame plus the **largest** callee bound. Successive calls can
+reuse that space. `Env.CallFits.of_stack` turns a lifted callee's stack theorem into the
+corresponding guarantee for `E.call`. In `tests/StackLink.lean`, `send_calls` proves the full
+`CallsFit` list for `sendMTFValues` through `Library.link` at any fuel, assuming only the two
+external bounds on `fprintf` and `exit`. The test also checks the entry block's 96 bytes
+and the block calling `BZ2_hbMakeCodeLengths` with 5216 bytes left. `tools/check_task.py`
+checks the callee names against the lifted operations, the bounds against the records, and
+the total against the frame plus the maximum (`RECIPES.md`).
+
+The table lists all 64 functions. The eleven marked **yes** have proofs. For the others,
+the numbers are computed from the lifted allocations and calls with zero-byte callbacks.
+The sizes in parentheses are the original allocation sizes before rounding.
+
+| Function | Own objects | Largest callee | Bound `X` | Proved |
+|---|---|---|---|---|
+| `BZ2_bzBuffToBuffCompress` | 96 | `BZ2_bzCompress` 5312 | 5408 | |
+| `BZ2_bzclose` | 16 | `BZ2_bzWriteClose` 5312 | 5328 | |
+| `BZ2_bzwrite` | 16 | `BZ2_bzWrite` 5312 | 5328 | |
+| `BZ2_bzWriteClose` | 0 | `BZ2_bzWriteClose64` 5312 | 5312 | |
+| `BZ2_bzWrite`, `BZ2_bzWriteClose64` | 0 | `BZ2_bzCompress` 5312 | 5312 | |
+| `BZ2_bzCompress` | 0 | `handle_compress` 5312 | 5312 | |
+| `handle_compress` | 0 | `BZ2_compressBlock` 5312 | 5312 | |
+| `BZ2_compressBlock` | 0 | `sendMTFValues` 5312 | 5312 | |
+| `sendMTFValues` | 96 (12, 24, 6, 16) | `BZ2_hbMakeCodeLengths` 5216 | 5312 | |
+| `BZ2_hbMakeCodeLengths` | 5216 (1040, 2064, 2064) | `BZ2_bz__AssertH__fail` 0 | 5216 | yes |
+| `BZ2_bzopen`, `BZ2_bzdopen` | 0 | `bzopen_or_bzdopen` 5040 | 5040 | |
+| `bzopen_or_bzdopen` | 5040 (4, 5000, 10) | | 5040 | |
+| `BZ2_blockSort` | 16 | `mainSort` 4688 | 4704 | |
+| `mainSort` | 3392 (1024, 256, 1024, 1024) | `mainQSort3` 1296 | 4688 | |
+| `fallbackSort` | 2080 (1028, 1024) | `fallbackQSort3` 832 | 2912 | |
+| `mainQSort3` | 1296 (400, 400, 400, 12, 12, 12) | | 1296 | |
+| `fallbackQSort3` | 832 (400, 400) | | 832 | |
+| `generateMTFValues` | 272 (256) | | 272 | |
+| `BZ2_bzBuffToBuffDecompress` | 96 | `BZ2_bzDecompress` 16 | 112 | |
+| `BZ2_bzread` | 16 | `BZ2_bzRead` 16 | 32 | |
+| `BZ2_bzRead` | 0 | `BZ2_bzDecompress` 16 | 16 | |
+| `BZ2_bzDecompress` | 0 | `BZ2_decompress` 16 | 16 | |
+| `BZ2_decompress` | 16 (6) | | 16 | |
+| `BZ2_bzCompressEnd`, `BZ2_bz__AssertH__fail`, `BZ2_bzlibVersion`, `BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `add_pair_to_block`, `bsW`, `mainGtU`, `myfeof`, `unRLE_obuf_to_output_FAST` | 0 | | 0 | yes |
+| `BZ2_bsInitWrite`, `BZ2_bzCompressInit`, `BZ2_bzDecompressEnd`, `BZ2_bzDecompressInit`, `BZ2_bzReadClose`, `BZ2_bzReadGetUnused` | 0 | | 0 | |
+| `BZ2_bzReadOpen`, `BZ2_bzWriteOpen`, `BZ2_bzerror`, `BZ2_bzflush`, `BZ2_indexIntoF`, `bsFinishWrite` | 0 | | 0 | |
+| `bsPutUChar`, `bsPutUInt32`, `bz_config_ok`, `copy_input_until_stop`, `copy_output_until_stop`, `default_bzalloc` | 0 | | 0 | |
+| `default_bzfree`, `fallbackSimpleSort`, `flush_RL`, `init_RL`, `isempty_RL`, `mainSimpleSort` | 0 | | 0 | |
+| `makeMaps_d`, `makeMaps_e`, `mmed3`, `prepare_new_block`, `unRLE_obuf_to_output_SMALL` | 0 | | 0 | |
 
 ## Stage 0: which lifter (decided 2026-12-04)
 

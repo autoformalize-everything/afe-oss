@@ -114,7 +114,8 @@ What needed thought:
 - **Finding the workflow.** The upstream README mentions zlib and jemalloc case studies, but this
   commit ships only `CaseStudies/Hashbrown` (Rust). The C model was `VerifiedLibraries/Musl`,
   `Proofs/Memset.lean`: rust-obj2lean (now elf2lean), then `arm64-decompile --v2`, then `FnV2Ok`, then
-  `liftFn_abiCallOk_decompiled_noRelocs`.
+  `liftFn_abiCallOk_decompiled_noRelocs`. (At `d0650dd` `Memset.lean` is a ProofLib V4 proof
+  instead; `AGENTS.md` names the examples to follow now.)
 - **Loops without wands.** Each loop lemma (`inner_body`, `inner_loop`, `outer_head`,
   `outer_loop`) takes, as an ordinary Lean hypothesis, what holds where the loop exits: for
   every value of the exit registers, the resources entail the weakest precondition there. The

@@ -16,8 +16,12 @@ the engine's own guides, in the image under `/opt/code-verification/arm64-semant
 - `ProofLib/Logic/ABI.lean` (`AbiCallOk`), `ProofLib/ABI/V2/` (`CallSpec`, `FnSpecAt`);
 - `CaseStudies/Hashbrown/Proofs/V2/` (functions proved the same way, from blocks to `AbiCallOk`:
   `Len.lean`, `Insert.lean`, ...; Rust, but the route is the same), and
-  `VerifiedLibraries/Musl/Proofs/` (C library functions, now proved with ProofLib V4; their
-  contracts, e.g. `memsetUninitSpec` in `Interfaces.lean`, are what a callee hypothesis can match).
+  `VerifiedLibraries/Musl/Proofs/` (C library functions; their contracts, e.g. `memsetUninitSpec`
+  in `Interfaces.lean`, are what a callee hypothesis can match). The proofs there take two routes:
+  most, `Memset.lean` among them, are ProofLib V4 (not this track's V2); `Exit.lean` and several
+  other start-up and exit proofs (`ExitFini.lean`, `UnderExit.lean`, `Start.lean`, ...) run the
+  `sym_*` tactics on `Reaches` (`ProofLib/SymExec`), the route `BZ2_bz__AssertH__fail`'s proof
+  follows.
 
 The engine's guides also cite `ProofLib/VDec/V2/AGENT_MEMORY.md`, which `d0650dd` does not ship.
 
@@ -236,10 +240,15 @@ the old engine:
   `vendor/code-verification/arm64-semantics/ProofLib/Arm64` (was `prooflib` from `.../ProofLib`);
   module names (`ProofLib.VDec.V2.Sound`, ...) are unchanged. Elaborate a single file with
   `lake lean`, not `lake env lean` (above).
-- **The guides.** `ProofLib/VDec/V2/AGENT_MEMORY.md` is gone (start from `VDec/V2/README.md`);
-  the Musl proofs moved to ProofLib V4 (`Memset.lean` imports `ProofLib.Arm64.V4.Upper`), so take
-  their contracts (`Interfaces.lean`), not their tactics; Hashbrown's `Proofs/V2/` is the V2
-  example.
+- **The guides.** `ProofLib/VDec/V2/AGENT_MEMORY.md` is gone (start from `VDec/V2/README.md`).
+  Not all of the Musl proofs moved. `Memset.lean`, round 0's model (`README.md`), is now a
+  ProofLib V4 proof (it imports `ProofLib.Arm64.V4.Upper` and `ProofLib.Core.V4.Tactics`), as are
+  most of the others: take their contracts (`Interfaces.lean`), not their tactics, and use
+  Hashbrown's `Proofs/V2/` as the V2 example. `Exit.lean` still proves musl's `exit` with
+  `sym_stack_alloc`, `sym_steps` and `sym_call` on `Reaches`, as do several other start-up and exit
+  proofs (`ExitFini.lean`, `UnderExit.lean`, `Start.lean`, ...): it is the current example of the
+  symbolic-execution route, for a function that ends in a call that does not return
+  (`BZ2_bz__AssertH__fail`'s proof follows it).
 - **The decompiler.** `arm64-decompile` now lifts some scalar floating point: `fmov d8, x10`
   and `scvtf s0, w26` in `sendMTFValues`, `ucvtf s1, w21` and `scvtf s0, w2` in `BZ2_blockSort`.
   It stops at `scvtf s1, s1` (`sendMTFValues`, +0x280) and `fdiv s0, s0, s1` (`BZ2_blockSort`,

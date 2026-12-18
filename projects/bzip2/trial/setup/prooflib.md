@@ -275,7 +275,11 @@ and of the trial's other Lean tracks. clang 22.1.8 and the seven objects are unc
 - Files moved and grew (the WP lemmas to `VDec/V2/WPGeneric.lean`, `ExecAt`'s body to
   `Core/ModelCore.lean`, ...), so every engine `file:line` a record cited had moved.
   `VDec/V2/AGENT_MEMORY.md` is gone, though other guides still cite it (`VDec/V2/README.md` is the
-  one-page entry now), and the Musl proofs are now ProofLib V4.
+  one-page entry now). Most Musl proofs are now ProofLib V4, `Memset.lean` (round 0's model)
+  among them, so they show contracts rather than tactics for this V2 track. Not all moved:
+  `Exit.lean` still uses `sym_stack_alloc`, `sym_steps` and `sym_call` on `Reaches`, like several
+  other start-up and exit proofs, and remains the current example of the symbolic-execution route
+  that `BZ2_bz__AssertH__fail`'s proof follows.
 - The decompiler lifts some scalar floating point (`fmov d8, x10`; `scvtf` and `ucvtf` from a `w`
   register), not yet `scvtf s1, s1` or `fdiv`, and spreads `BZ2_decompress`'s blocks differently
   over its 8 shards.

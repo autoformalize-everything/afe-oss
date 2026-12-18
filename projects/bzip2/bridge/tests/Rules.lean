@@ -13,7 +13,9 @@ returns. A `#guard` that fails stops the file with an error: run it with
 1. Undefined bits: new objects, loads and stores, propagation, the uses that are UB, the sentinel
    loop of `fallbackSort`, `undef`.
 2. Pointers: arithmetic, comparisons, `ptrtoint` and `inttoptr`, a pointer changed in place, the
-   end of an object's lifetime, a pointer copied byte by byte and gaps between objects.
+   end of an object's lifetime, a pointer copied byte by byte, gaps between objects, the quirk
+   `cmpDeadPtr` off and on (what it defines, and every use of a dead pointer it leaves undefined)
+   and the placements that reuse a dead object's address.
 3. The rules the semantics had before: poison (`nsw`/`nuw`), shifts, division, accesses, stores to
    constants, calls.
 -/

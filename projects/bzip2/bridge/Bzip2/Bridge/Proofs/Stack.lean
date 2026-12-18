@@ -18,11 +18,12 @@ resource"). This file proves the facts the `<f>_stack` theorems of the functions
   every operation of `Semantics.lean` that is not an `alloca` (`StackNeutral.load`, ...), and for
   `Step.run` over blocks that have it (`StackNeutral.stepRun`). A block of lifted code that
   contains no `alloca` and no call is neutral, which the tactic `stack_neutral` proves (and
-  `stack_neutral_calls hc` one whose calls fit, `hc : E.CallsFit P`);
-* `Env.CallsFit E P`: what a function that makes calls assumes of the functions it calls (those
-  whose name satisfies `P`): that they use no stack of their own;
+  `stack_neutral_calls hc` handles calls with zero bounds).
+* `Env.CallsFit E B` lists a bound per callee. `Env.CallFits.of_stack` derives each library
+  entry from its stack theorem. `StackWithin.call` uses it in a caller, and
+  `StackGrows.bind_within` adds the caller's frame to the space needed by the calls.
 * `alloca_legal`: an `alloca` within the room puts its object at the address of `E.stackPlace`, and
-  that address is one C allows, whatever the heap holds.
+  that address is one C allows whenever `Placement.Room` holds.
 -/
 
 namespace Bzip2.Bridge
@@ -553,13 +554,12 @@ register_neutral valCheck_neutral
 
 /-! ### Calls
 
-A call hands control to the environment (`Env.call`): for a function whose name `P` says,
-`Env.CallsFit` is what makes it neutral. -/
+A zero-byte bound makes a call neutral. For a positive bound use `StackWithin.call`. -/
 
-theorem CallsFit.neutral {P : String → Prop} (h : E.CallsFit P) {f : String} (hf : P f)
+theorem call_neutral {f : String} (h : E.CallFits f 0)
     (args : List Val) : StackNeutral E (fun _ => True) (E.call f args) := by
   refine StackNeutral.intro fun m hm => ?_
-  obtain ⟨h1, h2⟩ := h f hf args m hm
+  obtain ⟨h1, h2⟩ := h args m hm
   exact ⟨h1, fun r m' hr => ⟨trivial, h2 r m' hr⟩⟩
 
 theorem forM_neutral {γ : Type} (l : List γ) (g : γ → M Unit)
@@ -570,18 +570,18 @@ theorem forM_neutral {γ : Type} (l : List γ) (g : γ → M Unit)
   | cons a l ih =>
     exact StackNeutral.bind' (hg a) fun _ => ih
 
-theorem callExt_neutral {P : String → Prop} (h : E.CallsFit P) {f : String} (hf : P f)
+theorem callExt_neutral {f : String} (h : E.CallFits f 0)
     (args : List Val) : StackNeutral E (fun _ => True) (callExt E f args) := by
   unfold callExt
-  refine StackNeutral.bind' (forM_neutral _ _ fun v => ?_) fun _ => CallsFit.neutral h hf args
+  refine StackNeutral.bind' (forM_neutral _ _ fun v => ?_) fun _ => call_neutral h args
   exact valCheck_neutral _ v
 
 /-- A call through a function pointer: whatever function the pointer holds is one that fits. -/
-theorem callInd_neutral {P : String → Prop} (h : E.CallsFit P) (hall : ∀ f, P f) (p : Ptr)
+theorem callInd_neutral (h : ∀ f, E.CallFits f 0) (p : Ptr)
     (args : List Val) : StackNeutral E (fun _ => True) (callInd E p args) := by
   unfold callInd
   split
-  · exact callExt_neutral h (hall _) args
+  · exact callExt_neutral (h _) args
   all_goals exact StackNeutral.ub _
 
 end Operations
@@ -617,43 +617,40 @@ theorem stepRun_all {L R : Type} (step : L → M (Step L R))
 when it returns. -/
 theorem bound {x : M α} (h : StackNeutral E (fun _ => True) x) {m : Mem} (hm : StackRoom E m 0) :
     x.run m ≠ .error .stack ∧
-      ∀ r m', x.run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m := by
+      ∀ r m', x.run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m' := by
   obtain ⟨h1, h2⟩ := h.apply hm
-  exact ⟨h1, fun r m' hr => (h2 r m' hr).2.stackUse⟩
+  exact ⟨h1, fun r m' hr =>
+    let same := (h2 r m' hr).2
+    ⟨same.stackUse, same⟩⟩
 
 end StackNeutral
 
-/-- `stack_neutral`, for a block of a function that makes calls and assumes that they fit
-(`hc : E.CallsFit P`): a call of an external function (`callExt`), of a library function
-(`E.call`) or through a function pointer (`callInd`, with `P := fun _ => True`) is neutral by `hc`,
-the name called satisfying `P` by `decide`. A block with no call is proved as by `stack_neutral`. -/
+/-- Prove a block neutral when its calls all have zero bounds. The wildcard covers
+any target of `callInd`. -/
 macro "stack_neutral_calls " hc:term : tactic =>
   `(tactic| repeat' first
-    | (apply StackNeutral.callExt_neutral $hc; decide)
-    | (apply StackNeutral.CallsFit.neutral $hc; decide)
-    | exact StackNeutral.callInd_neutral $hc (fun _ => trivial) _ _
+    | (apply StackNeutral.callExt_neutral; exact $hc _ 0 (.inl (by decide)))
+    | (apply StackNeutral.call_neutral; exact $hc _ 0 (.inl (by decide)))
+    | exact StackNeutral.callInd_neutral (fun f => $hc f 0 (.inr (by decide))) _ _
     | stack_neutral_step)
 
 /-! ### A function that allocates stack
 
-The one function of the 11 that has stack objects of its own, `BZ2_hbMakeCodeLengths`, allocates
-them in its entry block, before any other block runs, and its frame kills them when it returns.
-`StackGrows E d P x` is what that block and the function's run have: from a memory with room for
-`d` bytes, `x` never stops with `Stop.stack`, and when it returns the live stack objects take `d`
-bytes more, and the ones it started with are still the same. -/
+`StackGrows E d extra P x` accounts separately for the frame's own `d` bytes and temporary
+space for callees. Only the frame remains live until `frame` kills its objects. -/
 
 section Grows
 
 variable {E : Env} {α β : Type} {P : α → Prop} {Q : β → Prop}
 
-/-- **`x` grows the stack by `d`.** -/
-def StackGrows (E : Env) (d : Nat) {α : Type} (P : α → Prop) (x : M α) : Prop :=
-  ∀ m, StackRoom E m d → x.run m ≠ .error .stack ∧
+/-- `x` grows the stack by `d` and may borrow `extra` bytes during the run. -/
+def StackGrows (E : Env) (d extra : Nat) {α : Type} (P : α → Prop) (x : M α) : Prop :=
+  ∀ m, StackRoom E m (d + extra) → x.run m ≠ .error .stack ∧
     ∀ r m', x.run m = .ok (r, m') → P r ∧ Mem.stackUse m' = Mem.stackUse m + d ∧
       m.size ≤ m'.size ∧ ∀ b, b < m.size → Mem.stackSize m' b = Mem.stackSize m b
 
-theorem StackGrows.apply {d : Nat} {x : M α} (h : StackGrows E d P x) {m : Mem}
-    (hm : StackRoom E m d) :
+theorem StackGrows.apply {d extra : Nat} {x : M α} (h : StackGrows E d extra P x)
+    {m : Mem} (hm : StackRoom E m (d + extra)) :
     x.run m ≠ .error .stack ∧
       ∀ r m', x.run m = .ok (r, m') → P r ∧ Mem.stackUse m' = Mem.stackUse m + d ∧
         m.size ≤ m'.size ∧ ∀ b, b < m.size → Mem.stackSize m' b = Mem.stackSize m b :=
@@ -671,13 +668,13 @@ theorem StackWithin.apply {d : Nat} {x : M α} (h : StackWithin E d P x) {m : Me
     x.run m ≠ .error .stack ∧ ∀ r m', x.run m = .ok (r, m') → P r ∧ Mem.Same m m' := h m hm
 
 /-- The stop of a run that has run out of fuel is no stop of the stack's. -/
-theorem StackGrows.throw_fuel {d : Nat} : StackGrows E d P (throw .fuel : M α) := by
+theorem StackGrows.throw_fuel {d extra : Nat} : StackGrows E d extra P (throw .fuel : M α) := by
   intro m _
   exact ⟨(by intro h; cases h), fun r m' h => by cases h⟩
 
 /-- **`alloca` grows the stack by what the layout reserves for the object.** -/
 theorem StackGrows.of_alloca (n : Nat) :
-    StackGrows E (Mem.reserve n) (fun _ => True) (alloca E n) := by
+    StackGrows E (Mem.reserve n) 0 (fun _ => True) (alloca E n) := by
   intro m hm
   have hm' : Mem.stackUse m + Mem.reserve n ≤ E.stack := hm
   have hr := run_alloca E n m hm'
@@ -691,8 +688,8 @@ theorem StackGrows.of_alloca (n : Nat) :
     simp [Nat.ne_of_lt hb]
 
 /-- An `alloca` followed by a run that grows the stack by `d` grows it by `d` and the reserve. -/
-theorem StackGrows.alloca_bind {n d : Nat} {f : Ptr → M β} (hf : ∀ p, StackGrows E d Q (f p)) :
-    StackGrows E (Mem.reserve n + d) Q (alloca E n >>= f) := by
+theorem StackGrows.alloca_bind {n d : Nat} {f : Ptr → M β} (hf : ∀ p, StackGrows E d 0 Q (f p)) :
+    StackGrows E (Mem.reserve n + d) 0 Q (alloca E n >>= f) := by
   intro m hm
   have hm' : Mem.stackUse m + (Mem.reserve n + d) ≤ E.stack := hm
   have hm1 : Mem.stackUse m + Mem.reserve n ≤ E.stack := by omega
@@ -714,12 +711,13 @@ theorem StackGrows.alloca_bind {n d : Nat} {f : Ptr → M β} (hf : ∀ p, Stack
   rw [hv b hb1, hm1def, Mem.stackSize_push]
   simp [Nat.ne_of_lt hb]
 
-/-- A run that grows the stack, then one that does not. -/
-theorem StackGrows.bind_neutral {d : Nat} {x : M α} {f : α → M β}
-    (hx : StackGrows E d P x) (hf : ∀ a, P a → StackNeutral E Q (f a)) :
-    StackGrows E d Q (x >>= f) := by
+/-- Allocate the caller's frame, then run its body with room for the largest callee.
+Each call returns its borrowed space, so successive calls share the same `extra` bytes. -/
+theorem StackGrows.bind_within {d extra : Nat} {x : M α} {f : α → M β}
+    (hx : StackGrows E d 0 P x) (hf : ∀ a, P a → StackWithin E extra Q (f a)) :
+    StackGrows E d extra Q (x >>= f) := by
   intro m hm
-  obtain ⟨hx1, hx2⟩ := hx.apply hm
+  obtain ⟨hx1, hx2⟩ := hx.apply (m := m) (by unfold StackRoom at *; omega)
   rw [run_bind]
   cases hxr : x.run m with
   | error e =>
@@ -729,9 +727,8 @@ theorem StackGrows.bind_neutral {d : Nat} {x : M α} {f : α → M β}
   | ok p =>
     obtain ⟨a, m1⟩ := p
     obtain ⟨hPa, hu, hsz, hv⟩ := hx2 a m1 hxr
-    have hs : StackRoom E m1 0 := by
-      have hm' : Mem.stackUse m + d ≤ E.stack := hm
-      unfold StackRoom
+    have hs : StackRoom E m1 extra := by
+      unfold StackRoom at *
       omega
     obtain ⟨h1, h2⟩ := (hf a hPa).apply hs
     refine ⟨h1, fun r m' h => ?_⟩
@@ -741,10 +738,11 @@ theorem StackGrows.bind_neutral {d : Nat} {x : M α} {f : α → M β}
     exact hv b hb
 
 /-- **The return of a frame** gives the room back: if the body of a frame grows the stack by `d`,
-the frame, from a memory with room for `d`, never stops with `Stop.stack`, and when it returns the
+the frame needs room for `d + extra`, and on return the
 live stack objects are the ones it started with (the body's own objects are dead). -/
-theorem StackGrows.of_frame {d : Nat} {x : M α} (hx : StackGrows E d (fun _ => True) x) :
-    StackWithin E d (fun _ => True) (frame x) := by
+theorem StackGrows.of_frame {d extra : Nat} {x : M α}
+    (hx : StackGrows E d extra (fun _ => True) x) :
+    StackWithin E (d + extra) (fun _ => True) (frame x) := by
   intro m hm
   obtain ⟨h1, h2⟩ := hx.apply hm
   cases hxr : x.run m with
@@ -771,7 +769,7 @@ theorem StackGrows.of_frame {d : Nat} {x : M α} (hx : StackGrows E d (fun _ => 
 namespace StackNeutral
 
 /-- A neutral run grows the stack by nothing. -/
-theorem grows {x : M α} (h : StackNeutral E P x) : StackGrows E 0 P x := by
+theorem grows {x : M α} (h : StackNeutral E P x) : StackGrows E 0 0 P x := by
   intro m hm
   have hm0 : StackRoom E m 0 := hm
   obtain ⟨h1, h2⟩ := h.apply hm0
@@ -779,22 +777,19 @@ theorem grows {x : M α} (h : StackNeutral E P x) : StackGrows E 0 P x := by
   obtain ⟨hQ, hs, hv⟩ := h2 r m' hr
   exact ⟨hQ, by rw [Nat.add_zero]; exact Mem.stackUse_congr hv, hs, fun b _ => hv b⟩
 
-end StackNeutral
-
-namespace StackNeutral
-
 /-- A neutral run stays within any room. -/
 theorem within (d : Nat) {x : M α} (h : StackNeutral E P x) : StackWithin E d P x := by
   intro m hm
   have hm0 : StackRoom E m 0 := by unfold StackRoom at *; omega
   exact h.apply hm0
 
-/-- A neutral run, then one that stays within `d`. -/
-theorem bind_within {d : Nat} {x : M α} {f : α → M β} (hx : StackNeutral E P x)
+end StackNeutral
+
+/-- Two computations restoring the stack can use the same budget. -/
+theorem StackWithin.bind {d : Nat} {x : M α} {f : α → M β} (hx : StackWithin E d P x)
     (hf : ∀ a, P a → StackWithin E d Q (f a)) : StackWithin E d Q (x >>= f) := by
   intro m hm
-  have hm0 : StackRoom E m 0 := by unfold StackRoom at *; omega
-  obtain ⟨hx1, hx2⟩ := hx.apply hm0
+  obtain ⟨hx1, hx2⟩ := hx.apply hm
   rw [run_bind]
   cases hxr : x.run m with
   | error e =>
@@ -809,38 +804,62 @@ theorem bind_within {d : Nat} {x : M α} {f : α → M β} (hx : StackNeutral E 
     obtain ⟨hQ, hsame2⟩ := h2 r m' h
     exact ⟨hQ, hsame.trans hsame2⟩
 
-end StackNeutral
+theorem StackNeutral.bind_within {d : Nat} {x : M α} {f : α → M β} (hx : StackNeutral E P x)
+    (hf : ∀ a, P a → StackWithin E d Q (f a)) : StackWithin E d Q (x >>= f) :=
+  (hx.within d).bind hf
 
-/-- A run that stays within `d`, then a neutral one. -/
 theorem StackWithin.bind_neutral {d : Nat} {x : M α} {f : α → M β} (hx : StackWithin E d P x)
-    (hf : ∀ a, P a → StackNeutral E Q (f a)) : StackWithin E d Q (x >>= f) := by
+    (hf : ∀ a, P a → StackNeutral E Q (f a)) : StackWithin E d Q (x >>= f) :=
+  hx.bind fun a ha => (hf a ha).within d
+
+/-- Use a callee's bound within a common budget for all call sites. -/
+theorem StackWithin.call {f : String} {Y d : Nat} (h : E.CallFits f Y) (le : Y ≤ d)
+    (args : List Val) : StackWithin E d (fun _ => True) (E.call f args) := by
   intro m hm
-  obtain ⟨hx1, hx2⟩ := hx.apply hm
-  rw [run_bind]
-  cases hxr : x.run m with
-  | error e =>
-    refine ⟨fun h => ?_, fun r m' h => by cases h⟩
-    cases h
-    exact hx1 hxr
-  | ok p =>
-    obtain ⟨a, m1⟩ := p
-    obtain ⟨hPa, hsame⟩ := hx2 a m1 hxr
-    have hm1 : StackRoom E m1 0 := by
-      have := hm.of_same hsame
-      unfold StackRoom at *
-      omega
-    obtain ⟨h1, h2⟩ := (hf a hPa).apply hm1
-    refine ⟨h1, fun r m' h => ?_⟩
-    obtain ⟨hQ, hsame2⟩ := h2 r m' h
-    exact ⟨hQ, hsame.trans hsame2⟩
+  obtain ⟨h1, h2⟩ := h args m (by unfold StackRoom at *; omega)
+  exact ⟨h1, fun r m' hr => ⟨trivial, h2 r m' hr⟩⟩
+
+/-- External argument checks are neutral. -/
+theorem StackWithin.callExt {f : String} {Y d : Nat} (h : E.CallFits f Y) (le : Y ≤ d)
+    (args : List Val) : StackWithin E d (fun _ => True) (Bzip2.Bridge.callExt E f args) := by
+  unfold Bzip2.Bridge.callExt
+  exact StackNeutral.bind_within
+    (StackNeutral.forM_neutral _ _ fun v => StackNeutral.valCheck_neutral _ v)
+    fun _ _ => StackWithin.call h le args
+
+/-- An indirect call can choose any target. -/
+theorem StackWithin.callInd {Y d : Nat} (h : ∀ f, E.CallFits f Y) (le : Y ≤ d)
+    (p : Ptr) (args : List Val) :
+    StackWithin E d (fun _ => True) (Bzip2.Bridge.callInd E p args) := by
+  unfold Bzip2.Bridge.callInd
+  split
+  · exact StackWithin.callExt (h _) le args
+  all_goals exact (StackNeutral.ub _).within d
+
+/-- As in `StackNeutral.stepRun`, the loop invariant need only hold at reachable labels. -/
+theorem StackWithin.stepRun {L R : Type} {d : Nat} (step : L → M (Step L R)) (Lp : L → Prop)
+    (h : ∀ l, Lp l → StackWithin E d (fun s => ∀ l', s = .jump l' → Lp l') (step l)) :
+    ∀ fuel l, Lp l → StackWithin E d (fun _ => True) (Step.run step fuel l) := by
+  intro fuel
+  induction fuel with
+  | zero => intro l _; unfold Step.run; exact StackNeutral.throw_fuel.within d
+  | succ n ih =>
+    intro l hl
+    unfold Step.run
+    refine (h l hl).bind fun s hs => ?_
+    cases s with
+    | jump l' => exact ih l' (hs l' rfl)
+    | ret r => exact (StackNeutral.pure trivial).within d
 
 /-- **What `<f>_stack` says**, of a run that stays within its bound. -/
 theorem StackWithin.bound {d : Nat} {x : M α} (h : StackWithin E d (fun _ => True) x) {m : Mem}
     (hm : StackRoom E m d) :
     x.run m ≠ .error .stack ∧
-      ∀ r m', x.run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m := by
+      ∀ r m', x.run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m' := by
   obtain ⟨h1, h2⟩ := h.apply hm
-  exact ⟨h1, fun r m' hr => (h2 r m' hr).2.stackUse⟩
+  exact ⟨h1, fun r m' hr =>
+    let same := (h2 r m' hr).2
+    ⟨same.stackUse, same⟩⟩
 
 end Grows
 
@@ -852,23 +871,39 @@ theorem StackNeutral.of_stack_eq {E E' : Env} (h : E.stack = E'.stack) {α : Typ
     {x : M α} (hx : StackNeutral E P x) : StackNeutral E' P x :=
   StackNeutral.intro fun m hm => hx.apply (by unfold StackRoom at *; rw [h]; exact hm)
 
-/-- The calls of `E` to the functions `P` names fit when each is neutral: from a memory with room,
-it never stops with `Stop.stack`, and where it returns, the live stack objects are the ones it
-started with. A function with a bound of 0 (its `<f>_stack` theorem, which is neutral by
-`entry_neutral`) is such a call, and so is an environment's stub that does not touch the stack. -/
-theorem Env.CallsFit.of_neutral {E : Env} {P : String → Prop}
-    (h : ∀ f, P f → ∀ args, StackNeutral E (fun _ => True) (E.call f args)) : E.CallsFit P :=
-  fun f hf args _ hm =>
-    let h' := (h f hf args).apply hm
+/-- A lifted callee's `_stack` theorem discharges its entry in `E.CallsFit B`.
+Linking changes the environment used for nested calls and fixes the fuel. The stack
+budget is shared. The stronger `Mem.Same` conclusion lets the caller pop its own frame. -/
+theorem Env.CallFits.of_stack {E F : Env} {name : String} {Y : Nat}
+    {entry : Env → Nat → List Val → M Val} {fuel : Nat}
+    (link : E.call name = entry F fuel) (budget : E.stack = F.stack)
+    (bound : ∀ m args fuel, StackRoom F m Y →
+      (entry F fuel args).run m ≠ .error .stack ∧
+      ∀ r m', (entry F fuel args).run m = .ok (r, m') →
+        Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m') :
+    E.CallFits name Y := by
+  intro args m hm
+  rw [link]
+  obtain ⟨h1, h2⟩ := bound m args fuel (by unfold StackRoom at *; rwa [← budget])
+  exact ⟨h1, fun r m' hr => (h2 r m' hr).2⟩
+
+/-- Neutral calls fit any of the listed budgets. -/
+theorem Env.CallsFit.of_neutral {E : Env} {B : List (String × Nat)}
+    (h : ∀ f Y, (f, Y) ∈ B ∨ ("*", Y) ∈ B →
+      ∀ args, StackNeutral E (fun _ => True) (E.call f args)) : E.CallsFit B :=
+  fun f Y hf args _ hm =>
+    let h' := ((h f Y hf args).within Y).apply hm
     ⟨h'.1, fun r m' hr => (h'.2 r m' hr).2⟩
 
-/-- The calls of `E` to the functions `P` names fit when none stops with `Stop.stack` and none
-changes the memory it returns (a stub for a library function that only returns a value). -/
-theorem Env.CallsFit.of_unchanged {E : Env} {P : String → Prop}
-    (hs : ∀ f, P f → ∀ args m, (E.call f args).run m ≠ .error .stack)
-    (hm : ∀ f, P f → ∀ args m r m', (E.call f args).run m = .ok (r, m') → m' = m) :
-    E.CallsFit P :=
-  fun f hf args m _ => ⟨hs f hf args m, fun r m' hr => hm f hf args m r m' hr ▸ Mem.Same.refl m⟩
+/-- A stub that only returns a value or stops without exhausting the stack fits. -/
+theorem Env.CallsFit.of_unchanged {E : Env} {B : List (String × Nat)}
+    (hs : ∀ f Y, (f, Y) ∈ B ∨ ("*", Y) ∈ B →
+      ∀ args m, (E.call f args).run m ≠ .error .stack)
+    (hm : ∀ f Y, (f, Y) ∈ B ∨ ("*", Y) ∈ B →
+      ∀ args m r m', (E.call f args).run m = .ok (r, m') → m' = m) :
+    E.CallsFit B :=
+  fun f Y hf args m _ =>
+    ⟨hs f Y hf args m, fun r m' hr => hm f Y hf args m r m' hr ▸ Mem.Same.refl m⟩
 
 /-! ## The address of a stack object -/
 

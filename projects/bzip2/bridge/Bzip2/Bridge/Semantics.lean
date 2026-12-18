@@ -99,8 +99,8 @@ thread's stack: `Env.stack` bytes, of the semantics' objects as the layout reser
 (`Mem.reserve`), not of a machine stack. An `alloca` that would take `Mem.stackUse` past it stops
 with `Stop.stack`, a resource stop like `Stop.fuel` and never UB; a frame that returns gives its
 bytes back. A theorem about a function that allocates states how much room it needs (`StackRoom`,
-`<f>_stack`). The address of a stack object is the placement's, and legal whatever the heap holds
-(`Placement.StackOk`). `bridge/README.md` has the details.
+`<f>_stack`). The placement must supply a legal address whenever there is address space
+(`Placement.StackOk`, `Placement.Room`). `bridge/README.md` has the details.
 
 ## Quirks
 
@@ -379,8 +379,8 @@ inductive Val where
 
 The stack objects (`alloca`) of a run take room, and the room is the `Env`'s to provide, as an
 operating system reserves a thread's stack (`Env.stack`). What an object takes is what the layout
-reserves for it (`Mem.reserve`): its size rounded up to a multiple of 16, and at least one byte
-more (the gap that keeps a one-past pointer from being the next object's address, C11 6.5.9p6).
+reserves for it (`Mem.reserve`), the next multiple of 16 strictly above its size. The gap keeps
+a one-past pointer from being the next object's address (C11 6.5.9p6).
 `Mem.stackUse m` adds it up for the live stack objects of `m`. A stack object that has died
 (`frame`) takes nothing, and its address is free for a later object (`Placement`, below). -/
 
@@ -401,8 +401,8 @@ def Mem.stackUse (m : Mem) : Nat :=
   ((List.range m.size).map fun b => ((Mem.stackSize m b).map Mem.reserve).getD 0).sum
 
 /-- `m'` goes on from `m` with the same live stack objects: every object of `m` is there (and maybe
-more), and the live stack objects, with their sizes, are the same ones. A call that uses no stack of
-the semantics' objects leaves memory so (`Env.CallsFit`). -/
+more), and the live stack objects, with their sizes, are the same ones. A returning call must restore
+this invariant even if it allocated its own frame (`Env.CallsFit`). -/
 def Mem.Same (m m' : Mem) : Prop :=
   m.size ≤ m'.size ∧ ∀ b, Mem.stackSize m' b = Mem.stackSize m b
 
@@ -487,8 +487,8 @@ structure Env where
   /-- Where `alloca` puts a stack object, given the memory before it: chosen by the `Env`, recorded
   in the object (`Obj.addr`) and kept after the object dies. The placement must give a legal
   address (`Placement.Guarantee`) to every stack allocation that keeps `Mem.stackUse` within
-  `stack`, whatever the heap holds (`Placement.StackOk`): the stack's room is the `Env`'s to
-  provide, as an operating system reserves a thread's stack. The default, `Placement.reuse`, puts
+  `stack` in a memory with room (`Placement.Room`), however its live objects are placed
+  (`Placement.StackOk`). The default, `Placement.reuse`, puts
   the object above every live one, wherever they are, and so does that while the memory has room
   (`Placement.reuse_stackOk`, `Proofs/Layout.lean`). `alloca` does not check the address, so a
   theorem needs nothing of the placement but the room (`StackRoom`), and holds for every
@@ -506,19 +506,18 @@ def StackRoom (E : Env) (m : Mem) (X : Nat) : Prop := Mem.stackUse m + X ≤ E.s
 instance (E : Env) (m : Mem) (X : Nat) : Decidable (StackRoom E m X) :=
   inferInstanceAs (Decidable (Mem.stackUse m + X ≤ E.stack))
 
-/-- **The calls of `E` to the functions `P` names use no stack of the semantics' objects.** The
-bound of a function (`<f>_stack`) counts the stack objects of its own code; a call hands control to
-another function, which has a bound of its own (`StackRoom E m X` with the callee's `X`, and the
-caller's `X` includes it). `CallsFit E P` is what a caller's `<f>_stack` theorem assumes of a
-callee whose bound is 0, the code outside the library and the library functions that allocate no
-stack object alike: with room (`StackRoom E m 0`) a call to `f` with `P f` never stops with
-`Stop.stack`, and when it returns, the memory has every object it had and the live stack objects
-are the ones it started with (`Mem.Same`). Nothing in `E.call` makes this true, so a theorem about
-a function that makes calls states it; the theorems of a function that makes none do not. -/
-def Env.CallsFit (E : Env) (P : String → Prop) : Prop :=
-  ∀ f, P f → ∀ (args : List Val) (m : Mem), StackRoom E m 0 →
+/-- The call of `f` fits in `Y` bytes on every input, including inputs that cause UB.
+On return the live stack objects are exactly the ones the caller had. -/
+def Env.CallFits (E : Env) (f : String) (Y : Nat) : Prop :=
+  ∀ (args : List Val) (m : Mem), StackRoom E m Y →
     (E.call f args).run m ≠ .error .stack ∧
     ∀ r m', (E.call f args).run m = .ok (r, m') → Mem.Same m m'
+
+/-- The callee bounds a caller assumes in its stack theorem. Each named call gets its own
+bound. An entry `("*", Y)` covers every possible target of an indirect call, even a target
+also called directly. The caller needs its own frame plus the largest bound in `B`. -/
+def Env.CallsFit (E : Env) (B : List (String × Nat)) : Prop :=
+  ∀ f Y, (f, Y) ∈ B ∨ ("*", Y) ∈ B → E.CallFits f Y
 
 /-! ## Blocks and fuel -/
 

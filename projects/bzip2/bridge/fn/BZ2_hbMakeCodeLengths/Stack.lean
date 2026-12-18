@@ -33,7 +33,7 @@ def AfterEntry : Label → Prop
   | _ => True
 
 /-- Every block but the entry block is neutral, and none jumps back to the entry block. -/
-theorem step_neutral (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"])) :
+theorem step_neutral (E : Env) (hc : E.CallsFit [("BZ2_bz__AssertH__fail", 0)]) :
     ∀ l, AfterEntry l →
       StackNeutral E (fun s => ∀ l', s = .jump l' → AfterEntry l') (step E l)
   | .bb .., h => h.elim
@@ -174,9 +174,9 @@ theorem step_neutral (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"
 reserves for them, `Mem.reserve 1040 + Mem.reserve 2064 + Mem.reserve 2064 = 5216`, and jumps to a
 block that is not the entry block. -/
 theorem bb_grows (E : Env) (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32) :
-    StackGrows E 5216 (fun s => ∀ l', s = .jump l' → AfterEntry l')
+    StackGrows E 5216 0 (fun s => ∀ l', s = .jump l' → AfterEntry l')
       (bb E arg arg14 arg15 arg16) := by
-  have h : StackGrows E (Mem.reserve 1040 + (Mem.reserve 2064 + (Mem.reserve 2064 + 0)))
+  have h : StackGrows E (Mem.reserve 1040 + (Mem.reserve 2064 + (Mem.reserve 2064 + 0))) 0
       (fun s => ∀ l', s = .jump l' → AfterEntry l') (bb E arg arg14 arg15 arg16) := by
     unfold bb
     refine StackGrows.alloca_bind fun i => StackGrows.alloca_bind fun i17 =>
@@ -185,27 +185,28 @@ theorem bb_grows (E : Env) (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : 
   exact h
 
 /-- **The run** from the entry block: it grows the stack by 5216, for any fuel. -/
-theorem run_grows (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"])) (fuel : Nat)
-    (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32) :
-    StackGrows E 5216 (fun _ => True) (Step.run (step E) fuel (.bb arg arg14 arg15 arg16)) := by
+theorem run_grows (E : Env) (hc : E.CallsFit [("BZ2_bz__AssertH__fail", 0)])
+    (fuel : Nat) (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32) :
+    StackGrows E 5216 0 (fun _ => True) (Step.run (step E) fuel (.bb arg arg14 arg15 arg16)) := by
   cases fuel with
   | zero => exact StackGrows.throw_fuel
   | succ n =>
     unfold Step.run
-    refine StackGrows.bind_neutral (bb_grows E arg arg14 arg15 arg16) fun s hs => ?_
+    refine StackGrows.bind_within (bb_grows E arg arg14 arg15 arg16) fun s hs => ?_
     cases s with
-    | jump l' => exact StackNeutral.stepRun (step E) AfterEntry (step_neutral E hc) n l' (hs l' rfl)
-    | ret r => exact StackNeutral.pure trivial
+    | jump l' => exact (StackNeutral.stepRun (step E) AfterEntry (step_neutral E hc) n l'
+        (hs l' rfl)).within 0
+    | ret r => exact (StackNeutral.pure trivial).within 0
 
 /-- `lifted`: the run in its frame, which gives the stack objects back. -/
-theorem lifted_within (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"])) (fuel : Nat)
-    (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32) :
+theorem lifted_within (E : Env) (hc : E.CallsFit [("BZ2_bz__AssertH__fail", 0)])
+    (fuel : Nat) (arg : Ptr) (arg14 : Ptr) (arg15 : Bits 32) (arg16 : Bits 32) :
     StackWithin E 5216 (fun _ => True) (lifted E fuel arg arg14 arg15 arg16) :=
   StackGrows.of_frame (run_grows E hc fuel arg arg14 arg15 arg16)
 
 /-- `entry`, as `Env.call` runs it. -/
-theorem entry_within (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"])) (fuel : Nat)
-    (args : List Val) : StackWithin E 5216 (fun _ => True) (entry E fuel args) := by
+theorem entry_within (E : Env) (hc : E.CallsFit [("BZ2_bz__AssertH__fail", 0)])
+    (fuel : Nat) (args : List Val) : StackWithin E 5216 (fun _ => True) (entry E fuel args) := by
   unfold entry
   split
   · refine StackNeutral.bind_within (StackNeutral.valAsPtr_neutral _) fun x0 _ => ?_
@@ -221,10 +222,12 @@ theorem entry_within (E : Env) (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"
 with any fuel, the run never stops with `Stop.stack`, and when it returns the live stack objects
 take what they took in `m`: the function's three are dead. -/
 theorem BZ2_hbMakeCodeLengths_stack (E : Env)
-    (hc : E.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"])) (m : Mem) (args : List Val) (fuel : Nat)
+    (hc : E.CallsFit [("BZ2_bz__AssertH__fail", 0)])
+    (m : Mem) (args : List Val) (fuel : Nat)
     (hs : StackRoom E m 5216) :
     (entry E fuel args).run m ≠ .error .stack ∧
-      ∀ r m', (entry E fuel args).run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m :=
+      ∀ r m', (entry E fuel args).run m = .ok (r, m') →
+        Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m' :=
   StackWithin.bound (entry_within E hc fuel args) hs
 
 end Bzip2.Bridge.Fn.BZ2_hbMakeCodeLengths

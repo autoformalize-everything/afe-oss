@@ -205,9 +205,9 @@ theorem room : StackRoom noStack mem 0 ∧ Mem.stackUse mem = noStack.stack := �
 
 /-- The calls fit: `BZ2_bzlibVersion` by its own bound (0), `fprintf` returns a value and changes
 nothing, and `exit` ends the run. -/
-theorem fits : noStack.CallsFit (· ∈ ["BZ2_bzlibVersion", "fprintf", "exit"]) := by
-  refine Env.CallsFit.of_neutral fun f hf args => ?_
-  have hf : f = "BZ2_bzlibVersion" ∨ f = "fprintf" ∨ f = "exit" := by simpa using hf
+theorem fits : noStack.CallsFit [("BZ2_bzlibVersion", 0), ("fprintf", 0), ("exit", 0)] := by
+  refine Env.CallsFit.of_neutral fun f Y hf args => ?_
+  have hf : f = "BZ2_bzlibVersion" ∨ f = "fprintf" ∨ f = "exit" := by simp at hf; grind
   rcases hf with rfl | rfl | rfl
   · have h : noStack.call "BZ2_bzlibVersion" args =
         Fn.BZ2_bzlibVersion.entry noStackBase 1 args := by simp [noStack]

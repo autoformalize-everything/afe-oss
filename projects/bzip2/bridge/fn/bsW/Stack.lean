@@ -40,7 +40,8 @@ arguments and with any fuel, the run never stops with `Stop.stack`, and when it 
 stack objects take what they took in `m`. -/
 theorem bsW_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m 0) :
     (entry E fuel args).run m ≠ .error .stack ∧
-      ∀ r m', (entry E fuel args).run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m :=
+      ∀ r m', (entry E fuel args).run m = .ok (r, m') →
+        Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m' :=
   StackNeutral.bound (entry_neutral E fuel args) hs
 
 end Bzip2.Bridge.Fn.bsW

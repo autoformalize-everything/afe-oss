@@ -324,8 +324,8 @@ theorem call_other (f : String) (hf : f ≠ "bzfree") (args : List Val) (m : Mem
   ⟨s!"{f} called", by simp [noStack, env, hf, ub]; rfl⟩
 
 /-- Every call fits: neither stops with `Stop.stack` and neither changes the memory it returns. -/
-theorem fits : noStack.CallsFit fun _ => True := by
-  refine Env.CallsFit.of_unchanged (fun f _ args m => ?_) (fun f _ args m r m' h => ?_)
+theorem fits : noStack.CallsFit [("*", 0)] := by
+  refine Env.CallsFit.of_unchanged (fun f _ _ args m => ?_) (fun f _ _ args m r m' h => ?_)
   all_goals by_cases hf : f = "bzfree"
   · subst hf; rw [call_bzfree]; simp
   · obtain ⟨w, hw⟩ := call_other f hf args m; rw [hw]; simp

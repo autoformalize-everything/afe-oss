@@ -99,16 +99,16 @@ theorem call_ub (E : Env) (hE : E.call = env.call) (f : String) (args : List Val
 
 /-- Every call of `BZ2_bz__AssertH__fail` in `exact` fits: it is UB, so it neither stops with
 `Stop.stack` nor returns. -/
-theorem fits : exact.CallsFit (· ∈ ["BZ2_bz__AssertH__fail"]) :=
+theorem fits : exact.CallsFit [("BZ2_bz__AssertH__fail", 0)] :=
   Env.CallsFit.of_unchanged
-    (fun f _ args m => by rw [call_ub exact rfl]; simp)
-    (fun f _ args m r m' h => by rw [call_ub exact rfl] at h; cases h)
+    (fun f _ _ args m => by rw [call_ub exact rfl]; simp)
+    (fun f _ _ args m r m' h => by rw [call_ub exact rfl] at h; cases h)
 
 /-- What `BZ2_hbMakeCodeLengths_stack` says of any run from `mem` in `exact`. -/
 theorem no_stop (args : List Val) (fuel : Nat) :
     (entry exact fuel args).run mem ≠ .error .stack ∧
       ∀ r m', (entry exact fuel args).run mem = .ok (r, m') →
-        Mem.stackUse m' = Mem.stackUse mem :=
+        Mem.stackUse m' = Mem.stackUse mem ∧ Mem.Same mem m' :=
   BZ2_hbMakeCodeLengths_stack exact fits mem args fuel room_exact.1
 
 -- With the room exactly, the run returns: the same memory, addresses and all, as in `env`.

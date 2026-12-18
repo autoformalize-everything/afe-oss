@@ -38,7 +38,8 @@ the live stack objects take what they took in `m`. -/
 theorem BZ2_bzlibVersion_stack (E : Env) (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom
     E m 0) :
     (entry E fuel args).run m ≠ .error .stack ∧
-      ∀ r m', (entry E fuel args).run m = .ok (r, m') → Mem.stackUse m' = Mem.stackUse m :=
+      ∀ r m', (entry E fuel args).run m = .ok (r, m') →
+        Mem.stackUse m' = Mem.stackUse m ∧ Mem.Same m m' :=
   StackNeutral.bound (entry_neutral E fuel args) hs
 
 end Bzip2.Bridge.Fn.BZ2_bzlibVersion

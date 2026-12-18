@@ -129,10 +129,10 @@ theorem ungetc_run (args : List Val) (m : Mem) :
     (noStack.call "ungetc" args).run m = .ok (.int 32 0, m) := rfl
 
 /-- The two calls fit: neither stops with `Stop.stack` and neither changes the memory. -/
-theorem fits : noStack.CallsFit (· ∈ ["fgetc", "ungetc"]) := by
-  refine Env.CallsFit.of_unchanged (fun f hf args m => ?_) (fun f hf args m r m' h => ?_)
+theorem fits : noStack.CallsFit [("fgetc", 0), ("ungetc", 0)] := by
+  refine Env.CallsFit.of_unchanged (fun f Y hf args m => ?_) (fun f Y hf args m r m' h => ?_)
   all_goals
-    have hf : f = "fgetc" ∨ f = "ungetc" := by simpa using hf
+    have hf : f = "fgetc" ∨ f = "ungetc" := by simp at hf; grind
     rcases hf with rfl | rfl
   · rw [fgetc_run]; simp
   · rw [ungetc_run]; simp

@@ -354,7 +354,10 @@ def init(fn: str, extra: dict[str, str]) -> None:
                 sigs = tomllib.loads(line)["call_sigs"]
                 for k in sigs:
                     if k in EXTERN_SIGS:
-                        sigs[k] = EXTERN_SIGS[k]
+                        # The prototype fixes the general-register counts; keep what the
+                        # decompiler inferred after them (FP/SIMD arguments and results, as in
+                        # fprintf's `double` in v0: [8, 0, 1, 0]).
+                        sigs[k] = EXTERN_SIGS[k] + sigs[k][2:]
                 line = f"call_sigs = {toml_value(sigs)}"
                 noret = [k for k in sigs if k in NORETURN]
                 if noret and "noreturn_syms" not in extra:

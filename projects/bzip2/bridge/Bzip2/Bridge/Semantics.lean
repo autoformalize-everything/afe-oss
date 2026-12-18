@@ -8,55 +8,98 @@ inductive `Label` of the function's basic blocks (each constructor carries the b
 values and the values live into it), one non-recursive definition per block returning the next
 `Step`, and `Step.run`, which runs blocks until one returns, spending one unit of fuel per block.
 
+The model checks defined bits and pointer validity. A violation stops the run with
+`Stop.ub` and a message naming the rule. Bounds are those of the enclosing allocation,
+so the model does not catch every violation of C array bounds inside a struct.
+
 ## Values
 
-`iN` is `BitVec N` (`i1` is `Bool`), every pointer type is `Ptr`, `float` is `Float32` and
-`double` is `Float`. Values that cross a call are `Val`s.
+* An integer (`iN`, `i1` included) is a `Bits N`: its value, a mask saying which of its bits are
+  *defined*, and a `Tag` for the origin of a `ptrtoint` result.
+  `BitVec N` coerces to the fully defined `Bits N`.
+* A pointer is a `Ptr`: null, a function, an object and a byte offset, a pointer without
+  provenance (`inttoptr`) or an invalid one (changed in place).
+* Floating values use `Bits 32` and `Bits 64` for their representations and masks.
+  Values that cross a call are `Val`s.
 
 ## Memory
 
 A byte-addressed block model, after CompCert's:
 * the memory is an array of `Obj`s (allocated objects): globals, stack slots (`alloca`) and heap
   blocks (`malloc`); each is an array of `Byte`s, with a kind, a liveness flag and a write flag;
-* a pointer (`Ptr.mem b o`) is an object and a byte offset; `Ptr.null` is null and `Ptr.fn f` the
-  address of function `f`;
-* a byte is a value byte, the `i`-th byte of a stored pointer (`Byte.frag`), or `undef`;
-* a new object's bytes (`alloca`, `Libc.malloc`) are indeterminate in C: here they are
-  `E.junk`'s, arbitrary values a theorem must hold for. (`fallbackSort` reads such a byte,
-  harmlessly; see `bridge/README.md`.)
+* a byte carries its value and which of its eight bits are defined (`Byte.val`: all of them,
+  `Byte.undef`: none, `Byte.part`: some). `Byte.address` carries a fully defined byte of an
+  address integer. `Byte.frag` is the opaque `i`-th byte of a stored pointer;
+* a new object's bytes (`alloca`, `Libc.malloc`) have no defined bit; a load gives a value with
+  the mask of the bytes it read, a store keeps the mask: copying undefined bits is not UB;
 * integers are stored little-endian (x86-64), pointers as their eight fragments.
 
 Every access checks that its object is live, that the bytes lie inside it, and that the offset is
-a multiple of the access's `align` (objects are assumed aligned to 16). A load must find the
-bytes of one integer (`load`) or the eight fragments of one pointer (`loadPtr`).
+a multiple of the access's `align` (objects are aligned to 16). Integer loads reject pointer
+fragments. Pointer loads of malformed bytes give a copyable invalid value.
+
+## Undefined bits
+
+`and` is defined where both bits are, or either is a defined 0; `or` where both are, or either is
+a defined 1; `xor`, `not`, `trunc`, `zext`, `sext`, `bitcast` and a shift by a defined amount carry
+the mask bit by bit (`zext` and logical shifts bring in defined zeros, `sext` and `ashr`
+copy the sign bit's mask). A phi or `select` copies the chosen value with its mask. Arithmetic and comparisons
+give a wholly undefined result on any undefined input bit. An overflow forced by the defined
+bits still stops the run.
+
+An undefined bit that reaches any of these is UB: a branch, `switch` or `select` condition; a
+`getelementptr` index; a divisor; a shift amount; a pointer that is called (a pointer made of
+undefined bytes is an invalid pointer, below); an argument of an external function (`callExt`,
+`callInd`: libc, stdio, `bzalloc`/`bzfree`); the bytes or the result a function hands back to
+code outside the library (`handBack`, `handBackVal`).
+
+## Pointers
+
+Every pointer keeps its provenance, the object it was derived from, only while it is derived
+from a valid pointer by `gep` (C11 6.5.6p8), by copying, or by a load of its eight fragments;
+each rule's doc string says which clause of C11 it follows, or that it is stricter.
+* Arithmetic stays within `[0, size]` of the object, `inbounds` or not (`gep`); only `+ 0` on null.
+* A relational comparison needs both pointers in one object, equality may compare any two
+  (`ptrLt`, `ptrLe`, `ptrEq`, `ptrNe`).
+* `ptrtoint` gives an integer that remembers the object; the difference of two of them needs the
+  same object and is a plain integer (`sub`). `inttoptr` gives a pointer without provenance, whose
+  every use but copying is UB (stricter than C, whose TS 6010 gives it an exposed object's).
+* A pointer changed in place is invalid: a pointer load gets a valid pointer only from the
+  eight fragments of one pointer, in order; any other bytes (an integer store over one, a
+  fragment of another pointer, an undefined byte) give an invalid pointer, which may be copied
+  and nothing else.
+* When an object's lifetime ends (`free`, the return of the function that made it) every pointer
+  to it is indeterminate: a dereference, arithmetic, a comparison, `ptrtoint`, a call or `free`
+  with it is UB; copying it is not.
+* A pointer's bytes copied one by one (an `i8` load that is only copied, `loadByte`, then a
+  `storeByte`; `memcpy`), all eight in order, are the pointer again; every other use of a fragment
+  (arithmetic, a branch, an integer load wider than a byte) is UB.
 
 ## Undefined behaviour
 
-Stops the run (`Stop.ub`), with a message saying which:
+Stops the run (`Stop.ub`), with a message saying which: besides the above,
 * an access outside a live object, misaligned, through null or a function pointer, a store to a
   constant;
-* a load of `undef` bytes or of bytes of the other kind (an integer load of a pointer's bytes);
-  LLVM gives such loads a value (`undef`, or an integer for a pointer's bytes), C mostly does
-  not; treating them as UB is stricter;
-* `getelementptr inbounds` with the base or a partial sum outside the object (one past the end
-  is allowed);
+* an integer load of a pointer's bytes;
+* `getelementptr` with the base or a partial sum outside the object (one past the end is
+  allowed);
 * signed or unsigned overflow of an `nsw`/`nuw` operation, a shift by the width or more,
   division by zero, `INT_MIN / -1`;
 * `unreachable`, a call through a pointer that is not a function's, a call with values of the
   wrong types.
 
 LLVM makes several of these poison rather than immediate UB; treating poison as UB where it
-arises is stricter, so a run that has no UB here has none in LLVM.
+arises is stricter than LLVM for these operations.
 
 ## Calls
 
 A call goes through the `Env`: `E.call f args`, for library and external functions alike, so a
 caller's proof can assume its callees' proved specs (L3) instead of their code. `Library.link`
 builds the `Env` in which the library's functions call each other's lifted code, with fuel.
-External functions (`malloc`, `free`, `fprintf`, `fwrite`, ...) are whatever the `Env` says: a
-theorem about a function that calls one holds for every behaviour of it that its hypotheses
-allow. `Libc` gives `malloc`, `free` and `exit` a meaning. Intrinsics (`llvm.memset`) are
-defined here.
+External functions (`malloc`, `free`, `fprintf`, `fwrite`, ...) are whatever the `Env` says,
+reached through `callExt`, which first checks their arguments; a theorem about a function that
+calls one holds for every behaviour of it that its hypotheses allow. `Libc` gives `malloc`, `free`
+and `exit` a meaning. Intrinsics (`llvm.memset`, `llvm.memcpy`) are defined here.
 
 ## Termination
 
@@ -85,17 +128,51 @@ inductive Ptr where
   | mem (blk : Nat) (off : Int)
   /-- The address of the function named `name`. -/
   | fn (name : String)
+  /-- What `inttoptr` makes of any integer: a pointer without provenance. Every use of it but
+  copying is UB (stricter than C: TS 6010 lets an integer converted to a pointer pick up the
+  provenance of an exposed object). -/
+  | noprov
+  /-- A pointer that was changed in place: loaded from bytes that are not the eight fragments of
+  one pointer, in order (C11 6.2.6.1p4 gives the bytes of an object a meaning only as a whole;
+  stricter than C and TS 6010, which let copies of a pointer's bytes keep its provenance after
+  other bytes were written). Copying it is allowed, any other use is UB. -/
+  | invalid
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The origin of an integer made by `ptrtoint`. Subtraction of two addresses must refer
+to one object (C11 6.5.6p9). Null has no such object. -/
+inductive Tag where
+  | none
+  | addr (blk : Nat)
+  | nullAddr
   deriving Repr, DecidableEq, Inhabited
 
 /-- One byte of memory. -/
 inductive Byte where
-  /-- Never written (or written as `undef`). -/
+  /-- No bit defined: never written, or written as `undef`. -/
   | undef
-  /-- A byte of an integer. -/
+  /-- A byte of an integer, all of whose bits are defined. -/
   | val (v : BitVec 8)
+  /-- A byte of an integer some of whose bits are defined (not none, not all): `d` has a 1 where
+  a bit is defined; `v` is 0 where it is not. `Byte.of` makes bytes in this normal form. -/
+  | part (v d : BitVec 8)
+  /-- A fully defined integer byte, part of a stored `ptrtoint` result (C11 6.5.6p9).
+  Unlike a pointer fragment it can be read as an integer. -/
+  | address (origin : Tag) (index count : Nat) (v : BitVec 8)
   /-- Byte `i` (`0 ≤ i < 8`) of the stored pointer `p`. -/
   | frag (p : Ptr) (i : Nat)
   deriving Repr, DecidableEq, Inhabited
+
+/-- The byte with value `v` of which the bits set in `d` are defined. -/
+def Byte.of (v d : BitVec 8) : Byte :=
+  if d = 255 then .val v else if d = 0 then .undef else .part (v &&& d) d
+
+/-- A byte's value and which of its bits are defined, unless it is a pointer's. -/
+def Byte.bits : Byte → Option (BitVec 8 × BitVec 8)
+  | .undef => some (0, 0)
+  | .val v | .address _ _ _ v => some (v, 255)
+  | .part v d => some (v, d)
+  | .frag _ _ => none
 
 /-- Where an object came from. -/
 inductive Kind where
@@ -125,12 +202,131 @@ abbrev M := StateT Mem (Except Stop)
 /-- Stop with undefined behaviour. -/
 def ub {α : Type} (what : String) : M α := throw (.ub what)
 
+/-! ## Integers with defined bits -/
+
+/-- An integer of `w` bits: its value, a mask with a 1 at each bit that is defined, and a tag.
+The value of an undefined bit means nothing: no operation reads it. -/
+structure Bits (w : Nat) where
+  /-- The value, where the mask says it is defined. -/
+  val : BitVec w
+  /-- A 1 at each defined bit. -/
+  mask : BitVec w
+  /-- What it remembers of where it came from. -/
+  tag : Tag := .none
+  deriving Repr, DecidableEq, Inhabited
+
+namespace Bits
+
+variable {w : Nat}
+
+/-- A fully defined integer. -/
+def ofBitVec (v : BitVec w) : Bits w := ⟨v, BitVec.allOnes w, .none⟩
+
+instance : Coe (BitVec w) (Bits w) := ⟨ofBitVec⟩
+
+/-- A numeral is a fully defined integer. -/
+instance (n : Nat) : OfNat (Bits w) n := ⟨ofBitVec (BitVec.ofNat w n)⟩
+
+/-- A fully defined `i1`. -/
+def ofBool (b : Bool) : Bits 1 := ofBitVec (BitVec.ofBool b)
+
+/-- An integer none of whose bits is defined; `v` is the (meaningless) bits it happens to have. -/
+def undef (v : BitVec w) : Bits w := ⟨v, 0, .none⟩
+
+/-- Whether every bit is defined. -/
+def full (a : Bits w) : Bool := a.mask == BitVec.allOnes _
+
+/-- The value, if every bit is defined; UB otherwise (`what` names the use). -/
+def defd (a : Bits w) (what : String) : M (BitVec w) :=
+  if a.mask = BitVec.allOnes _ then pure a.val else ub s!"undefined bit in {what}"
+
+/-- The branch condition `c`: UB if its bit is undefined. -/
+def branch (c : Bits 1) : M Bool :=
+  if c.mask = BitVec.allOnes _ then pure (c.val == 1) else ub "undefined bit in a branch condition"
+
+/-- The scrutinee of a `switch`: UB if any bit is undefined. -/
+def switch (a : Bits w) : M (BitVec w) := a.defd "a switch condition"
+
+/-- A `getelementptr` index, as the signed integer it is: UB if any bit is undefined (an address
+must not depend on an undefined bit). -/
+def index (a : Bits w) : M Int :=
+  if a.mask = BitVec.allOnes _ then pure a.val.toInt
+  else ub "undefined bit in a getelementptr index (an address)"
+
+/-- The result of an operation that mixes all its bits (arithmetic, comparisons): fully defined
+when every input is, else every bit undefined. -/
+def mixed (ok : Bool) (r : BitVec w) : Bits w := if ok then ofBitVec r else undef 0
+
+/-- An integer phi copies its incoming value on the edge taken, including mask and tag. -/
+def phi (a : Bits w) : Bits w := a
+
+/-- `and`: defined where both bits are, or either is a defined 0. -/
+def and (a b : Bits w) : Bits w :=
+  let d := (a.mask &&& b.mask) ||| (a.mask &&& ~~~a.val) ||| (b.mask &&& ~~~b.val)
+  ⟨(a.val &&& b.val) &&& d, d, .none⟩
+
+/-- `or`: defined where both bits are, or either is a defined 1. -/
+def or (a b : Bits w) : Bits w :=
+  let d := (a.mask &&& b.mask) ||| (a.mask &&& a.val) ||| (b.mask &&& b.val)
+  ⟨(a.val ||| b.val) &&& d, d, .none⟩
+
+/-- `xor`: defined where both bits are. -/
+def xor (a b : Bits w) : Bits w :=
+  let d := a.mask &&& b.mask
+  ⟨(a.val ^^^ b.val) &&& d, d, .none⟩
+
+/-- `not` (`xor x, -1`): the mask is kept. -/
+def not (a : Bits w) : Bits w := ⟨~~~a.val &&& a.mask, a.mask, .none⟩
+
+instance : AndOp (Bits w) := ⟨and⟩
+instance : OrOp (Bits w) := ⟨or⟩
+instance : XorOp (Bits w) := ⟨xor⟩
+
+/-- `zext` and `trunc` to `n` bits: the mask is carried bit by bit; the bits `zext` adds are
+defined zeros. -/
+def setWidth (a : Bits w) (n : Nat) : Bits n :=
+  ⟨a.val.setWidth n &&& (a.mask.setWidth n ||| (BitVec.allOnes n <<< w)),
+   a.mask.setWidth n ||| (BitVec.allOnes n <<< w), a.tag⟩
+
+/-- `sext` to `n` bits: the mask is sign-extended too (a copy of the sign bit is defined only if
+the sign bit is). -/
+def signExtend (a : Bits w) (n : Nat) : Bits n :=
+  ⟨a.val.signExtend n &&& a.mask.signExtend n, a.mask.signExtend n, a.tag⟩
+
+/-- `icmp`: defined only if every bit of both operands is. -/
+def icmp (f : BitVec w → BitVec w → Bool) (a b : Bits w) : Bits 1 :=
+  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then ofBool (f a.val b.val)
+  else undef 0
+
+def eq (a b : Bits w) : Bits 1 := icmp (· == ·) a b
+def ne (a b : Bits w) : Bits 1 := icmp (· != ·) a b
+def ult (a b : Bits w) : Bits 1 := icmp BitVec.ult a b
+def ule (a b : Bits w) : Bits 1 := icmp BitVec.ule a b
+def slt (a b : Bits w) : Bits 1 := icmp BitVec.slt a b
+def sle (a b : Bits w) : Bits 1 := icmp BitVec.sle a b
+
+/-- A `select` needs a defined condition. It copies just the chosen arm, with its own mask
+and tag (as for the selected operand of C11 6.5.15p4). -/
+def select (c : Bits 1) (a b : Bits w) : M (Bits w) :=
+  if c.mask = BitVec.allOnes _ then pure (if c.val == 1 then a else b)
+  else ub "undefined bit in a select condition"
+
+/-- A bitcast between equal widths preserves the representation, including its mask. -/
+def bitcast (a : Bits w) : Bits w := a
+
+end Bits
+
+/-- `select` on a value that is not an integer (a pointer, a float). -/
+def select {α : Type} (c : Bits 1) (a b : α) : M α :=
+  if c.mask = BitVec.allOnes _ then pure (if c.val == 1 then a else b)
+  else ub "undefined bit in a select condition"
+
 /-- A value passed to or returned from a call. -/
 inductive Val where
-  | int (w : Nat) (v : BitVec w)
+  | int (w : Nat) (b : Bits w)
   | ptr (p : Ptr)
-  | f32 (x : Float32)
-  | f64 (x : Float)
+  | f32 (x : Bits 32)
+  | f64 (x : Bits 64)
   /-- What a `void` function returns. -/
   | void
   deriving Inhabited
@@ -141,13 +337,19 @@ structure Env where
   glob : String → Ptr
   /-- Call a function by name with arguments: library functions and external ones alike. -/
   call : String → List Val → M Val
-  /-- The address of each object, for `ptrtoint`. -/
-  addr : Nat → BitVec 64
-  /-- The value an `undef` operand takes, of each width. -/
+  /-- Start laying out objects at or above this address. Zero is reserved for null. -/
+  addrBase : Nat := 4096
+  /-- The bits an `undef` operand has, of each width. None of them is defined (the operand's
+  mask is 0), so nothing can depend on them: a theorem holds for every choice. -/
   arb : (w : Nat) → BitVec w
-  /-- The bytes a new stack object starts with: byte `i` of object `b` (C leaves them
-  indeterminate; a theorem holds for every choice). -/
-  junk : Nat → Nat → BitVec 8
+
+/-- The address of object `b`. Reserve each previous allocation, including dead ones,
+then round *strictly* up to the next 16-byte boundary. Thus even a one-past address cannot
+equal the next base (we exclude C11 6.5.9p6 adjacency). Use natural numbers until the
+representability check in `ptrtoint`, so the layout itself cannot wrap. -/
+def Env.addr (E : Env) (m : Mem) (b : Nat) : Nat :=
+  let first := 16 * max 1 ((E.addrBase + 15) / 16)
+  m.foldl (fun a obj => a + 16 * (obj.bytes.size / 16 + 1)) first 0 b
 
 /-! ## Blocks and fuel -/
 
@@ -174,31 +376,66 @@ def writeBytes (a : Array Byte) (o : Nat) : List Byte → Array Byte
   | [] => a
   | b :: bs => writeBytes (a.set! o b) (o + 1) bs
 
-/-- The little-endian bytes of `v` (`w` a multiple of 8). -/
+/-- The little-endian bytes of the fully defined integer `v` (`w` a multiple of 8). -/
 def encode (w : Nat) (v : BitVec w) : List Byte :=
   (List.range (w / 8)).map fun i => .val (v.extractLsb' (8 * i) 8)
 
-/-- The unsigned value of little-endian integer bytes, if they all are. -/
+/-- The unsigned value of little-endian integer bytes, if they all are fully defined. -/
 def decodeNat : List Byte → Option Nat
   | [] => some 0
   | .val b :: rest => (decodeNat rest).map fun n => b.toNat + 256 * n
   | _ :: _ => none
 
-/-- The integer of width `w` that little-endian bytes hold, if they hold one. -/
+/-- The integer of width `w` that fully defined little-endian bytes hold, if they hold one. -/
 def decode (w : Nat) (bs : List Byte) : Option (BitVec w) := (decodeNat bs).map (BitVec.ofNat w)
 
-/-- The eight bytes of a stored pointer. -/
+/-- The eight bytes of a stored pointer (C11 6.2.6.1p4). -/
 def encodePtr (p : Ptr) : List Byte := (List.range 8).map (Byte.frag p)
 
-/-- The pointer eight bytes hold, if they are its fragments in order. -/
+/-- Decode only intact, ordered fragments (stricter than C, as in `loadPtr`). -/
 def decodePtr : List Byte → Option Ptr
   | [.frag p 0, .frag p1 1, .frag p2 2, .frag p3 3, .frag p4 4, .frag p5 5, .frag p6 6,
      .frag p7 7] =>
-    if p1 = p ∧ p2 = p ∧ p3 = p ∧ p4 = p ∧ p5 = p ∧ p6 = p ∧ p7 = p then some p else none
+    if p1 = p ∧ p2 = p ∧ p3 = p ∧ p4 = p ∧ p5 = p ∧ p6 = p ∧ p7 = p then some p
+    else none
   | _ => none
 
+/-- The value and the defined mask of little-endian integer bytes, as numbers, if none is a
+pointer's. -/
+def decodeNat2 : List Byte → Option (Nat × Nat)
+  | [] => some (0, 0)
+  | b :: rest =>
+    match b.bits, decodeNat2 rest with
+    | some (v, d), some (n, m) => some (v.toNat + 256 * n, d.toNat + 256 * m)
+    | _, _ => none
+
+/-- An intact stored address integer keeps the object for the subtraction check
+(C11 6.5.6p9). A partial read or a mix of bytes is an ordinary integer. -/
+def addressTag (bs : List Byte) : Tag :=
+  match bs with
+  | .address t 0 n _ :: _ =>
+    if bs.length == n && bs.zipIdx.all (fun (b, i) => match b with
+        | .address t' j n' _ => t == t' && i == j && n == n'
+        | _ => false) then t else .none
+  | _ => .none
+
+/-- The integer of width `w` that little-endian bytes hold (with the mask of their defined bits),
+if none of them is a pointer's. -/
+def Bits.decode (w : Nat) (bs : List Byte) : Option (Bits w) :=
+  (decodeNat2 bs).map fun (n, m) => ⟨BitVec.ofNat w n, BitVec.ofNat w m, addressTag bs⟩
+
+/-- The little-endian bytes of `a` (`w` a multiple of 8), with the defined mask of
+each byte. Store a `ptrtoint` origin with the bytes of the address integer (C11 6.5.6p9). -/
+def Bits.bytes {w : Nat} (a : Bits w) : List Byte :=
+  (List.range (w / 8)).map fun i =>
+    let v := a.val.extractLsb' (8 * i) 8
+    match a.tag with
+    | .none => Byte.of v (a.mask.extractLsb' (8 * i) 8)
+    | t => if a.full then .address t i (w / 8) v else Byte.of v (a.mask.extractLsb' (8 * i) 8)
+
 /-- The object `p` points into and the offset, for an access of `n` bytes aligned to `align`:
-UB unless the object is live and holds all `n` bytes, and the offset is aligned. -/
+UB unless `p` points into an object that is live (C11 6.2.4p2) and holds all `n` bytes (C11
+6.5.6p8: not one past the end), and the offset is aligned. -/
 def access (p : Ptr) (n align : Nat) : M (Nat × Nat × Obj) := do
   match p with
   | .mem b o =>
@@ -212,20 +449,36 @@ def access (p : Ptr) (n align : Nat) : M (Nat × Nat × Obj) := do
       else ub "access to a freed or dead object"
   | .null => ub "access through the null pointer"
   | .fn _ => ub "access through a function pointer"
+  | .noprov => ub "access through a pointer without provenance (inttoptr)"
+  | .invalid => ub "access through an invalid pointer (changed in place)"
 
-/-- `load iN, iN* p, align a` (`N` a multiple of 8). -/
-def load (w : Nat) (p : Ptr) (align : Nat) : M (BitVec w) := do
-  let (_, o, obj) ← access p (w / 8) align
-  match decode w (readBytes obj.bytes o (w / 8)) with
+/-- Interpreting raw bytes as an integer is UB on any pointer fragment (stricter than
+C11 6.5p7 for character access). Even a bitwise operation needs this conversion. -/
+def asInteger (w : Nat) (bs : List Byte) : M (Bits w) :=
+  match Bits.decode w bs with
   | some v => pure v
-  | none => ub "load of bytes that are not an integer's (uninitialized, or a pointer's)"
+  | none => ub "integer load of a pointer's bytes (a fragment may only be copied)"
 
-/-- `load T*, T** p, align a`. -/
+/-- `load iN` as an integer (`N` a multiple of 8). The mask comes from memory.
+A fragment may only be copied (stricter than C11 6.5p7). -/
+def load (w : Nat) (p : Ptr) (align : Nat) : M (Bits w) := do
+  let (_, o, obj) ← access p (w / 8) align
+  asInteger w (readBytes obj.bytes o (w / 8))
+
+/-- `load i8` for byte copying (C11 6.2.6.1p4). A raw `Byte` can go straight to
+`storeByte`. It cannot be an operand of even a pure integer operation without
+`asInteger`, which rejects pointer fragments (stricter than C). -/
+def loadByte (p : Ptr) (align : Nat) : M Byte := do
+  let (_, o, obj) ← access p 1 align
+  pure obj.bytes[o]!
+
+/-- `load T*, T** p, align a`. A valid pointer comes only from the eight fragments of one pointer,
+in order; any other bytes (an integer written over part of one, a fragment of another pointer, an
+undefined byte) give an invalid pointer (stricter than C and TS 6010: a pointer changed in place
+loses its provenance), which may be copied and nothing else. -/
 def loadPtr (p : Ptr) (align : Nat) : M Ptr := do
   let (_, o, obj) ← access p 8 align
-  match decodePtr (readBytes obj.bytes o 8) with
-  | some q => pure q
-  | none => ub "pointer load of bytes that are not a pointer's"
+  pure ((decodePtr (readBytes obj.bytes o 8)).getD .invalid)
 
 /-- Write `bs` at `p`, checked as an access of `bs.length` bytes aligned to `align`. (Through
 `Array.modify`, so that a run by `#eval` updates the object in place.) -/
@@ -235,121 +488,339 @@ def storeBytes (bs : List Byte) (p : Ptr) (align : Nat) : M Unit := do
     modify fun m => m.modify b fun obj => { obj with bytes := writeBytes obj.bytes o bs }
   else ub "store to a constant"
 
-/-- `store iN v, iN* p, align a` (`N` a multiple of 8). -/
-def store {w : Nat} (v : BitVec w) (p : Ptr) (align : Nat) : M Unit :=
-  storeBytes (encode w v) p align
+/-- `store iN v, iN* p, align a` (`N` a multiple of 8): the bytes keep the mask of `v`. -/
+def store {w : Nat} (v : Bits w) (p : Ptr) (align : Nat) : M Unit :=
+  storeBytes v.bytes p align
 
-/-- `store T* q, T** p, align a`. -/
+/-- `store i8` of a copied byte, including a pointer fragment (C11 6.2.6.1p4). -/
+def storeByte (v : Byte) (p : Ptr) (align : Nat) : M Unit := storeBytes [v] p align
+
+/-- `store T* q, T** p, align a` copies all eight fragments (C11 6.2.6.1p4). -/
 def storePtr (q p : Ptr) (align : Nat) : M Unit := storeBytes (encodePtr q) p align
 
-/-- Whether `o` and each partial sum of `ds` added to it lie in `[0, n]`. -/
+/-- Whether every partial sum from `o` lies in `[0, n]` (C11 6.5.6p8). -/
 def inbounds (n : Nat) (o : Int) : List Int → Bool
   | [] => 0 ≤ o ∧ o ≤ n
   | d :: ds => 0 ≤ o ∧ o ≤ n ∧ inbounds n (o + d) ds
 
-/-- `getelementptr inbounds`: `ds` are the byte offsets its indices add, in order (the lifter
-computes them from the types). UB unless the base and every partial sum lie within a live
-object or one past its end. -/
+/-- `getelementptr`, with or without `inbounds`: `ds` are the byte offsets its indices add, in
+order (the lifter computes them from the types). UB unless the base and every partial sum lie
+within a live object (C11 6.2.4p2) or one past its end (C11 6.5.6p8); on null only `+ 0` is
+allowed (C11 6.5.6p8 gives null arithmetic no meaning, so this is more lenient than C11, as C++
+is); arithmetic on a function pointer, a pointer without provenance or an invalid one is UB. -/
 def gep (p : Ptr) (ds : List Int) : M Ptr := do
   match p with
   | .mem b o =>
     match (← get)[b]? with
     | none => ub "getelementptr on a pointer to no object"
     | some obj =>
-      if obj.live ∧ inbounds obj.bytes.size o ds then pure (.mem b (o + ds.sum))
-      else ub "getelementptr inbounds out of bounds"
-  | _ => ub "getelementptr inbounds on null or a function pointer"
+      if obj.live then
+        if inbounds obj.bytes.size o ds then pure (.mem b (o + ds.sum))
+        else ub "pointer arithmetic leaves its object (C11 6.5.6p8)"
+      else ub "pointer arithmetic on a pointer to a dead object (C11 6.2.4p2)"
+  | .null =>
+    if ds.all (· == 0) then pure .null
+    else ub "pointer arithmetic on null other than + 0 (C11 6.5.6p8)"
+  | .fn _ => ub "pointer arithmetic on a function pointer (C11 6.5.6p2)"
+  | .noprov => ub "pointer arithmetic on a pointer without provenance (inttoptr)"
+  | .invalid => ub "pointer arithmetic on an invalid pointer (changed in place)"
 
-/-- `alloca`: a fresh stack object of `n` bytes, whose values are `E.junk`'s. -/
-def alloca (E : Env) (n : Nat) : M Ptr := do
+/-- `alloca`: a fresh stack object of `n` bytes, no bit of which is defined. -/
+def alloca (n : Nat) : M Ptr := do
   let m ← get
-  set (m.push { bytes := Array.ofFn (n := n) fun i => .val (E.junk m.size i), kind := .stack })
+  set (m.push { bytes := Array.replicate n .undef, kind := .stack })
   pure (.mem m.size 0)
 
-/-- Kill the stack objects numbered `n` or more. -/
+/-- End the lifetime of stack objects numbered `n` or more (C11 6.2.4p2). -/
 def killStack (n : Nat) (m : Mem) : Mem :=
   m.mapIdx fun i o => if n ≤ i ∧ o.kind = .stack then { o with live := false } else o
 
-/-- Run a function body that has `alloca`s: its stack objects die when it returns. -/
+/-- Run a function body that has `alloca`s: its stack objects die when it returns, and every
+pointer to them is indeterminate (C11 6.2.4p2). -/
 def frame {α : Type} (x : M α) : M α := do
   let n := (← get).size
   let r ← x
   modify (killStack n)
   pure r
 
-/-- `llvm.memset`: `n` copies of the byte `v` from `p`. -/
-def memset (p : Ptr) (v : BitVec 8) (n : BitVec 64) : M Unit :=
-  storeBytes (List.replicate n.toNat (.val v)) p 1
+/-- `llvm.memset`: `n` copies of the byte `v` (with its mask) from `p`; UB if `n` has an
+undefined bit. -/
+def memset (p : Ptr) (v : Bits 8) (n : Bits 64) : M Unit := do
+  let n ← n.defd "the length of a memset"
+  storeBytes (List.replicate n.toNat (Byte.of v.val v.mask)) p 1
 
-/-- `ptrtoint`: the address of `p` (`E.addr` of its object, plus the offset), as `w` bits. -/
-def ptrtoint (E : Env) (w : Nat) (p : Ptr) : M (BitVec w) :=
+/-- `llvm.memcpy`: `n` bytes from `src` to `dst`, as they are: their values, masks and the
+fragments of stored pointers, so that copying a pointer's eight bytes in order keeps it valid. UB
+if `n` has an undefined bit, or the ranges overlap (C11 7.24.2.1p2). -/
+def memcpy (dst src : Ptr) (n : Bits 64) : M Unit := do
+  let n ← n.defd "the length of a memcpy"
+  let (b1, o1, _) ← access dst n.toNat 1
+  let (b2, o2, obj2) ← access src n.toNat 1
+  if b1 = b2 ∧ o1 < o2 + n.toNat ∧ o2 < o1 + n.toNat then ub "memcpy of overlapping ranges"
+  else storeBytes (readBytes obj2.bytes o2 n.toNat) dst 1
+
+/-! ## Pointers
+
+The uses of a pointer other than copying it. -/
+
+/-- A use of `p` other than copying it (`what` names it): UB for a pointer into an object whose
+lifetime ended (C11 6.2.4p2: its value became indeterminate), a pointer without provenance
+(`inttoptr`: stricter than C, TS 6010 lets it pick up one), an invalid one (changed in place:
+stricter than C and TS 6010). -/
+def usable (p : Ptr) (what : String) : M Unit := do
   match p with
-  | .null => pure 0
-  | .mem b o => pure ((E.addr b + BitVec.ofInt 64 o).setWidth w)
-  | .fn _ => ub "ptrtoint of a function pointer"
+  | .null | .fn _ => pure ()
+  | .mem b _ =>
+    match (← get)[b]? with
+    | some obj =>
+      if obj.live then pure ()
+      else ub s!"{what} of a pointer to an object whose lifetime ended (C11 6.2.4p2)"
+    | none => ub s!"{what} of a pointer to no object"
+  | .noprov => ub s!"{what} of a pointer without provenance (inttoptr: stricter than C)"
+  | .invalid => ub s!"{what} of an invalid pointer (changed in place: stricter than C)"
+
+/-- `p` may be used other than by copying it, in `m`: null, a function, or a pointer into a live
+object (C11 6.2.4p2). This is what `usable p` checks. -/
+def Usable (m : Mem) : Ptr → Prop
+  | .null => True
+  | .fn _ => True
+  | .mem b _ => ∃ obj, m[b]? = some obj ∧ obj.live = true
+  | .noprov => False
+  | .invalid => False
+
+/-- `icmp eq` of pointers (C11 6.5.9p6): any two may be compared; two pointers are equal if both
+are null, or point to the same byte of one object, or are one function. -/
+def ptrEq (a b : Ptr) : M (Bits 1) := do
+  usable a "comparison"
+  usable b "comparison"
+  pure (Bits.ofBool (a == b))
+
+/-- `icmp ne` of pointers (C11 6.5.9p6), as `ptrEq`. -/
+def ptrNe (a b : Ptr) : M (Bits 1) := do
+  usable a "comparison"
+  usable b "comparison"
+  pure (Bits.ofBool (a != b))
+
+/-- A relational `icmp` of pointers, signed or not (C11 6.5.8p5): both must point into the same
+object, else UB; null and functions are in no object. -/
+def ptrRel (f : Int → Int → Bool) (a b : Ptr) : M (Bits 1) := do
+  usable a "relational comparison"
+  usable b "relational comparison"
+  match a, b with
+  | .mem b1 o1, .mem b2 o2 =>
+    if b1 = b2 then pure (Bits.ofBool (f o1 o2))
+    else ub "relational comparison of pointers into different objects (C11 6.5.8p5)"
+  | _, _ => ub "relational comparison of pointers that do not point into one object (C11 6.5.8p5)"
+
+/-- `icmp ult`/`slt` of pointers (C11 6.5.8p5): `a < b`. -/
+def ptrLt (a b : Ptr) : M (Bits 1) := ptrRel (· < ·) a b
+
+/-- `icmp ule`/`sle` of pointers (C11 6.5.8p5): `a ≤ b`. -/
+def ptrLe (a b : Ptr) : M (Bits 1) := ptrRel (· ≤ ·) a b
+
+/-- `ptrtoint`: the address of `p` (`E.addr` of its object, plus the offset), as `w` bits, and the
+object it came from (C11 6.3.2.3p6, 6.5.6p9). UB for a pointer into a dead object, without
+provenance, or invalid. -/
+def ptrtoint (E : Env) (w : Nat) (p : Ptr) : M (Bits w) := do
+  usable p "ptrtoint"
+  match p with
+  | .null => pure ⟨0, BitVec.allOnes w, .nullAddr⟩
+  | .mem b o =>
+    let m ← get
+    let base := E.addr m b
+    if o < 0 ∨ o > m[b]!.bytes.size then ub "ptrtoint outside its object (C11 6.5.6p8)"
+    if base + m[b]!.bytes.size ≥ 2 ^ 64 then ub "address space exhausted (C11 6.3.2.3p6)"
+    pure ⟨BitVec.ofNat w (base + o.toNat), BitVec.allOnes w, .addr b⟩
+  | _ => ub "ptrtoint of a function pointer"
+
+/-- `inttoptr`: a pointer without provenance, whatever the integer, even a `ptrtoint` of a valid
+pointer: any use of it but copying is UB (stricter than C, whose TS 6010 gives it the provenance
+of an exposed object; C11 6.3.2.3p5 leaves the result implementation-defined). -/
+def inttoptr {w : Nat} (_ : Bits w) : M Ptr := pure .noprov
 
 /-! ## Integer arithmetic -/
 
-/-- `add` with its `nsw`/`nuw` flags. -/
-def add {w : Nat} (nsw nuw : Bool) (a b : BitVec w) : M (BitVec w) :=
-  if nsw ∧ BitVec.saddOverflow a b then ub "add nsw overflow"
-  else if nuw ∧ BitVec.uaddOverflow a b then ub "add nuw overflow"
-  else pure (a + b)
+/-- Least and greatest completions of each possible sign. Only the sign and the bits in
+the mask constrain a completion, so the remaining bits can all be zero or all be one. -/
+def Bits.endpoints {w : Nat} (a : Bits w) : List (BitVec w) :=
+  let lo := a.val &&& a.mask
+  let hi := a.val ||| ~~~a.mask
+  let sign := BitVec.intMin w
+  if a.mask.msb then [lo, hi]
+  else [lo, hi &&& ~~~sign, lo ||| sign, hi]
 
-/-- `sub` with its `nsw`/`nuw` flags. -/
-def sub {w : Nat} (nsw nuw : Bool) (a b : BitVec w) : M (BitVec w) :=
-  if nsw ∧ BitVec.ssubOverflow a b then ub "sub nsw overflow"
-  else if nuw ∧ BitVec.usubOverflow a b then ub "sub nuw overflow"
-  else pure (a - b)
+/-- For fixed signs, sums and differences can overflow on at most one signed boundary.
+Products have fixed sign and monotone magnitude. Hence each check has a safe completion
+iff it has a safe pair of endpoints. This also works with both flags together. For addition
+two negatives always wrap unsigned, for subtraction like signs always fit signed, and a
+negative factor times an unsigned factor ≥ 2 always wraps unsigned. The remaining cases
+are monotone in the same direction or have at most one active constraint. -/
+def forcedOverflow {w : Nat} (op : String) (nsw nuw : Bool)
+    (signed unsigned : BitVec w → BitVec w → Bool) (a b : Bits w) : M (Bits w) := do
+  let forced := fun f => a.endpoints.all fun x => b.endpoints.all (f x)
+  if nsw && forced signed then ub s!"{op} nsw overflow"
+  else if nuw && forced unsigned then ub s!"{op} nuw overflow"
+  else if nsw && nuw && forced (fun x y => signed x y || unsigned x y) then
+    ub s!"{op} nsw/nuw overflow"
+  else pure (Bits.undef 0)
+
+/-- `add` with its `nsw`/`nuw` flags. Undefined inputs give an undefined result unless
+the defined bits already force overflow. -/
+def add {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
+  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then
+    if nsw ∧ BitVec.saddOverflow a.val b.val then ub "add nsw overflow"
+    else if nuw ∧ BitVec.uaddOverflow a.val b.val then ub "add nuw overflow"
+    else pure (Bits.ofBitVec (a.val + b.val))
+  else forcedOverflow "add" nsw nuw BitVec.saddOverflow BitVec.uaddOverflow a b
+
+/-- `sub` with its `nsw`/`nuw` flags. The difference of two `ptrtoint`s needs both pointers in
+one object (C11 6.5.6p9) and is a plain integer. -/
+def sub {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
+  match a.tag, b.tag with
+  | .none, _ | _, .none => pure ()
+  | .addr x, .addr y =>
+    if x ≠ y then ub "difference of pointers into different objects (C11 6.5.6p9)"
+    else pure ()
+  | _, _ => ub "difference involving a null pointer (C11 6.5.6p9)"
+  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then
+    if nsw ∧ BitVec.ssubOverflow a.val b.val then ub "sub nsw overflow"
+    else if nuw ∧ BitVec.usubOverflow a.val b.val then ub "sub nuw overflow"
+    else pure (Bits.ofBitVec (a.val - b.val))
+  else forcedOverflow "sub" nsw nuw BitVec.ssubOverflow BitVec.usubOverflow a b
 
 /-- `mul` with its `nsw`/`nuw` flags. -/
-def mul {w : Nat} (nsw nuw : Bool) (a b : BitVec w) : M (BitVec w) :=
-  if nsw ∧ BitVec.smulOverflow a b then ub "mul nsw overflow"
-  else if nuw ∧ BitVec.umulOverflow a b then ub "mul nuw overflow"
-  else pure (a * b)
+def mul {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
+  if a.mask = BitVec.allOnes _ ∧ b.mask = BitVec.allOnes _ then
+    if nsw ∧ BitVec.smulOverflow a.val b.val then ub "mul nsw overflow"
+    else if nuw ∧ BitVec.umulOverflow a.val b.val then ub "mul nuw overflow"
+    else pure (Bits.ofBitVec (a.val * b.val))
+  else forcedOverflow "mul" nsw nuw BitVec.smulOverflow BitVec.umulOverflow a b
 
-/-- `shl` with its `nsw`/`nuw` flags: a shift by `w` or more is UB, and so is shifting out a
-bit that differs from the result's sign (`nsw`) or any set bit (`nuw`). -/
-def shl {w : Nat} (nsw nuw : Bool) (a b : BitVec w) : M (BitVec w) :=
-  if w ≤ b.toNat then ub "shl by the width or more"
+/-- `shl` with its `nsw`/`nuw` flags: the amount must be fully defined, and a shift by `w` or more
+is UB, and so is shifting out a bit that differs from the result's sign (`nsw`) or any set bit
+(`nuw`). The mask is shifted with the value; the bits shifted in are defined zeros. -/
+def shl {w : Nat} (nsw nuw : Bool) (a b : Bits w) : M (Bits w) := do
+  let n ← b.defd "a shift amount"
+  if w ≤ n.toNat then ub "shl by the width or more"
+  else if a.mask = BitVec.allOnes _ then
+    let r := a.val <<< n.toNat
+    if nsw ∧ r.sshiftRight n.toNat ≠ a.val then ub "shl nsw overflow"
+    else if nuw ∧ r >>> n.toNat ≠ a.val then ub "shl nuw overflow"
+    else pure (Bits.ofBitVec r)
   else
-    let r := a <<< b.toNat
-    if nsw ∧ r.sshiftRight b.toNat ≠ a then ub "shl nsw overflow"
-    else if nuw ∧ r >>> b.toNat ≠ a then ub "shl nuw overflow"
-    else pure r
+    -- For nsw, the n discarded bits and the new sign bit must agree. For nuw, the
+    -- discarded bits must be zero. With both flags and n > 0 the new sign must be zero too.
+    let top := BitVec.allOnes w <<< (w - n.toNat)
+    let signs := top ||| (BitVec.intMin w >>> n.toNat)
+    let ones := a.val &&& a.mask
+    let zeros := ~~~a.val &&& a.mask
+    if nsw ∧ ones &&& signs ≠ 0 ∧ zeros &&& signs ≠ 0 then ub "shl nsw overflow"
+    if nuw ∧ ones &&& top ≠ 0 then ub "shl nuw overflow"
+    if nsw ∧ nuw ∧ n ≠ 0 ∧ ones &&& signs ≠ 0 then ub "shl nsw/nuw overflow"
+    let d := (a.mask <<< n.toNat) ||| ~~~(BitVec.allOnes w <<< n.toNat)
+    pure ⟨(a.val <<< n.toNat) &&& d, d, .none⟩
 
-/-- `lshr`; a shift by `w` or more is UB. -/
-def lshr {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if w ≤ b.toNat then ub "lshr by the width or more" else pure (a >>> b.toNat)
+/-- `lshr`; the amount must be fully defined, and a shift by `w` or more is UB. The mask is
+shifted with the value; the bits shifted in are defined zeros. -/
+def lshr {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let n ← b.defd "a shift amount"
+  if w ≤ n.toNat then ub "lshr by the width or more"
+  else if a.mask = BitVec.allOnes _ then pure (Bits.ofBitVec (a.val >>> n.toNat))
+  else
+    let d := (a.mask >>> n.toNat) ||| ~~~(BitVec.allOnes w >>> n.toNat)
+    pure ⟨(a.val >>> n.toNat) &&& d, d, .none⟩
 
-/-- `ashr`; a shift by `w` or more is UB. -/
-def ashr {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if w ≤ b.toNat then ub "ashr by the width or more" else pure (a.sshiftRight b.toNat)
+/-- `ashr`; the amount must be fully defined, and a shift by `w` or more is UB. The mask is
+shifted with the value, so the bits shifted in are defined iff the sign bit is. -/
+def ashr {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let n ← b.defd "a shift amount"
+  if w ≤ n.toNat then ub "ashr by the width or more"
+  else if a.mask = BitVec.allOnes _ then pure (Bits.ofBitVec (a.val.sshiftRight n.toNat))
+  else
+    let d := a.mask.sshiftRight n.toNat
+    pure ⟨a.val.sshiftRight n.toNat &&& d, d, .none⟩
 
-/-- `udiv`; division by zero is UB. -/
-def udiv {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if b = 0 then ub "udiv by zero" else pure (a / b)
+/-- `udiv`; the divisor must be fully defined, and division by zero is UB. -/
+def udiv {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let d ← b.defd "a divisor"
+  if d = 0 then ub "udiv by zero"
+  else pure (Bits.mixed (a.mask = BitVec.allOnes _) (a.val / d))
 
-/-- `urem`; division by zero is UB. -/
-def urem {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if b = 0 then ub "urem by zero" else pure (a % b)
+/-- `urem`; the divisor must be fully defined, and division by zero is UB. -/
+def urem {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let d ← b.defd "a divisor"
+  if d = 0 then ub "urem by zero"
+  else pure (Bits.mixed (a.mask = BitVec.allOnes _) (a.val % d))
 
-/-- `sdiv`, rounding toward zero; division by zero and `INT_MIN / -1` are UB. -/
-def sdiv {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if b = 0 then ub "sdiv by zero"
-  else if a = BitVec.intMin w ∧ b = -1 then ub "sdiv overflow"
-  else pure (a.sdiv b)
+/-- `sdiv`, rounding toward zero; the divisor must be fully defined; division by zero and
+`INT_MIN / -1` are UB. -/
+def sdiv {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let d ← b.defd "a divisor"
+  if d = 0 then ub "sdiv by zero"
+  else if a.mask = BitVec.allOnes _ ∧ a.val = BitVec.intMin w ∧ d = -1 then ub "sdiv overflow"
+  else pure (Bits.mixed (a.mask = BitVec.allOnes _) (a.val.sdiv d))
 
-/-- `srem`, with the dividend's sign; division by zero and `INT_MIN % -1` are UB. -/
-def srem {w : Nat} (a b : BitVec w) : M (BitVec w) :=
-  if b = 0 then ub "srem by zero"
-  else if a = BitVec.intMin w ∧ b = -1 then ub "srem overflow"
-  else pure (a.srem b)
+/-- `srem`, with the dividend's sign; the divisor must be fully defined; division by zero and
+`INT_MIN % -1` are UB. -/
+def srem {w : Nat} (a b : Bits w) : M (Bits w) := do
+  let d ← b.defd "a divisor"
+  if d = 0 then ub "srem by zero"
+  else if a.mask = BitVec.allOnes _ ∧ a.val = BitVec.intMin w ∧ d = -1 then ub "srem overflow"
+  else pure (Bits.mixed (a.mask = BitVec.allOnes _) (a.val.srem d))
+
+/-! ## Floating point in the verbose-printing paths
+
+Keep the representation in `Bits` for bitcasts. Arithmetic and numeric conversions mix
+all the bits. Only a fully defined result uses Lean's floating-point computation. -/
+
+/-- A `float` constant. -/
+def Bits.ofFloat32 (x : Float32) : Bits 32 := ofBitVec x.toBits.toBitVec
+
+/-- A `double` constant. -/
+def Bits.ofFloat (x : Float) : Bits 64 := ofBitVec x.toBits.toBitVec
+
+/-- `sitofp` to `float`. -/
+def sitofp32 {w : Nat} (a : Bits w) : Bits 32 :=
+  if a.full then Bits.ofFloat32 (Float32.ofInt a.val.toInt) else Bits.undef 0
+
+/-- `uitofp` to `float`. -/
+def uitofp32 {w : Nat} (a : Bits w) : Bits 32 :=
+  if a.full then Bits.ofFloat32 (Float32.ofNat a.val.toNat) else Bits.undef 0
+
+/-- `sitofp` to `double`. -/
+def sitofp64 {w : Nat} (a : Bits w) : Bits 64 :=
+  if a.full then Bits.ofFloat (Float.ofInt a.val.toInt) else Bits.undef 0
+
+/-- `uitofp` to `double`. -/
+def uitofp64 {w : Nat} (a : Bits w) : Bits 64 :=
+  if a.full then Bits.ofFloat (Float.ofNat a.val.toNat) else Bits.undef 0
+
+/-- `fpext` from `float` to `double`. -/
+def fpext (a : Bits 32) : Bits 64 :=
+  if a.full then Bits.ofFloat (Float32.ofBits ⟨a.val⟩).toFloat else Bits.undef 0
+
+/-- `fptrunc` from `double` to `float`. -/
+def fptrunc (a : Bits 64) : Bits 32 :=
+  if a.full then Bits.ofFloat32 (Float.ofBits ⟨a.val⟩).toFloat32 else Bits.undef 0
+
+/-- Binary `float` arithmetic. The divisor must be defined even if the dividend is not. -/
+def fp32 (div : Bool) (op : Float32 → Float32 → Float32) (a b : Bits 32) : M (Bits 32) := do
+  if div && !b.full then ub "undefined bit in a divisor"
+  if a.full && b.full then
+    pure (Bits.ofFloat32 (op (Float32.ofBits ⟨a.val⟩) (Float32.ofBits ⟨b.val⟩)))
+  else pure (Bits.undef 0)
+
+/-- Binary `double` arithmetic with the same mask rule as `fp32`. -/
+def fp64 (div : Bool) (op : Float → Float → Float) (a b : Bits 64) : M (Bits 64) := do
+  if div && !b.full then ub "undefined bit in a divisor"
+  if a.full && b.full then
+    pure (Bits.ofFloat (op (Float.ofBits ⟨a.val⟩) (Float.ofBits ⟨b.val⟩)))
+  else pure (Bits.undef 0)
 
 /-! ## Calls -/
 
 /-- An integer argument or result of width `w`. -/
-def Val.asInt (w : Nat) : Val → M (BitVec w)
+def Val.asInt (w : Nat) : Val → M (Bits w)
   | .int w' v => if h : w' = w then pure (h ▸ v) else ub "call: integer of the wrong width"
   | _ => ub "call: expected an integer"
 
@@ -358,28 +829,58 @@ def Val.asPtr : Val → M Ptr
   | .ptr p => pure p
   | _ => ub "call: expected a pointer"
 
-/-- An `i1` argument or result. -/
-def Val.asBool : Val → M Bool
-  | .int 1 v => pure (v == 1)
-  | _ => ub "call: expected an i1"
-
 /-- A `float` argument or result. -/
-def Val.asF32 : Val → M Float32
+def Val.asF32 : Val → M (Bits 32)
   | .f32 x => pure x
   | _ => ub "call: expected a float"
 
 /-- A `double` argument or result. -/
-def Val.asF64 : Val → M Float
+def Val.asF64 : Val → M (Bits 64)
   | .f64 x => pure x
   | _ => ub "call: expected a double"
 
 /-- An `i1` as a `Val`. -/
-def Val.ofBool (b : Bool) : Val := .int 1 (BitVec.ofBool b)
+def Val.ofBool (b : Bool) : Val := .int 1 (Bits.ofBool b)
 
-/-- A call through a function pointer: the function `p` is the address of, through `E`. -/
+/-- A value that leaves the library (`what` says where it goes): UB if a number has an undefined
+bit, or a pointer is one that may only be copied (into a dead object, without provenance,
+invalid). -/
+def Val.check (what : String) : Val → M Unit
+  | .int _ b | .f32 b | .f64 b =>
+    if b.mask = BitVec.allOnes _ then pure () else ub s!"undefined bit in {what}"
+  | .ptr p => usable p s!"use in {what}"
+  | _ => pure ()
+
+/-- An argument of an external function (`f`). -/
+def Val.checkArg (f : String) (v : Val) : M Unit := v.check s!"an argument of external function {f}"
+
+/-- External calls require defined arguments and usable pointers (C11 6.2.4p2,
+stricter than C for undefined bits even if the callee ignores them). -/
+def callExt (E : Env) (f : String) (args : List Val) : M Val := do
+  args.forM (Val.checkArg f)
+  E.call f args
+
+/-- A call through a function pointer (`bzalloc`, `bzfree`: code outside the library): `p` must be
+a function pointer (C11 6.5.2.2p1). Check arguments as for an external call. -/
 def callInd (E : Env) (p : Ptr) (args : List Val) : M Val :=
   match p with
-  | .fn f => E.call f args
+  | .fn f => callExt E f args
+  | .null => ub "call through the null pointer"
+  | .noprov => ub "call through a pointer without provenance (inttoptr)"
+  | .invalid => ub "call through an invalid pointer (changed in place)"
   | _ => ub "call through a pointer that is no function's"
+
+/-- Bytes handed back to code outside the library (the output of a public function): UB unless every
+bit of the `n` bytes at `p` is defined. -/
+def handBack (p : Ptr) (n : Nat) : M Unit := do
+  let (_, o, obj) ← access p n 1
+  if (readBytes obj.bytes o n).all (fun b => match b with
+      | .val _ | .address .. => true
+      | _ => false) then
+    pure ()
+  else ub "an undefined bit in bytes handed back to code outside the library"
+
+/-- Values leaving the library must be defined, including pointer lifetime (C11 6.2.4p2). -/
+def handBackVal (v : Val) : M Unit := v.check "the value returned to code outside the library"
 
 end Bzip2.Bridge

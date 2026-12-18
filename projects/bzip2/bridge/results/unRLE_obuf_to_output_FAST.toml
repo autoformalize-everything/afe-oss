@@ -24,7 +24,7 @@ preconditions = [
 uses = []
 terminates = true
 blocked = """
-L4 requires an existing theorem relating Output.run to Bzip2.Spec (bridge/AGENTS.md:153-156).
+L4 requires an existing theorem relating Output.run to Bzip2.Spec (bridge/AGENTS.md:161-164).
 There is none in proofs/. StreamInvariance/Output.lean:456 in proofs/Bzip2/Proofs gives
 run_spec for non-corrupt calls in terms of rem (line 124), a list and corruption flag
 defined using the Oracle. StreamInvariance/Single.lean:175 gives output_pass for an
@@ -120,5 +120,5 @@ Follow-ups outside this function
   to Bzip2.Spec. The caller argument above is informal. The Oracle could separately expose
   physical writes on plain corruption.
 * Document the glob parameter for specs that read globals and prove the fuel monotonicity
-  needed to instantiate specs with Library.link (bridge/AGENTS.md:158-160).
+  needed to instantiate specs with Library.link (bridge/AGENTS.md:166-168).
 '''

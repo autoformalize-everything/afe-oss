@@ -46,18 +46,18 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bz__AssertH__fail`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : BitVec 32)
+  | bb (arg : Bits 32)
   | bb4
   | bb7
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : BitVec 32) : M (Step Label Unit) := do
+def bb (E : Env) (arg : Bits 32) : M (Step Label Unit) := do
   let i ← loadPtr (E.glob "stderr") 8
   let i1 ← E.call "BZ2_bzlibVersion" [] >>= Val.asPtr
-  let i2 ← E.call "fprintf" [.ptr i, .ptr (E.glob "bzlib.c:.str"), .int 32 arg, .ptr i1] >>=
+  let i2 ← callExt E "fprintf" [.ptr i, .ptr (E.glob "bzlib.c:.str"), .int 32 arg, .ptr i1] >>=
     Val.asInt 32
-  let i3 := (arg == (1007 : BitVec 32))
-  if i3 then
+  let i3 := (Bits.eq arg (Bits.ofBitVec (1007 : BitVec 32)))
+  if (← i3.branch) then
     pure (.jump .bb4)
   else
     pure (.jump .bb7)
@@ -65,12 +65,12 @@ def bb (E : Env) (arg : BitVec 32) : M (Step Label Unit) := do
 /-- Block `bb4`. -/
 def bb4 (E : Env) : M (Step Label Unit) := do
   let i5 ← loadPtr (E.glob "stderr") 8
-  let i6 ← E.call "fprintf" [.ptr i5, .ptr (E.glob "bzlib.c:.str.1")] >>= Val.asInt 32
+  let i6 ← callExt E "fprintf" [.ptr i5, .ptr (E.glob "bzlib.c:.str.1")] >>= Val.asInt 32
   pure (.jump .bb7)
 
 /-- Block `bb7`. -/
 def bb7 (E : Env) : M (Step Label Unit) := do
-  let _ ← E.call "exit" [.int 32 (3 : BitVec 32)]
+  let _ ← callExt E "exit" [.int 32 (Bits.ofBitVec (3 : BitVec 32))]
   ub "unreachable"
 
 /-- One block of `BZ2_bz__AssertH__fail`. -/
@@ -80,7 +80,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb7 => bb7 E
 
 /-- `BZ2_bz__AssertH__fail`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : BitVec 32) : M Unit :=
+def lifted (E : Env) (fuel : Nat) (arg : Bits 32) : M Unit :=
   Step.run (step E) fuel (.bb arg)
 
 /-- `BZ2_bz__AssertH__fail` as `Env.call` calls it: the arguments and result as `Val`s. -/

@@ -52,45 +52,45 @@ inductive Label where
   | bb (arg : Ptr)
   | bb3 (arg : Ptr)
   | bb8
-  | bb9 (x_0 : BitVec 8)
+  | bb9 (x_0 : Bits 8)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
+def bb (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i ← gep arg [92]
   let i1 ← load 32 i 4
-  let i2 := (BitVec.ult i1 (256 : BitVec 32))
-  if i2 then
+  let i2 := (Bits.ult i1 (Bits.ofBitVec (256 : BitVec 32)))
+  if (← i2.branch) then
     pure (.jump (.bb3 arg))
   else
     pure (.jump .bb8)
 
 /-- Block `bb3`. -/
-def bb3 (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
+def bb3 (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
   let i4 ← gep arg [96]
   let i5 ← load 32 i4 8
-  let i6 := (BitVec.slt (0 : BitVec 32) i5)
-  if i6 then
-    pure (.jump (.bb9 (0 : BitVec 8)))
+  let i6 := (Bits.slt (Bits.ofBitVec (0 : BitVec 32)) i5)
+  if (← i6.branch) then
+    pure (.jump (.bb9 (Bits.ofBitVec (0 : BitVec 8))))
   else
     pure (.jump .bb8)
 
 /-- Block `bb8`. -/
-def bb8 (E : Env) : M (Step Label (BitVec 8)) := do
-  pure (.jump (.bb9 (1 : BitVec 8)))
+def bb8 (E : Env) : M (Step Label (Bits 8)) := do
+  pure (.jump (.bb9 (Bits.ofBitVec (1 : BitVec 8))))
 
 /-- Block `bb9`. -/
-def bb9 (E : Env) (x_0 : BitVec 8) : M (Step Label (BitVec 8)) := do
+def bb9 (E : Env) (x_0 : Bits 8) : M (Step Label (Bits 8)) := do
   pure (.ret x_0)
 
 /-- One block of `isempty_RL`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 8))
+def step (E : Env) : Label → M (Step Label (Bits 8))
   | .bb arg => bb E arg
   | .bb3 arg => bb3 E arg
   | .bb8 => bb8 E
   | .bb9 x_0 => bb9 E x_0
 
 /-- `isempty_RL`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (BitVec 8) :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (Bits 8) :=
   Step.run (step E) fuel (.bb arg)
 
 /-- `isempty_RL` as `Env.call` calls it: the arguments and result as `Val`s. -/

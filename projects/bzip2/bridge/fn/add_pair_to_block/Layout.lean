@@ -429,7 +429,7 @@ theorem loadPtr_block (h : Hyps glob m sb so bk bo os ob S c) (nb : BitVec 32) (
 /-- `s->blockCRC = v`. -/
 theorem store_crc (h : Hyps glob m sb so bk bo os ob S c) (nb : BitVec 32) (u : Nat → Bool)
     (crc : BitVec 32) (D : Array Byte) (v : BitVec 32) :
-    (store v (.mem sb (so + 648)) 8).run (cur m sb so os bk ob nb u crc D) =
+    (store (Bits.ofBitVec v) (.mem sb (so + 648)) 8).run (cur m sb so os bk ob nb u crc D) =
       .ok ((), cur m sb so os bk ob nb u v D) := by
   have := h.s_size
   have := h.s_align
@@ -441,7 +441,7 @@ theorem store_crc (h : Hyps glob m sb so bk bo os ob S c) (nb : BitVec 32) (u : 
 /-- `s->nblock = v`. -/
 theorem store_nb (h : Hyps glob m sb so bk bo os ob S c) (nb : BitVec 32) (u : Nat → Bool)
     (crc : BitVec 32) (D : Array Byte) (v : BitVec 32) :
-    (store v (.mem sb (so + 108)) 4).run (cur m sb so os bk ob nb u crc D) =
+    (store (Bits.ofBitVec v) (.mem sb (so + 108)) 4).run (cur m sb so os bk ob nb u crc D) =
       .ok ((), cur m sb so os bk ob v u crc D) := by
   have := h.s_size
   have := h.s_align
@@ -462,7 +462,8 @@ theorem gep_u (h : Hyps glob m sb so bk bo os ob S c) (i : Nat) (hi : i < 256) (
 /-- `s->inUse[i] = True`. -/
 theorem store_u (h : Hyps glob m sb so bk bo os ob S c) (i : Nat) (hi : i < 256) (nb : BitVec 32)
     (u : Nat → Bool) (crc : BitVec 32) (D : Array Byte) :
-    (store (1 : BitVec 8) (.mem sb (so + 128 + i)) 1).run (cur m sb so os bk ob nb u crc D) =
+    (store (Bits.ofBitVec (1 : BitVec 8)) (.mem sb (so + 128 + i)) 1).run
+        (cur m sb so os bk ob nb u crc D) =
       .ok ((), cur m sb so os bk ob nb (fun j => j == i || u j) crc D) := by
   have := h.s_size
   rw [run_store (cur_sb h nb u crc D) h.s_live h.s_writable (by omega) (by simp; omega)
@@ -490,7 +491,7 @@ theorem gep_blk (h : Hyps glob m sb so bk bo os ob S c) (n : Nat)
 theorem store_blk (h : Hyps glob m sb so bk bo os ob S c) (n : Nat) (d : List UInt8)
     (hd : d.length = n) (hn : S.block.size ≤ n) (hn' : n < S.block.size + runBytes S.len)
     (x : UInt8) (nb : BitVec 32) (u : Nat → Bool) (crc : BitVec 32) :
-    (store x.toBitVec (.mem bk (bo + n)) 1).run
+    (store (Bits.ofBitVec x.toBitVec) (.mem bk (bo + n)) 1).run
         (cur m sb so os bk ob nb u crc (blk ob.bytes bo S.block.size d)) =
       .ok ((), cur m sb so os bk ob nb u crc (blk ob.bytes bo S.block.size (d ++ [x]))) := by
   have := h.b_room

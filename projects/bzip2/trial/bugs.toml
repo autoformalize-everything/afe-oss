@@ -171,3 +171,56 @@ recorded at L3 through it. Found by RefinedC's BZ2_hbMakeCodeLengths task. The L
 of BZ2_hbMakeCodeLengths did not meet it: they show the AssertH calls unreachable and list no `uses`."""
 link = "https://github.com/autoformalize-everything/afe-oss/pull/167"
 status = "open: fix the five checks before M3"
+
+[[bug]]
+id = "bzip2-owner-check-dangling-pointer"
+where = "bzip2"
+track = "bridge"
+round = "M1"
+found_by = "proof"
+severity = "ub"
+summary = """libbz2 rejects a copied stream with `if (s->strm != strm) return BZ_PARAM_ERROR;`, in \
+BZ2_bzCompress (bzlib.c:414), BZ2_bzCompressEnd (:474), BZ2_bzDecompress (:815) and BZ2_bzDecompressEnd \
+(:868); `s->strm` is the stream the state was made for, set by the two Init functions (bzlib.c:170, :510). \
+If the original `bz_stream` ends its lifetime after the copy, `s->strm` points to a dead object and the \
+comparison uses it. Input: `bz_stream b = *a; free(a);` after Init, or a function that initialises a \
+local `bz_stream s` and returns it by value. That is undefined behaviour in C11, not only under the \
+bridge's rules: the value of a pointer becomes indeterminate when the object it points to reaches the \
+end of its lifetime (6.2.4p2), and J.2 lists the use of such a value.
+
+Run (bridge): bridge/fn/BZ2_bzCompressEnd/Example.lean lays out the stream, its state and the owner's \
+object as a memory. With that object alive, or the owner null, the lifted function returns \
+BZ_PARAM_ERROR (lines 58-59). With its lifetime ended it stops with `UB: comparison of a pointer to an \
+object whose lifetime ended (C11 6.2.4p2)` (lines 61-62), and `dead_owner_not_bad` (lines 77-83) shows \
+that the premise of the parameter-error theorem does not hold there, which is why \
+bridge/results/BZ2_bzCompressEnd.toml asks for a usable owner. The other three functions lift the same \
+comparison, a `ptrNe` of the loaded owner and the argument (bridge/fn/BZ2_bzCompress/Lifted.lean:229, \
+bridge/fn/BZ2_bzDecompress/Lifted.lean:252, bridge/fn/BZ2_bzDecompressEnd/Lifted.lean:151; \
+CompressEnd's is bridge/fn/BZ2_bzCompressEnd/Lifted.lean:152). bridge/tests/DeadOwner.lean runs all \
+four on the three memories (owner alive, null, dead): the first two return -2, the third stops with \
+the message above. bridge/tests/run-rules.sh, and so bridge/verify.sh, runs it.
+
+In C: upstream built with gcc 12.2 and clang 14, at -O0 and -O2. After `free(a)` all four calls on the \
+copy return BZ_PARAM_ERROR (-2), and BZ2_bzCompressEnd returns at bzlib.c:474, before the frees, so the \
+state and its workspaces leak. ASan and UBSan report nothing. With `bz_stream make(void) { bz_stream s \
+= {0}; BZ2_bzCompressInit(&s, 1, 0, 0); return s; }` and `bz_stream b = make();`, \
+BZ2_bzCompressEnd(&b) returns -2 with gcc and 0 (BZ_OK) with clang: its local `s` is the caller's `b` (the \
+two addresses printed equal), so the check holds by accident.
+
+Contract: the manual does not say that a `bz_stream` must stay where it is. Its fields are "the entirety \
+of the user-visible data" (upstream/manual.xml:1080-1082), and BZ_PARAM_ERROR is listed only for a null \
+stream or state (manual.xml:1417, 1436, 1575, 1618). The library needs it to stay: it reads and writes \
+the caller's fields through `s->strm` (bzlib.c:300-352).
+
+Other new stops: none comes from a rule that is stricter than C. The three records whose preconditions \
+grew did so for pointers to objects whose lifetime ended, C11 6.2.4p2 again (7.21.3p4 for a FILE that \
+was closed): BZ2_bzCompressEnd's workspace (compared with NULL at bzlib.c:476) and `opaque` (an argument \
+of `bzfree`, bzlib_private.h:103), BZ2_bz__AssertH__fail's `stderr` and myfeof's stream. Each is the \
+caller's to meet (memory freed behind the library's back, a closed stream), not a defect in libbz2, so \
+none has an entry. The five differential inputs run with no stop."""
+link = "https://github.com/autoformalize-everything/afe-oss/pull/209"
+status = "open: no upstream report recorded"
+rediscovered_by = [
+  "vst: BZ2_bzCompressEnd at L3: the mismatched-owner case assumes `valid_pointer owner` (vst/fn/BZ2_bzCompressEnd/Spec.v:92), which Clight's pointer comparison needs (`denote_tc_test_eq_split`, Verif.v:16) and a dead owner does not meet",
+  "refinedc: BZ2_bzCompressEnd at L1: the back-pointer error theorems assume that the caller owns nonempty storage at the back pointer, `so the comparison has a live in-bounds pointer` (refinedc/results/BZ2_bzCompressEnd.toml, last precondition)",
+]

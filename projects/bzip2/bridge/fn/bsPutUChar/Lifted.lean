@@ -35,12 +35,12 @@ open Bzip2.Bridge
 /-- The basic blocks of `bsPutUChar`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : BitVec 8)
+  | bb (arg : Ptr) (arg1 : Bits 8)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : BitVec 8) : M (Step Label Unit) := do
+def bb (E : Env) (arg : Ptr) (arg1 : Bits 8) : M (Step Label Unit) := do
   let i := (arg1.setWidth 32)
-  let _ ← E.call "bsW" [.ptr arg, .int 32 (8 : BitVec 32), .int 32 i]
+  let _ ← E.call "bsW" [.ptr arg, .int 32 (Bits.ofBitVec (8 : BitVec 32)), .int 32 i]
   pure (.ret ())
 
 /-- One block of `bsPutUChar`. -/
@@ -48,7 +48,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb arg arg1 => bb E arg arg1
 
 /-- `bsPutUChar`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : BitVec 8) : M Unit :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Bits 8) : M Unit :=
   Step.run (step E) fuel (.bb arg arg1)
 
 /-- `bsPutUChar` as `Env.call` calls it: the arguments and result as `Val`s. -/

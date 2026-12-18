@@ -8,11 +8,17 @@ theorems = [
 ]
 oracle = ""
 preconditions = [
-  """For the stream pointer f and initial memory m, the environment's fgetc(f) returns \
-  a 32-bit integer c and memory m1 normally (bzlib.c:908).""",
-  """If c differs from EOF (-1 in the lifted comparison), ungetc(c, f) from m1 must return \
-  a 32-bit integer and memory m2 normally (bzlib.c:909-910). Its result may be EOF. \
-  When c is EOF there is no assumption on ungetc. Neither call has to preserve memory.""",
+  """The checked fgetc(f) returns a fully defined 32-bit character c and memory m1. The
+  stream pointer must be usable at that call (C11 6.2.4p2). The comparison with EOF
+  needs every bit of c because its result controls the branch (bzlib.c:908-909).
+  See fn/myfeof/Example.lean:59-65 for the live and dead stream runs and lines 86-89 for
+  the branch on a partially undefined character and its defined neighbour.""",
+  """If c is not EOF, ungetc(c, f) returns a 32-bit integer and memory m2 normally
+  (bzlib.c:910-911). The stream pointer must still be usable in m1 on this path.
+  fn/myfeof/Example.lean:68-72 checks the failure if fgetc ends the stream's lifetime,
+  and success if it returns EOF instead. Lines 97-105 check that the old unchecked calls
+  return normally for both dead-stream inputs. The ungetc result is ignored and may
+  be wholly undefined (lines 91-95). Neither call has to preserve memory.""",
   """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
   and the same stdio assumptions.""",
 ]
@@ -21,7 +27,8 @@ blocked = ""
 notes = '''
 Three blocks suffice for myfeof (bzlib.c:906-912). If fgetc returns EOF, the result is 1
 with memory m1. Otherwise the result is 0 with the memory left by ungetc. The lifted
-function never dereferences f itself, so Callees leaves stream validity to the environment.
+function never dereferences f itself, so Callees leaves stream validity to the environment,
+except that callExt rejects a dead, invalid or provenance-free f before the environment is asked.
 Spec describes both outcomes for BZ2_bzRead (bzlib.c:1192, bzlib.c:1207).
 L1 is the highest level because trial/oracle-map.tsv:49 gives myfeof no Oracle function.
 '''

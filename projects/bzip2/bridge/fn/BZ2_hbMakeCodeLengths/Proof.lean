@@ -61,12 +61,6 @@ structure Hyps (m : Mem) (lb lo fb fo : Nat) (ol ofr : Obj) (F : Array Nat) : Pr
 `mu + 1 ≤ 2 ^ 22 + 259` trips, `Loop.lean`). -/
 def fuelBound : Nat := 1034 + 1500600 * (4194304 + 259)
 
-theorem run_frame {α : Type} (x : M α) (m : Mem) (a : α) (m' : Mem)
-    (h : x.run m = .ok (a, m')) : (frame x).run m = .ok (a, killStack m.size m') := by
-  unfold frame
-  simp only [run_bind, run_get, h]
-  rfl
-
 /-- The weights loop's `leafW` is the Oracle's `initWeight`. -/
 theorem leafW_eq (F : Array Nat) (j : Nat) (h1 : 1 ≤ j) (h2 : j ≤ F.size) :
     leafW F j = (initWeight F)[j]! := by
@@ -83,7 +77,7 @@ arrays are dead (their last words `H`, `W`, `P`). -/
 theorem hbMakeCodeLengths_refines (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol ofr : Obj}
     {F : Array Nat} {mx : Nat} (h : Hyps m lb lo fb fo ol ofr F) (hmx15 : 15 ≤ mx)
     (hmx : mx < 2 ^ 31) :
-    ∃ k ≤ fuelBound, ∃ H W P : Nat → Nat, ∀ fuel,
+    ∃ k ≤ fuelBound, ∃ H W P : Nat → Option Nat, ∀ fuel,
       (lifted E (fuel + k) (.mem lb lo) (.mem fb fo) (BitVec.ofNat 32 F.size)
           (BitVec.ofNat 32 mx)).run m =
         .ok ((), after m lb ol (putLens ol.bytes lo (makeCodeLengths F mx) F.size) H W P) := by
@@ -95,16 +89,16 @@ theorem hbMakeCodeLengths_refines (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol of
   have hα := h.alpha_le
   have hF : ∀ k < F.size, F[k]! < 2 ^ 23 := fun k hk => by
     have := freq_le_sum F hk; omega
-  obtain ⟨n, hn, hinit⟩ := init_loop E m lb lo fb fo ol ofr F mx (jw (E.junk m.size))
-    (jw (E.junk (m.size + 2))) h.len_obj h.freq_obj h.freq_live h.freq_align h.freq_size h.freq
-    hF h.alpha_le F.size 0 (jw (E.junk (m.size + 1))) (by omega)
+  obtain ⟨n, hn, hinit⟩ := init_loop E m lb lo fb fo ol ofr F mx (fun _ => none)
+    (fun _ => none) h.len_obj h.freq_obj h.freq_live h.freq_align h.freq_size h.freq
+    hF h.alpha_le F.size 0 (fun _ => none) (by omega)
   have hmu := mu_init_le F
   obtain ⟨ko, hko, H', W', P', hout⟩ := outer_loop (E := E) (m := m) (lb := lb) (ol := ol)
     lo F.size mx h.alpha_ge h.alpha_le hmx hmx15 hlb h.len_live h.len_writable
     (mu F.size (initWeight F, Array.replicate F.size 0)) (initWeight F, Array.replicate F.size 0)
-    ol.bytes (jw (E.junk m.size))
-    (fun j => if 0 + 1 ≤ j ∧ j ≤ F.size then leafW F j else jw (E.junk (m.size + 1)) j)
-    (jw (E.junk (m.size + 2))) le_rfl (inv_init F) (initWeight_lt F hsum) (by omega)
+    ol.bytes (fun _ => none)
+    (fun j => if 0 + 1 ≤ j ∧ j ≤ F.size then some (leafW F j) else none)
+    (fun _ => none) le_rfl (inv_init F) (initWeight_lt F hsum) (by omega)
     h.len_size (fun j hj1 hj2 => by
       rw [ite_pos (show 0 + 1 ≤ j ∧ j ≤ F.size from ⟨hj1, hj2⟩), leafW_eq F j hj1 hj2])
   refine ⟨1 + n + ko, ?_, H', W', P', fun fuel => ?_⟩
@@ -125,7 +119,7 @@ or more, and leaves in `len`'s bytes `lo ..< lo + alphaSize` the Oracle's length
 itself. -/
 theorem hbMakeCodeLengths_spec (E : Env) {m : Mem} {lb lo fb fo : Nat} {ol ofr : Obj}
     {F : Array Nat} (h : Hyps m lb lo fb fo ol ofr F) :
-    (∃ k ≤ fuelBound, ∃ H W P : Nat → Nat, ∀ fuel,
+    (∃ k ≤ fuelBound, ∃ H W P : Nat → Option Nat, ∀ fuel,
       (lifted E (fuel + k) (.mem lb lo) (.mem fb fo) (BitVec.ofNat 32 F.size)
           (BitVec.ofNat 32 17)).run m =
         .ok ((), after m lb ol (putLens ol.bytes lo (makeCodeLengths F maxCodeLen) F.size)

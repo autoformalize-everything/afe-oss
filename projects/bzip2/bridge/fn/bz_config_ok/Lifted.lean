@@ -36,15 +36,15 @@ inductive Label where
   | bb
 
 /-- Block `bb`. -/
-def bb (E : Env) : M (Step Label (BitVec 32)) := do
-  pure (.ret (1 : BitVec 32))
+def bb (E : Env) : M (Step Label (Bits 32)) := do
+  pure (.ret (Bits.ofBitVec (1 : BitVec 32)))
 
 /-- One block of `bz_config_ok`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 32))
+def step (E : Env) : Label → M (Step Label (Bits 32))
   | .bb => bb E
 
 /-- `bz_config_ok`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) : M (BitVec 32) :=
+def lifted (E : Env) (fuel : Nat) : M (Bits 32) :=
   Step.run (step E) fuel .bb
 
 /-- `bz_config_ok` as `Env.call` calls it: the arguments and result as `Val`s. -/

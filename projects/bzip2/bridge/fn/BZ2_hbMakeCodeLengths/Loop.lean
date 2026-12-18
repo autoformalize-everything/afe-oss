@@ -22,10 +22,10 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj}
 holding the lengths of the Oracle's loop of `body`. -/
 theorem outer_loop (lo α mx : Nat) (h2 : 2 ≤ α) (h258 : α ≤ 258) (hmx : mx < 2 ^ 31)
     (hmx15 : 15 ≤ mx) (hlb : lb < m.size) (hol : ol.live = true) (how : ol.writable = true) :
-    ∀ M (s : Array Nat × Array Nat) (LBs : Array Byte) (H W P : Nat → Nat), mu α s ≤ M →
+    ∀ M (s : Array Nat × Array Nat) (LBs : Array Byte) (H W P : Nat → Option Nat), mu α s ≤ M →
       Inv α s → (∀ j : Nat, s.1[j]! < 2 ^ 31) → mu α s + α ≤ 2 ^ 23 → lo + α ≤ LBs.size →
-      (∀ j, 1 ≤ j → j ≤ α → W j = s.1[j]!) →
-      ∃ k ≤ 1500600 * (M + 1), ∃ H' W' P' : Nat → Nat, ∀ fuel,
+      (∀ j, 1 ≤ j → j ≤ α → W j = some s.1[j]!) →
+      ∃ k ≤ 1500600 * (M + 1), ∃ H' W' P' : Nat → Option Nat, ∀ fuel,
         (Step.run (step E) (fuel + k) (.bb40 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
           (St m lb ol LBs H W P) =

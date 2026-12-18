@@ -136,11 +136,6 @@ theorem ofInt_shl_one32 (x : Int) :
   rw [h2, Nat.shiftLeft_eq, pow_one]
 
 
-theorem run_sub_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.ssubOverflow a b) :
-    (sub true false a b).run m = .ok (a - b, m) := by
-  simp [sub, h]
-  rfl
-
 theorem saddOverflow_ofInt_one (x : Int) (h0 : -2 ^ 31 ≤ x) (h1 : x + 1 < 2 ^ 31) :
     BitVec.saddOverflow (BitVec.ofInt 32 x) 1 = false := by
   rw [one_eq_ofInt]

@@ -22,8 +22,8 @@ open Bzip2.Proofs.Huffman.Walk (lengthsLoop_eq)
 open Bzip2.Proofs.Huffman.Outer (Inv mu body flattenStep flatten_eq body_yield)
 
 theorem run_shl_eight32 (a : Nat) (m : Mem) :
-    (shl false false (BitVec.ofNat 32 a) (8 : BitVec 32)).run m =
-      .ok (BitVec.ofNat 32 (a * 2 ^ 8), m) :=
+    (shl false false (Bits.ofBitVec (BitVec.ofNat 32 a)) (Bits.ofBitVec (8 : BitVec 32))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (a * 2 ^ 8)), m) :=
   run_shl_ofNat32 a 8 m (by omega)
 
 theorem flatv (w : Nat) : (1 + (w >>> 8) / 2) <<< 8 = (1 + w / 256 / 2) * 2 ^ 8 := by
@@ -36,7 +36,7 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
 /-- `bb265` and `bb268` (`huffman.c:112-115`): `nNodes < BZ_MAX_ALPHA_SIZE * 2` holds, the
 `AssertH` is not reached; the lengths loop starts. -/
-theorem blk265 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (Nf : Nat) (hN : Nf < 516)
+theorem blk265 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (Nf : Nat) (hN : Nf < 516)
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb265 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 Nf))).run (St m lb ol LB H W P) =
@@ -44,7 +44,8 @@ theorem blk265 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (Nf : Nat) 
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [run_step_succ, step, bb265, bb268, run_pure, slt_516 Nf hN, ↓reduceIte]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb265, bb268, run_pure,
+    slt_516 Nf hN, ↓reduceIte]
   rfl
 
 /-- `bb292` and `bb311` (`huffman.c:123`): no length too long, the function returns. -/
@@ -52,7 +53,8 @@ theorem blk292_done (a : Ptr) (a15 a16 : BitVec 32) (S : Mem) (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb292 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (flag8 false))).run S = .ok ((), S) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [run_step_succ, step, bb292, flag8_ne, Bool.false_eq_true, ↓reduceIte,
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb292, flag8_ne,
+    Bool.false_eq_true, ↓reduceIte,
     run_pure, bb311]
 
 /-- `bb292` (`huffman.c:123`): a length is too long, the scaling starts. -/
@@ -61,16 +63,17 @@ theorem blk292_more (a : Ptr) (a15 a16 : BitVec 32) (S : Mem) (fuel : Nat) :
         (.mem (m.size + 2) 0) (flag8 true))).run S =
       (Step.run (step E) fuel (.bb296 (BitVec.ofNat 32 (0 + 1)) a a15 a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run S := by
-  simp only [run_step_succ, step, bb292, flag8_ne, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb292, flag8_ne, ↓reduceIte,
+    run_pure]
   rfl
 
 /-- **The scaling** (`huffman.c:142-146`), from leaf `c + 1` back to `bb40`: the Oracle's fold of
 `flattenStep`. -/
-theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Nat) (α : Nat) (hα : α ≤ 258) :
-    ∀ r c (W : Nat → Nat) (w : Array Nat), c + r = α → w.size = 2 * α + 2 →
-      (∀ j, 1 ≤ j → j ≤ α → W j = w[j]!) → (∀ j : Nat, w[j]! < 2 ^ 31) →
-      ∃ k ≤ 2 * r + 1, ∃ W' : Nat → Nat,
-        (∀ j, 1 ≤ j → j ≤ α → W' j = ((List.range' (c + 1) r).foldl flattenStep w)[j]!) ∧
+theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Option Nat) (α : Nat) (hα : α ≤ 258) :
+    ∀ r c (W : Nat → Option Nat) (w : Array Nat), c + r = α → w.size = 2 * α + 2 →
+      (∀ j, 1 ≤ j → j ≤ α → W j = some w[j]!) → (∀ j : Nat, w[j]! < 2 ^ 31) →
+      ∃ k ≤ 2 * r + 1, ∃ W' : Nat → Option Nat,
+        (∀ j, 1 ≤ j → j ≤ α → W' j = some ((List.range' (c + 1) r).foldl flattenStep w)[j]!) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb296 (BitVec.ofNat 32 (c + 1)) a
           (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
@@ -84,12 +87,13 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Nat) (α : Nat) 
     · simp only [List.range'_zero, List.foldl_nil]
       exact hW j h1 h2
     · have hc' : ¬ c + 1 ≤ α := by omega
-      simp only [run_step_succ, step, bb296, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb296,
+        sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
         decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro c W w hc hws hW hwlt
     have hwc := hwlt (c + 1)
-    have eW : W (c + 1) = w[c + 1]! := hW (c + 1) (by omega) (by omega)
+    have eW : W (c + 1) = some w[c + 1]! := hW (c + 1) (by omega) (by omega)
     have hv : (1 + w[c + 1]! / 256 / 2) * 2 ^ 8 < 2 ^ 31 := by omega
     have hstep : flattenStep w (c + 1) = w.set! (c + 1) ((1 + w[c + 1]! / 256 / 2) * 2 ^ 8) := by
       unfold flattenStep
@@ -113,10 +117,11 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Nat) (α : Nat) 
     · rw [List.range'_succ, List.foldl_cons]
       exact hW' j h1 h2
     · rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
-      simp only [run_step_succ, step, bb296, bb298, run_bind, run_pure,
+      simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb296,
+        bb298,run_pure,
         sle_ofNat32 (c + 1) α (by omega) (by omega), show c + 1 ≤ α by omega, decide_true,
         ↓reduceIte, toInt_signExtend_ofNat32 (c + 1) (by omega), gepW_St (c + 1) (by omega),
-        loadW_St (c + 1) (by omega), eW, run_ashr_eight32 w[c + 1]! _ hwc,
+        loadW_St (c + 1) (by omega) _ eW, run_ashr_eight32 w[c + 1]! _ hwc,
         run_sdiv_two32 (w[c + 1]! / 256) _ (by omega),
         run_add_one_left32 (w[c + 1]! / 256 / 2) _ (by omega), run_shl_eight32,
         storeW_St (c + 1) (by omega), toNat_ofNat32 ((1 + w[c + 1]! / 256 / 2) * 2 ^ 8)
@@ -126,13 +131,13 @@ theorem flatten_loop (a : Ptr) (a16 : BitVec 32) (H P : Nat → Nat) (α : Nat) 
 /-- **One trip** (`huffman.c:85-121`), from `bb40` to `bb292`: the Oracle's `pass`. The weights
 of the leaves agree with the Oracle's before and after; the `len` bytes hold the trip's
 lengths. -/
-theorem trip_run (lo : Nat) (H W P : Nat → Nat) (LBs : Array Byte) (α mx : Nat)
+theorem trip_run (lo : Nat) (H W P : Nat → Option Nat) (LBs : Array Byte) (α mx : Nat)
     (w len : Array Nat) (h2 : 2 ≤ α) (h258 : α ≤ 258) (hmx : mx < 2 ^ 31)
     (hlb : lb < m.size) (hol : ol.live = true) (how : ol.writable = true)
     (hlo : lo + α ≤ LBs.size) (hinv : Inv α (w, len)) (hwlt : ∀ j : Nat, w[j]! < 2 ^ 31)
-    (hmu : mu α (w, len) + α ≤ 2 ^ 23) (hW : ∀ j, 1 ≤ j → j ≤ α → W j = w[j]!) :
-    ∃ k ≤ 1500000, ∃ H' W' P' : Nat → Nat,
-      (∀ j, 1 ≤ j → j ≤ α → W' j = (pass w α mx len).1[j]!) ∧
+    (hmu : mu α (w, len) + α ≤ 2 ^ 23) (hW : ∀ j, 1 ≤ j → j ≤ α → W j = some w[j]!) :
+    ∃ k ≤ 1500000, ∃ H' W' P' : Nat → Option Nat,
+      (∀ j, 1 ≤ j → j ≤ α → W' j = some (pass w α mx len).1[j]!) ∧
       (∀ j : Nat, (pass w α mx len).1[j]! < 2 ^ 31) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (.bb40 (.mem lb (lo : Int)) (BitVec.ofNat 32 α)
           (BitVec.ofNat 32 mx) (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
@@ -151,7 +156,7 @@ theorem trip_run (lo : Nat) (H W P : Nat → Nat) (LBs : Array Byte) (α mx : Na
     · omega
     · exact hwlt j
   have hwzs : (w.set! 0 0).size = 2 * α + 2 := by rw [Array.size_set!]; exact hws
-  have hW0 : ∀ j, j ≤ α → upd W 0 0 j = (w.set! 0 0)[j]! := by
+  have hW0 : ∀ j, j ≤ α → upd W 0 0 j = some (w.set! 0 0)[j]! := by
     intro j hj
     unfold upd
     rw [getElem!_set!]

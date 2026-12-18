@@ -382,7 +382,7 @@ theorem load_live (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : Bit
 /-- `s->numZ = x`. -/
 theorem store_numZ (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : BitVec 32)
     (D : Array Byte) (x : BitVec 32) :
-    (store x (.mem sb (so + 116)) 4).run (cur m sb so os zb oz nz bb bl D) =
+    (store (Bits.ofBitVec x) (.mem sb (so + 116)) 4).run (cur m sb so os zb oz nz bb bl D) =
       .ok ((), cur m sb so os zb oz x bb bl D) := by
   have := h.s_size
   have := h.s_align
@@ -394,7 +394,7 @@ theorem store_numZ (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : Bi
 /-- `s->bsBuff = x`. -/
 theorem store_buff (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : BitVec 32)
     (D : Array Byte) (x : BitVec 32) :
-    (store x (.mem sb (so + 640)) 8).run (cur m sb so os zb oz nz bb bl D) =
+    (store (Bits.ofBitVec x) (.mem sb (so + 640)) 8).run (cur m sb so os zb oz nz bb bl D) =
       .ok ((), cur m sb so os zb oz nz x bl D) := by
   have := h.s_size
   have := h.s_align
@@ -406,7 +406,7 @@ theorem store_buff (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : Bi
 /-- `s->bsLive = x`. -/
 theorem store_live (h : Hyps m sb so zb zo os oz Z buff live n v) (nz bb bl : BitVec 32)
     (D : Array Byte) (x : BitVec 32) :
-    (store x (.mem sb (so + 644)) 4).run (cur m sb so os zb oz nz bb bl D) =
+    (store (Bits.ofBitVec x) (.mem sb (so + 644)) 4).run (cur m sb so os zb oz nz bb bl D) =
       .ok ((), cur m sb so os zb oz nz bb x D) := by
   have := h.s_size
   have := h.s_align
@@ -435,7 +435,7 @@ theorem gep_z (h : Hyps m sb so zb zo os oz Z buff live n v) (j : Nat)
 theorem store_z (h : Hyps m sb so zb zo os oz Z buff live n v) (d : List UInt8)
     (hd : Z.length ≤ d.length) (hd' : d.length < Z.length + live / 8) (x : BitVec 32)
     (nz bb bl : BitVec 32) :
-    (store ((x >>> 24).setWidth 8) (.mem zb ((zo + d.length : Nat) : Int)) 1).run
+    (store (Bits.ofBitVec ((x >>> 24).setWidth 8)) (.mem zb ((zo + d.length : Nat) : Int)) 1).run
         (cur m sb so os zb oz nz bb bl (zbk oz.bytes zo Z.length d)) =
       .ok ((), cur m sb so os zb oz nz bb bl (zbk oz.bytes zo Z.length (d ++ [topByte x]))) := by
   have := h.z_room

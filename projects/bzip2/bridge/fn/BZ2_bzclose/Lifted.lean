@@ -85,9 +85,9 @@ inductive Label where
 
 /-- Block `bb`. -/
 def bb (E : Env) (arg : Ptr) : M (Step Label Unit) := do
-  let i ← alloca E 4
-  let i1 := (arg == Ptr.null)
-  if i1 then
+  let i ← alloca 4
+  let i1 ← ptrEq arg Ptr.null
+  if (← i1.branch) then
     pure (.jump .bb25)
   else
     pure (.jump (.bb3 arg i))
@@ -100,27 +100,27 @@ def bb3 (E : Env) (arg : Ptr) (i : Ptr) : M (Step Label Unit) := do
   let i7 := arg
   let i8 ← gep i7 [5012]
   let i9 ← load 8 i8 4
-  let i10 := (i9 != (0 : BitVec 8))
-  if i10 then
+  let i10 := (Bits.ne i9 (Bits.ofBitVec (0 : BitVec 8)))
+  if (← i10.branch) then
     pure (.jump (.bb11 arg i i6))
   else
     pure (.jump (.bb16 arg i i6))
 
 /-- Block `bb11`. -/
 def bb11 (E : Env) (arg : Ptr) (i : Ptr) (i6 : Ptr) : M (Step Label Unit) := do
-  let _ ← E.call "BZ2_bzWriteClose" [.ptr i, .ptr arg, .int 32 (0 : BitVec 32), .ptr Ptr.null, .ptr
-    Ptr.null]
+  let _ ← E.call "BZ2_bzWriteClose" [.ptr i, .ptr arg, .int 32 (Bits.ofBitVec (0 : BitVec 32)), .ptr
+    Ptr.null, .ptr Ptr.null]
   let i12 ← load 32 i 4
-  let i13 := (i12 != (0 : BitVec 32))
-  if i13 then
+  let i13 := (Bits.ne i12 (Bits.ofBitVec (0 : BitVec 32)))
+  if (← i13.branch) then
     pure (.jump (.bb14 arg i6))
   else
     pure (.jump (.bb17 i6))
 
 /-- Block `bb14`. -/
 def bb14 (E : Env) (arg : Ptr) (i6 : Ptr) : M (Step Label Unit) := do
-  let _ ← E.call "BZ2_bzWriteClose" [.ptr Ptr.null, .ptr arg, .int 32 (1 : BitVec 32), .ptr
-    Ptr.null, .ptr Ptr.null]
+  let _ ← E.call "BZ2_bzWriteClose" [.ptr Ptr.null, .ptr arg, .int 32 (Bits.ofBitVec (1 : BitVec
+    32)), .ptr Ptr.null, .ptr Ptr.null]
   pure (.jump (.bb17 i6))
 
 /-- Block `bb16`. -/
@@ -131,18 +131,18 @@ def bb16 (E : Env) (arg : Ptr) (i : Ptr) (i6 : Ptr) : M (Step Label Unit) := do
 /-- Block `bb17`. -/
 def bb17 (E : Env) (i6 : Ptr) : M (Step Label Unit) := do
   let i18 ← loadPtr (E.glob "stdin") 8
-  let i19 := (i6 != i18)
+  let i19 ← ptrNe i6 i18
   let i21 ← loadPtr (E.glob "stdout") 8
-  let i22 := (i6 != i21)
-  let or_cond := (if i19 then i22 else false)
-  if or_cond then
+  let i22 ← ptrNe i6 i21
+  let or_cond ← Bits.select i19 i22 (Bits.ofBool false)
+  if (← or_cond.branch) then
     pure (.jump (.bb23 i6))
   else
     pure (.jump .bb25)
 
 /-- Block `bb23`. -/
 def bb23 (E : Env) (i6 : Ptr) : M (Step Label Unit) := do
-  let i24 ← E.call "fclose" [.ptr i6] >>= Val.asInt 32
+  let i24 ← callExt E "fclose" [.ptr i6] >>= Val.asInt 32
   pure (.jump .bb25)
 
 /-- Block `bb25`. -/

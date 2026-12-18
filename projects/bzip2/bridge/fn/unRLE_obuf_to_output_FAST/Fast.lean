@@ -113,7 +113,7 @@ theorem gep_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray) (n
 
 theorem store_np (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : ByteArray)
     (hn : L.oo + out.size < L.limit) (x : UInt8) :
-    (store x.toBitVec (np L out.size) 1).run (XF m L d0 z0 out) =
+    (store (Bits.ofBitVec x.toBitVec) (np L out.size) 1).run (XF m L d0 z0 out) =
       .ok ((), XF m L d0 z0 (out.push x)) := by
   have e := store_out h out.data.toList (by simpa using hn) x (fastDs d0) (zsF z0)
   simp only [Array.length_toList, ByteArray.size_data] at e
@@ -126,42 +126,46 @@ theorem bb489_pos (tp : BitVec 32) (p : Ptr) (k0 used len : BitVec 32) (ch : Bit
     (hl : BitVec.slt 0 len = true) :
     (step E (.bb489 tp p k0 used len ch crc av arg tt A bs nb1)).run X =
       .ok (.jump (.bb492 p len crc av arg tt A bs nb1 tp k0 used ch), X) := by
-  simp only [step, bb489]; simp only [hl, ↓reduceIte]; rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb489]; simp only [hl, ↓reduceIte]; rfl
 
 theorem bb489_zero (tp : BitVec 32) (p : Ptr) (k0 used : BitVec 32) (ch : BitVec 8)
     (crc av : BitVec 32) (arg tt : Ptr) (A bs nb1 : BitVec 32) (X : Mem) :
-    (step E (.bb489 tp p k0 used 0 ch crc av arg tt A bs nb1)).run X =
+    (step E (.bb489 tp p k0 used (0 : BitVec 32) ch crc av arg tt A bs nb1)).run X =
       .ok (.jump (.bb525 tp p k0 used ch crc av arg tt A bs nb1), X) := by
-  simp only [step, bb489]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb489]
   simp only [show BitVec.slt (0 : BitVec 32) 0 = false by decide, Bool.false_eq_true,
     ↓reduceIte]
   rfl
 
 theorem bb492_exit (p : Ptr) (len crc : BitVec 32) (arg tt : Ptr) (A bs nb1 tp k0 used : BitVec 32)
     (ch : BitVec 8) (X : Mem) :
-    (step E (.bb492 p len crc 0 arg tt A bs nb1 tp k0 used ch)).run X =
-      .ok (.jump (.bb615 tp p k0 used len ch crc 0 arg tt A), X) := by
-  simp only [step, bb492, show ((0 : BitVec 32) == 0) = true by decide, ↓reduceIte]; rfl
+    (step E (.bb492 p len crc (0 : BitVec 32) arg tt A bs nb1 tp k0 used ch)).run X =
+      .ok (.jump (.bb615 tp p k0 used len ch crc (0 : BitVec 32) arg tt A), X) := by
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb492,
+    show ((0 : BitVec 32) == 0) = true by decide, ↓reduceIte]; rfl
 
 theorem bb492_go (p : Ptr) (len crc av : BitVec 32) (arg tt : Ptr)
     (A bs nb1 tp k0 used : BitVec 32) (ch : BitVec 8) (X : Mem) (hav : av ≠ 0) :
     (step E (.bb492 p len crc av arg tt A bs nb1 tp k0 used ch)).run X =
       .ok (.jump (.bb495 arg tt A bs nb1 tp k0 used ch p len crc av), X) := by
-  simp only [step, bb492, show (av == 0) = false by simpa using hav, Bool.false_eq_true,
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb492,
+    show (av == 0) = false by simpa using hav, Bool.false_eq_true,
     ↓reduceIte]
   rfl
 
 theorem bb495_one (arg tt : Ptr) (A bs nb1 tp k0 used : BitVec 32) (ch : BitVec 8) (p : Ptr)
     (crc av : BitVec 32) (X : Mem) :
-    (step E (.bb495 arg tt A bs nb1 tp k0 used ch p 1 crc av)).run X =
+    (step E (.bb495 arg tt A bs nb1 tp k0 used ch p (1 : BitVec 32) crc av)).run X =
       .ok (.jump (.bb511 tp p k0 used ch crc av arg tt A bs nb1), X) := by
-  simp only [step, bb495, show ((1 : BitVec 32) == 1) = true by decide, ↓reduceIte]; rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb495,
+    show ((1 : BitVec 32) == 1) = true by decide, ↓reduceIte]; rfl
 
 theorem bb495_go (arg tt : Ptr) (A bs nb1 tp k0 used : BitVec 32) (ch : BitVec 8) (p : Ptr)
     (len crc av : BitVec 32) (X : Mem) (hl : len ≠ 1) :
     (step E (.bb495 arg tt A bs nb1 tp k0 used ch p len crc av)).run X =
       .ok (.jump (.bb498 arg tt A bs nb1 tp k0 used ch p len crc av), X) := by
-  simp only [step, bb495, show (len == 1) = false by simpa using hl, Bool.false_eq_true,
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb495,
+    show (len == 1) = false by simpa using hl, Bool.false_eq_true,
     ↓reduceIte]
   rfl
 
@@ -176,7 +180,7 @@ theorem bb498_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
         (Crc.updateByte crc ch).toBitVec (BitVec.ofNat 32 (avail - 1)) arg tt A bs nb1 tp k0
         used ch.toBitVec), XF m L d0 z0 (out.push ch)) := by
   have hc : (XF m L d0 z0 (out.push ch))[L.cb]? = some L.ocrc := cur_cb h _ _ _
-  simp only [step, bb498, run_bind, store_np h d0 z0 out (by omega) ch,
+  simp only [bits_simp, Bits.run_index, run_bind, step, bb498,store_np h d0 z0 out (by omega) ch,
     run_shl (show (8 : BitVec 32).toNat < 32 by decide),
     run_lshr (show (24 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, show (24 : BitVec 32).toNat = 24 from rfl,
@@ -190,7 +194,7 @@ theorem bb511_run (tp : BitVec 32) (p : Ptr) (k0 used : BitVec 32) (ch : BitVec 
     (step E (.bb511 tp p k0 used ch crc av arg tt A bs nb1)).run X =
       .ok (.jump (if av == 0 then .bb615 tp p k0 used 1 ch crc av arg tt A
         else .bb514 arg tt A bs nb1 tp p k0 used ch crc av), X) := by
-  simp only [step, bb511]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb511]; split <;> rfl
 
 /-- The last byte of a run (`bzlib.c:626-629`). -/
 theorem bb514_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
@@ -202,7 +206,7 @@ theorem bb514_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
         (Crc.updateByte crc ch).toBitVec (BitVec.ofNat 32 (avail - 1)) arg tt A bs nb1),
         XF m L d0 z0 (out.push ch)) := by
   have hc : (XF m L d0 z0 (out.push ch))[L.cb]? = some L.ocrc := cur_cb h _ _ _
-  simp only [step, bb514, run_bind, store_np h d0 z0 out (by omega) ch,
+  simp only [bits_simp, Bits.run_index, run_bind, step, bb514,store_np h d0 z0 out (by omega) ch,
     run_shl (show (8 : BitVec 32).toNat < 32 by decide),
     run_lshr (show (24 : BitVec 32).toNat < 32 by decide),
     show (8 : BitVec 32).toNat = 8 from rfl, show (24 : BitVec 32).toNat = 24 from rfl,
@@ -212,18 +216,18 @@ theorem bb514_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (arg tt : Ptr)
 theorem bb525_run (tp : BitVec 32) (p : Ptr) (k0 used : BitVec 32) (ch : BitVec 8)
     (crc av : BitVec 32) (arg tt : Ptr) (A bs nb1 : BitVec 32) (X : Mem) :
     (step E (.bb525 tp p k0 used ch crc av arg tt A bs nb1)).run X =
-      .ok (.jump (if BitVec.slt nb1 used then .bb652 1
+      .ok (.jump (if BitVec.slt nb1 used then .bb652 (1 : BitVec 8)
         else .bb528 arg tt A bs nb1 tp p k0 used ch crc av), X) := by
-  simp only [step, bb525]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb525]; split <;> rfl
 
 theorem bb652_run (v : BitVec 8) (X : Mem) : (step E (.bb652 v)).run X = .ok (.ret v, X) := rfl
 
 theorem bb528_run (arg tt : Ptr) (A bs nb1 tp : BitVec 32) (p : Ptr) (k0 used : BitVec 32)
     (ch : BitVec 8) (crc av : BitVec 32) (X : Mem) :
     (step E (.bb528 arg tt A bs nb1 tp p k0 used ch crc av)).run X =
-      .ok (.jump (if used == nb1 then .bb615 tp p k0 used 0 ch crc av arg tt A
+      .ok (.jump (if used == nb1 then .bb615 tp p k0 used (0 : BitVec 32) ch crc av arg tt A
         else .bb531 arg tt A bs nb1 tp p k0 used crc av), X) := by
-  simp only [step, bb528]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb528]; split <;> rfl
 
 /-- `100000 * blockSize100k` (`bzlib_private.h:453`). -/
 theorem mul_bs (bs : Nat) :
@@ -242,7 +246,8 @@ theorem bb531_run (arg tt : Ptr) (A bs nb1 tp : BitVec 32) (p : Ptr) (k0 used cr
     (X : Mem) (hb : BitVec.ule (100000 * bs) tp = false) :
     (step E (.bb531 arg tt A bs nb1 tp p k0 used crc av)).run X =
       .ok (.jump (.bb536 arg tt A bs nb1 tp p k0 used crc av (k0.setWidth 8)), X) := by
-  simp only [step, bb531, run_bind, run_mul, hb, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb531,run_mul, hb, Bool.false_eq_true,
+    ↓reduceIte, run_pure]
 
 /-- The first step of a new run (`bzlib.c:641-643`). -/
 theorem bb536_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
@@ -257,7 +262,8 @@ theorem bb536_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
         else .bb548 arg (.mem L.tb L.tof) A bs nb1 p (BitVec.ofNat 32 k0.toNat) crc av ch
             (BitVec.ofNat 32 (tt[t]! >>> 8).toNat) (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
-  simp only [step, bb536, run_bind, gep_tt h t (by omega) (by omega) X hX,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
+    bb536,gep_tt h t (by omega) (by omega) X hX,
     load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
@@ -270,20 +276,21 @@ theorem bb546_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitV
     (ch : BitVec 8) (b : UInt8) (tp u : BitVec 32) (X : Mem) :
     (step E (.bb546 arg tt A bs nb1 p crc av ch b.toBitVec tp u)).run X =
       .ok (.jump (.bb511 tp p (BitVec.ofNat 32 b.toNat) u ch crc av arg tt A bs nb1), X) := by
-  simp only [step, bb546, setWidth32_byte]; rfl
+  simp only [bits_simp, step, bb546, setWidth32_byte]; rfl
 
 theorem bb548_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : BitVec 32)
     (ch : BitVec 8) (tp u : BitVec 32) (X : Mem) :
     (step E (.bb548 arg tt A bs nb1 p k0 crc av ch tp u)).run X =
       .ok (.jump (if u == nb1 then .bb511 tp p k0 u ch crc av arg tt A bs nb1
         else .bb551 arg tt A bs nb1 p k0 crc av ch tp u), X) := by
-  simp only [step, bb548]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb548]; split <;> rfl
 
 theorem bb551_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : BitVec 32)
     (ch : BitVec 8) (tp u : BitVec 32) (X : Mem) (hb : BitVec.ule (100000 * bs) tp = false) :
     (step E (.bb551 arg tt A bs nb1 p k0 crc av ch tp u)).run X =
       .ok (.jump (.bb555 arg tt A bs nb1 p k0 crc av ch tp u), X) := by
-  simp only [step, bb551, run_bind, run_mul, hb, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb551,run_mul, hb, Bool.false_eq_true,
+    ↓reduceIte, run_pure]
 
 /-- The second step (`bzlib.c:648-650`). -/
 theorem bb555_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
@@ -299,7 +306,8 @@ theorem bb555_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
             ((tt[t]! &&& 0xff).toUInt8).toBitVec (BitVec.ofNat 32 (tt[t]! >>> 8).toNat)
             (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
-  simp only [step, bb555, run_bind, gep_tt h t (by omega) (by omega) X hX,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
+    bb555,gep_tt h t (by omega) (by omega) X hX,
     load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
@@ -313,19 +321,21 @@ theorem bb565_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 : UInt8) (
     (step E (.bb565 arg tt A bs nb1 p (BitVec.ofNat 32 k0.toNat) crc av ch b.toBitVec tp u)).run X =
       .ok (.jump (if b != k0 then .bb568 arg tt A bs nb1 p crc av ch b.toBitVec tp u
         else .bb570 arg tt A bs nb1 p (BitVec.ofNat 32 k0.toNat) crc av ch tp u), X) := by
-  simp only [step, bb565, setWidth32_byte, byte_ne]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb565, setWidth32_byte,
+    byte_ne]; split <;> rfl
 
 theorem bb568_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32)
     (ch : BitVec 8) (b : UInt8) (tp u : BitVec 32) (X : Mem) :
     (step E (.bb568 arg tt A bs nb1 p crc av ch b.toBitVec tp u)).run X =
       .ok (.jump (.bb489 tp p (BitVec.ofNat 32 b.toNat) u 2 ch crc av arg tt A bs nb1), X) := by
-  simp only [step, bb568, setWidth32_byte]; rfl
+  simp only [bits_simp, step, bb568, setWidth32_byte]; rfl
 
 theorem bb570_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 crc av : BitVec 32)
     (ch : BitVec 8) (tp u : BitVec 32) (X : Mem) (hb : BitVec.ule (100000 * bs) tp = false) :
     (step E (.bb570 arg tt A bs nb1 p k0 crc av ch tp u)).run X =
       .ok (.jump (.bb574 arg tt A bs nb1 p k0 crc av ch tp u), X) := by
-  simp only [step, bb570, run_bind, run_mul, hb, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb570,run_mul, hb, Bool.false_eq_true,
+    ↓reduceIte, run_pure]
 
 /-- The third step (`bzlib.c:653-655`). -/
 theorem bb574_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
@@ -341,7 +351,8 @@ theorem bb574_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
             ((tt[t]! &&& 0xff).toUInt8).toBitVec (BitVec.ofNat 32 (tt[t]! >>> 8).toNat)
             (BitVec.ofNat 32 (u + 1))), X) := by
   have hs := htt.size
-  simp only [step, bb574, run_bind, gep_tt h t (by omega) (by omega) X hX,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
+    bb574,gep_tt h t (by omega) (by omega) X hX,
     load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
@@ -355,19 +366,21 @@ theorem bb584_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (k0 : UInt8) (
     (step E (.bb584 arg tt A bs nb1 p (BitVec.ofNat 32 k0.toNat) crc av ch b.toBitVec tp u)).run X =
       .ok (.jump (if b != k0 then .bb587 arg tt A bs nb1 p crc av ch b.toBitVec tp u
         else .bb589 arg tt A bs nb1 p crc av ch tp u), X) := by
-  simp only [step, bb584, setWidth32_byte, byte_ne]; split <;> rfl
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb584, setWidth32_byte,
+    byte_ne]; split <;> rfl
 
 theorem bb587_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32)
     (ch : BitVec 8) (b : UInt8) (tp u : BitVec 32) (X : Mem) :
     (step E (.bb587 arg tt A bs nb1 p crc av ch b.toBitVec tp u)).run X =
       .ok (.jump (.bb489 tp p (BitVec.ofNat 32 b.toNat) u 3 ch crc av arg tt A bs nb1), X) := by
-  simp only [step, bb587, setWidth32_byte]; rfl
+  simp only [bits_simp, step, bb587, setWidth32_byte]; rfl
 
 theorem bb589_run (arg tt : Ptr) (A bs nb1 : BitVec 32) (p : Ptr) (crc av : BitVec 32)
     (ch : BitVec 8) (tp u : BitVec 32) (X : Mem) (hb : BitVec.ule (100000 * bs) tp = false) :
     (step E (.bb589 arg tt A bs nb1 p crc av ch tp u)).run X =
       .ok (.jump (.bb593 arg tt A bs nb1 p crc av ch tp u), X) := by
-  simp only [step, bb589, run_bind, run_mul, hb, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [bits_simp, Bits.run_branch, run_bind, step, bb589,run_mul, hb, Bool.false_eq_true,
+    ↓reduceIte, run_pure]
 
 /-- The count byte (`bzlib.c:658-659`). -/
 theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : TT L tt nb)
@@ -383,7 +396,8 @@ theorem bb593_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
   have hs := htt.size
   have hl := htt.links t ht
   have hb8 := ((tt[t]! &&& 0xff).toUInt8).toNat_lt
-  simp only [step, bb593, run_bind, gep_tt h t (by omega) (by omega) X hX,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
+    bb593,gep_tt h t (by omega) (by omega) X hX,
     load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
@@ -406,7 +420,7 @@ theorem bb606_run (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat} (htt : T
         (BitVec.ofNat 32 (tt[t]! &&& 0xff).toUInt8.toNat) (BitVec.ofNat 32 (u + 1)) len ch crc av
         arg (.mem L.tb L.tof) A bs nb1), X) := by
   have hs := htt.size
-  simp only [step, bb606, run_bind, gep_tt h t (by omega) (by omega) X hX,
+  simp only [bits_simp, Bits.run_index, run_bind, step, bb606,gep_tt h t (by omega) (by omega) X hX,
     load_tt h t ht (by omega) _ (htt.entries t ht) X hX, byte_of_entry,
     run_lshr (show (8 : BitVec 32).toNat < 32 by decide), show (8 : BitVec 32).toNat = 8 from rfl,
     link_of_entry,
@@ -510,7 +524,8 @@ def Good (E : Env) (m : Mem) (L : Lay) (d0 : DSv) (z0 : ZSv) (tt : Array UInt32)
     (nb A bs F : Nat) (e : Entry) (r : Regs) : Prop :=
   Inv nb A (fastLoop tt nb F e r).1 ∧ ∃ k, k ≤ 3 * r.avail + 20 * μ nb e r ∧ ∀ fuel,
     (Step.run (step E) (fuel + k) (lab L A bs nb e r)).run (XF m L d0 z0 r.out) =
-      if (fastLoop tt nb F e r).2 then .ok (1, XF m L d0 z0 (fastLoop tt nb F e r).1.out)
+      if (fastLoop tt nb F e r).2 then .ok ((1 : BitVec 8),
+        XF m L d0 z0 (fastLoop tt nb F e r).1.out)
       else (Step.run (step E) fuel (exitL L A (fastLoop tt nb F e r).1)).run
         (XF m L d0 z0 (fastLoop tt nb F e r).1.out)
 
@@ -538,7 +553,7 @@ theorem good_corrupt {d0 : DSv} {z0 : ZSv} {tt : Array UInt32} {nb A bs F : Nat}
     {r : Regs} (k1 : Nat) (hO : fastLoop tt nb (F + 1) e r = (r, true)) (hI : Inv nb A r)
     (hk : k1 ≤ 3 * r.avail + 20 * μ nb e r)
     (hrun : ∀ fuel, (Step.run (step E) (fuel + k1) (lab L A bs nb e r)).run (XF m L d0 z0 r.out) =
-      .ok (1, XF m L d0 z0 r.out)) :
+      .ok ((1 : BitVec 8), XF m L d0 z0 r.out)) :
     Good E m L d0 z0 tt nb A bs (F + 1) e r := by
   refine ⟨by rw [hO]; exact hI, k1, hk, fun fuel => ?_⟩
   rw [hrun, hO]
@@ -923,9 +938,10 @@ theorem bb461_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (bs nb : BitVec 3
     (hov : BitVec.saddOverflow nb 1 = false) :
     (step E (.bb461 (.mem L.sb L.so))).run (cur m L (fastDs d0) (zsF z0) []) =
       .ok (.jump (.bb489 d0.tpos z0.next d0.k0 d0.used d0.len d0.ch d0.crc z0.avail
-        (.mem L.sb L.so) (.mem L.tb L.tof) z0.avail bs (nb + 1)),
+        (.mem L.sb L.so) (.mem L.tb L.tof) z0.avail bs (nb + 1 : BitVec 32)),
         cur m L (fastDs d0) (zsF z0) []) := by
-  simp only [step, bb461, run_bind, gep_s h 3184 (by norm_num) (by norm_num), load_crc_f h,
+  simp only [bits_simp, run_bind, step, bb461,gep_s h 3184 (by norm_num) (by norm_num),
+    load_crc_f h,
     gep_s h 12 (by norm_num) (by norm_num), load_ch_f h, gep_s h 16 (by norm_num) (by norm_num),
     load_len_f h, gep_s h 1092 (by norm_num) (by norm_num), load_used_f h,
     gep_s h 64 (by norm_num) (by norm_num), load_k0_f h,
@@ -943,19 +959,20 @@ theorem exit_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : List UInt8)
     (fuel : Nat) :
     (Step.run (step E) (fuel + 4) (.bb615 tp p k0 used len ch crc av (.mem L.sb L.so)
         (.mem L.tb L.tof) A)).run (cur m L (fastDs d0) (zsF z0) out) =
-      .ok (0, cur m L (fastDs ⟨ch, len, d0.rn, d0.rt, tp, k0, used, crc⟩)
+      .ok ((0 : BitVec 8), cur m L (fastDs ⟨ch, len, d0.rn, d0.rt, tp, k0, used, crc⟩)
         (zsF ⟨p, av, z0.lo + (A - av),
           if BitVec.ult (z0.lo + (A - av)) z0.lo then z0.hi + 1 else z0.hi⟩) out) := by
   by_cases hc : BitVec.ult (z0.lo + (A - av)) z0.lo = true
   · rw [run_step_succ]
-    simp only [step, bb615, run_bind, gep_s0 h, loadPtr_strm_f h,
+    simp only [bits_simp, Bits.run_branch, run_bind, step, bb615,gep_s0 h, loadPtr_strm_f h,
       gep_z h 36 (by norm_num) (by norm_num), load_lo h, run_sub, run_add, store_lo h, hc,
       ↓reduceIte, run_pure]
     rw [run_step_succ]
-    simp only [step, bb631, run_bind, gep_s0 h, loadPtr_strm_f h,
+    simp only [bits_simp, run_bind, step, bb631,gep_s0 h, loadPtr_strm_f h,
       gep_z h 40 (by norm_num) (by norm_num), load_hi h, run_add, store_hi h, run_pure]
     rw [run_step_succ]
-    simp only [step, bb637, run_bind, gep_s h 3184 (by norm_num) (by norm_num), store_crc_f h,
+    simp only [bits_simp, run_bind, step, bb637,gep_s h 3184 (by norm_num) (by norm_num),
+      store_crc_f h,
       gep_s h 12 (by norm_num) (by norm_num), store_ch_f h, gep_s h 16 (by norm_num) (by norm_num),
       store_len_f h, gep_s h 1092 (by norm_num) (by norm_num), store_used_f h,
       gep_s h 64 (by norm_num) (by norm_num), store_k0_f h,
@@ -964,13 +981,14 @@ theorem exit_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : List UInt8)
       gep_z h 24 (by norm_num) (by norm_num), storePtr_next h,
       gep_z h 32 (by norm_num) (by norm_num), store_avail h, run_pure]
     rw [run_step_succ]
-    simp only [step, bb652, run_pure]
+    simp only [bits_simp, step, bb652, run_pure]
   · rw [run_step_succ]
-    simp only [step, bb615, run_bind, gep_s0 h, loadPtr_strm_f h,
+    simp only [bits_simp, Bits.run_branch, run_bind, step, bb615,gep_s0 h, loadPtr_strm_f h,
       gep_z h 36 (by norm_num) (by norm_num), load_lo h, run_sub, run_add, store_lo h, hc,
       Bool.false_eq_true, ↓reduceIte, run_pure]
     rw [run_step_succ]
-    simp only [step, bb637, run_bind, gep_s h 3184 (by norm_num) (by norm_num), store_crc_f h,
+    simp only [bits_simp, run_bind, step, bb637,gep_s h 3184 (by norm_num) (by norm_num),
+      store_crc_f h,
       gep_s h 12 (by norm_num) (by norm_num), store_ch_f h, gep_s h 16 (by norm_num) (by norm_num),
       store_len_f h, gep_s h 1092 (by norm_num) (by norm_num), store_used_f h,
       gep_s h 64 (by norm_num) (by norm_num), store_k0_f h,
@@ -979,7 +997,7 @@ theorem exit_run (h : LayOk E.glob m L) (d0 : DSv) (z0 : ZSv) (out : List UInt8)
       gep_z h 24 (by norm_num) (by norm_num), storePtr_next h,
       gep_z h 32 (by norm_num) (by norm_num), store_avail h, run_pure]
     rw [run_step_succ]
-    simp only [step, bb652, run_pure]
+    simp only [bits_simp, step, bb652, run_pure]
 
 end fast
 

@@ -21,8 +21,8 @@ private theorem run_loadPtr {m : Mem} {obj : Obj} {b off : Nat} {p : Ptr}
     (loadPtr (.mem b off) 8).run m = .ok (p, m) := by
   have hsize : (off : Int) + 8 ≤ obj.bytes.size := by exact_mod_cast h.fits
   have halign : (off : Int) % 8 = 0 := by exact_mod_cast h.aligned
-  rw [loadPtr, run_bind, run_access hobj h.live (by omega) hsize halign]
-  simp only [Int.toNat_natCast, h.value, run_pure]
+  exact Bzip2.Bridge.run_loadPtr hobj h.live (by omega) hsize halign
+    (by simpa only [Int.toNat_natCast] using h.value)
 
 private theorem gep_field {m : Mem} {obj : Obj} {b off : Nat} {field : Int}
     (hobj : m[b]? = some obj) (h : Slot obj (off + field.toNat)) (hd : 0 ≤ field) :
@@ -62,15 +62,21 @@ theorem BZ2_bzCompressEnd_param_error (E : Env) {m : Mem} {arg : Ptr}
     (lifted E (fuel + 4) arg).run m = .ok (BitVec.ofInt 32 (-2), m) := by
   cases h with
   | nullStream =>
-    simp only [lifted, run_step_succ, step, bb, bb57, BEq.rfl, ↓reduceIte, run_pure]
+    simp only [lifted, run_step_succ, step, bb, bb57, run_bind,
+      run_ptrEq (usable_null m) (usable_null m),
+      BEq.rfl, bits_simp, Bits.run_branch, ↓reduceIte, run_pure]
   | nullState ho hp =>
     simp only [lifted, run_step_succ, Int.reduceToNat, step, bb, bb2, bb57, run_bind, run_pure,
-      beq_iff_eq, reduceCtorEq, ↓reduceIte,
+      run_ptrEq (usable_mem ho hp.live) (usable_null m), run_ptrEq (usable_null m) (usable_null m),
+      bits_simp, Bits.run_branch, beq_iff_eq, reduceCtorEq, ↓reduceIte,
       gep_field (field := 48) ho hp.toSlot (by decide),
-      run_loadPtr ho hp]
-  | wrongOwner ho hp hs hb hne =>
+      run_loadPtr ho hp, BEq.rfl]
+  | wrongOwner ho hp hs hb hu hne =>
     simp only [lifted, run_step_succ, Int.reduceToNat, step, bb, bb2, bb8, bb57, run_bind, run_pure,
-      beq_iff_eq, bne_iff_ne, reduceCtorEq, ↓reduceIte,
+      run_ptrEq (usable_mem ho hp.live) (usable_null m),
+      run_ptrEq (usable_mem hs hb.live) (usable_null m),
+      run_ptrNe hu (usable_mem ho hp.live),
+      bits_simp, Bits.run_branch, beq_iff_eq, bne_iff_ne, reduceCtorEq, ↓reduceIte,
       gep_field (field := 48) ho hp.toSlot (by decide),
       run_loadPtr ho hp, gep_base hs hb, run_loadPtr hs hb, ite_eq_left hne]
 
@@ -93,16 +99,21 @@ private theorem run_arr1 {target : Option Address}
     refine ⟨?_, hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb13, run_bind, run_pure,
       Allocator.release, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
-      bne_iff_ne, ne_eq, not_true_eq_false, Address.ptr,
-      gep_field (field := 24) ho hp.toSlot (by decide), run_loadPtr ho hp, workspacePtr]
+      Address.ptr,
+      run_ptrNe (usable_null s.memory) (usable_null s.memory), bits_simp, Bits.run_branch,
+      bne_self_eq_false,gep_field (field := 24) ho hp.toSlot (by decide), run_loadPtr ho hp,
+      workspacePtr]
   | some p =>
     have h := hfree p rfl
     obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
-    simp only [Address.ptr] at hcall
+    have hu : Usable s.memory (Address.ptr p) :=
+      callExt_args hcall (.ptr (Address.ptr p)) (by simp)
+    simp only [Address.ptr] at hcall hu
     refine ⟨?_, h.preserves hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb13, bb17, run_bind, run_pure,
       Layout.arg, Address.ptr, Option.isSome_some, ↓reduceIte, bne_iff_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, Option.elim_some, gep_field (field := 24) ho hp.toSlot (by decide),
+      not_false_eq_true, Option.elim_some, run_ptrNe hu (usable_null s.memory), bits_simp,
+      Bits.run_branch, gep_field (field := 24) ho hp.toSlot (by decide),
       run_loadPtr ho hp, gep_field (field := 64) hfo hf.toSlot (by decide), run_loadPtr hfo hf,
       gep_field (field := 72) hco hc.toSlot (by decide), run_loadPtr hco hc, workspacePtr,
       callInd, hcall]
@@ -119,16 +130,21 @@ private theorem run_arr2 {target : Option Address}
     refine ⟨?_, hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb25, run_bind, run_pure,
       Allocator.release, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
-      bne_iff_ne, ne_eq, not_true_eq_false, Address.ptr,
-      gep_field (field := 32) ho hp.toSlot (by decide), run_loadPtr ho hp, workspacePtr]
+      Address.ptr,
+      run_ptrNe (usable_null s.memory) (usable_null s.memory), bits_simp, Bits.run_branch,
+      bne_self_eq_false,gep_field (field := 32) ho hp.toSlot (by decide), run_loadPtr ho hp,
+      workspacePtr]
   | some p =>
     have h := hfree p rfl
     obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
-    simp only [Address.ptr] at hcall
+    have hu : Usable s.memory (Address.ptr p) :=
+      callExt_args hcall (.ptr (Address.ptr p)) (by simp)
+    simp only [Address.ptr] at hcall hu
     refine ⟨?_, h.preserves hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb25, bb29, run_bind, run_pure,
       Layout.arg, Address.ptr, Option.isSome_some, ↓reduceIte, bne_iff_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, Option.elim_some, gep_field (field := 32) ho hp.toSlot (by decide),
+      not_false_eq_true, Option.elim_some, run_ptrNe hu (usable_null s.memory), bits_simp,
+      Bits.run_branch, gep_field (field := 32) ho hp.toSlot (by decide),
       run_loadPtr ho hp, gep_field (field := 64) hfo hf.toSlot (by decide), run_loadPtr hfo hf,
       gep_field (field := 72) hco hc.toSlot (by decide), run_loadPtr hco hc, workspacePtr,
       callInd, hcall]
@@ -145,16 +161,21 @@ private theorem run_ftab {target : Option Address}
     refine ⟨?_, hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb37, run_bind, run_pure,
       Allocator.release, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
-      bne_iff_ne, ne_eq, not_true_eq_false, Address.ptr,
-      gep_field (field := 40) ho hp.toSlot (by decide), run_loadPtr ho hp, workspacePtr]
+      Address.ptr,
+      run_ptrNe (usable_null s.memory) (usable_null s.memory), bits_simp, Bits.run_branch,
+      bne_self_eq_false,gep_field (field := 40) ho hp.toSlot (by decide), run_loadPtr ho hp,
+      workspacePtr]
   | some p =>
     have h := hfree p rfl
     obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
-    simp only [Address.ptr] at hcall
+    have hu : Usable s.memory (Address.ptr p) :=
+      callExt_args hcall (.ptr (Address.ptr p)) (by simp)
+    simp only [Address.ptr] at hcall hu
     refine ⟨?_, h.preserves hin⟩
     simp only [freeSteps, run_step_succ, Int.reduceToNat, step, bb37, bb41, run_bind, run_pure,
       Layout.arg, Address.ptr, Option.isSome_some, ↓reduceIte, bne_iff_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, Option.elim_some, gep_field (field := 40) ho hp.toSlot (by decide),
+      not_false_eq_true, Option.elim_some, run_ptrNe hu (usable_null s.memory), bits_simp,
+      Bits.run_branch, gep_field (field := 40) ho hp.toSlot (by decide),
       run_loadPtr ho hp, gep_field (field := 64) hfo hf.toSlot (by decide), run_loadPtr hfo hf,
       gep_field (field := 72) hco hc.toSlot (by decide), run_loadPtr hco hc, workspacePtr,
       callInd, hcall]
@@ -174,6 +195,7 @@ private theorem run_finish (hp : ReadsPtr s.memory d.stream 48 d.state.ptr)
     gep_field (field := 72) hco hc.toSlot (by decide), run_loadPtr hco hc,
     gep_field (field := 48) ho hp.toSlot (by decide), run_loadPtr ho hp, callInd, hcall,
     gep_field (field := 48) hout hslot (by decide), store_state_null hout hw hslot]
+  rfl
 
 end Blocks
 
@@ -203,7 +225,10 @@ private theorem run_success (E : Env) {d : Layout} {a : Allocator} {s : Allocato
   simp only [lifted, run_step_succ, Int.reduceToNat, step, bb, bb2, bb8, Layout.arg, Address.ptr,
     run_bind, run_pure, beq_iff_eq, reduceCtorEq, ↓reduceIte,
     gep_field (field := 48) ho hp.toSlot (by decide), run_loadPtr ho hp, gep_base hs hb',
-    run_loadPtr hs hb', bne_iff_ne, ne_eq, not_true_eq_false]
+    run_loadPtr hs hb', run_ptrEq (usable_mem ho hp.live) (usable_null s.memory),
+    run_ptrEq (usable_mem hs hb'.live) (usable_null s.memory),
+    run_ptrNe (usable_mem ho hp.live) (usable_mem ho hp.live), bits_simp, Bits.run_branch,
+    bne_self_eq_false]
   exact r1.trans (r2.trans (r3.trans (run_finish extra h.finalState hfree.state hr3 h.clear)))
 
 private theorem view_release {a : Allocator} {s : AllocatorState} {p : Address}

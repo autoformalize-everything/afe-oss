@@ -44,35 +44,35 @@ open Bzip2.Bridge
 the values live into it. -/
 inductive Label where
   | bb (arg : Ptr)
-  | bb3 (arg : Ptr) (i : BitVec 32)
-  | bb5 (x_0 : BitVec 8)
+  | bb3 (arg : Ptr) (i : Bits 32)
+  | bb5 (x_0 : Bits 8)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) : M (Step Label (BitVec 8)) := do
-  let i ← E.call "fgetc" [.ptr arg] >>= Val.asInt 32
-  let i1 := (i == (BitVec.ofInt 32 (-1)))
-  if i1 then
-    pure (.jump (.bb5 (1 : BitVec 8)))
+def bb (E : Env) (arg : Ptr) : M (Step Label (Bits 8)) := do
+  let i ← callExt E "fgetc" [.ptr arg] >>= Val.asInt 32
+  let i1 := (Bits.eq i (Bits.ofBitVec (BitVec.ofInt 32 (-1))))
+  if (← i1.branch) then
+    pure (.jump (.bb5 (Bits.ofBitVec (1 : BitVec 8))))
   else
     pure (.jump (.bb3 arg i))
 
 /-- Block `bb3`. -/
-def bb3 (E : Env) (arg : Ptr) (i : BitVec 32) : M (Step Label (BitVec 8)) := do
-  let i4 ← E.call "ungetc" [.int 32 i, .ptr arg] >>= Val.asInt 32
-  pure (.jump (.bb5 (0 : BitVec 8)))
+def bb3 (E : Env) (arg : Ptr) (i : Bits 32) : M (Step Label (Bits 8)) := do
+  let i4 ← callExt E "ungetc" [.int 32 i, .ptr arg] >>= Val.asInt 32
+  pure (.jump (.bb5 (Bits.ofBitVec (0 : BitVec 8))))
 
 /-- Block `bb5`. -/
-def bb5 (E : Env) (x_0 : BitVec 8) : M (Step Label (BitVec 8)) := do
+def bb5 (E : Env) (x_0 : Bits 8) : M (Step Label (Bits 8)) := do
   pure (.ret x_0)
 
 /-- One block of `myfeof`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 8))
+def step (E : Env) : Label → M (Step Label (Bits 8))
   | .bb arg => bb E arg
   | .bb3 arg i => bb3 E arg i
   | .bb5 x_0 => bb5 E x_0
 
 /-- `myfeof`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (BitVec 8) :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) : M (Bits 8) :=
   Step.run (step E) fuel (.bb arg)
 
 /-- `myfeof` as `Env.call` calls it: the arguments and result as `Val`s. -/

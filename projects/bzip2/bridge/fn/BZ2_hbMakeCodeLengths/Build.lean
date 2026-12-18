@@ -34,32 +34,33 @@ theorem slt_516 (a : Nat) (h : a < 516) :
     (by omega)]
   simp [h]
 
-theorem run_gep_arr_nil {M : Mem} {b n : Nat} {f : Nat → Nat} (h : M[b]? = some (arr n f)) :
+theorem run_gep_arr_nil {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f)) :
     (gep (.mem b 0) []).run M = .ok (.mem b 0, M) := by
   rw [run_gep h rfl (by simp [inbounds])]
   simp
 
-theorem run_store_arr0 {M : Mem} {b n : Nat} {f : Nat → Nat} (h : M[b]? = some (arr n f))
+theorem run_store_arr0 {M : Mem} {b n : Nat} {f : Nat → Option Nat} (h : M[b]? = some (arr n f))
     (hn : 0 < n) (v : BitVec 32) :
-    (store v (.mem b 0) 16).run M = .ok ((), M.set! b (arr n (upd f 0 v.toNat))) := by
+    (store (Bits.ofBitVec v) (.mem b 0) 16).run M =
+      .ok ((), M.set! b (arr n (upd f 0 v.toNat))) := by
   rw [run_store h rfl rfl (by omega) (by rw [arr_size]; omega) (by omega)]
   have e : (0 : Int).toNat = 4 * 0 := by omega
   rw [e]
   unfold arr
   simp only
-  rw [store32_enc32 _ _ _ (by simpa using hn), ofFn_set! n f 0 _]
+  rw [store32_encW _ _ _ (by simpa using hn), ofFn_set! n f 0 _]
 
 section
 variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
 /-- `bb40` (`huffman.c:85-87`): `heap[0] = 0; weight[0] = 0; parent[0] = -2`. -/
-theorem blk40 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (fuel : Nat) :
+theorem blk40 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb40 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (0 + 1)) (BitVec.ofNat 32 0) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB (upd H 0 0) (upd W 0 0) (upd P 0 4294967294)) := by
-  simp only [run_step_succ, step, bb40, run_bind, run_pure, run_gep_arr_nil St_H,
+  simp only [bits_simp, run_bind, run_step_succ, step, bb40,run_pure, run_gep_arr_nil St_H,
     run_store_arr0 St_H (by omega), St_setH, run_gep_arr_nil St_W, run_store_arr0 St_W (by omega),
     St_setW, run_gep_arr_nil St_P, run_store_arr0 St_P (by omega), St_setP, toNat_zero32,
     toNat_minus_two32]
@@ -67,7 +68,7 @@ theorem blk40 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (fuel : Nat)
 
 /-- `bb44` and `bb46` (`huffman.c:89-92`): the next leaf `c + 1` gets parent `-1` and goes at
 the end of the heap. -/
-theorem blk46 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (c α : Nat) (hc : c + 1 ≤ α)
+theorem blk46 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : Nat) (hc : c + 1 ≤ α)
     (hα : α < 259) (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb44 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 c) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
@@ -77,15 +78,16 @@ theorem blk46 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (c α : Nat) (hc
         (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 (c + 1)))).run
         (St m lb ol LB (upd H (c + 1) (c + 1)) W (upd P (c + 1) 4294967295)) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [run_step_succ, step, bb44, bb46, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb44,
+    bb46,run_pure,
     sle_ofNat32 (c + 1) α (by omega) (by omega), hc, decide_true, ↓reduceIte,
     toInt_signExtend_ofNat32 (c + 1) (by omega), gepP_St (c + 1) (by omega),
     storeP_St (c + 1) (by omega), toNat_minus_one32, run_add_one32 c _ (by omega),
     gepH_St (c + 1) (by omega), storeH_St (c + 1) (by omega), toNat_ofNat32 (c + 1) (by omega),
-    loadH_St (c + 1) (by omega), upd_same]
+    loadH_St (c + 1) (by omega) (c + 1) (upd_same H (c + 1) (c + 1))]
 
 /-- `bb75` (`huffman.c:41`, `huffman.c:89`): the `UPHEAP`'s last write, and the next leaf. -/
-theorem blk75 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (c zz : Nat)
+theorem blk75 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (c zz : Nat)
     (hc : c + 1 + 1 < 2 ^ 31) (hz : zz < 260) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb75 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 (c + 1))
@@ -93,20 +95,20 @@ theorem blk75 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (c zz : Nat)
       (Step.run (step E) fuel (.bb44 (BitVec.ofNat 32 (c + 1 + 1)) (BitVec.ofNat 32 (c + 1)) a
         a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB (upd H zz (c + 1)) W P) := by
-  simp only [run_step_succ, step, bb75, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb75,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 (c + 1) (by omega), run_add_one32 (c + 1) _ (by omega)]
 
 /-- The loop that builds the heap (`huffman.c:89-93`), from leaf `c + 1` to its exit `bb80`:
 the Oracle's fold of `heapStep` over the leaves left. -/
-theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Nat) (wz : Array Nat) (α : Nat)
-    (hα : α ≤ 258) (hW : ∀ j, j ≤ α → W j = wz[j]!) (hwlt : ∀ j : Nat, wz[j]! < 2 ^ 31)
+theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Option Nat) (wz : Array Nat) (α : Nat)
+    (hα : α ≤ 258) (hW : ∀ j, j ≤ α → W j = some wz[j]!) (hwlt : ∀ j : Nat, wz[j]! < 2 ^ 31)
     (hw0 : wz[0]! = 0) :
-    ∀ r c (H P : Nat → Nat) (hh : Array Nat), c + r = α → hh.size = α + 2 → hh[0]! = 0 →
-      Small hh c α → (∀ j, j ≤ c → H j = hh[j]!) →
-      ∃ k ≤ 521 * r + 1, ∃ H' P' : Nat → Nat,
-        (∀ j, j ≤ α → H' j = ((List.range' (c + 1) r).foldl (heapStep wz) (c, hh)).2[j]!) ∧
-        (∀ j, c < j → j ≤ α → P' j = 4294967295) ∧ (∀ j, j ≤ c → P' j = P j) ∧
+    ∀ r c (H P : Nat → Option Nat) (hh : Array Nat), c + r = α → hh.size = α + 2 → hh[0]! = 0 →
+      Small hh c α → (∀ j, j ≤ c → H j = some hh[j]!) →
+      ∃ k ≤ 521 * r + 1, ∃ H' P' : Nat → Option Nat,
+        (∀ j, j ≤ α → H' j = some ((List.range' (c + 1) r).foldl (heapStep wz) (c, hh)).2[j]!) ∧
+        (∀ j, c < j → j ≤ α → P' j = some 4294967295) ∧ (∀ j, j ≤ c → P' j = P j) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb44 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 c)
           a (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
           (.mem (m.size + 2) 0))).run (St m lb ol LB H W P) =
@@ -122,7 +124,8 @@ theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Nat) (wz : Array Nat
       simp only [List.range'_zero, List.foldl_nil]
       exact hH j (by omega)
     · have hc' : ¬ c + 1 ≤ α := by omega
-      simp only [run_step_succ, step, bb44, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb44,
+        sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
         decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
       rw [show c = α by omega]
   | succ r ih =>
@@ -179,7 +182,7 @@ theorem build_loop (a : Ptr) (a16 : BitVec 32) (W : Nat → Nat) (wz : Array Nat
 
 /-- `bb80` and `bb83` (`huffman.c:98`): `nHeap < BZ_MAX_ALPHA_SIZE + 2` holds, the `AssertH` is
 not reached. -/
-theorem blk80 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (α : Nat) (hα : α < 260)
+theorem blk80 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (α : Nat) (hα : α < 260)
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb80 a (BitVec.ofNat 32 α) a16 (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 α))).run
@@ -188,13 +191,14 @@ theorem blk80 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (α : Nat) (hα 
         a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB H W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [run_step_succ, step, bb80, bb83, run_pure, slt_260 α hα, ↓reduceIte]
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb80, bb83, run_pure,
+    slt_260 α hα, ↓reduceIte]
 
 /-- **The merge loop** (`huffman.c:100-110`), from its head `bb84` to its exit `bb265`: the
 Oracle's loop of `mergeBody`, at most `r + 1` roots. -/
 theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat} :
-    ∀ r (b : MState) (H W P : Nat → Nat), b.2.2.1 ≤ r + 1 → MI α T w0 b → Rel H W P b →
-      ∃ k ≤ 4000 * r + 1, ∃ H' W' P' : Nat → Nat,
+    ∀ r (b : MState) (H W P : Nat → Option Nat), b.2.2.1 ≤ r + 1 → MI α T w0 b → Rel H W P b →
+      ∃ k ≤ 4000 * r + 1, ∃ H' W' P' : Nat → Option Nat,
         Rel H' W' P' (forIn (m := Id) Lean.Loop.mk b mergeBody) ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb84 (BitVec.ofNat 32 b.2.2.1)
           (BitVec.ofNat 32 b.2.1) a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
@@ -211,7 +215,8 @@ theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat}
     have hnl : b.2.2.1 < 2 ^ 31 := by omega
     rw [mloop_done b hn]
     refine ⟨1, by omega, H, W, P, hrel, fun fuel => ?_⟩
-    simp only [run_step_succ, step, bb84, slt_one32 b.2.2.1 hnl, hn, decide_false,
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb84,
+      slt_one32 b.2.2.1 hnl, hn, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ r ih =>
     intro b H W P hb hmi hrel
@@ -232,7 +237,8 @@ theorem merge_loop (a : Ptr) (a15 a16 : BitVec 32) {α T : Nat} {w0 : Array Nat}
     · have hnl : b.2.2.1 < 2 ^ 31 := by omega
       rw [mloop_done b hn]
       refine ⟨1, by omega, H, W, P, hrel, fun fuel => ?_⟩
-      simp only [run_step_succ, step, bb84, slt_one32 b.2.2.1 hnl, hn, decide_false,
+      simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb84,
+        slt_one32 b.2.2.1 hnl, hn, decide_false,
         Bool.false_eq_true, ↓reduceIte, run_pure]
 
 end

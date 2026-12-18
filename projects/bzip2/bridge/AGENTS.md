@@ -46,7 +46,7 @@ task.
 | `bridge/Bzip2/Bridge/Lifted/Globals.lean` | every global of libbz2 (CRC table, `BZ2_rNums`, strings), generated. |
 | `bridge/Bzip2/Bridge/Lifted/Library.lean` | all 64 functions linked through an `Env` (`Library.link`), generated. |
 | `bridge/tools/lift_llvm.py` | the lifter. |
-| `bridge/tests/` | the differential test: the lifted library run in Lean against the C library. |
+| `bridge/tests/` | `Rules.lean`: a case for each rule of the semantics; `DeadOwner.lean`: the UB the rules found in the library (`trial/bugs.toml`), on the four functions that have it; the differential test: the lifted library run in Lean against the C library. |
 | `oracle/`, `proofs/`, `spec/` | the Lean Oracle, `Oracle ⊑ Spec` proofs, the Spec. |
 
 ## Commands
@@ -60,7 +60,7 @@ All in the image (`afe-bzip2-bridge:dev`), from `projects/bzip2`, after
 | `bridge/check-task.sh <f>` | the task's check: what the reviewer and the trial run. It must pass. |
 | `python3 bridge/tools/lift_llvm.py <f> --check` | is `Lifted.lean` what the lifter generates? |
 | `lake env lean bridge/build/scratch.lean` | try something; `bridge/build/` is not committed |
-| `bridge/verify.sh` | the whole track (all records, the differential test); slow, not needed for a task |
+| `bridge/verify.sh` | the whole track (all records, the rules' tests, the differential test); slow, not needed for a task |
 
 A cold build of a small function's directory takes a few seconds; `Bzip2.Proofs.*` and
 Mathlib come prebuilt or are built once. `BZ2_decompress`'s `Lifted.lean` alone takes about a
@@ -83,20 +83,28 @@ minute, `sendMTFValues`'s a minute and a half.
 - `entry E fuel : List Val → M Val`: the same with arguments and result as `Val`s; this is what
   `Env.call` runs for `<f>` in the linked library.
 
-What the operations mean (`Semantics.lean`):
-- **Values:** `iN` is `BitVec N`, `i1` is `Bool`, every pointer is `Ptr` (`.null`,
-  `.mem obj off` with a byte offset, `.fn name`).
-- **Memory:** an array of objects (`Obj`), each an array of `Byte`s (`.val v`, `.frag p i` for
-  a stored pointer's bytes, `.undef`), with a kind, `live` and `writable`. Integers are
-  little-endian.
+What the operations mean (`Semantics.lean`; the rules, in `README.md`, "The semantics"):
+- **Values:** `iN` is `Bits N` (`i1` too): a value, a mask of its defined bits and a tag.
+  `Bits.ofBitVec v`, written `↑v`, is the fully defined `Bits N` of a `BitVec N`, and Lean
+  inserts it where a `Bits N` is expected, so a theorem can say `(BitVec.ofNat 32 n)` for a
+  label argument or a result. Every pointer is `Ptr` (`.null`, `.mem obj off` with a byte offset,
+  `.fn name`, and `.noprov` and `.invalid`, which can only be copied).
+- **Memory.** An `Obj` has bytes, a kind, `live` and `writable`. A `Byte` is `.val` (defined),
+  `.part` (masked), `.undef`, `.address` (a byte of a tagged address integer) or `.frag` (a pointer
+  fragment). Integers are little-endian. New stack and heap objects start all `.undef`.
+  Loads and stores preserve masks. An integer load rejects pointer fragments. A raw `Byte`
+  can carry them unchanged from `loadByte` to `storeByte`.
 - **Accesses:** `gep p [offsets]` adds byte offsets the lifter computed from the types; struct
-  fields are constants, array indices `i.toInt * size`. `load w p align`, `store v p align`,
-  `loadPtr`, `storePtr` check liveness, bounds and alignment.
-- **Calls:** `E.call "g" [args]` for every call, library and external alike. You never see a
-  callee's code, only what you assume of `E.call "g"`. `callInd E fp args` goes through a
-  function pointer (`bzalloc`, `bzfree`). `E.glob "name"` is a global's address (`file.c:name`
-  for a file's private one). `E.arb` gives `undef` operands their value, and `E.junk` gives the
-  bytes of a new `alloca`.
+  fields are constants, array indices `i.index * size` (`index` is UB for an undefined bit).
+  `load w p align`, `store v p align`, `loadPtr`, `storePtr`, `loadByte` (an `i8` load that is
+  only copied) check liveness, bounds and alignment.
+- **Calls:** `E.call "g" [args]` for every library call. You never see a callee's code, only what
+  you assume of `E.call "g"`. A call of an external function (`malloc`, `free`, `fprintf`, ...)
+  or through a function pointer (`bzalloc`, `bzfree`: `callInd E fp args`) is `callExt E "g"
+  args`, which first checks that no argument has an undefined bit and that a pointer argument is
+  usable (live, valid): a theorem about such a function assumes that of its arguments (`Usable m
+  p`). `E.glob "name"` is a global's address (`file.c:name` for a file's private one). `E.arb`
+  gives `undef` operands their value (no bit of it is defined).
 
 UB is `Stop.ub msg`, running out of fuel `Stop.fuel`, `exit` is `Stop.exit`.
 
@@ -185,7 +193,17 @@ Pitfalls:
 - `simp` turns `Array.set!` into `setIfInBounds`: rewrite with `getElem!_set!` (or
   `Ops.get!_set!`) first.
 - `(0 : BitVec 32)` in the lifted code is not syntactically `BitVec.ofNat 32 0`: rewrite with
-  `zero32` first.
+  `zero32` first. In a statement, write a label argument or a result that is a numeral with its
+  type, `(0 : BitVec 32)`: a bare `0` where a `Bits 32` is expected is `OfNat`'s, which no
+  `rw` or `simp` lemma matches.
+- A value is `Bits.ofBitVec v` in every `store` and `.ok (↑v, m')`: the lemmas of `Ops.lean`
+  (`run_load`, `run_store`, `run_add`, ...) are stated that way. `simp only [bits_simp, ...]`
+  (the `bits_simp` attribute collects the lemmas about `and`, `or`, `signExtend`, `slt`, ... of
+  `Bits.ofBitVec`) steps through a block; add `Bits.run_branch`, `Bits.run_index`,
+  `Bits.run_switch`, `Bits.run_select` and `run_bind` for the branches, indices and selects.
+- A load of memory the function wrote itself needs the proof that every word it reads was
+  written: model an array of words as `Nat → Option Nat` (`some v`: stored; `none`: four
+  undefined bytes), as `BZ2_hbMakeCodeLengths/Mem.lean` does for its three local arrays.
 - A `gep` result is `.mem b (o + ds.sum)`: state it in the form you will load from, e.g.
   `.mem cb ((j : Int) * 4)`, and prove the lemma with `simp`.
 - A struct field is a constant byte offset (`gep arg [51640]`); the IR in the header says which

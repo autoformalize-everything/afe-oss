@@ -70,6 +70,13 @@ Pitfalls met:
   the next `load`/`store` lemma expects (`.mem cb ((j : Int) * 4)`), and let `simp` prove it.
 - A `store` lemma's memory is `m.set! b { obj with bytes := writeBytes … }`, with the `obj`
   the memory held. With `mk`, `mk_set` folds it back.
-- In `Lifted.lean`, comparisons are `Bool`s (`let i := (BitVec.sle x y)`, `if i then …`).
-  Rewrite them to `decide (…)` with the `slt_ofNat32`-style facts, then `decide_true`/`decide_false`
-  and `↓reduceIte`.
+- In `Lifted.lean`, a comparison is `Bits.sle x y`, a one-bit value, and the branch is
+  `if (← i.branch) then …`. With both operands `Bits.ofBitVec`, the `bits_simp` lemmas make it
+  `Bits.ofBool (BitVec.sle x y)` and `Bits.run_branch` the `Bool`; rewrite that to `decide (…)`
+  with the `slt_ofNat32`-style facts, then `decide_true`/`decide_false` and `↓reduceIte`.
+- Every value in a statement is a `BitVec` that Lean coerces to `Bits.ofBitVec`, so a numeral
+  is `(0 : BitVec 32)`, not `0`, and a sum is `(a + 1 : BitVec 32)`: otherwise the instance
+  that Lean finds for `Bits` is not the one in the lifted code.
+- Memory a function has not written is undefined: a word array it fills in is `Nat → Option Nat`
+  (`none` before the store), and a load lemma takes the hypothesis `H j = some v`
+  (`BZ2_hbMakeCodeLengths/Mem.lean`: `arr`, `loadH_St`).

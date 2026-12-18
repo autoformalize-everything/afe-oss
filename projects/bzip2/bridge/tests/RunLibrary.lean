@@ -17,13 +17,11 @@ def gs : List Global := Globals.all
 
 def glob : String → Ptr := globalAddr gs fun _ => .null
 
-/-- The C library: `malloc` (whose new bytes are all `0xAA`), `free`, `exit`. -/
+/-- The C library: `malloc` (whose new bytes have no defined bit), `free`, `exit`. -/
 def base : Env where
   glob := glob
-  call := Libc.ext (fun _ _ => 0xAA) fun f _ => ub s!"external {f} called"
-  addr := fun b => BitVec.ofNat 64 (4096 * (b + 1))
-  arb := fun _ => 0
-  junk := fun _ _ => 0xAA
+  call := Libc.ext fun f _ => ub s!"external {f} called"
+  arb := fun _ => 0xAA
 
 /-- `Library.link base`, with the name of each function a UB passes through added to its
 message. -/
@@ -61,10 +59,22 @@ def inputs : List (String × List Nat) :=
 
 def hex (bs : List Byte) : String :=
   String.intercalate "" (bs.map fun
-    | .val v => let s := String.ofList (Nat.toDigits 16 v.toNat); if s.length < 2 then "0" ++ s else s
+    | .val v =>
+      let s := String.ofList (Nat.toDigits 16 v.toNat)
+      if s.length < 2 then "0" ++ s else s
     | _ => "??")
 
 def fuel : Nat := 100000000
+
+/-- The outputs of a public function reach code outside the library (this test): its result, the
+length it wrote and the bytes of the buffer up to it must be fully defined (`handBackVal`,
+`handBack`: UB on an undefined bit). Returns the length. -/
+def handBackOutputs (res : Val) (dst dlen : Ptr) : M Nat := do
+  handBackVal res
+  handBack dlen 4
+  let n := (← load 32 dlen 4).val.toNat
+  handBack dst n
+  pure n
 
 /-- Compress `input` at block size 1; the status, then the stream. -/
 def compress (input : List Nat) : M (BitVec 32 × List Byte) := do
@@ -73,13 +83,14 @@ def compress (input : List Nat) : M (BitVec 32 × List Byte) := do
   let dst ← object (List.replicate cap .undef)
   let dlen ← object (encode 32 (BitVec.ofNat 32 cap))
   let E := env fuel
-  let r ← E.call "BZ2_bzBuffToBuffCompress"
+  let res ← E.call "BZ2_bzBuffToBuffCompress"
     [.ptr dst, .ptr dlen, .ptr src, .int 32 (BitVec.ofNat 32 input.length), .int 32 1,
-     .int 32 0, .int 32 0] >>= Val.asInt 32
-  let n ← load 32 dlen 4
+     .int 32 0, .int 32 0]
+  let n ← handBackOutputs res dst dlen
+  let r := (← res.asInt 32).val
   let .mem b _ := dst | ub "no"
   let m ← get
-  pure (r, (m[b]!.bytes.toList.take n.toNat))
+  pure (r, (m[b]!.bytes.toList.take n))
 
 /-- Compress, then decompress with the lifted decompressor; the status and the output. -/
 def roundTrip (input : List Nat) : M (BitVec 32 × BitVec 32 × List Byte × List Byte) := do
@@ -89,13 +100,13 @@ def roundTrip (input : List Nat) : M (BitVec 32 × BitVec 32 × List Byte × Lis
   let dst ← object (List.replicate cap .undef)
   let dlen ← object (encode 32 (BitVec.ofNat 32 cap))
   let E := env fuel
-  let r2 ← E.call "BZ2_bzBuffToBuffDecompress"
-    [.ptr dst, .ptr dlen, .ptr src, .int 32 (BitVec.ofNat 32 z.length), .int 32 0,
-     .int 32 0] >>= Val.asInt 32
-  let n ← load 32 dlen 4
+  let res ← E.call "BZ2_bzBuffToBuffDecompress"
+    [.ptr dst, .ptr dlen, .ptr src, .int 32 (BitVec.ofNat 32 z.length), .int 32 0, .int 32 0]
+  let n ← handBackOutputs res dst dlen
+  let r2 := (← res.asInt 32).val
   let .mem b _ := dst | ub "no"
   let m ← get
-  pure (r1, r2, z, m[b]!.bytes.toList.take n.toNat)
+  pure (r1, r2, z, m[b]!.bytes.toList.take n)
 
 def report (name : String) (input : List Nat) : IO Unit := do
   match (roundTrip input).run (globalMem gs fun _ => .null) with

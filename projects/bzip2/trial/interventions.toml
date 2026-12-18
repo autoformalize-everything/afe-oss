@@ -109,3 +109,11 @@ by = "fleet"
 hours = 1.5
 what = "setup task bzip2/toolchain/vst-goto: no goto library. Proved in Rocq that VST's semax_body is false for a function with one forward goto to a label at its end (vst/goto/refutation): VST's triple must hold inside any running function, and in one without the label a goto is stuck. Task reported as spec_broken"
 measured = false
+
+[[intervention]]
+track = "bridge"
+round = "M1"
+by = "fleet"
+hours = 2
+what = "Setup for bzip2/toolchain/bridge-strict-memory. Added per-bit definedness, allocation bounds, object lifetimes, pointer provenance and checks at external calls and public returns. Regenerated the lifted library, repaired all 11 proofs at their existing levels and checked examples for the three contracts that require usable pointers. Added paired rule tests and verified defined outputs against the five differential inputs. The rules found one UB in libbz2, which C11 has too: the owner check at bzlib.c:414, 474, 815 and 868 compares a dead pointer (bugs.toml bzip2-owner-check-dangling-pointer)."
+measured = false

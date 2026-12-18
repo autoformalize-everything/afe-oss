@@ -51,44 +51,45 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_indexIntoF`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : BitVec 32) (arg3 : Ptr)
-  | bb4 (x_01 : BitVec 32) (x_0 : BitVec 32) (arg : BitVec 32) (arg3 : Ptr)
-  | bb16 (i5__01 : BitVec 32)
+  | bb (arg : Bits 32) (arg3 : Ptr)
+  | bb4 (x_01 : Bits 32) (x_0 : Bits 32) (arg : Bits 32) (arg3 : Ptr)
+  | bb16 (i5__01 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : BitVec 32) (arg3 : Ptr) : M (Step Label (BitVec 32)) := do
-  pure (.jump (.bb4 (0 : BitVec 32) (256 : BitVec 32) arg arg3))
+def bb (E : Env) (arg : Bits 32) (arg3 : Ptr) : M (Step Label (Bits 32)) := do
+  pure (.jump (.bb4 (Bits.ofBitVec (0 : BitVec 32)) (Bits.ofBitVec (256 : BitVec 32)) arg arg3))
 
 /-- Block `bb4`. -/
-def bb4 (E : Env) (x_01 : BitVec 32) (x_0 : BitVec 32) (arg : BitVec 32) (arg3 : Ptr)
-    : M (Step Label (BitVec 32)) := do
+def bb4 (E : Env) (x_01 : Bits 32) (x_0 : Bits 32) (arg : Bits 32) (arg3 : Ptr)
+    : M (Step Label (Bits 32)) := do
   let i ← add true false x_01 x_0
-  let i5 ← ashr i (1 : BitVec 32)
+  let i5 ← ashr i (Bits.ofBitVec (1 : BitVec 32))
   let i6 := (i5.signExtend 64)
-  let i7 ← gep arg3 [i6.toInt * 4]
+  let i7_ix0 ← i6.index
+  let i7 ← gep arg3 [i7_ix0 * 4]
   let i8 ← load 32 i7 4
-  let i9 := (BitVec.sle i8 arg)
-  let i5__01 := (if i9 then i5 else x_01)
-  let x_0_i5 := (if i9 then x_0 else i5)
+  let i9 := (Bits.sle i8 arg)
+  let i5__01 ← Bits.select i9 i5 x_01
+  let x_0_i5 ← Bits.select i9 x_0 i5
   let i14 ← sub true false x_0_i5 i5__01
-  let i15 := (i14 != (1 : BitVec 32))
-  if i15 then
-    pure (.jump (.bb4 i5__01 x_0_i5 arg arg3))
+  let i15 := (Bits.ne i14 (Bits.ofBitVec (1 : BitVec 32)))
+  if (← i15.branch) then
+    pure (.jump (.bb4 (Bits.phi i5__01) (Bits.phi x_0_i5) arg arg3))
   else
     pure (.jump (.bb16 i5__01))
 
 /-- Block `bb16`. -/
-def bb16 (E : Env) (i5__01 : BitVec 32) : M (Step Label (BitVec 32)) := do
+def bb16 (E : Env) (i5__01 : Bits 32) : M (Step Label (Bits 32)) := do
   pure (.ret i5__01)
 
 /-- One block of `BZ2_indexIntoF`. -/
-def step (E : Env) : Label → M (Step Label (BitVec 32))
+def step (E : Env) : Label → M (Step Label (Bits 32))
   | .bb arg arg3 => bb E arg arg3
   | .bb4 x_01 x_0 arg arg3 => bb4 E x_01 x_0 arg arg3
   | .bb16 i5__01 => bb16 E i5__01
 
 /-- `BZ2_indexIntoF`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : BitVec 32) (arg3 : Ptr) : M (BitVec 32) :=
+def lifted (E : Env) (fuel : Nat) (arg : Bits 32) (arg3 : Ptr) : M (Bits 32) :=
   Step.run (step E) fuel (.bb arg arg3)
 
 /-- `BZ2_indexIntoF` as `Env.call` calls it: the arguments and result as `Val`s. -/

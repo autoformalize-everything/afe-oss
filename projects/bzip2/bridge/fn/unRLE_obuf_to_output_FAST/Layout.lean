@@ -464,6 +464,20 @@ theorem load_s8 (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : Disj d
     cur_read_s h ds zs out c 1 hc]
   rw [show (1 : Nat) = [Byte.val v].length from rfl, e, decode8_val]
 
+/-- `loadByte` (an `i8` load that is only copied) of an 8-bit field of the `DState`. -/
+theorem loadByte_s8 (h : LayOk glob m L) {ds : List (Nat × List Byte)} (hd : Disj ds) {c : Nat}
+    {v : BitVec 8} (hm : (c, [Byte.val v]) ∈ ds) (hc : c + 1 ≤ 64084) {a : Nat}
+    (ha : (L.so + c) % a = 0) (zs : List (Nat × List Byte)) (out : List UInt8) :
+    (loadByte (.mem L.sb ((L.so : Int) + (c : Int))) a).run (cur m L ds zs out) =
+      .ok (.val v, cur m L ds zs out) := by
+  have := h.s_size
+  apply run_loadByte (cur_obj h.s_obj L ds zs out) h.s_live (by omega) (by simp; omega)
+    (by exact_mod_cast ha)
+  have e := readBytes_put_field L.os.bytes L.so ds hd c [Byte.val v] hm (by simp; omega)
+  rw [show ((L.so : Int) + (c : Int)).toNat = L.so + c by omega,
+    cur_read_s h ds zs out c 1 hc]
+  rw [show (1 : Nat) = [Byte.val v].length from rfl, e]
+
 /-- An 8-bit field of the `DState` that `ds` does not cover. -/
 theorem load_s8_ro (h : LayOk glob m L) {ds : List (Nat × List Byte)} {c : Nat}
     (hout : ∀ f ∈ ds, f.1 + f.2.length ≤ c ∨ c + 1 ≤ f.1) (hc : c + 1 ≤ 64084) {a : Nat}
@@ -613,7 +627,7 @@ theorem gep_out (h : LayOk glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
 /-- Append `x` to the output (`bzlib.c:547`, `bzlib.c:615`, `bzlib.c:626`). -/
 theorem store_out (h : LayOk glob m L) (out : List UInt8)
     (hn : L.oo + out.length < L.limit) (x : UInt8) (ds zs : List (Nat × List Byte)) :
-    (store x.toBitVec (np L out.length) 1).run (cur m L ds zs out) =
+    (store (Bits.ofBitVec x.toBitVec) (np L out.length) 1).run (cur m L ds zs out) =
       .ok ((), cur m L ds zs (out ++ [x])) := by
   have hb : L.oo < L.limit := by omega
   have := h.b_size hb

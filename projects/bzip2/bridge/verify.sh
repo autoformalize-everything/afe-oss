@@ -3,8 +3,11 @@
 #   1. the shared library (Semantics, Link, Proofs/) builds with no warning;
 #   2. the globals and the linked library (Lifted/) are what the lifter generates now, and build;
 #   3. bridge/check-task.sh passes for every function that has a results record;
-#   4. the differential test: the lifted library, run in Lean, compresses and decompresses like
-#      the C library (tests/run-library.sh; skipped with BRIDGE_SKIP_RUN=1).
+#   4. the tests of the semantics' rules: for each rule of the strict memory model, a case where
+#      it fires and the nearest case where it does not (tests/run-rules.sh);
+#   5. the differential test: the lifted library, run in Lean, compresses and decompresses like
+#      the C library, with no UB and fully defined output (tests/run-library.sh; skipped with
+#      BRIDGE_SKIP_RUN=1).
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p bridge/build
@@ -36,6 +39,9 @@ for rec in bridge/results/*.toml; do
 done
 echo "bridge: check-task: $n functions${bad:+, failed:$bad}"
 grep -h '^level' bridge/results/*.toml | sort | uniq -c | sed 's/^/bridge: /'
+
+sh bridge/tests/run-rules.sh > bridge/build/run-rules.log 2>&1 \
+  || { cat bridge/build/run-rules.log; fail=1; }
 
 if [ "${BRIDGE_SKIP_RUN:-0}" != 1 ]; then
   sh bridge/tests/run-library.sh > bridge/build/run-library.log 2>&1 \

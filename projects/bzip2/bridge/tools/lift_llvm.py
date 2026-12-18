@@ -19,6 +19,13 @@ and writes bridge/fn/FUNC/Lifted.lean (module `fn.FUNC.Lifted`, namespace
 * `step`, the dispatch, and `lifted E fuel args`, which runs from the entry block;
 * `entry E fuel vals`, the same with the arguments as `Val`s, as `Env.call` takes them.
 
+Integers are `Bits N` (a value, the mask of its defined bits, a tag; `i1` included); an operation
+that has UB on an undefined bit (a branch, a `select`, a `getelementptr` index, a `switch`) is
+monadic, and so is a comparison of pointers, a call of an external function and a call through a
+pointer (`Semantics.lean`). The lifter tells the semantics what it cannot know from the values:
+which calls are external (not one of the library's functions), which `i8` loads only copy their
+value (`loadByte`), and which values flow through a phi.
+
 `--all` also writes bridge/Bzip2/Bridge/Lifted/Globals.lean (every global of the seven objects
 of libbz2: tables, strings) and bridge/Bzip2/Bridge/Lifted/Library.lean (the functions linked
 to each other through an `Env`).
@@ -61,7 +68,10 @@ LEAN_RESERVED = {
     "namespace", "section", "variable", "universe", "import", "deriving", "inductive", "class",
     "abbrev", "example", "set_option", "local", "private", "protected", "partial", "this",
     "Type", "Prop", "Sort", "true", "false", "load", "store", "gep", "add", "sub", "mul", "shl",
-    "lshr", "ashr", "ub", "memset", "alloca", "frame", "args", "r",
+    "lshr", "ashr", "ub", "memset", "memcpy", "alloca", "frame", "args", "r", "select", "udiv",
+    "urem", "sdiv", "srem", "ptrEq", "ptrNe", "ptrLt", "ptrLe", "ptrtoint", "inttoptr", "callExt",
+    "callInd", "loadByte", "loadPtr", "storePtr", "sitofp32", "uitofp32", "sitofp64", "uitofp64",
+    "Bits", "Val", "Ptr", "Byte",
 }
 
 
@@ -776,16 +786,42 @@ def ident(name: str) -> str:
     return s
 
 
+def copy_only_loads(f: Func) -> set[str]:
+    """The `i8` loads whose value is only ever stored (as the value stored, not as the address):
+    they may load a byte of a stored pointer, which the store then puts back (`loadByte`); every
+    other `i8` load is an integer load (UB on a pointer's byte)."""
+    uses: dict[str, list[str]] = {}
+    for b in f.blocks:
+        for ins in b.phis:
+            for v, _ in ins.extra["incoming"]:
+                for r in regs(v):
+                    uses.setdefault(r, []).append("phi")
+        for ins in b.body + ([b.term] if b.term else []):
+            for k, (_, v) in enumerate(ins.args):
+                for r in regs(v):
+                    uses.setdefault(r, []).append("stored" if ins.op == "store" and k == 0 else ins.op)
+    return {i.dest for b in f.blocks for i in b.body
+            if i.op == "load" and i.ty == ("int", 8) and i.dest and uses.get(i.dest)
+            and all(u == "stored" for u in uses[i.dest])}
+
+
+def library_functions() -> set[str]:
+    """The names of the library's 64 functions: a call of any other function is external."""
+    return {fn for fn, _ in targets()}
+
+
 def lean_ty(t) -> str:
     k = t[0]
+    if k == "byte":
+        return "Byte"
     if k == "int":
-        return "Bool" if t[1] == 1 else f"BitVec {t[1]}"
+        return f"Bits {t[1]}"
     if k == "ptr":
         return "Ptr"
     if k == "float":
-        return "Float32"
+        return "Bits 32"
     if k == "double":
-        return "Float"
+        return "Bits 64"
     if k == "void":
         return "Unit"
     raise LiftError(f"type of a value not modelled: {tstr(t)}")
@@ -794,6 +830,8 @@ def lean_ty(t) -> str:
 class Emitter:
     def __init__(self, mod: Module, f: Func, fn_index: dict[str, Module]):
         self.mod, self.f, self.fn_index = mod, f, fn_index
+        self.pre: list[tuple[str, str]] = []  # (name, monadic expression) to bind before the instruction
+        self.copy_only = copy_only_loads(f)
 
     def glob(self, name: str) -> str:
         if name in self.mod.fn_names:
@@ -811,23 +849,26 @@ class Emitter:
         if k == "bool":
             if ty != ("int", 1):
                 raise LiftError(f"boolean constant of type {tstr(ty)}")
-            return "true" if v[1] else "false"
+            return "(Bits.ofBool true)" if v[1] else "(Bits.ofBool false)"
         if k == "int":
             if ty == ("int", 1):
-                return "true" if v[1] else "false"
+                return "(Bits.ofBool true)" if v[1] else "(Bits.ofBool false)"
             if ty[0] != "int":
                 raise LiftError(f"integer constant of type {tstr(ty)}")
-            return f"({v[1]} : BitVec {ty[1]})" if v[1] >= 0 else f"(BitVec.ofInt {ty[1]} ({v[1]}))"
+            if v[1] >= 0:
+                return f"(Bits.ofBitVec ({v[1]} : BitVec {ty[1]}))"
+            return f"(Bits.ofBitVec (BitVec.ofInt {ty[1]} ({v[1]})))"
         if k == "null":
             return "Ptr.null"
         if k == "undef":
-            if ty[0] == "int" and ty[1] > 1:
-                return f"(E.arb {ty[1]})"
+            if ty[0] == "int":
+                return f"(Bits.undef (E.arb {ty[1]}))"
             raise LiftError(f"undef of type {tstr(ty)}")
         if k == "float":
             if not isinstance(v[1], float):
                 raise LiftError(f"hexadecimal float constant {v[1]}")
-            return f"({v[1]!r} : {lean_ty(ty)})"
+            fn = "ofFloat32" if ty == ("float",) else "ofFloat"
+            return f"(Bits.{fn} {v[1]!r})"
         if k == "gepc":
             _, st, base, idx, inb = v
             if base[0] != "glob" or any(x[0] != "int" for _, x in idx):
@@ -843,8 +884,15 @@ class Emitter:
             return self.glob(base[1])
         raise LiftError(f"operand not modelled: {v}")
 
-    def offsets(self, src, idx) -> tuple[list[str], object]:
-        """The byte offset each index of a getelementptr adds, as Lean `Int` expressions."""
+    def bitvec(self, ty, v) -> str:
+        """An integer constant as a Lean `BitVec`."""
+        if v[0] != "int" or ty[0] != "int":
+            raise LiftError(f"switch case {v}")
+        return f"({v[1]} : BitVec {ty[1]})" if v[1] >= 0 else f"(BitVec.ofInt {ty[1]} ({v[1]}))"
+
+    def offsets(self, src, idx, dest: str | None = None) -> tuple[list[str], object]:
+        """The byte offset each index of a getelementptr adds, as Lean `Int` expressions. A
+        variable index is bound first (`Bits.index`: UB if a bit of it is undefined)."""
         out = []
         size = self.mod.size_align(src)[0]
         t = src
@@ -866,8 +914,9 @@ class Emitter:
             elif iv[0] == "reg":
                 if it[0] != "int":
                     raise LiftError("getelementptr index type")
-                term = f"{ident(iv[1])}.toInt"
-                out.append(term if size == 1 else f"{term} * {size}")
+                name = f"{ident(dest)}_ix{n}" if dest else f"ix{n}"
+                self.pre.append((name, f"{ident(iv[1])}.index"))
+                out.append(name if size == 1 else f"{name} * {size}")
             else:
                 raise LiftError(f"getelementptr index {iv}")
         return out, t
@@ -876,7 +925,7 @@ class Emitter:
         """The `Val` of a Lean value of IR type `ty`."""
         k = ty[0]
         if k == "int":
-            return f"Val.ofBool {x}" if ty[1] == 1 else f".int {ty[1]} {x}"
+            return f".int {ty[1]} {x}"
         if k == "ptr":
             return f".ptr {x}"
         if k == "float":
@@ -888,7 +937,7 @@ class Emitter:
     def from_val(self, ty) -> str:
         k = ty[0]
         if k == "int":
-            return "Val.asBool" if ty[1] == 1 else f"Val.asInt {ty[1]}"
+            return f"Val.asInt {ty[1]}"
         if k == "ptr":
             return "Val.asPtr"
         if k == "float":
@@ -906,18 +955,20 @@ class Emitter:
             a, b = o(at, av), o(at, bv)
             pred = ins.extra["pred"]
             if at[0] == "ptr":
-                if pred not in ("eq", "ne"):
-                    raise LiftError(f"pointer comparison {pred}: {ins.text}")
-                return False, f"({a} {'==' if pred == 'eq' else '!='} {b})"
-            if at == ("int", 1):
-                if pred not in ("eq", "ne"):
-                    raise LiftError(f"i1 comparison {pred}: {ins.text}")
-                return False, f"({a} {'==' if pred == 'eq' else '!='} {b})"
-            table = {"eq": f"({a} == {b})", "ne": f"({a} != {b})", "slt": f"(BitVec.slt {a} {b})",
-                     "sle": f"(BitVec.sle {a} {b})", "sgt": f"(BitVec.slt {b} {a})",
-                     "sge": f"(BitVec.sle {b} {a})", "ult": f"(BitVec.ult {a} {b})",
-                     "ule": f"(BitVec.ule {a} {b})", "ugt": f"(BitVec.ult {b} {a})",
-                     "uge": f"(BitVec.ule {b} {a})"}
+                # a comparison of pointers: monadic (a dead pointer, one without provenance or an
+                # invalid one may only be copied), and a relational one needs one object
+                table = {"eq": f"ptrEq {a} {b}", "ne": f"ptrNe {a} {b}", "slt": f"ptrLt {a} {b}",
+                         "ult": f"ptrLt {a} {b}", "sle": f"ptrLe {a} {b}", "ule": f"ptrLe {a} {b}",
+                         "sgt": f"ptrLt {b} {a}", "ugt": f"ptrLt {b} {a}", "sge": f"ptrLe {b} {a}",
+                         "uge": f"ptrLe {b} {a}"}
+                if pred not in table:
+                    raise LiftError(f"icmp predicate {pred}")
+                return True, table[pred]
+            table = {"eq": f"(Bits.eq {a} {b})", "ne": f"(Bits.ne {a} {b})",
+                     "slt": f"(Bits.slt {a} {b})", "sle": f"(Bits.sle {a} {b})",
+                     "sgt": f"(Bits.slt {b} {a})", "sge": f"(Bits.sle {b} {a})",
+                     "ult": f"(Bits.ult {a} {b})", "ule": f"(Bits.ule {a} {b})",
+                     "ugt": f"(Bits.ult {b} {a})", "uge": f"(Bits.ule {b} {a})"}
             if pred not in table:
                 raise LiftError(f"icmp predicate {pred}")
             return False, table[pred]
@@ -932,59 +983,54 @@ class Emitter:
                 if at == ("int", 1):
                     raise LiftError(f"{op} on i1: {ins.text}")
                 return True, f"{op} {a} {b}"
-            if at == ("int", 1):
-                return False, {"and": f"({a} && {b})", "or": f"({a} || {b})", "xor": f"(Bool.xor {a} {b})"}[op]
             return False, {"and": f"({a} &&& {b})", "or": f"({a} ||| {b})", "xor": f"({a} ^^^ {b})"}[op]
         if op in FP_BINOPS:
             (at, av), (_, bv) = ins.args
             sym = {"fadd": "+", "fsub": "-", "fmul": "*", "fdiv": "/"}[op]
-            return False, f"({o(at, av)} {sym} {o(at, bv)})"
+            width = 32 if at == ("float",) else 64
+            div = "true" if op == "fdiv" else "false"
+            return True, f"fp{width} {div} (· {sym} ·) {o(at, av)} {o(at, bv)}"
         if op in CASTS:
             ((ft, fv),) = ins.args
             a = o(ft, fv)
             if op == "bitcast":
                 if ft[0] == "ptr" and ty[0] == "ptr":
                     return False, a
-                raise LiftError(f"bitcast between non-pointers: {ins.text}")
+                if lean_ty(ft) == lean_ty(ty) and lean_ty(ty).startswith("Bits "):
+                    return False, f"(Bits.bitcast {a})"
+                raise LiftError(f"unsupported bitcast: {ins.text}")
             if op == "ptrtoint":
                 return True, f"ptrtoint E {ty[1]} {a}"
+            if op == "inttoptr":
+                if ft[0] != "int" or ty[0] != "ptr":
+                    raise LiftError(ins.text)
+                return True, f"inttoptr {a}"
             if op in ("sext", "zext", "trunc"):
                 if ft[0] != "int" or ty[0] != "int":
                     raise LiftError(ins.text)
-                if ft == ("int", 1):
-                    if op == "zext":
-                        return False, f"(if {a} then 1 else 0 : BitVec {ty[1]})"
-                    if op == "sext":
-                        return False, f"(if {a} then -1 else 0 : BitVec {ty[1]})"
-                    raise LiftError(ins.text)
-                if ty == ("int", 1):
-                    if op == "trunc":
-                        return False, f"({a}.getLsbD 0)"
-                    raise LiftError(ins.text)
                 fn = {"sext": "signExtend", "zext": "setWidth", "trunc": "setWidth"}[op]
                 return False, f"({a}.{fn} {ty[1]})"
-            if op == "sitofp" and ft[0] == "int" and ty[0] in ("float", "double"):
-                return False, f"({lean_ty(ty)}.ofInt {a}.toInt)"
-            if op == "uitofp" and ft[0] == "int" and ty[0] in ("float", "double"):
-                return False, f"({lean_ty(ty)}.ofNat {a}.toNat)"
+            if op in ("sitofp", "uitofp") and ft[0] == "int" and ty[0] in ("float", "double"):
+                return False, f"{op[:-2]}fp{32 if ty[0] == 'float' else 64} {a}"
             if op == "fpext" and ft == ("float",) and ty == ("double",):
-                return False, f"({a}.toFloat)"
+                return False, f"fpext {a}"
             if op == "fptrunc" and ft == ("double",) and ty == ("float",):
-                return False, f"({a}.toFloat32)"
+                return False, f"fptrunc {a}"
             raise LiftError(f"cast not modelled: {ins.text}")
         if op == "select":
             (ct, cv), (at, av), (_, bv) = ins.args
-            return False, f"(if {o(ct, cv)} then {o(at, av)} else {o(at, bv)})"
+            sel = "Bits.select" if at[0] == "int" else "select"
+            return True, f"{sel} {o(ct, cv)} {o(at, av)} {o(at, bv)}"
         if op == "getelementptr":
-            if not ins.extra["inbounds"]:
-                raise LiftError(f"getelementptr without inbounds: {ins.text}")
             (bt, bv), idx = ins.args[0], ins.args[1:]
-            offs, _ = self.offsets(ins.extra["src"], idx)
+            offs, _ = self.offsets(ins.extra["src"], idx, ins.dest)
             offs = [x for x in offs if x != "0"]
             return True, f"gep {o(bt, bv)} [{', '.join(offs)}]"
         if op == "load":
             ((pt, pv),) = ins.args
             al = ins.extra["align"]
+            if ty == ("int", 8) and ins.dest in self.copy_only:
+                return True, f"loadByte {o(pt, pv)} {al}"
             if ty[0] == "int" and ty[1] % 8 == 0:
                 return True, f"load {ty[1]} {o(pt, pv)} {al}"
             if ty[0] == "ptr":
@@ -993,6 +1039,8 @@ class Emitter:
         if op == "store":
             (vt, vv), (pt, pv) = ins.args
             al = ins.extra["align"]
+            if vv[0] == "reg" and vv[1] in self.copy_only:
+                return True, f"storeByte {o(vt, vv)} {o(pt, pv)} {al}"
             if vt[0] == "int" and vt[1] % 8 == 0:
                 return True, f"store {o(vt, vv)} {o(pt, pv)} {al}"
             if vt[0] == "ptr":
@@ -1001,13 +1049,16 @@ class Emitter:
         if op == "alloca":
             if ins.extra["align"] > 16:
                 raise LiftError(f"alloca aligned beyond 16: {ins.text}")
-            return True, f"alloca E {self.mod.size_align(ins.extra['alloc'])[0]}"
+            return True, f"alloca {self.mod.size_align(ins.extra['alloc'])[0]}"
         if op == "call":
             callee = ins.extra["callee"]
             if callee.startswith("llvm."):
                 if re.fullmatch(r"llvm\.memset\.p0i8\.i64", callee):
                     (pt, pv), (vt, vv), (nt, nv), _ = ins.args
                     return True, f"memset {o(pt, pv)} {o(vt, vv)} {o(nt, nv)}"
+                if re.fullmatch(r"llvm\.memcpy\.p0i8\.p0i8\.i64", callee):
+                    (dt, dv), (st, sv), (nt, nv), _ = ins.args
+                    return True, f"memcpy {o(dt, dv)} {o(st, sv)} {o(nt, nv)}"
                 raise LiftError(f"intrinsic not modelled: {ins.text}")
             args = "[" + ", ".join(self.val_of(t, o(t, v)) for t, v in ins.args) + "]"
             if ins.extra["indirect"]:
@@ -1015,7 +1066,10 @@ class Emitter:
             else:
                 if callee not in self.mod.fn_names:
                     raise LiftError(f"call of @{callee}, which is not a function")
-                call = f'E.call "{callee}" {args}'
+                # the library's own functions are called as they are (undefined bits may be
+                # passed on); any other is external: its arguments must be defined
+                fn = "E.call" if callee in library_functions() else "callExt E"
+                call = f'{fn} "{callee}" {args}'
             if ty == ("void",):
                 return True, call
             return True, f"{call} >>= {self.from_val(ty)}"
@@ -1035,6 +1089,8 @@ class Emitter:
                     env_ty[i.dest] = ("ptr", None)
                 if i.op == "call" and i.dest and i.ty == ("void",):
                     raise LiftError(f"void call with a result: {i.text}")
+        for v in self.copy_only:
+            env_ty[v] = ("byte",)
         names = {}
         for v in env_ty:
             n = ident(v)
@@ -1082,7 +1138,10 @@ class Emitter:
             out.append(f"/-- Block `{b.name}`. -/")
             out += wrap(f"def {ident(b.name)}", ps, f": M (Step Label {ret}) := do")
             for ins in b.body:
+                self.pre = []
                 monadic, e = self.expr(ins)
+                for pname, prhs in self.pre:
+                    out += wrap(f"  let {pname} ←", prhs.split(" "), "", indent=4, glue=True)
                 if ins.dest:
                     out += wrap(f"  let {ident(ins.dest)} {'←' if monadic else ':='}", e.split(" "), "",
                                 indent=4, glue=True)
@@ -1132,11 +1191,16 @@ class Emitter:
         out.append(f'  | _ => ub "{f.name}: wrong arguments"')
         return "\n".join(out)
 
+    def phi_operand(self, ty, v) -> str:
+        """A phi copies the incoming register on this edge, including its mask and tag."""
+        x = self.operand(ty, v)
+        return f"(Bits.phi {x})" if v[0] == "reg" and ty[0] == "int" else x
+
     def jump(self, src: str, tgt: str, by, live) -> str:
         s = by[tgt]
         args = []
         for ph in s.phis:
-            inc = {self.operand(ph.ty, v) for v, pred in ph.extra["incoming"] if pred == src}
+            inc = {self.phi_operand(ph.ty, v) for v, pred in ph.extra["incoming"] if pred == src}
             if len(inc) != 1:
                 raise LiftError(f"phi %{ph.dest} has {len(inc)} values from {src}")
             args.append(inc.pop())
@@ -1166,7 +1230,7 @@ class Emitter:
                 return wrap("  pure (", self.jump(b.name, tg[0], by, live).split(" "), "", indent=4,
                             glue=True, close=")")
             (ct, cv), = t.args
-            out = [f"  if {self.operand(ct, cv)} then"]
+            out = [f"  if (← {self.operand(ct, cv)}.branch) then"]
             out += wrap("    pure (", self.jump(b.name, tg[0], by, live).split(" "), "", indent=6,
                         glue=True, close=")")
             out.append("  else")
@@ -1175,11 +1239,10 @@ class Emitter:
             return out
         if t.op == "switch":
             (st, sv), = t.args
-            x = self.operand(st, sv)
-            out = []
+            out = [f"  let swv ← {self.operand(st, sv)}.switch"]
             for k, (cv, tgt) in enumerate(t.extra["cases"]):
                 kw = "if" if k == 0 else "else if"
-                out.append(f"  {kw} {x} == {self.operand(st, cv)} then")
+                out.append(f"  {kw} swv == {self.bitvec(st, cv)} then")
                 out += wrap("    pure (", self.jump(b.name, tgt, by, live).split(" "), "", indent=6,
                             glue=True, close=")")
             out.append("  else")

@@ -34,10 +34,10 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bzWriteClose`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr)
+  | bb (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr) (arg4 : Ptr)
+def bb (E : Env) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr) (arg4 : Ptr)
     : M (Step Label Unit) := do
   let _ ← E.call "BZ2_bzWriteClose64" [.ptr arg, .ptr arg1, .int 32 arg2, .ptr arg3, .ptr Ptr.null,
     .ptr arg4, .ptr Ptr.null]
@@ -48,7 +48,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb arg arg1 arg2 arg3 arg4 => bb E arg arg1 arg2 arg3 arg4
 
 /-- `BZ2_bzWriteClose`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : BitVec 32) (arg3 : Ptr)
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Ptr) (arg2 : Bits 32) (arg3 : Ptr)
     (arg4 : Ptr) : M Unit :=
   Step.run (step E) fuel (.bb arg arg1 arg2 arg3 arg4)
 

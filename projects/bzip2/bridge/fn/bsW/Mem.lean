@@ -9,8 +9,6 @@ What the proof needs beyond `Bzip2.Bridge.Proofs.Ops`, none of it about `bsW`:
   `readBytes_congr` (a load reads the bytes it covers and nothing else), `encode8`,
   `encode32_length`, `encode32_get!`, `decode_encode32`, `decodePtr_encodePtr`,
   `readBytes_four_eq`;
-* operations: `run_loadPtr`, `run_lshr`, `run_sub_nsw`, next to `Ops.lean`'s `run_load`,
-  `run_shl`, `run_add_nsw`;
 * `Int32` facts as `Nat` facts: `toInt_ofNat32`, `sle_ofNat32`, `saddOverflow_ofNat32`,
   `ssubOverflow_ofNat32`, `ofNat_add32`, `ofNat_sub32`, ...
 
@@ -107,27 +105,6 @@ theorem readBytes_four_eq (a : Array Byte) (o : Nat) (v : BitVec 32) (ho : o + 4
     · exact h3
   · intro h
     exact ⟨by simpa using h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega)⟩
-
-/-! ## Operations -/
-
-theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {p : Ptr}
-    (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + 8 ≤ obj.bytes.size)
-    (ha : o % align = 0) (hv : decodePtr (readBytes obj.bytes o.toNat 8) = some p) :
-    (loadPtr (.mem b o) align).run m = .ok (p, m) := by
-  unfold loadPtr
-  rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
-  simp only [hv]
-  rfl
-
-theorem run_lshr {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
-    (lshr a b).run m = .ok (a >>> b.toNat, m) := by
-  simp [lshr, show ¬ w ≤ b.toNat by omega]
-  rfl
-
-theorem run_sub_nsw {w : Nat} {a b : BitVec w} {m : Mem} (h : ¬ BitVec.ssubOverflow a b) :
-    (sub true false a b).run m = .ok (a - b, m) := by
-  simp [sub, h]
-  rfl
 
 /-! ## `Int32` facts as `Nat` facts -/
 

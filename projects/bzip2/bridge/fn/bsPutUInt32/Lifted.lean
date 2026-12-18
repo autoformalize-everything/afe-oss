@@ -52,29 +52,29 @@ open Bzip2.Bridge
 /-- The basic blocks of `bsPutUInt32`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : Ptr) (arg1 : BitVec 32)
+  | bb (arg : Ptr) (arg1 : Bits 32)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : Ptr) (arg1 : BitVec 32) : M (Step Label Unit) := do
-  let i ← lshr arg1 (24 : BitVec 32)
+def bb (E : Env) (arg : Ptr) (arg1 : Bits 32) : M (Step Label Unit) := do
+  let i ← lshr arg1 (Bits.ofBitVec (24 : BitVec 32))
   let i2 := (i.setWidth 64)
-  let i3 := (i2 &&& (255 : BitVec 64))
+  let i3 := (i2 &&& (Bits.ofBitVec (255 : BitVec 64)))
   let i4 := (i3.setWidth 32)
-  let _ ← E.call "bsW" [.ptr arg, .int 32 (8 : BitVec 32), .int 32 i4]
-  let i5 ← lshr arg1 (16 : BitVec 32)
+  let _ ← E.call "bsW" [.ptr arg, .int 32 (Bits.ofBitVec (8 : BitVec 32)), .int 32 i4]
+  let i5 ← lshr arg1 (Bits.ofBitVec (16 : BitVec 32))
   let i6 := (i5.setWidth 64)
-  let i7 := (i6 &&& (255 : BitVec 64))
+  let i7 := (i6 &&& (Bits.ofBitVec (255 : BitVec 64)))
   let i8 := (i7.setWidth 32)
-  let _ ← E.call "bsW" [.ptr arg, .int 32 (8 : BitVec 32), .int 32 i8]
-  let i9 ← lshr arg1 (8 : BitVec 32)
+  let _ ← E.call "bsW" [.ptr arg, .int 32 (Bits.ofBitVec (8 : BitVec 32)), .int 32 i8]
+  let i9 ← lshr arg1 (Bits.ofBitVec (8 : BitVec 32))
   let i10 := (i9.setWidth 64)
-  let i11 := (i10 &&& (255 : BitVec 64))
+  let i11 := (i10 &&& (Bits.ofBitVec (255 : BitVec 64)))
   let i12 := (i11.setWidth 32)
-  let _ ← E.call "bsW" [.ptr arg, .int 32 (8 : BitVec 32), .int 32 i12]
+  let _ ← E.call "bsW" [.ptr arg, .int 32 (Bits.ofBitVec (8 : BitVec 32)), .int 32 i12]
   let i13 := (arg1.setWidth 64)
-  let i14 := (i13 &&& (255 : BitVec 64))
+  let i14 := (i13 &&& (Bits.ofBitVec (255 : BitVec 64)))
   let i15 := (i14.setWidth 32)
-  let _ ← E.call "bsW" [.ptr arg, .int 32 (8 : BitVec 32), .int 32 i15]
+  let _ ← E.call "bsW" [.ptr arg, .int 32 (Bits.ofBitVec (8 : BitVec 32)), .int 32 i15]
   pure (.ret ())
 
 /-- One block of `bsPutUInt32`. -/
@@ -82,7 +82,7 @@ def step (E : Env) : Label → M (Step Label Unit)
   | .bb arg arg1 => bb E arg arg1
 
 /-- `bsPutUInt32`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : BitVec 32) : M Unit :=
+def lifted (E : Env) (fuel : Nat) (arg : Ptr) (arg1 : Bits 32) : M Unit :=
   Step.run (step E) fuel (.bb arg arg1)
 
 /-- `bsPutUInt32` as `Env.call` calls it: the arguments and result as `Val`s. -/

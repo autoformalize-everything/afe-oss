@@ -34,12 +34,12 @@ open Bzip2.Bridge
 /-- The basic blocks of `BZ2_bzdopen`, each with the values it takes: its phis, then
 the values live into it. -/
 inductive Label where
-  | bb (arg : BitVec 32) (arg1 : Ptr)
+  | bb (arg : Bits 32) (arg1 : Ptr)
 
 /-- Block `bb`. -/
-def bb (E : Env) (arg : BitVec 32) (arg1 : Ptr) : M (Step Label Ptr) := do
-  let i ← E.call "bzopen_or_bzdopen" [.ptr Ptr.null, .int 32 arg, .ptr arg1, .int 32 (1 : BitVec
-    32)] >>= Val.asPtr
+def bb (E : Env) (arg : Bits 32) (arg1 : Ptr) : M (Step Label Ptr) := do
+  let i ← E.call "bzopen_or_bzdopen" [.ptr Ptr.null, .int 32 arg, .ptr arg1, .int 32 (Bits.ofBitVec
+    (1 : BitVec 32))] >>= Val.asPtr
   pure (.ret i)
 
 /-- One block of `BZ2_bzdopen`. -/
@@ -47,7 +47,7 @@ def step (E : Env) : Label → M (Step Label Ptr)
   | .bb arg arg1 => bb E arg arg1
 
 /-- `BZ2_bzdopen`, lifted: run from the entry block with `fuel` block steps. -/
-def lifted (E : Env) (fuel : Nat) (arg : BitVec 32) (arg1 : Ptr) : M Ptr :=
+def lifted (E : Env) (fuel : Nat) (arg : Bits 32) (arg1 : Ptr) : M Ptr :=
   Step.run (step E) fuel (.bb arg arg1)
 
 /-- `BZ2_bzdopen` as `Env.call` calls it: the arguments and result as `Val`s. -/

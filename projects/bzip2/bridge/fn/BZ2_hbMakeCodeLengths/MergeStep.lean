@@ -17,7 +17,7 @@ open Bzip2.Bridge
 open Bzip2.Proofs.Huffman.Loops (getElem!_set! ite_of_true ite_of_false)
 open Bzip2.Proofs.Huffman.Merge (MState mergeStep parent_get)
 
-theorem upd_same (f : Nat → Nat) (j v : Nat) : upd f j v j = v := by simp [upd]
+theorem upd_same (f : Nat → Option Nat) (j v : Nat) : upd f j v j = some v := by simp [upd]
 
 theorem toNat_minus_one32 : (BitVec.ofInt 32 (-1)).toNat = 4294967295 := by
   rw [minus_one32]; rfl
@@ -30,8 +30,8 @@ theorem slt_one32 (n : Nat) (h : n < 2 ^ 31) :
   slt_ofNat32 1 n (by omega) h
 
 theorem run_add_one_left32 (a : Nat) (m : Mem) (h : 1 + a < 2 ^ 31) :
-    (add true false (1 : BitVec 32) (BitVec.ofNat 32 a)).run m =
-      .ok (BitVec.ofNat 32 (1 + a), m) :=
+    (add true false (Bits.ofBitVec (1 : BitVec 32)) (Bits.ofBitVec (BitVec.ofNat 32 a))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (1 + a)), m) :=
   run_add_ofNat32 1 a m h
 
 theorem and_hi32 (a : Nat) (h : a < 2 ^ 32) :
@@ -45,7 +45,7 @@ theorem and_lo32 (a : Nat) (h : a < 2 ^ 32) :
 section
 variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
-theorem gepH4_St {H W P : Nat → Nat} :
+theorem gepH4_St {H W P : Nat → Option Nat} :
     (gep (.mem m.size 0) [4]).run (St m lb ol LB H W P) =
       .ok (.mem m.size (((1 : Nat) : Int) * 4), St m lb ol LB H W P) := by
   have h : ([4] : List Int) = [((1 : Nat) : Int) * 4] := by norm_num
@@ -54,8 +54,8 @@ theorem gepH4_St {H W P : Nat → Nat} :
 
 /-- `bb84` and `bb86` (`huffman.c:100-101`): `n1 = heap[1]; heap[1] = heap[nHeap]; nHeap--`,
 up to the first `DOWNHEAP`'s loop. -/
-theorem blk86 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N h1 hn : Nat)
-    (hn1 : 1 < n) (hn2 : n < 260) (eH1 : H 1 = h1) (eHn : H n = hn) (hhn : hn < 2 ^ 32)
+theorem blk86 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N h1 hn : Nat)
+    (hn1 : 1 < n) (hn2 : n < 260) (eH1 : H 1 = some h1) (eHn : H n = some hn) (hhn : hn < 2 ^ 32)
     (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
@@ -64,18 +64,19 @@ theorem blk86 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N h1 hn :
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 h1)
         (BitVec.ofNat 32 (n - 1)) (BitVec.ofNat 32 hn))).run (St m lb ol LB (upd H 1 hn) W P) := by
   rw [show fuel + 2 = fuel + 1 + 1 by omega]
-  simp only [run_step_succ, step, bb84, bb86, run_bind, run_pure, slt_one32 n (by omega), hn1,
-    decide_true, ↓reduceIte, gepH4_St, loadH_St 1 (by omega), eH1,
-    toInt_signExtend_ofNat32 n (by omega), gepH_St n (by omega), loadH_St n (by omega), eHn,
+  simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb84,
+    bb86,run_pure, slt_one32 n (by omega), hn1,
+    decide_true, ↓reduceIte, gepH4_St, loadH_St 1 (by omega) _ eH1,
+    toInt_signExtend_ofNat32 n (by omega), gepH_St n (by omega), loadH_St n (by omega) _ eHn,
     storeH_St 1 (by omega), toNat_ofNat32 hn hhn, run_add_minus_one32 n _ (by omega) (by omega),
-    toInt_signExtend_one32, gepH_St 1 (by omega), upd_same]
+    toInt_signExtend_one32, gepH_St 1 (by omega), loadH_St 1 (by omega) hn (upd_same H 1 hn)]
   rfl
 
 /-- `bb138` (`huffman.c:101-102`): the first `DOWNHEAP`'s last write, then
 `n2 = heap[1]; heap[1] = heap[nHeap]; nHeap--`, up to the second `DOWNHEAP`'s loop. -/
-theorem blk138 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N n1 t1 zz a1 a2 : Nat)
+theorem blk138 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N n1 t1 zz a1 a2 : Nat)
     (hn1 : 2 ≤ n) (hn2 : n < 260) (hz : zz < 260) (ht1 : t1 < 2 ^ 32) (ha2 : a2 < 2 ^ 32)
-    (e1 : upd H zz t1 1 = a1) (e2 : upd H zz t1 (n - 1) = a2) (fuel : Nat) :
+    (e1 : upd H zz t1 1 = some a1) (e2 : upd H zz t1 (n - 1) = some a2) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb138 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1) (BitVec.ofNat 32 (n - 1))
         (BitVec.ofNat 32 t1) (BitVec.ofNat 32 zz))).run (St m lb ol LB H W P) =
@@ -83,22 +84,22 @@ theorem blk138 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N n1 t1 
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1)
         (BitVec.ofNat 32 a1) (BitVec.ofNat 32 (n - 1 - 1)) (BitVec.ofNat 32 a2))).run
         (St m lb ol LB (upd (upd H zz t1) 1 a2) W P) := by
-  simp only [run_step_succ, step, bb138, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb138,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
-    toNat_ofNat32 t1 ht1, gepH4_St, loadH_St 1 (by omega), e1,
+    toNat_ofNat32 t1 ht1, gepH4_St, loadH_St 1 (by omega) _ e1,
     toInt_signExtend_ofNat32 (n - 1) (by omega), gepH_St (n - 1) (by omega),
-    loadH_St (n - 1) (by omega), e2, storeH_St 1 (by omega), toNat_ofNat32 a2 ha2,
+    loadH_St (n - 1) (by omega) _ e2, storeH_St 1 (by omega), toNat_ofNat32 a2 ha2,
     run_add_minus_one32 (n - 1) _ (by omega) (by omega), toInt_signExtend_one32,
-    gepH_St 1 (by omega), upd_same]
+    gepH_St 1 (by omega), loadH_St 1 (by omega) a2 (upd_same (upd H zz t1) 1 a2)]
   rfl
 
 /-- `bb192`, `bb218`/`bb223` and `bb228` (`huffman.c:102-109`): the second `DOWNHEAP`'s last
 write, the new node `nNodes + 1` as the parent of `n1` and `n2`, its weight `ADDWEIGHTS`, its
 parent `-1`, and its entry at the end of the heap, up to the `UPHEAP`'s loop. -/
-theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat)
+theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat)
     (n' N n1 n2 t2 zz w1 w2 : Nat) (hn : n' + 1 < 260) (hN : N + 1 < 516) (h1 : n1 < 516)
-    (h2 : n2 < 516) (hz : zz < 260) (ht2 : t2 < 2 ^ 32) (ew1 : W n1 = w1) (ew2 : W n2 = w2)
-    (hw1 : w1 < 2 ^ 31) (hw2 : w2 < 2 ^ 31) (fuel : Nat) :
+    (h2 : n2 < 516) (hz : zz < 260) (ht2 : t2 < 2 ^ 32) (ew1 : W n1 = some w1)
+    (ew2 : W n2 = some w2) (hw1 : w1 < 2 ^ 31) (hw2 : w2 < 2 ^ 31) (fuel : Nat) :
     (Step.run (step E) (fuel + 3) (.bb192 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n1) (BitVec.ofNat 32 n2)
         (BitVec.ofNat 32 n') (BitVec.ofNat 32 t2) (BitVec.ofNat 32 zz))).run
@@ -123,14 +124,15 @@ theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat)
     have hor := Nat.or_le_add (a := (w1 &&& 0xffffff00) + (w2 &&& 0xffffff00))
       (b := 1 + (w1 &&& 0xff))
     rw [hmax]
-    simp only [run_step_succ, step, bb192, bb218, bb228, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb192,
+      bb218, bb228,run_pure,
       toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
       toNat_ofNat32 t2 ht2, run_add_one32 N _ (by omega),
       toInt_signExtend_ofNat32 n2 (by omega), gepP_St n2 (by omega), storeP_St n2 (by omega),
       toNat_ofNat32 (N + 1) (by omega), toInt_signExtend_ofNat32 n1 (by omega),
       gepP_St n1 (by omega), storeP_St n1 (by omega), gepW_St n1 (by omega),
-      loadW_St n1 (by omega), ew1, and_hi32 w1 (by omega), gepW_St n2 (by omega),
-      loadW_St n2 (by omega), ew2, and_hi32 w2 (by omega), run_add, ofNat_add32,
+      loadW_St n1 (by omega) _ ew1, and_hi32 w1 (by omega), gepW_St n2 (by omega),
+      loadW_St n2 (by omega) _ ew2, and_hi32 w2 (by omega), run_add_plain, ofNat_add32,
       and_lo32 w1 (by omega), and_lo32 w2 (by omega),
       slt_ofNat32 (w2 &&& 0xff) (w1 &&& 0xff) (by omega) (by omega), hlo, decide_true,
       ↓reduceIte, run_add_one_left32 (w1 &&& 0xff) _ (by omega),
@@ -140,20 +142,21 @@ theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat)
         (1 + (w1 &&& 0xff)) < 2 ^ 32 by omega),
       gepP_St (N + 1) (by omega), storeP_St (N + 1) (by omega), toNat_minus_one32,
       run_add_one32 n' _ (by omega), toInt_signExtend_ofNat32 (n' + 1) (by omega),
-      gepH_St (n' + 1) (by omega), storeH_St (n' + 1) (by omega), loadH_St (n' + 1) (by omega),
-      upd_same]
+      gepH_St (n' + 1) (by omega), storeH_St (n' + 1) (by omega),
+      loadH_St (n' + 1) (by omega) (N + 1) (upd_same (upd H zz t2) (n' + 1) (N + 1))]
   · have hmax : max (w1 &&& 0xff) (w2 &&& 0xff) = w2 &&& 0xff := by omega
     have hor := Nat.or_le_add (a := (w1 &&& 0xffffff00) + (w2 &&& 0xffffff00))
       (b := 1 + (w2 &&& 0xff))
     rw [hmax]
-    simp only [run_step_succ, step, bb192, bb223, bb228, run_bind, run_pure,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb192,
+      bb223, bb228,run_pure,
       toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
       toNat_ofNat32 t2 ht2, run_add_one32 N _ (by omega),
       toInt_signExtend_ofNat32 n2 (by omega), gepP_St n2 (by omega), storeP_St n2 (by omega),
       toNat_ofNat32 (N + 1) (by omega), toInt_signExtend_ofNat32 n1 (by omega),
       gepP_St n1 (by omega), storeP_St n1 (by omega), gepW_St n1 (by omega),
-      loadW_St n1 (by omega), ew1, and_hi32 w1 (by omega), gepW_St n2 (by omega),
-      loadW_St n2 (by omega), ew2, and_hi32 w2 (by omega), run_add, ofNat_add32,
+      loadW_St n1 (by omega) _ ew1, and_hi32 w1 (by omega), gepW_St n2 (by omega),
+      loadW_St n2 (by omega) _ ew2, and_hi32 w2 (by omega), run_add_plain, ofNat_add32,
       and_lo32 w1 (by omega), and_lo32 w2 (by omega),
       slt_ofNat32 (w2 &&& 0xff) (w1 &&& 0xff) (by omega) (by omega), hlo, decide_false,
       Bool.false_eq_true, ↓reduceIte, run_add_one_left32 (w2 &&& 0xff) _ (by omega),
@@ -163,11 +166,11 @@ theorem blk192 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat)
         (1 + (w2 &&& 0xff)) < 2 ^ 32 by omega),
       gepP_St (N + 1) (by omega), storeP_St (N + 1) (by omega), toNat_minus_one32,
       run_add_one32 n' _ (by omega), toInt_signExtend_ofNat32 (n' + 1) (by omega),
-      gepH_St (n' + 1) (by omega), storeH_St (n' + 1) (by omega), loadH_St (n' + 1) (by omega),
-      upd_same]
+      gepH_St (n' + 1) (by omega), storeH_St (n' + 1) (by omega),
+      loadH_St (n' + 1) (by omega) (N + 1) (upd_same (upd H zz t2) (n' + 1) (N + 1))]
 
 /-- `bb262` (`huffman.c:41`): the `UPHEAP`'s last write, back to the loop's head. -/
-theorem blk262 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N zz : Nat)
+theorem blk262 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) (n N zz : Nat)
     (hz : zz < 260) (hN : N < 2 ^ 32) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb262 a a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (BitVec.ofNat 32 N) (BitVec.ofNat 32 n) (BitVec.ofNat 32 N)
@@ -175,7 +178,7 @@ theorem blk262 (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) (n N zz : N
       (Step.run (step E) fuel (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a a15 a16
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol LB (upd H zz N) W P) := by
-  simp only [run_step_succ, step, bb262, run_bind, run_pure,
+  simp only [bits_simp, Bits.run_index, run_bind, run_step_succ, step, bb262,run_pure,
     toInt_signExtend_ofNat32 zz (by omega), gepH_St zz (by omega), storeH_St zz (by omega),
     toNat_ofNat32 N hN]
 
@@ -188,14 +191,14 @@ def encP (x : Nat) : Nat := if x = 0 then 4294967295 else x
 /-- The C's heap `H`, weights `W` and parents `P` agree with the Oracle's merge state `b`: the
 heap on the positions `0 .. nHeap`, the weights on the nodes `0 .. nNodes`, the parents on the
 nodes `1 .. nNodes`. -/
-structure Rel (H W P : Nat → Nat) (b : MState) : Prop where
-  h : ∀ j, j ≤ b.2.2.1 → H j = b.2.2.2.1[j]!
-  w : ∀ j, j ≤ b.2.1 → W j = b.1[j]!
-  p : ∀ j, 1 ≤ j → j ≤ b.2.1 → P j = encP b.2.2.2.2[j]!
+structure Rel (H W P : Nat → Option Nat) (b : MState) : Prop where
+  h : ∀ j, j ≤ b.2.2.1 → H j = some b.2.2.2.1[j]!
+  w : ∀ j, j ≤ b.2.1 → W j = some b.1[j]!
+  p : ∀ j, 1 ≤ j → j ≤ b.2.1 → P j = some (encP b.2.2.2.2[j]!)
 
-theorem agree_set {H : Nat → Nat} {hh : Array Nat} {n z : Nat} (v : Nat)
-    (h : ∀ j, j ≤ n → H j = hh[j]!) (hz : z < hh.size) :
-    ∀ j, j ≤ n → upd H z v j = (hh.set! z v)[j]! := by
+theorem agree_set {H : Nat → Option Nat} {hh : Array Nat} {n z : Nat} (v : Nat)
+    (h : ∀ j, j ≤ n → H j = some hh[j]!) (hz : z < hh.size) :
+    ∀ j, j ≤ n → upd H z v j = some (hh.set! z v)[j]! := by
   intro j hj
   rw [getElem!_set!]
   unfold upd
@@ -204,9 +207,9 @@ theorem agree_set {H : Nat → Nat} {hh : Array Nat} {n z : Nat} (v : Nat)
   · rw [ite_neg e, ite_of_false (fun h' => e h'.1.symm), h j hj]
 
 /-- Writing one past the end extends the agreement by one. -/
-theorem agree_push {H : Nat → Nat} {hh : Array Nat} {n : Nat} (v : Nat)
-    (h : ∀ j, j ≤ n → H j = hh[j]!) (hz : n + 1 < hh.size) :
-    ∀ j, j ≤ n + 1 → upd H (n + 1) v j = (hh.set! (n + 1) v)[j]! := by
+theorem agree_push {H : Nat → Option Nat} {hh : Array Nat} {n : Nat} (v : Nat)
+    (h : ∀ j, j ≤ n → H j = some hh[j]!) (hz : n + 1 < hh.size) :
+    ∀ j, j ≤ n + 1 → upd H (n + 1) v j = some (hh.set! (n + 1) v)[j]! := by
   intro j hj
   rw [getElem!_set!]
   unfold upd
@@ -219,10 +222,10 @@ variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
 /-- **One pass of the merge loop** (`huffman.c:100-110`), from the loop's head `bb84` back to it,
 is the Oracle's `mergeStep`. -/
-theorem merge_step (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Nat) {α T : Nat}
+theorem merge_step (a : Ptr) (a15 a16 : BitVec 32) (H W P : Nat → Option Nat) {α T : Nat}
     {w0 : Array Nat} (w : Array Nat) (N n : Nat) (hh p : Array Nat)
     (hmi : MI α T w0 (w, N, n, hh, p)) (hn : 1 < n) (hrel : Rel H W P (w, N, n, hh, p)) :
-    ∃ k ≤ 4000, ∃ H' W' P' : Nat → Nat, Rel H' W' P' (mergeStep w N n hh p) ∧
+    ∃ k ≤ 4000, ∃ H' W' P' : Nat → Option Nat, Rel H' W' P' (mergeStep w N n hh p) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (.bb84 (BitVec.ofNat 32 n) (BitVec.ofNat 32 N) a
           a15 a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
           (St m lb ol LB H W P) =

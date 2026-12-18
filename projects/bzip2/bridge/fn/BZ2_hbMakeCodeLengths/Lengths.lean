@@ -109,7 +109,7 @@ theorem walk_le (p : Array Nat) (N : Nat) (hv : ∀ x : Nat, p[x]! ≠ 0 → x <
 section
 variable {E : Env} {m : Mem} {lb : Nat} {ol : Obj} {LB : Array Byte}
 
-theorem gepL_St {H W P : Nat → Nat} (hlb : lb < m.size) (hol : ol.live = true) (lo k : Nat)
+theorem gepL_St {H W P : Nat → Option Nat} (hlb : lb < m.size) (hol : ol.live = true) (lo k : Nat)
     (hk : lo + k ≤ LB.size) :
     (gep (.mem lb (lo : Int)) [((k : Nat) : Int)]).run (St m lb ol LB H W P) =
       .ok (.mem lb ((lo + k : Nat) : Int), St m lb ol LB H W P) := by
@@ -117,9 +117,9 @@ theorem gepL_St {H W P : Nat → Nat} (hlb : lb < m.size) (hol : ol.live = true)
     (by simp [inbounds]; omega)]
   simp
 
-theorem storeL_St {H W P : Nat → Nat} (hlb : lb < m.size) (hol : ol.live = true)
+theorem storeL_St {H W P : Nat → Option Nat} (hlb : lb < m.size) (hol : ol.live = true)
     (how : ol.writable = true) (o : Nat) (ho : o < LB.size) (v : BitVec 8) :
-    (store v (.mem lb (o : Int)) 1).run (St m lb ol LB H W P) =
+    (store (Bits.ofBitVec v) (.mem lb (o : Int)) 1).run (St m lb ol LB H W P) =
       .ok ((), St m lb ol (LB.set! o (.val v)) H W P) := by
   rw [run_store (St_lb (LB := LB) (H := H) (W := W) (P := P) hlb) hol how (by omega)
     (by simp; omega) (by simp), St_setL hlb]
@@ -128,8 +128,8 @@ theorem storeL_St {H W P : Nat → Nat} (hlb : lb < m.size) (hol : ol.live = tru
 /-- The walk up the parents (`bb272`, `bb277`; `huffman.c:118`), from node `k` with `j` steps so
 far, to `bb282`. -/
 theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32)
-    (H W P : Nat → Nat) (p : Array Nat) (N : Nat) (hN : N < 516)
-    (hP : ∀ j, 1 ≤ j → j ≤ N → P j = encP p[j]!)
+    (H W P : Nat → Option Nat) (p : Array Nat) (N : Nat) (hN : N < 516)
+    (hP : ∀ j, 1 ≤ j → j ≤ N → P j = some (encP p[j]!))
     (hv : ∀ x : Nat, p[x]! ≠ 0 → x < p[x]! ∧ p[x]! ≤ N) :
     ∀ d k j, N - k = d → 1 ≤ k → k ≤ N → j + d < 2 ^ 30 →
       ∃ c ≤ 2 * d + 1, ∀ fuel,
@@ -147,8 +147,9 @@ theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32
   by_cases hz : p[k]! = 0
   · rw [walk_done p j k hz]
     refine ⟨1, by omega, fun fuel => ?_⟩
-    simp only [run_step_succ, step, bb272, run_bind, run_pure,
-      toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega), hPk,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step,
+      bb272,run_pure,
+      toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega) _ hPk,
       hz, encP_zero, sle_zero_minus_one, Bool.false_eq_true, ↓reduceIte]
   · have hvk := hv k hz
     rw [walk_yield p j k hz]
@@ -156,13 +157,14 @@ theorem walk_loop (a : Ptr) (a15 a16 : BitVec 32) (fl : BitVec 8) (i : BitVec 32
       (by omega)
     refine ⟨c + 2, by omega, fun fuel => ?_⟩
     rw [show fuel + (c + 2) = fuel + c + 1 + 1 by omega]
-    simp only [run_step_succ, step, bb272, bb277, run_bind, run_pure,
-      toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega), hPk,
+    simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_step_succ, step, bb272,
+      bb277,run_pure,
+      toInt_signExtend_ofNat32 k (by omega), gepP_St k (by omega), loadP_St k (by omega) _ hPk,
       encP_pos hz, sle_zero_ofNat32 p[k]! (by omega), ↓reduceIte, run_add_one32 j _ (by omega)]
     exact hrun fuel
 
 /-- `bb269` (`huffman.c:115-117`): the next leaf `c + 1`, if any. -/
-theorem blk269 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (c α : Nat) (fl : Bool)
+theorem blk269 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Option Nat) (c α : Nat) (fl : Bool)
     (hc : c + 1 ≤ α) (hα : α < 2 ^ 31) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb269 (flag8 fl) (BitVec.ofNat 32 (c + 1)) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0)
@@ -170,13 +172,14 @@ theorem blk269 (a : Ptr) (a16 : BitVec 32) (H W P : Nat → Nat) (c α : Nat) (f
       (Step.run (step E) fuel (.bb272 (BitVec.ofNat 32 (c + 1)) (BitVec.ofNat 32 0) a
         (BitVec.ofNat 32 α) a16 (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
         (flag8 fl) (BitVec.ofNat 32 (c + 1)))).run (St m lb ol LB H W P) := by
-  simp only [run_step_succ, step, bb269, sle_ofNat32 (c + 1) α (by omega) hα, hc, decide_true,
+  simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb269,
+    sle_ofNat32 (c + 1) α (by omega) hα, hc, decide_true,
     ↓reduceIte, run_pure]
   rfl
 
 /-- `bb282` (`huffman.c:119-120`): `len[i-1] = j; if (j > maxLen) tooLong = True`, and the
 next leaf. -/
-theorem blk282 (lo : Nat) (a15 : BitVec 32) (H W P : Nat → Nat) (mx c d : Nat) (fl : Bool)
+theorem blk282 (lo : Nat) (a15 : BitVec 32) (H W P : Nat → Option Nat) (mx c d : Nat) (fl : Bool)
     (hlb : lb < m.size) (hol : ol.live = true) (how : ol.writable = true)
     (hmx : mx < 2 ^ 31) (hc : c + 1 + 1 < 2 ^ 31) (hd : d < 2 ^ 31) (hlo : lo + c < LB.size)
     (fuel : Nat) :
@@ -188,13 +191,15 @@ theorem blk282 (lo : Nat) (a15 : BitVec 32) (H W P : Nat → Nat) (mx c d : Nat)
         (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0))).run
         (St m lb ol (LB.set! (lo + c) (.val (BitVec.ofNat 8 d))) H W P) := by
   by_cases hm : mx < d
-  · simp only [run_step_succ, step, bb282, run_bind, run_pure, setWidth_ofNat32,
+  · simp only [bits_simp, Bits.run_index, Bits.run_select, run_bind, run_step_succ, step,
+    bb282,run_pure, setWidth_ofNat32,
       run_sub_one32 (c + 1) _ (by omega) (by omega), Nat.add_sub_cancel,
       toInt_signExtend_ofNat32 c (by omega), gepL_St (LB := LB) hlb hol lo c (by omega),
       storeL_St hlb hol how (lo + c) hlo, slt_ofNat32 mx d hmx hd, hm, decide_true, ↓reduceIte,
       run_add_one32 (c + 1) _ hc]
     rfl
-  · simp only [run_step_succ, step, bb282, run_bind, run_pure, setWidth_ofNat32,
+  · simp only [bits_simp, Bits.run_index, Bits.run_select, run_bind, run_step_succ, step,
+    bb282,run_pure, setWidth_ofNat32,
       run_sub_one32 (c + 1) _ (by omega) (by omega), Nat.add_sub_cancel,
       toInt_signExtend_ofNat32 c (by omega), gepL_St (LB := LB) hlb hol lo c (by omega),
       storeL_St hlb hol how (lo + c) hlo, slt_ofNat32 mx d hmx hd, hm, decide_false,
@@ -212,10 +217,10 @@ theorem lengthStep_eq (p : Array Nat) (mx : Nat) (L : Array Nat) (fl : Bool) (c 
 
 /-- **The lengths loop** (`huffman.c:115-121`), from leaf `c + 1` to its exit `bb292`: the
 Oracle's fold of `lengthStep` over the leaves left. -/
-theorem lengths_loop (lo : Nat) (H W P : Nat → Nat) (mx α N : Nat) (p : Array Nat)
+theorem lengths_loop (lo : Nat) (H W P : Nat → Option Nat) (mx α N : Nat) (p : Array Nat)
     (LB0 : Array Byte) (hα : α ≤ 258) (hN : N < 516) (hαN : α ≤ N) (hmx : mx < 2 ^ 31)
     (hlb : lb < m.size) (hol : ol.live = true) (how : ol.writable = true)
-    (hlo : lo + α ≤ LB0.size) (hP : ∀ j, 1 ≤ j → j ≤ N → P j = encP p[j]!)
+    (hlo : lo + α ≤ LB0.size) (hP : ∀ j, 1 ≤ j → j ≤ N → P j = some (encP p[j]!))
     (hv : ∀ x : Nat, p[x]! ≠ 0 → x < p[x]! ∧ p[x]! ≤ N) :
     ∀ r c (L : Array Nat) (fl : Bool), c + r = α → L.size = α →
       ∃ k ≤ 1040 * r + 1, ∀ fuel,
@@ -234,7 +239,8 @@ theorem lengths_loop (lo : Nat) (H W P : Nat → Nat) (mx α N : Nat) (p : Array
     intro c L fl hc hL
     refine ⟨1, by omega, fun fuel => ?_⟩
     have hc' : ¬ c + 1 ≤ α := by omega
-    simp only [run_step_succ, step, bb269, sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
+    simp only [bits_simp, Bits.run_branch, run_bind, run_step_succ, step, bb269,
+      sle_ofNat32 (c + 1) α (by omega) (by omega), hc',
       decide_false, Bool.false_eq_true, ↓reduceIte, run_pure, List.range'_zero, List.foldl_nil]
     rw [show c = α by omega]
   | succ r ih =>

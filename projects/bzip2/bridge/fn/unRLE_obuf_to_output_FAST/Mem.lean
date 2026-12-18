@@ -10,8 +10,8 @@ What the proof needs beyond `Bzip2.Bridge.Proofs.Ops`, none of it about this fun
 * fields: `put bs base fs`, the bytes `bs` with the fields `fs` (each a byte offset from `base`
   and the bytes it holds) written over them, with what a load reads from it
   (`readBytes_put_field`, `readBytes_put_out`) and what a store makes of it (`writeBytes_put`);
-* operations: `run_loadPtr`, `run_lshr`, `run_add`, `run_sub`, `run_mul`, next to `Ops.lean`'s
-  `run_load`, `run_shl`, `run_add_nsw`;
+* operations: `run_add`, `run_sub`, `run_mul` without flags, next to
+  `Ops.lean`'s `run_load`, `run_loadPtr`, `run_lshr`, `run_shl`, `run_add_nsw`;
 * `Int32` facts as `Nat` facts.
 
 They belong in the shared library (`bridge/Bzip2/Bridge/Proofs/`), which a function task may not
@@ -295,42 +295,20 @@ theorem put_self (bs : Array Byte) (base : Nat) (fs : List (Nat × List Byte)) (
 
 /-! ## Operations -/
 
-theorem run_loadPtr {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj} {p : Ptr}
-    (h : m[b]? = some obj) (hl : obj.live = true) (h0 : 0 ≤ o) (hn : o + 8 ≤ obj.bytes.size)
-    (ha : o % align = 0) (hv : decodePtr (readBytes obj.bytes o.toNat 8) = some p) :
-    (loadPtr (.mem b o) align).run m = .ok (p, m) := by
-  unfold loadPtr
-  rw [run_bind, run_access h hl h0 (by exact_mod_cast hn) ha]
-  simp only [hv]
-  rfl
-
-theorem run_storePtr {q : Ptr} {b : Nat} {o : Int} {align : Nat} {m : Mem} {obj : Obj}
-    (h : m[b]? = some obj) (hl : obj.live = true) (hw : obj.writable = true) (h0 : 0 ≤ o)
-    (hn : o + 8 ≤ obj.bytes.size) (ha : o % align = 0) :
-    (storePtr q (.mem b o) align).run m =
-      .ok ((), m.set! b { obj with bytes := writeBytes obj.bytes o.toNat (encodePtr q) }) := by
-  unfold storePtr
-  exact run_storeBytes h hl hw h0 (by rw [encodePtr_length]; exact_mod_cast hn) ha
-
-theorem run_lshr {w : Nat} {a b : BitVec w} {m : Mem} (h : b.toNat < w) :
-    (lshr a b).run m = .ok (a >>> b.toNat, m) := by
-  simp [lshr, show ¬ w ≤ b.toNat by omega]
-  rfl
-
 theorem run_add {w : Nat} {a b : BitVec w} {m : Mem} :
-    (add false false a b).run m = .ok (a + b, m) := by
-  simp [add]
-  rfl
+    (add false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
+      .ok (Bits.ofBitVec (a + b), m) :=
+  Bzip2.Bridge.run_add (by simp) (by simp)
 
 theorem run_sub {w : Nat} {a b : BitVec w} {m : Mem} :
-    (sub false false a b).run m = .ok (a - b, m) := by
-  simp [sub]
-  rfl
+    (sub false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
+      .ok (Bits.ofBitVec (a - b), m) :=
+  Bzip2.Bridge.run_sub (by simp) (by simp)
 
 theorem run_mul {w : Nat} {a b : BitVec w} {m : Mem} :
-    (mul false false a b).run m = .ok (a * b, m) := by
-  simp [mul]
-  rfl
+    (mul false false (Bits.ofBitVec a) (Bits.ofBitVec b)).run m =
+      .ok (Bits.ofBitVec (a * b), m) :=
+  Bzip2.Bridge.run_mul (by simp) (by simp)
 
 /-! ## `Int32` facts as `Nat` facts -/
 

@@ -372,3 +372,8 @@ The strict-contract follow-up took about 14 minutes, including verification in t
 image. The reviewer command printed `verify: 64 records, 0 failing`. Standalone regeneration
 passed for all 61 functions with generated blocks. The two MTF failures and the unpruned
 `BZ2_blockSort` failure reproduced at the documented instructions.
+
+The L3 recipe follow-up took about four minutes. The example in `prooflib/AGENTS.md` uses the
+recorded `myfeof_safe` theorem to derive `StrictFnSpecAt`, then supplies the V2 call contract
+in `strictMode ∗ ctx`. The example extracted from the guide passed `lake lean` in the image.
+The reviewer command passed all 64 record checks and all 61 standalone regeneration checks.

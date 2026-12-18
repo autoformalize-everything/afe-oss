@@ -104,15 +104,17 @@ theorem in `fn/<f>/Proof.lean`, namespace `Bzip2ProofLib.Fn.<f>` (round 0 predat
   assignCodes L mn mx))`). `oracle` in the record names that Oracle function; check-task checks
   the statement reaches it through your definitions. Where the C has no Oracle counterpart (the
   M8 stdio layer), L1 is the target.
-- **L3, modular**: callees. A caller's proof always takes its callees as hypotheses
-  `ctx ⊢ FnSpecAt onExit (pl.symAddr "callee") calleeSpec` (or `pl.atomAddr calleeAtom.id` for a
-  static callee called through `.atom`); at L1 and L2 these are assumptions listed in
-  `preconditions`. At L3 every libbz2 callee's hypothesis is discharged by that callee's own L2
-  theorem, or its L1 theorem for a callee with no Oracle function in `trial/oracle-map.tsv` (import
-  `fn.<callee>.Proof`; `fnSpecAt_of_abiCallOk_*`), so your proof meets the
-  callee's preconditions at each call, and `uses` lists those callees. C library callees
-  (`memset`, `malloc`, `fprintf`, ...) have no code here: they stay hypotheses with a spec you
-  write, listed in `preconditions`.
+- **L3, modular**. The V2 call rules use `ctx ⊢ FnSpecAt onExit entry calleeSpec`, with
+  `entry := pl.symAddr "callee"` for a symbol call or `pl.atomAddr calleeAtom.id` for a static
+  callee called through `.atom`. At L1 and L2, the callee contracts are assumptions listed in
+  `preconditions`. At L3 import each libbz2 callee's proof module and discharge its contract
+  using its L2 theorem, or its L1 theorem if it has no Oracle function in
+  `trial/oracle-map.tsv`. For a callee theorem concluding `AbiCallOk`, use
+  `fnSpecAt_of_abiCallOk` when the specification matches `calleeSpec.toAbiSpec`, or the
+  engine's `_c`, `_sret` or `_ofAbiSpec` variants to adapt its `AbiSpec`. For a theorem
+  concluding `StrictAbiCallOk`, follow [Composing a strict callee](#composing-a-strict-callee).
+  Prove the callee's preconditions at each call and list the proved callees in `uses`. C
+  library callees (`memset`, `malloc`, `fprintf`, ...) stay hypotheses in `preconditions`.
 - **L4, end to end**: the Oracle function of your L2 theorem has an `Oracle ⊑ Spec` theorem in
   `../proofs/` (Lean 4.36 + Mathlib). This package is on Lean 4.36 too, but it does not require
   Mathlib (and the image holds none), so `../proofs` cannot be imported here and the chain is by
@@ -157,6 +159,52 @@ Bridges from a proof over the blocks (`FnV2Ok ... <fn>IR spec`) to `AbiCallOk`
   `ipm goal split`, `ipm have <pat> from hyp <h>`, `ipm have <pat> by <e>`
   (`ProofLib/IPM/README.md`). Round 0 needed 25 `lake build` runs for 25 instructions; budget
   accordingly.
+
+### Composing a strict callee
+
+`BZ2_bzRead` calls `myfeof` through its atom. Import the recorded theorem `myfeof_safe` and
+supply its code, veneer and strict libc contracts from the caller's persistent context. The
+example packages that theorem's `StrictWpAt` guarantee as `StrictFnSpecAt`, then obtains the
+`FnSpecAt` that the V2 call rules can use in `strictMode ∗ ctx`.
+
+```lean
+module
+
+import fn.myfeof.Proof
+import ProofLib.IPM
+
+open AtomSep AtomSep.ObjLink AtomSep.ABI.V2 AtomSep.IPM
+open Bzip2ProofLib Bzip2ProofLib.Atoms.Bzlib Bzip2ProofLib.Fn.myfeof
+
+example (pl : LinkPlacement) (fileOwn : BitVec 64 → SepProp) (stdioStack : Nat)
+    (ctx : SepProp) [SepPersistent ctx]
+    (hcode : ctx ⊢ CodeAtomLoaded myfeofAtom pl)
+    (hven : ctx ⊢ AtomVeneersLoaded myfeofAtom pl)
+    (hgetc : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.symAddr "fgetc") (fgetcSpec fileOwn stdioStack))
+    (hungetc : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.symAddr "ungetc") (ungetcSpec fileOwn stdioStack)) :
+    strictMode ∗ ctx ⊢
+      FnSpecAt (fun _ => False) (pl.atomAddr myfeofAtom.id) (myfeofSpec fileOwn stdioStack) := by
+  have hok := myfeof_safe pl fileOwn stdioStack ctx hcode hven hgetc hungetc
+  have hstrict : ctx ⊢
+      StrictFnSpecAt (fun _ => False) (pl.atomAddr myfeofAtom.id)
+        (myfeofSpec fileOwn stdioStack) := by
+    unfold StrictFnSpecAt
+    ipm enter as pers hctx
+    ipm update intro
+    ipm intro rb, cap, pure halign, hregs, hstack, hpre
+    have hcall := hok rb cap halign.1 halign.2
+    simp only [CallSpec.toAbiSpec] at hcall
+    ipm goal apply by hcall
+    ipm frame
+  exact fn_spec_at_of_strict_context hstrict
+```
+
+In the caller's block proof, borrow this contract from the persistent `strictMode ∗ ctx`
+hypothesis and pass `myfeofSpec fileOwn stdioStack` to `wp_call`. Once the caller's
+`AbiCallOk` proof is established under that context, use `strict_abi_call_ok_of_context`
+to conclude `StrictAbiCallOk` under `ctx`.
 
 ## Pitfalls specific to this track
 

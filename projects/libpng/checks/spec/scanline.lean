@@ -2,7 +2,7 @@ import Png.Spec.Scanline
 
 /-! What task `libpng/spec/scanline` provides. -/
 
-open Png.Spec.Header Png.Spec.Scanline
+open Png.Spec Png.Spec.Header Png.Spec.Scanline
 
 #check (passSizes : Header → List (Nat × Nat))
 #check (rowSizes : Header → List Nat)

@@ -4,7 +4,7 @@ import Png.Proofs.Header
 
 open Png.Proofs.Header
 
-#check (toSpec : Png.Decoder.Header.Header → Png.Spec.Header.Header)
+#check (toSpec : Png.Decoder.Header.Header → Png.Spec.Header)
 
 example (d : List UInt8) :
     (Png.Decoder.Header.parse d).map toSpec = Png.Spec.Header.parse d := decoder_parse_eq_spec d

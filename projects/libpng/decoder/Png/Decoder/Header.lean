@@ -84,13 +84,14 @@ def parse : List UInt8 → Option Header
 
 /-- The number of samples per pixel: 1, 3, 1, 2 and 4 for colour types 0, 2, 3, 4 and 6
 (`png-3.md §11.2.1`, Table 12: a greyscale sample, an R,G,B triple, a palette index, a grey and an
-alpha sample, an R,G,B triple and an alpha sample). -/
+alpha sample, an R,G,B triple and an alpha sample). Other colour types (`parse` never gives
+one) have 4, as in `Png.Spec.Header`, so that the two agree on every header. -/
 def Header.channels (h : Header) : Nat :=
   match h.colorType with
+  | 0 | 3 => 1
   | 2 => 3
   | 4 => 2
-  | 6 => 4
-  | _ => 1
+  | _ => 4
 
 /-- The number of bits per pixel: the channels times the bit depth (`png-3.md §7.2`). -/
 def Header.bitsPerPixel (h : Header) : Nat :=

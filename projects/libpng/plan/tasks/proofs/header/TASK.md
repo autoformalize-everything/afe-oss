@@ -2,7 +2,7 @@
 
 Prove, in `projects/libpng/proofs/Png/Proofs/Header.lean` (module `Png.Proofs.Header`), that the decoder's image
 header and palette handling are the spec's (`png-3.md §11.2.1`, `§11.2.2`, `§11.3.1.1`, `§11.3.4.1`): define
-`toSpec : Png.Decoder.Header.Header -> Png.Spec.Header.Header` (field by field) and `dispositionToSpec` (the same
+`toSpec : Png.Decoder.Header.Header -> Png.Spec.Header` (field by field) and `dispositionToSpec` (the same
 for `Disposition`; `Rgb` is the same type on both sides) and prove `decoder_parse_eq_spec` (`parse`),
 `decoder_channels_eq_spec`, `decoder_bits_per_pixel_eq_spec`, `decoder_row_bytes_eq_spec`, and, for every
 `Quirks`, `decoder_plte_eq_spec`, `decoder_trns_eq_spec` (the dispositions and the palette and transparency
@@ -47,3 +47,8 @@ result's summary.
 `projects/libpng/tools/check-task.sh proofs/header` must pass too: `checks/proofs/header.lean` states what this
 task provides, under the names other tasks import. Do not edit it; if it is wrong, say so in your
 result's `debug`.
+
+Note (2026-12-18): the decoder now agrees with the spec on headers whose colour type is not 0, 2,
+3, 4 or 6 (`parse` never gives one): `Header.channels` is 4, `plte` rejects and `bkgd` is false
+there, as in `Png.Spec`. So the statements of `checks/proofs/header.lean` hold for every header,
+with no hypothesis on the colour type.

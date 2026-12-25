@@ -173,6 +173,81 @@ theorem selector2_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
             selector2Take L x else exitBlock L x 0)).run m' := by
   exact label_bits (selector2_set E L x) (selector2_loop E L x) hinv hrep (by omega)
 
+/-- Once three selector bits have been taken, the lifted code checks that the group
+count is between two and six (`decompress.c:287-288`). -/
+private def selector1Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  let low := Bits.slt v (Bits.ofBitVec (2 : BitVec 32))
+  let high := Bits.slt (Bits.ofBitVec (6 : BitVec 32)) v
+  if (← (low ||| high).branch) then
+    pure (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+      (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+      (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+      (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+      (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+      (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+      (Bits.phi x.nSelectors) (Bits.phi v) (Bits.phi x.alphaSize)
+      (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+      (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)))
+  else
+    pure (.jump (.g0 (.bb2127 (Bits.phi v) (Bits.phi x.alphaSize)
+      (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t x.nSelectors
+      x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+      x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+      x.gLimit x.gBase x.gPerm)))
+
+/-- The `selector1` taking block consumes three bits and checks the group count. -/
+theorem selector1_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector1 x s f m m') (hbits : 3 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 3) m'' ∧ Reader L g (gbDrop f 3) m'' ∧
+      (step E (selector1Take L x)).run m' =
+        (selector1Tail L x (Bits.ofBitVec (gbValue f 3).toBitVec)).run m'' := by
+  have hstep : step E (selector1Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 3) 7 (selector1Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 3) (mask := 7)
+      (selector1Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
+
+private def selector2Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  if (← (Bits.slt v (Bits.ofBitVec (1 : BitVec 32))).branch) then
+    pure (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+      (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+      (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+      (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+      (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+      (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+      (Bits.phi v) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+      (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+      (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)))
+  else
+    pure (.jump (.g0 (.bb2197 (Bits.phi v) (Bits.phi x.nGroups)
+      (Bits.phi x.alphaSize) (Bits.phi x.j) (Bits.ofBitVec (0 : BitVec 32))
+      L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+      x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+      x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)))
+
+/-- The `selector2` taking block consumes fifteen bits and rejects zero selectors
+(`decompress.c:289-290`). -/
+theorem selector2_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector2 x s f m m') (hbits : 15 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 15) m'' ∧ Reader L g (gbDrop f 15) m'' ∧
+      (step E (selector2Take L x)).run m' =
+        (selector2Tail L x (Bits.ofBitVec (gbValue f 15).toBitVec)).run m'' := by
+  have hstep : step E (selector2Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 15) 32767 (selector2Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 15) (mask := 32767)
+      (selector2Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
+
 
 private def mapping2Head (L : Layout) (x : Locals) : Label :=
   .g0 (.bb1965 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB

@@ -547,12 +547,16 @@ theorem refill_run {Λ R : Type} (step : Λ → M (Step Λ R)) (L : Layout) (g :
 
 /-! ## What the frames keep -/
 
-/-- The bytes no clause of `Core` or `Body` reads: `s->state`, `bsBuff` and `bsLive`, and the
-stream's input fields. -/
+/-- The bytes no clause of `Core` or `Body` reads: `s->state`, `bsBuff` and `bsLive`, the
+stream's input fields, and the save area. -/
 def Scratch (L : Layout) : Nat → Nat → Prop := fun b k =>
-  Bytes L.db (L.d + 8) 4 b k ∨ Bytes L.db (L.d + 32) 8 b k ∨ Bytes L.sb L.s 20 b k
+  Bytes L.db (L.d + 8) 4 b k ∨ Bytes L.db (L.d + 32) 8 b k ∨ Bytes L.sb L.s 20 b k ∨
+    Bytes L.db (L.d + 64036) 108 b k
 
-theorem GbW_scratch (L : Layout) : ∀ b k, GbW L b k → Scratch L b k := fun _ _ h => Or.inr h
+theorem GbW_scratch (L : Layout) : ∀ b k, GbW L b k → Scratch L b k := fun _ _ h => by
+  rcases h with h | h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
 
 /-- `Core` reads none of the fields that change while a label's bits are read. -/
 theorem Core.congr {L g s f m} (h : Core L g s m) (h1 : f.small = s.small)
@@ -568,12 +572,12 @@ theorem Core.frame {L g s m m' W} (h : Core L g s m) (F : Frame W m m')
     (hW : ∀ b k, W b k → Scratch L b k) : Core L g s m' := by
   have keep : ∀ o bs, At m L.db o bs → L.d ≤ o →
       (o + bs.length ≤ L.d + 8 ∨ (L.d + 12 ≤ o ∧ o + bs.length ≤ L.d + 32) ∨ L.d + 40 ≤ o) →
-      o + bs.length ≤ L.d + 64144 → At m' L.db o bs := by
+      o + bs.length ≤ L.d + 64036 → At m' L.db o bs := by
     intro o bs ha h0 h1 h2
     refine F.at_ ha fun k k1 k2 c => ?_
     have hds := h.ds
     unfold Disj at hds
-    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
+    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
   exact
     { dreg := F.reg h.dreg, sreg := F.reg h.sreg, preg := F.reg h.preg, dalign := h.dalign,
       salign := h.salign, talign := h.talign, ds := h.ds, pd := h.pd, ps := h.ps,

@@ -32,18 +32,18 @@ theorem Body.frame {L g pc x s m m' W} (h : Body L g pc x s m) (hc : Core L g s 
   have hds := hc.ds
   have keep : ∀ o bs, At m L.db o bs → L.d ≤ o →
       (o + bs.length ≤ L.d + 8 ∨ (L.d + 12 ≤ o ∧ o + bs.length ≤ L.d + 32) ∨ L.d + 40 ≤ o) →
-      o + bs.length ≤ L.d + 64144 → At m' L.db o bs := by
+      o + bs.length ≤ L.d + 64036 → At m' L.db o bs := by
     intro o bs ha h0 h1 h2
     refine F.at_ ha fun k k1 k2 c => ?_
     unfold Disj at hds
-    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
+    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
   have keep4 : ∀ o (v : BitVec 32), At m L.db o (encode 32 v) → L.d ≤ o →
       (o + 4 ≤ L.d + 8 ∨ (L.d + 12 ≤ o ∧ o + 4 ≤ L.d + 32) ∨ L.d + 40 ≤ o) →
-      o + 4 ≤ L.d + 64144 → At m' L.db o (encode 32 v) := fun o v ha h0 h1 h2 =>
+      o + 4 ≤ L.d + 64036 → At m' L.db o (encode 32 v) := fun o v ha h0 h1 h2 =>
     keep o _ ha h0 (by rw [enc32_length]; exact h1) (by rw [enc32_length]; exact h2)
   have keep1 : ∀ o (b : Byte), At m L.db o [b] → L.d ≤ o →
       (o + 1 ≤ L.d + 8 ∨ (L.d + 12 ≤ o ∧ o + 1 ≤ L.d + 32) ∨ L.d + 40 ≤ o) →
-      o + 1 ≤ L.d + 64144 → At m' L.db o [b] := fun o b ha h0 h1 h2 =>
+      o + 1 ≤ L.d + 64036 → At m' L.db o [b] := fun o b ha h0 h1 h2 =>
     keep o _ ha h0 h1 h2
   -- the block arrays
   have keepT : ∀ (size : Nat), Disj L.tb L.t size L.db L.d 64144 → Disj L.tb L.t size L.sb L.s 80 →
@@ -51,7 +51,7 @@ theorem Body.frame {L g pc x s m m' W} (h : Body L g pc x s m) (hc : Core L g s 
     intro size d1 d2 o bs ha h0 h1
     refine F.at_ ha fun k k1 k2 c => ?_
     unfold Disj at d1 d2
-    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
+    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
   refine
     { level := fun a => keep4 _ _ (h.level a) (by omega) (by omega) (by omega),
       blockCrc := fun a b => keep4 _ _ (h.blockCrc a b) (by omega) (by omega) (by omega),
@@ -214,10 +214,11 @@ theorem state_store {Λ R : Type} {step : Λ → M (Step Λ R)} {lbl head : Λ} 
 
 theorem scratch_own (L : Layout) (s : PState) : ∀ b k, Scratch L b k → Own L s b k := by
   intro b k h
-  rcases h with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩
+  rcases h with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩
   · exact Or.inl ⟨c1, by omega, by omega⟩
   · exact Or.inl ⟨c1, by omega, by omega⟩
   · exact Or.inr (Or.inl ⟨c1, by omega, by omega⟩)
+  · exact Or.inl ⟨c1, by omega, by omega⟩
 
 theorem StateW_scratch (L : Layout) : ∀ b k, StateW L b k → Scratch L b k := fun _ _ h => Or.inl h
 

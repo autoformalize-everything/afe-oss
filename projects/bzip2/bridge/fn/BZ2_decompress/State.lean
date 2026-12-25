@@ -532,7 +532,8 @@ structure Body (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m :
   zvec : idx pc = 27 ∨ idx pc = 29 ∨ idx pc = 31 → x.zvec = BitVec.ofNat 32 s.zvec
 
 /-- **`Rep`**: at the label `pc`, with the locals `x`, the memory `m` represents the Oracle's
-state `s`. It says nothing of `s->state` or of `save_*`: see `Between`. -/
+state `s`. It says nothing of `s->state` or of `save_*`: see `Between` in
+`StateEntry.lean`. -/
 structure Rep (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem) : Prop where
   core : Core L g s m
   reader : Reader L g s m
@@ -564,14 +565,6 @@ structure Saved (L : Layout) (x : Locals) (m : Mem) : Prop where
   gLimit : At m L.db (L.d + 64120) (encodePtr x.gLimit)
   gBase : At m L.db (L.d + 64128) (encodePtr x.gBase)
   gPerm : At m L.db (L.d + 64136) (encodePtr x.gPerm)
-
-/-- What the memory holds between two calls, after `needInput` or `streamEnd`: `Rep` at `pc`
-with the locals in `save_*`, and `state` in `s->state` (`pcCode pc`, or `BZ_X_IDLE`). -/
-structure Between (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState)
-    (state : BitVec 32) (m : Mem) : Prop where
-  rep : Rep L g pc x s m
-  saved : Saved L x m
-  state : At m L.db (L.d + 8) (encode 32 state)
 
 /-! ## The environment -/
 

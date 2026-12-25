@@ -2,9 +2,9 @@
 
 You prove things about libbz2's functions **as AArch64 machine code**: the bytes clang emits for
 them, with Google DeepMind's code-verification engine (its trusted `Arm64` ISA semantics and its
-untrusted `ProofLib` separation logic) at commit `d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979`,
-taken from our fork `autoformalize-everything/code-verification` (branch `afe`: upstream's
-`d0650dd`, nothing of ours yet), on Lean 4.36, the version of the bzip2 project's Oracle, Spec and
+untrusted `ProofLib` separation logic) at commit `48b00ab3053da848c7e93f90d643757b3cb93936`,
+taken from our fork `autoformalize-everything/code-verification` (branch `afe`), on
+Lean 4.36, the version of the bzip2 project's Oracle, Spec and
 proofs. Read this file, then `README.md` (round 0: `BZ2_hbAssignCodes`, the worked example), then
 the engine's own guides, in the image under `/opt/code-verification/arm64-semantics/`:
 
@@ -23,7 +23,7 @@ the engine's own guides, in the image under `/opt/code-verification/arm64-semant
   `sym_*` tactics on `Reaches` (`ProofLib/SymExec`), the route `BZ2_bz__AssertH__fail`'s proof
   follows.
 
-The engine's guides also cite `ProofLib/VDec/V2/AGENT_MEMORY.md`, which `d0650dd` does not ship.
+The engine's guides also cite `ProofLib/VDec/V2/AGENT_MEMORY.md`, which the fork does not ship.
 
 Your task is one function `<f>` (a name from `../trial/targets.tsv`). You take it from the level
 in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f>.toml`.
@@ -37,7 +37,7 @@ in `results/<f>.toml` as high as you can, writing only `fn/<f>/` and `results/<f
 | `Bzip2ProofLib/Atoms/<Obj>.lean` (+ `.bin`) | generated: each function and data section of `<obj>.o` as an `AtomSep.ObjLink.CodeAtom`/`ObjDataAtom` (bytes and relocations), e.g. `Bzip2ProofLib.Atoms.Huffman.bZ2_hbAssignCodesAtom` | setup |
 | `Bzip2ProofLib/StrictABI.lean` | strict call contracts and the compatibility lemmas for the old execution anchor | setup |
 | `fn/<f>/decompile.toml` | `arm64-decompile` configuration of `<f>`: atom, ABI, callee signatures, dead blocks | setup; you may edit it (below) |
-| `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`); for `BZ2_decompress` split into `Decomp/Meta.lean` and eight `Decomp/Shard<i>.lean` that build in parallel (`shards = 8`) | setup; regenerated from `decompile.toml` |
+| `fn/<f>/Decomp.lean` | generated: `<f>`'s LowIR blocks and the kernel-checked certificate that they are the bytes (`Bzip2ProofLib.Decomp.<f>.<fn>_decompiled`); `BZ2_decompress` and `sendMTFValues` also have `Decomp/Meta.lean` and eight `Decomp/Shard<i>.lean` that build in parallel (`shards = 8`) | setup; regenerated from `decompile.toml` |
 | `fn/<f>/*.lean` | your spec and proofs (modules `fn.<f>.<Name>`) | you |
 | `results/<f>.toml` | the record: level, theorems, oracle, preconditions, uses, blocked, notes (`../trial/CONTRACT.md` §4) | you |
 | `../oracle/` | the Lean Oracle, unchanged, built here (`lean_lib Bzip2Oracle`) with its own Lean, 4.36: `import Bzip2.Oracle.Compress.Huffman` works | nobody (read only) |
@@ -216,17 +216,35 @@ to conclude `StrictAbiCallOk` under `ctx`.
   you will prove it is not reached (its weakest precondition is `False`), and say so in `notes`.
   Global callees' signatures are the C prototypes; static callees' (`atom:...`) are what clang
   emitted, which can drop unused arguments.
-- **Dead blocks already marked**: `BZ2_blockSort` block 11 (the `verbosity >= 3` report, with a
-  float ratio; the decompiler stops at its `fdiv s0, s0, s1`, +0x148): its proof needs
-  `s->verbosity < 3`. (Until the move to `d0650dd` this said `>= 2` and `< 2`: the `>= 2` report is
-  the next block, +0x15c, and has no floating point.)
+- **Dead blocks already marked.** The committed `BZ2_blockSort` certificate prunes block 11
+  (the `verbosity >= 3` report). A proof using it needs to exclude that path, for example with
+  `s->verbosity < 3`. The new engine lifts the report with `fprintf = [8, 0, 1, 0]` and the
+  pruning can be removed in a function task.
 - **Indirect calls** (`blr`): `strm->bzalloc`/`bzfree` in the stream API, called through function
   pointers loaded from memory. The decompiler gives them `indirect_sigs`; the proof needs a
   `FnSpecAt` at the loaded address, i.e. a precondition that the pointer points to code meeting
   an allocator spec.
 - **`fprintf`/`fwrite`/`exit` on `stderr`** in the verbose and assertion paths: C library calls
-  with your own specs as hypotheses (fprintf is variadic: its signature takes all eight argument
-  registers). `BZ2_bz__AssertH__fail` does not return (`exit`).
+  with your own specs as hypotheses. The track declares all eight GPR arguments to `fprintf`.
+  Reports with a double add V0, as in `sendMTFValues`. `BZ2_bz__AssertH__fail` exits the process.
+
+### Scalar FP, variadic calls and stack words in VDec V2
+
+- V2 certifies single- and double-precision scalar conversions and arithmetic with
+  `FPCR = 0`, including `SCVTF`/`UCVTF` from W/X and SIMD scalar operands, `FCVT` between S
+  and D, and scalar `FMUL` and `FDIV`. The engine's `ProofLib/VDec/V2/README.md` lists
+  the supported forms. FP16 is rejected.
+- Built-in variadic targets such as `fprintf` share a signature across sites. Prepared FP
+  values are passed and absent slots get undefined values. Use `variadic = true` in a
+  `call_sigs` table entry for other variadic targets. Make forwarded inputs explicit in
+  `args` and declare an FP count in `call_sigs` when inference misses it, for example if a
+  store consumes the tracked FP write before a call. `[8, 0, 1, 0]` adds V0 after X0–X7
+  and declares no results. Fixed signatures require their FP operands on every path.
+- Stack-address word reads use an alloca address or `entrySp64` and truncate at the read.
+  The V2 bridge supplies entry SP for `entrySp64`. The standalone pure and state-passing
+  extractors reject it. A 64-bit variable shift or rotate can still fail if the shift count
+  is a symbolic address outside the allocas. See the engine's `ProofLib/VDec/V2/COOKBOOK.md`
+  and `tools/arm64-decompile/README.md` for the supported forms.
 
 ## When the toolchain cannot do it
 
@@ -241,10 +259,9 @@ a reason in the engine), **stop**:
    to get past it;
 3. make `check-task.sh <f>` pass with what you have, and finish.
 
-Changing the toolchain is setup work, not a function task. Already blocked at L0, for these
-reasons (`results/`): `sendMTFValues` (`scvtf s1, s1`, a conversion in a floating-point register
-in its verbosity report, +0x280), `generateMTFValues` (a 32-bit view of a stack address),
-`bz_config_ok` (no code: clang folds it).
+Changing the toolchain is setup work, not a function task. `sendMTFValues` and
+`generateMTFValues` have L0 certificates with `48b00ab3`. Of the 64 targets, only
+`bz_config_ok` is below L0, since clang folds it and emits no code atom for it.
 
 ## Moving to `d0650dd`: what became what
 
@@ -318,7 +335,3 @@ the old engine:
   proofs (`ExitFini.lean`, `UnderExit.lean`, `Start.lean`, ...): it is the current example of the
   symbolic-execution route, for a function that ends in a call that does not return
   (`BZ2_bz__AssertH__fail`'s proof follows it).
-- **The decompiler.** `arm64-decompile` now lifts some scalar floating point: `fmov d8, x10`
-  and `scvtf s0, w26` in `sendMTFValues`, `ucvtf s1, w21` and `scvtf s0, w2` in `BZ2_blockSort`.
-  It stops at `scvtf s1, s1` (`sendMTFValues`, +0x280) and `fdiv s0, s0, s1` (`BZ2_blockSort`,
-  +0x148); the records say what each function needs.

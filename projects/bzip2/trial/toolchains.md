@@ -73,13 +73,15 @@ How each track handled a C feature when a function first needed it:
 
 | | |
 |---|---|
-| Pinned versions | code-verification `d0650dd` (upstream, 2026-12-17) from our fork autoformalize-everything/code-verification (branch `afe`: upstream's commit, nothing of ours yet), Lean 4.36, the project's version (until task bzip2/toolchain/prooflib-upgrade: `72cffaef`, Lean 4.35, one minor version behind) |
+| Pinned versions | code-verification `48b00ab3053da848c7e93f90d643757b3cb93936` from our fork autoformalize-everything/code-verification (branch `afe`), Lean 4.36, the project's version |
 | Cost of the lag (probe) | No Lean lag since `d0650dd`: the Oracle builds here with its own Lean, 4.36. Mathlib remains: the package does not require it (the image holds none), so `../proofs` still cannot be imported, L4 is linked to the Spec by name, never checked in one environment, and a function whose proof needs an Oracle lemma ports it: `bsW` ported `Writer.writeBits_spec` (then to 4.35, without Mathlib) and reached a private Oracle function through an elaborator. The cost grows with how much Oracle theory a function needs. The move to 4.36 added compatibility proofs for the existing strict-only callee contracts (setup/prooflib.md) |
 | Upstream | ? |
 | License | Apache-2.0 |
 | Translator in the trusted base | Sail-derived ISA semantics, `elf2lean` exporter (`rust-obj2lean` until `d0650dd`); the decompiler is untrusted (its output is checked) |
-| Patches carried | 0 |
-| Known gaps | AArch64 only; proofs are tied to the exact object bytes, so a recompile redoes them |
+| Patches carried | One engine change on the fork, [code-verification#2](https://github.com/autoformalize-everything/code-verification/pull/2), adds V2 scalar FP, stack-address word reads and FP argument handling for variadic calls |
+| Floating point and varargs (M5) | `sendMTFValues` reaches L0 with its scalar single- and double-precision verbosity report. The `fprintf` signature `[8, 0, 1, 0]` carries the computed double in V0. `BZ2_blockSort` can lift its ratio report with the same signature. The committed certificate still prunes that block. |
+| Stack addresses (M5) | `generateMTFValues` reaches L0. V2 supplies the low 32 bits of a stack address for the local-array pointer difference. |
+| Known gaps | AArch64 only. V2 rejects scalar FP16. A symbolic stack address outside the allocas can still fail as the count of a 64-bit variable shift or rotate. The front end still prunes the `fwrite` and `exit` blocks of `BZ2_bz__AssertH__fail`. Proofs depend on the exact object bytes. |
 | Resources (round 0) | project rebuild 7.7 s; Rust tools build 28.6 s, peak 1.9 GB |
 
 ## vst: VST on Clight

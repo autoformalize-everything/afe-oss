@@ -17,7 +17,7 @@ if [ -n "${PROOFLIB_ENGINE:-}" ]; then
   exit 0
 fi
 image=/opt/code-verification
-commit=d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979
+commit=48b00ab3053da848c7e93f90d643757b3cb93936
 [ -d "$image" ] || exit 0
 if [ "$(git -C "$image" rev-parse HEAD)" != "$commit" ]; then
   echo "use-image-packages: $image is not at $commit; rebuild the image" >&2

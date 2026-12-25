@@ -3,8 +3,8 @@
 #   DOCKER_BUILDKIT=0 docker build --memory=12g --memory-swap=12g \
 #     -t afe-bzip2-prooflib:dev -f images/bzip2-prooflib/Dockerfile projects/bzip2/prooflib
 #
-# (Built first as afe-bzip2-prooflib:cv-d0650dd, with --cpuset-cpus=0-15 --memory=32g, for task
-# bzip2/toolchain/prooflib-upgrade; retagged :dev once that task merges.)
+# For bzip2/toolchain/prooflib-engine-fp the pinned engine was built as
+# afe-bzip2-prooflib:cv-48b00ab.
 #
 # (The legacy builder because it takes --memory: ProofLib's build runs many Lean processes of up
 # to 2 GB at once.) For afe-fleet's container runtime: the agent CLI runs on the host, its
@@ -41,7 +41,7 @@
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ARG REPO=https://github.com/autoformalize-everything/code-verification
-ARG COMMIT=d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979
+ARG COMMIT=48b00ab3053da848c7e93f90d643757b3cb93936
 ARG LLVM_VERSION=22.1.8
 ARG LLVM_SHA256=df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384
 ARG RUST_VERSION=1.98.1

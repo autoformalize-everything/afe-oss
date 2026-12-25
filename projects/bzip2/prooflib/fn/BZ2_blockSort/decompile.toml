@@ -2,11 +2,12 @@
 # to LowIR for `BZ2_blockSort` (`blocksort.c:1031-1089`). The kernel-checked lifting certificate
 # lives in `fn/BZ2_blockSort/Decomp.lean`.
 # Block 11 (+0x128..+0x158) is the `verb >= 3` work and ratio report (`blocksort.c:1069-1074`).
-# At d0650dd the unpruned decompiler lifts `ucvtf s1, w21` and `scvtf s0, w2` and stops at
-# `fdiv s0, s0, s1` (+0x148). Block 11 is lifted as unreachable. A proof can use
+# At 48b00ab3 the unpruned decompiler lifts the ratio through `fdiv s0, s0, s1` (+0x148)
+# and passes the double with `fprintf = [8, 0, 1, 0]`. The committed certificate still
+# marks block 11 unreachable. A proof can use
 # `s->verbosity < 3` to avoid the block and `liftFn_abiCallOk_decompiled_deadBlocks` to
 # connect the proof to the bytes. Block 12 (+0x15c), the `verb >= 2` fallback report
-# (`blocksort.c:1075-1078`), is still lifted.
+# (`blocksort.c:1076-1078`), is lifted.
 base_dir = "../.."
 atoms = "Bzip2ProofLib/Atoms/Blocksort.lean"
 out_dir = "fn/BZ2_blockSort"

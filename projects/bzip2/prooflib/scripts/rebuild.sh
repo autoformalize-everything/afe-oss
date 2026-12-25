@@ -18,7 +18,7 @@
 # Usage: scripts/rebuild.sh            (from anywhere)
 set -euo pipefail
 REPO=https://github.com/autoformalize-everything/code-verification
-COMMIT=d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979   # on the fork's branch `afe`
+COMMIT=48b00ab3053da848c7e93f90d643757b3cb93936   # on the fork's branch `afe`
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
 cv="${CODE_VERIFICATION:-$here/vendor/code-verification}"

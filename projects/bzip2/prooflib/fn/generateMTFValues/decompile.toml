@@ -1,0 +1,19 @@
+# `arm64-decompile` configuration for `generateMTFValues` (compress.c:119-231): lift the
+# function's code atom `generateMTFValuesAtom` (objects/build/compress.o) to LowIR with a
+# kernel-checked certificate that the blocks are the bytes (fn/<F>/Decomp.lean).
+# Written by `scripts/prooflib.py init` from `arm64-decompile --inspect`; the ABI
+# fields below may be edited (then regenerate: scripts/prooflib.py decomp <F>).
+base_dir = "../.."
+atoms = "Bzip2ProofLib/Atoms/Compress.lean"
+out_dir = "fn/generateMTFValues"
+v2 = true
+
+[[fn]]
+atom = "generateMTFValues"
+fn_name = "generateMTFValues"
+out = "Decomp.lean"
+namespace = "Bzip2ProofLib.Decomp.generateMTFValues"
+atom_import = "Bzip2ProofLib.Atoms.Compress"
+args = ["x0"]
+ret = []
+call_sigs = { "memset" = [3, 1], "atom:makeMaps_eAtomId" = [1, 0] }

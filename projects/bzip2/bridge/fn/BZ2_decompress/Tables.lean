@@ -441,5 +441,23 @@ theorem coding3_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
       (by omega) (by decide)
   exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
 
+/-- A zero unary digit ends the selector's move-to-front index
+(`decompress.c:294-295`). -/
+theorem selector3_tail_zero (L : Layout) (x : Locals) (m : Mem) :
+    (selector3Tail L x (Bits.ofBitVec (0 : BitVec 32))).run m =
+      .ok (.jump (.g0 (.bb2277 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+        x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+        x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+        x.alphaSize x.j x.i)), m) := by
+  rfl
+
+/-- A one unary digit continues the selector index (`decompress.c:294-297`). -/
+theorem selector3_tail_one (L : Layout) (x : Locals) (m : Mem) :
+    (selector3Tail L x (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (.jump (.g0 (.bb2272 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+        x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+        x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+        x.alphaSize x.j x.i)), m) := by
+  rfl
 
 end Bzip2.Bridge.Fn.BZ2_decompress

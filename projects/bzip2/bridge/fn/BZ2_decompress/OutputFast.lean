@@ -153,9 +153,10 @@ theorem fastTT_size (blk : List UInt8) (hL : blk.length < 2 ^ 24) :
 
 /-! ## The loop on the lifted blocks -/
 
-/-- What the loop of fast mode writes: the `DState` fields and `tt`. -/
+/-- What fast mode writes: the first byte's fields, `cftab` and `tt`. -/
 def FastW (L : Layout) (nb : Nat) : Nat → Nat → Prop := fun b k =>
-  DSw L b k ∨ Bytes L.tb L.t (4 * nb) b k
+  b = L.db ∧ (L.d + 24 ≤ k ∧ k < L.d + 32 ∨ L.d + 60 ≤ k ∧ k < L.d + 68 ∨
+    L.d + 1092 ≤ k ∧ k < L.d + 2124) ∨ Bytes L.tb L.t (4 * nb) b k
 
 /-- The regions of fast mode: the `DState`, `tt` apart from it, and the pointer to `tt`. -/
 structure FastMem (L : Layout) (nb : Nat) (m : Mem) : Prop where
@@ -456,11 +457,15 @@ structure FirstIn (L : Layout) (nb p bs : Nat) (tt : Array UInt32) (m : Mem) : P
   origPtr : At m L.db (L.d + 56) (encode 32 (BitVec.ofNat 32 p))
   bs : At m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 bs))
 
+theorem first_sub_fast (L : Layout) (nb : Nat) : ∀ b k, FirstW L b k → FastW L nb b k := by
+  intro b k ⟨h, c⟩
+  exact Or.inl ⟨h, by omega⟩
+
 theorem FirstIn.frame {L nb p bs tt m m'} (h : FirstIn L nb p bs tt m)
     (F : Frame (FirstW L) m m') : FirstIn L nb p bs tt m' := by
   have d := h.mem.apart
   unfold Disj at d
-  refine ⟨h.mem.frame (F.mono fun b k c => Or.inl (FirstW_DSw L b k c)), h.table.frame F ?_,
+  refine ⟨h.mem.frame (F.mono (first_sub_fast L nb)), h.table.frame F ?_,
     h.links, F.at_ h.origPtr ?_, F.at_ h.bs ?_⟩
   · intro k a b ⟨c1, c2⟩
     omega
@@ -913,10 +918,6 @@ theorem run_fast_rand (E : Env) (L : Layout) (x : Locals) (m : Mem) (W : Nat →
 
 /-! ## Fast mode, whole -/
 
-/-- What fast mode writes. -/
-theorem first_sub_fast (L : Layout) (nb : Nat) : ∀ b k, FirstW L b k → FastW L nb b k :=
-  fun b k h => Or.inl (FirstW_DSw L b k h)
-
 /-- **Fast mode** (`decompress.c:563-582`), from `bb3986` to the common exit: `tt` holds
 `fastTT`, and the `DState` the walk after its first step, which is `fastState`'s. -/
 theorem run_fast (E : Env) (L : Layout) (x : Locals) (m : Mem) (W : Nat → Nat → Prop)
@@ -1037,8 +1038,8 @@ theorem run_fast (E : Env) (L : Layout) (x : Locals) (m : Mem) (W : Nat → Nat 
     at_put (h2.sub (o' := L.d + 1092) (n' := 4) (by omega) (by omega)) (by rw [enc32_length])
   have F13 : Frame (FastW L blk.length) m m3 := F1.trans (F3.mono (first_sub_fast L _))
   have Wsub : ∀ b k, FastW L blk.length b k → W b k := fun b k h => by
-    rcases h with h | h
-    · exact hW b k h
+    rcases h with ⟨h, c⟩ | h
+    · exact hW b k ⟨h, by omega⟩
     · exact hWt b k h
   -- the first byte, in either kind of block
   have last : ∃ m4, Goes E 4 (if rnd then l4028 L x i else l4090 L x i) m3

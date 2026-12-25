@@ -32,7 +32,7 @@ The starting point now exists, but only for the first call. BZ2_bzDecompressInit
 - the coding loops: alphaSize x nGroups (decompress.c:323-335);
 - the MTF/RLE decode loop: nblock long (decompress.c:381-491);
 - the cftab/tt loops of the output stage: up to 900000 long (decompress.c:502-581).
-Termination of the decode loops rests on input consumption: every GET_BITS either consumes a byte or returns (decompress.c:43-66). The fuel bound is therefore a function of avail_in and of nblockMAX, not a constant.
+Termination of the decode loops rests on input consumption: every GET_BITS either consumes a byte or returns (decompress.c:43-65). The fuel bound is therefore a function of avail_in and of nblockMAX, not a constant.
 
 (3) The bzalloc calls go through a function pointer (callInd). The precondition has to say what the callback returns, NULL or a fresh live writable object of the requested size, so that decompress.c:216/219 and the later stores are covered.
 When strm->bzalloc is default_bzalloc, its Spec (fn/default_bzalloc/Spec.lean, L1) gives that contract in terms of malloc (Malloc E items size m p m'). BZ2_bzDecompressInit's Spec states its allocation the same way (Allocation.Call). A user callback still has to be an assumption on E.call of the slot's name, as Allocation.Call states it for BZ2_bzDecompressInit.
@@ -58,6 +58,8 @@ Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ
 - With exactly 16 bytes of room the run returns. With 16 bytes less it stops with Stop.stack at the entry block's alloca, so the bound is tight.
 
 terminates is not set: no theorem here shows that the function returns.
+
+Testing, not proof: bridge/fuzz/decompress_lifted.c (added on master, #237) runs the lifted BZ2_bzBuffToBuffDecompress, and with it this function's Lifted.lean, through Library.link against upstream compiled with ASan and UBSan, in both small and fast mode. bridge/README.md ("Fuzzing the lifted code") reports ten minutes from the seeds with nothing found, 96.2% of decompress.c's lines reached, and 5.1 million blocks as the most fuel any of its inputs needed (by bisection; streams of up to 8192 bytes, blocks of up to 100000). That is evidence for the L1 statement (no Stop.ub; a fuel bound that grows with the input). It is not a theorem, so the level stays L0.
 '''
 followups = [
   "Setup: a generator in bridge/tools/ for the per-block StackNeutral lemmas of Stack.lean (one lemma per block, with hc only for the blocks that call). A 470-block function needs this pattern to stay under the default heartbeats, and sendMTFValues and mainSort would need it too.",

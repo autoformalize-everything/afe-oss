@@ -99,6 +99,14 @@ while allowing old buffered writes to drain. `Segment.end_frame` gives the final
   buffered stores have write rights. For example, use separate text and stack pages,
   mark the text as code and the stack writable, and start with empty buffers and
   prefetch queues. A buffered push of the return address is also allowed.
+- **No registered rseq, so an ordinary glibc process is not covered.** glibc 2.35 and later
+  registers a restartable-sequence area for every thread by default (the image's 2.36 does), so
+  `CallOk.sound` says nothing about a call from such a thread. A process started with
+  `GLIBC_TUNABLES=glibc.pthread.rseq=0` in its environment meets this assumption, as does a libc
+  that does not register, such as glibc before 2.35. It is assumed because, with an area
+  registered, the model's Linux may write it when returning from an interrupt (`refreshRseq`):
+  a user-memory write outside the frame, which the resume proof (`Job.resume` in
+  `Bzip2Amd64/Execution.lean`) does not handle.
 - The world is passive (no external actions on the process, able to take its owed
   silent steps). The run is fair in the model's sense. The proof uses its guarantee
   of eventual commits for an unblocked thread. Interrupts, core changes, prefetch,
@@ -145,12 +153,15 @@ and callee budgets to the continuation bound. This is a proposed composition rul
 
 1. **Calls.** The contract covers integer leaves. The CALL instruction and the
    composition rule above still need proofs.
-2. **Instruction rules.** In addition to the model's rules we have register CMP8,
+2. **Registered rseq.** `CallOk.sound` excludes default glibc processes (see Assumptions).
+   Covering them needs the resume proof to handle Linux's writes to the rseq area, with that area
+   required to be apart from the protected memory and excluded from the frame.
+3. **Instruction rules.** In addition to the model's rules we have register CMP8,
    MOV32, CMOV32, unsigned MOVZX from 8 to 32 bits and near RET64 without an
    immediate adjustment. Other widths, scaled memory operands, shifts, SETcc,
    sign extension and SSE2 remain.
-3. **Placement.** `DecodesLinked` covers any link, but there is no model yet of a placement that
+4. **Placement.** `DecodesLinked` covers any link, but there is no model yet of a placement that
    gives symbols their addresses, nor of the data sections (`BZ2_crc32Table`, `BZ2_rNums`, strings).
-4. **A decompiler**, as prooflib has, from listings to structured blocks. Without one, large functions
+5. **A decompiler**, as prooflib has, from listings to structured blocks. Without one, large functions
    (`BZ2_decompress`: 3,945 instructions) are out of reach.
-5. **The long NOPs** on every processor, for proofs that run through one.
+6. **The long NOPs** on every processor, for proofs that run through one.

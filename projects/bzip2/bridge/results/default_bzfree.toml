@@ -1,8 +1,32 @@
 function = "default_bzfree"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_safe",
+  "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_null",
+  "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_heap",
+  "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "All listed theorems assume StackRoom E m 0.",
+  """The safety theorem covers null and live heap allocation bases. The opaque argument is
+  unrestricted. The null theorem assumes only stack room and returns with memory unchanged.""",
+  """For the heap path, the address is at offset zero of an existing live heap object. The
+  external free call on that address must return void and change only that object's live flag
+  to false. libc_free_live proves this contract for the bridge's Libc.ext.""",
+  """Only the stack theorem assumes E.CallsFit for free at bound zero. Whenever the current
+  stack fits, free must avoid Stop.stack and preserve the live stack objects on return for
+  all inputs.""",
+]
 uses = []
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:108-112: 3 blocks, bridge/fn/default_bzfree/Lifted.lean."
+notes = """
+The null check and conditional free are at bzlib.c:111. Null returns in two blocks,
+and a live heap allocation base returns in three. Both paths run with zero bytes of
+stack room in Example.lean. The default allocator calls malloc at bzlib.c:104.
+Compression and decompression install default_bzfree at bzlib.c:166 and bzlib.c:506.
+L1 is the highest level because trial/oracle-map.tsv:36 gives this function no Oracle.
+"""
+followups = ["Move the libc_free_live run lemma into the shared bridge proof library."]

@@ -312,6 +312,10 @@ theorem post_needInput {L g pc x s f m m'} (h : Filled L g pc x s f m m') :
   · rw [e]; exact ⟨h.core, h.reader, h.body⟩
   · rw [e]; exact h.state
 
+/-- An arm that has its bits and then finds bad data has what the cleanup needs. -/
+theorem Filled.failed {L g pc x s f m m'} (h : Filled L g pc x s f m m') : Failed L f m' :=
+  h.core.failed (by rw [h.pc_eq]; exact h.state)
+
 /-- What holds after the bits are taken. -/
 theorem Filled.take {L g pc x s f m m'} (h : Filled L g pc x s f m m') {nn : Nat} {m'' : Mem}
     (F : Frame (GbW L) m' m'') (hc : Core L g (gbDrop f nn) m'')

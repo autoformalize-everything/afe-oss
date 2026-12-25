@@ -179,7 +179,7 @@ theorem armSpec_blkhdr1 (E : Env) : ArmSpec E .blkhdr1 20 := by
     rw [harm, ite_eq_left h]
     dsimp only [u] at hend hbad
     simp only [hend, hbad, ↓reduceIte, Functor.map, Machine.stop]
-    exact ⟨x, rfl⟩
+    exact ⟨x, rfl, hf'.failed⟩
   · have go : ∀ fuel, (Step.run (step E) (fuel + (k + 2))
         (labelBlock L x .blkhdr1)).run m =
           (Step.run (step E) fuel (labelBlock L x .blkhdr2)).run m'' := by

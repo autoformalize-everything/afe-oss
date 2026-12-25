@@ -207,7 +207,8 @@ theorem armSpec_origptr3 (E : Env) : ArmSpec E .origptr3 11 := by
       simp only [ok_bind]
       rw [run_step_succ, h1847, ite_eq_left c]
     · rw [show R = (.error .dataError, s1) from ite_eq_left c]
-      exact ⟨x, rfl⟩
+      exact ⟨x, rfl, (hf'.failed.frame F2 fun k c => by
+        rcases c with c | c | c <;> (unfold Bytes at c; omega)).congr rfl rfl rfl rfl⟩
   have h1857 : (step E (.g0 (.bb1857 (Bits.ofBitVec (0 : BitVec 32)) L.dp L.pp x.j x.t
       x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
       x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase
@@ -299,7 +300,7 @@ theorem armSpec_endhdr6 (E : Env) : ArmSpec E .endhdr6 10 := by
     · rw [run_step_succ, htake, hv]
       rfl
     · rw [show R = (.error .dataError, gbDrop f 8) from ite_eq_left hv]
-      exact ⟨x, rfl⟩
+      exact ⟨x, rfl, hf'.failed⟩
   have hne : ¬ (gbValue f 8 != 0x90) = true := by rw [hv]; decide
   have hd := hc.dreg
   have ha := hc.dalign
@@ -450,7 +451,7 @@ theorem armSpec_blkhdr6 (E : Env) : ArmSpec E .blkhdr6 12 := by
     · rw [run_step_succ, htake', hv]
       rfl
     · rw [show R = (.error .dataError, gbDrop f 8) from ite_eq_left hv]
-      exact ⟨x, rfl⟩
+      exact ⟨x, rfl, hf'.failed⟩
   have hne : ¬ (gbValue f 8 != 0x59) = true := by rw [hv]; decide
   -- `s->currBlockNo++` and the test of `s->verbosity`
   have hd := hc.dreg

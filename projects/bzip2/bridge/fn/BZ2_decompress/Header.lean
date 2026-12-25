@@ -370,7 +370,7 @@ theorem armSpec_magic2 (E : Env) : ArmSpec E .magic2 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic3 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic3 (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 /-- **`ArmSpec` for `magic1`**, within 19 blocks. -/
 theorem armSpec_magic1 (E : Env) : ArmSpec E .magic1 19 := by
@@ -434,7 +434,7 @@ theorem armSpec_magic1 (E : Env) : ArmSpec E .magic1 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic2 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic2 (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 /-- **`ArmSpec` for `magic3`**, within 19 blocks. -/
 theorem armSpec_magic3 (E : Env) : ArmSpec E .magic3 19 := by
@@ -498,7 +498,7 @@ theorem armSpec_magic3 (E : Env) : ArmSpec E .magic3 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic4 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic4 (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 /-- The loop of `GET_BITS` of `blkhdr3`. -/
 theorem blkhdr3_loop (E : Env) (L : Layout) (x : Locals) :
@@ -587,7 +587,7 @@ theorem armSpec_blkhdr3 (E : Env) : ArmSpec E .blkhdr3 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr4 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr4 (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 /-- The loop of `GET_BITS` of `blkhdr4`. -/
 theorem blkhdr4_loop (E : Env) (L : Layout) (x : Locals) :
     GbLoop (step E) L.dp (BitVec.ofNat 32 8)
@@ -675,7 +675,7 @@ theorem armSpec_blkhdr4 (E : Env) : ArmSpec E .blkhdr4 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr5 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr5 (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 /-- The loop of `GET_BITS` of `blkhdr5`. -/
 theorem blkhdr5_loop (E : Env) (L : Layout) (x : Locals) :
     GbLoop (step E) L.dp (BitVec.ofNat 32 8)
@@ -763,7 +763,7 @@ theorem armSpec_blkhdr5 (E : Env) : ArmSpec E .blkhdr5 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr6 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr6 (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 /-- The loop of `GET_BITS` of `endhdr2`. -/
 theorem endhdr2_loop (E : Env) (L : Layout) (x : Locals) :
@@ -852,7 +852,7 @@ theorem armSpec_endhdr2 (E : Env) : ArmSpec E .endhdr2 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr3 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr3 (by decide) (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 /-- The loop of `GET_BITS` of `endhdr3`. -/
 theorem endhdr3_loop (E : Env) (L : Layout) (x : Locals) :
     GbLoop (step E) L.dp (BitVec.ofNat 32 8)
@@ -940,7 +940,7 @@ theorem armSpec_endhdr3 (E : Env) : ArmSpec E .endhdr3 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr4 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr4 (by decide) (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 /-- The loop of `GET_BITS` of `endhdr4`. -/
 theorem endhdr4_loop (E : Env) (L : Layout) (x : Locals) :
     GbLoop (step E) L.dp (BitVec.ofNat 32 8)
@@ -1028,7 +1028,7 @@ theorem armSpec_endhdr4 (E : Env) : ArmSpec E .endhdr4 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr5 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr5 (by decide) (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 /-- The loop of `GET_BITS` of `endhdr5`. -/
 theorem endhdr5_loop (E : Env) (L : Layout) (x : Locals) :
     GbLoop (step E) L.dp (BitVec.ofNat 32 8)
@@ -1116,7 +1116,7 @@ theorem armSpec_endhdr5 (E : Env) : ArmSpec E .endhdr5 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr6 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr6 (by decide) (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 /-- The loop of `GET_BITS` of `blkhdr1`. -/
 theorem blkhdr1_loop (E : Env) (L : Layout) (x : Locals) :

@@ -338,7 +338,8 @@ theorem Mid.append {L g x s m m'} (h : Mid L g x s m) {u n : Nat} (es : Bits 32)
     i.used, i.nGroups, i.nSelectors, i.selector, hi⟩
   refine ⟨c'.congr rfl rfl rfl rfl rfl,
     ⟨r'.buff, r'.live, r'.availIn, r'.totalLo, r'.totalHi, r'.cursor,
-      fun l => let i := r'.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_, inner⟩
+      fun l => let i := r'.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_, inner,
+    keep4 h F _ _ h.state (by omega)⟩
   refine
     { level := keep4 h F _ _ b.level (by omega),
       blockCrc := keep4 h F _ _ b.blockCrc (by omega),

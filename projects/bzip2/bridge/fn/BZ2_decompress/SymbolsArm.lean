@@ -80,11 +80,12 @@ theorem bits_arm {E L g x s m} (pc label2 : Pc) (hp : IsSym pc)
       End E L g 20000000 s' ((lookupF label2).run.run s') (lk (Bits.ofBitVec v.toBitVec)) m')
     (hinv : Inv pc s) (hrep : Rep L g pc x s m) : Arm E pc L g x s m := by
   have hzn1 : s.zn = s.tables[s.gSel]!.minLen := hinv.first hfirst rfl
-  have M0 : Mid L g x s m := Mid.of_rep hrep hinv.toInvCommon hp
+  have C0 : SymC s := SymC.of_inv hinv.toInvCommon hp
   have hzn : s.zn ≤ 20 := by
     rw [hzn1]
-    exact M0.inv.table.minLen_le
-  have hx : x.zn = Bits.ofBitVec (BitVec.ofNat 32 s.zn) := M0.body.symbols.zn
+    exact C0.table.minLen_le
+  have hx : x.zn = Bits.ofBitVec (BitVec.ofNat 32 s.zn) :=
+    (hrep.body.symbols (by have := hp.1; omega) (by have := hp.2; omega)).zn
   obtain ⟨k, hk, m', hf, run⟩ := label_bits hset (hloop _ hx) hinv hrep (by omega)
   have harm' : (armF pc).run.run s =
       if s.zn ≤ (fill { s with pc := pc } s.zn).bsLive then
@@ -118,6 +119,7 @@ theorem bits_arm {E L g x s m} (pc label2 : Pc) (hp : IsSym pc)
   have hlt := gbValue_lt (fill { s with pc := pc } s.zn) s.zn (by omega) (by omega)
   have M := Mid.of_rep (L := L) (g := g) (x := x) (m := m'') (pc := pc)
     ⟨hf'.core, hf'.reader, hf'.body⟩ hf'.inv.toInvCommon hp
+    (by rw [hf'.pc_eq]; exact hf'.state)
   obtain ⟨own, es, N, zn, _, tables, gSel⟩ := Filled.same hf'
   obtain ⟨v, hv⟩ : ∃ v, v = gbValue (fill { s with pc := pc } s.zn) s.zn := ⟨_, rfl⟩
   obtain ⟨f, hfd⟩ : ∃ f, f = gbDrop (fill { s with pc := pc } s.zn) s.zn := ⟨_, rfl⟩
@@ -181,7 +183,7 @@ theorem bit_arm {E L g x s m} (pc : Pc) (hq : Second pc)
   have hfur : idx pc = 27 ∨ idx pc = 29 ∨ idx pc = 31 := by
     rcases hq with rfl | rfl | rfl <;> decide
   obtain ⟨fmin, f21, fz, flim⟩ := hinv.further hfur
-  have M0 : Mid L g x s m := Mid.of_rep hrep hinv.toInvCommon hp
+  have C0 : SymC s := SymC.of_inv hinv.toInvCommon hp
   have hzv : x.zvec = BitVec.ofNat 32 s.zvec := hrep.body.zvec hfur
   have zsmall : s.zvec < 1073741824 := by
     have := Nat.pow_le_pow_right (show 0 < 2 by omega) (show s.zn - 1 ≤ 20 by omega)
@@ -215,6 +217,7 @@ theorem bit_arm {E L g x s m} (pc : Pc) (hq : Second pc)
   have hlt := gbValue_lt (fill { s with pc := pc } 1) 1 (by omega) (by omega)
   have M := Mid.of_rep (L := L) (g := g) (x := x) (m := m'') (pc := pc)
     ⟨hf'.core, hf'.reader, hf'.body⟩ hf'.inv.toInvCommon hp
+    (by rw [hf'.pc_eq]; exact hf'.state)
   obtain ⟨own, es, N, zn, zvec, tables, gSel⟩ := Filled.same hf'
   obtain ⟨v, hv⟩ : ∃ v, v = gbValue (fill { s with pc := pc } 1) 1 := ⟨_, rfl⟩
   obtain ⟨f, hfd⟩ : ∃ f, f = gbDrop (fill { s with pc := pc } 1) 1 := ⟨_, rfl⟩

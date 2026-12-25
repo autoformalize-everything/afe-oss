@@ -51,7 +51,7 @@ theorem Mid.setZn {L g x s m} (h : Mid L g x s m) (zn : Nat) :
     ⟨r.buff, r.live, r.availIn, r.totalLo, r.totalHi, r.cursor,
       fun l => let i := r.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_,
     ⟨i.pos_le, i.inEnd_le, i.avail, i.bsLive, i.inUse16_size, i.level, i.arrays, i.origPtr,
-      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩⟩
+      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩, h.state⟩
   exact
     { level := bo.level, blockCrc := bo.blockCrc, randomised := bo.randomised,
       origPtr := bo.origPtr, seqToUnseq := bo.seqToUnseq, nSelectors := bo.nSelectors,
@@ -77,7 +77,7 @@ theorem Mid.setZj {L g x s m} (h : Mid L g x s m) (zj : Bits 32) :
             groupPos := t.groupPos, gSel := t.gSel, gMinlen := t.gMinlen, gLimit := t.gLimit,
             gBase := t.gBase, gPerm := t.gPerm, zn := t.zn, tables := t.tables,
             unzftab := t.unzftab, mtf := t.mtf, tt := t.tt, ll16 := t.ll16 } },
-      h.inv⟩
+      h.inv, h.state⟩
 
 theorem look_long {q : Pc} {s : PState} (h : 20 < s.zn) :
     (lookupF q).run.run s = (.error .dataError, s) := by
@@ -157,7 +157,7 @@ theorem look_gen {E L g x s m} {l : Label} (q : Pc) (hq : Second q) (h : Mid L g
   have used := h.inv.used
   by_cases c : 20 < s.zn
   · rw [look_long c]
-    exact (End.error (x' := x) (long c)).mono (by omega)
+    exact (End.error (x' := x) (long c) h.failed).mono (by omega)
   have zn20 : s.zn ≤ 20 := by omega
   have zv : s.zvec < 2097152 := by
     have := ok.zvec

@@ -187,7 +187,7 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
         (Step.run (step E) fuel (exitBlock L x ret)).run m') ∧
       Frame (OutW L s) m m' ∧
       match Parser.finishBlock.run.run s with
-      | (.error .dataError, s') => s' = s ∧ ret = retCode .dataError
+      | (.error .dataError, s') => s' = s ∧ ret = retCode .dataError ∧ Failed L s m'
       | (.error (.block o), s') => s' = { s with tt := #[] } ∧ ret = retCode (.block o) ∧
           x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock) ∧
           (s.small = false → FastExit L o m') ∧
@@ -221,7 +221,7 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
   · rw [finish_origPtr_error s hp]
     have g1 := run_origPtr_error E L x m s.origPtr s.tt.size hD hd horig syms.nblock hp (by omega)
     obtain ⟨k, hk, run⟩ := g1
-    exact ⟨k, by omega, x, _, m, run, Frame.refl _ _, rfl, rfl⟩
+    exact ⟨k, by omega, x, _, m, run, Frame.refl _ _, rfl, rfl, core.failed h.state⟩
   have hp : s.origPtr < s.tt.size := by omega
   -- the block's bytes
   set blk := block s with hblk

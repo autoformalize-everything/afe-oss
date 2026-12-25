@@ -3,7 +3,7 @@ open Lake DSL
 
 /-! The bzip2 trial's `prooflib` track: libbz2's functions proved over the AArch64 machine code
 clang emits for them, with Google DeepMind's ProofLib. `vendor/code-verification` is a symlink to
-a checkout of code-verification at commit `d0650dd3a2ec5f02e3fb75f21ecaca0e26ebc979`, the one in
+a checkout of code-verification at commit `48b00ab3053da848c7e93f90d643757b3cb93936`, the one in
 `scripts/use-image-packages.sh`, from our fork https://github.com/autoformalize-everything/code-verification
 (branch `afe`) of https://github.com/google-deepmind/code-verification: the image's prebuilt copy,
 or the one `scripts/rebuild.sh` makes; not committed. The engine is a stack of Lake packages

@@ -84,6 +84,60 @@ theorem Allocates.nextFields {E L a n m r} (h : Allocates E L a n m r)
     exact ⟨obj, (h.keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, hl⟩
   all_goals exact u
 
+/-- The label and bit-reader writes and block size conversion leave both callback slots
+intact. -/
+theorem Rep.beforeAlloc {L g x s m m₁} (h : Rep L g .magic4 x s m)
+    (F : Frame (BeforeAlloc L) m m₁) : AllocatorFields L m₁ := by
+  have hd := h.core.ds
+  refine (h.body.allocator (by decide)).frame F fun k hlo hhi c => ?_
+  unfold Disj at hd
+  unfold BeforeAlloc Bytes at c
+  omega
+
+/-- The fast-mode call in `bb786`, including its logical outcome and frame. -/
+theorem ArmEnv.fastAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m)
+    (hc : Callees E) (hr : Rep L g .magic4 x s m) (hs : StackRoom E m 0)
+    (F : Frame (BeforeAlloc L) m m₁) (mode : s.small = false)
+    (read : ReadsLevel s level) (lo : 1 ≤ level) (hi : level ≤ 9)
+    (hv : At m₁ L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 level))) :
+    let n := 4 * (100000 * level)
+    ∃ r, Allocates E L s.alloc n m₁ r ∧
+      (callInd E (.fn L.allocName) (allocArgs L n)).run m₁ = .ok (.ptr r.ptr, r.memory) ∧
+      GrowingFrame (Own L s) m₁ r.memory := by
+  have calls := h.alloc rfl m₁ level F read lo hi hv
+  simp only [mode, Bool.false_eq_true, ↓reduceIte] at calls
+  obtain ⟨r, ha⟩ := calls
+  exact ⟨r, ha, ha.run hc (hr.beforeAlloc F) (F.stackRoom hs) (by omega), ha.frame _⟩
+
+/-- Both calls in `bb749`, with the intervening pointer store in the frame. This holds
+for either null result as well as for two successful allocations. -/
+theorem ArmEnv.smallAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m)
+    (hc : Callees E) (hr : Rep L g .magic4 x s m) (hs : StackRoom E m 0)
+    (F : Frame (BeforeAlloc L) m m₁) (mode : s.small = true)
+    (read : ReadsLevel s level) (lo : 1 ≤ level) (hi : level ≤ 9)
+    (hv : At m₁ L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 level))) :
+    let n := 100000 * level
+    ∃ r₁ r₂ : Fn.BZ2_bzDecompressInit.Allocation,
+      let m₂ := putBytes r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)
+      Allocates E L s.alloc (2 * n) m₁ r₁ ∧ Allocates E L r₁.after ((1 + n) / 2) m₂ r₂ ∧
+      (callInd E (.fn L.allocName) (allocArgs L (2 * n))).run m₁ = .ok (.ptr r₁.ptr, r₁.memory) ∧
+      (callInd E (.fn L.allocName) (allocArgs L ((1 + n) / 2))).run m₂ =
+        .ok (.ptr r₂.ptr, r₂.memory) ∧ GrowingFrame (Own L s) m₁ r₂.memory := by
+  have calls := h.alloc rfl m₁ level F read lo hi hv
+  simp only [mode, ↓reduceIte] at calls
+  obtain ⟨r₁, r₂, ha, hb⟩ := calls
+  have store := (frame_put r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)).mono
+    (W' := Own L s) (by
+      rintro b k ⟨h₁, h₂, h₃⟩
+      rw [encodePtr_length] at h₃
+      exact Or.inl ⟨h₁, by omega, by omega⟩)
+  have hf := hr.beforeAlloc F
+  have hs₁ := F.stackRoom hs
+  have hs₂ := store.stackRoom (hs₁.of_same ha.same)
+  exact ⟨r₁, r₂, ha, hb, ha.run hc hf hs₁ (by omega),
+    hb.run hc (ha.nextFields hf hr.core.ds) hs₂ (by omega),
+    ((ha.frame _).trans store.growing).trans (hb.frame _)⟩
+
 /-- The reader, counter and table writes cannot disturb the diagnostic globals. -/
 theorem PrintGlobals.frame {E W m m'} (h : PrintGlobals E W m) (F : Frame W m m') :
     PrintGlobals E W m' := by

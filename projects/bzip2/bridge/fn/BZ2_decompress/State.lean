@@ -2,6 +2,7 @@ import fn.BZ2_decompress.Lifted
 import fn.BZ2_decompress.StateMem
 import fn.BZ2_bzDecompressInit.Spec
 import fn.makeMaps_d.Spec
+import fn.BZ2_indexIntoF.Spec
 import Bzip2.Oracle.Stream.Decompress.Parser
 
 /-!
@@ -27,11 +28,12 @@ symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`
 - a label `next`: `l = labelBlock L x' next`, and `Inv next s'` and `Rep .. next x' s' m'`;
 - `.finish`: `AtFinish` (the run is at the block of `decompress.c:497`);
 - `needInput`: `l = exitBlock L x' 0`, `Rep` and `Inv` at `s'.pc`, and `s->state` is its code;
-- `streamEnd`: the exit with 4, the combined CRC check and `s->state = BZ_X_IDLE`;
+- `streamEnd`: the exit with 4, the stored combined CRC and `s->state = BZ_X_IDLE`;
 - another return: only `l = exitBlock L x' (retCode e)`.
 
 `ArmSpec` takes `StackRoom E m 0`, `Callees E` (the specs of `makeMaps_d`,
-`BZ2_hbCreateDecodeTables`, `default_bzalloc` and the `fprintf` contract), and `ArmEnv`.
+`BZ2_hbCreateDecodeTables`, `BZ2_indexIntoF`, `default_bzalloc` and the `fprintf` contract),
+and `ArmEnv`.
 The latter supplies the globals for verbose output and, at `magic4`, the allocation
 outcomes for the stream callback in `Body.allocator`. `blkhdr6` also needs
 `g.currBlockNo ≠ BitVec.intMax 32`, because `s->currBlockNo++` (`decompress.c:237`) is a signed
@@ -57,8 +59,12 @@ the first bits of a symbol and stops at `lookupBlock`, where `Parser.lookup` beg
 (`tableOk_create`) has `TableOk` for the tables the Oracle makes.
 `StateEntry.lean` has the two ends of a call (`entry_run`, `exit_run`, `lifted_run`, and
 `Between`, the memory between two calls). `StateInit.lean` has `allocatorFields_installed` and
-`between_initialized`. At the end of the symbol loop, use `atFinish_of_eob` to establish the
-finish phase of `Inv` and `AtFinish.topOfLoop` to enter the Oracle's `finishBlock`.
+`between_initialized`. In `StateEnv.lean`, use `AllocatorFields.loads` for the two stream
+loads and `ArmEnv.fastAlloc` or `ArmEnv.smallAlloc` for the indirect calls.
+Combine stores with `Allocates.frame` using
+`Frame.growing` and `GrowingFrame.trans`. Use `PrintGlobals.frame`, `print_header_run` and
+`print_output_run` for verbose output. At the end of the symbol loop, use `atFinish_of_eob` to
+establish the finish phase of `Inv` and `AtFinish.topOfLoop` to enter the Oracle's `finishBlock`.
 
 ## The relation
 
@@ -175,7 +181,7 @@ structure Locals where
 
 /-- Where the function's memory is: the `DState` at byte `d` of object `db`, the `bz_stream` at
 byte `s` of `sb`, the input buffer (`inp[0]` of the Oracle's state is byte `io` of `ib`), the
-6-byte array `pos` of `decompress.c:311` (object `pb`), `s->tt` or `s->ll16` at byte `t` of
+6-byte array `pos` of `decompress.c:310` (object `pb`), `s->tt` or `s->ll16` at byte `t` of
 `tb`, and `s->ll4` at byte `l` of `lb`. The stream supplies
 `allocName` and `context` until the level byte has been read. -/
 structure Layout where
@@ -353,7 +359,7 @@ def labelBlock (L : Layout) (x : Locals) : Pc → Label
       x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
       x.gMinlen x.gLimit x.gBase x.gPerm)
 
-/-- The common exit, `save_state_and_return` (`decompress.c:617-646`), with `retVal = ret`. -/
+/-- The common exit, `save_state_and_return` (`decompress.c:619-646`), with `retVal = ret`. -/
 def exitBlock (L : Layout) (x : Locals) (ret : BitVec 32) : Label :=
 .g2 (.bb4782 x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es x.nblock
     x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize x.t x.j x.i
@@ -498,6 +504,17 @@ structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
   ll4 : At m L.db (L.d + 3168) (encodePtr (if s.hasLl4 then .mem L.lb L.l else .null))
 
+/-- The local selector array and only the allocated block regions. -/
+def WorkBytes (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
+  Bytes L.pb 0 6 b k ∨
+    (s.hasTt = true ∧ Bytes L.tb L.t (4 * cap s) b k) ∨
+    (s.hasLl16 = true ∧ Bytes L.tb L.t (2 * cap s) b k) ∨
+    (s.hasLl4 = true ∧ Bytes L.lb L.l ((1 + cap s) / 2) b k)
+
+/-- The bytes the function may write. The stream changes only in its input fields. -/
+def Own (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
+  Bytes L.db L.d 64144 b k ∨ Bytes L.sb L.s 20 b k ∨ WorkBytes L s b k
+
 /-- The rest of the input of the call, when there is some: the object it is in, and that the
 function writes none of its bytes. -/
 structure Input (L : Layout) (s : PState) (m : Mem) : Prop where
@@ -505,6 +522,18 @@ structure Input (L : Layout) (s : PState) (m : Mem) : Prop where
   bytes : ∀ k, s.pos ≤ k → k < s.inEnd → At m L.ib (L.io + k) [.val (s.inp.get! k).toBitVec]
   d : Disj L.ib (L.io + s.pos) (s.inEnd - s.pos) L.db L.d 64144
   s_ : Disj L.ib (L.io + s.pos) (s.inEnd - s.pos) L.sb L.s 80
+  work : ∀ k, s.pos ≤ k → k < s.inEnd → ¬ WorkBytes L s L.ib (L.io + k)
+
+/-- No byte the arm can change belongs to the pending input. -/
+theorem Input.outside {L s m} (h : Input L s m) {k : Nat} (lo : s.pos ≤ k) (hi : k < s.inEnd) :
+    ¬ Own L s L.ib (L.io + k) := by
+  have hd := h.d
+  have hs := h.s_
+  unfold Disj at hd hs
+  rintro (⟨_, _, _⟩ | ⟨_, _, _⟩ | hw)
+  · omega
+  · omega
+  · exact h.work k lo hi hw
 
 /-- The bit reader: `bsBuff`, `bsLive` and the stream's input fields (`decompress.c:43-65`).
 `next_in` and the input matter only while there is input left. -/
@@ -622,7 +651,7 @@ structure Rep (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : 
   reader : Reader L g s m
   body : Body L g pc x s m
 
-/-- The `save_*` fields hold the locals `x` (`decompress.c:167-191`, `618-643`). -/
+/-- The `save_*` fields hold the locals `x` (`decompress.c:167-191`, `decompress.c:621-644`). -/
 structure Saved (L : Layout) (x : Locals) (m : Mem) : Prop where
   i : At m L.db (L.d + 64036) x.i.bytes
   j : At m L.db (L.d + 64040) x.j.bytes
@@ -657,14 +686,15 @@ def Fprintf (E : Env) : Prop :=
   ∀ args m, (∀ a ∈ args, ArgOk m a) →
     ∃ v : BitVec 32, (E.call "fprintf" args).run m = .ok (.int 32 v, m)
 
-/-- The callees: `makeMaps_d` (`decompress.c:282`) and `BZ2_hbCreateDecodeTables`
-(`decompress.c:346-351`) and the default allocator by their `Spec`s, plus `fprintf`. `BZ2_bz__AssertH__fail` is not
-called (`decompress.c:612-615`: the label is one of the 41), and `BZ2_indexIntoF` is the
-`output` part's. -/
+/-- The contracts for `makeMaps_d` (`decompress.c:282`), `BZ2_hbCreateDecodeTables`
+(`decompress.c:345-351`), `BZ2_indexIntoF` (`decompress.c:557`, `decompress.c:560`), the
+default allocator and `fprintf`. The 41 parser labels avoid the default case at
+`decompress.c:614`. -/
 structure Callees (E : Env) : Prop where
   makeMaps : Fn.makeMaps_d.Spec E (E.call "makeMaps_d")
   hbCreate : Fn.BZ2_hbCreateDecodeTables.Spec E (E.call "BZ2_hbCreateDecodeTables")
   fprintf : Fprintf E
+  indexIntoF : Fn.BZ2_indexIntoF.Spec E (E.call "BZ2_indexIntoF")
   defaultAlloc : Fn.default_bzalloc.Spec E (E.call "default_bzalloc")
 
 open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (Allocation Region)
@@ -692,11 +722,15 @@ structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : 
 def BeforeAlloc (L : Layout) : Nat → Nat → Prop := fun b k =>
   Bytes L.db (L.d + 8) 4 b k ∨ Bytes L.db (L.d + 32) 12 b k ∨ Bytes L.sb L.s 20 b k
 
+/-- Only the accepted level read on this call needs an allocation outcome. -/
+def ReadsLevel (s : PState) (level : Nat) : Prop :=
+  ∃ v f, (getBits .magic4 8).run.run s = (.ok v, f) ∧ level = v.toNat - 48
+
 /-- At the level byte, the two small-mode calls are consecutive even if the first returns
 null (`decompress.c:211-220`). The second sees the first result stored in `ll16` and uses
 the advanced logical allocator. -/
 def AllocationCalls (E : Env) (L : Layout) (s : PState) (m : Mem) : Prop :=
-  ∀ m₁ level, Frame (BeforeAlloc L) m m₁ → 1 ≤ level → level ≤ 9 →
+  ∀ m₁ level, Frame (BeforeAlloc L) m m₁ → ReadsLevel s level → 1 ≤ level → level ≤ 9 →
     At m₁ L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 level)) →
     let n := 100000 * level
     if s.small then
@@ -832,13 +866,6 @@ def retCode : Ret → BitVec 32
   | .dataErrorMagic => BitVec.ofInt 32 (-5)
   | .memError => BitVec.ofInt 32 (-3)
 
-/-- The bytes the function may write. -/
-def Own (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
-  Bytes L.db L.d 64144 b k ∨ Bytes L.sb L.s 80 b k ∨ Bytes L.pb 0 6 b k ∨
-    (s.hasTt = true ∧ Bytes L.tb L.t (4 * cap s) b k) ∨
-    (s.hasLl16 = true ∧ Bytes L.tb L.t (2 * cap s) b k) ∨
-    (s.hasLl4 = true ∧ Bytes L.lb L.l ((1 + cap s) / 2) b k)
-
 /-- The global pointer slot is readable and outside the writable regions. The format
 addresses and the loaded file pointer must pass the external argument checks. -/
 structure PrintGlobals (E : Env) (W : Nat → Nat → Prop) (m : Mem) : Prop where
@@ -851,7 +878,8 @@ structure PrintGlobals (E : Env) (W : Nat → Nat → Prop) (m : Mem) : Prop whe
 /-- Memory-dependent environment assumptions at a label. -/
 structure ArmEnv (E : Env) (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   alloc : pc = .magic4 → AllocationCalls E L s m
-  printing : 2 ≤ g.verbosity.toInt → PrintGlobals E (Own L s) m
+  printing : (pc = .blkhdr6 ∨ 26 ≤ idx pc ∧ idx pc ≤ 31) →
+    2 ≤ g.verbosity.toInt → PrintGlobals E (Own L s) m
 
 /-- **`AtFinish`**, between the parts `symbols` and `output`: the run is at the block where
 `decompress.c:497` begins, and the memory represents a state on which the Oracle calls
@@ -929,4 +957,3 @@ def ArmSpec (E : Env) (pc : Pc) (bound : Nat) : Prop :=
       ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
 
 end Bzip2.Bridge.Fn.BZ2_decompress
-

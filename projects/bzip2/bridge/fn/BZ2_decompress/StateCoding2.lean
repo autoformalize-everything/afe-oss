@@ -1107,7 +1107,7 @@ theorem reader_frame_arm {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
   obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
-  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_, hi.work⟩
   refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
   have := hi.d
   unfold ArmW Bytes at c
@@ -1120,7 +1120,7 @@ theorem reader_coding {L g u m} (h : Reader L g u m) (row : Array UInt8) (i t : 
     (tables : Array Tables) : Reader L g { u with row := row, i := i, t := t, tables := tables } m :=
   ⟨h.buff, h.live, h.availIn, h.totalLo, h.totalHi, h.nextIn, fun l =>
     let j := h.input l
-    ⟨j.obj, j.bytes, j.d, j.s_⟩⟩
+    ⟨j.obj, j.bytes, j.d, j.s_, j.work⟩⟩
 
 /-- `Inv` at `coding1`, `coding2` or `coding3`, for a state that differs from one at `coding2`
 in the code lengths read. -/
@@ -1928,7 +1928,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
       by subst hb; exact hread6.totalLo, by subst hb; exact hread6.totalHi,
       fun l => by subst hb; exact hread6.nextIn l,
       fun l => by subst hb; exact ⟨(hread6.input l).obj, (hread6.input l).bytes,
-        (hread6.input l).d, (hread6.input l).s_⟩⟩, body⟩
+        (hread6.input l).d, (hread6.input l).s_, (hread6.input l).work⟩⟩, body⟩
 
 
 

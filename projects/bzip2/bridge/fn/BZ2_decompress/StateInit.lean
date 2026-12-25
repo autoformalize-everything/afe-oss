@@ -330,7 +330,7 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     · have hi := input c
       obtain ⟨o, ho, hl, hz⟩ := hi.obj
       have hib : ib < m.size := (Array.getElem?_eq_some_iff.mp ho).1
-      refine ⟨⟨o, ?_, hl, hz⟩, fun k k1 k2 => (hi.bytes k k1 k2).push _, hi.d, hi.s_⟩
+      refine ⟨⟨o, ?_, hl, hz⟩, fun k k1 k2 => (hi.bytes k k1 k2).push _, hi.d, hi.s_, hi.work⟩
       dsimp only
       rw [Array.getElem?_push, ite_eq_right (by omega), ho]
   · refine

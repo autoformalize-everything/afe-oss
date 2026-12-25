@@ -6,7 +6,7 @@ import fn.BZ2_decompress.StateArm
 A call starts in `bb` (`decompress.c:141-193`): the `alloca` of `pos`, the initialisation of the
 save area at `magic1` (`bb374`), the restore of the locals and the `switch` (`bb399`).
 `entry_run` takes it from there to the block of the label. Every `RETURN` goes to `bb4782`,
-`save_state_and_return` (`decompress.c:617-646`): `exit_run`. `lifted_run` puts the two around
+`save_state_and_return` (`decompress.c:619-646`): `exit_run`. `lifted_run` puts the two around
 what an arm proves.
 
 A local is restored by loading the bytes `save_*` holds, which gives it back when it is fully
@@ -253,7 +253,7 @@ theorem run_storeBits {m : Mem} {b o n k a : Nat} {z : Int} (h : Reg m b o n) (v
 
 /-! ## The common exit -/
 
-/-- **`save_state_and_return`** (`decompress.c:617-646`): two blocks, the locals in `save_*`,
+/-- **`save_state_and_return`** (`decompress.c:619-646`): two blocks, the locals in `save_*`,
 and `retVal`. -/
 theorem exit_run (E : Env) (L : Layout) (x : Locals) (ret : BitVec 32) (m : Mem)
     (hD : Reg m L.db L.d 64144) (hal : L.d % 8 = 0) :
@@ -876,7 +876,7 @@ theorem restore_run (E : Env) (L : Layout) (x : Locals) (pc : Pc) (m : Mem)
 
 /-! ## The entry -/
 
-/-- The object the `alloca` of `pos` adds (`decompress.c:311`), but for its address. -/
+/-- The object the `alloca` of `pos` adds (`decompress.c:310`), but for its address. -/
 def posObj : Obj := { bytes := Array.replicate 6 .undef, kind := .stack }
 
 /-- The memory between two calls: with `pos` pushed, `Rep` at the label, the locals in `save_*`
@@ -960,7 +960,7 @@ theorem Reader.frame_save {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
   obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
-  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_, hi.work⟩
   refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
   obtain ⟨c1, c2, c3⟩ := c
   have := hi.d

@@ -492,7 +492,8 @@ theorem refill_run {Λ R : Type} (step : Λ → M (Step Λ R)) (L : Layout) (g :
     refine ⟨by rw [hbuf]; exact h1, h2, h4, by rw [hp, hT1]; exact h5,
       by rw [hp, hT1]; exact h6, fun _ => h3, fun hl => ?_⟩
     rw [hp, he] at hl
-    refine ⟨hsize1 m' F, fun k hk1 hk2 => ?_, ?_, ?_⟩
+    refine ⟨hsize1 m' F, fun k hk1 hk2 => ?_, ?_, ?_, fun k hk1 hk2 =>
+      hin.work k (le_trans (Nat.le_succ _) hk1) hk2⟩
     · rw [hp] at hk1
       rw [he] at hk2
       rw [hinp]
@@ -626,7 +627,7 @@ theorem Reader.frame {L g s m m' W} (h : Reader L g s m) (hc : Core L g s m) (F 
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
   obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
-  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_, hi.work⟩
   refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
   obtain ⟨c1, c2, c3⟩ := hW _ _ c
   have := hi.d
@@ -816,7 +817,7 @@ theorem take_ops {nn : Nat} (s : PState) (m : Mem) (hc : Core L g s m) (hr : Rea
     have hi := hr.input l
     obtain ⟨o, ho, hlv, hs⟩ := hi.obj
     obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
-    refine ⟨⟨o', h1, h2.trans hlv, ?_⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+    refine ⟨⟨o', h1, h2.trans hlv, ?_⟩, fun k k1 k2 => ?_, hi.d, hi.s_, hi.work⟩
     · show L.io + s.inEnd ≤ o'.bytes.size
       omega
     · have := hi.d
@@ -909,7 +910,7 @@ theorem gb_ends {nn : Nat} {k : Bits 32 → M (Step Λ R)}
   have hc0 : Core L g { s with pc := pc } m := hc.congr rfl rfl rfl rfl rfl
   have hr0 : Reader L g { s with pc := pc } m :=
     ⟨hr.buff, hr.live, hr.availIn, hr.totalLo, hr.totalHi, hr.nextIn,
-      fun c => ⟨(hr.input c).obj, (hr.input c).bytes, (hr.input c).d, (hr.input c).s_⟩⟩
+      fun c => let i := hr.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩
   obtain ⟨j, hj, m1, F, hc1, hr1, run⟩ :=
     gb_loop sh { s with pc := pc } m hc0 hr0 hb hpos hav hn
   have hbl : (fill { s with pc := pc } nn).bsLive < 32 := by

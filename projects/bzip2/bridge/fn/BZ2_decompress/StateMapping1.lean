@@ -304,7 +304,7 @@ theorem Reader.frame_map {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
   obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
-  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_, hi.work⟩
   refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
   obtain ⟨c1, c2, c3⟩ := c
   have := hi.d
@@ -551,9 +551,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
     cases c : v == 1
     · rw [hm3, c, ite_eq_right Bool.false_ne_true]
       show (bb1934 E L.dp L.pp x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
-         
           x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
-   
                 x.gLimit x.gBase x.gPerm x.i).run m2 = _
       unfold bb1934
       rw [hx]
@@ -561,9 +559,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
       all_goals rfl
     · rw [hm3, c, ite_eq_left rfl]
       show (bb1930 E L.dp L.pp x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
-         
           x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
-   
                 x.gLimit x.gBase x.gPerm x.i).run m2 = _
       unfold bb1930
       rw [hx]
@@ -583,9 +579,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
         exact sadd_small s.i 1 (by omega) (by omega)), BitVec.ofNat_add]
       rfl
     show (bb1939 E L.dp L.pp x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
-         
         x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
-     
             x.gLimit x.gBase x.gPerm x.i).run m3 = _
     unfold bb1939
     rw [hx]
@@ -603,7 +597,6 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
     show (bb1857 E (Bits.ofBitVec (BitVec.ofNat 32 (s.i + 1))) L.dp L.pp x.j x.t x.alphaSize
           x.nGroups
         x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
-         
         x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm).run m3 = _
     unfold bb1857
     simp only [run_bind, Bits.slt_ofBitVec, c, Bits.run_branch]
@@ -705,7 +698,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
           run := fun a => absurd a (by decide) }
     · refine ⟨hc3.congr rfl rfl rfl rfl rfl,
         ⟨hr3.buff, hr3.live, hr3.availIn, hr3.totalLo, hr3.totalHi, hr3.nextIn,
-          fun c => ⟨(hr3.input c).obj, (hr3.input c).bytes, (hr3.input c).d, (hr3.input c).s_⟩⟩, ?_⟩
+          fun c => let i := hr3.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_⟩
       exact
         { allocator := fun a => absurd a (by decide),
           level := fun _ => by
@@ -777,7 +770,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
           run := fun a => absurd a (by decide) }
     · refine ⟨hc4.congr rfl rfl rfl rfl rfl,
         ⟨hr4.buff, hr4.live, hr4.availIn, hr4.totalLo, hr4.totalHi, hr4.nextIn,
-          fun c => ⟨(hr4.input c).obj, (hr4.input c).bytes, (hr4.input c).d, (hr4.input c).s_⟩⟩, ?_⟩
+          fun c => let i := hr4.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_⟩
       exact
         { allocator := fun a => absurd a (by decide),
           level := fun _ => by
@@ -848,9 +841,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
           (by rw [enc32_length])
       have call' : (E.call "makeMaps_d" [.ptr L.dp]).run m4 = .ok (.void, m5) := call
       show (bb2046 E L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
-         
           x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
-   
                 x.gLimit x.gBase x.gPerm jv (Bits.ofBitVec (BitVec.ofNat 32 16))).run m4 = _
       unfold bb2046
       simp only [run_bind, call', g0, l0, Bits.eq_ofBitVec, Bits.run_branch]

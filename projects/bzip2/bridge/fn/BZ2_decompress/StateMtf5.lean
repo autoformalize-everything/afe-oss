@@ -198,7 +198,7 @@ theorem mtf5_first_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PSt
       ⟨hf'.reader.buff, hf'.reader.live, hf'.reader.availIn, hf'.reader.totalLo,
         hf'.reader.totalHi, hf'.reader.nextIn,
         fun c => ⟨(hf'.reader.input c).obj, (hf'.reader.input c).bytes, (hf'.reader.input c).d,
-          (hf'.reader.input c).s_⟩⟩,
+          (hf'.reader.input c).s_, (hf'.reader.input c).work⟩⟩,
       hbody⟩
   · show (gbDrop (fill { s with pc := .mtf5 } s.zn) s.zn).zn =
       (gbDrop (fill { s with pc := .mtf5 } s.zn) s.zn).tables[

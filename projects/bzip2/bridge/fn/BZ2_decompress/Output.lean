@@ -92,14 +92,29 @@ theorem unzOf_block (s : PState) (h : ∀ k < s.tt.size, s.tt[k]!.toNat < 256)
 
 /-! ## What the output loop reads -/
 
-/-- The bytes `output_run` changes: the `DState` and the work arrays, all inside `Own`. -/
+/-- The bytes `output_run` changes: the output stage's fields of the `DState` (`DSw`: `s->state`,
+`state_out_*`, `rNToGo`, `rTPos`, `tPos`, `k0`, `nblock_used`, `cftab`, `cftabCopy`,
+`calculatedBlockCRC`) and the block's part of the array of its mode. The parse state that the
+next block's headers read (`bsBuff`, `bsLive`, `blockSize100k`, `smallDecompress`,
+`currBlockNo`, `verbosity`, the array pointers, the stream) is outside it. -/
 def OutW (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
-  Bytes L.db L.d 64144 b k ∨ WorkBytes L s b k
+  DSw L b k ∨ (s.hasTt = true ∧ Bytes L.tb L.t (4 * s.tt.size) b k) ∨
+    (s.hasLl16 = true ∧ Bytes L.tb L.t (2 * s.tt.size) b k) ∨
+    (s.hasLl4 = true ∧ Bytes L.lb L.l ((s.tt.size + 1) / 2) b k)
 
-theorem OutW_Own (L : Layout) (s : PState) : ∀ b k, OutW L s b k → Own L s b k := by
+theorem OutW.work {L : Layout} {s : PState} (hsz : s.tt.size ≤ cap s) {b k : Nat}
+    (w : OutW L s b k) : DSw L b k ∨ WorkBytes L s b k := by
+  rcases w with d | ⟨has, e, a, c⟩ | ⟨has, e, a, c⟩ | ⟨has, e, a, c⟩
+  · exact Or.inl d
+  · exact Or.inr (Or.inr (Or.inl ⟨has, e, a, by omega⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨has, e, a, by omega⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨has, e, a, by omega⟩)))
+
+theorem OutW_Own (L : Layout) (s : PState) (hsz : s.tt.size ≤ cap s) :
+    ∀ b k, OutW L s b k → Own L s b k := by
   intro b k h
-  rcases h with h | h
-  · exact Or.inl h
+  rcases OutW.work hsz h with ⟨e, c⟩ | h
+  · exact Or.inl ⟨e, by omega, by omega⟩
   · exact Or.inr (Or.inr h)
 
 /-- The `DState` fields and regions that both output loops read (`bzlib.c:536-804`), and the
@@ -234,9 +249,7 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
   have dsw_own : ∀ b k, DSw L b k → Own L s b k := by
     intro b k ⟨e, c⟩
     exact Or.inl ⟨e, by omega, by omega⟩
-  have dsw_out : ∀ b k, DSw L b k → OutW L s b k := by
-    intro b k ⟨e, c⟩
-    exact Or.inl ⟨e, by omega, by omega⟩
+  have dsw_out : ∀ b k, DSw L b k → OutW L s b k := fun _ _ c => Or.inl c
   have C : CheckIn L blk s.origPtr m := by
     refine ⟨hD, hd, horig, fun k hk => ?_⟩
     have e : s.unzftab[k]!.toBitVec = BitVec.ofNat 32 (cnt blk k) := by
@@ -303,8 +316,8 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
       hlevel1 hrnd1 rand1
     have F2' : Frame (OutW L s) m1 m2 := F2.mono fun b k c => by
       rcases c with ⟨e, c⟩ | ⟨e, a, c⟩
-      · exact Or.inl ⟨e, by omega, by omega⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨has, e, a, by omega⟩))
+      · exact Or.inl ⟨e, by omega⟩
+      · exact Or.inr (Or.inl ⟨has, e, a, by omega⟩)
     obtain ⟨k, hk, run⟩ := g1.trans g2
     refine ⟨k, by omega, _, _, m2, run, F1'.trans F2', rfl, rfl, (by
       show _ = Bits.ofBitVec (BitVec.ofNat 32 blk.length)
@@ -387,10 +400,10 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
     have small_out : ∀ b k, SmallW L blk.length b k → OutW L s b k := by
       intro b k c
       rcases c with ⟨e, c⟩ | ⟨e, a, c⟩ | ⟨e, a, c⟩ | ⟨e, a, c⟩
-      · exact Or.inl ⟨e, by omega, by omega⟩
-      · exact Or.inl ⟨e, by omega, by omega⟩
-      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨has, e, a, by omega⟩)))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨has4, e, a, by omega⟩)))
+      · exact Or.inl ⟨e, by omega⟩
+      · exact Or.inl ⟨e, by omega⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨has, e, a, by omega⟩))
+      · exact Or.inr (Or.inr (Or.inr ⟨has4, e, a, by omega⟩))
     have l16p := core.ll16
     have l4p := core.ll4
     rw [has] at l16p

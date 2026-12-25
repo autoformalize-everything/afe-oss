@@ -6,7 +6,7 @@ import fn.BZ2_decompress.HeaderChecks
 import fn.BZ2_decompress.HeaderMagic4
 import fn.BZ2_decompress.Tables
 import fn.BZ2_decompress.Symbols
-import fn.BZ2_decompress.Output
+import fn.BZ2_decompress.OutputNext
 import Bzip2.Proofs.StreamInvariance.Resume.Run
 
 /-!
@@ -29,8 +29,9 @@ change the layout (`Workspaces`), and no arm after it does (`late_of_arm`).
 bytes in the first and in the last layout and the allocator's), and `Ends`, how it ended. On
 `needInput` it gives `Rep` and `Inv` at the label where the input ran out, with `currBlockNo`
 increased by one exactly when the call went from the headers into a block's body (`bump`; only
-`blkhdr6` does, `decompress.c:237`). On a block it gives what `output_run` gives. On an error it
-gives `Failed`.
+`blkhdr6` does, `decompress.c:237`). On a block it gives what `output_run` gives, and `Rep` and
+`Inv` at `blkhdr1` of the state the Oracle resumes at for the next block (`rep_nextBlock`,
+`OutputNext.lean`). On an error it gives `Failed`.
 -/
 
 set_option maxRecDepth 100000
@@ -346,7 +347,10 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
       l = exitBlock L x' 0 ∧ x'.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock) ∧
       (s1.small = false → FastExit L o m') ∧
       (s1.small = true → SmallExit L (block s1) s1.origPtr
-        (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m')
+        (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m') ∧
+      ∃ g', g'.currBlockNo = g.currBlockNo + bump pc .mtf1 ∧ g'.verbosity = g.verbosity ∧
+        g'.totalIn = g.totalIn ∧ Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
+        Rep L g' .blkhdr1 x' { s' with pc := .blkhdr1 } m' ∧ Reaches pc .mtf1
   | .error e => ∃ x', l = exitBlock L x' (retCode e) ∧ Failed L s' m'
 
 /-- What a call from `pc` leaves: see the module doc. -/
@@ -374,7 +378,11 @@ theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : La
         exact h8 ⟨b (by omega), f rfl⟩
       · rintro ⟨h10, h31⟩
         exact h8 ⟨b (by omega), c h10 h31⟩
-    | block o => exact h
+    | block o =>
+      obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', c1, c2, c3, c4, c5, c6⟩ := h
+      refine ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', ?_, c2.trans hv, c3.trans ht, c4, c5,
+        reaches_step late c6⟩
+      rw [c1, hcb, bump_step late c6]
     | dataError => exact h
     | dataErrorMagic => exact h
     | memError => exact h
@@ -551,6 +559,12 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         randHead_mono (henv.rand.frame F fun _ _ c => Or.inl c) fun b k c => by
           rw [own_congr L1 hk] at c
           exact Or.inl c
+      have hcap : s1.tt.size ≤ cap s1 := by
+        have ic := hat.inv.toInvCommon
+        have sym := ic.symbols (by decide) (by decide)
+        have := sym.nblock_le
+        rw [sym.nblockMAX] at this
+        exact this
       have hsize : s1.tt.size ≤ 900000 := by
         have ic := hat.inv.toInvCommon
         have sym := ic.symbols (by decide) (by decide)
@@ -570,7 +584,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
           nlinarith
         have FF : GrowingFrame (fun b k => Reach L1 s b k ∨ Own L1 s2 b k) m m2 :=
           (F.trans (F2.mono fun b k c => by
-            have := OutW_Own L1 s1 b k c
+            have := OutW_Own L1 s1 hcap b k c
             rw [own_congr L1 hk] at this
             exact this)).growing.mono fun _ _ c => Or.inl (Or.inl c)
         have hns : ¬ idx pc ≤ 3 := by
@@ -585,7 +599,26 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             exact ⟨x2, rfl, hf⟩
           | block o =>
             obtain ⟨hs2, rfl, hnb, hfast, hsmall⟩ := hmatch
-            exact ⟨s1, x2, hs2, hfb, rfl, hnb, hfast, hsmall⟩
+            obtain ⟨x1, -, hrep1⟩ := hat.at_
+            have ar := hat.inv.arrays (by decide)
+            have hll4 : s1.hasLl4 = true →
+                IntBytes m2 L1.lb L1.l ((s1.tt.size + 1) / 2) := fun e => by
+              have := (hsmall (ar.2.2.symm.trans e)).links.int
+              rwa [block_length] at this
+            have hne : pc ≠ .blkhdr6 := by
+              rintro rfl
+              exact absurd hsym (by decide)
+            have hsym' := hsym
+            unfold SymL at hsym'
+            subst hs2
+            refine ⟨s1, x2, rfl, hfb, rfl, hnb, hfast, hsmall, g', ?_, hv, ht,
+              inv_nextBlock hat.inv.toInvCommon,
+              rep_nextBlock x2 hrep1 hat.inv.toInvCommon F2 hll4,
+              ⟨fun _ => by decide, fun _ _ => by decide, fun c => absurd c (by omega)⟩⟩
+            rw [hcb, if_neg hne]
+            unfold bump
+            rw [if_neg (by omega)]
+            exact (BitVec.add_zero _).symm
           | needInput => exact hmatch.elim
           | streamEnd => exact hmatch.elim
           | dataErrorMagic => exact hmatch.elim

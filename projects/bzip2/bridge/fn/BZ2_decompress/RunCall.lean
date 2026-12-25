@@ -19,7 +19,11 @@ What `CallPost` gives, by the Oracle's result:
 * `streamEnd`: the same at `ccrc4`, with `s->state = BZ_X_IDLE`;
 * `block`: what the output stage reads (`FastExit`, `SmallExit`, from `output_run`), before the
   exit's save (`Frame (SaveW _)`) and the locals in `save_*`, as `FastExit.hyps` and
-  `SmallExit.hyps` take them;
+  `SmallExit.hyps` take them; and, for the call after the block (`bzlib.c:836` sets
+  `BZ_X_BLKHDR_1`; the Oracle resumes at `blkhdr1` on the state the block left,
+  `Decompress.lean:113-116`), `Rep` and `Inv` at `blkhdr1` of that state (`rep_nextBlock`), with
+  `currBlockNo` as `bump` says: the stream's input fields, `bsBuff`, `bsLive`, the level, the
+  mode, `currBlockNo`, `verbosity` and the arrays are what the Oracle's state says;
 * an error: `Failed`, what `BZ2_bzDecompressEnd` reads. The other fields are not related to the
   Oracle's state after an error: the caller may only clean up.
 In every case the memory differs from the one before the call only in the function's bytes (the
@@ -106,7 +110,10 @@ def Result (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (r : Ret) (s' : PStat
       x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock) ∧
       (s1.small = false → FastExit L o m2) ∧
       (s1.small = true → SmallExit L (block s1) s1.origPtr
-        (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m2)
+        (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m2) ∧
+      ∃ g', g'.currBlockNo = g.currBlockNo + bump pc .mtf1 ∧ g'.verbosity = g.verbosity ∧
+        g'.totalIn = g.totalIn ∧ Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
+        Rep L g' .blkhdr1 x { s' with pc := .blkhdr1 } m3
   | _ => Failed L s' m3
 
 /-- What a call from the state `s`, on the memory `m`, leaves when the Oracle's call gives `p`:
@@ -174,13 +181,13 @@ theorem Ends.result {L g pc e s' x m2 m3} (h : Ends L g pc (.error e) s' (exitBl
     subst hx
     exact ⟨g', h1, h2, h3, h5, h6.save h5 F, saveW_state F h7 (enc32_length _)⟩
   | block o =>
-    obtain ⟨s1, x', h1, h2, h3, h4, h5, h6⟩ := h
+    obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g', c1, c2, c3, c4, c5, -⟩ := h
     have hx : x' = x := by
       have := h3.symm
       simp only [exitBlock, Label.g2.injEq, Label2.bb4782.injEq] at this
       cases x; cases x'; simp_all
     subst hx
-    exact ⟨s1, h1, h2, h4, h5, h6⟩
+    exact ⟨s1, h1, h2, h4, h5, h6, g', c1, c2, c3, c4, c5.save c4 F⟩
   | dataError => obtain ⟨_, _, hf⟩ := h; exact hf.save F
   | dataErrorMagic => obtain ⟨_, _, hf⟩ := h; exact hf.save F
   | memError => obtain ⟨_, _, hf⟩ := h; exact hf.save F

@@ -4,8 +4,12 @@ import fn.BZ2_decompress.RunCall
 # What a caller may assume of `BZ2_decompress`
 
 `BZ2_decompress (s)` (`decompress.c:106-647`) is called by `BZ2_bzDecompress` (`bzlib.c:842`)
-with its `DState` pointer, for a first call (state `BZ_X_MAGIC_1`, after `BZ2_bzDecompressInit`)
-and for every call after one that returned `BZ_OK` for want of input. `Spec E call` says what
+with its `DState` pointer, for a first call (state `BZ_X_MAGIC_1`, after `BZ2_bzDecompressInit`),
+for every call after one that returned `BZ_OK` for want of input, and for the call after a block
+(`bzlib.c:836` sets `BZ_X_BLKHDR_1` once the block is written out; the Oracle resumes
+`Parser.run` at `blkhdr1` on the state the block left, `Decompress.lean:113-116`). For the last,
+`Result`'s block case gives `Rep` and `Inv` at `blkhdr1` of that state, beside what the output
+stage reads (`FastExit`, `SmallExit`). `Spec E call` says what
 `E.call "BZ2_decompress"` must do: called with `callArgs L` on a memory that meets `Reads` for
 some layout `L`, ghost `g`, saved locals `x` and Oracle state `s` (the memory between calls,
 `Between`, at the label `s.pc` where `s` resumes; `Inv` there; `CallEnv`, the environment; and

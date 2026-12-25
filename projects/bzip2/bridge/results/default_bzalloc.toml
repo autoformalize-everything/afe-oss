@@ -1,8 +1,61 @@
 function = "default_bzalloc"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.default_bzalloc.default_bzalloc_safe",
+  "Bzip2.Bridge.Fn.default_bzalloc.default_bzalloc_returns",
+  "Bzip2.Bridge.Fn.default_bzalloc.entry_spec",
+  "Bzip2.Bridge.Fn.default_bzalloc.default_bzalloc_libc",
+  "Bzip2.Bridge.Fn.default_bzalloc.default_bzalloc_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  """items and size (arg1, arg2) are fully defined 32-bit integers: every bit of the mask is set,
+  and the tag can be anything. The product of a value with an undefined bit is either undefined
+  or UB, and callExt rejects an undefined bit in malloc's argument
+  (fn/default_bzalloc/Example.lean:77-82).""",
+  """NoOverflow items size: -2^31 <= items * size < 2^31 as mathematical integers, so the int
+  multiplication at bzlib.c:104 does not overflow (C11 6.5p5; the IR's `mul nsw`).
+  Example.lean:67-76 checks both ends: -2^31 runs, while 2^31 and 65536 * 65536 stop with "mul
+  nsw overflow". The library's callers pass size = 1 (BZALLOC, bzlib_private.h:102) and items
+  that are ints computed by the callers themselves: BZ2_bzCompressInit (bzlib.c:168, 177-179),
+  BZ2_bzDecompressInit (bzlib.c:508) and BZ2_decompress (decompress.c:212, 213-215, 218, through
+  strm = s->strm at decompress.c:111). With size = 1 the product is items and cannot overflow.""",
+  """malloc returns a pointer: E.call "malloc" [.int 64 (bytes items size)], the product converted
+  to size_t, returns `.ptr p` and some memory m' from m (`Malloc` in fn/default_bzalloc/Spec.lean).
+  A result that is not a pointer is UB at Val.asPtr (Example.lean:83-85). default_bzalloc_libc
+  proves that this holds in every memory when malloc is the track's (Libc.extAt, any placement),
+  for every fully defined items and size with NoOverflow.""",
+  """Nothing is assumed of opaque (arg), because the lifted function never uses it.
+  Example.lean:59-62 runs it with a dead pointer and with an invalid one. The callers' callInd
+  checks it before the call.""",
+  """For entry_spec, fuel is at least 1. Spec covers a call with one pointer argument and two
+  int arguments, the way BZALLOC makes it, under the three conditions above.""",
+  "All listed results take StackRoom E m 0. Only default_bzalloc_stack assumes Env.CallsFit [(\"malloc\", 0)], since malloc is external with bound 0. The lifted code has no alloca.",
+]
 uses = []
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:101-106: 1 blocks, bridge/fn/default_bzalloc/Lifted.lean."
+notes = '''
+The function is one block (bzlib.c:101-106): mul nsw of items and size, sext to 64 bits, callExt
+"malloc", ret.
+- default_bzalloc_returns gives the result exactly. After 1 unit of fuel, plus any extra, the run
+  returns malloc's pointer and the memory malloc leaves.
+- default_bzalloc_safe is the L1 statement.
+- entry_spec proves that entry E fuel meets Spec (fn/default_bzalloc/Spec.lean). Spec says what
+  BZ2_bzCompressInit, BZ2_bzDecompressInit and BZ2_decompress may assume of
+  E.call "default_bzalloc" in an L3 proof. The first two install the function at bzlib.c:165 and
+  bzlib.c:505; all three call it through BZALLOC (bzlib.c:168, 177-179, 508; decompress.c:212,
+  213-215, 218).
+- default_bzalloc_libc covers the track's malloc (Libc.extAt). The result is Libc.mallocAt's:
+  null, or a new heap object of `bytes items size` undefined bytes.
+L1 is the highest level: trial/oracle-map.tsv:35 gives default_bzalloc no Oracle function (the
+Oracle's Alloc models the caller's allocator, not this one).
+'''
+followups = [
+  """For the setup owners of the shared Libc model (bridge/Bzip2/Bridge/Link.lean): Libc.mallocAt
+  places any size whose end stays below 2^64. So a negative product such as -2^31 (bytes =
+  2^64 - 2^31) succeeds in the model, with an object too large to evaluate;
+  fn/default_bzalloc/Example.lean:67-72 uses a null-returning malloc for that case. -1 * 1
+  (2^64 - 1 bytes) gives null. Nothing was changed.""",
+]

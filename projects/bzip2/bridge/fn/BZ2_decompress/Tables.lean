@@ -916,6 +916,88 @@ theorem coding1_symbols_done (E : Env) (L : Layout) (x : Locals)
     show decide (i < a) = false by simp [show ¬ i < a by omega],
     run_bind, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
 
+/-! ## Code-length validity before the coding2 bit -/
+
+private theorem codingLength_orBranch (m : Mem) (a b : Bool) :
+    ((Bits.ofBool a ||| Bits.ofBool b).branch).run m =
+      .ok (a || b, m) := by
+  cases a <;> cases b <;> rfl
+
+private def codingLengthCheck (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2403 (Bits.phi x.curr) (Bits.phi x.nSelectors)
+    (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.t)
+    (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+    x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+private def codingLengthValid (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2409 (Bits.phi x.curr) (Bits.phi x.nSelectors)
+    (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.t)
+    (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+    x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+private def codingLengthError (L : Layout) (x : Locals) : Label :=
+  .g2 (.bb4782 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen)
+    (Bits.phi x.gSel) (Bits.phi x.zj) (Bits.phi x.zvec)
+    (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N)
+    (Bits.phi x.es) (Bits.phi x.nblock) (Bits.phi x.nblockMAX)
+    (Bits.phi x.nextSym) (Bits.phi x.groupPos) (Bits.phi x.groupNo)
+    (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups)
+    (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j)
+    (Bits.phi x.i) (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)
+
+/-- A code length in `1..20` enters the coding2 input arm
+(`decompress.c:323-325`). -/
+theorem codingLength_valid (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (c : Nat) (hc : x.curr = tabN32 c)
+    (hlo : 1 ≤ c) (hhi : c ≤ 20) :
+    (step E (codingLengthCheck L x)).run m =
+      .ok (.jump (codingLengthValid L x), m) := by
+  change (bb2403 E x.curr x.nSelectors x.nGroups x.alphaSize x.t
+    x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+    x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm).run m = _
+  unfold bb2403
+  rw [hc]
+  simp only [tabN32, Bits.slt_ofBitVec,
+    show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+    show (20 : BitVec 32) = BitVec.ofNat 32 20 from rfl,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 c 1 (by omega) (by omega),
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 20 c (by omega) (by omega),
+    show decide (c < 1) = false by simp [show ¬ c < 1 by omega],
+    show decide (20 < c) = false by simp [show ¬ 20 < c by omega],
+    run_bind, codingLength_orBranch,
+    Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp [codingLengthValid, hc, tabN32, run_pure]
+  rfl
+
+/-- An invalid code length takes the data-error exit before reading its bit
+(`decompress.c:323-325`). -/
+theorem codingLength_invalid (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (c : Nat) (hc : x.curr = tabN32 c)
+    (hbad : c < 1 ∨ 20 < c) (hhi : c < 32) :
+    (step E (codingLengthCheck L x)).run m =
+      .ok (.jump (codingLengthError L x), m) := by
+  change (bb2403 E x.curr x.nSelectors x.nGroups x.alphaSize x.t
+    x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+    x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm).run m = _
+  unfold bb2403
+  rw [hc]
+  simp only [tabN32, Bits.slt_ofBitVec,
+    show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+    show (20 : BitVec 32) = BitVec.ofNat 32 20 from rfl,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 c 1 (by omega) (by omega),
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 20 c (by omega) (by omega),
+    run_bind, codingLength_orBranch,
+    show (decide (c < 1) || decide (20 < c)) = true by
+      cases hbad with
+      | inl h => simp [h]
+      | inr h => simp [h],
+    ↓reduceIte, run_pure]
+  simp only [codingLengthError, hc, tabN32]
+
 /-- A zero adjustment bit increments the current code length.  The opposite
 arithmetic is evaluated by the lifted block too, so both operations must be
 defined (`decompress.c:327-331`). -/

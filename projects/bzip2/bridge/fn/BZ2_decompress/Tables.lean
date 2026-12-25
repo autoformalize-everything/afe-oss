@@ -1666,4 +1666,114 @@ theorem selector3_label_one_data_error (E : Env) (L : Layout) (g : Ghost)
           (exitBlock L { x with j := tabN32 (j + 1) }
             (retCode .dataError))).run m'' := herror fuel
 
+/-- A valid unary one, starting at the resumed selector label, advances the
+digit and returns to that label for the next bit (`decompress.c:294-297`). -/
+theorem selector3_label_one_reenters (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (j ng : Nat)
+    (hinv : Inv .selector3 s) (hrep : Rep L g .selector3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .selector3 } 1).bsLive)
+    (hone : (gbValue (fill { s with pc := .selector3 } 1) 1).toBitVec =
+      (1 : BitVec 32))
+    (hj : x.j = tabN32 j) (hg : x.nGroups = tabN32 ng)
+    (hbound : j + 1 < ng) (hgroups : ng ≤ 6) :
+    ∃ k, k ≤ 11 ∧ ∃ m' m'',
+      Filled L g .selector3 x s (fill { s with pc := .selector3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .selector3)).run m =
+        (Step.run (step E) fuel
+          (labelBlock L { x with j := tabN32 (j + 1) } .selector3)).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    selector3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hnext⟩ :=
+    selector3_one_reenters E L g x s
+      (fill { s with pc := .selector3 } 1) m m' j ng
+      hf hbits hone hj hg hbound hgroups
+  refine ⟨k + 3, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 3))
+        (labelBlock L x .selector3)).run m
+        = (Step.run (step E) (fuel + 3) (selector3Take L x)).run m' := by
+          rw [show fuel + (k + 3) = (fuel + 3) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (labelBlock L { x with j := tabN32 (j + 1) } .selector3)).run m'' :=
+          hnext fuel
+
+/-- An excess selector's terminating zero, starting at the resumed label,
+skips its store and enters the next selector (`decompress.c:298-304`). -/
+theorem selector3_label_excess_zero_reenters (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (i ns : Nat)
+    (hinv : Inv .selector3 s) (hrep : Rep L g .selector3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .selector3 } 1).bsLive)
+    (hzero : (gbValue (fill { s with pc := .selector3 } 1) 1).toBitVec =
+      (0 : BitVec 32))
+    (hindex : x.i = tabN32 i) (hcap : 18002 ≤ i)
+    (hns : x.nSelectors = tabN32 ns) (hnext : i + 1 < ns)
+    (hmax : ns < 2 ^ 15) :
+    ∃ k, k ≤ 13 ∧ ∃ m' m'',
+      Filled L g .selector3 x s (fill { s with pc := .selector3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .selector3)).run m =
+        (Step.run (step E) fuel
+          (labelBlock L { x with i := tabN32 (i + 1), j := tabN32 0 }
+            .selector3)).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    selector3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_excess_zero_reenters E L g x s
+      (fill { s with pc := .selector3 } 1) m m' i ns
+      hf hbits hzero hindex hcap hns hnext hmax
+  refine ⟨k + 5, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 5))
+        (labelBlock L x .selector3)).run m
+        = (Step.run (step E) (fuel + 5) (selector3Take L x)).run m' := by
+          rw [show fuel + (k + 5) = (fuel + 5) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (labelBlock L { x with i := tabN32 (i + 1), j := tabN32 0 }
+            .selector3)).run m'' := hrun fuel
+
+/-- A zero adjustment bit at length twenty reaches the invalid length check,
+starting at the resumed coding3 label (`decompress.c:327-331`). -/
+theorem coding3_label_increment_invalid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem)
+    (hinv : Inv .coding3 s) (hrep : Rep L g .coding3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .coding3 } 1).bsLive)
+    (hzero : (gbValue (fill { s with pc := .coding3 } 1) 1).toBitVec =
+      (0 : BitVec 32))
+    (hc : x.curr = tabN32 20) :
+    ∃ k, k ≤ 10 ∧ ∃ m' m'',
+      Filled L g .coding3 x s (fill { s with pc := .coding3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .coding3)).run m =
+        (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 21 })).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    coding3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_increment_invalid E L g x s
+      (fill { s with pc := .coding3 } 1) m m' hf hbits hzero hc
+  refine ⟨k + 2, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .coding3)).run m
+        = (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' := by
+          rw [show fuel + (k + 2) = (fuel + 2) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 21 })).run m'' := hrun fuel
+
 end Bzip2.Bridge.Fn.BZ2_decompress

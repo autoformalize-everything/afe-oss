@@ -242,6 +242,36 @@ theorem run_storePtr' (h : Reg m b o n) {p : Ptr} (hz : z = (k : Int))
 
 end
 
+theorem At.put {m b o bs b' o' bs'} (h : At m b o bs)
+    (hd : Disj b o bs.length b' o' bs'.length) : At (putBytes m b' o' bs') b o bs :=
+  (frame_put m b' o' bs').at_ h fun k h1 h2 c => by
+    obtain ⟨c1, c2, c3⟩ := c
+    unfold Disj at hd
+    omega
+
+theorem Reg.put {m b o n b' o' bs'} (h : Reg m b o n) : Reg (putBytes m b' o' bs') b o n :=
+  (frame_put m b' o' bs').reg h
+
+theorem enc32_length (v : BitVec 32) : (encode 32 v).length = 4 := by simp [encode]
+
+theorem encodePtr_length (p : Ptr) : (encodePtr p).length = 8 := by simp [encodePtr]
+
+/-- A write inside `W`, as a step of a frame. -/
+theorem Frame.put {W m₀ m b o bs} (h : Frame W m₀ m) (hw : ∀ k, o ≤ k → k < o + bs.length → W b k) :
+    Frame W m₀ (putBytes m b o bs) :=
+  h.trans ((frame_put m b o bs).mono fun b' k c => by
+    obtain ⟨rfl, c2, c3⟩ := c
+    exact hw k c2 c3)
+
+theorem At.put_eq {m m' b o bs b' o' bs'} (h : At m b o bs) (e : m' = putBytes m b' o' bs')
+    (hd : Disj b o bs.length b' o' bs'.length) : At m' b o bs := e ▸ h.put hd
+
+theorem Frame.put_eq {W m₀ m m' b o bs} (h : Frame W m₀ m) (e : m' = putBytes m b o bs)
+    (hw : ∀ k, o ≤ k → k < o + bs.length → W b k) : Frame W m₀ m' := e ▸ h.put hw
+
+theorem at_put_eq {m m' b o n bs} (e : m' = putBytes m b o bs) (h : Reg m b o n)
+    (hn : bs.length ≤ n) : At m' b o bs := e ▸ at_put h hn
+
 /-- A write, as a frame, with what it leaves. -/
 theorem put_frame {m b o n} (bs : List Byte) (h : Reg m b o n) (hn : bs.length ≤ n) :
     Frame (Bytes b o bs.length) m (putBytes m b o bs) ∧ At (putBytes m b o bs) b o bs :=

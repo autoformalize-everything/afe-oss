@@ -62,7 +62,8 @@ variable {E : Env} {m : Mem} {L : Lay}
 /-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb98`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (t u x y : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (hx : x < 2 ^ 31) (hy : y < 512)
     (k1 : UInt8) (w : Walk) (hw : Walk.next tt true ⟨t, u, ⟨x, y⟩⟩ = (k1, w))
@@ -86,7 +87,7 @@ theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
       have c1 : (y + 1 == 512) = true := by simpa using hy1
       refine ⟨4, le_refl _, fun fuel => ?_⟩
       rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 from rfl,
-          run_jump (rbb98 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb98 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb134 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, ↓reduceIte]
@@ -97,7 +98,7 @@ theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
       have c1 : (y + 1 == 512) = false := by simpa using hy1
       refine ⟨3, by norm_num, fun fuel => ?_⟩
       rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl,
-          run_jump (rbb98 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb98 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb134 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, Bool.false_eq_true, ↓reduceIte]
@@ -108,14 +109,15 @@ theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
       rw [beq0 x (by omega)]; simpa using hx0
     refine ⟨2, by norm_num, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl,
-        run_jump (rbb98 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb98 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb150 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
 /-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb189`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (t u x y : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (hx : x < 2 ^ 31) (hy : y < 512)
     (k1 : UInt8) (w : Walk) (hw : Walk.next tt true ⟨t, u, ⟨x, y⟩⟩ = (k1, w))
@@ -139,7 +141,7 @@ theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = true := by simpa using hy1
       refine ⟨4, le_refl _, fun fuel => ?_⟩
       rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 from rfl,
-          run_jump (rbb189 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb189 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb225 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, ↓reduceIte]
@@ -150,7 +152,7 @@ theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = false := by simpa using hy1
       refine ⟨3, by norm_num, fun fuel => ?_⟩
       rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl,
-          run_jump (rbb189 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb189 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb225 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, Bool.false_eq_true, ↓reduceIte]
@@ -161,14 +163,15 @@ theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       rw [beq0 x (by omega)]; simpa using hx0
     refine ⟨2, by norm_num, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl,
-        run_jump (rbb189 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb189 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb241 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
 /-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb280`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (t u x y : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (hx : x < 2 ^ 31) (hy : y < 512)
     (k1 : UInt8) (w : Walk) (hw : Walk.next tt true ⟨t, u, ⟨x, y⟩⟩ = (k1, w))
@@ -192,7 +195,7 @@ theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = true := by simpa using hy1
       refine ⟨4, le_refl _, fun fuel => ?_⟩
       rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 from rfl,
-          run_jump (rbb280 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb280 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb316 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, ↓reduceIte]
@@ -203,7 +206,7 @@ theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = false := by simpa using hy1
       refine ⟨3, by norm_num, fun fuel => ?_⟩
       rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl,
-          run_jump (rbb280 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+          run_jump (rbb280 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb316 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, Bool.false_eq_true, ↓reduceIte]
@@ -214,14 +217,15 @@ theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       rw [beq0 x (by omega)]; simpa using hx0
     refine ⟨2, by norm_num, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl,
-        run_jump (rbb280 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb280 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb332 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
 /-- One new byte of the run from `bb98` (`bzlib.c:563-568`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb)) (bs : Nat) (hbs
         : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -241,7 +245,7 @@ theorem grp_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UIn
             (cur m L (randDs (dR { r with walk := w, k0 := k1 })) zs out)
         else (Step.run (step E) fuel (.bb189 (.mem L.sb L.so))).run (cur m L (randDs (dR { r with
             walk := w, len := 2 })) zs out) := by
-  obtain ⟨j1, hj1, e1⟩ := walk_bb98 h hr htt hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
+  obtain ⟨j1, hj1, e1⟩ := walk_bb98 h hr hix hs htt h20 hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
     r.walk.rand.rTPos ht hu hx hy k1 w hw r.ch.toBitVec (BitVec.ofNat 32 r.len)
     (BitVec.ofNat 32 r.k0.toNat) r.crc.toBitVec zs out
   have hwt := (next_fields tt r.walk).1
@@ -265,7 +269,8 @@ theorem grp_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UIn
 /-- One new byte of the run from `bb189` (`bzlib.c:570-574`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb)) (bs : Nat) (hbs
         : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -285,7 +290,7 @@ theorem grp_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
             (cur m L (randDs (dR { r with walk := w, k0 := k1 })) zs out)
         else (Step.run (step E) fuel (.bb280 (.mem L.sb L.so))).run (cur m L (randDs (dR { r with
             walk := w, len := 3 })) zs out) := by
-  obtain ⟨j1, hj1, e1⟩ := walk_bb189 h hr htt hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
+  obtain ⟨j1, hj1, e1⟩ := walk_bb189 h hr hix hs htt h20 hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
     r.walk.rand.rTPos ht hu hx hy k1 w hw r.ch.toBitVec (BitVec.ofNat 32 r.len)
     (BitVec.ofNat 32 r.k0.toNat) r.crc.toBitVec zs out
   have hwt := (next_fields tt r.walk).1
@@ -309,7 +314,8 @@ theorem grp_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
 /-- One new byte of the run from `bb280` (`bzlib.c:576-580`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb)) (bs : Nat) (hbs
         : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -329,7 +335,7 @@ theorem grp_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
             (cur m L (randDs (dR { r with walk := w, k0 := k1 })) zs out)
         else (Step.run (step E) fuel (.bb370 (.mem L.sb L.so))).run (cur m L (randDs (dR { r with
             walk := w })) zs out) := by
-  obtain ⟨j1, hj1, e1⟩ := walk_bb280 h hr htt hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
+  obtain ⟨j1, hj1, e1⟩ := walk_bb280 h hr hix hs htt h20 hnb hnbv r.walk.tPos r.walk.used r.walk.rand.rNToGo
     r.walk.rand.rTPos ht hu hx hy k1 w hw r.ch.toBitVec (BitVec.ofNat 32 r.len)
     (BitVec.ofNat 32 r.k0.toNat) r.crc.toBitVec zs out
   have hwt := (next_fields tt r.walk).1
@@ -353,7 +359,8 @@ theorem grp_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
 /-- The fourth `BZ_GET_FAST` with its mask, the count `s->state_out_len = ((Int32)k1) + 4` and the
 bound check of the fifth (`bzlib.c:582-585`), from `bb370` to `bb447`. -/
 theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
     (hnbs : nb ≤ 100000 * bs)
     (t u x y : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (hx : x < 2 ^ 31) (hy : y < 512)
@@ -378,7 +385,7 @@ theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = true := by simpa using hy1
       refine ⟨4, le_refl _, fun fuel => ?_⟩
       rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 from rfl,
-        run_jump (rbb370 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb370 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb406 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, ↓reduceIte]
@@ -390,7 +397,7 @@ theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = false := by simpa using hy1
       refine ⟨3, by norm_num, fun fuel => ?_⟩
       rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl,
-        run_jump (rbb370 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb370 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb406 h hr y hy _ _ _ _ _ _ _ _ _ _)]
       simp only [c1, Bool.false_eq_true, ↓reduceIte]
@@ -402,7 +409,7 @@ theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       rw [beq0 x (by omega)]; simpa using hx0
     refine ⟨2, by norm_num, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl,
-      run_jump (rbb370 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+      run_jump (rbb370 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb422 h bs hbs hbsv (tt[t]! >>> 8).toNat (by omega) _ x u (by omega) hx hu
       _ _ _ _ _ _ _)]
@@ -410,7 +417,8 @@ theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
 /-- The fifth `BZ_GET_FAST` into `k0`, its mask and `nblock_used++` (`bzlib.c:585-586`), from
 `bb447` back to the top of the loop. -/
 theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (t u x y : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (hx : x < 2 ^ 31) (hy : y < 512)
     (k1 : UInt8) (w : Walk) (hw : Walk.next tt true ⟨t, u, ⟨x, y⟩⟩ = (k1, w))
     (ch : BitVec 8) (len k0 crc : BitVec 32) (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -432,7 +440,7 @@ theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = true := by simpa using hy1
       refine ⟨4, le_refl _, fun fuel => ?_⟩
       rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 from rfl,
-        run_jump (rbb447 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb447 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb483 h hr y hy _ _ _ _ _ _ _ _ _)]
       simp only [c1, ↓reduceIte]
@@ -443,7 +451,7 @@ theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       have c1 : (y + 1 == 512) = false := by simpa using hy1
       refine ⟨3, by norm_num, fun fuel => ?_⟩
       rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl,
-        run_jump (rbb447 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+        run_jump (rbb447 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
       simp only [c0, ↓reduceIte]
       rw [run_jump (rbb483 h hr y hy _ _ _ _ _ _ _ _ _)]
       simp only [c1, Bool.false_eq_true, ↓reduceIte]
@@ -454,13 +462,14 @@ theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
       rw [beq0 x (by omega)]; simpa using hx0
     refine ⟨2, by norm_num, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl,
-      run_jump (rbb447 h htt (by omega) t ht _ _ _ _ _ _ _ _ _)]
+      run_jump (rbb447 hix h hs htt h20 t ht _ _ _ _ _ _ _ _ _)]
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb499 h _ x u (by omega) hx hu _ _ _ _ _ _ _)]
 
 /-- The count and the next `k0` (`bzlib.c:582-586`): `smallLoop`'s last two `Walk.next`. -/
 theorem grp4 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
     (hnbs : nb ≤ 100000 * bs)
     (r : Regs) (ht : r.walk.tPos < nb) (hu : r.walk.used + 3 < 2 ^ 31)
@@ -473,7 +482,7 @@ theorem grp4 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32}
           (cur m L (randDs (dR r)) zs out) =
         (Step.run (step E) fuel (.bb4 (.mem L.sb L.so))).run
           (cur m L (randDs (dR { r with len := k1.toNat + 4, k0, walk := w' })) zs out) := by
-  obtain ⟨j1, hj1, e1⟩ := walk_bb370 h hr htt hnb bs hbs hbsv hnbs r.walk.tPos r.walk.used
+  obtain ⟨j1, hj1, e1⟩ := walk_bb370 h hr hix hs htt h20 hnb bs hbs hbsv hnbs r.walk.tPos r.walk.used
     r.walk.rand.rNToGo r.walk.rand.rTPos ht (by omega) hx hy k1 w hw r.ch.toBitVec
     (BitVec.ofNat 32 r.len) (BitVec.ofNat 32 r.k0.toNat) r.crc.toBitVec zs out
   have hf := next_fields tt r.walk
@@ -481,7 +490,7 @@ theorem grp4 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32}
   rw [hw] at hf hb
   simp only at hf hb
   have hl := htt.links _ ht
-  obtain ⟨j2, hj2, e2⟩ := walk_bb447 h hr htt hnb w.tPos w.used w.rand.rNToGo w.rand.rTPos
+  obtain ⟨j2, hj2, e2⟩ := walk_bb447 h hr hix hs htt h20 hnb w.tPos w.used w.rand.rNToGo w.rand.rTPos
     (by omega) (by omega) hb.1 hb.2 k0 w' hw' r.ch.toBitVec (BitVec.ofNat 32 (k1.toNat + 4))
     (BitVec.ofNat 32 r.k0.toNat) r.crc.toBitVec zs out
   refine ⟨j2 + j1, by omega, fun fuel => ?_⟩

@@ -85,7 +85,7 @@ theorem rbb85 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
 
 /-! ### `bb98`-`bb180` -/
 
-theorem rbb98 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
+theorem rbb98 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (hnb : nb ≤ 2 ^ 20)
     (t : Nat) (ht : t < nb) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
     (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -105,7 +105,7 @@ theorem rbb98 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
     bb98, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 1096 (by norm_num) (by norm_num), gep_cf h,
-    call_F hF h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
+    call_F hix h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
     byte_of_bucket,
     gep_s h 3160 (by norm_num) (by norm_num), loadPtr_ll16 h (clear_rand _).2.2.2.1,
     gep_ll16 h t (by omega) (by omega) _ hX,
@@ -216,7 +216,7 @@ theorem rbb180 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
 
 /-! ### `bb189`-`bb271` -/
 
-theorem rbb189 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
+theorem rbb189 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (hnb : nb ≤ 2 ^ 20)
     (t : Nat) (ht : t < nb) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
     (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -236,7 +236,7 @@ theorem rbb189 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
     bb189, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 1096 (by norm_num) (by norm_num), gep_cf h,
-    call_F hF h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
+    call_F hix h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
     byte_of_bucket,
     gep_s h 3160 (by norm_num) (by norm_num), loadPtr_ll16 h (clear_rand _).2.2.2.1,
     gep_ll16 h t (by omega) (by omega) _ hX,
@@ -347,7 +347,7 @@ theorem rbb271 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
 
 /-! ### `bb280`-`bb362` -/
 
-theorem rbb280 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
+theorem rbb280 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (hnb : nb ≤ 2 ^ 20)
     (t : Nat) (ht : t < nb) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
     (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -367,7 +367,7 @@ theorem rbb280 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
     bb280, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 1096 (by norm_num) (by norm_num), gep_cf h,
-    call_F hF h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
+    call_F hix h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
     byte_of_bucket,
     gep_s h 3160 (by norm_num) (by norm_num), loadPtr_ll16 h (clear_rand _).2.2.2.1,
     gep_ll16 h t (by omega) (by omega) _ hX,
@@ -477,7 +477,7 @@ theorem rbb362 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
 
 /-! ### `bb370`-`bb499`: the count and the next `k0` -/
 
-theorem rbb370 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
+theorem rbb370 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (hnb : nb ≤ 2 ^ 20)
     (t : Nat) (ht : t < nb) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
     (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -497,7 +497,7 @@ theorem rbb370 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
     bb370, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 1096 (by norm_num) (by norm_num), gep_cf h,
-    call_F hF h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
+    call_F hix h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, setWidth8_ofNat32,
     byte_of_bucket,
     gep_s h 3160 (by norm_num) (by norm_num), loadPtr_ll16 h (clear_rand _).2.2.2.1,
     gep_ll16 h t (by omega) (by omega) _ hX,
@@ -574,7 +574,7 @@ theorem rbb422 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     ule_bs bs t hbs ht, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem rbb447 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
+theorem rbb447 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (hnb : nb ≤ 2 ^ 20)
     (t : Nat) (ht : t < nb) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
     (zs : List (Nat × List Byte)) (out : List UInt8) :
@@ -595,7 +595,7 @@ theorem rbb447 (hF : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
   simp only [bits_simp, Bits.run_branch, Bits.run_index, run_bind, step,
     bb447, gep_s h 60 (by norm_num) (by norm_num), load_tpos_r h,
     gep_s h 1096 (by norm_num) (by norm_num), gep_cf h,
-    call_F hF h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, k0_of_bucket,
+    call_F hix h hs htt (by omega) t ht (clear_rand' _).2, asInt_int, k0_of_bucket,
     gep_s h 64 (by norm_num) (by norm_num), store_k0_r h,
     gep_s h 3160 (by norm_num) (by norm_num), loadPtr_ll16 h (clear_rand _).2.2.2.1,
     gep_ll16 h t (by omega) (by omega) _ hX,

@@ -149,7 +149,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
     rw [show fuel + (kw + 3) = fuel + 1 + 1 + kw + 1 by omega, pre,
       run_jump (rbb5 h (clear_rand _).1 _ _), c35, ca]
     simp only [↓reduceIte]
-    rw [run_ret (bb652_run _ _)]
+    rw [run_ret (bb870_run _ _)]
     rfl
   · have ca : (r1.avail == 0) = false := by simpa using ha
     have hl0 : r1.len = 0 := by omega
@@ -166,7 +166,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
       simp only [↓reduceIte]
       rw [run_jump (rbb69 h nb (by omega) hnbv _ hu1 _ rfl _ _), cb]
       simp only [↓reduceIte]
-      rw [run_ret (bb652_run _ _)]
+      rw [run_ret (bb870_run _ _)]
       rfl
     · have cb : (r1.walk.used == nb + 1) = false := by simpa using hb
       by_cases hc : nb + 1 < r1.walk.used
@@ -181,7 +181,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [run_jump (rbb77 h nb (by omega) hnbv _ hu1 _ rfl _ _)]
         simp only [hc, decide_true, ↓reduceIte]
-        rw [run_ret (bb652_run _ _)]
+        rw [run_ret (bb870_run _ _)]
         rfl
       · refine ⟨kw + 6, by omega, fun fuel => ?_⟩
         simp only [ha, hb, hc, ↓reduceIte]
@@ -200,7 +200,8 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
 
 /-- The randomised loop (`bzlib.c:542-587`) against `smallLoop`, by induction on its fuel. -/
 theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
-    (htt : TT L tt nb) (hnb : nb + 8 < 2 ^ 31)
+    (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
+    (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 8 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -267,8 +268,8 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     have t4 : w4.tPos < nb := by omega
     have l5 := htt.links _ t4
     have t5 : w5.tPos < nb := by omega
-    have IH := rand_loop h hr htt hnb hnbv bs hbs hbsv hnbs z0 A hA hroom F
-    obtain ⟨j1, hj1, g1⟩ := grp_bb98 h hr htt (by omega) hnbv bs hbs hbsv hnbs
+    have IH := rand_loop h hr hix hs htt h20 hnb hnbv bs hbs hbsv hnbs z0 A hA hroom F
+    obtain ⟨j1, hj1, g1⟩ := grp_bb98 h hr hix hs htt h20 (by omega) hnbv bs hbs hbsv hnbs
       { r1 with len := 1, ch := r1.k0 } t0 (by show r1.walk.used + 1 < 2 ^ 31; omega)
       x0 y0 k1 w1 hw1 (zsF (zR L z0 r1))
       r1.out.data.toList
@@ -301,7 +302,7 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
           5 * r.avail + 40 * (nb + 3 - r.walk.used)
         omega
     have c2' : (k1 != r1.k0) = false := by simpa using c2
-    obtain ⟨j2, hj2, g2⟩ := grp_bb189 h hr htt (by omega) hnbv bs hbs hbsv hnbs
+    obtain ⟨j2, hj2, g2⟩ := grp_bb189 h hr hix hs htt h20 (by omega) hnbv bs hbs hbsv hnbs
       { r1 with len := 2, ch := r1.k0, walk := w1 } t1
       (by show w1.used + 1 < 2 ^ 31; omega) b1.1 b1.2 k2 w2 hw2
       (zsF (zR L z0 r1)) r1.out.data.toList
@@ -339,7 +340,7 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
           5 * r.avail + 40 * (nb + 3 - r.walk.used)
         omega
     have c4' : (k2 != r1.k0) = false := by simpa using c4
-    obtain ⟨j3, hj3, g3⟩ := grp_bb280 h hr htt (by omega) hnbv bs hbs hbsv hnbs
+    obtain ⟨j3, hj3, g3⟩ := grp_bb280 h hr hix hs htt h20 (by omega) hnbv bs hbs hbsv hnbs
       { r1 with len := 3, ch := r1.k0, walk := w2 } t2
       (by show w2.used + 1 < 2 ^ 31; omega) b2.1 b2.2 k3 w3 hw3
       (zsF (zR L z0 r1)) r1.out.data.toList
@@ -381,7 +382,7 @@ theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
           5 * r.avail + 40 * (nb + 3 - r.walk.used)
         omega
     have c6' : (k3 != r1.k0) = false := by simpa using c6
-    obtain ⟨j4, hj4, g4⟩ := grp4 h hr htt (by omega) bs hbs hbsv hnbs
+    obtain ⟨j4, hj4, g4⟩ := grp4 h hr hix hs htt h20 (by omega) bs hbs hbsv hnbs
       { r1 with len := 3, ch := r1.k0, walk := w3 } t3
       (by show w3.used + 3 < 2 ^ 31; omega) b3.1 b3.2 k4 w4 hw4 k5 w5 hw5
       (zsF (zR L z0 r1)) r1.out.data.toList

@@ -309,7 +309,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
     by_cases d : u.nGroups ≤ u.j + 1
     · rw [ite_eq_left d] at one ⊢
       refine ⟨k + 2, by omega, _, m2, fun fuel => ?_, own hf'.frame,
-        { x with j := n32 (u.j + 1) }, rfl⟩
+        { x with j := n32 (u.j + 1) }, rfl, hf'.failed.congr rfl rfl rfl rfl⟩
       rw [show fuel + (k + 2) = fuel + 1 + (k + 1) by omega, go, run_step_succ, one]
       rfl
     · rw [ite_eq_right d] at one ⊢

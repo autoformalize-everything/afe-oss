@@ -29,6 +29,7 @@ theorem magic4_bits_frame (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : P
       Core L g (fill { s with pc := .magic4 } 8) m' ∧
       Reader L g (fill { s with pc := .magic4 } 8) m' ∧
       Inv .magic4 (fill { s with pc := .magic4 } 8) ∧
+      At m' L.db (L.d + 8) (encode 32 (pcCode .magic4)) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .magic4)).run m =
         (Step.run (step E) fuel
           (if 8 ≤ (fill { s with pc := .magic4 } 8).bsLive then magic4_takeBlock L x
@@ -38,7 +39,7 @@ theorem magic4_bits_frame (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : P
         (.g0 (.bb668 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
           x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn
           x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)) := rfl
-  obtain ⟨m1, F1, _, run1⟩ := state_store hstep hrep.core
+  obtain ⟨m1, F1, st1, run1⟩ := state_store hstep hrep.core
   have F1' := F1.mono (StateW_scratch L)
   have hc1 : Core L g { s with pc := .magic4 } m1 :=
     (hrep.core.frame F1' fun _ _ h => h).congr rfl rfl rfl rfl rfl
@@ -67,7 +68,14 @@ theorem magic4_bits_frame (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : P
     unfold GbW Bytes at h
     unfold BeforeAlloc Bytes
     omega
-  refine ⟨k + 1, by omega, m2, Fa.trans Fb, hc2, hr2, hi2, fun fuel => ?_⟩
+  have st2 : At m2 L.db (L.d + 8) (encode 32 (pcCode .magic4)) := by
+    refine F2.at_ st1 fun j j1 j2 c => ?_
+    have hds := hrep.core.ds
+    unfold Disj at hds
+    rw [enc32_length] at j2
+    unfold GbW Bytes at c
+    omega
+  refine ⟨k + 1, by omega, m2, Fa.trans Fb, hc2, hr2, hi2, st2, fun fuel => ?_⟩
   rw [show fuel + (k + 1) = fuel + k + 1 by omega, run_step_succ, run1]
   simp only [ok_bind]
   rw [run2]
@@ -391,6 +399,25 @@ theorem Core.magic {L g s f s' m m'} {tb t lb l : Nat} (h : Core L g f m)
         exact keep 44 _ h.small (Or.inr (by simp only [List.length_singleton]; omega)),
       tt := tt, ll16 := ll16, ll4 := ll4 }
 
+/-- What the cleanup needs, when an allocation gave no memory: the arrays that were allocated are
+recorded, and the others are null. -/
+theorem Failed.magic {L g s f s' m m'} {tb t lb l : Nat} (h : Core L g f m)
+    (st : At m L.db (L.d + 8) (encode 32 (pcCode s'.pc)))
+    (F : GrowingFrame (MagicW L) m m') (ha : HeapApart L s)
+    (tt : At m' L.db (L.d + 3152) (encodePtr (if s'.hasTt then .mem tb t else .null)))
+    (ll16 : At m' L.db (L.d + 3160) (encodePtr (if s'.hasLl16 then .mem tb t else .null)))
+    (ll4 : At m' L.db (L.d + 3168) (encodePtr (if s'.hasLl4 then .mem lb l else .null))) :
+    Failed { L with tb := tb, t := t, lb := lb, l := l } s' m' := by
+  have keep : ∀ o bs, At m L.db (L.d + o) bs → o + bs.length ≤ 40 → At m' L.db (L.d + o) bs := by
+    intro o bs hv ho
+    refine F.at_ hv fun k k1 k2 c => ?_
+    rcases c with c | c | c
+    · unfold Bytes at c; omega
+    · unfold Bytes at c; omega
+    · exact ha.d k c ⟨by omega, by omega⟩
+  exact ⟨F.reg h.dreg, F.reg h.sreg, keep 0 _ h.strm (by rw [encodePtr_length]; omega),
+    tt, ll16, ll4, keep 8 _ st (by rw [enc32_length]; omega)⟩
+
 theorem GrowingFrame.size_le {W m m'} (h : GrowingFrame W m m') : m.size ≤ m'.size := by
   by_contra c
   have lt : m'.size < m.size := by omega
@@ -432,7 +459,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       (F.mono fun _ _ => Or.inl).growing, L, ?_, P⟩
     rw [harm, ite_eq_right ready]
     exact noWork f ftt f16 f4
-  obtain ⟨k, hk, m', F0, hc, hr, hi, run⟩ := magic4_bits_frame E L g x s m hinv hrep
+  obtain ⟨k, hk, m', F0, hc, hr, hi, hst, run⟩ := magic4_bits_frame E L g x s m hinv hrep
   -- the taking block and the first range check
   have hbl : f.bsLive < 32 := hi.bsLive
   let u := gbValue f 8
@@ -448,6 +475,15 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       pure (.jump (magic4_highBlock L x))
   obtain ⟨m₀, Ft, hc', hr', htake⟩ := gbTake_run (L := L) (g := g) (nn := 8) (mask := 255)
     tail f m' hc hr hbl ready (by decide) (by decide)
+  have st0 : At m₀ L.db (L.d + 8) (encode 32 (pcCode .magic4)) := by
+    refine Ft.at_ hst fun j j1 j2 c => ?_
+    have hds := hrep.core.ds
+    unfold Disj at hds
+    rw [enc32_length] at j2
+    unfold GbW Bytes at c
+    omega
+  have fpc : (gbDrop f 8).pc = .magic4 := (congrArg (fun a : PState => a.pc) fe).trans rfl
+  have fail0 : Failed L (gbDrop f 8) m₀ := hc'.failed (by rw [fpc]; exact st0)
   let mA := putBytes m₀ L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 u.toNat))
   have ev : BitVec.ofNat 32 u.toNat = u.toBitVec := by
     rw [← UInt32.toNat_toBitVec, BitVec.ofNat_toNat, BitVec.setWidth_eq]
@@ -471,9 +507,13 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
     omega
   have FA : Frame (BeforeAlloc L) m mA := (F0.trans FtB).trans (Fput m₀ _)
   have rA : Frame (BeforeAlloc L) m' mA := FtB.trans (Fput m₀ _)
+  have failA : Failed L (gbDrop f 8) mA := fail0.frame (frame_put m₀ L.db (L.d + 40) _)
+    fun k ⟨_, _, h3⟩ => by
+      rw [enc32_length] at h3
+      omega
   -- ending with a bad byte
   have badPost : ∀ (mm : Mem) (n : Nat), n ≤ 5 → Frame (BeforeAlloc L) m mm →
-      u.toNat < 49 ∨ 57 < u.toNat →
+      Failed L (gbDrop f 8) mm → u.toNat < 49 ∨ 57 < u.toNat →
       (∀ fuel, (Step.run (step E) (fuel + n) (magic4_takeBlock L x)).run m' =
         (Step.run (step E) fuel (exitBlock L x (BitVec.ofInt 32 (-5)))).run mm) →
       ∃ k ≤ 13, ∃ l m'',
@@ -481,16 +521,17 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
           (Step.run (step E) fuel l).run m'') ∧
         ArmPost .magic4 L g s m ((armF .magic4).run.run s).1 ((armF .magic4).run.run s).2
           l m'' := by
-    intro mm n hn F bad go
+    intro mm n hn F fail bad go
     have res : (armF .magic4).run.run s = (.error .dataErrorMagic, gbDrop f 8) := by
       rw [harm, ite_eq_left ready]
       exact afterLevel_bad u _ bad
     refine ⟨k + n, by omega, exitBlock L x (BitVec.ofInt 32 (-5)), mm, fun fuel => ?_, ?_⟩
     · rw [show fuel + (k + n) = fuel + n + k by omega, run, ite_eq_left ready, go]
     · rw [res]
-      exact ⟨(F.mono (BeforeAlloc_reach L s)).growing, L, noWork _ ftt f16 f4, x, rfl⟩
+      exact ⟨(F.mono (BeforeAlloc_reach L s)).growing, L, noWork _ ftt f16 f4, x, rfl,
+        fail⟩
   by_cases low : u.toNat < 49
-  · refine badPost mA 1 (by omega) FA (Or.inl low) fun fuel => ?_
+  · refine badPost mA 1 (by omega) FA failA (Or.inl low) fun fuel => ?_
     rw [run_step_succ, hlow, ite_eq_left low]
   have hatA : At mA L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 u.toNat)) :=
     at_put (hc'.dreg.sub (o' := L.d + 40) (n' := 4) (by omega) (by omega))
@@ -505,7 +546,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
     simp only [ok_bind]
     rw [run_step_succ, hhigh]
   by_cases high : 57 < u.toNat
-  · refine badPost mA 2 (by omega) FA (Or.inr high) fun fuel => ?_
+  · refine badPost mA 2 (by omega) FA failA (Or.inr high) fun fuel => ?_
     rw [two, ite_eq_left high]
   -- an accepted byte: the block size, then the mode
   have lo49 : 49 ≤ u.toNat := by omega
@@ -666,7 +707,23 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
         ((pput r.memory 3152 r.ptr (by omega) (by omega)).mono (MagicW_reach L s)).growing),
       L', work, ?_⟩
     cases ht : r.target with
-    | none => exact ⟨x, rfl⟩
+    | none =>
+      have has : s'.hasTt = false := by simp [s', ht]
+      have e16 : s'.hasLl16 = false := f16
+      have e4 : s'.hasLl4 = false := f4
+      have fail : Failed L' s' md := by
+        refine Failed.magic (tb := L'.tb) (t := L'.t) (lb := L.lb) (l := L.l) hc'
+          (by rw [show s'.pc = .magic4 from fpc]; exact st0) G apart ?_ ?_ ?_
+        · rw [has]
+          have h := slot
+          rwa [show r.ptr = .null by simp [Allocation.ptr, ht]] at h
+        · rw [e16]
+          exact field_keep (heap_keep apart ha.frame ll161 (by rw [encodePtr_length]; omega))
+            (Or.inr (by rw [encodePtr_length]))
+        · rw [e4]
+          exact field_keep (heap_keep apart ha.frame ll41 (by rw [encodePtr_length]; omega))
+            (Or.inr (by rw [encodePtr_length]; omega))
+      exact ⟨x, rfl, fail⟩
     | some d =>
       simp only [Option.isSome_some, ↓reduceIte]
       have reg := (ha.region d ht).1
@@ -856,13 +913,27 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       rw [show fuel + 4 = fuel + 1 + 3 from rfl, three, mode]
       simp only [↓reduceIte]
       rw [run_step_succ, hblock]
+    have fail : Failed L' s' m₃ := by
+      refine Failed.magic (tb := L'.tb) (t := L'.t) (lb := L'.lb) (l := L'.l) hc'
+        (by rw [show s'.pc = .magic4 from fpc]; exact st0) G apart ?_ ?_ ?_
+      · rw [show s'.hasTt = false from ftt]
+        exact field_keep (heap_keep apart hb.frame
+          (field_keep (heap_keep apart ha.frame tt1 (by rw [encodePtr_length]; omega))
+            (Or.inl (by rw [encodePtr_length])))
+          (by rw [encodePtr_length]; omega)) (Or.inl (by rw [encodePtr_length]; omega))
+      · have h := slot16
+        rwa [show r₁.ptr = if s'.hasLl16 then .mem L'.tb L'.t else .null by
+          cases c : r₁.target <;> simp [s', L', c, Allocation.ptr, Address.ptr]] at h
+      · have h := slot4
+        rwa [show r₂.ptr = if s'.hasLl4 then .mem L'.lb L'.l else .null by
+          cases c : r₂.target <;> simp [s', L', c, Allocation.ptr, Address.ptr]] at h
     cases h1 : r₁.target with
     | none =>
       refine ⟨k + 4, by omega, exitBlock L x (BitVec.ofInt 32 (-3)), m₃, fun fuel => ?_, ?_⟩
       · rw [show fuel + (k + 4) = fuel + 4 + k by omega, run, ite_eq_left ready, four, h1]
         rfl
       · rw [res, h1]
-        exact ⟨total, L', work, x, rfl⟩
+        exact ⟨total, L', work, x, rfl, fail⟩
     | some e₁ =>
       have five : ∀ fuel, (Step.run (step E) (fuel + 5) (magic4_takeBlock L x)).run m' =
           (Step.run (step E) fuel (if r₂.target.isSome then labelBlock L x .blkhdr1
@@ -876,7 +947,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       rw [res, h1]
       refine ⟨total, L', work, ?_⟩
       cases h2 : r₂.target with
-      | none => exact ⟨x, rfl⟩
+      | none => exact ⟨x, rfl, fail⟩
       | some e₂ =>
         simp only [Option.isSome_some, Bool.and_self, ↓reduceIte]
         have reg1 := (ha.region e₁ h1).1

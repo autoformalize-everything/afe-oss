@@ -854,7 +854,10 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
       simp only [run_bind, call', g0, l0, Bits.eq_ofBitVec, Bits.run_branch]
       all_goals rfl
     refine ⟨c + 513 + (k + 4) + 1, by omega, _, m5, fun fuel => ?_,
-      F04.trans (mapScratch F5), { x with i := Bits.ofBitVec (BitVec.ofNat 32 16), j := jv }, rfl⟩
+      F04.trans (mapScratch F5), { x with i := Bits.ofBitVec (BitVec.ofNat 32 16), j := jv }, rfl,
+      (((hf'.failed.frame F3 fun k ⟨_, _, _⟩ => by omega).frame F4'
+        fun k ⟨_, _, _⟩ => by omega).frame F5 fun k ⟨_, _, _⟩ => by omega).congr
+          rfl rfl rfl rfl⟩
     rw [show fuel + (c + 513 + (k + 4) + 1) = fuel + 1 + (c + 513 + (k + 4)) by omega, go2,
       ite_eq_right cf, run_step_succ, hexit]
     rfl

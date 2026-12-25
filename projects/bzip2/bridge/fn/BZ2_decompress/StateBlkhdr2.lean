@@ -115,6 +115,6 @@ theorem armSpec_blkhdr2 (E : Env) : ArmSpec E .blkhdr2 19 := by
   · exact ⟨g, x, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr3 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr3 (by decide) (by decide) (by decide)⟩
-  · exact ⟨x, rfl⟩
+  · exact ⟨x, rfl, hf'.failed⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

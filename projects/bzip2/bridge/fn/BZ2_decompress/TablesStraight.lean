@@ -237,7 +237,8 @@ theorem armSpec_selector1 (E : Env) : ArmSpec E .selector1 20 := by
     simp only [↓reduceIte, run_pure] at htake
     rw [ite_eq_left (rfl : true = true)]
     refine ⟨k + 1, by omega, _, m2, fun fuel => ?_, own hf'.frame,
-      { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl⟩
+      { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl,
+      hf'.failed.congr rfl rfl rfl rfl⟩
     rw [show fuel + (k + 1) = fuel + 1 + k by omega, run, run_step_succ, htake]
     rfl
   case false =>
@@ -338,7 +339,8 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
     simp only [↓reduceIte, run_pure] at htake
     rw [ite_eq_left (rfl : true = true)]
     refine ⟨k + 1, by omega, _, m2, fun fuel => ?_, own hf'.frame,
-      { x with nSelectors := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl⟩
+      { x with nSelectors := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl,
+      hf'.failed.congr rfl rfl rfl rfl⟩
     rw [show fuel + (k + 1) = fuel + 1 + k by omega, run, run_step_succ, htake]
     rfl
   case false =>
@@ -589,7 +591,8 @@ theorem armSpec_coding1 (E : Env) : ArmSpec E .coding1 20 := by
   by_cases c : n < 1 ∨ 20 < n
   · rw [ite_eq_left c] at go ⊢
     exact ⟨k + 3, by omega, _, m2, go, own hf'.frame,
-      { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl⟩
+      { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl,
+      hf'.failed.congr rfl rfl rfl rfl⟩
   · rw [ite_eq_right c] at go ⊢
     refine ⟨k + 3, by omega, _, m2, go, own hf'.frame, g,
       { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
@@ -666,7 +669,8 @@ theorem armSpec_coding3 (E : Env) : ArmSpec E .coding3 20 := by
   by_cases d : c < 1 ∨ 20 < c
   · rw [ite_eq_left d] at go ⊢
     exact ⟨k + 2, by omega, _, m2, go, own hf'.frame,
-      { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) }, rfl⟩
+      { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) }, rfl,
+      hf'.failed.congr rfl rfl rfl rfl⟩
   · rw [ite_eq_right d] at go ⊢
     refine ⟨k + 2, by omega, _, m2, go, own hf'.frame, g,
       { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) }, rfl, rfl, rfl, rfl, ?_, ?_⟩

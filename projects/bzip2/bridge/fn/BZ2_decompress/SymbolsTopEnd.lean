@@ -39,7 +39,7 @@ theorem Mid.set {L g x s m} (h : Mid L g x s m) (a b c d : Bits 32) (sym : Nat) 
     ⟨r.buff, r.live, r.availIn, r.totalLo, r.totalHi, r.cursor,
       fun l => let i := r.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_,
     ⟨i.pos_le, i.inEnd_le, i.avail, i.bsLive, i.inUse16_size, i.level, i.arrays, i.origPtr,
-      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩⟩
+      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩, h.state⟩
   exact
     { level := bo.level, blockCrc := bo.blockCrc, randomised := bo.randomised,
       origPtr := bo.origPtr, seqToUnseq := bo.seqToUnseq, nSelectors := bo.nSelectors,
@@ -100,7 +100,7 @@ theorem digit_end {E L g x s m} (h : Mid L g x s m) (hsym : x.nextSym = n32 s.ne
       · omega
       · have := Nat.pow_le_pow_right (show 0 < 2 by omega) k21
         omega
-    exact (End.error (x' := x) (run_err (E := E) hN big this)).mono (by omega)
+    exact (End.error (x' := x) (run_err (E := E) hN big this) h.failed).mono (by omega)
   have lt : s.N < 2097152 := by omega
   obtain ⟨es, N'⟩ := ok.es lt, ok.next lt small
   obtain ⟨pw, e0, e1⟩ := N'
@@ -198,7 +198,7 @@ theorem top_end {E L g x s m} (h : Mid L g x s m) (hsym : x.nextSym = n32 s.next
     have q : IsSym .mtf1 := ⟨by decide, by decide⟩
     have rep := h.rep .mtf1 q (fun a => absurd a (by decide)) (fun a => absurd a (by decide))
     have inv := h.inv.invCommon .mtf1 q (fun a => absurd a (by decide))
-    have fin := atFinish_of_eob x rep inv eob code.min code.max code.zvec
+    have fin := atFinish_of_eob x rep inv eob code.min code.max code.zvec h.state
     exact ⟨_, _, st.mono (by omega), Frame.refl _ _, g, rfl, rfl, rfl, fin⟩
   by_cases lt : s.nextSym < 2
   · rw [top_digit_eq eob lt]
@@ -293,7 +293,15 @@ theorem fill_end {E L g x s m} (h : Mid L g x s m) (hsym : x.nextSym = n32 s.nex
   · rw [run_end_over (by rw [en]; exact ovr)]
     obtain ⟨x', m2, s2, F2⟩ := fill_over E L x s.small (cap s) u u256 max (cap s - s.tt.size) n
       s.tt.size m1 A1 (by omega) (by omega) (by omega)
-    exact ⟨_, _, (s1.trans s2).mono (by omega), own m2 F2, x', rfl⟩
+    refine ⟨_, _, (s1.trans s2).mono (by omega), own m2 F2, x', rfl,
+      h.failed.frame (F1.trans (F2.mono fun _ _ c => Or.inr (Or.inr c))) fun k c => ?_⟩
+    have ap := h.arr.apart
+    rcases c with ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨e, c1, c2⟩
+    · omega
+    · omega
+    · unfold Disj at ap
+      revert ap c1 c2
+      cases s.small <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> intro ap c1 c2 <;> omega
   have fits : s.tt.size + n ≤ s.nblockMAX := by omega
   obtain ⟨m2, s2, F2, new, old⟩ := fill_fits E L x s.small (cap s) u u256 max n s.tt.size m1 A1
     (by omega)

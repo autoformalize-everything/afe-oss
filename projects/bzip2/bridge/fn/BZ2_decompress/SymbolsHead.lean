@@ -102,7 +102,7 @@ theorem Mid.head {L g y s m} (h : Mid L g y s m) (hp : s.groupPos ≠ 0) :
     ⟨r.buff, r.live, r.availIn, r.totalLo, r.totalHi, r.cursor,
       fun l => let i := r.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_,
     ⟨i.pos_le, i.inEnd_le, i.avail, i.bsLive, i.inUse16_size, i.level, i.arrays, i.origPtr,
-      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩⟩
+      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩, h.state⟩
   exact
     { level := b.level, blockCrc := b.blockCrc, randomised := b.randomised, origPtr := b.origPtr,
       seqToUnseq := b.seqToUnseq, nSelectors := b.nSelectors, selector := b.selector,
@@ -162,7 +162,7 @@ theorem Mid.next {L g y s m} (h : Mid L g y s m) (hn : s.groupsUsed < s.nSelecto
       fun l => let i := r.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩
   refine ⟨c.congr rfl rfl rfl rfl rfl, r', ?_,
     ⟨i.pos_le, i.inEnd_le, i.avail, i.bsLive, i.inUse16_size, i.level, i.arrays, i.origPtr,
-      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩⟩
+      i.used, i.nGroups, i.nSelectors, i.selector, hi⟩, h.state⟩
   exact
     { level := b.level, blockCrc := b.blockCrc, randomised := b.randomised, origPtr := b.origPtr,
       seqToUnseq := b.seqToUnseq, nSelectors := b.nSelectors, selector := b.selector,
@@ -219,7 +219,7 @@ theorem head_end {E L g y s m} {l : Label} {K : Nat} (q : Pc) (hq : q = .mtf3 �
       exact finish _ _ M rfl rfl rfl rfl rfl (next _ _ c d sel)
     · rw [symHead_err c (by omega)]
       obtain ⟨x', st⟩ := err c (by omega)
-      exact End.error st
+      exact End.error st h.failed
   · rw [symHead_same c]
     exact finish _ _ (h.head c) rfl rfl rfl rfl rfl (same (by omega) (by omega))
 

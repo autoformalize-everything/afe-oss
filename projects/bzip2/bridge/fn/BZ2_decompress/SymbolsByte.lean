@@ -241,7 +241,7 @@ theorem byte_end {E L g x s m} (h : Mid L g x s m) (hsym : x.nextSym = n32 s.nex
     rw [max, nbv, sle_n32 _ _ (by omega) (by omega)]
   by_cases full : s.nblockMAX ≤ s.tt.size
   · rw [run_byte_full full]
-    refine (End.error (x' := x) (?_ : Steps E 1 _ m _ m)).mono (by omega)
+    refine (End.error (x' := x) (?_ : Steps E 1 _ m _ m) h.failed).mono (by omega)
     refine Steps.one ?_
     unfold b3152; dsimp only [step, step1]; unfold bb3152
     simp only [run_bind, test, decide_eq_true full, Bits.run_branch, ↓reduceIte, run_pure, ok_bind]

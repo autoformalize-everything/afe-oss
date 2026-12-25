@@ -61,6 +61,9 @@ increment that the lifted code leaves undefined at the maximum.
 - `gb_const`, `gb_var` (`StateBits.lean`): `GET_BITS` alone, from its loop's head, as
   `Machine.getBits`, for both ways it ends; `nnn` a constant or `zn`.
 - `Core.frame`, `Reader.frame`, `Body.frame`: what a write keeps.
+- `Failed`: what an error return leaves for `BZ2_bzDecompressEnd`. `Filled.failed` and
+  `Mid.failed` give it at an arm's error exit, `Failed.frame` keeps it over later writes, and
+  `Failed.save` (`StateEntry.lean`) over the common exit.
 - `Body.header`, `Inv.header`: from one label of the header (`idx` 4 to 9) to another.
 
 `StateBlkhdr2.lean` (`armSpec_blkhdr2`) is the model of a straight-line arm, `StateMapping1.lean`
@@ -1028,14 +1031,16 @@ structure ArmEnv (E : Env) (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : 
 structure AtFinish (L : Layout) (g : Ghost) (s : PState) (l : Label) (m : Mem) : Prop where
   at_ : ∃ x, l = finishLabel L x ∧ Rep L g .mtf1 x s m
   inv : Inv .mtf1 s .finish
+  state : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))
 
 /-- Assemble the finish cut after decoding an end-of-block symbol of any legal length. -/
 theorem atFinish_of_eob {L g s m} (x : Locals) (hr : Rep L g .mtf1 x s m)
     (hi : InvCommon .mtf1 s) (he : s.nextSym = s.usedBytes.size + 1)
-    (hmin : s.tables[s.gSel]!.minLen ≤ s.zn) (hmax : s.zn ≤ 20) (hv : s.zvec < 2 ^ s.zn) :
+    (hmin : s.tables[s.gSel]!.minLen ≤ s.zn) (hmax : s.zn ≤ 20) (hv : s.zvec < 2 ^ s.zn)
+    (st : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))) :
     AtFinish L g s (finishLabel L x) m :=
   ⟨⟨x, rfl, hr⟩, ⟨hi, fun _ h => (by cases h), fun h => absurd h (by decide),
-    fun _ => ⟨rfl, he, hmin, hmax, hv⟩⟩⟩
+    fun _ => ⟨rfl, he, hmin, hmax, hv⟩⟩, st⟩
 
 /-- The old packed byte for SET_LL (decompress.c:538) is readable even when
 the allocator left both nibbles undefined. -/
@@ -1056,6 +1061,52 @@ theorem AtFinish.topOfLoop {L g s l m} (h : AtFinish L g s l m) :
   unfold Parser.topOfLoop
   rw [gets_run]
   simp only [e, BEq.rfl, ↓reduceIte]
+
+/-- What an error return leaves for the cleanup. After an error the caller may only call
+`BZ2_bzDecompressEnd`, which reads the back pointer and the three workspace pointers and frees
+the ones that are not null (`bzlib.c:862-877`); and `BZ2_bzDecompress` looks at `s->state` to
+see that no block is ready (`bzlib.c:851`). The parser's other fields are not described: the
+Oracle's state is not the memory's after an error. -/
+structure Failed (L : Layout) (s : PState) (m : Mem) : Prop where
+  dreg : Reg m L.db L.d 64144
+  sreg : Reg m L.sb L.s 80
+  strm : At m L.db L.d (encodePtr L.sp)
+  tt : At m L.db (L.d + 3152) (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
+  ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
+  ll4 : At m L.db (L.d + 3168) (encodePtr (if s.hasLl4 then .mem L.lb L.l else .null))
+  state : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))
+
+theorem Core.failed {L g s m} (h : Core L g s m)
+    (st : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))) : Failed L s m :=
+  ⟨h.dreg, h.sreg, h.strm, h.tt, h.ll16, h.ll4, st⟩
+
+/-- Only the label and which arrays there are matter. -/
+theorem Failed.congr {L s s' m} (h : Failed L s m) (tt : s'.hasTt = s.hasTt)
+    (ll16 : s'.hasLl16 = s.hasLl16) (ll4 : s'.hasLl4 = s.hasLl4) (pc : s'.pc = s.pc) :
+    Failed L s' m :=
+  ⟨h.dreg, h.sreg, h.strm, tt ▸ h.tt, ll16 ▸ h.ll16, ll4 ▸ h.ll4, pc ▸ h.state⟩
+
+/-- Writes outside the four pointers and `s->state` keep it. -/
+theorem Failed.frame {L s m m' W} (h : Failed L s m) (F : Frame W m m')
+    (out : ∀ k, W L.db k → k < L.d ∨ L.d + 12 ≤ k ∧ (k < L.d + 3152 ∨ L.d + 3176 ≤ k)) :
+    Failed L s m' := by
+  have keep : ∀ o p, At m L.db o (encodePtr p) →
+      o = L.d ∨ L.d + 3152 ≤ o ∧ o + 8 ≤ L.d + 3176 → At m' L.db o (encodePtr p) := by
+    intro o p ha ho
+    refine F.at_ ha fun k k1 k2 c => ?_
+    rw [encodePtr_length] at k2
+    have := out k c
+    omega
+  refine ⟨F.reg h.dreg, F.reg h.sreg, keep _ _ h.strm (Or.inl rfl),
+    keep _ _ h.tt (Or.inr (by omega)), keep _ _ h.ll16 (Or.inr (by omega)),
+    keep _ _ h.ll4 (Or.inr (by omega)), F.at_ h.state fun k k1 k2 c => ?_⟩
+  rw [enc32_length] at k2
+  have := out k c
+  omega
+
+/-- The code left in `s->state` is a label's: never `BZ_X_IDLE` (1) or `BZ_X_OUTPUT` (2). -/
+theorem pcCode_ne (pc : Pc) : pcCode pc ≠ 1 ∧ pcCode pc ≠ 2 := by
+  cases pc <;> decide
 
 /-- Where the run of an arm ends: `l` and `m'`, for the Oracle's result `r` and state `s'`. -/
 def Post (pc : Pc) (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState)
@@ -1079,12 +1130,12 @@ def Post (pc : Pc) (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState)
       l = exitBlock L x' 4 ∧ Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (1 : BitVec 32))
   | .error (.block _) => False
-  | .error e => ∃ x', l = exitBlock L x' (retCode e)
+  | .error e => ∃ x', l = exitBlock L x' (retCode e) ∧ Failed L s' m'
 
 /-- Only the block array locations can change. A present workspace in the new layout is in a
 new object or in the allocator's bytes; where `Post` gives `Rep`, that also separates it from
-the function's other regions and the unread input. The error cases of `Post` need no
-representation of its bytes. -/
+the function's other regions and the unread input. The error cases of `Post` say
+nothing of its bytes. -/
 def Workspaces (L L' : Layout) (m : Mem) (s' : PState) : Prop :=
   L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
   (s'.hasTt = true → Placed L m L'.tb L'.t (4 * cap s')) ∧

@@ -54,22 +54,29 @@ structure Mid (L : Layout) (g : Ghost) (x : Locals) (s : PState) (m : Mem) : Pro
   reader : Reader L g s m
   body : SymBody L x s m
   inv : SymC s
+  state : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))
+
+theorem Mid.failed {L g x s m} (h : Mid L g x s m) : Failed L s m := h.core.failed h.state
 
 /-- The label is one of the six of the symbols. -/
 def IsSym (pc : Pc) : Prop := 26 ≤ idx pc ∧ idx pc ≤ 31
 
-theorem Mid.of_rep {L g pc x s m} (h : Rep L g pc x s m) (hi : InvCommon pc s) (hp : IsSym pc) :
-    Mid L g x s m := by
+theorem SymC.of_inv {pc s} (hi : InvCommon pc s) (hp : IsSym pc) : SymC s := by
+  obtain ⟨p1, p2⟩ := hp
+  exact ⟨hi.pos_le, hi.inEnd_le, hi.avail, hi.bsLive, hi.inUse16_size, hi.level (by omega),
+    hi.arrays (by omega), hi.origPtr (by omega) (by omega), hi.used (by omega) (by omega),
+    hi.nGroups (by omega) (by omega), hi.nSelectors (by omega) (by omega),
+    hi.selector (by omega) (by omega), hi.symbols (by omega) (by omega)⟩
+
+theorem Mid.of_rep {L g pc x s m} (h : Rep L g pc x s m) (hi : InvCommon pc s) (hp : IsSym pc)
+    (st : At m L.db (L.d + 8) (encode 32 (pcCode s.pc))) : Mid L g x s m := by
+  have c := SymC.of_inv hi hp
   obtain ⟨p1, p2⟩ := hp
   have hb := h.body
   refine ⟨h.core, h.reader, ⟨hb.level (by omega), hb.blockCrc (by omega) (by omega),
     hb.randomised (by omega) (by omega), hb.origPtr (by omega) (by omega),
     hb.seqToUnseq (by omega) (by omega), hb.nSelectors (by omega) (by omega),
-    hb.selector (by omega) (by omega), hb.symbols (by omega) (by omega)⟩, ?_⟩
-  exact ⟨hi.pos_le, hi.inEnd_le, hi.avail, hi.bsLive, hi.inUse16_size, hi.level (by omega),
-    hi.arrays (by omega), hi.origPtr (by omega) (by omega), hi.used (by omega) (by omega),
-    hi.nGroups (by omega) (by omega), hi.nSelectors (by omega) (by omega),
-    hi.selector (by omega) (by omega), hi.symbols (by omega) (by omega)⟩
+    hb.selector (by omega) (by omega), hb.symbols (by omega) (by omega)⟩, c, st⟩
 
 /-- `Rep` at a label of the symbols. -/
 theorem Mid.rep {L g x s m} (h : Mid L g x s m) (q : Pc) (hq : IsSym q)
@@ -146,9 +153,10 @@ theorem End.mono {E L g a b s r l m} (h : End E L g a s r l m) (le : a ≤ b) :
   exact ⟨l', m', h.mono le, F, p⟩
 
 /-- An error return: the run is at the common exit. -/
-theorem End.error {E L g K s s' l m x'} (h : Steps E K l m (exitBlock L x' (retCode .dataError)) m) :
+theorem End.error {E L g K s s' l m x'} (h : Steps E K l m (exitBlock L x' (retCode .dataError)) m)
+    (f : Failed L s' m) :
     End E L g K s (.error .dataError, s') l m :=
-  ⟨_, _, h, Frame.refl _ _, x', rfl⟩
+  ⟨_, _, h, Frame.refl _ _, x', rfl, f⟩
 
 /-- The run goes on at a label of the symbols. -/
 theorem post_label {L g x s m} (next : Pc) (l : Label) (hl : l = labelBlock L x next)

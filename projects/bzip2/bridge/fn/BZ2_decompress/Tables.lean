@@ -955,6 +955,36 @@ theorem selector3_skip_next (E : Env) (L : Layout) (x : Locals)
   simp only [run_bind, a0, run_pure]
   rfl
 
+/-- A completed unary digit beyond the selector storage cap consumes its bit and
+advances the selector loop without writing `selectorMtf` (`decompress.c:298-304`). -/
+theorem selector3_excess_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (i : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32))
+    (hi : x.i = Bits.ofBitVec (BitVec.ofNat 32 i))
+    (hcap : 18002 ≤ i) (hmax : i < 2 ^ 15) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 3) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel (selector3Next L x (i + 1))).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    selector3_take_zero E L g x s f m m' hf hbits hzero
+  change (step E (selector3Take L x)).run m' =
+    .ok (.jump (selector3StoreCheck L x), m'') at htake
+  have hstore := selector3_store_out_of_range E L x m'' i hi hcap hmax
+  have hskip := selector3_skip_next E L x m'' i hi hmax
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 3) (selector3Take L x)).run m'
+        = (Step.run (step E) (fuel + 2) (selector3StoreCheck L x)).run m'' := by
+          rw [show fuel + 3 = (fuel + 2) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) (fuel + 1) (selector3Skip L x)).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, hstore]
+    _ = (Step.run (step E) fuel (selector3Next L x (i + 1))).run m'' := by
+          rw [run_step_succ, hskip]
+
 /-! ## Coding-length adjustment -/
 
 private abbrev tabN32 (c : Nat) : Bits 32 :=

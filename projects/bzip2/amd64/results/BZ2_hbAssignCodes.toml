@@ -1,34 +1,68 @@
 function = "BZ2_hbAssignCodes"
-level = "L0"
-theorems = ["Bzip2Amd64.Fn.BZ2_hbAssignCodes.ok"]
-oracle = ""
-preconditions = []
+level = "L2"
+terminates = true
+theorems = ["Bzip2Amd64.Fn.BZ2_hbAssignCodes.correct"]
+oracle = "Bzip2.Oracle.Compress.Huffman.assignCodes"
+preconditions = [
+  "One ready thread in the current live Linux process, no pending signal, passive world, fair run.",
+  "No registered rseq (glibc >= 2.35 registers one by default unless glibc.pthread.rseq=0).",
+  "Plain 64-bit user registers, DF clear, baseFeatures on every core.",
+  "Stable memory in the thread view, no other buffered stores, coherent immutable code at RIP below 2^47.",
+  "RSP below 2^47 and 8 modulo 16, with a readable eight-byte return address below 2^47.",
+  "minLen, maxLen and alphaSize (the low 32 bits of EDX, ECX and R8D) are each below 2^31, that is, not negative.",
+  "Every length[i] with i < alphaSize is in [minLen, maxLen].",
+  "code is 4-byte aligned; its 4*alphaSize bytes are mapped readable and writable and end at or below 2^47.",
+  "length has alphaSize mapped readable bytes that end at or below 2^47.",
+  "The eight bytes below the entry RSP are mapped readable and writable (the saved RBX).",
+  "The bytes of code and those eight stack bytes have no other linear address (no aliased mapping).",
+  "code does not overlap length, the function's 136 bytes, or the 16 bytes from RSP-8 to RSP+8.",
+  "Neither length nor the function's 136 bytes overlap the eight bytes below RSP.",
+]
 uses = []
-blocked = "The valid-range call proof is unfinished: two nested-loop invariants, the concrete array and stack premises, and the saved-RBX invariant across output stores still need to be connected to CallOk. The checked earlyReturn theorem covers only the empty-range direct-return branch and does not establish the requested L1."
+blocked = ""
 notes = """
-Partial pilot measurement. New reusable instruction/address lemmas contain 126 tactic-body
-source lines (268 added module lines including statements, definitions, and comments).
-The generic call-frame, input preservation, listing reload, and saved-stack lemmas add
-64 proof-body lines (about 165 total module lines). The narrow earlyReturn proof adds
-46 function-specific tactic-body lines. The valid-range function proof is absent.
-The earlyReturn module checked with `lake env lean fn/BZ2_hbAssignCodes/Proof.lean`
-in 1.58 seconds with peak RSS 1,903,128 KiB (`/usr/bin/time -f '%e %M'`).
-The reusable module alone checked with `lake env lean Bzip2Amd64/Instructions.lean`
-in 4.23 seconds with peak RSS 2,092,284 KiB (`/usr/bin/time -f '%e %M'`).
-After those additions, `lake env lean Bzip2Amd64/Call.lean` checked
-in 1.57 seconds with peak RSS 1,916,872 KiB under the same timing command.
-Mechanical work: unfolding instruction dispatch and chaining the model's weakest-
-precondition rules, restoring code bytes from the call frame, and the early-return
-comparison/jump/RET chain. Required ideas:
-prove an aligned four-byte store stays in one page and cannot tear; the one-byte
-load has the analogous page-local argument. Guarded stores need every target byte
-to be named as output or stack scratch with no other linear address alias.
-Framed reload also requires code addresses outside both regions.
-The stack lemma combines an eight-byte PUSH store, guarded read permission for POP,
-and preservation of the call frame; output stores still need a disjointness argument.
-Across the other 61 Code.lean listings, a textual scan counted 11,713 instructions
-and 150 coarse forms (the first four dotted constructor tags). Under strict matching
-to the existing and new rule statements, 45 forms are fully covered and 105 are not;
-5,780 individual instructions match. This is a conservative syntactic count, not a proof
-that the missing 105 forms are the only impediment to another function's contract.
+The theorem: from any such entry the function returns, keeps what System V says, leaves in
+code[0..alphaSize) the Oracle's assignCodes of the entry lengths (each mod 2^32), and changes
+no other byte except the eight below the entry RSP.
+
+The library's caller, sendMTFValues, meets the preconditions on the arguments and arrays:
+minLen and maxLen are the least and greatest of len[t][0..alphaSize) (compress.c:482-487), with
+maxLen <= 17 and minLen >= 1 asserted (compress.c:488-489); alphaSize = nInUse+2
+(compress.c:266) is at most 258; code and len are the separate Int32 and UChar members of
+EState (bzlib_private.h:259-260). That the heap block holding EState and the stack have no
+aliased mapping, and lie apart from the code, is a fact about the process, not proved here:
+an application's own bzalloc could break it.
+
+Lines of proof (non-blank, non-comment):
+- reusable, added to Bzip2Amd64 by this task: 504 (Instructions.lean 274, Call.lean 146,
+  Memory.lean 84);
+- this function alone: 1,100 in Proof.lean, and 143 in Codes.lean (the C loops equal the
+  Oracle; adapted from prooflib, no machine code).
+
+Cost of checking (`/usr/bin/time -f '%e %M' lake env lean <file>`, imports already built):
+Proof.lean 13.4 s, peak RSS 2,125,320 KiB; Codes.lean 0.6 s, 508,544 KiB.
+
+Mechanical, a decompiler's or a tactic's work (most of Proof.lean): for each instruction,
+fetch it by line index and apply its rule; carry the registers that did not change through
+each write; add jump offsets; turn flags into the comparison they test; reload code and input
+bytes after a store; compute base + index*scale + disp without wrapping; find the step budget.
+The three copies of the loop body cost one lemma (`element`) only because it was noticed by
+hand that they differ in displacement and targets alone.
+
+Needed an idea: the invariants (registers kept, n and vec, the codes so far plus the saved
+RBX); splitting the inner loop as clang unrolled it (pairs, an odd symbol, a direct path for
+alphaSize = 1); a budget stated as "any n >= N" (`Within`), so that branches of different
+lengths compose without exact counts; asking for no aliases only at the written addresses
+(`Sole`) instead of in the whole address space; keeping DF through ALU instructions whose
+other flags are unconstrained.
+
+Instruction forms in the other 61 listings (11,713 instructions). A form is the instruction
+with its operation, size and operand kinds, forgetting which registers (test of a register
+with itself stays apart), immediates, displacements, jump offsets, the condition code and
+the address expression, but keeping the address's segment (ds or ss). There are 170 forms:
+36 have a rule (5,918 instructions), 134 do not (5,795). Four of the 36 (test64 of a register
+with itself, 64-bit register add and sub, neg64; 142 instructions) use the model's rules,
+which say nothing about DF afterwards, so a call proof needs DF-keeping variants. The
+commonest without a rule: 32-bit and 64-bit loads, stores through the stack segment, MOV32
+of an immediate, CALL, NOP, LEA64 and MOVZX from 16 bits.
 """

@@ -79,86 +79,86 @@ theorem cmp32Imm {v : Bits 32} (k : Q { a with flags :=
 
 /-- A 32-bit register ALU operation when the next step does not depend on flags. -/
 theorem alu32 (op : AluOp)
-    (k : ∀ f, Q { a.set g (Bits.zext 64
+    (k : ∀ f, f.df = a.flags.df → Q { a.set g (Bits.zext 64
       (op.apply ((a.gpr.get g).slice 0 32) ((a.gpr.get src).slice 0 32))) with flags := f } x.mem) :
     s.Computes (.arithmetic (.alu op .b32
       (.inPlace (.reg (.low g) (.reg (.low src)))) .set)) a x Q := by
   rintro r _ rfl
   cases op
-  case add | sub => exact ⟨rfl, _, rfl, k _⟩
+  case add | sub => exact ⟨rfl, _, rfl, k _ (by rfl)⟩
   all_goals
     refine ⟨trivial, fun free _ => ?_⟩
     cases free
-    · exact ⟨rfl, _, rfl, k _⟩
-    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
+    · exact ⟨rfl, _, rfl, k _ (by rfl)⟩
+    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ (by rfl)⟩⟩
 
 /-- The immediate form of the 32-bit ALU rule. -/
 theorem alu32Imm (op : AluOp) {v : Bits 32}
-    (k : ∀ f, Q { a.set g (Bits.zext 64
+    (k : ∀ f, f.df = a.flags.df → Q { a.set g (Bits.zext 64
       (op.apply ((a.gpr.get g).slice 0 32) v)) with flags := f } x.mem) :
     s.Computes (.arithmetic (.alu op .b32
       (.inPlace (.reg (.low g) (.imm v))) .set)) a x Q := by
   rintro r _ rfl
   cases op
-  case add | sub => exact ⟨rfl, _, rfl, k _⟩
+  case add | sub => exact ⟨rfl, _, rfl, k _ (by rfl)⟩
   all_goals
     refine ⟨trivial, fun free _ => ?_⟩
     cases free
-    · exact ⟨rfl, _, rfl, k _⟩
-    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
+    · exact ⟨rfl, _, rfl, k _ (by rfl)⟩
+    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ (by rfl)⟩⟩
 
 /-- A 64-bit immediate ALU operation with unconstrained flags. -/
 theorem alu64Imm (op : AluOp) {v : U64}
-    (k : ∀ f, Q { a.set g (op.apply (a.gpr.get g) v) with flags := f } x.mem) :
+    (k : ∀ f, f.df = a.flags.df → Q { a.set g (op.apply (a.gpr.get g) v) with flags := f } x.mem) :
     s.Computes (.arithmetic (.alu op .b64
       (.inPlace (.reg (.low g) (.imm v))) .set)) a x Q := by
   rintro r _ rfl
   cases op
-  case add | sub => exact ⟨rfl, _, rfl, k _⟩
+  case add | sub => exact ⟨rfl, _, rfl, k _ (by rfl)⟩
   all_goals
     refine ⟨trivial, fun free _ => ?_⟩
     cases free
-    · exact ⟨rfl, _, rfl, k _⟩
-    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
+    · exact ⟨rfl, _, rfl, k _ (by rfl)⟩
+    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ (by rfl)⟩⟩
 
 /-- A 32-bit INC when its flags are not live. -/
 theorem inc32
-    (k : ∀ f, Q { a.set g (Bits.zext 64 ((a.gpr.get g).slice 0 32 + 1#32))
+    (k : ∀ f, f.df = a.flags.df → Q { a.set g (Bits.zext 64 ((a.gpr.get g).slice 0 32 + 1#32))
       with flags := f } x.mem) :
     s.Computes (.arithmetic (.unary .inc .b32 (.inPlace (.reg (.low g))) .set)) a x Q := by
   rintro r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+  exact ⟨rfl, _, rfl, k _ (by rfl)⟩
 
-/-- TEST of a 32-bit register against itself exposes ZF, SF and OF. -/
+/-- TEST of a 32-bit register against itself exposes ZF, SF and OF, and keeps DF. -/
 theorem test32Self
     (k : ∀ f, f.zf = ((a.gpr.get g).slice 0 32 == 0#32) →
-      f.sf = ((a.gpr.get g).slice 0 32).msb → f.of = false →
+      f.sf = ((a.gpr.get g).slice 0 32).msb → f.of = false → f.df = a.flags.df →
       Q { a with flags := f } x.mem) :
     s.Computes (.arithmetic (.test .b32 (.reg (.low g)) (.reg (.low g)))) a x Q := by
   rintro r _ rfl
   change (∀ f, f.zf = ((r.gpr.get g).slice 0 32 == 0#32) →
-    f.sf = ((r.gpr.get g).slice 0 32).msb → f.of = false →
+    f.sf = ((r.gpr.get g).slice 0 32).msb → f.of = false → f.df = r.flags.df →
     Q { intRegs r.user with flags := f } x.mem) at k
   rw [← BitVec.and_self (x := (r.gpr.get g).slice 0 32)] at k
   refine ⟨trivial, fun free _ => ?_⟩
   cases free
-  · exact ⟨rfl, _, rfl, k _ rfl rfl rfl⟩
-  · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ rfl rfl rfl⟩⟩
+  · exact ⟨rfl, _, rfl, k _ rfl rfl rfl (by rfl)⟩
+  · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ rfl rfl rfl (by rfl)⟩⟩
 
-/-- TEST of a low byte against an immediate exposes ZF, SF and OF. -/
+/-- TEST of a low byte against an immediate exposes ZF, SF and OF, and keeps DF. -/
 theorem test8Imm {v : Byte}
     (k : ∀ f, f.zf = ((byte (a.gpr.get g) &&& v) == 0#8) →
-      f.sf = (byte (a.gpr.get g) &&& v).msb → f.of = false →
+      f.sf = (byte (a.gpr.get g) &&& v).msb → f.of = false → f.df = a.flags.df →
       Q { a with flags := f } x.mem) :
     s.Computes (.arithmetic (.test .b8 (.reg (.low g)) (.imm v))) a x Q := by
   rintro r _ rfl
   change (∀ f, f.zf = (((r.gpr.get g).slice 0 8 &&& v) == 0#8) →
-    f.sf = ((r.gpr.get g).slice 0 8 &&& v).msb → f.of = false →
+    f.sf = ((r.gpr.get g).slice 0 8 &&& v).msb → f.of = false → f.df = r.flags.df →
     Q { intRegs r.user with flags := f } x.mem) at k
   refine ⟨trivial, fun free _ => ?_⟩
   cases free
-  · exact ⟨rfl, _, rfl, k _ rfl rfl rfl⟩
-  · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ rfl rfl rfl⟩⟩
+  · exact ⟨rfl, _, rfl, k _ rfl rfl rfl (by rfl)⟩
+  · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _ rfl rfl rfl (by rfl)⟩⟩
 
 /-- LEA computes an address without touching memory or flags. -/
 theorem lea32 {addr : Address}
@@ -374,6 +374,61 @@ theorem above (x y : Byte) (f : Flags) :
   rw [belowOrEqual]
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq]
+  omega
+
+/-- The address of `base + index * scale + disp`, when it does not wrap. -/
+theorem effectiveOffset_indexed (a : IntRegs) (seg : Seg) (base index : Gpr) (scale : Scale)
+    (disp : U64)
+    (fits : (a.gpr.get base).toNat + (a.gpr.get index).toNat * 2 ^ scale.shift + disp.toNat
+      < 2 ^ 64) :
+    (effectiveOffset a ⟨seg, .regs (some base) (some ⟨index, scale⟩), disp, .b64⟩).toNat =
+      (a.gpr.get base).toNat + (a.gpr.get index).toNat * 2 ^ scale.shift + disp.toNat := by
+  change BitVec.toNat _ + BitVec.toNat _ * _ + BitVec.toNat _ < _ at fits
+  change BitVec.toNat _ = BitVec.toNat _ + BitVec.toNat _ * _ + BitVec.toNat _
+  have h : BitVec.toNat (a.gpr.get base + a.gpr.get index <<< scale.shift + disp) =
+      BitVec.toNat (a.gpr.get base) + BitVec.toNat (a.gpr.get index) * 2 ^ scale.shift +
+        BitVec.toNat disp := by
+    rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+    generalize BitVec.toNat (a.gpr.get index) * 2 ^ scale.shift = k at fits ⊢
+    omega
+  rw [← h]
+  have whole : ∀ v : U64, Bits.zext 64 (Bits.zext 64 v) = v := fun v => by
+    simp [Bits.zext]
+  exact congrArg BitVec.toNat (whole _)
+
+theorem equal_compare {n : Nat} (x y : Bits n) (f : Flags) :
+    Cond.equal.holds (compareFlags x y f) = decide (x = y) := by
+  change (x - y == 0#n) = _
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro h
+    have := congrArg (· + y) h
+    simpa [BitVec.sub_add_cancel] using this
+  · intro h
+    simp [h]
+
+theorem notEqual_compare {n : Nat} (x y : Bits n) (f : Flags) :
+    Cond.notEqual.holds (compareFlags x y f) = !decide (x = y) := by
+  rw [← equal_compare x y f]
+  rfl
+
+/-- Signed `>` on two 32-bit values that are not negative. -/
+theorem greater_compare32 (i j : Nat) (f : Flags) (hi : i < 2 ^ 31) (hj : j < 2 ^ 31) :
+    Cond.greater.holds (compareFlags (BitVec.ofNat 32 i) (BitVec.ofNat 32 j) f) =
+      decide (j < i) := by
+  have small : ∀ k, k < 2 ^ 31 → (BitVec.ofNat 32 k).msb = false := fun k h => by
+    rw [BitVec.msb_eq_decide, BitVec.toNat_ofNat, decide_eq_false_iff_not]
+    omega
+  have msb : ∀ x : Bits 32, Bits.msb x = BitVec.msb x := fun x =>
+    (BitVec.msb_eq_getLsbD_last x).symm
+  simp only [Cond.holds, compareFlags, subFlags, resultFlags, msb, BitVec.msb_and,
+    BitVec.msb_xor, small i hi, small j hj]
+  rw [BitVec.msb_eq_decide]
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq, beq_iff_eq,
+    bne_self_eq_false, Bool.false_bne, Bool.false_and, decide_eq_false_iff_not,
+    decide_eq_true_eq, ← BitVec.toNat_inj, BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
 end Bzip2Amd64.Instructions

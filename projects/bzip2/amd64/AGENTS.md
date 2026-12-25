@@ -7,8 +7,8 @@ the converter and the checks included. It is the x86-64 counterpart of `../proof
 (AArch64): same C, same compiler, same flags but for the target.
 
 **Status.** 63 of the 64 functions have L0 listings. `bz_config_ok` has no code.
-`mmed3` additionally reaches L2 with the System V integer call contract below. Older
-L0 records still describe the original setup blocker.
+`mmed3` and `BZ2_hbAssignCodes` additionally reach L2 with the System V integer call
+contract below. Older L0 records still describe the original setup blocker.
 
 ## Layout
 
@@ -19,8 +19,10 @@ L0 records still describe the original setup blocker.
 | `Bzip2Amd64/Listing.lean` | what a listing says: `Line`, `Ok`, and the lemmas its proof uses |
 | `Bzip2Amd64/Execution.lean` | progress to a single commit in a Linux run |
 | `Bzip2Amd64/Call.lean` | the ABI contract, listing rule and soundness theorem |
+| `Bzip2Amd64/Memory.lean` | stores seen through linear addresses: `Sole`, `Mapped`, `get_store` |
 | `Bzip2Amd64/Instructions.lean` | additional integer and flat data-memory instruction rules |
 | `fn/mmed3/Proof.lean` | the first L2 proof, including the private Oracle reference |
+| `fn/BZ2_hbAssignCodes/Proof.lean` | loops, array loads and stores, a saved register; `Codes.lean` has the pure facts |
 | `fn/<f>/Code.lean` | generated: `lines`, and `ok : Ok size lines` |
 | `Check.lean`, `check-task.sh`, `verify.sh` | the checks (`../trial/CONTRACT.md` section 5) |
 | `tests/run-checks.sh` | tests that the checks reject what they must |
@@ -123,15 +125,19 @@ while allowing old buffered writes to drain. `Segment.end_frame` gives the final
    `pre` on the entry, including any required data permissions.
 2. Supply a budget including RET. For unchanged memory use `Path.step ok` with the
    line index, membership bound, non-NOP proof, entry conditions, frame and RIP
-   equation. It uses `Loaded.cycle` to fetch and decode on the actual core. For
-   a store, `PointsTo.guarded_frame` supplies write permission and `Frame.store`
-   preserves the frame when address aliases are excluded. After a store,
-   `PointsTo.of_frame` restores unchanged input bytes, and `Loaded.of_frame`
-   restores the listing when its bytes are outside the output and stack regions;
-   `Path.step_frame` then executes the next line.
-   Apply the appropriate `WpEnv.Computes` rule (reuse the model's `jcc`), prove each branch,
-   then discharge the frame and `Returned`. See `mmed3` (`blocksort.c:581-592`) for a
-   budget of 11 with a shorter taken branch and zero scratch bytes.
+   equation. It uses `Loaded.cycle` to fetch and decode on the actual core. Apply the
+   appropriate `WpEnv.Computes` rule (reuse the model's `jcc`, `push` and `pop`), prove
+   each branch, then discharge the frame and `Returned`. See `mmed3`
+   (`blocksort.c:581-592`) for a budget of 11 with a shorter taken branch and zero
+   scratch bytes.
+   With loops or stores, state goals as `Within c F Q N` (the postcondition is reached on
+   any budget of at least `N`) and advance with `Within.step`, which also reloads the
+   listing after stores; branches of different length then compose with `Within.mono`.
+   For a store, `PointsTo.guarded_frame` supplies write permission and `Frame.store`
+   keeps the frame; both ask that the written addresses have no alias (`Sole`).
+   `PointsTo.store_same` and `PointsTo.store_apart` say what is read afterwards, and
+   `PointsTo.of_frame` restores unchanged input bytes. See `BZ2_hbAssignCodes`
+   (`huffman.c:152-166`): invariants `Keeps`, `At` and `Held`, a depth of 8 for one PUSH.
 3. Record every assumption in `results/<f>.toml`, set `terminates = true`, and list
    the fully qualified contract theorems. The checker audits `ok` separately. L1
    establishes safety and return. For L2 and above, apply the Oracle directly in
@@ -164,7 +170,10 @@ and callee budgets to the continuation bound. This is a proposed composition rul
    CMP32, CMP64, CMP32 with an immediate, MOV32, CMOV32, unsigned MOVZX from
    8 to 32 bits, 32-bit ALU register and immediate forms, 64-bit immediate ALU,
    INC32, TEST32 against itself, TEST8 with an immediate, LEA32, near JMP64,
-   and near RET64 without an immediate adjustment.
+   and near RET64 without an immediate adjustment. The ALU, INC and TEST rules here say
+   that DF is kept, which `Returned` needs; the model's `testSelf` and 64-bit register ALU
+   rules do not. `effectiveOffset_indexed` computes `base + index*scale + disp`, and
+   `equal_compare`, `notEqual_compare`, `greater_compare32` read conditions after CMP.
    Flat data-memory MOVZX of one byte and MOV32 stores accept any address expression,
    including scaled indexes; the stores require four-byte alignment. Other widths,
    shifts, SETcc, sign extension and SSE2 remain.

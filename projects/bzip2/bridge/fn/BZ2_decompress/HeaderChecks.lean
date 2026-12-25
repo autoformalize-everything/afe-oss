@@ -83,7 +83,7 @@ theorem armSpec_origptr3 (E : Env) : ArmSpec E .origptr3 11 := by
   have hf' := hf.take F hc hreader
   let w : BitVec 32 := BitVec.ofNat 32 n
   let m₂ := putBytes m₁ L.db (L.d + 56) (encode 32 w)
-  have F2 : Frame (FieldW L) m₁ m₂ := field_put 56 _ (by rw [enc32_length]; omega)
+  have F2 : Frame (HdrFieldW L) m₁ m₂ := field_put 56 _ (by rw [enc32_length]; omega)
   have hc2 := hc.frame_field F2
   have hr2 := hreader.frame_field hc F2
   have hd2 := hc2.dreg
@@ -200,7 +200,7 @@ theorem armSpec_origptr3 (E : Env) : ArmSpec E .origptr3 11 := by
       rfl
     · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
   have own : Frame (Own L s) m' m₂ :=
-    ((F.mono (GbW_scratch L)).mono (scratch_own L s)).trans (F2.mono (FieldW_own L s))
+    ((F.mono (GbW_scratch L)).mono (scratch_own L s)).trans (F2.mono (HdrFieldW_own L s))
   by_cases c : 10 + 100000 * f.blockSize100k < n
   · refine ⟨2, by omega, exitBlock L x (BitVec.ofInt 32 (-4)), m₂, fun fuel => ?_, own, ?_⟩
     · rw [show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, htake']
@@ -304,7 +304,7 @@ theorem armSpec_endhdr6 (E : Env) : ArmSpec E .endhdr6 10 := by
   have hd := hc.dreg
   have ha := hc.dalign
   let m₃ := putBytes m'' L.db (L.d + 3180) (encode 32 (0 : BitVec 32))
-  have F3 : Frame (FieldW L) m'' m₃ := field_put 3180 _ (by rw [enc32_length]; omega)
+  have F3 : Frame (HdrFieldW L) m'' m₃ := field_put 3180 _ (by rw [enc32_length]; omega)
   have hc3 := hc.frame_field F3
   have hr3 := hreader.frame_field hc F3
   have g3180 : (gep L.dp [3180]).run m'' = .ok (.mem L.db ((L.d : Int) + 3180), m'') :=
@@ -323,7 +323,7 @@ theorem armSpec_endhdr6 (E : Env) : ArmSpec E .endhdr6 10 := by
     simp only [bb4481, run_bind, g3180, s3180, ok_bind, run_pure]
     rfl
   refine ⟨2, le_refl _, labelBlock L x .ccrc1, m₃, fun fuel => ?_,
-    own.trans (F3.mono (FieldW_own L s)), ?_⟩
+    own.trans (F3.mono (HdrFieldW_own L s)), ?_⟩
   · rw [show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, htake, hv]
     simp only [ok_bind, Bool.false_eq_true, ↓reduceIte]
     rw [run_step_succ, h4481]
@@ -517,7 +517,7 @@ theorem armSpec_blkhdr6 (E : Env) : ArmSpec E .blkhdr6 12 := by
     omega
   -- `bb1253` clears the block CRC
   let m₄ := putBytes m₃ L.db (L.d + 3176) (encode 32 (0 : BitVec 32))
-  have F4 : Frame (FieldW L) m₃ m₄ := field_put 3176 _ (by rw [enc32_length]; omega)
+  have F4 : Frame (HdrFieldW L) m₃ m₄ := field_put 3176 _ (by rw [enc32_length]; omega)
   have g3176 : (gep L.dp [3176]).run m₃ = .ok (.mem L.db ((L.d : Int) + 3176), m₃) :=
     run_gep1 hd3 3176 (by omega) (by omega) (by omega) (by omega)
   have s3176 : (store (Bits.ofBitVec (0 : BitVec 32)) (.mem L.db ((L.d : Int) + 3176)) 8).run m₃ =
@@ -531,7 +531,7 @@ theorem armSpec_blkhdr6 (E : Env) : ArmSpec E .blkhdr6 12 := by
     simp only [bb1253, run_bind, g3176, s3176, ok_bind, run_pure]
     rfl
   have own4 : Frame (Own L s) m' m₄ :=
-    (own.trans (F3.mono ownB)).trans (F4.mono (FieldW_own L s))
+    (own.trans (F3.mono ownB)).trans (F4.mono (HdrFieldW_own L s))
   have post : Post .blkhdr6 L g R.1 R.2 (labelBlock L x .bcrc1) m₄ := by
     rw [show R = (.ok (.label .bcrc1), { gbDrop f 8 with storedBlockCRC := 0 }) from
       ite_eq_right hne]

@@ -160,13 +160,13 @@ theorem arm_bcrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
   have hcrc : (f.storedBlockCRC.toBitVec <<< 8) ||| (gbValue f 8).toBitVec =
       ((f.storedBlockCRC <<< 8) ||| gbValue f 8).toBitVec := rfl
   rw [hcrc] at run
-  have F2 : Frame (FieldW L) m₁ (putBytes m₁ L.db (L.d + 3176)
+  have F2 : Frame (HdrFieldW L) m₁ (putBytes m₁ L.db (L.d + 3176)
       (encode 32 ((f.storedBlockCRC <<< 8) ||| gbValue f 8).toBitVec)) :=
     field_put 3176 _ (by rw [enc32_length]; omega)
   have hc2 := hc.frame_field F2
   have hr2 := hr.frame_field hc F2
   refine ⟨1, le_refl _, labelBlock L x q, _, fun fuel => ?_,
-    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (FieldW_own L s)), ?_⟩
+    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (HdrFieldW_own L s)), ?_⟩
   · rw [run_step_succ, hstep, run]
   · have hinv := hf'.inv
     refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, ?_, ?_⟩
@@ -180,7 +180,7 @@ theorem arm_bcrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
           (by omega) (by omega)) (by rw [enc32_length]))
         refine F2.at_ (hf'.body.level (by omega)) fun k k1 k2 c => ?_
         rw [enc32_length] at k2
-        unfold FieldW Bytes at c
+        unfold HdrFieldW Bytes at c
         omega
 
 theorem armSpec_bcrc1 (E : Env) : ArmSpec E .bcrc1 9 := by
@@ -267,8 +267,8 @@ theorem armSpec_randbit (E : Env) : ArmSpec E .randbit 9 := by
       .ok ((), m₃) :=
     run_store32 (z := (L.d : Int) + 56) (k := L.d + 56) (a := 8) hd2 (by omega) (by omega)
       (by omega) (by omega)
-  have F2 : Frame (FieldW L) m₁ m₂ := field_put 20 _ (by simp)
-  have F3 : Frame (FieldW L) m₂ m₃ := field_put 56 _ (by rw [enc32_length]; omega)
+  have F2 : Frame (HdrFieldW L) m₁ m₂ := field_put 20 _ (by simp)
+  have F3 : Frame (HdrFieldW L) m₂ m₃ := field_put 56 _ (by rw [enc32_length]; omega)
   have F23 := F2.trans F3
   have hc3 := hc.frame_field F23
   have hr3 := hreader.frame_field hc F23
@@ -282,7 +282,7 @@ theorem armSpec_randbit (E : Env) : ArmSpec E .randbit 9 := by
         store (Bits.ofBitVec (0 : BitVec 32)) b 8
         pure (.jump (labelBlock L x .origptr1))) := rfl
   refine ⟨1, le_refl _, labelBlock L x .origptr1, m₃, fun fuel => ?_,
-    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F23.mono (FieldW_own L s)), ?_⟩
+    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F23.mono (HdrFieldW_own L s)), ?_⟩
   · rw [run_step_succ, hstep, htake]
     simp only [run_bind, Bits.setWidth_ofBitVec, g20, s20, g56, s56, ok_bind, run_pure]
   · have hinv := hf'.inv
@@ -361,13 +361,13 @@ theorem arm_orig {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     (hf.body.origPtr (by omega) (by omega)) (labelBlock L x q)
   have hf' := hf.take F hc hr
   rw [orig_shift _ _ h16 hu] at run
-  have F2 : Frame (FieldW L) m₁ (putBytes m₁ L.db (L.d + 56)
+  have F2 : Frame (HdrFieldW L) m₁ (putBytes m₁ L.db (L.d + 56)
       (encode 32 (BitVec.ofNat 32 (f.origPtr * 256 + (gbValue f 8).toNat)))) :=
     field_put 56 _ (by rw [enc32_length]; omega)
   have hc2 := hc.frame_field F2
   have hr2 := hr.frame_field hc F2
   refine ⟨1, le_refl _, labelBlock L x q, _, fun fuel => ?_,
-    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (FieldW_own L s)), ?_⟩
+    (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (HdrFieldW_own L s)), ?_⟩
   · rw [run_step_succ, hstep, run]
   · have hinv := hf'.inv
     refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, ?_, ?_⟩
@@ -432,20 +432,20 @@ theorem crc_take {L : Layout} {g : Ghost} {x : Locals} {pc : Pc} {s f : PState} 
   have hcrc : (f.storedCombinedCRC.toBitVec <<< 8) ||| (gbValue f 8).toBitVec =
       ((f.storedCombinedCRC <<< 8) ||| gbValue f 8).toBitVec := rfl
   rw [hcrc] at run
-  have F2 : Frame (FieldW L) m₁ (putBytes m₁ L.db (L.d + 3180)
+  have F2 : Frame (HdrFieldW L) m₁ (putBytes m₁ L.db (L.d + 3180)
       (encode 32 ((f.storedCombinedCRC <<< 8) ||| gbValue f 8).toBitVec)) :=
     field_put 3180 _ (by rw [enc32_length]; omega)
   have hc2 := hc.frame_field F2
   have hr2 := hr.frame_field hc F2
   refine ⟨_, (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans
-    (F2.mono (FieldW_own L s)), run, hc2.congr rfl rfl rfl rfl rfl,
+    (F2.mono (HdrFieldW_own L s)), run, hc2.congr rfl rfl rfl rfl rfl,
     ⟨hr2.buff, hr2.live, hr2.availIn, hr2.totalLo, hr2.totalHi, hr2.cursor,
       fun l => let i := hr2.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_,
     at_put (hc.dreg.sub (o' := L.d + 3180) (n' := 4) (by omega) (by omega))
       (by rw [enc32_length]), state_field hf'.state F2⟩
   refine F2.at_ (hf'.body.level (by omega)) fun k k1 k2 c => ?_
   rw [enc32_length] at k2
-  unfold FieldW Bytes at c
+  unfold HdrFieldW Bytes at c
   omega
 
 theorem arm_ccrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x : Locals)

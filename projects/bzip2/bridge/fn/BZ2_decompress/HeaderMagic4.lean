@@ -293,10 +293,10 @@ def afterLevel (v : UInt32) : OM Pc := do
     if !ok then Machine.stop .memError
   pure .blkhdr1
 
-theorem run_modify_bind {α : Type} (f : PState → PState) (k : PUnit → OM α) (s : PState) :
+theorem magic4_modify_bind {α : Type} (f : PState → PState) (k : PUnit → OM α) (s : PState) :
     ((modify f : OM PUnit) >>= k).run.run s = (k ⟨⟩).run.run (f s) := rfl
 
-theorem run_gets_bind {α β : Type} (f : PState → α) (k : α → OM β) (s : PState) :
+theorem magic4_gets_bind {α β : Type} (f : PState → α) (k : α → OM β) (s : PState) :
     (Machine.gets f >>= k).run.run s = (k (f s)).run.run s := rfl
 
 theorem levelByte_eq : levelByte = getBits .magic4 8 >>= afterLevel := rfl
@@ -325,8 +325,8 @@ theorem afterLevel_small (v : UInt32) (s : PState) (lo : 49 ≤ v.toNat) (hi : v
   have m₁ := alloc_matches h₁
   have m₂ := alloc_matches h₂
   unfold afterLevel
-  simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, run_modify_bind,
-    run_gets_bind, run_modifyGet_bind, mode, m₁, m₂]
+  simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, magic4_modify_bind,
+    magic4_gets_bind, run_modifyGet_bind, mode, m₁, m₂]
   cases r₁.target.isSome && r₂.target.isSome <;> rfl
 
 theorem afterLevel_fast (v : UInt32) (s : PState) (lo : 49 ≤ v.toNat) (hi : v.toNat ≤ 57)
@@ -344,13 +344,13 @@ theorem afterLevel_fast (v : UInt32) (s : PState) (lo : 49 ≤ v.toNat) (hi : v.
   cases ht : s.alloc.take with
   | none =>
     rw [ht] at h
-    simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, run_modify_bind,
-      run_gets_bind, run_modifyGet_bind, mode, ht, h.1, h.2, Option.isSome_none]
+    simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, magic4_modify_bind,
+      magic4_gets_bind, run_modifyGet_bind, mode, ht, h.1, h.2, Option.isSome_none]
     rfl
   | some a =>
     rw [ht] at h
-    simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, run_modify_bind,
-      run_gets_bind, run_modifyGet_bind, mode, ht, h.1, h.2]
+    simp only [c, Bool.false_eq_true, ↓reduceIte, pure_bind, map_bind, magic4_modify_bind,
+      magic4_gets_bind, run_modifyGet_bind, mode, ht, h.1, h.2]
     rfl
 
 /-- The state relation's fixed part once the arrays are recorded. -/

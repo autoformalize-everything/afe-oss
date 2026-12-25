@@ -66,17 +66,17 @@ theorem arm_take {E : Env} {pc : Pc} {L : Layout} {g : Ghost} {x : Locals} {s : 
 /-! ## Writes of the header fields -/
 
 /-- `blockRandomised`, `origPtr`, `storedBlockCRC` and `storedCombinedCRC`. -/
-def FieldW (L : Layout) : Nat → Nat → Prop := fun b k =>
+def HdrFieldW (L : Layout) : Nat → Nat → Prop := fun b k =>
   Bytes L.db (L.d + 20) 1 b k ∨ Bytes L.db (L.d + 56) 4 b k ∨ Bytes L.db (L.d + 3176) 8 b k
 
-theorem FieldW_own (L : Layout) (s : PState) : ∀ b k, FieldW L b k → Own L s b k := by
+theorem HdrFieldW_own (L : Layout) (s : PState) : ∀ b k, HdrFieldW L b k → Own L s b k := by
   intro b k h
   refine Or.inl ?_
-  unfold FieldW Bytes at h
+  unfold HdrFieldW Bytes at h
   unfold Bytes
   omega
 
-theorem Core.frame_field {L g s m m'} (h : Core L g s m) (F : Frame (FieldW L) m m') :
+theorem Core.frame_field {L g s m m'} (h : Core L g s m) (F : Frame (HdrFieldW L) m m') :
     Core L g s m' := by
   have keep : ∀ o bs, At m L.db o bs → L.d ≤ o →
       (o + bs.length ≤ L.d + 20 ∨ (L.d + 21 ≤ o ∧ o + bs.length ≤ L.d + 56) ∨
@@ -84,7 +84,7 @@ theorem Core.frame_field {L g s m m'} (h : Core L g s m) (F : Frame (FieldW L) m
       At m' L.db o bs := by
     intro o bs ha h0 h1
     refine F.at_ ha fun k k1 k2 c => ?_
-    unfold FieldW Bytes at c
+    unfold HdrFieldW Bytes at c
     omega
   have keep4 : ∀ o (v : BitVec 32), At m L.db o (encode 32 v) → L.d ≤ o →
       (o + 4 ≤ L.d + 20 ∨ (L.d + 21 ≤ o ∧ o + 4 ≤ L.d + 56) ∨
@@ -111,12 +111,12 @@ theorem Core.frame_field {L g s m m'} (h : Core L g s m) (F : Frame (FieldW L) m
       ll16 := keepP _ _ h.ll16 (by omega) (by omega),
       ll4 := keepP _ _ h.ll4 (by omega) (by omega) }
   refine h.frame_ll4 F (fun b k c => Or.inl ?_) a
-  unfold FieldW Bytes at c
+  unfold HdrFieldW Bytes at c
   unfold Bytes
   omega
 
 theorem Reader.frame_field {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
-    (F : Frame (FieldW L) m m') : Reader L g s m' := by
+    (F : Frame (HdrFieldW L) m m') : Reader L g s m' := by
   have hds := hc.ds
   unfold Disj at hds
   have keepD : ∀ o (v : BitVec 32), At m L.db o (encode 32 v) → L.d + 32 ≤ o → o + 4 ≤ L.d + 40 →
@@ -124,13 +124,13 @@ theorem Reader.frame_field {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
     intro o v ha h1 h2
     refine F.at_ ha fun k k1 k2 c => ?_
     rw [enc32_length] at k2
-    unfold FieldW Bytes at c
+    unfold HdrFieldW Bytes at c
     omega
   have keepS : ∀ o bs, At m L.sb o bs → L.s ≤ o → o + bs.length ≤ L.s + 80 →
       At m' L.sb o bs := by
     intro o bs ha h1 h2
     refine F.at_ ha fun k k1 k2 c => ?_
-    unfold FieldW Bytes at c
+    unfold HdrFieldW Bytes at c
     omega
   refine
     { buff := keepD _ _ h.buff (by omega) (by omega),
@@ -147,15 +147,15 @@ theorem Reader.frame_field {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
   refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
   have := hi.d
   simp only [Disj, List.length_singleton] at this j2
-  unfold FieldW Bytes at c
+  unfold HdrFieldW Bytes at c
   omega
 
 /-- A write of header fields keeps `s->state`. -/
 theorem state_field {L m m' v} (h : At m L.db (L.d + 8) (encode 32 v))
-    (F : Frame (FieldW L) m m') : At m' L.db (L.d + 8) (encode 32 v) := by
+    (F : Frame (HdrFieldW L) m m') : At m' L.db (L.d + 8) (encode 32 v) := by
   refine F.at_ h fun k k1 k2 c => ?_
   rw [enc32_length] at k2
-  unfold FieldW Bytes at c
+  unfold HdrFieldW Bytes at c
   omega
 
 /-- `field = (field << 8) | uc` for a 32-bit field of the `DState` (`decompress.c:244-249`,
@@ -193,9 +193,9 @@ theorem shiftStore_run {L : Layout} {m : Mem} (hd : Reg m L.db L.d 64144) (ha : 
 theorem field_put {L : Layout} {m : Mem} (off : Nat) (bs : List Byte)
     (h : off = 20 ∧ bs.length ≤ 1 ∨ off = 56 ∧ bs.length ≤ 4 ∨
       3176 ≤ off ∧ off + bs.length ≤ 3184) :
-    Frame (FieldW L) m (putBytes m L.db (L.d + off) bs) := by
+    Frame (HdrFieldW L) m (putBytes m L.db (L.d + off) bs) := by
   refine (frame_put m L.db (L.d + off) bs).mono fun b k ⟨h1, h2, h3⟩ => ?_
-  unfold FieldW Bytes
+  unfold HdrFieldW Bytes
   omega
 
 end Bzip2.Bridge.Fn.BZ2_decompress

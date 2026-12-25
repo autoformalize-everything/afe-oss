@@ -26,8 +26,20 @@ try objects-missing-sum fail 'one line for huffman.o' 'sed -i "/huffman\.o$/d" o
 try objects-double-sum fail 'one line for huffman.o' 'grep huffman objects/SHA256SUMS > x; cat x >> objects/SHA256SUMS' 'objects/build.sh' &
 # The missing line must not hide a later object's mismatch.
 try objects-missing-and-wrong fail 'bzlib.o: FAILED' 'sed -i "/huffman\.o$/d; /bzlib\.o$/s/^..../0000/" objects/SHA256SUMS' 'objects/build.sh' &
-# The copy has no proofs, so check-task.sh fails on them; the pattern is what this tests.
-try source-unlisted fail 'FAIL myfeof: .*one line for bzlib.c' 'sed -i "/bzlib\.c$/d" objects/SOURCES.sha256' './check-task.sh myfeof' &
+# The copies have no proofs, so check-task.sh fails on them anyway: source_stage runs it and
+# succeeds unless the failure is about the C sources.
+src='FAIL myfeof: upstream C sources differ'
+source_stage='./check-task.sh myfeof 2>&1 | tee log; ! grep -qE "FAIL myfeof: .*C sources" log'
+edit='echo "/* changed */" >> ../upstream'
+try source-good pass 'check-task: myfeof' : "$source_stage" &
+try source-changed fail "$src" "$edit/bzlib.c" "$source_stage" &
+try source-commented fail "$src" "sed -i '/ bzlib\.c\$/s/^/# /' objects/SOURCES.sha256; $edit/bzlib.c" "$source_stage" &
+try source-truncated fail "$src" "sed -i '/ bzlib\.c\$/s/^.//' objects/SOURCES.sha256; $edit/bzlib.c" "$source_stage" &
+try source-double fail "$src" "sed -i '/ bzlib\.c\$/p' objects/SOURCES.sha256" "$source_stage" &
+try source-missing-file fail 'cannot hash the upstream C sources' 'rm ../upstream/bzlib_private.h' "$source_stage" &
+for x in bzlib.c bzlib.h bzlib_private.h crctable.c randtable.c; do
+  try "source-unlisted-$x" fail "$src" "sed -i '/ $x\$/d' objects/SOURCES.sha256; $edit/$x" "$source_stage" &
+done
 wait
 if [ -e "$tmp/bad" ]; then echo "run-checks: FAILED"; exit 1; fi
 echo "run-checks: ok"

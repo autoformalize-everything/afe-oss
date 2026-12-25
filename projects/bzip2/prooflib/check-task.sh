@@ -36,10 +36,14 @@ eval "$(grep -E '^(level|object|oracle|theorems|atom)=' "$tmpd/vars")"
 [ -n "$object" ] || { echo "check-task: $f: FAILED"; exit 1; }
 
 # 2. Upstream sources.
-(cd ../upstream && sha256sum -c --quiet ../prooflib/objects/SOURCES.sha256) \
-  || fail "upstream C sources differ from objects/SOURCES.sha256"
-[ "$(grep -c "[ /]$object\.c\$" objects/SOURCES.sha256)" -eq 1 ] \
-  || fail "objects/SOURCES.sha256 must have exactly one line for $object.c"
+# Compared with a fresh list of the nine inputs, not read by `sha256sum -c`: that skips comments,
+# malformed lines and files the list leaves out.
+sources=(blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c bzlib.h bzlib_private.h)
+if ! fresh=$(cd ../upstream && sha256sum "${sources[@]}" 2>&1); then
+  fail "cannot hash the upstream C sources: $fresh"
+elif ! d=$(diff <(printf '%s\n' "$fresh") objects/SOURCES.sha256 2>&1); then
+  fail "upstream C sources differ from objects/SOURCES.sha256: $(printf '%s\n' "$d" | grep '^[<>d]' | tr '\n' ' ')"
+fi
 
 # 3 and 4 hold a lock: checks running in parallel (verify.sh -j) share objects/build/.
 mkdir -p objects/build

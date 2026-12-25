@@ -985,6 +985,60 @@ theorem selector3_excess_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
     _ = (Step.run (step E) fuel (selector3Next L x (i + 1))).run m'' := by
           rw [run_step_succ, hskip]
 
+/-- A unary one below the group count continues the selector digit at the next
+index (`decompress.c:294-297`). The input bit is consumed before the bounds check. -/
+theorem selector3_one_continue (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (j ng : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hj : x.j = Bits.ofBitVec (BitVec.ofNat 32 j))
+    (hg : x.nGroups = Bits.ofBitVec (BitVec.ofNat 32 ng))
+    (hbound : j + 1 < ng) (hgroups : ng ≤ 6) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel (selector3Continue L x (j + 1))).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    selector3_take_one E L g x s f m m' hf hbits hone
+  change (step E (selector3Take L x)).run m' =
+    .ok (.jump (selector3Increment L x), m'') at htake
+  have hinc := selector3_increment_valid E L x m'' j ng hj hg hbound hgroups
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (selector3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1) (selector3Increment L x)).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel (selector3Continue L x (j + 1))).run m'' := by
+          rw [run_step_succ, hinc]
+
+/-- A unary one that reaches the group count takes the data-error path
+(`decompress.c:294-297`). -/
+theorem selector3_one_invalid (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (j ng : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hj : x.j = Bits.ofBitVec (BitVec.ofNat 32 j))
+    (hg : x.nGroups = Bits.ofBitVec (BitVec.ofNat 32 ng))
+    (hbound : ng ≤ j + 1) (hjmax : j < 6) (hgroups : ng ≤ 6) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel (selector3Error L x (j + 1))).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    selector3_take_one E L g x s f m m' hf hbits hone
+  change (step E (selector3Take L x)).run m' =
+    .ok (.jump (selector3Increment L x), m'') at htake
+  have hinc := selector3_increment_invalid E L x m'' j ng hj hg hbound hjmax hgroups
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (selector3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1) (selector3Increment L x)).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel (selector3Error L x (j + 1))).run m'' := by
+          rw [run_step_succ, hinc]
+
 /-! ## Coding-length adjustment -/
 
 private abbrev tabN32 (c : Nat) : Bits 32 :=

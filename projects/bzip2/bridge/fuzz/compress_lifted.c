@@ -3,8 +3,8 @@
  *
  * Input: byte 0: the level, `byte % 12 - 1`, so -1 to 10, of which 1 to 9 are accepted
  * (bzlib.c:1262-1267); byte 1: the work factor (`work_factor` below; 0 to 250 are accepted,
- * bzlib.c:164); bytes 2-3, little-endian: how many bytes the destination is short of
- * the size that always suffices (manual.xml: 1% more than the data plus 600 bytes), stopping at
+ * bzlib.c:1266); bytes 2-3, little-endian: how many bytes the destination is short of
+ * the size that always suffices (manual.xml:2290: 1% more than the data plus 600 bytes), down to
  * an empty destination; the rest: the data.
  */
 #include "lifted.h"

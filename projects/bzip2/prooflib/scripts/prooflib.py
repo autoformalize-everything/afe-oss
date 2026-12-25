@@ -7,7 +7,6 @@
                                                      temporary directory and compare with what is
                                                      committed (--blocks-only: only the blocks)
     scripts/prooflib.py record F                     check results/<F>.toml; print shell variables
-    scripts/prooflib.py modules F                    the Lean modules under fn/<F>/
     scripts/prooflib.py init F...                    (setup) write fn/<F>/decompile.toml from
                                                      `arm64-decompile --inspect`
     scripts/prooflib.py facts F...                   (setup) per-function facts: instructions,
@@ -279,13 +278,6 @@ def record(fn: str) -> int:
     return 1 if fails else 0
 
 
-def modules(fn: str) -> None:
-    d = HERE / "fn" / fn
-    for p in sorted(d.rglob("*.lean")) if d.exists() else []:
-        rel = p.relative_to(HERE).with_suffix("")
-        print(".".join(rel.parts))
-
-
 def inspect(fn: str) -> tuple[str, str, str]:
     """(atom, object, `--inspect` output) for fn."""
     obj = targets()[fn]["object"]
@@ -443,7 +435,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("atoms"); a.add_argument("--out", type=Path, default=HERE); a.add_argument("objs", nargs="*")
     d = sub.add_parser("decomp"); d.add_argument("--out", type=Path); d.add_argument("fns", nargs="+")
-    for name in ("regen-check", "record", "modules"):
+    for name in ("regen-check", "record"):
         s = sub.add_parser(name); s.add_argument("fn")
         if name == "regen-check":
             s.add_argument("--blocks-only", action="store_true",
@@ -462,8 +454,6 @@ def main() -> int:
         return regen_check(args.fn, args.blocks_only)
     elif args.cmd == "record":
         return record(args.fn)
-    elif args.cmd == "modules":
-        modules(args.fn)
     elif args.cmd == "facts":
         cols = ["function", "object", "atom", "insns", "blocks", "relocs", "calls", "data", "blr",
                 "decomp_lines"]

@@ -36,8 +36,14 @@ eval "$(grep -E '^(level|object|oracle|theorems|atom)=' "$tmpd/vars")"
 [ -n "$object" ] || { echo "check-task: $f: FAILED"; exit 1; }
 
 # 2. Upstream sources.
-(cd ../upstream && sha256sum -c --quiet ../prooflib/objects/SOURCES.sha256) \
-  || fail "upstream C sources differ from objects/SOURCES.sha256"
+# Compared with a fresh list of the nine inputs, not read by `sha256sum -c`: that skips comments,
+# malformed lines and files the list leaves out.
+sources=(blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c bzlib.h bzlib_private.h)
+if ! fresh=$(cd ../upstream && sha256sum "${sources[@]}" 2>&1); then
+  fail "cannot hash the upstream C sources: $fresh"
+elif ! d=$(diff <(printf '%s\n' "$fresh") objects/SOURCES.sha256 2>&1); then
+  fail "upstream C sources differ from objects/SOURCES.sha256: $(printf '%s\n' "$d" | grep '^[<>d]' | tr '\n' ' ')"
+fi
 
 # 3 and 4 hold a lock: checks running in parallel (verify.sh -j) share objects/build/.
 mkdir -p objects/build
@@ -58,7 +64,14 @@ if [ "$level" != none ] && [ ! -f "fn/$f/Decomp.lean" ]; then
 fi
 
 # 5. Build, from clean.
-mapfile -t mods < <(python3 scripts/prooflib.py modules "$f")
+# The search starts at fn/, so that an unreadable directory is an error and only a missing one is not.
+files=(); mods=()
+if ! found=$(find -L fn -path "fn/$f/*" -name '*.lean' 2>&1); then
+  fail "cannot list the Lean files of fn/$f: $found"
+elif [ -n "$found" ]; then
+  mapfile -t files <<< "$found"
+  mods=("${files[@]%.lean}"); mods=("${mods[@]//\//.}")
+fi
 rm -rf ".lake/build/lib/lean/fn/$f" ".lake/build/ir/fn/$f"
 if [ ${#mods[@]} -gt 0 ]; then
   lake build "${mods[@]}" || fail "lake build of fn/$f failed"
@@ -67,9 +80,10 @@ elif [ "$level" != none ]; then
 fi
 
 # 6. Holes.
-if [ -d "fn/$f" ]; then
-  holes=$(find "fn/$f" -name '*.lean' -print0 | xargs -0 -r python3 ../tools/lean_holes.py)
-  [ -z "$holes" ] || fail "sorry/admit/axiom under fn/$f: $holes"
+if [ ${#files[@]} -gt 0 ]; then
+  # lean_holes.py exits 1 for a hole, and so does Python when the script itself fails.
+  holes=$(python3 ../tools/lean_holes.py "${files[@]}" 2>&1) \
+    || fail "sorry/admit/axiom under fn/$f, or the scan failed: $holes"
 fi
 
 # 7. The theorems.

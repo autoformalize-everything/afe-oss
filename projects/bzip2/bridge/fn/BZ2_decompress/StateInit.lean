@@ -273,12 +273,16 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
   have hsb : s.block < m.size := by
     obtain ⟨o, ho, _⟩ := hsm
     exact (Array.getElem?_eq_some_iff.mp ho).1
-  have pushReg : ∀ b o n, b < m.size → Reg m b o n → Reg (m.push posObj) b o n := by
+  subst hL
+  refine ⟨rfl, ?_, fun c => absurd rfl c,
+    kd 8 (encode 32 10) (by simp [initWrites]) (by rw [enc32_length]; omega)⟩
+  intro addr
+  have pushReg : ∀ b o n, b < m.size → Reg m b o n → Reg (m.push (posObj addr)) b o n := by
     intro b o n hb ⟨x, hx, h⟩
     exact ⟨x, by rw [Array.getElem?_push, ite_eq_right (by omega), hx], h⟩
   have total : (0 - BitVec.ofNat 64 pos) + BitVec.ofNat 64 pos = 0 := BitVec.sub_add_cancel _ _
   have keepPtr : ∀ i p, 56 ≤ i → i + 8 ≤ 80 → At m0 s.block (s.offset + i) (encodePtr p) →
-      At (m.push posObj) s.block (s.offset + i) (encodePtr p) := by
+      At (m.push (posObj addr)) s.block (s.offset + i) (encodePtr p) := by
     intro i p hlow hhigh hat
     apply At.push
     refine hm.at_ (putList_keep _ hat ?_) ?_
@@ -290,13 +294,10 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     · intro k h₁ h₂ h
       unfold Bytes at h
       omega
-  subst hL
-  refine ⟨rfl, ?_, fun c => absurd rfl c,
-    kd 8 (encode 32 10) (by simp [initWrites]) (by rw [enc32_length]; omega)⟩
   refine ⟨?_, ?_, ?_⟩
   · refine
       { dreg := pushReg _ _ _ hdb hdm, sreg := pushReg _ _ _ hsb hsm,
-        preg := ⟨posObj, Array.getElem?_push_size, rfl, rfl, by simp [posObj]⟩,
+        preg := ⟨posObj addr, Array.getElem?_push_size, rfl, rfl, by simp [posObj]⟩,
         dalign := hd.1, salign := hs.1, talign := rfl,
         ds := by unfold Disj; dsimp only; omega,
         pd := Or.inl (by dsimp only; omega), ps := Or.inl (by dsimp only; omega),

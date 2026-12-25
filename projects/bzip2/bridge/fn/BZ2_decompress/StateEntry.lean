@@ -876,15 +876,17 @@ theorem restore_run (E : Env) (L : Layout) (x : Locals) (pc : Pc) (m : Mem)
 
 /-! ## The entry -/
 
-/-- The object the `alloca` of `pos` adds (`decompress.c:310`), but for its address. -/
-def posObj : Obj := { bytes := Array.replicate 6 .undef, kind := .stack }
+/-- The object the `alloca` of `pos` adds (`decompress.c:310`). -/
+def posObj (addr : Nat) : Obj :=
+  { bytes := Array.replicate 6 .undef, kind := .stack, addr := some addr }
 
-/-- The memory between two calls: with `pos` pushed, `Rep` at the label, the locals in `save_*`
+/-- The memory between two calls: with `pos` pushed at any address, `Rep` at the label,
+the locals in `save_*`
 (but at `magic1`, where the call initialises them) and `s->state`. -/
 structure Between (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem) :
     Prop where
   pb : L.pb = m.size
-  rep : Rep L g pc x s (m.push posObj)
+  rep : ∀ addr, Rep L g pc x s (m.push (posObj addr))
   saved : pc ≠ .magic1 → Saved L x m
   state : At m L.db (L.d + 8) (encode 32 (pcCode pc))
 
@@ -914,20 +916,6 @@ theorem At.lt {m b o bs} (h : At m b o bs) : b < m.size := by
   · exact c
   · rw [Array.getElem?_eq_none c] at hb
     cases hb
-
-/-- Two memories that differ only in the address of the pushed object. -/
-theorem push_frame (m : Mem) (a b : Obj) (h1 : b.live = a.live) (h2 : b.writable = a.writable)
-    (h3 : b.kind = a.kind) (h4 : b.bytes = a.bytes) :
-    Frame (fun _ _ => False) (m.push a) (m.push b) := by
-  refine ⟨by simp, fun i obj hi => ?_⟩
-  by_cases c : i = m.size
-  · subst c
-    rw [Array.getElem?_push_size, Option.some.injEq] at hi
-    subst hi
-    exact ⟨b, Array.getElem?_push_size, h1, h2, h3, by rw [h4], fun k _ => by rw [h4]⟩
-  · rw [Array.getElem?_push, ite_eq_right c] at hi
-    exact ⟨obj, by rw [Array.getElem?_push, ite_eq_right c, hi], rfl, rfl, rfl, rfl,
-      fun _ _ => rfl⟩
 
 theorem Rep.frame_none {L g pc x s m m'} (h : Rep L g pc x s m) (hi : Inv pc s)
     (F : Frame (fun _ _ => False) m m') : Rep L g pc x s m' :=
@@ -992,9 +980,8 @@ theorem Rep.save {L g pc x s m m'} (h : Rep L g pc x s m) (hi : Inv pc s)
   · exact Or.inr (Or.inr (Or.inr c))
 
 /-- **The entry**: from the function's first block, through the restore from `save_*` and the
-`switch`, to the block of the label, in at most 3 blocks. `m.push posObj` but for the address
-of the new object is what the label's block starts on (at `magic1`, with the save area set to
-zero as well). -/
+`switch`, to the block of the label, in at most 3 blocks. The new object is at the address
+chosen by `E.stackPlace`. At `magic1` the save area is set to zero as well. -/
 theorem entry_run (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem)
     (hstack : StackRoom E m 16) (hinv : Inv pc s) (h : Between L g pc x s m) :
     ∃ k ≤ 3, ∃ x' m', Rep L g pc x' s m' ∧ StackRoom E m' 0 ∧ m'.size = m.size + 1 ∧
@@ -1003,9 +990,7 @@ theorem entry_run (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s :
         (Step.run (step E) fuel (labelBlock L x' pc)).run m' := by
   set new : Obj := { bytes := Array.replicate 6 .undef, kind := .stack,
                      addr := some (E.stackPlace m 6) } with hnew
-  have F0 : Frame (fun _ _ => False) (m.push posObj) (m.push new) :=
-    push_frame m _ _ rfl rfl rfl rfl
-  have hrep := h.rep.frame_none hinv F0
+  have hrep : Rep L g pc x s (m.push new) := h.rep (E.stackPlace m 6)
   have hD := hrep.core.dreg
   have halign := hrep.core.dalign
   have hdb : L.db < m.size := h.state.lt

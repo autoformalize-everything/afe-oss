@@ -31,7 +31,7 @@ def Reg (m : Mem) (b o n : Nat) : Prop :=
 def Preserves (W : Nat → Nat → Prop) (m m' : Mem) : Prop :=
   ∀ b obj, m[b]? = some obj → ∃ obj', m'[b]? = some obj' ∧ obj'.live = obj.live ∧
     obj'.writable = obj.writable ∧ obj'.kind = obj.kind ∧ obj'.bytes.size = obj.bytes.size ∧
-    ∀ k, ¬ W b k → obj'.bytes[k]? = obj.bytes[k]?
+    obj'.addr = obj.addr ∧ ∀ k, ¬ W b k → obj'.bytes[k]? = obj.bytes[k]?
 
 /-- A frame with no allocations. -/
 structure Frame (W : Nat → Nat → Prop) (m m' : Mem) : Prop where
@@ -50,15 +50,27 @@ def Bytes (b o n : Nat) : Nat → Nat → Prop := fun b' k => b' = b ∧ o ≤ k
 def Disj (b o n b' o' n' : Nat) : Prop := b ≠ b' ∨ o + n ≤ o' ∨ o' + n' ≤ o
 
 theorem Frame.refl (W : Nat → Nat → Prop) (m : Mem) : Frame W m m :=
-  ⟨rfl, fun _ obj h => ⟨obj, h, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
+  ⟨rfl, fun _ obj h => ⟨obj, h, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
 
 theorem Preserves.trans {W m₁ m₂ m₃}
     (h : Preserves W m₁ m₂) (h' : Preserves W m₂ m₃) : Preserves W m₁ m₃ := by
   intro b obj hb
-  obtain ⟨o₂, h2, l2, w2, k2, s2, e2⟩ := h b obj hb
-  obtain ⟨o₃, h3, l3, w3, k3, s3, e3⟩ := h' b o₂ h2
-  exact ⟨o₃, h3, l3.trans l2, w3.trans w2, k3.trans k2, s3.trans s2,
+  obtain ⟨o₂, h2, l2, w2, k2, s2, a2, e2⟩ := h b obj hb
+  obtain ⟨o₃, h3, l3, w3, k3, s3, a3, e3⟩ := h' b o₂ h2
+  exact ⟨o₃, h3, l3.trans l2, w3.trans w2, k3.trans k2, s3.trans s2, a3.trans a2,
     fun k hk => (e3 k hk).trans (e2 k hk)⟩
+
+/-- An unrelated pre-existing object survives byte for byte, including its recorded
+address. This applies to both kinds of frame. -/
+theorem Preserves.unchanged {W m m' b obj} (h : Preserves W m m') (hb : m[b]? = some obj)
+    (outside : ∀ k, ¬ W b k) : m'[b]? = some obj := by
+  obtain ⟨obj', hb', hl, hw, hk, _, ha, he⟩ := h b obj hb
+  have eq : obj'.bytes = obj.bytes := Array.ext_getElem? fun k => he k (outside k)
+  cases obj
+  cases obj'
+  simp only at eq hl hw hk ha
+  subst_vars
+  exact hb'
 
 namespace Frame
 
@@ -67,8 +79,8 @@ theorem trans {W m₁ m₂ m₃} (h : Frame W m₁ m₂) (h' : Frame W m₂ m₃
 
 theorem mono {W W' m m'} (h : Frame W m m') (hw : ∀ b k, W b k → W' b k) : Frame W' m m' := by
   refine ⟨h.size, fun b obj hb => ?_⟩
-  obtain ⟨o', h2, l2, w2, k2, s2, e2⟩ := h.obj b obj hb
-  exact ⟨o', h2, l2, w2, k2, s2, fun k hk => e2 k fun c => hk (hw b k c)⟩
+  obtain ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := h.obj b obj hb
+  exact ⟨o', h2, l2, w2, k2, s2, a2, fun k hk => e2 k fun c => hk (hw b k c)⟩
 
 theorem same {W m m'} (h : Frame W m m') : Mem.Same m m' := by
   refine ⟨le_of_eq h.size.symm, fun b => ?_⟩
@@ -90,7 +102,7 @@ theorem stackRoom {W m m' E n} (h : Frame W m m') (hr : StackRoom E m n) : Stack
 theorem at_ {W m m' b o bs} (h : Frame W m m') (ha : At m b o bs)
     (hd : ∀ k, o ≤ k → k < o + bs.length → ¬ W b k) : At m' b o bs := by
   obtain ⟨obj, hb, hs, he⟩ := ha
-  obtain ⟨o', h2, _, _, _, s2, e2⟩ := h.obj b obj hb
+  obtain ⟨o', h2, _, _, _, s2, _, e2⟩ := h.obj b obj hb
   refine ⟨o', h2, by omega, fun k hk => ?_⟩
   rw [e2 _ (hd _ (by omega) (by omega))]
   exact he k hk

@@ -59,7 +59,7 @@ theorem Allocates.frame {E L a n m r} (h : Allocates E L a n m r) (W) :
     GrowingFrame W m r.memory := by
   refine ⟨h.same, fun b obj hb => ?_⟩
   exact ⟨obj, (h.keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb,
-    rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+    rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
 
 /-- The second small-mode call uses the same fields even if the first returned null
 (`decompress.c:212-216`). -/

@@ -1,0 +1,330 @@
+import fn.BZ2_decompress.StateArm
+
+/-!
+The `GET_BITS` refill loops for the mapping bit, the selector fields and the code lengths
+(`decompress.c:276-331`). Each proof runs from a resumed label to the bit-taking block, or to
+the need-input exit. The rest of each arm starts at that bit-taking block.
+-/
+
+namespace Bzip2.Bridge.Fn.BZ2_decompress
+
+open Bzip2.Bridge Bzip2.Oracle.Stream.Decompress
+open Bzip2.Oracle.Stream.Decompress.Machine (fill)
+
+private def selector3Head (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2203 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+private def selector3Take (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2207 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+private def selector3Check (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2219 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+private def selector3Refill (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2226 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+private def selector3Hi (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2261 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+private def selector3Latch (L : Layout) (x : Locals) : Label :=
+  (.g0 (.bb2267 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize x.j x.i))
+
+/-- The lifted refill loop for a bit of the selector's unary digit. -/
+theorem selector3_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 1)
+      (selector3Head L x) (selector3Take L x) (selector3Check L x)
+      (selector3Refill L x) (selector3Hi L x) (selector3Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- State storage at the resumed selector3 label leads to its GET_BITS loop. -/
+theorem selector3_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .selector3) =
+      gbSet L.dp (pcCode .selector3) (selector3Head L x) := rfl
+
+/-- The selector3 input step either fills one bit or exits for more input,
+preserving the state relation and the scratch frame. -/
+theorem selector3_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .selector3 s)
+    (hrep : Rep L g .selector3 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .selector3 x s (fill { s with pc := .selector3 } 1) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .selector3)).run m =
+        (Step.run (step E) fuel
+          (if 1 ≤ (fill { s with pc := .selector3 } 1).bsLive then
+            selector3Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (selector3_set E L x) (selector3_loop E L x) hinv hrep (by omega)
+
+private def selector1Head (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2057 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+private def selector1Take (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2061 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+private def selector1Check (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2072 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+private def selector1Refill (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2079 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+private def selector1Hi (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2114 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+private def selector1Latch (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2120 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
+
+/-- The lifted refill loop for the 3-bit selector1 input. -/
+theorem selector1_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 3)
+      (selector1Head L x) (selector1Take L x) (selector1Check L x)
+      (selector1Refill L x) (selector1Hi L x) (selector1Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- The resumed selector1 label records its state before reading bits. -/
+theorem selector1_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .selector1) =
+      gbSet L.dp (pcCode .selector1) (selector1Head L x) := rfl
+
+/-- The selector1 input step fills 3 bits or exits for more input. -/
+theorem selector1_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .selector1 s)
+    (hrep : Rep L g .selector1 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .selector1 x s (fill { s with pc := .selector1 } 3) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .selector1)).run m =
+        (Step.run (step E) fuel
+          (if 3 ≤ (fill { s with pc := .selector1 } 3).bsLive then
+            selector1Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (selector1_set E L x) (selector1_loop E L x) hinv hrep (by omega)
+
+private def selector2Head (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2129 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+private def selector2Take (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2133 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+private def selector2Check (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2144 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+private def selector2Refill (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2151 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+private def selector2Hi (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2186 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+private def selector2Latch (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2192 L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nGroups x.alphaSize x.j x.i)
+
+/-- The lifted refill loop for the 15-bit selector2 input. -/
+theorem selector2_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 15)
+      (selector2Head L x) (selector2Take L x) (selector2Check L x)
+      (selector2Refill L x) (selector2Hi L x) (selector2Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- The resumed selector2 label records its state before reading bits. -/
+theorem selector2_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .selector2) =
+      gbSet L.dp (pcCode .selector2) (selector2Head L x) := rfl
+
+/-- The selector2 input step fills 15 bits or exits for more input. -/
+theorem selector2_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .selector2 s)
+    (hrep : Rep L g .selector2 x s m) :
+    ∃ k, k ≤ 13 ∧ ∃ m',
+      Filled L g .selector2 x s (fill { s with pc := .selector2 } 15) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .selector2)).run m =
+        (Step.run (step E) fuel
+          (if 15 ≤ (fill { s with pc := .selector2 } 15).bsLive then
+            selector2Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (selector2_set E L x) (selector2_loop E L x) hinv hrep (by omega)
+
+
+private def mapping2Head (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb1965 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+private def mapping2Take (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb1969 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+private def mapping2Check (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb1981 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+private def mapping2Refill (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb1988 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+private def mapping2Hi (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2023 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+private def mapping2Latch (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2029 L.dp L.pp x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+    x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm x.j x.i)
+
+/-- The lifted refill loop for the 1-bit mapping2 input. -/
+theorem mapping2_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 1)
+      (mapping2Head L x) (mapping2Take L x) (mapping2Check L x)
+      (mapping2Refill L x) (mapping2Hi L x) (mapping2Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- The resumed mapping2 label records its state before reading bits. -/
+theorem mapping2_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .mapping2) =
+      gbSet L.dp (pcCode .mapping2) (mapping2Head L x) := rfl
+
+/-- The mapping2 input step fills 1 bits or exits for more input. -/
+theorem mapping2_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .mapping2 s)
+    (hrep : Rep L g .mapping2 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .mapping2 x s (fill { s with pc := .mapping2 } 1) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .mapping2)).run m =
+        (Step.run (step E) fuel
+          (if 1 ≤ (fill { s with pc := .mapping2 } 1).bsLive then
+            mapping2Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (mapping2_set E L x) (mapping2_loop E L x) hinv hrep (by omega)
+
+private def coding1Head (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2335 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding1Take (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2339 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups x.alphaSize
+    x.t x.j)
+
+private def coding1Check (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2350 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding1Refill (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2357 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding1Hi (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2392 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding1Latch (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2398 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+/-- The lifted refill loop for the 5-bit coding1 input. -/
+theorem coding1_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 5)
+      (coding1Head L x) (coding1Take L x) (coding1Check L x)
+      (coding1Refill L x) (coding1Hi L x) (coding1Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- The resumed coding1 label records its state before reading bits. -/
+theorem coding1_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .coding1) =
+      gbSet L.dp (pcCode .coding1) (coding1Head L x) := rfl
+
+/-- The coding1 input step fills 5 bits or exits for more input. -/
+theorem coding1_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .coding1 s)
+    (hrep : Rep L g .coding1 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .coding1 x s (fill { s with pc := .coding1 } 5) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .coding1)).run m =
+        (Step.run (step E) fuel
+          (if 5 ≤ (fill { s with pc := .coding1 } 5).bsLive then
+            coding1Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (coding1_set E L x) (coding1_loop E L x) hinv hrep (by omega)
+
+private def coding3Head (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2483 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding3Take (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2487 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding3Check (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2499 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding3Refill (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2506 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding3Hi (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2541 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+private def coding3Latch (L : Layout) (x : Locals) : Label :=
+  .g1 (.bb2547 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+    x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+    x.alphaSize x.t x.j x.i)
+
+/-- The lifted refill loop for the 1-bit coding3 input. -/
+theorem coding3_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 1)
+      (coding3Head L x) (coding3Take L x) (coding3Check L x)
+      (coding3Refill L x) (coding3Hi L x) (coding3Latch L x)
+      (exitBlock L x 0) := by
+  constructor <;> rfl
+
+/-- The resumed coding3 label records its state before reading bits. -/
+theorem coding3_set (E : Env) (L : Layout) (x : Locals) :
+    step E (labelBlock L x .coding3) =
+      gbSet L.dp (pcCode .coding3) (coding3Head L x) := rfl
+
+/-- The coding3 input step fills 1 bits or exits for more input. -/
+theorem coding3_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hinv : Inv .coding3 s)
+    (hrep : Rep L g .coding3 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .coding3 x s (fill { s with pc := .coding3 } 1) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .coding3)).run m =
+        (Step.run (step E) fuel
+          (if 1 ≤ (fill { s with pc := .coding3 } 1).bsLive then
+            coding3Take L x else exitBlock L x 0)).run m' := by
+  exact label_bits (coding3_set E L x) (coding3_loop E L x) hinv hrep (by omega)
+
+
+end Bzip2.Bridge.Fn.BZ2_decompress
+

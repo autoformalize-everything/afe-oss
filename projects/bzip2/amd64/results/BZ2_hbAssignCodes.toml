@@ -4,23 +4,28 @@ theorems = ["Bzip2Amd64.Fn.BZ2_hbAssignCodes.ok"]
 oracle = ""
 preconditions = []
 uses = []
-blocked = "The valid nonempty-array call proof is unfinished: two loop invariants, RBX stack save/restore, and the concrete array and stack premises for the generic frame lemmas still need to be connected to CallOk."
+blocked = "The valid-range call proof is unfinished: two nested-loop invariants, the concrete array and stack premises, and the saved-RBX invariant across output stores still need to be connected to CallOk. The checked earlyReturn theorem covers only the empty-range direct-return branch and does not establish the requested L1."
 notes = """
 Partial pilot measurement. New reusable instruction/address lemmas contain 126 tactic-body
 source lines (268 added module lines including statements, definitions, and comments).
-The generic call-frame, input preservation, and listing reload lemmas add
-45 proof-body lines (125 total module lines);
-function-specific proof lines: 0. There is no function proof to time or measure.
+The generic call-frame, input preservation, listing reload, and saved-stack lemmas add
+64 proof-body lines (about 165 total module lines). The narrow earlyReturn proof adds
+46 function-specific tactic-body lines. The valid-range function proof is absent.
+The earlyReturn module checked with `lake env lean fn/BZ2_hbAssignCodes/Proof.lean`
+in 1.58 seconds with peak RSS 1,903,128 KiB (`/usr/bin/time -f '%e %M'`).
 The reusable module alone checked with `lake env lean Bzip2Amd64/Instructions.lean`
 in 4.23 seconds with peak RSS 2,092,284 KiB (`/usr/bin/time -f '%e %M'`).
 After those additions, `lake env lean Bzip2Amd64/Call.lean` checked
 in 1.57 seconds with peak RSS 1,916,872 KiB under the same timing command.
 Mechanical work: unfolding instruction dispatch and chaining the model's weakest-
-precondition rules, plus restoring code bytes from the call frame. Required ideas:
+precondition rules, restoring code bytes from the call frame, and the early-return
+comparison/jump/RET chain. Required ideas:
 prove an aligned four-byte store stays in one page and cannot tear; the one-byte
 load has the analogous page-local argument. Guarded stores need every target byte
 to be named as output or stack scratch with no other linear address alias.
 Framed reload also requires code addresses outside both regions.
+The stack lemma combines an eight-byte PUSH store, guarded read permission for POP,
+and preservation of the call frame; output stores still need a disjointness argument.
 Across the other 61 Code.lean listings, a textual scan counted 11,713 instructions
 and 150 coarse forms (the first four dotted constructor tags). Under strict matching
 to the existing and new rule statements, 45 forms are fully covered and 105 are not;

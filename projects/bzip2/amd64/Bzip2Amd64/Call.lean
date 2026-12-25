@@ -102,6 +102,42 @@ theorem PointsTo.of_frame {e : Entry} {depth : Nat} {post : Post}
   obtain ⟨notWritten, notScratch⟩ := outside k within
   exact frame kind (la + k) a found notWritten notScratch
 
+/-- After a PUSH, the saved register can be read back from the stack slot.
+The slot is also accounted for by the call frame. Subsequent output stores can
+preserve the saved bytes with `PointsTo.store_outside`. -/
+theorem PointsTo.saved_stack_after_push {e : Entry} {depth : Nat} {post : Post}
+    {m : Contents} {la : Nat} {old : List Byte} {v : U64}
+    (frame : Frame e depth post m)
+    (read : PointsTo e.space e.rights m .read la old)
+    (write : PointsTo e.space e.rights m .write la old)
+    (apart : e.space.Apart) (size : old.length = 8)
+    (inside : ∀ k < 8,
+      post.writes e (la + k) ∨
+      (la + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + k + depth)) :
+    PointsTo e.space (guarded e.rights (Frame e depth post))
+        (e.space.store m la v.toBytes) .read la v.toBytes ∧
+      Frame e depth post (e.space.store m la v.toBytes) := by
+  have saved : PointsTo e.space e.rights
+      (e.space.store m la v.toBytes) .read la v.toBytes := by
+    have vlen : v.toBytes.length = 8 := rfl
+    have equalLength : v.toBytes.length = old.length := vlen.trans size.symm
+    have h := read.store (bytes := v.toBytes) write apart
+      (Nat.le_of_eq equalLength)
+    rw [equalLength, List.drop_length, List.append_nil] at h
+    exact h
+  have guardedSaved : PointsTo e.space (guarded e.rights (Frame e depth post))
+      (e.space.store m la v.toBytes) .read la v.toBytes := by
+    refine ⟨fun k b found => ?_⟩
+    obtain ⟨p, mapped, value, allowed⟩ := saved.byte k b found
+    exact ⟨p, mapped, value, by simpa [Footprint.allows, guarded] using allowed⟩
+  have inside' : ∀ k < v.toBytes.length,
+      post.writes e (la + k) ∨
+      (la + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + k + depth) := by
+    simpa only [show v.toBytes.length = 8 by rfl] using inside
+  exact ⟨guardedSaved, Frame.store frame apart inside'⟩
+
 /-- The integer part of a normal return. -/
 structure Returned (e : Entry) (ret : U64) (post : Post) (b : IntRegs) (m : Contents) :
     Prop where

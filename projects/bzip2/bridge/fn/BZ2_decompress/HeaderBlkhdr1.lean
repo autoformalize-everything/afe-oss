@@ -98,4 +98,104 @@ theorem blkhdr1_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
     header_uchar_eq _ (gbValue_lt s 8 (by omega) (by omega)) 23]
   cases gbValue s 8 == 0x17 <;> rfl
 
+/-- The second lifted marker test accepts `0x31` and returns a data error
+for every other non-end marker (`decompress.c:224-225`). -/
+theorem blkhdr1_marker (E : Env) (L : Layout) (x : Locals) (u : UInt32)
+    (hu : u.toNat < 256) :
+    (step E (.g0 (.bb877 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups
+      x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+      x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+      x.gBase x.gPerm (Bits.ofBitVec (u.toBitVec.setWidth 8))))).run =
+      fun m => .ok (.jump (if u != 0x31 then
+        exitBlock L x (BitVec.ofInt 32 (-4)) else labelBlock L x .blkhdr2), m) := by
+  funext m
+  simp only [step, step0, bb877, Bits.setWidth_ofBitVec, Bits.ne_ofBitVec,
+    Bits.run_branch, run_bind, run_pure]
+  rw [show (49 : BitVec 32) = BitVec.ofNat 32 49 from rfl,
+    header_uchar_ne u hu 49 (by omega),
+    show Nat.toUInt32 49 = 0x31 from rfl]
+  cases u != 0x31 <;> rfl
+
+/-- The first block marker either starts a block, starts the end header, or
+returns a data error (`decompress.c:222-226`). -/
+theorem armSpec_blkhdr1 (E : Env) : ArmSpec E .blkhdr1 20 := by
+  intro _ L g x s m _ hinv hrep _ _
+  obtain ⟨k, hk, m', hf, run⟩ := blkhdr1_bits E L g x s m hinv hrep
+  have harm : (armF .blkhdr1).run.run s =
+      if 8 ≤ (fill { s with pc := .blkhdr1 } 8).bsLive then
+        (Next.label <$> (if gbValue (fill { s with pc := .blkhdr1 } 8) 8 == 0x17 then
+          pure Pc.endhdr2 else if gbValue (fill { s with pc := .blkhdr1 } 8) 8 != 0x31 then
+          Machine.stop .dataError else pure Pc.blkhdr2) : OM Next).run.run
+          (gbDrop (fill { s with pc := .blkhdr1 } 8) 8)
+      else (.error .needInput, fill { s with pc := .blkhdr1 } 8) := by
+    have e : armF .blkhdr1 = getBits .blkhdr1 8 >>= fun uc =>
+        Next.label <$> (if uc == 0x17 then pure Pc.endhdr2
+          else if uc != 0x31 then Machine.stop .dataError else pure Pc.blkhdr2) := by
+      simp only [armF, arm, map_bind]
+    rw [e, run_getBits_bind]
+  have own : ∀ {a}, Frame (Scratch L) m a → Frame (Own L s) m a := fun F =>
+    F.mono (scratch_own L s)
+  by_cases h : 8 ≤ (fill { s with pc := .blkhdr1 } 8).bsLive
+  case neg =>
+    refine ⟨k, by omega, exitBlock L x 0, m', fun fuel => ?_, own hf.frame, ?_⟩
+    · rw [run, ite_eq_right h]
+    · rw [harm, ite_eq_right h]
+      exact post_needInput hf
+  have hbl : (fill { s with pc := .blkhdr1 } 8).bsLive < 32 := hf.inv.bsLive
+  obtain ⟨m'', F, hc, hr, htake⟩ := blkhdr1_take E L g x
+    (fill { s with pc := .blkhdr1 } 8) m' hf.core hf.reader hbl h
+  have hf' := hf.take F hc hr
+  let u := gbValue (fill { s with pc := .blkhdr1 } 8) 8
+  have hu : u.toNat < 256 := gbValue_lt _ 8 (by omega) (by omega)
+  have own' : Frame (Own L s) m m'' := own hf'.frame
+  by_cases hend : u == 0x17
+  · have go : ∀ fuel, (Step.run (step E) (fuel + (k + 1))
+        (labelBlock L x .blkhdr1)).run m =
+          (Step.run (step E) fuel (labelBlock L x .endhdr2)).run m'' := by
+      intro fuel
+      rw [show fuel + (k + 1) = fuel + 1 + k by omega, run,
+        ite_eq_left h, run_step_succ, htake]
+      dsimp only [u] at hend
+      simp only [hend, ↓reduceIte]
+    refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
+    rw [harm, ite_eq_left h]
+    dsimp only [u] at hend
+    simp only [hend, ↓reduceIte, Functor.map, ExceptT.run_pure]
+    exact ⟨g, x, rfl, rfl, rfl, rfl, hf'.inv.blkhdr1End,
+      hf'.core, hf'.reader, hf'.body.blkhdr1End⟩
+  have hmarker := blkhdr1_marker E L x u hu
+  dsimp only [u] at hmarker
+  by_cases hbad : u != 0x31
+  · have go : ∀ fuel, (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .blkhdr1)).run m =
+          (Step.run (step E) fuel (exitBlock L x (BitVec.ofInt 32 (-4)))).run m'' := by
+      intro fuel
+      rw [show fuel + (k + 2) = fuel + 1 + 1 + k by omega, run,
+        ite_eq_left h, run_step_succ, htake]
+      dsimp only [u] at hend hbad
+      simp only [hend, Bool.false_eq_true, ↓reduceIte, run_step_succ, hmarker,
+        hbad, ↓reduceIte]
+    refine ⟨k + 2, by omega, _, m'', go, own', ?_⟩
+    rw [harm, ite_eq_left h]
+    dsimp only [u] at hend hbad
+    simp only [hend, hbad, ↓reduceIte, Functor.map, Machine.stop]
+    exact ⟨x, rfl⟩
+  · have go : ∀ fuel, (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .blkhdr1)).run m =
+          (Step.run (step E) fuel (labelBlock L x .blkhdr2)).run m'' := by
+      intro fuel
+      rw [show fuel + (k + 2) = fuel + 1 + 1 + k by omega, run,
+        ite_eq_left h, run_step_succ, htake]
+      dsimp only [u] at hend hbad
+      simp only [hend, Bool.false_eq_true, ↓reduceIte, run_step_succ, hmarker,
+        hbad, ↓reduceIte]
+    refine ⟨k + 2, by omega, _, m'', go, own', ?_⟩
+    rw [harm, ite_eq_left h]
+    dsimp only [u] at hend hbad
+    simp only [hend, hbad, ↓reduceIte, Functor.map, ExceptT.run_pure]
+    exact ⟨g, x, rfl, rfl, rfl, rfl,
+      hf'.inv.header .blkhdr2 (by decide) (by decide) (by decide),
+      hf'.core, hf'.reader,
+      hf'.body.header .blkhdr2 (by decide) (by decide) (by decide)⟩
+
 end Bzip2.Bridge.Fn.BZ2_decompress

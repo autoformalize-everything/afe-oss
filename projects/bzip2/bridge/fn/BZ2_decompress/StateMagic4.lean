@@ -195,4 +195,31 @@ theorem magic4_take_low (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [magic4_take_shape, hrun]
   simpa only [ev] using magic4_low_run L x m' (gbValue s 8).toNat hc'.dreg hc'.dalign hv
 
+/-- Once the first range check accepts the byte, the lifted second check rejects bytes
+above `'9'` and otherwise reaches the subtraction block (`decompress.c:207-209`). -/
+theorem magic4_take_high (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hc : Core L g s m) (hr : Reader L g s m)
+    (hb : s.bsLive < 32) (hl : 8 ≤ s.bsLive)
+    (hlo : 49 ≤ (gbValue s 8).toNat) :
+    ∃ m', Frame (GbW L) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (magic4_takeBlock L x)).run m =
+        (Step.run (step E) fuel
+          (if 57 < (gbValue s 8).toNat then
+            exitBlock L x (BitVec.ofInt 32 (-5)) else magic4_subBlock L x)).run
+          (putBytes m' L.db (L.d + 40)
+            (encode 32 (BitVec.ofNat 32 (gbValue s 8).toNat))) := by
+  obtain ⟨m', F, htake⟩ := magic4_take_low E L g x s m hc hr hb hl
+  let v := (gbValue s 8).toNat
+  let m'' := putBytes m' L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v))
+  have hv : v < 256 := gbValue_lt s 8 (by omega) (by omega)
+  have hc' : Reg m' L.db L.d 64144 := F.reg hc.dreg
+  have hat : At m'' L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v)) :=
+    at_put (hc'.sub (o' := L.d + 40) (n' := 4) (by omega) (by omega))
+      (by simp [encode])
+  have hhigh := magic4_high_run E L x m'' v hc'.put hc.dalign hat hv
+  refine ⟨m', F, fun fuel => ?_⟩
+  rw [show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, htake]
+  simp only [ite_eq_right (by omega : ¬(gbValue s 8).toNat < 49)]
+  rw [run_step_succ, hhigh]
+
 end Bzip2.Bridge.Fn.BZ2_decompress

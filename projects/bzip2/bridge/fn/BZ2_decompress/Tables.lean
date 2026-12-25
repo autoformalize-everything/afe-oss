@@ -327,6 +327,30 @@ theorem coding1_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
             coding1Take L x else exitBlock L x 0)).run m' := by
   exact label_bits (coding1_set E L x) (coding1_loop E L x) hinv hrep (by omega)
 
+private def coding1Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) :=
+  pure (.jump (.g1 (.bb2400 v x.nSelectors x.nGroups x.alphaSize x.t
+    x.j (0 : BitVec 32) L.dp x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+    x.gMinlen x.gLimit x.gBase x.gPerm)))
+
+/-- The lifted `coding1` taking block consumes the first five-bit code length
+and enters the loop over symbols (`decompress.c:323-325`). -/
+theorem coding1_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .coding1 x s f m m') (hbits : 5 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 5) m'' ∧ Reader L g (gbDrop f 5) m'' ∧
+      (step E (coding1Take L x)).run m' =
+        (coding1Tail L x (Bits.ofBitVec (gbValue f 5).toBitVec)).run m'' := by
+  have hstep : step E (coding1Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 5) 31 (coding1Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 5) (mask := 31)
+      (coding1Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
+
 private def coding3Head (L : Layout) (x : Locals) : Label :=
   .g1 (.bb2483 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
     x.es x.N x.zt x.zn x.zvec x.zj x.gSel

@@ -842,7 +842,7 @@ theorem mtf_large {m : Mem} {mtf : ByteArray} {base : Nat → Nat} {nn : Nat} (S
 /-- **The move-to-front** (`decompress.c:430-481`), from `bb3155` to where the byte is stored:
 the list in memory is `Parser.moveToFront`'s, and `uc` is its front. -/
 theorem mtf_move {m : Mem} {mtf : ByteArray} {base : Nat → Nat} {nn : Nat} (S : DS L m)
-    (hsz : mtf.size = 256) (hm : MtfMem L m mtf base) (hnn : nn < 255)
+    (hsz : mtf.size = 256) (hm : MtfMem L m mtf base) (hnn : nn < 256)
     (hsym : x.nextSym = n32 (nn + 1)) :
     ∃ m' base', Steps E 702 (b3155 L x) m (b3333 L x (Bits.ofBitVec (ent mtf nn))) m' ∧
       Frame (MtfW L) m m' ∧ MtfMem L m' (moveToFront mtf nn).2 base' := by

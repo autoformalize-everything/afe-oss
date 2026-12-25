@@ -1303,4 +1303,96 @@ theorem coding3_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [coding3_tail_one L x m'' c hc hlo hhi] at hrun
   exact hrun
 
+/-- A valid five-bit initial length enters the first symbol's coding2 input arm,
+after the symbol-count and length checks (`decompress.c:321-325`). -/
+theorem coding1_first_length_valid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (c a : Nat)
+    (hf : Filled L g .coding1 x s f m m') (hbits : 5 ≤ f.bsLive)
+    (hv : (gbValue f 5).toBitVec = BitVec.ofNat 32 c)
+    (ha : x.alphaSize = tabN32 a) (haPos : 0 < a)
+    (haMax : a < 2 ^ 31) (hcLo : 1 ≤ c) (hcHi : c ≤ 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 5) m'' ∧ Reader L g (gbDrop f 5) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 3) (coding1Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 c, i := tabN32 0 })).run m'' := by
+  let y : Locals := { x with curr := tabN32 c, i := tabN32 0 }
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding1_take E L g x s f m m' hf hbits
+  have hfirst : (step E (.g1 (.bb2400 y.curr y.nSelectors y.nGroups
+      y.alphaSize y.t y.j y.i L.dp y.EOB y.groupNo y.groupPos
+      y.nextSym y.nblockMAX y.nblock y.es y.N y.zt y.zn y.zvec
+      y.zj y.gSel y.gMinlen y.gLimit y.gBase y.gPerm))).run m'' =
+      .ok (.jump (codingLengthCheck L y), m'') := by
+    simpa only [codingLengthCheck, y] using
+      coding1_symbol_in_range E L y m'' 0 a rfl ha (by omega) haMax
+  have hvalid := codingLength_valid E L y m'' c rfl hcLo hcHi
+  rw [hv] at htake
+  change (step E (coding1Take L x)).run m' =
+    .ok (.jump (.g1 (.bb2400 y.curr y.nSelectors y.nGroups
+      y.alphaSize y.t y.j y.i L.dp y.EOB y.groupNo y.groupPos
+      y.nextSym y.nblockMAX y.nblock y.es y.N y.zt y.zn y.zvec
+      y.zj y.gSel y.gMinlen y.gLimit y.gBase y.gPerm)), m'') at htake
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 3) (coding1Take L x)).run m'
+        = (Step.run (step E) (fuel + 2)
+            (.g1 (.bb2400 y.curr y.nSelectors y.nGroups y.alphaSize y.t
+              y.j y.i L.dp y.EOB y.groupNo y.groupPos y.nextSym y.nblockMAX
+              y.nblock y.es y.N y.zt y.zn y.zvec y.zj y.gSel y.gMinlen
+              y.gLimit y.gBase y.gPerm))).run m'' := by
+          rw [show fuel + 3 = (fuel + 2) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) (fuel + 1) (codingLengthCheck L y)).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, hfirst]
+    _ = (Step.run (step E) fuel (codingLengthValid L y)).run m'' := by
+          rw [run_step_succ, hvalid]
+
+/-- An initial length outside `1..20` reaches the data-error block before
+reading a coding2 bit (`decompress.c:321-325`). -/
+theorem coding1_first_length_invalid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (c a : Nat)
+    (hf : Filled L g .coding1 x s f m m') (hbits : 5 ≤ f.bsLive)
+    (hv : (gbValue f 5).toBitVec = BitVec.ofNat 32 c)
+    (ha : x.alphaSize = tabN32 a) (haPos : 0 < a)
+    (haMax : a < 2 ^ 31) (hbad : c < 1 ∨ 20 < c) (hcMax : c < 32) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 5) m'' ∧ Reader L g (gbDrop f 5) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 3) (coding1Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 c, i := tabN32 0 })).run m'' := by
+  let y : Locals := { x with curr := tabN32 c, i := tabN32 0 }
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding1_take E L g x s f m m' hf hbits
+  have hfirst : (step E (.g1 (.bb2400 y.curr y.nSelectors y.nGroups
+      y.alphaSize y.t y.j y.i L.dp y.EOB y.groupNo y.groupPos
+      y.nextSym y.nblockMAX y.nblock y.es y.N y.zt y.zn y.zvec
+      y.zj y.gSel y.gMinlen y.gLimit y.gBase y.gPerm))).run m'' =
+      .ok (.jump (codingLengthCheck L y), m'') := by
+    simpa only [codingLengthCheck, y] using
+      coding1_symbol_in_range E L y m'' 0 a rfl ha (by omega) haMax
+  have herror := codingLength_invalid E L y m'' c rfl hbad hcMax
+  rw [hv] at htake
+  change (step E (coding1Take L x)).run m' =
+    .ok (.jump (.g1 (.bb2400 y.curr y.nSelectors y.nGroups
+      y.alphaSize y.t y.j y.i L.dp y.EOB y.groupNo y.groupPos
+      y.nextSym y.nblockMAX y.nblock y.es y.N y.zt y.zn y.zvec
+      y.zj y.gSel y.gMinlen y.gLimit y.gBase y.gPerm)), m'') at htake
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 3) (coding1Take L x)).run m'
+        = (Step.run (step E) (fuel + 2)
+            (.g1 (.bb2400 y.curr y.nSelectors y.nGroups y.alphaSize y.t
+              y.j y.i L.dp y.EOB y.groupNo y.groupPos y.nextSym y.nblockMAX
+              y.nblock y.es y.N y.zt y.zn y.zvec y.zj y.gSel y.gMinlen
+              y.gLimit y.gBase y.gPerm))).run m'' := by
+          rw [show fuel + 3 = (fuel + 2) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) (fuel + 1) (codingLengthCheck L y)).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, hfirst]
+    _ = (Step.run (step E) fuel (codingLengthError L y)).run m'' := by
+          rw [run_step_succ, herror]
+
 end Bzip2.Bridge.Fn.BZ2_decompress

@@ -1,8 +1,44 @@
 function = "BZ2_bzDecompressInit"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:492-528: 11 blocks, bridge/fn/BZ2_bzDecompressInit/Lifted.lean."
+level = "L3"
+oracle = "Bzip2.Oracle.Stream.Decompress.init"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzDecompressInit.BZ2_bzDecompressInit_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzDecompressInit.BZ2_bzDecompressInit_param_error",
+  "Bzip2.Bridge.Fn.BZ2_bzDecompressInit.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzDecompressInit.BZ2_bzDecompressInit_stack",
+]
+preconditions = [
+  "StackRoom E m 0 for each run. The refinement and parameter-error theorems allow any fuel in addition to the eleven-block bound. The caller-facing entry theorem requires at least eleven blocks.",
+  "The environment implements bz_config_ok.Spec and default_bzalloc.Spec. For the parameter-error theorem only the configuration check spec is needed.",
+  "Refinement: the signed 32-bit verbosity is in 0 through 4, and the small argument is the fully defined 32-bit encoding of the supplied Bool.",
+  "Refinement: the stream points to a live, writable, eight-byte aligned 80-byte region of an object. Its allocator and free slots decode to null or function pointers, and its context slot decodes to a usable pointer.",
+  "Refinement: after any default callbacks are installed, malloc for the default allocator or the supplied allocator callback returns the specified pointer and memory for the requested DState. The callback or malloc models one allocation attempt and its live count and pending failure agree with Alloc.take or Alloc.afterFailure.",
+  "Refinement: if allocation succeeds, its memory contains a live, writable, eight-byte aligned 64144-byte DState region disjoint from the still live, writable, aligned stream region. The regions may be at nonzero offsets in the same arena object.",
+  "Parameter error: the stream argument is null, or it is usable and at least one fully defined 32-bit parameter is invalid (small outside 0 and 1, or signed verbosity outside 0 through 4). This path needs no stream fields or allocator assumptions.",
+  "Stack theorem only: the direct bz_config_ok call and indirect targets meet Env.CallsFit at zero bytes. Its argument list and fuel are arbitrary.",
+]
+uses = ["bz_config_ok", "default_bzalloc"]
+stack = 0
+terminates = true
+blocked = "L4 needs an existing Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Decompress.init. The proofs tree has no such theorem for the initializer."
+notes = '''
+The compiled configuration check returns 1 through its proved spec (bzlib.c:90-97).
+The parameter checks return BZ_PARAM_ERROR before any stream access (bzlib.c:501-503).
+The indirect allocator can be the default or user-supplied. The initializer installs
+default_bzfree's address if needed and makes no free call (bzlib.c:505-509).
+
+On allocation failure the run returns BZ_MEM_ERROR with the memory left by the callback
+(bzlib.c:508-509). On success the return code, initial state and abstract allocator advance
+agree with Oracle.Stream.Decompress.init. The exact final memory applies only the stream
+and DState stores of bzlib.c:510-525 to the callback's resulting memory. The state image
+uses the Oracle's initial parser label, bit buffer, small mode, absent workspaces and
+combined CRC. The stream links, totals, block number and verbosity are encoded as C fields.
+
+The two vendored callers supply null callback slots and context (bzlib.c:1123-1125,
+bzlib.c:1319-1321) and call the initializer at bzlib.c:1133 and bzlib.c:1322.
+Example.lean exercises the zero-byte stack bound through the lifted default allocator on
+allocation failure and checks a parameter error.
+'''
+followups = [
+  "Move the field access and byte-slice read-after-write lemmas from Memory.lean to the shared bridge proof library, reusing existing byte-store facts where possible.",
+]

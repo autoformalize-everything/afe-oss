@@ -861,4 +861,136 @@ theorem selector3_store_out_of_range (E : Env) (L : Layout) (x : Locals)
     run_bind, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
   simp only [selector3Skip, hi]
 
+/-! ## Coding-length adjustment -/
+
+private abbrev tabN32 (c : Nat) : Bits 32 :=
+  Bits.ofBitVec (BitVec.ofNat 32 c)
+
+/-- A zero adjustment bit increments the current code length.  The opposite
+arithmetic is evaluated by the lifted block too, so both operations must be
+defined (`decompress.c:327-331`). -/
+theorem coding3_tail_zero (L : Layout) (x : Locals) (m : Mem) (c : Nat)
+    (hc : x.curr = tabN32 c) (hlo : 0 < c) (hhi : c ≤ 20) :
+    (coding3Tail L x (tabN32 0)).run m =
+      .ok (.jump (.g1 (.bb2403 (Bits.phi (tabN32 (c + 1)))
+        (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+        (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo
+        x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+        x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m) := by
+  have hu : (add true false (tabN32 c) (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (tabN32 (c + 1), m) := by
+    rw [run_add_nsw (by
+      rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
+      exact sadd_small c 1 (by omega) (by omega))]
+    simp only [tabN32, BitVec.ofNat_add]
+    rfl
+  have hd : (add true false (tabN32 c)
+      (Bits.ofBitVec (BitVec.ofInt 32 (-1)))).run m =
+      .ok (tabN32 (c - 1), m) := by
+    have e : BitVec.ofNat 32 c + BitVec.ofInt 32 (-1) =
+        BitVec.ofNat 32 (c - 1) := by
+      obtain ⟨j, rfl⟩ : ∃ j, c = j + 1 := ⟨c - 1, by omega⟩
+      rw [Nat.add_sub_cancel, BitVec.ofNat_add,
+        show BitVec.ofInt 32 (-1) = -(BitVec.ofNat 32 1) by decide,
+        BitVec.add_neg_eq_sub, BitVec.add_sub_cancel]
+    rw [run_add_nsw (by
+      intro h
+      have h1 : (BitVec.ofNat 32 c).toInt = c :=
+        Fn.BZ2_hbCreateDecodeTables.toInt_ofNat32 c (by omega)
+      have h2 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
+      simp only [BitVec.saddOverflow, h1, h2, Bool.or_eq_true,
+        decide_eq_true_eq] at h
+      omega), e]
+  unfold coding3Tail
+  rw [hc]
+  simp only [run_bind, hu, hd, Bits.setWidth_ofBitVec, Bits.eq_ofBitVec,
+    Bits.run_select, run_pure]
+  rfl
+
+/-- A zero adjustment bit advances the lifted coding3 block to the next
+length check with `curr + 1` (`decompress.c:327-331`). -/
+theorem coding3_take_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (c : Nat)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 0 < c) (hhi : c ≤ 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (coding3Take L x)).run m' =
+        .ok (.jump (.g1 (.bb2403 (Bits.phi (tabN32 (c + 1)))
+          (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+          (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo
+          x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+          x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hzero] at hrun
+  rw [show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl] at hrun
+  rw [coding3_tail_zero L x m'' c hc hlo hhi] at hrun
+  exact hrun
+
+/-- A one adjustment bit decrements the current length.  Both arithmetic
+operations remain defined before the select (`decompress.c:327-331`). -/
+theorem coding3_tail_one (L : Layout) (x : Locals) (m : Mem) (c : Nat)
+    (hc : x.curr = tabN32 c) (hlo : 0 < c) (hhi : c ≤ 20) :
+    (coding3Tail L x (tabN32 1)).run m =
+      .ok (.jump (.g1 (.bb2403 (Bits.phi (tabN32 (c - 1)))
+        (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+        (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo
+        x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+        x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m) := by
+  have hu : (add true false (tabN32 c) (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (tabN32 (c + 1), m) := by
+    rw [run_add_nsw (by
+      rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
+      exact sadd_small c 1 (by omega) (by omega))]
+    simp only [tabN32, BitVec.ofNat_add]
+    rfl
+  have hd : (add true false (tabN32 c)
+      (Bits.ofBitVec (BitVec.ofInt 32 (-1)))).run m =
+      .ok (tabN32 (c - 1), m) := by
+    have e : BitVec.ofNat 32 c + BitVec.ofInt 32 (-1) =
+        BitVec.ofNat 32 (c - 1) := by
+      obtain ⟨j, rfl⟩ : ∃ j, c = j + 1 := ⟨c - 1, by omega⟩
+      rw [Nat.add_sub_cancel, BitVec.ofNat_add,
+        show BitVec.ofInt 32 (-1) = -(BitVec.ofNat 32 1) by decide,
+        BitVec.add_neg_eq_sub, BitVec.add_sub_cancel]
+    rw [run_add_nsw (by
+      intro h
+      have h1 : (BitVec.ofNat 32 c).toInt = c :=
+        Fn.BZ2_hbCreateDecodeTables.toInt_ofNat32 c (by omega)
+      have h2 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
+      simp only [BitVec.saddOverflow, h1, h2, Bool.or_eq_true,
+        decide_eq_true_eq] at h
+      omega), e]
+  unfold coding3Tail
+  rw [hc]
+  simp only [run_bind, hu, hd, Bits.setWidth_ofBitVec, Bits.eq_ofBitVec,
+    Bits.run_select, run_pure]
+  rfl
+
+/-- A one adjustment bit advances the lifted coding3 block with `curr - 1`
+(`decompress.c:327-331`). -/
+theorem coding3_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (c : Nat)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 0 < c) (hhi : c ≤ 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (coding3Take L x)).run m' =
+        .ok (.jump (.g1 (.bb2403 (Bits.phi (tabN32 (c - 1)))
+          (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+          (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo
+          x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+          x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hone] at hrun
+  rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl] at hrun
+  rw [coding3_tail_one L x m'' c hc hlo hhi] at hrun
+  exact hrun
+
 end Bzip2.Bridge.Fn.BZ2_decompress

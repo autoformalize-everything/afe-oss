@@ -16,7 +16,7 @@ precondition rules. Required idea: prove an aligned four-byte store stays in one
 page and cannot tear; the one-byte load has the analogous page-local argument.
 Across the other 61 Code.lean listings, a textual scan counted 11,713 instructions
 and 150 coarse forms (the first four dotted constructor tags). Under strict matching
-to the existing and new rule statements, 46 forms are fully covered and 104 are not;
-6,241 individual instructions match. This is a syntactic count, not a proof that
-the missing 104 forms are the only impediment to another function's contract.
+to the existing and new rule statements, 45 forms are fully covered and 105 are not;
+5,780 individual instructions match. This is a conservative syntactic count, not a proof
+that the missing 105 forms are the only impediment to another function's contract.
 """

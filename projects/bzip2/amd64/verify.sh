@@ -23,6 +23,6 @@ for f in "${targets[@]}"; do
   bad=$((bad + 1))
   grep -h 'check-task: FAIL' "$logs/$f.log" 2>/dev/null || echo "verify: FAIL: $f: its check did not finish"
 done
-grep -h '^level' results/*.toml | sort | uniq -c
+grep -hoE 'ok \([^)]*\)$' "$logs"/*.log | sort | uniq -c
 echo "verify: ${#targets[@]} functions, $bad failing"
 [ "$bad" -eq 0 ] && [ "$status" -eq 0 ]

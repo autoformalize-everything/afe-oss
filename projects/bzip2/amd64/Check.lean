@@ -6,6 +6,7 @@ import Lean
 # The record and theorem checks of `check-task.sh`
 
     lake env lean --run Check.lean FUNCTION
+    lake env lean --run Check.lean --level FUNCTION     (only print the record's level)
 
 Prints a line `check-task: FAIL ...` for each failure. It reads results/FUNCTION.toml, and the built
 modules under fn/FUNCTION/.
@@ -21,7 +22,16 @@ def readRecord (path : System.FilePath) : IO Lake.Toml.Table := do
   | .ok t => return t
   | .error log => throw (.userError ("\n".intercalate (← log.toList.mapM (·.toString))))
 
+/-- The level in FUNCTION's record, so that check-task.sh does not parse TOML itself. -/
+def printLevel (f : String) : IO UInt32 := do
+  try
+    match (← readRecord ("results" / s!"{f}.toml")).find? `level with
+    | some (.string _ s) => IO.println s; return 0
+    | _ => IO.eprintln "no text `level`"; return 1
+  catch e => IO.eprintln e; return 1
+
 unsafe def main (args : List String) : IO UInt32 := do
+  if let ["--level", f] := args then return ← printLevel f
   let [f] := args | IO.eprintln "usage: Check FUNCTION"; return 2
   let failures ← IO.mkRef 0
   let fail (msg : String) : IO Unit := do

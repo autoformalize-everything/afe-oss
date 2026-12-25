@@ -24,29 +24,45 @@ try() {
 }
 hole='mkdir -p fn/bz_config_ok; echo "theorem incomplete : True := by sorry" > fn/bz_config_ok/Scratch.lean'
 type='mkdir -p fn/bz_config_ok; echo "theorem wrong : 1 = 2 := rfl" > fn/bz_config_ok/Scratch.lean'
-wait4() { while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done; }
+# A record that wrongly says myfeof has no code, and a tool that always fails (first in PATH).
+false_none='rm -r fn/myfeof; sed "s/bz_config_ok/myfeof/" results/bz_config_ok.toml > results/myfeof.toml'
+broken() { echo "mkdir bin; printf '#!/bin/sh\nexit 1\n' > bin/$1; chmod +x bin/$1"; }
+slot() { while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done; }
 
-try verify-good pass '2 functions, 0 failing' : './verify.sh -j 2' & wait4
-try verify-type-error fail 'FAIL: lake build' "$type" './verify.sh -j 2' & wait4
+try verify-good pass '2 functions, 0 failing' : './verify.sh -j 2' & slot
+try verify-type-error fail 'FAIL: lake build' "$type" './verify.sh -j 2' & slot
 # A build failure that no function's check sees must still fail the whole.
-try verify-stray-module fail 'FAIL: lake build' 'mkdir fn/stray; echo "theorem wrong : 1 = 2 := rfl" > fn/stray/X.lean' './verify.sh -j 2' & wait4
-try verify-no-record fail 'no results/myfeof' 'rm results/myfeof.toml' './verify.sh -j 2' & wait4
-try verify-check-cannot-run fail 'myfeof: its check did not finish' 'chmod -x check-task.sh' './verify.sh -j 2' & wait4
-try verify-no-targets fail 'no targets' 'sed -i 2,\$d ../trial/targets.tsv' './verify.sh -j 2' & wait4
-try none-good pass 'bz_config_ok: ok \(none\)' : './check-task.sh bz_config_ok' & wait4
-try none-hole fail 'FAIL bz_config_ok: sorry' "$hole" './check-task.sh bz_config_ok' & wait4
-try none-type-error fail 'fn/bz_config_ok does not build' "$type" './check-task.sh bz_config_ok' & wait4
-try L0-good pass 'myfeof: ok \(L0\)' : './check-task.sh myfeof' & wait4
-try L0-edited-byte fail 'does not match the object' 'sed -i "0,/0x53\]/s//0x55]/" fn/myfeof/Code.lean' './check-task.sh myfeof' & wait4
-try L0-axiom fail 'axiom cheat' 'echo "axiom cheat : False" > fn/myfeof/X.lean' './check-task.sh myfeof' & wait4
-try L0-claims-L2 fail 'level L2' 'sed -i s/L0/L2/ results/myfeof.toml' './check-task.sh myfeof' & wait4
-try source-changed fail 'the C sources differ' 'echo "int extra;" >> ../upstream/bzlib.c' './check-task.sh myfeof' & wait4
-try source-unlisted fail 'one line for bzlib.c' 'sed -i "/bzlib\.c$/d" objects/SOURCES.sha256' './check-task.sh myfeof' & wait4
-try objects-good pass '^done$' : 'objects/build.sh && echo done' & wait4
-try objects-missing-sum fail 'one line for huffman.o' 'sed -i "/huffman\.o$/d" objects/SHA256SUMS' 'objects/build.sh' & wait4
-try objects-double-sum fail 'one line for huffman.o' 'grep huffman objects/SHA256SUMS > x; cat x >> objects/SHA256SUMS' 'objects/build.sh' & wait4
+try verify-stray-module fail 'FAIL: lake build' 'mkdir fn/stray; echo "theorem wrong : 1 = 2 := rfl" > fn/stray/X.lean' './verify.sh -j 2' & slot
+try verify-no-record fail 'no results/myfeof' 'rm results/myfeof.toml' './verify.sh -j 2' & slot
+try verify-check-cannot-run fail 'myfeof: its check did not finish' 'chmod -x check-task.sh' './verify.sh -j 2' & slot
+try verify-no-targets fail 'no targets' 'sed -i 2,\$d ../trial/targets.tsv' './verify.sh -j 2' & slot
+try none-good pass 'bz_config_ok: ok \(none\)' : './check-task.sh bz_config_ok' & slot
+try none-hole fail 'FAIL bz_config_ok: sorry' "$hole" './check-task.sh bz_config_ok' & slot
+try none-type-error fail 'fn/bz_config_ok does not build' "$type" './check-task.sh bz_config_ok' & slot
+try none-other-spelling pass 'bz_config_ok: ok \(none\)' 'sed -i "s/^level = /level=/" results/bz_config_ok.toml' './check-task.sh bz_config_ok' & slot
+try none-false fail 'the object has code' "$false_none" './check-task.sh myfeof' & slot
+try none-readelf-fails fail 'llvm-readelf failed' "$false_none; $(broken llvm-readelf)" 'PATH=$PWD/bin:$PATH ./check-task.sh myfeof' & slot
+try record-unreadable fail 'FAIL myfeof: record' 'echo "level = " >> results/myfeof.toml' './check-task.sh myfeof' & slot
+try L0-other-spelling pass 'myfeof: ok \(L0\)' "sed -i \"s/^level = .*/level='L0'/\" results/myfeof.toml" './check-task.sh myfeof' & slot
+try L0-scan-fails fail 'the scan for holes failed' 'mkdir bin; printf "#!/bin/sh\ncase \"\$*\" in *native_decide*) exit 2;; esac\nexec /usr/bin/grep \"\$@\"\n" > bin/grep; chmod +x bin/grep' 'PATH=$PWD/bin:$PATH ./check-task.sh myfeof' & slot
+try L0-good pass 'myfeof: ok \(L0\)' : './check-task.sh myfeof' & slot
+try L0-edited-byte fail 'does not match the object' 'sed -i "0,/0x53\]/s//0x55]/" fn/myfeof/Code.lean' './check-task.sh myfeof' & slot
+try L0-axiom fail 'axiom cheat' 'echo "axiom cheat : False" > fn/myfeof/X.lean' './check-task.sh myfeof' & slot
+try L0-claims-L2 fail 'level L2' 'sed -i s/L0/L2/ results/myfeof.toml' './check-task.sh myfeof' & slot
+src='the C sources differ'
+edit='echo "/* changed */" >> ../upstream'
+try source-changed fail "$src" "$edit/bzlib.c" './check-task.sh myfeof' & slot
+try source-commented fail "$src" "sed -i '/ bzlib\.c\$/s/^/# /' objects/SOURCES.sha256; $edit/bzlib.c" './check-task.sh myfeof' & slot
+try source-truncated fail "$src" "sed -i '/ bzlib\.c\$/s/^.//' objects/SOURCES.sha256; $edit/bzlib.c" './check-task.sh myfeof' & slot
+try source-double fail "$src" "sed -i '/ bzlib\.c\$/p' objects/SOURCES.sha256" './check-task.sh myfeof' & slot
+for x in bzlib.c bzlib.h bzlib_private.h crctable.c randtable.c; do
+  try "source-unlisted-$x" fail "$src" "sed -i '/ $x\$/d' objects/SOURCES.sha256; $edit/$x" './check-task.sh myfeof' & slot
+done
+try objects-good pass '^done$' : 'objects/build.sh && echo done' & slot
+try objects-missing-sum fail 'one line for huffman.o' 'sed -i "/huffman\.o$/d" objects/SHA256SUMS' 'objects/build.sh' & slot
+try objects-double-sum fail 'one line for huffman.o' 'grep huffman objects/SHA256SUMS > x; cat x >> objects/SHA256SUMS' 'objects/build.sh' & slot
 # The missing line must not hide a later object's mismatch.
-try objects-missing-and-wrong fail 'bzlib.o: FAILED' 'sed -i "/huffman\.o$/d; /bzlib\.o$/s/^..../0000/" objects/SHA256SUMS' 'objects/build.sh' & wait4
+try objects-missing-and-wrong fail 'bzlib.o: FAILED' 'sed -i "/huffman\.o$/d; /bzlib\.o$/s/^..../0000/" objects/SHA256SUMS' 'objects/build.sh' & slot
 wait
 if [ -e "$tmp/bad" ]; then echo "run-checks: FAILED"; exit 1; fi
 echo "run-checks: ok"

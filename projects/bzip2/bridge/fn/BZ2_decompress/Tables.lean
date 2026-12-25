@@ -460,4 +460,62 @@ theorem selector3_tail_one (L : Layout) (x : Locals) (m : Mem) :
         x.alphaSize x.j x.i)), m) := by
   rfl
 
+/-- A zero mapping bit skips the write to `inUse[i * 16 + j]`
+(`decompress.c:279-280`). -/
+theorem mapping2_tail_zero (L : Layout) (x : Locals) (m : Mem) :
+    (mapping2Tail L x (Bits.ofBitVec (0 : BitVec 32))).run m =
+      .ok (.jump (.g0 (.bb2040 L.dp L.pp x.t x.alphaSize x.nGroups
+        x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+        x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+        x.gLimit x.gBase x.gPerm x.j x.i)), m) := by
+  rfl
+
+/-- A one mapping bit enters the write to `inUse[i * 16 + j]`
+(`decompress.c:279-280`). -/
+theorem mapping2_tail_one (L : Layout) (x : Locals) (m : Mem) :
+    (mapping2Tail L x (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (.jump (.g0 (.bb2033 L.dp L.pp x.t x.alphaSize x.nGroups
+        x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+        x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+        x.gLimit x.gBase x.gPerm x.j x.i)), m) := by
+  rfl
+
+/-- Taking a zero mapping bit reaches the loop continuation without changing `inUse`.
+The bit-buffer write is accounted for by the returned frame (`decompress.c:279-280`). -/
+theorem mapping2_take_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .mapping2 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32)) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (mapping2Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2040 L.dp L.pp x.t x.alphaSize x.nGroups
+          x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+          x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+          x.gLimit x.gBase x.gPerm x.j x.i)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    mapping2_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hzero, mapping2_tail_zero] at hrun
+  exact hrun
+
+/-- Taking a one mapping bit reaches the `inUse` write, with the bit-buffer
+write accounted for by the returned frame (`decompress.c:279-280`). -/
+theorem mapping2_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .mapping2 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32)) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (mapping2Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2033 L.dp L.pp x.t x.alphaSize x.nGroups
+          x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+          x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+          x.gLimit x.gBase x.gPerm x.j x.i)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    mapping2_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hone, mapping2_tail_one] at hrun
+  exact hrun
+
 end Bzip2.Bridge.Fn.BZ2_decompress

@@ -4,13 +4,15 @@ stack = 0
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_safe",
   "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_returns",
+  "Bzip2.Bridge.Fn.BZ2_indexIntoF.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_stack",
 ]
 oracle = ""
 preconditions = [
   "Every theorem assumes StackRoom E m 0.",
-  "Safety and return theorems: indx is a fully defined 32-bit value, with any signed value allowed.",
-  "Safety and return theorems: cftab points at a nonnegative, four-byte-aligned offset in a live object of the input memory. All 257 four-byte slots fit there. Slots 1 through 255 contain fully defined 32-bit integers, with no ordering or value bounds required.",
+  "Safety and return theorems, and Spec: indx is a fully defined 32-bit value, with any signed value allowed.",
+  "Safety and return theorems, and Spec (CftabAt, fn/BZ2_indexIntoF/Spec.lean): cftab points at a nonnegative, four-byte-aligned offset in a live object of the input memory. All 257 four-byte slots fit there. Slots 1 through 255 contain fully defined 32-bit integers, with no ordering or value bounds required.",
+  "entry_spec: any Env E, and fuel >= fuelBound = 10.",
 ]
 uses = []
 terminates = true
@@ -32,7 +34,14 @@ entry arguments and any fuel. Example.lean runs the search with zero bytes of st
 and a table at a nonzero offset.
 
 trial/oracle-map.tsv gives no Oracle counterpart for this helper, so L1 is its highest level.
+
+entry_spec shows that entry meets Spec: the result r is fully defined and below 256, memory is
+unchanged, cftab[r] <= indx unless r = 0, and indx < cftab[r + 1] unless r = 255 (signed).
+indexIntoF_of_spec (fn/BZ2_indexIntoF/Implies.lean) derives from Spec the assumption IndexIntoF
+of fn/unRLE_obuf_to_output_SMALL/Walk.lean: with cftab[0] <= indx < cftab[256],
+cftab[r] <= indx < cftab[r + 1].
 '''
 followups = [
   "Consolidate the local toInt_ofNat32 and right-shift arithmetic lemmas from Proof.lean into the bridge operation lemmas. Several other function proofs also define toInt_ofNat32.",
+  "The docstring of fn/unRLE_obuf_to_output_SMALL/Walk.lean says that BZ2_indexIntoF has no Spec.lean. It has one now, and indexIntoF_of_spec gives IndexIntoF from it.",
 ]

@@ -275,9 +275,9 @@ theorem loop (h : Hyps m sb so o u) :
         rw [usedUpTo_succ, hl]; simp [hu]
       refine ⟨k + 3, by omega, fun fuel => ?_⟩
       rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega, at_, hl]
-      simp only [run_step_succ, step, bb1, bb3, bb20, c256, bits_simp, Bits.run_branch, Bits.run_index,
-        run_bind, run_pure, slt_ofNat32 j 256 (by omega) (by omega), hj256, decide_true,
-        ↓reduceIte, at_, g3196, gj, ld, hu, bne_self_eq_false, Bool.false_eq_true,
+      simp only [run_step_succ, step, bb1, bb3, bb20, c256, bits_simp, Bits.run_branch,
+        Bits.run_index, run_bind, run_pure, slt_ofNat32 j 256 (by omega) (by omega), hj256,
+        decide_true, ↓reduceIte, at_, g3196, gj, ld, hu, bne_self_eq_false, Bool.false_eq_true,
         run_add_nsw a1, ofNat_add_one32]
       rw [← hkf fuel, at_, hnext]
     · -- `inUse[j] ≠ 0`: `bb1`, `bb3`, `bb9`, `bb20`, the two stores.

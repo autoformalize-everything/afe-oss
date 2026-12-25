@@ -1,5 +1,6 @@
 import Bzip2Amd64.Execution
 import Bzip2Amd64.Listing
+import Bzip2Amd64.Memory
 
 /-!
 # A System V integer call
@@ -31,6 +32,77 @@ def Frame (e : Entry) (depth : Nat) (post : Post) (m : Contents) : Prop :=
     ¬(la < (e.regs.gpr.get .rsp).toNat ∧ (e.regs.gpr.get .rsp).toNat ≤ la + depth) →
     m.get a = e.mem.get a
 
+/-- A store preserves the call frame when each destination address is named as
+output or stack scratch and has no other linear address. -/
+theorem Frame.store {e : Entry} {depth : Nat} {post : Post} {m : Contents}
+    {la : Nat} {bytes : List Byte} (frame : Frame e depth post m)
+    (mapped : ∀ k < bytes.length, ∃ a, e.space.lookup .write (la + k) = some a)
+    (sole : ∀ k < bytes.length, Sole e.space (la + k))
+    (inside : ∀ k < bytes.length,
+      post.writes e (la + k) ∨
+      (la + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + k + depth)) :
+    Frame e depth post (e.space.store m la bytes) := by
+  intro kind addr a found notWritten notScratch
+  rw [get_store mapped sole found, ite_eq_right]
+  · exact frame kind addr a found notWritten notScratch
+  · intro member
+    have h := inside (addr - la) (by omega)
+    rw [show la + (addr - la) = addr by omega] at h
+    exact h.elim notWritten notScratch
+
+/-- The single-byte version supplies the guarded write permission required by
+the weakest-precondition rules. -/
+theorem Frame.set {e : Entry} {depth : Nat} {post : Post} {m : Contents}
+    {la : Nat} {a : PAddr} (frame : Frame e depth post m)
+    (sole : Sole e.space la) (found : e.space.lookup .write la = some a)
+    (inside : post.writes e la ∨
+      (la < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + depth)) (v : Byte) :
+    Frame e depth post (m.set a v) := by
+  intro kind addr a' found' notWritten notScratch
+  have other : a' ≠ a := by
+    intro equal
+    subst a'
+    have eq := sole .write kind addr a found found'
+    rw [eq] at notWritten notScratch
+    exact inside.elim notWritten notScratch
+  simpa [Table.get_set', other] using
+    frame kind addr a' found' notWritten notScratch
+
+/-- Make a writable array available under the call frame's guarded footprint.
+The target bytes must all be declared as output or stack scratch. -/
+theorem PointsTo.guarded_frame {e : Entry} {depth : Nat} {post : Post}
+    {m : Contents} {la : Nat} {bytes : List Byte}
+    (held : PointsTo e.space e.rights m .write la bytes)
+    (sole : ∀ k < bytes.length, Sole e.space (la + k))
+    (inside : ∀ k < bytes.length,
+      post.writes e (la + k) ∨
+      (la + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + k + depth)) :
+    PointsTo e.space (guarded e.rights (Frame e depth post)) m .write la bytes := by
+  refine ⟨fun k b found => ?_⟩
+  obtain ⟨within, _⟩ := List.getElem?_eq_some_iff.1 found
+  obtain ⟨a, mapped, value, stable, writable⟩ := held.byte k b found
+  refine ⟨a, mapped, value, stable, writable, ?_⟩
+  intro m' v frame
+  exact frame.set (sole k within) mapped (inside k within) v
+
+/-- Reuse input bytes after framed stores, including an unchanged length array
+or the saved return-address slot. -/
+theorem PointsTo.of_frame {e : Entry} {depth : Nat} {post : Post}
+    {m : Contents} {kind : AccessKind} {la : Nat} {bytes : List Byte}
+    (held : PointsTo e.space e.rights e.mem kind la bytes)
+    (outside : ∀ k < bytes.length,
+      ¬post.writes e (la + k) ∧
+      ¬(la + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ la + k + depth))
+    (frame : Frame e depth post m) :
+    PointsTo e.space e.rights m kind la bytes := by
+  refine held.congr fun k a within found _ => ?_
+  obtain ⟨notWritten, notScratch⟩ := outside k within
+  exact frame kind (la + k) a found notWritten notScratch
+
 /-- The integer part of a normal return. -/
 structure Returned (e : Entry) (ret : U64) (post : Post) (b : IntRegs) (m : Contents) :
     Prop where
@@ -45,6 +117,27 @@ structure Loaded (c : Context) (lines : List Line) (base : Nat) (m : Contents) :
   features : ∀ j, baseFeatures.all (c.h.cfg.cpu j).has = true
   code : ∀ l ∈ lines, PointsTo c.k.space c.f m .execute (base + l.offset) l.bytes
   low : ∀ l ∈ lines, base + l.offset + l.bytes.length ≤ 2 ^ 47
+
+/-- A framed data write cannot change a listing whose executable bytes are outside
+the function's output and stack scratch regions. This lets a proof resume fetching
+the same listing after a store without assuming that data and text have different
+physical pages. -/
+theorem Loaded.of_frame {c : Context} {lines : List Line} {base depth : Nat}
+    {e : Entry} {post : Post} {m : Contents}
+    (held : Loaded c lines base e.mem) (space : e.space = c.k.space)
+    (outside : ∀ l ∈ lines, ∀ k < l.bytes.length,
+      ¬post.writes e (base + l.offset + k) ∧
+      ¬(base + l.offset + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ base + l.offset + k + depth))
+    (frame : Frame e depth post m) : Loaded c lines base m where
+  features := held.features
+  low := held.low
+  code := by
+    intro l member
+    refine (held.code l member).congr ?_
+    intro k a within found _
+    obtain ⟨notWritten, notScratch⟩ := outside l member k within
+    exact frame .execute _ a (space ▸ found) notWritten notScratch
 
 /-- Entry conditions shared by integer functions, in addition to their own preconditions. -/
 structure Called (c : Context) (lines : List Line) (a : IntRegs) (m : Contents) (ret : U64) :
@@ -124,6 +217,87 @@ theorem Path.step {c : Context} {lines size m target F Q n} {a b : IntRegs}
     exact Nat.mod_eq_of_lt (by omega)
   · rintro s ⟨r, _, d⟩ plain restarts space foot rfl
     exact run s r d plain restarts space foot
+
+/-- Execute a listing line after a framed store. The frame supplies the bytes
+needed to reload the listing in the current memory view. -/
+theorem Path.step_frame {c : Context} {lines : List Line} {size depth n : Nat}
+    {e : Entry} {post : Post} {m : Contents} {Q : IntRegs → Contents → Prop}
+    {b : IntRegs}
+    (cert : Ok size lines) (i : Nat) (hi : i < lines.length)
+    (insn : lines[i].insn ≠ .move .nop)
+    (held : Loaded c lines e.regs.rip.toNat e.mem) (space : e.space = c.k.space)
+    (outside : ∀ l ∈ lines, ∀ k < l.bytes.length,
+      ¬post.writes e (e.regs.rip.toNat + l.offset + k) ∧
+      ¬(e.regs.rip.toNat + l.offset + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ e.regs.rip.toNat + l.offset + k + depth))
+    (frame : Frame e depth post m)
+    (ip : b.rip = Bits.ofNat 64 (e.regs.rip.toNat + lines[i].offset))
+    (run : ∀ (s : WpEnv) (saved : Regs) (d : Bool), Plain saved.user →
+      s.Restarts ⟨saved, m, d⟩ → s.space = c.k.space →
+      s.footprint = guarded c.f (Frame e depth post) →
+      s.Computes lines[i].insn
+        { b with rip := Bits.ofNat 64 (e.regs.rip.toNat + lines[i].offset + lines[i].bytes.length) }
+        ⟨saved, m, d⟩ (Path c (Frame e depth post) Q n)) :
+    Path c (Frame e depth post) Q (n + 1) b m := by
+  have member := List.getElem_mem hi
+  have dec := cert.decodes _ member
+  rw [Line.Certified] at dec
+  have low := held.low _ member
+  have reloaded := held.of_frame space outside frame
+  refine ⟨frame, .inr (reloaded.cycle member
+    (dec.resolve_right fun h => insn h.1) ?_ ?_)⟩
+  · rw [ip]
+    exact Nat.mod_eq_of_lt (by omega)
+  · rintro s ⟨r, _, d⟩ plain restarts space foot rfl
+    exact run s r d plain restarts space foot
+
+/-- The postcondition is reached from here on any budget of at least `N`. Proofs of
+branches and loops compose these without naming exact step counts. -/
+def Within (c : Context) (F : Contents → Prop) (Q : IntRegs → Contents → Prop) (N : Nat)
+    (a : IntRegs) (m : Contents) : Prop :=
+  ∀ n, N ≤ n → Path c F Q n a m
+
+theorem Within.done {c F Q a m} (frame : F m) (q : Q a m) : Within c F Q 0 a m := by
+  intro n _
+  cases n
+  · exact ⟨frame, q⟩
+  · exact ⟨frame, .inl q⟩
+
+theorem Within.mono {c F Q N M a m} (w : Within c F Q N a m) (le : N ≤ M) :
+    Within c F Q M a m :=
+  fun n h => w n (Nat.le_trans le h)
+
+theorem Computes.mono {s : WpEnv} {i a x Q Q'} (w : s.Computes i a x Q)
+    (k : ∀ b m, Q b m → Q' b m) : s.Computes i a x Q' :=
+  fun r ordinary eq => (w r ordinary eq).mono fun _ _ _ ⟨same, b, regs, q⟩ =>
+    ⟨same, b, regs, k _ _ q⟩
+
+/-- `Path.step_frame` for `Within`: one instruction, then at most `N` more. -/
+theorem Within.step {c : Context} {lines : List Line} {size depth N : Nat}
+    {e : Entry} {post : Post} {m : Contents} {Q : IntRegs → Contents → Prop}
+    {b : IntRegs}
+    (cert : Ok size lines) (i : Nat) (hi : i < lines.length)
+    (insn : lines[i].insn ≠ .move .nop)
+    (held : Loaded c lines e.regs.rip.toNat e.mem) (space : e.space = c.k.space)
+    (outside : ∀ l ∈ lines, ∀ k < l.bytes.length,
+      ¬post.writes e (e.regs.rip.toNat + l.offset + k) ∧
+      ¬(e.regs.rip.toNat + l.offset + k < (e.regs.gpr.get .rsp).toNat ∧
+        (e.regs.gpr.get .rsp).toNat ≤ e.regs.rip.toNat + l.offset + k + depth))
+    (frame : Frame e depth post m)
+    (ip : b.rip = Bits.ofNat 64 (e.regs.rip.toNat + lines[i].offset))
+    (run : ∀ (s : WpEnv) (saved : Regs) (d : Bool), Plain saved.user →
+      s.Restarts ⟨saved, m, d⟩ → s.space = c.k.space →
+      s.footprint = guarded c.f (Frame e depth post) →
+      s.Computes lines[i].insn
+        { b with rip := Bits.ofNat 64 (e.regs.rip.toNat + lines[i].offset + lines[i].bytes.length) }
+        ⟨saved, m, d⟩ (Within c (Frame e depth post) Q N)) :
+    Within c (Frame e depth post) Q (N + 1) b m := by
+  intro n le
+  obtain ⟨n, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  refine Path.step_frame cert i hi insn held space outside frame ip ?_
+  intro s saved d plain restarts space foot
+  exact Computes.mono (run s saved d plain restarts space foot)
+    fun _ _ w => w n (by omega)
 
 variable {ω : Type} {W : World interface ω} {z : Closed interface State ω}
   {c : Context} {r : Run x86Isa c.h linux W z}

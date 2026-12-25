@@ -1,6 +1,6 @@
 # Effort spent outside the fleet: setup, toolchain work, fixes made by hand.
 #
-# track:    bridge | leanmlir | prooflib | vst | refinedc | all
+# track:    bridge | leanmlir | prooflib | vst | refinedc | amd64 | all
 # by:       who did it (a person, or "claude" for direct agent sessions outside the fleet)
 # hours:    wall-clock hours of work, as best known
 # measured: true when hours come from a log or timer, false for an estimate
@@ -140,4 +140,11 @@ round = "M5"
 by = "fleet"
 hours = 0.1
 what = "Setup task bzip2/toolchain/prooflib-engine-fp pinned code-verification 48b00ab3 from bzip2/toolchain/prooflib-decompiler (code-verification#2). V2 lifts scalar floating point, low-word stack addresses and variadic FP arguments. sendMTFValues and generateMTFValues reached L0. Regeneration reproduced the existing atoms and blocks from the pinned objects."
+measured = false
+
+[[intervention]]
+track = "amd64"
+round = "setup"
+by = "claude"
+what = "A sixth track, x86-64 machine code (setup/amd64.md): Anthropic's x86-model ported to Lean 4.36, image afe-bzip2-amd64:dev, converter and checks in Lean, 63 of 64 functions at L0 (bz_config_ok has no code). No call contract yet, so nothing above L0; not in tracks.toml until there is one"
 measured = false

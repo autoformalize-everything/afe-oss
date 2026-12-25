@@ -1,0 +1,8 @@
+function = "bz_config_ok"
+level = "none"
+theorems = []
+oracle = ""
+preconditions = []
+uses = []
+blocked = "no object code: clang folds the function's sizeof checks into the constant 1 at its two call sites, even with -fno-inline"
+notes = ""

@@ -1,0 +1,93 @@
+From a57641cee8478423ab2e3e1679e465438962682b Mon Sep 17 00:00:00 2001
+From: afe <afe@localhost>
+Date: Fri, 25 Dec 2026 04:29:07 +0000
+Subject: [PATCH] x86-model: build on Lean 4.36
+
+The toolchain pin; a variable named given, a keyword since; and the audit for replaced
+code, which now lets through only the T.ctorIdx._impl that Lean generates for each inductive.
+---
+ x86-model/lean-toolchain                                  | 2 +-
+ x86-model/x86-demo/lean-toolchain                         | 2 +-
+ x86-model/x86-run/lean-toolchain                          | 2 +-
+ .../x86-user/lean/X86User/Linux/External/Special.lean     | 8 ++++----
+ x86-model/x86-user/lean/lean-toolchain                    | 2 +-
+ x86-model/x86/lean/X86/Proofs/Proved.lean                 | 6 ++++++
+ x86-model/x86/lean/lean-toolchain                         | 2 +-
+ 7 files changed, 15 insertions(+), 9 deletions(-)
+
+diff --git a/x86-model/lean-toolchain b/x86-model/lean-toolchain
+index a8afa7d..00f8483 100644
+--- a/x86-model/lean-toolchain
++++ b/x86-model/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.33.1
++leanprover/lean4:v4.36.0
+diff --git a/x86-model/x86-demo/lean-toolchain b/x86-model/x86-demo/lean-toolchain
+index a8afa7d..00f8483 100644
+--- a/x86-model/x86-demo/lean-toolchain
++++ b/x86-model/x86-demo/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.33.1
++leanprover/lean4:v4.36.0
+diff --git a/x86-model/x86-run/lean-toolchain b/x86-model/x86-run/lean-toolchain
+index a8afa7d..00f8483 100644
+--- a/x86-model/x86-run/lean-toolchain
++++ b/x86-model/x86-run/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.33.1
++leanprover/lean4:v4.36.0
+diff --git a/x86-model/x86-user/lean/X86User/Linux/External/Special.lean b/x86-model/x86-user/lean/X86User/Linux/External/Special.lean
+index 21afd4a..0a24bc0 100644
+--- a/x86-model/x86-user/lean/X86User/Linux/External/Special.lean
++++ b/x86-model/x86-user/lean/X86User/Linux/External/Special.lean
+@@ -65,12 +65,12 @@ def unshare (kinds : U64) (world : M U64) : M U64 := do
+   modifyState fun x => { x with unshared := x.unshared ||| kinds }
+   pure result
+ 
+-/-- If no kind is `given`, the model first asks for it, with a third argument of 1. Going on with a
++/-- If no kind is given in `kinds₀`, the model first asks for it, with a third argument of 1. Going on with a
+ function of the vDSO after joining a time namespace is undefined. Only the sole user of an address
+ space can join one. -/
+-def setns (i : Nat) (fd given : U64) : M U64 := do
+-  let kinds ← (if given == 0#64 then external i .setns [fd, given, 1#64] else pure given)
+-  let result ← unshare kinds (external i .setns [fd, given, 0#64])
++def setns (i : Nat) (fd kinds₀ : U64) : M U64 := do
++  let kinds ← (if kinds₀ == 0#64 then external i .setns [fd, kinds₀, 1#64] else pure kinds₀)
++  let result ← unshare kinds (external i .setns [fd, kinds₀, 0#64])
+   when (has kinds CLONE_NEWTIME) (modifyState fun x =>
+     { x with interruptedVdso := if x.mmUsers.length == 1 then [] else x.interruptedVdso })
+   pure result
+diff --git a/x86-model/x86-user/lean/lean-toolchain b/x86-model/x86-user/lean/lean-toolchain
+index a8afa7d..00f8483 100644
+--- a/x86-model/x86-user/lean/lean-toolchain
++++ b/x86-model/x86-user/lean/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.33.1
++leanprover/lean4:v4.36.0
+diff --git a/x86-model/x86/lean/X86/Proofs/Proved.lean b/x86-model/x86/lean/X86/Proofs/Proved.lean
+index 3ddb52a..af0b3d8 100644
+--- a/x86-model/x86/lean/X86/Proofs/Proved.lean
++++ b/x86-model/x86/lean/X86/Proofs/Proved.lean
+@@ -29,6 +29,12 @@ def checkProved (library : Name) : Elab.Command.CommandElabM Unit := do
+     for (ext, entries) in data.entries do
+       let replaces := [``Compiler.implementedByAttr, ``externAttr, ``exportAttr, ``regularInitAttr,
+         ``builtinInitAttr]
++      -- Since Lean 4.33.1, Lean itself gives each inductive type `T` an implementation
++      -- `T.ctorIdx._impl` of `T.ctorIdx` (Lean/Meta/Constructions/CtorIdx.lean). Only those pass.
++      let entries := if ext != ``Compiler.implementedByAttr then entries else entries.filter fun e =>
++        let (decl, impl) := unsafe (unsafeCast e : Name × Name)
++        !(decl.getString! == "ctorIdx" && impl == decl ++ `_impl && header.moduleNames.contains name
++          && constants.any (fun c => c.name == decl.getPrefix && c matches .inductInfo _))
+       if replaces.contains ext && !entries.isEmpty && name != `X86Run.Run.Host.Outside then
+         throwError "{name} replaces compiled code"
+   let isProp (type : Expr) (deep : Bool) := Elab.Command.liftTermElabM do
+diff --git a/x86-model/x86/lean/lean-toolchain b/x86-model/x86/lean/lean-toolchain
+index a8afa7d..00f8483 100644
+--- a/x86-model/x86/lean/lean-toolchain
++++ b/x86-model/x86/lean/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.33.1
++leanprover/lean4:v4.36.0
+-- 
+2.53.0
+

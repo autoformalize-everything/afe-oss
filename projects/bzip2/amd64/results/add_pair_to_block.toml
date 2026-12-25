@@ -1,0 +1,8 @@
+function = "add_pair_to_block"
+level = "L0"
+theorems = ["Bzip2Amd64.Fn.add_pair_to_block.ok"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = "setup: this track has no call contract yet (AGENTS.md, Gaps)"
+notes = ""

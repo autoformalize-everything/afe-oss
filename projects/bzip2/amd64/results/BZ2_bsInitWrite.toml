@@ -1,0 +1,8 @@
+function = "BZ2_bsInitWrite"
+level = "L0"
+theorems = ["Bzip2Amd64.Fn.BZ2_bsInitWrite.ok"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = "setup: this track has no call contract yet (AGENTS.md, Gaps)"
+notes = ""

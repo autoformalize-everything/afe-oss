@@ -1,0 +1,8 @@
+function = "prepare_new_block"
+level = "L0"
+theorems = ["Bzip2Amd64.Fn.prepare_new_block.ok"]
+oracle = ""
+preconditions = []
+uses = []
+blocked = "setup: this track has no call contract yet (AGENTS.md, Gaps)"
+notes = ""

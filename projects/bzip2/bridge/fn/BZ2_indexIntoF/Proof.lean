@@ -1,4 +1,5 @@
 import fn.BZ2_indexIntoF.Lifted
+import fn.BZ2_indexIntoF.Spec
 import Bzip2.Bridge.Proofs.Ops
 import Bzip2.Bridge.Proofs.Stack
 
@@ -11,21 +12,14 @@ interval width as a power of two. The table is a byte range inside a live object
 `BZ_GET_SMALL` (`bzlib_private.h:475-479`), which passes the `DState` field
 `cftab[257]` (`bzlib_private.h:377`). The proof permits any defined table values because
 either result of the signed comparison halves the interval.
+
+The preconditions (`CftabAt`) and what a caller may assume (`Spec`) are in `Spec.lean`;
+`entry_spec` shows that `entry` meets it with at least `fuelBound` fuel.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_indexIntoF
 
 open Bzip2.Bridge
-
-/-- A readable `cftab` at byte offset `off` of object `b`. All 257 slots fit in the object.
-Only the interior slots are read, so those slots must hold fully defined 32-bit integers. -/
-structure CftabAt (m : Mem) (b off : Nat) (obj : Obj) : Prop where
-  object_at : m[b]? = some obj
-  live : obj.live = true
-  aligned : (off : Int) % 4 = 0
-  fits : off + 4 * 257 ≤ obj.bytes.size
-  defined_words : ∀ i : Nat, 0 < i → i < 256 →
-    ∃ v : BitVec 32, decode 32 (readBytes obj.bytes (off + 4 * i) 4) = some v
 
 private theorem toInt_ofNat32 (n : Nat) (hn : n < 2 ^ 31) :
     (BitVec.ofNat 32 n).toInt = n := by
@@ -49,21 +43,25 @@ private theorem gep_cftab {m : Mem} {b off : Nat} {obj : Obj}
 
 private theorem load_cftab {m : Mem} {b off : Nat} {obj : Obj}
     (h : CftabAt m b off obj) (i : Nat) (hpos : 0 < i) (hi : i < 256) :
-    ∃ v : BitVec 32,
+    ∃ v : BitVec 32, decode 32 (readBytes obj.bytes (off + 4 * i) 4) = some v ∧
       (load 32 (.mem b (off + (i : Int) * 4)) 4).run m = .ok (Bits.ofBitVec v, m) := by
   obtain ⟨v, hv⟩ := h.defined_words i hpos hi
   have hfits := h.fits
   have halign := h.aligned
-  refine ⟨v, run_load h.object_at h.live (by omega) (by simp; omega) (by omega) ?_⟩
+  refine ⟨v, hv, run_load h.object_at h.live (by omega) (by simp; omega) (by omega) ?_⟩
   rw [show (off + (i : Int) * 4).toNat = off + 4 * i by omega]
   exact hv
 
 /-- One search block halves the interval, then exits if the new width is one.
-The memory stays unchanged through the address calculation and load. -/
+The memory stays unchanged through the address calculation and load. The new endpoints keep
+the invariant: `cftab[lo] <= indx` unless `lo = 0`, and `indx < cftab[hi]` unless `hi = 256`. -/
 private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
     (h : CftabAt m b off obj) (indx : BitVec 32) (lo hi half : Nat)
-    (hhi : hi ≤ 256) (hwidth : hi = lo + 2 * half) (hhalf : 0 < half) :
+    (hhi : hi ≤ 256) (hwidth : hi = lo + 2 * half) (hhalf : 0 < half)
+    (hlower : 0 < lo → SlotLe obj off lo indx) (hupper : hi < 256 → LtSlot obj off hi indx) :
     ∃ nextLo nextHi : Nat, nextHi ≤ 256 ∧ nextHi = nextLo + half ∧
+      (0 < nextLo → SlotLe obj off nextLo indx) ∧
+      (nextHi < 256 → LtSlot obj off nextHi indx) ∧
       (bb4 E (BitVec.ofNat 32 lo) (BitVec.ofNat 32 hi) indx (.mem b off)).run m =
         .ok ((if half = 1 then .jump (.bb16 (BitVec.ofNat 32 nextLo)) else
           .jump (.bb4 (BitVec.ofNat 32 nextLo) (BitVec.ofNat 32 nextHi) indx (.mem b off))),
@@ -72,7 +70,7 @@ private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
   have hmid : (lo + hi) / 2 = mid := by dsimp [mid]; omega
   have hmid_pos : 0 < mid := by dsimp [mid]; omega
   have hmid_lt : mid < hi := by dsimp [mid]; omega
-  obtain ⟨v, hload⟩ := load_cftab h mid hmid_pos (by omega)
+  obtain ⟨v, hv, hload⟩ := load_cftab h mid hmid_pos (by omega)
   let takeUpper := v.sle indx
   let nextLo := if takeUpper then mid else lo
   let nextHi := if takeUpper then hi else mid
@@ -82,9 +80,9 @@ private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
   have hnextWidth : nextHi = nextLo + half := by
     dsimp only [nextHi, nextLo, mid]
     by_cases hc : takeUpper = true
-    · rw [if_pos hc, if_pos hc]
+    · rw [ite_eq_left hc, ite_eq_left hc]
       omega
-    · rw [if_neg hc, if_neg hc]
+    · rw [ite_eq_right hc, ite_eq_right hc]
   have hadd : ¬ (BitVec.ofNat 32 lo).saddOverflow (BitVec.ofNat 32 hi) := by
     rw [BitVec.saddOverflow, toInt_ofNat32 lo (by omega), toInt_ofNat32 hi (by omega)]
     simp
@@ -108,7 +106,20 @@ private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
     rw [bne_iff_ne, ← BitVec.toInt_ne, toInt_ofNat32 half (by omega)]
     change (half : Int) ≠ 1 ↔ half ≠ 1
     omega
-  refine ⟨nextLo, nextHi, hnextHi, hnextWidth, ?_⟩
+  have hinv : (0 < nextLo → SlotLe obj off nextLo indx) ∧
+      (nextHi < 256 → LtSlot obj off nextHi indx) := by
+    dsimp only [nextLo, nextHi]
+    by_cases hc : takeUpper = true
+    · simp only [ite_eq_left hc]
+      refine ⟨fun _ w hw => ?_, hupper⟩
+      rw [show w = v from Option.some.inj (hw.symm.trans hv)]
+      exact hc
+    · simp only [ite_eq_right hc]
+      refine ⟨hlower, fun _ w hw => ?_⟩
+      rw [show w = v from Option.some.inj (hw.symm.trans hv), BitVec.slt_iff_toInt_lt]
+      rw [show takeUpper = v.sle indx from rfl, BitVec.sle_iff_toInt_le] at hc
+      omega
+  refine ⟨nextLo, nextHi, hnextHi, hnextWidth, hinv.1, hinv.2, ?_⟩
   simp only [bb4, run_bind, run_add_nsw hadd, BitVec.ofNat_add_ofNat,
     run_ashr (show (1 : BitVec 32).toNat < 32 by decide), ashr_half (lo + hi) (by omega),
     hmid, bits_simp, Bits.run_index, hindex, gep_cftab h mid (by omega), hload,
@@ -117,29 +128,51 @@ private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
   by_cases he : half = 1 <;> simp [he] <;> rfl
 
 /-- From a loop head of width `2 ^ (rounds + 1)`, the search takes `rounds + 1`
-iterations and one return block. Its fully defined result is below 256. -/
+iterations and one return block. Its fully defined result is below 256 and keeps the
+invariant of the endpoints. -/
 private theorem run_loop (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
     (h : CftabAt m b off obj) (indx : BitVec 32) (rounds lo hi : Nat)
-    (hhi : hi ≤ 256) (hwidth : hi = lo + 2 ^ (rounds + 1)) :
-    ∃ r : Nat, r < 256 ∧ ∀ fuel,
+    (hhi : hi ≤ 256) (hwidth : hi = lo + 2 ^ (rounds + 1))
+    (hlower : 0 < lo → SlotLe obj off lo indx) (hupper : hi < 256 → LtSlot obj off hi indx) :
+    ∃ r : Nat, r < 256 ∧
+      (0 < r → SlotLe obj off r indx) ∧ (r < 255 → LtSlot obj off (r + 1) indx) ∧ ∀ fuel,
       (Step.run (step E) (fuel + rounds + 1 + 1)
         (.bb4 (BitVec.ofNat 32 lo) (BitVec.ofNat 32 hi) indx (.mem b off))).run m =
         .ok (Bits.ofBitVec (BitVec.ofNat 32 r), m) := by
   induction rounds generalizing lo hi with
   | zero =>
-    obtain ⟨nextLo, nextHi, hnextHi, hnextWidth, hblock⟩ :=
-      run_bb4 E h indx lo hi 1 hhi (by simpa using hwidth) (by decide)
-    refine ⟨nextLo, by omega, fun fuel => ?_⟩
+    obtain ⟨nextLo, nextHi, hnextHi, hnextWidth, hnextLower, hnextUpper, hblock⟩ :=
+      run_bb4 E h indx lo hi 1 hhi (by simpa using hwidth) (by decide) hlower hupper
+    refine ⟨nextLo, by omega, hnextLower,
+      fun hr => hnextWidth ▸ hnextUpper (by omega), fun fuel => ?_⟩
     simp only [Nat.add_zero, run_step_succ, step, hblock, ite_true, bb16, run_pure]
   | succ rounds ih =>
     have hp : 0 < 2 ^ (rounds + 1) := Nat.two_pow_pos _
     have hne : 2 ^ (rounds + 1) ≠ 1 := by rw [pow_succ]; omega
-    obtain ⟨nextLo, nextHi, hnextHi, hnextWidth, hblock⟩ :=
+    obtain ⟨nextLo, nextHi, hnextHi, hnextWidth, hnextLower, hnextUpper, hblock⟩ :=
       run_bb4 E h indx lo hi (2 ^ (rounds + 1)) hhi (by rw [hwidth, pow_succ]; omega) hp
-    obtain ⟨r, hr, hrun⟩ := ih nextLo nextHi hnextHi hnextWidth
-    refine ⟨r, hr, fun fuel => ?_⟩
+        hlower hupper
+    obtain ⟨r, hr, hle, hlt, hrun⟩ :=
+      ih nextLo nextHi hnextHi hnextWidth hnextLower hnextUpper
+    refine ⟨r, hr, hle, hlt, fun fuel => ?_⟩
     rw [Nat.add_succ fuel rounds, run_step_succ]
     simpa only [step, hblock, hne, ite_false] using hrun fuel
+
+/-- The fuel the run needs: the initial jump, eight search blocks and the return block. -/
+def fuelBound : Nat := 10
+
+/-- The whole run, from the interval `[0, 256]`, with the invariant of its result. -/
+private theorem run_lifted (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
+    (h : CftabAt m b off obj) (indx : BitVec 32) :
+    ∃ r : Nat, r < 256 ∧
+      (0 < r → SlotLe obj off r indx) ∧ (r < 255 → LtSlot obj off (r + 1) indx) ∧ ∀ fuel,
+      (lifted E (fuel + 10) indx (.mem b off)).run m =
+        .ok (Bits.ofBitVec (BitVec.ofNat 32 r), m) := by
+  obtain ⟨r, hr, hle, hlt, hrun⟩ := run_loop E h indx 7 0 256 (by decide) (by decide)
+    (fun h0 => absurd h0 (by decide)) (fun h256 => absurd h256 (by decide))
+  refine ⟨r, hr, hle, hlt, fun fuel => ?_⟩
+  rw [show fuel + 10 = fuel + 7 + 1 + 1 + 1 by omega, lifted, run_step_succ]
+  exact hrun fuel
 
 /-- Eight search blocks, the initial jump, and the return suffice with a readable table.
 The result is fully defined and in `[0, 256)`, and the memory is unchanged. -/
@@ -148,10 +181,8 @@ theorem BZ2_indexIntoF_returns (E : Env) (m : Mem) (indx : BitVec 32)
     ∃ r : Nat, r < 256 ∧ ∀ fuel,
       (lifted E (fuel + 10) indx (.mem b off)).run m =
         .ok (Bits.ofBitVec (BitVec.ofNat 32 r), m) := by
-  obtain ⟨r, hr, hrun⟩ := run_loop E h indx 7 0 256 (by decide) (by decide)
-  refine ⟨r, hr, fun fuel => ?_⟩
-  rw [show fuel + 10 = fuel + 7 + 1 + 1 + 1 by omega, lifted, run_step_succ]
-  exact hrun fuel
+  obtain ⟨r, hr, _, _, hrun⟩ := run_lifted E h indx
+  exact ⟨r, hr, hrun⟩
 
 /-- The lifted binary search returns without UB when given a defined index and readable table. -/
 theorem BZ2_indexIntoF_safe (E : Env) (m : Mem) (indx : BitVec 32)
@@ -159,5 +190,15 @@ theorem BZ2_indexIntoF_safe (E : Env) (m : Mem) (indx : BitVec 32)
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) indx (.mem b off)).run m = .ok (r, m') := by
   obtain ⟨r, _, hrun⟩ := BZ2_indexIntoF_returns E m indx b off obj hs h
   exact ⟨10, fun fuel => ⟨Bits.ofBitVec (BitVec.ofNat 32 r), m, hrun fuel⟩⟩
+
+/-- `entry`, as `Env.call` runs it, meets `Spec` (`Spec.lean`) with at least `fuelBound` fuel,
+in any `Env`. -/
+theorem entry_spec (E : Env) (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec E (entry E fuel) := by
+  intro m indx b off obj _hs h
+  obtain ⟨r, hr, hle, hlt, hrun⟩ := run_lifted E h indx
+  have e := hrun (fuel - 10)
+  rw [show fuel - 10 + 10 = fuel by unfold fuelBound at hfuel; omega] at e
+  refine ⟨r, hr, ?_, hle, hlt⟩
+  simp only [entry, Val.asInt, Val.asPtr, ↓reduceDIte, pure_bind, run_bind, e, run_pure]
 
 end Bzip2.Bridge.Fn.BZ2_indexIntoF

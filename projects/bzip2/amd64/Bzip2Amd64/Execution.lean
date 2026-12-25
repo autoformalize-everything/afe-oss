@@ -20,7 +20,7 @@ structure Context where
   i : Nat
   k : State
 
-/-- Kernel and memory conditions for running uninterrupted user code with paging. -/
+/-- Kernel and memory conditions for running user code with paging. -/
 structure Sound (c : Context) : Prop where
   valid : c.f.Valid
   stable : ∀ a, c.f.stable a
@@ -36,11 +36,48 @@ structure Matches (u : UserRegs) (a : IntRegs) (v : UserRegs) : Prop where
   mxcsr : v.mxcsr = u.mxcsr
   control : v.x87.control = u.x87.control
 
+/-- Restrict new stores, without restricting the caller's buffered stores. -/
+def guarded (f : Footprint) (F : Contents → Prop) : Footprint :=
+  { f with writable := fun a => f.writable a ∧ ∀ m b, F m → F (m.set a b) }
+
+private theorem writing {f F m} {bytes : Bytes} (frame : F m)
+    (writes : (guarded f F).Writes bytes.loc) : F (m.write bytes) := by
+  induction bytes generalizing m with
+  | nil => exact frame
+  | cons b bs ih =>
+    have pair := List.forall_mem_cons.1 writes
+    exact ih (pair.1.2 _ _ frame) pair.2
+
+/-- Preserve the frame at each request, even within a multi-store instruction. -/
+private theorem guard_request {h space f F} {x : InstrState} {q : Req}
+    {Q : q.Ans → InstrState → Prop} (frame : F x.mem)
+    (wp : ReqWp h space (guarded f F) x q Q) :
+    ReqWp h space f x q (fun a y => F y.mem ∧ Q a y) := by
+  cases q
+  case store =>
+    exact ⟨fun a mem => (wp.1 a mem).1, writing frame wp.1, wp.2⟩
+  case rmw =>
+    refine ⟨fun a mem => (wp.1 a mem).1, fun m same =>
+      ⟨writing (f := f) frame ?_, wp.2 m same⟩⟩
+    rw [Loc.place_loc]
+    exact wp.1
+  case translate =>
+    exact ⟨⟨frame, wp.1⟩, fun cause => ⟨frame, wp.2.1 cause⟩,
+      fun a e => ⟨frame, wp.2.2 a e⟩⟩
+  case load =>
+    exact wp.imp (.imp_right fun k m same => ⟨frame, k m same⟩) fun k v => ⟨frame, k v⟩
+  case any | choice => exact fun a b => ⟨frame, wp a b⟩
+  case fetch => exact ⟨wp.1, frame, wp.2⟩
+  case fence | persist => exact ⟨frame, wp⟩
+  case platform => exact PlatformWp.mono wp fun _ ok => ⟨frame, ok⟩
+  all_goals exact fun a => ⟨frame, wp a⟩
+
 /-- Obligations inside a single instruction, including any retries. -/
 structure Job extends Context where
   u : UserRegs
   a : IntRegs
   m : Contents
+  F : Contents → Prop
   Q : IntRegs → Contents → Prop
 
 namespace Job
@@ -70,7 +107,6 @@ theorem retry (good : Sound p.toContext) (ok : Matches p.u p.a v) {la acc cause}
   simp only [KernelProg.bind, mapped, ↓reduceIte]
   exact resume good ok
 
-
 /-- The commit is in user mode and meets the continuation. -/
 def Done (b : Regs) (y : InstrState) : Prop :=
   b.inUserMode = true ∧ PrivilegedUnchanged y.saved b ∧
@@ -85,13 +121,13 @@ def Retry (e : Exception) (y : InstrState) : Prop :=
 def Active (m : Contents) : Thread interface State → Prop
   | .absent => False
   | .ready u => m = p.m ∧ Matches p.u p.a u
-  | .running r d t => Wp p.h p.k.space p.f p.Done p.Retry t ⟨r, m, d⟩
+  | .running r d t => Wp p.h p.k.space (guarded p.f p.F) p.Done p.Retry t ⟨r, m, d⟩
   | .inKernel pins t => m = p.m ∧ pins = .empty ∧ p.Resume t
 
 /-- An instruction cycle meets its obligations on every core. -/
-def One : Prop :=
+def One (p : Job) : Prop :=
   ∀ j r, Ordinary p.h r → Matches p.u p.a r.user →
-    Wp p.h p.k.space p.f p.Done p.Retry (x86Isa (p.h.cfg.cpu j) r .instruction)
+    Wp p.h p.k.space (guarded p.f p.F) p.Done p.Retry (x86Isa (p.h.cfg.cpu j) r .instruction)
       ⟨r, p.m, false⟩
 
 end Job
@@ -103,11 +139,15 @@ structure Here (c : Context) (s : UserMachine interface State) (m : Contents) : 
   running : s.status = none
   mem : Sees c.f s.mem (.thread c.i) m
 
+theorem Here.view_eq {c s m} (here : Here c s m) (good : Sound c) : s.memView c.i = m :=
+  Table.ext _ _ fun a => here.mem.same a (good.stable a)
+
 namespace Job
 variable (p : Job) (s : UserMachine interface State)
 
 /-- The invariant before commit. -/
 structure Holds (m : Contents) : Prop extends Here p.toContext s m where
+  frame : p.F m
   active : p.Active m (s.threads.get p.i)
 
 /-- End of this cycle, at a ready state. -/
@@ -147,9 +187,10 @@ theorem change {a mem seen} (sees : Sees p.f mem (.thread p.i) seen) :
     rw [UserMachine.setThread, Threads.get_set', ite_eq_right other, inv.others j other],
     inv.kernel, inv.running, sees⟩
 
-theorem set {a mem seen} (sees : Sees p.f mem (.thread p.i) seen) (active : p.Active seen a) :
+theorem set {a mem seen} (frame : p.F seen) (sees : Sees p.f mem (.thread p.i) seen)
+    (active : p.Active seen a) :
     ∃ n, p.Holds { s.setThread p.i a with mem } n :=
-  ⟨_, inv.change sees, by
+  ⟨_, inv.change sees, frame, by
     rw [UserMachine.setThread, Threads.get_set', ite_eq_left rfl]
     exact active⟩
 
@@ -163,18 +204,18 @@ theorem kernel_step {pins rest} (inside : s.threads.get p.i = .inKernel pins res
   cases res with
   | done ok =>
     cases work
-    exact ⟨rfl, inv.set inv.mem ⟨same, ok⟩⟩
+    exact ⟨rfl, inv.set inv.frame inv.mem ⟨same, ok⟩⟩
   | read rest =>
     cases work with
     | answer a =>
       cases a
       rw [← inv.kernel] at rest
-      exact ⟨rfl, inv.set inv.mem ⟨same, rfl, rest⟩⟩
+      exact ⟨rfl, inv.set inv.frame inv.mem ⟨same, rfl, rest⟩⟩
   | choose rest =>
     cases work with
     | answer a =>
       cases a
-      exact ⟨rfl, inv.set inv.mem ⟨same, rfl, rest _⟩⟩
+      exact ⟨rfl, inv.set inv.frame inv.mem ⟨same, rfl, rest _⟩⟩
 
 theorem user_step {old new l mem} (good : Sound p.toContext) (one : p.One)
     (now : s.threads.get p.i = old)
@@ -184,25 +225,26 @@ theorem user_step {old new l mem} (good : Sound p.toContext) (one : p.One)
   cases step with
   | start j mode hidden =>
     obtain ⟨rfl, ok⟩ := h
-    exact ⟨rfl, inv.set inv.mem (one j _ ⟨ok.plain, mode.1, hidden⟩ ok)⟩
+    exact ⟨rfl, inv.set inv.frame inv.mem (one j _ ⟨ok.plain, mode.1, hidden⟩ ok)⟩
   | answer answer =>
     obtain ⟨_, wp⟩ := h
     have space : s.space linux = p.k.space := congrArg State.space inv.kernel
+    have wp := guard_request inv.frame wp
     rw [← space] at wp
     have ⟨_, sees, rest⟩ :=
       wp.answer good.valid inv.mem (fun j => (inv.empty j).1) answer
     rw [space] at rest
-    exact ⟨rfl, inv.set sees rest⟩
+    exact ⟨rfl, inv.set rest.1 sees rest.2⟩
   | @sample _ _ x => cases x <;> exact h.2.elim
-  | pageFault cause => exact ⟨rfl, inv.set inv.mem (h.2.2.1 cause)⟩
+  | pageFault cause => exact ⟨rfl, inv.set inv.frame inv.mem (h.2.2.1 cause)⟩
   | commit user =>
     exact ⟨rfl, rfl, _, _, inv.change inv.mem, s.get_set .., h.2.2⟩
   | syscall entered => cases h.1.symm.trans entered
   | fault => cases h.1
   | delayedFault =>
     obtain ⟨_, ok, same, _, _, _, rfl, mapped⟩ := h
-    exact ⟨rfl, inv.set inv.mem ⟨same, rfl, retry good ok mapped⟩⟩
-  | interrupt => exact ⟨rfl, inv.set inv.mem ⟨h.1, rfl, resume good h.2⟩⟩
+    exact ⟨rfl, inv.set inv.frame inv.mem ⟨same, rfl, retry good ok mapped⟩⟩
+  | interrupt => exact ⟨rfl, inv.set inv.frame inv.mem ⟨h.1, rfl, resume good h.2⟩⟩
   | signal due =>
     rw [inv.kernel, good.calm] at due
     cases due
@@ -311,7 +353,8 @@ theorem Job.advance {r : Run x86Isa p.h linux W start}
     (good : Sound p.toContext) (quiet : W.Passive) (one : p.One) (fair : r.Fair)
     {t} (now : p.Holds (r.state t).machine m) :
     ∃ u, t ≤ u ∧ (r.label u).activity = .commit p.i ∧
-      (∀ j, t ≤ j → j ≤ u → Safe W p.toContext (r.state j)) ∧
+      (∀ j, t ≤ j → j ≤ u → Safe W p.toContext (r.state j) ∧
+        p.F ((r.state j).memView p.i)) ∧
       (∀ j, t ≤ j → j < u → (r.label j).activity ≠ .commit p.i) ∧
       p.Finished (r.state (u + 1)).machine := by
   obtain ⟨v, later, turn⟩ := fair.runs p.i t
@@ -323,7 +366,7 @@ theorem Job.advance {r : Run x86Isa p.h linux W start}
       refine ⟨t, Nat.le_refl _, eq, ?_, by intros; omega, step.2⟩
       intro j a b
       rw [Nat.le_antisymm b a]
-      exact now.safe good quiet
+      exact ⟨now.safe good quiet, (now.toHere.view_eq good) ▸ now.frame⟩
     have next : ∃ n, p.Holds (r.state (t + 1)).machine n := by
       cases label : (r.label t).activity <;> rw [label] at step <;> try exact step
       exact absurd (label.trans (congrArg _ step.1)) eq
@@ -340,7 +383,7 @@ theorem Job.advance {r : Run x86Isa p.h linux W start}
   refine ⟨u, by omega, commit, ?_, ?_, done⟩
   · intro j a b
     rcases Nat.eq_or_lt_of_le a with rfl | h
-    · exact now.safe good quiet
+    · exact ⟨now.safe good quiet, (now.toHere.view_eq good) ▸ now.frame⟩
     · exact safe j h b
   · intro j a b
     rcases Nat.eq_or_lt_of_le a with rfl | h

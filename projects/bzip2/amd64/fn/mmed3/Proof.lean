@@ -31,32 +31,12 @@ private theorem smaller (x y : Nat) : (if x < y then x else y) = min x y := by
 variable {c : Context} {m : Contents} {a b : IntRegs} {target : U64}
   {F : Contents → Prop} {Q : IntRegs → Contents → Prop} {n : Nat}
 
-private theorem step (i : Nat) (hi : i < lines.length)
-    (insn : lines[i].insn ≠ .move .nop)
-    (call : Called c lines a m target) (frame : F m)
-    (ip : b.rip = Bits.ofNat 64 (a.rip.toNat + lines[i].offset))
-    (run : ∀ (s : WpEnv) (saved : Regs) (d : Bool), Plain saved.user →
-      s.Restarts ⟨saved, m, d⟩ → s.space = c.k.space → s.footprint = c.f →
-      s.Computes lines[i].insn
-        { b with rip := Bits.ofNat 64 (a.rip.toNat + lines[i].offset + lines[i].bytes.length) }
-        ⟨saved, m, d⟩ (Path c F Q n)) :
-    Path c F Q (n + 1) b m := by
-  have mem := List.getElem_mem hi
-  have dec := ok.decodes _ mem
-  rw [Line.Certified] at dec
-  have low := call.loaded.low _ mem
-  refine ⟨frame, .inr (call.loaded.cycle mem (dec.resolve_right fun h => insn h.1) ?_ ?_)⟩
-  · rw [ip]
-    exact Nat.mod_eq_of_lt (by omega)
-  · rintro s ⟨r, _, d⟩ plain restarts space foot rfl
-    exact run s r d plain restarts space foot
-
 private theorem finish (call : Called c lines a m target) (frame : F m)
     (ip : b.rip = Bits.ofNat 64 (a.rip.toNat + 27))
     (sp : b.gpr.get .rsp = a.gpr.get .rsp)
     (q : Q { b.set .rsp (a.gpr.get .rsp + 8#64) with rip := target } m) :
     Path c F Q (n + 1) b m := by
-  refine step 10 (by decide) (by decide) call frame ip ?_
+  refine Path.step ok 10 (by decide) (by decide) call frame ip ?_
   intro s saved d plain restarts space foot
   have aligned := call.aligned
   refine ret (target := target) plain restarts ?_ ?_ ?_ call.target ?_
@@ -65,7 +45,7 @@ private theorem finish (call : Called c lines a m target) (frame : F m)
     omega
   · exact sp ▸ call.low
   · rw [space, foot]
-    exact sp ▸ call.slot
+    exact sp ▸ ⟨call.slot.byte⟩
   · have done : Q { b.set .rsp (b.gpr.get .rsp + 8#64) with rip := target } m := sp ▸ q
     cases n
     · exact ⟨frame, done⟩
@@ -86,23 +66,23 @@ private theorem execute (call : Called c lines a m target) (frame : F m)
       (byte (b.gpr.get .rax)).toNat = oracle_med3% (byte (a.gpr.get .rdi)).toNat
         (byte (a.gpr.get .rsi)).toNat (byte (a.gpr.get .rdx)).toNat → Q b m) :
     Path c F Q 11 a m := by
-  refine step 0 (by decide) (by decide) call frame
+  refine Path.step ok 0 (by decide) (by decide) call frame
     (by change a.rip = BitVec.ofNat 64 a.rip.toNat; simp) ?_
   intro s r d _ _ _ _
   refine cmp8 ?_
-  refine step 1 (by decide) (by decide) call frame rfl ?_
+  refine Path.step ok 1 (by decide) (by decide) call frame rfl ?_
   intro s r d _ _ _ _
   refine mov32 ?_
-  refine step 2 (by decide) (by decide) call frame rfl ?_
+  refine Path.step ok 2 (by decide) (by decide) call frame rfl ?_
   intro s r d _ _ _ _
   refine cmov32 ?_
-  refine step 3 (by decide) (by decide) call frame rfl ?_
+  refine Path.step ok 3 (by decide) (by decide) call frame rfl ?_
   intro s r d _ _ _ _
   refine cmov32 ?_
-  refine step 4 (by decide) (by decide) call frame rfl ?_
+  refine Path.step ok 4 (by decide) (by decide) call frame rfl ?_
   intro s r d _ _ _ _
   refine cmp8 ?_
-  refine step 5 (by decide) (by decide) call frame rfl ?_
+  refine Path.step ok 5 (by decide) (by decide) call frame rfl ?_
   intro s r d _ _ _ _
   refine .jcc (small call) (fun taken => ?_) (fun skipped => ?_)
   · refine finish call frame ?_ rfl (returns _ rfl rfl ?_ rfl ?_)
@@ -114,16 +94,16 @@ private theorem execute (call : Called c lines a m target) (frame : F m)
         apply_ite byte, apply_ite (Bits.toNat (n := 8)),
         median, larger] at taken ⊢
       omega
-  · refine step 6 (by decide) (by decide) call frame rfl ?_
+  · refine Path.step ok 6 (by decide) (by decide) call frame rfl ?_
     intro s r d _ _ _ _
     refine movzx ?_
-    refine step 7 (by decide) (by decide) call frame rfl ?_
+    refine Path.step ok 7 (by decide) (by decide) call frame rfl ?_
     intro s r d _ _ _ _
     refine movzx ?_
-    refine step 8 (by decide) (by decide) call frame rfl ?_
+    refine Path.step ok 8 (by decide) (by decide) call frame rfl ?_
     intro s r d _ _ _ _
     refine cmp8 ?_
-    refine step 9 (by decide) (by decide) call frame rfl ?_
+    refine Path.step ok 9 (by decide) (by decide) call frame rfl ?_
     intro s r d _ _ _ _
     refine cmov32 ?_
     refine finish call frame rfl rfl (returns _ rfl rfl ?_ rfl ?_)

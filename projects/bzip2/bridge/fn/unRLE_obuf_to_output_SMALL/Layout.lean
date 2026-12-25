@@ -38,14 +38,15 @@ This module describes the memory during the call:
   and of the `bz_stream`, from their values (`DSv`, `ZSv`);
 * `cur m L ds zs out`: the memory `m` with the `DState`'s fields `ds`, the `bz_stream`'s fields
   `zs`, and the bytes `out` written from `next_out` as the call found it. These ranges,
-  `ll16` and `ll4` can all be in the same allocation. We select the new value of each byte by range so a
-  store never restores an earlier version of a neighbouring range. The stream view spans
-  offsets 24 through 43, so output may occupy other bytes of the stream object. An empty
+  `ll16` and `ll4` can all be in the same allocation. We select the new value of each byte by
+  range so a store never restores an earlier version of a neighbouring range. The stream view
+  spans offsets 24 through 43, so output may occupy other bytes of the stream object. An empty
   output range permits the original `next_out` value without requiring a destination object.
 * `LayOk`: what the proof assumes of the objects, apart from what the fields hold;
 * `LL`: what `ll16`, `ll4` and `cftab` hold, and how they give the Oracle's `tt`: entry `i`'s
   byte is the bucket of `cftab` that `i` falls in (what `BZ2_indexIntoF` finds) and its link is
-  `ll16[i] | ll4[i] << 16` (`GET_LL`, `bzlib_private.h:464-473`).
+  `ll16[i] | ll4[i] << 16` (`GET_LL`,
+  `bzlib_private.h:464-473`).
 
 Then each operation the lifted code performs is stated as a rewrite of `cur` without side
 conditions (`gep_s`, `load_len_r`, `store_crc_f`, ...), as round 0's proof does (`RECIPES.md`,
@@ -286,9 +287,9 @@ theorem cur_read_z (h : LayOk glob m L) (ds zs : List (Nat × List Byte)) (out :
 `GET_LL4(i)` (`bzlib_private.h:464-465`) reads it. The other nibble may be undefined: for an odd
 `nblock` the decoder leaves the high nibble of the last byte as `malloc` gave it
 (`SET_LL4`, `bzlib_private.h:458-462`). -/
-def Nibble (i : Nat) (b : Byte) (x : Nat) : Prop :=
-  ∃ v d : BitVec 8, b.bits = some (v, d) ∧ (d.toNat >>> (4 * (i % 2))) % 16 = 15 ∧
-    (v.toNat >>> (4 * (i % 2))) % 16 = x
+def Nibble (i : Nat) (b : Byte) (x : BitVec 8) : Prop :=
+  ∃ v d : BitVec 8, b.bits = some (v, d) ∧ (d >>> (4 * (i % 2))) &&& 15 = 15 ∧
+    (v >>> (4 * (i % 2))) &&& 15 = x
 
 /-- The small-mode tables and the Oracle's `tt` (`decompress.c:532-561`): `cftab` holds the
 cumulative counts `c 0 ≤ ... ≤ c 256 ≤ nb`, entry `i < nb` falls in the bucket of its byte
@@ -300,9 +301,11 @@ structure LL (L : Lay) (tt : Array UInt32) (nb : Nat) (c : Nat → Nat) : Prop w
   q_size : L.qo + (nb + 1) / 2 ≤ L.oq.bytes.size
   links : ∀ i < nb, (tt[i]! >>> 8).toNat < nb
   l_entries : ∀ i < nb, readBytes L.oll.bytes (L.lo + 2 * i) 2 =
-    encode 16 (BitVec.ofNat 16 ((tt[i]! >>> 8).toNat % 65536))
-  q_entries : ∀ i < nb, Nibble i L.oq.bytes[L.qo + i / 2]! ((tt[i]! >>> 8).toNat / 65536)
-  c_words : ∀ j ≤ 256, readBytes L.os.bytes (L.so + 1096 + 4 * j) 4 = encode 32 (BitVec.ofNat 32 (c j))
+    encode 16 ((tt[i]! >>> 8).toBitVec.setWidth 16)
+  q_entries : ∀ i < nb,
+    Nibble i L.oq.bytes[L.qo + i / 2]! (((tt[i]! >>> 8).toBitVec >>> 16).setWidth 8)
+  c_words : ∀ j ≤ 256,
+    readBytes L.os.bytes (L.so + 1096 + 4 * j) 4 = encode 32 (BitVec.ofNat 32 (c j))
   c_mono : ∀ j < 256, c j ≤ c (j + 1)
   c_top : c 256 ≤ nb
   bucket : ∀ i < nb, c (tt[i]! &&& 0xff).toNat ≤ i ∧ i < c ((tt[i]! &&& 0xff).toNat + 1)
@@ -703,7 +706,8 @@ theorem gep_ll4 (h : LayOk glob m L) {nb : Nat} (t : Nat) (ht : L.qo + t / 2 < L
 theorem load_ll4 (h : LayOk glob m L) {nb : Nat} (t : Nat) (hi : t < nb)
     (ht : L.qo + t / 2 < L.oq.bytes.size) {v d : BitVec 8}
     (hv : (L.oq.bytes[L.qo + t / 2]!).bits = some (v, d)) (X : Mem) (hX : TableView X L nb) :
-    ∃ tag, (load 8 (.mem L.qb ((L.qo + t / 2 : Nat) : Int)) 1).run X = .ok (⟨v, d, tag⟩, X) := by
+    ∃ tag, (load 8 (.mem L.qb ((L.qo + t / 2 : Nat) : Int)) 1).run X =
+      .ok (⟨v, d, tag⟩, X) := by
   obtain ⟨_, ⟨a, ha, hs, he⟩⟩ := hX
   have hr : readBytes a (L.qo + t / 2) 1 = [L.oq.bytes[L.qo + t / 2]!] := by
     rw [readBytes_eq _ _ _ (by omega), ← he t hi]

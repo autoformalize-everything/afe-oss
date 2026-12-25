@@ -1,8 +1,61 @@
 function = "BZ2_decompress"
 level = "L0"
-theorems = []
+stack = 16
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "BZ2_decompress_stack (the only theorem): StackRoom E m 16, room for the 16 bytes the layout reserves for the function's one stack object, pos (UChar pos[BZ_N_GROUPS], decompress.c:310).",
+  "BZ2_decompress_stack: Env.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"BZ2_hbCreateDecodeTables\", 0), (\"BZ2_indexIntoF\", 0), (\"makeMaps_d\", 0), (\"fprintf\", 0), (\"*\", 0)]. The library callees' calls fit in the bounds their records give (0 each), fprintf (external) fits in 0, and the bzalloc calls through strm->bzalloc fit in 0 (callInd; BZALLOC, bzlib_private.h:102, at decompress.c:212-218). Nothing is assumed of the arguments, the memory or the fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean."
+blocked = '''
+L1 is not proved. Nothing in the toolchain is missing:
+- all 470 blocks are lifted and build (Lifted.lean, about 45 s);
+- the stack proof steps through every one of them (Stack.lean, one lemma per block).
+What is missing is the safety-and-termination proof itself. This attempt did not write it, because it is large, for three reasons.
+
+(1) The function is resumable, so its precondition has to be an invariant of the DState that BZ2_bzDecompressInit and every earlier call leave. That invariant has not been written down.
+
+A call enters at any of the 41 states BZ_X_MAGIC_1..BZ_X_CCRC_4 (bzlib_private.h, values 10..50; any other state reaches AssertH 4001, decompress.c:614). It restores 24 locals from s->save_* (decompress.c:167-191) and uses them without checking them again. Examples:
+- At BZ_X_MTF_*, GET_MTF_VAL (decompress.c:74-101) indexes gLimit[zn], gBase[zn] and gPerm[...] through save_gLimit/gBase/gPerm. These must point at s->limit/base/perm[gSel] with gSel < nGroups <= 6. It also reads s->selector[groupNo] with groupNo < nSelectors.
+- The MTF update (decompress.c:427-481) reads and writes s->mtfa[s->mtfbase[k] + ...]. It stays in bounds only while mtfbase[0..15] and mtfa[0..4095] keep the layout that the MTF init (decompress.c:364-376) builds.
+- s->tt[nblock] (s->ll16 in small mode; decompress.c:408-420 and 483-486) stays in bounds only if the object allocated at decompress.c:212-218, in an earlier call, holds nblockMAX = 100000 * blockSize100k entries (decompress.c:358), with blockSize100k in 1..9.
+
+The Oracle's Machine.State (Bzip2.Oracle.Stream.Decompress.Parser) would carry this invariant at L2. For L1 it has to be stated over the bytes of the 64144-byte DState.
+
+(2) Each of the loops needs an invariant over the DState bytes and a fuel bound, through blocks whose labels carry up to 27 values. A call runs these loops (decompress.c:267-581):
+- the selector loops: nSelectors long, up to 32767 selectors read (decompress.c:291-320);
+- the coding loops: alphaSize x nGroups (decompress.c:323-335);
+- the MTF/RLE decode loop: nblock long (decompress.c:381-491);
+- the cftab/tt loops of the output stage: up to 900000 long (decompress.c:502-581).
+Termination of the decode loops rests on input consumption: every GET_BITS either consumes a byte or returns (decompress.c:43-66). The fuel bound is therefore a function of avail_in and of nblockMAX, not a constant.
+
+(3) The bzalloc calls go through a function pointer (callInd). The precondition has to say what the callback returns, NULL or a fresh live writable object of the requested size, so that decompress.c:216/219 and the later stores are covered.
+
+Beyond L1:
+- L2 is the refinement of Bzip2.Oracle.Stream.Decompress.Parser.run (trial/oracle-map.tsv, "part"), with DState + save_* mapped to Machine.State.
+- L3 would use the Specs of BZ2_hbCreateDecodeTables (L4), makeMaps_d and BZ2_bz__AssertH__fail (L1, no Oracle function; each has fn/<g>/Spec.lean). BZ2_indexIntoF (L1) has no fn/BZ2_indexIntoF/Spec.lean yet, so its task would have to export one first.
+'''
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean.
+
+Stack.lean proves BZ2_decompress_stack, the stack bound of 16 bytes. The function has one alloca, [6 x i8] in the entry block: decompress.c:310's UChar pos[BZ_N_GROUPS], which clang hoists there. Mem.reserve 6 = 16, and every callee's bound is 0. The proof has four parts:
+- bb_grows: the entry block grows the stack by 16.
+- neutral_<block>: each of the other 469 blocks is StackNeutral, one generated lemma per block, because a single theorem over all of them ran out of the default heartbeats. The nine blocks that make a call (bb749, bb786, bb1248, bb2046, bb2611, bb3672, bb3873, bb3948, bb4780) use stack_neutral_calls hc; the others use stack_neutral.
+- step_neutral: no block jumps back to the entry block.
+- StackGrows.of_frame: the frame gives the 16 bytes back.
+A cold build of Stack.lean takes about 2.5 minutes.
+
+Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ". The DState is 64144 bytes (sizeof(DState); its last field, save_gPerm, is at 64136).
+- The run returns BZ_OK at BZ_X_MAGIC_3 with the two bytes consumed: next_in advanced, avail_in 0, total_in_lo32 2.
+- pos is left as a dead 6-byte stack object.
+- With exactly 16 bytes of room the run returns. With 16 bytes less it stops with Stop.stack at the entry block's alloca, so the bound is tight.
+
+terminates is not set: no theorem here shows that the function returns.
+'''
+followups = [
+  "Setup: a generator in bridge/tools/ for the per-block StackNeutral lemmas of Stack.lean (one lemma per block, with hc only for the blocks that call). A 470-block function needs this pattern to stay under the default heartbeats, and sendMTFValues and mainSort would need it too.",
+  "BZ2_indexIntoF: export fn/BZ2_indexIntoF/Spec.lean (its L1 behaviour as a Spec), which BZ2_decompress's L3 would use at its two BZ_GET_SMALL calls.",
+]

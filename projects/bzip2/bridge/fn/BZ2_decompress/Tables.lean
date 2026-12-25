@@ -518,4 +518,42 @@ theorem mapping2_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [hone, mapping2_tail_one] at hrun
   exact hrun
 
+/-- A zero unary digit ends the selector index. The returned frame accounts for
+the bit-buffer write (`decompress.c:294-295`). -/
+theorem selector3_take_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32)) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (selector3Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2277 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+          x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+          x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+          x.alphaSize x.j x.i)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hzero, selector3_tail_zero] at hrun
+  exact hrun
+
+/-- A one unary digit enters the selector index increment and bounds check
+(`decompress.c:294-297`). -/
+theorem selector3_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32)) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (selector3Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2272 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+          x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+          x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+          x.alphaSize x.j x.i)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hone, selector3_tail_one] at hrun
+  exact hrun
+
 end Bzip2.Bridge.Fn.BZ2_decompress

@@ -2,8 +2,9 @@ import fn.BZ2_decompress.StateArm
 
 /-!
 The `GET_BITS` refill loops for the mapping bit, the selector fields and the code lengths
-(`decompress.c:276-331`). Each proof runs from a resumed label to the bit-taking block, or to
-the need-input exit. The rest of each arm starts at that bit-taking block.
+(`decompress.c:276-331`). Each refill proof runs from a resumed label to the bit-taking block,
+or to the need-input exit. The mapping2 and selector3 taking proofs consume their bit and reach
+the branch that follows it. The rest of each arm starts at those branches.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress
@@ -54,6 +55,37 @@ theorem selector3_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
           (if 1 ≤ (fill { s with pc := .selector3 } 1).bsLive then
             selector3Take L x else exitBlock L x 0)).run m' := by
   exact label_bits (selector3_set E L x) (selector3_loop E L x) hinv hrep (by omega)
+
+private def selector3Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  let c := Bits.eq ((v.setWidth 8).setWidth 32) (Bits.ofBitVec (0 : BitVec 32))
+  if (← c.branch) then
+    pure (.jump (.g0 (.bb2277 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+      x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+      x.alphaSize x.j x.i)))
+  else
+    pure (.jump (.g0 (.bb2272 L.dp L.pp x.t x.EOB x.groupNo x.groupPos
+      x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+      x.alphaSize x.j x.i)))
+
+/-- The lifted `selector3` taking block consumes the unary bit and branches to
+its zero or one continuation (`decompress.c:294-297`). -/
+theorem selector3_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (selector3Take L x)).run m' =
+        (selector3Tail L x (Bits.ofBitVec (gbValue f 1).toBitVec)).run m'' := by
+  have hstep : step E (selector3Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 1) 1 (selector3Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 1) (mask := 1)
+      (selector3Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
 
 private def selector1Head (L : Layout) (x : Locals) : Label :=
   .g0 (.bb2057 L.dp L.pp x.t x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.alphaSize x.j x.i)
@@ -203,6 +235,37 @@ theorem mapping2_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
             mapping2Take L x else exitBlock L x 0)).run m' := by
   exact label_bits (mapping2_set E L x) (mapping2_loop E L x) hinv hrep (by omega)
 
+private def mapping2Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  let c := Bits.eq ((v.setWidth 8).setWidth 32) (Bits.ofBitVec (1 : BitVec 32))
+  if (← c.branch) then
+    pure (.jump (.g0 (.bb2033 L.dp L.pp x.t x.alphaSize x.nGroups
+      x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+      x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+      x.gLimit x.gBase x.gPerm x.j x.i)))
+  else
+    pure (.jump (.g0 (.bb2040 L.dp L.pp x.t x.alphaSize x.nGroups
+      x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+      x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+      x.gLimit x.gBase x.gPerm x.j x.i)))
+
+/-- The lifted `mapping2` taking block consumes the mapping bit and branches
+according to whether it marks this byte as used (`decompress.c:279-280`). -/
+theorem mapping2_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .mapping2 x s f m m') (hbits : 1 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (mapping2Take L x)).run m' =
+        (mapping2Tail L x (Bits.ofBitVec (gbValue f 1).toBitVec)).run m'' := by
+  have hstep : step E (mapping2Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 1) 1 (mapping2Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 1) (mask := 1)
+      (mapping2Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
+
 private def coding1Head (L : Layout) (x : Locals) : Label :=
   .g1 (.bb2335 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
     x.es x.N x.zt x.zn x.zvec x.zj x.gSel
@@ -327,4 +390,3 @@ theorem coding3_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
 
 
 end Bzip2.Bridge.Fn.BZ2_decompress
-

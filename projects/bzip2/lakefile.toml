@@ -98,3 +98,13 @@ name = "Bzip2Bridge"
 srcDir = "bridge"
 roots = ["Bzip2.Bridge.Semantics"]
 globs = ["Bzip2.Bridge.+", "fn.*"]
+
+# C-callable entry points of the lifted library, for the bridge's fuzz harnesses
+# (bridge/fuzz/ffi/). Not a default target: bridge/fuzz/build.sh builds its archive, and the
+# objects of the lifted modules it calls.
+[[lean_lib]]
+name = "Bzip2BridgeFfi"
+srcDir = "bridge/fuzz/ffi"
+roots = ["Bzip2.BridgeFfi"]
+globs = ["Bzip2.BridgeFfi"]
+defaultFacets = ["static"]

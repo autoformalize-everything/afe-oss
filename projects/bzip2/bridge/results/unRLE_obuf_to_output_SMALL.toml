@@ -68,7 +68,7 @@ asks. Walk.lean proves one step of BZ_GET_SMALL against the Oracle's step, which
   so it is tt[tPos] & 0xff.
 * The link. GET_LL(tPos) = ll16[tPos] | GET_LL4(tPos) << 16 (`bzlib_private.h:464-473`). The
   semantics reads the ll4 byte with its mask of defined bits, and the shift ((i << 2) & 4)
-  selects the nibble that Nibble says is defined. nib_and and link_eq (bv_decide) show that the
+  selects the nibble that Nibble says is defined. nib_and and link_eq (bit by bit, kernel-checked) show that the
   result is tt[tPos] >> 8, as a fully defined 32-bit value.
 * The guard. The test tPos >= 100000 * blockSize100k (`bzlib_private.h:477`) never fires,
   because the links stay below nblock <= 100000 * bs.

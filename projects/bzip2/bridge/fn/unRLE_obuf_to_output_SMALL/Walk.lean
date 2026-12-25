@@ -64,7 +64,11 @@ theorem bucket_eq {c : Nat → Nat} (hc : ∀ j < 256, c j ≤ c (j + 1)) {a b i
 /-- The shift amount of `GET_LL4(i)`, `((i) << 2) & 0x4`, is `4 * (i % 2)`. -/
 theorem shift_amt (t : Nat) :
     (BitVec.ofNat 32 t <<< 2) &&& (4 : BitVec 32) = BitVec.ofNat 32 (4 * (t % 2)) := by
-  have e : ∀ y : BitVec 32, (y <<< 2) &&& (4 : BitVec 32) = (y &&& 1) <<< 2 := by intro y; bv_decide
+  have e : ∀ y : BitVec 32, (y <<< 2) &&& (4 : BitVec 32) = (y &&& 1) <<< 2 := by
+    intro y
+    ext i hi
+    simp only [BitVec.getElem_and, BitVec.getElem_shiftLeft]
+    interval_cases i <;> simp
   rw [e]
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_shiftLeft, BitVec.toNat_and, BitVec.toNat_ofNat]
@@ -83,6 +87,16 @@ theorem nib_and (v d x : BitVec 8) (tag : Tag) (s : Nat) (hs : s = 0 ∨ s = 4)
     (hd : (d >>> s) &&& 15 = 15) (hv : (v >>> s) &&& 15 = x) (X : Mem) :
     ∃ Z, (lshr (Bits.setWidth ⟨v, d, tag⟩ 32) (Bits.ofBitVec (BitVec.ofNat 32 s))).run X =
         .ok (Z, X) ∧ Z &&& Bits.ofBitVec 15 = Bits.ofBitVec (x.setWidth 32) := by
+  have hb : ∀ j < 4, d.getLsbD (s + j) = true := by
+    intro j hj
+    have := congrArg (fun z : BitVec 8 => z.getLsbD j) hd
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight] at this
+    interval_cases j <;> simpa using this
+  subst hv
+  have h0 := hb 0 (by omega)
+  have h1 := hb 1 (by omega)
+  have h2 := hb 2 (by omega)
+  have h3 := hb 3 (by omega)
   rcases hs with rfl | rfl
   all_goals
     simp only [lshr, Bits.defd, Bits.setWidth, Bits.ofBitVec]
@@ -91,14 +105,17 @@ theorem nib_and (v d x : BitVec 8) (tag : Tag) (s : Nat) (hs : s = 0 ∨ s = 4)
       BitVec.ushiftRight_zero, BitVec.reduceNot, BitVec.or_zero, BitVec.ofNat_eq_ofNat,
       Nat.reduceMod, Nat.reduceLeDiff, BitVec.reduceHShiftRight]
     split
-    · refine ⟨_, rfl, ?_⟩
+    all_goals
+      refine ⟨_, rfl, ?_⟩
       show Bits.and _ _ = _
       simp only [Bits.and, Bits.mk.injEq, and_true]
-      constructor <;> bv_decide
-    · refine ⟨_, rfl, ?_⟩
-      show Bits.and _ _ = _
-      simp only [Bits.and, Bits.mk.injEq, and_true]
-      constructor <;> bv_decide
+      constructor
+      all_goals
+        ext i hi
+        simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_not,
+          BitVec.getElem_ushiftRight, BitVec.getElem_setWidth, BitVec.getLsbD_and,
+          BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth]
+        interval_cases i <;> simp_all
 
 /-! ## The call and `GET_LL` -/
 
@@ -118,7 +135,16 @@ theorem link_eq (y : BitVec 32) (hy : y.toNat < 2 ^ 20) :
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
     omega
-  bv_decide
+  have hb : ∀ i (hi : i < 32), 20 ≤ i → y[i] = false := by
+    intro i hi h20
+    have := congrArg (fun z : BitVec 32 => z.getLsbD (i - 20)) h
+    simp only [BitVec.getLsbD_ushiftRight] at this
+    rw [show 20 + (i - 20) = i by omega] at this
+    simpa [BitVec.getLsbD_eq_getElem hi] using this
+  ext i hi
+  simp only [BitVec.getElem_or, BitVec.getElem_setWidth, BitVec.getElem_shiftLeft,
+    BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  interval_cases i <;> simp_all
 
 theorem byte_of_bucket (e : UInt32) :
     BitVec.ofNat 8 (e &&& 0xff).toNat = ((e &&& 0xff).toUInt8).toBitVec := by

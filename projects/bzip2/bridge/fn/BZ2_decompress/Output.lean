@@ -102,7 +102,7 @@ theorem OutW_Own (L : Layout) (s : PState) : ∀ b k, OutW L s b k → Own L s b
   · exact Or.inl h
   · exact Or.inr (Or.inr h)
 
-/-- The `DState` fields and regions that both output loops read (`bzlib.c:560-960`), and the
+/-- The `DState` fields and regions that both output loops read (`bzlib.c:536-804`), and the
 bounds on the walk's state. -/
 structure ExitState (L : Layout) (o : Output.State) (m : Mem) : Prop where
   dreg : Reg m L.db L.d 64144
@@ -176,8 +176,9 @@ theorem randHead_mono {E W W' m} (h : RandHead E W m) (sub : ∀ b k, W' b k →
 /-- **The end of a block** (`decompress.c:497-584`), from `AtFinish`, against
 `Parser.finishBlock`.
 
-`env` is what the earlier parts have at `mtf1`; `rand` says that a randomised block can read
-`BZ2_rNums[0]`, a constant that the function never writes. -/
+`env` is `ArmEnv` at `mtf1`: here it only gives `PrintGlobals` for the verbose message
+(`decompress.c:528`). `rand` says that a randomised block can read `BZ2_rNums[0]`, a constant
+that the function never writes. -/
 theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PState) (l : Label)
     (m : Mem) (h : AtFinish L g s l m) (env : ArmEnv E .mtf1 L g s m) (hroom : StackRoom E m 0)
     (rand : s.blockRandomised = true → RandHead E (Own L s) m) :
@@ -564,7 +565,7 @@ structure CallerFast (glob : String → Ptr) (m : Mem) (U : Lay) (A : Nat) (lo h
   room : U.oo + A = U.limit
 
 open Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST in
-/-- **Fast mode's `Hyps`** (`bzlib.c:560-760`), after the exit block has saved the locals. -/
+/-- **Fast mode's `Hyps`** (`bzlib.c:536-682`), after the exit block has saved the locals. -/
 theorem FastExit.hyps {L o m m'} (h : FastExit L o m) {x : Locals}
     (hx : x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock)) (F : Frame (SaveW L) m m')
     (S : Saved L x m') (glob : String → Ptr) (U : Lay) (A : Nat) (lo hi : BitVec 32)
@@ -705,7 +706,7 @@ structure CallerSmall (glob : String → Ptr) (m : Mem) (U : Lay) (A : Nat) (lo 
   room : U.oo + A = U.limit
 
 open Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL in
-/-- **Small mode's `Hyps`** (`bzlib.c:763-936`), after the exit block has saved the locals. -/
+/-- **Small mode's `Hyps`** (`bzlib.c:706-804`), after the exit block has saved the locals. -/
 theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
     (hx : x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock)) (F : Frame (SaveW L) m m')
     (S : Saved L x m') (glob : String → Ptr) (U : Lay) (A : Nat) (lo hi : BitVec 32)

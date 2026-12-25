@@ -4,7 +4,7 @@ import fn.BZ2_decompress.OutputSmallRev
 # Small mode: the first byte, and small mode whole
 
 `decompress.c:553-561` on the lifted blocks, from `bb3855` to the common exit, with
-`BZ_GET_SMALL` (`bzlib_private.h:477-481`), and `run_small`: `decompress.c:533-561`.
+`BZ_GET_SMALL` (`bzlib_private.h:475-479`), and `run_small`: `decompress.c:533-561`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress

@@ -35,7 +35,7 @@ theorem dsw_put {L : Layout} {W : Nat → Nat → Prop} {m₀ m : Mem} {o : Nat}
     (hr : ∀ k, o ≤ k → k < o + bs.length → DSw L L.db k) : Frame W m₀ (putBytes m L.db o bs) :=
   h.put fun k h1 h2 => hW _ _ (hr k h1 h2)
 
-/-- The counts `unzftab` of a block (`decompress.c:402-421`). -/
+/-- The counts `unzftab` of a block (`decompress.c:406`, `decompress.c:483`). -/
 abbrev cnt (blk : List UInt8) (k : Nat) : Nat := blk.count (UInt8.ofNat k)
 
 theorem cnt_le_length (blk : List UInt8) (k : Nat) : cnt blk k ≤ blk.length := List.count_le_length

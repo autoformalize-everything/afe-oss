@@ -4,7 +4,7 @@ import fn.BZ2_decompress.OutputSmall
 # Small mode: the pointer reversal
 
 `decompress.c:542-551` on the lifted blocks, from `bb3765` to `bb3855`, and the reading of
-`GET_LL` (`bzlib_private.h:467-468`) it uses.
+`GET_LL` (`bzlib_private.h:472-473`) it uses.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress
@@ -14,7 +14,7 @@ open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 open Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL (Nibble)
 open Bzip2.Proofs.Bwt.Links (cum cumArr)
 
-/-- `ll16`/`ll4` hold the links `f`, all below `nb` (`bzlib_private.h:453-475`). -/
+/-- `ll16`/`ll4` hold the links `f`, all below `nb` (`bzlib_private.h:467-473`). -/
 structure LLT (L : Layout) (nb : Nat) (f : Nat → Nat) (m : Mem) : Prop where
   lo : ∀ x < nb, At m L.tb (L.t + 2 * x) (encode 16 (BitVec.ofNat 16 (f x)))
   int : IntBytes m L.lb L.l ((nb + 1) / 2)
@@ -110,7 +110,7 @@ theorem ll_nibble {L : Layout} {nb p bs : Nat} {rnd : Bool} {blk : List UInt8} {
   rw [e] at hand
   exact hand
 
-/-- `SET_LL(x, v)` (`bzlib_private.h:471-475`): the two writes change link `x` only. -/
+/-- `SET_LL(x, v)` (`bzlib_private.h:467-470`): the two writes change link `x` only. -/
 theorem llt_set {L : Layout} {nb p bs : Nat} {rnd : Bool} {blk : List UInt8} {f : Nat → Nat}
     {m m1 : Mem} (hm : SmallMem L nb p bs rnd blk m) (h : LLT L nb f m) (hnb : nb ≤ 900000)
     (x v : Nat) (hx : x < nb) (hv : v < nb)

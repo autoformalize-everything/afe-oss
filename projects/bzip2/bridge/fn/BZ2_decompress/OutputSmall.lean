@@ -49,7 +49,7 @@ theorem run_store16 {m : Mem} {b o n k a : Nat} (h : Reg m b o n) {v : BitVec 16
   rw [bytes_ofBitVec]
   exact run_storeBytes' h rfl h0 (by rw [enc16_length]; exact h1) ha
 
-/-- The nibble of entry `j` holds bits `16..19` of `v` (`SET_LL`, `bzlib_private.h:471-475`). -/
+/-- The nibble of entry `j` holds bits `16..19` of `v` (`SET_LL`, `bzlib_private.h:467-470`). -/
 def Nib (m : Mem) (lb l j v : Nat) : Prop :=
   ∃ y, At m lb (l + j / 2) [y] ∧ Nibble j y (BitVec.ofNat 8 (v / 65536))
 

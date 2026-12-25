@@ -924,6 +924,37 @@ theorem selector3_store_out_of_range (E : Env) (L : Layout) (x : Locals)
     run_bind, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
   simp only [selector3Skip, hi]
 
+private def selector3Next (L : Layout) (x : Locals) (i : Nat) : Label :=
+  .g0 (.bb2197 (Bits.phi x.nSelectors) (Bits.phi x.nGroups)
+    (Bits.phi x.alphaSize) (Bits.phi x.j)
+    (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 i))) L.dp L.pp x.t x.EOB
+    x.groupNo x.groupPos
+    x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+/-- After a selector digit, the lifted loop advances to the next selector,
+including when its index exceeds the storage cap (`decompress.c:290-304`). -/
+theorem selector3_skip_next (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i : Nat) (hi : x.i = Bits.ofBitVec (BitVec.ofNat 32 i))
+    (hmax : i < 2 ^ 15) :
+    (step E (selector3Skip L x)).run m =
+      .ok (.jump (selector3Next L x (i + 1)), m) := by
+  have a0 : (add true false (Bits.ofBitVec (BitVec.ofNat 32 i))
+      (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (i + 1)), m) := by
+    rw [run_add_nsw (by
+      rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
+      exact sadd_small i 1 (by omega) (by omega)), BitVec.ofNat_add]
+    rfl
+  change (bb2285 E L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i).run m = _
+  unfold bb2285
+  rw [hi]
+  simp only [run_bind, a0, run_pure]
+  rfl
+
 /-! ## Coding-length adjustment -/
 
 private abbrev tabN32 (c : Nat) : Bits 32 :=

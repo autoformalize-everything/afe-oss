@@ -1607,4 +1607,63 @@ theorem selector3_excess_zero_reenters (E : Env) (L : Layout) (g : Ghost)
             .selector3)).run m'' :=
           selector3_next_reenters E L x m'' (i + 1) ns hns hnext hmax fuel
 
+/-- A unary selector digit that reaches the group count takes the common
+data-error exit, with the incremented digit passed to the save-state block
+(`decompress.c:294-297`, `decompress.c:619-646`). -/
+theorem selector3_one_data_error (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (j ng : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hj : x.j = tabN32 j) (hg : x.nGroups = tabN32 ng)
+    (hbound : ng ≤ j + 1) (hjmax : j < 6) (hgroups : ng ≤ 6) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (exitBlock L { x with j := tabN32 (j + 1) } (retCode .dataError))).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_one_invalid E L g x s f m m' j ng
+      hf hbits hone hj hg hbound hjmax hgroups
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  simpa only [selector3Error, exitBlock, retCode, tabN32, Bits.phi] using hrun fuel
+
+/-- From the resumed selector3 label, a unary `1` that reaches `nGroups`
+fills and consumes its bit, then enters the data-error exit
+(`decompress.c:294-297`). -/
+theorem selector3_label_one_data_error (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (j ng : Nat)
+    (hinv : Inv .selector3 s) (hrep : Rep L g .selector3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .selector3 } 1).bsLive)
+    (hone : (gbValue (fill { s with pc := .selector3 } 1) 1).toBitVec =
+      (1 : BitVec 32))
+    (hj : x.j = tabN32 j) (hg : x.nGroups = tabN32 ng)
+    (hbound : ng ≤ j + 1) (hjmax : j < 6) (hgroups : ng ≤ 6) :
+    ∃ k, k ≤ 10 ∧ ∃ m' m'',
+      Filled L g .selector3 x s (fill { s with pc := .selector3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .selector3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .selector3)).run m =
+        (Step.run (step E) fuel
+          (exitBlock L { x with j := tabN32 (j + 1) }
+            (retCode .dataError))).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    selector3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, herror⟩ :=
+    selector3_one_data_error E L g x s
+      (fill { s with pc := .selector3 } 1) m m' j ng
+      hf hbits hone hj hg hbound hjmax hgroups
+  refine ⟨k + 2, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .selector3)).run m
+        = (Step.run (step E) (fuel + 2) (selector3Take L x)).run m' := by
+          rw [show fuel + (k + 2) = (fuel + 2) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (exitBlock L { x with j := tabN32 (j + 1) }
+            (retCode .dataError))).run m'' := herror fuel
+
 end Bzip2.Bridge.Fn.BZ2_decompress

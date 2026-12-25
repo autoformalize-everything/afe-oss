@@ -38,6 +38,14 @@ for o in $objs; do
     -c "$up/$o.c" -o "$here/build/$o.o"
 done
 cd "$here/build"
+bad=0
 for o in $objs; do
-  grep " $o.o\$" ../SHA256SUMS
-done | sha256sum -c --quiet -
+  sum=$(grep " $o\.o\$" ../SHA256SUMS) || sum=
+  if [ -z "$sum" ] || [ "$(printf '%s\n' "$sum" | wc -l)" -ne 1 ]; then
+    echo "objects/build.sh: SHA256SUMS must have exactly one line for $o.o" >&2
+    bad=1
+  elif ! printf '%s\n' "$sum" | sha256sum -c --quiet -; then
+    bad=1
+  fi
+done
+exit $bad

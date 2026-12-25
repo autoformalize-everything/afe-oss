@@ -38,6 +38,8 @@ eval "$(grep -E '^(level|object|oracle|theorems|atom)=' "$tmpd/vars")"
 # 2. Upstream sources.
 (cd ../upstream && sha256sum -c --quiet ../prooflib/objects/SOURCES.sha256) \
   || fail "upstream C sources differ from objects/SOURCES.sha256"
+[ "$(grep -c "[ /]$object\.c\$" objects/SOURCES.sha256)" -eq 1 ] \
+  || fail "objects/SOURCES.sha256 must have exactly one line for $object.c"
 
 # 3 and 4 hold a lock: checks running in parallel (verify.sh -j) share objects/build/.
 mkdir -p objects/build

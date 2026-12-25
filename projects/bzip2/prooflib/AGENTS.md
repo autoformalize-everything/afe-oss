@@ -65,6 +65,7 @@ arm64-decompile --inspect --atoms Bzip2ProofLib/Atoms/<Obj>.lean --atom <atom>  
 python3 scripts/prooflib.py decomp <f>    # regenerate fn/<f>/Decomp.lean after editing decompile.toml
 python3 scripts/prooflib.py facts <f>     # size, blocks, relocations, callees, data, indirect calls
 ./verify.sh -j 4                          # check-task for every record (setup and review use it)
+tests/run-checks.sh                       # after changing how objects or sources are checked
 ```
 
 `check-task.sh <f>` deletes `<f>`'s build outputs and checks, in order: the record; the C

@@ -1,8 +1,35 @@
 function = "bz_config_ok"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.bz_config_ok.bz_config_ok_safe",
+  "Bzip2.Bridge.Fn.bz_config_ok.bz_config_ok_returns",
+  "Bzip2.Bridge.Fn.bz_config_ok.entry_spec",
+  "Bzip2.Bridge.Fn.bz_config_ok.bz_config_ok_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "none for the top theorems, bz_config_ok_safe and bz_config_ok_returns, except room for the function's stack objects (the last item): their one hypothesis is StackRoom E m 0, and they hold for every Env E, every memory m with it and any fuel from 1 up. The function takes void (bzlib.c:91), calls nothing, and reads and writes no memory; its result is the fully defined i32 1",
+  "entry_spec only: the call passes no arguments (Spec's Pre is args = []), as both of the library's calls do (fn/BZ2_bzCompressInit/Lifted.lean:284 and fn/BZ2_bzDecompressInit/Lifted.lean:141, E.call \"bz_config_ok\" []); and fuel >= 1, for the one block",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and bz_config_ok_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:90-97: 1 blocks, bridge/fn/bz_config_ok/Lifted.lean."
+notes = '''
+Statements (fn/bz_config_ok/Proof.lean and Spec.lean), each in any Env E:
+- bz_config_ok_returns: for every memory m and fuel, (lifted E (fuel + 1)).run m = .ok (Bits.ofBitVec (1 : BitVec 32), m). So the run has no undefined behaviour and returns after its one block; the result is 1 with every bit defined; and the memory afterwards is m, every object and byte as it was.
+- bz_config_ok_safe (L1): the statement bridge/AGENTS.md gives for L1, exists k, forall fuel, exists r m', (lifted E (fuel + k)).run m = .ok (r, m'), from bz_config_ok_returns with k = 1.
+- entry_spec: with fuel >= 1, entry E fuel meets Spec E (Spec.lean), what a caller may assume of E.call "bz_config_ok": from a memory with StackRoom E m 0, Pre args m is args = []; Post args m r m' is r = .int 32 (Bits.ofBitVec 1) and m' = m.
+- bz_config_ok_stack (Stack.lean): stack bound 0, by stack_neutral on the one block. Example.lean reaches it with E.stack = 0 and no stack object (entry returns 1), and shows that fuel 0 stops with Stop.fuel, so k = 1 is the least.
+
+Why there are no hypotheses but the stack room. The C (bzlib.c:90-97) returns 0 if sizeof(int) != 4, sizeof(short) != 2 or sizeof(char) != 1 (bzlib.c:93-95), else 1 (bzlib.c:96). Each comparison is an integer constant expression, which Clang evaluates when it compiles: for the lifter's target (target triple x86_64-pc-linux-gnu, Clang 14.0.6, where all three hold) its IR is already the one block `ret i32 1` before opt runs (checked in scratch: clang -O0 -Xclang -disable-O0-optnone -emit-llvm -S upstream/bzlib.c gives define internal i32 @bz_config_ok() #0 { ret i32 1 }). So the lifted block bb is pure (.ret (Bits.ofBitVec (1 : BitVec 32))): no memory access, no arithmetic, no call, and nothing in it can be UB whatever the Env and the memory. The theorems are about that compiled function: on a target where a size differed, Clang would fold the result to 0 and the lifted code would differ; this track lifts for the one target.
+
+Termination: shown, so terminates = true. Step.run spends one unit of fuel on bb, which returns; with fuel 0 the run stops with Stop.fuel, as every run does (Example.no_fuel).
+
+Highest level: L1. trial/oracle-map.tsv:18 has no Oracle function for bz_config_ok ("type-size check; the Oracle takes it as true"), so oracle = "" and CONTRACT.md section 8 caps it at L1: there is no next level to block, and blocked is empty. It calls nothing (trial/targets.tsv:18 lists no callee; the lifted code has no E.call), so uses = [].
+
+For callers. BZ2_bzCompressInit (bzlib.c:157) and BZ2_bzDecompressInit (bzlib.c:499) return BZ_CONFIG_ERROR when it returns 0; lifted, each is E.call "bz_config_ok" [] >>= Val.asInt 32 and a branch on the result != 0 (fn/BZ2_bzCompressInit/Lifted.lean:284-286, fn/BZ2_bzDecompressInit/Lifted.lean:141-143). Their proofs can assume Fn.bz_config_ok.Spec E (E.call "bz_config_ok"): entry_spec proves it of the lifted entry; the result is .int 32 of a fully defined 1, so Val.asInt 32 and the branch go on, and the BZ_CONFIG_ERROR path is not taken.
+
+Follow-ups: none for the shared library; the proofs follow BZ2_bzlibVersion's with the result changed.
+'''

@@ -19,7 +19,7 @@ L0 records still describe the original setup blocker.
 | `Bzip2Amd64/Listing.lean` | what a listing says: `Line`, `Ok`, and the lemmas its proof uses |
 | `Bzip2Amd64/Execution.lean` | progress to a single commit in a Linux run |
 | `Bzip2Amd64/Call.lean` | the ABI contract, listing rule and soundness theorem |
-| `Bzip2Amd64/Instructions.lean` | additional rules for integer instructions |
+| `Bzip2Amd64/Instructions.lean` | additional integer and flat data-memory instruction rules |
 | `fn/mmed3/Proof.lean` | the first L2 proof, including the private Oracle reference |
 | `fn/<f>/Code.lean` | generated: `lines`, and `ok : Ok size lines` |
 | `Check.lean`, `check-task.sh`, `verify.sh` | the checks (`../trial/CONTRACT.md` section 5) |
@@ -157,9 +157,13 @@ and callee budgets to the continuation bound. This is a proposed composition rul
    Covering them needs the resume proof to handle Linux's writes to the rseq area, with that area
    required to be apart from the protected memory and excluded from the frame.
 3. **Instruction rules.** In addition to the model's rules we have register CMP8,
-   MOV32, CMOV32, unsigned MOVZX from 8 to 32 bits and near RET64 without an
-   immediate adjustment. Other widths, scaled memory operands, shifts, SETcc,
-   sign extension and SSE2 remain.
+   CMP32, CMP64, CMP32 with an immediate, MOV32, CMOV32, unsigned MOVZX from
+   8 to 32 bits, 32-bit ALU register and immediate forms, 64-bit immediate ALU,
+   INC32, TEST32 against itself, TEST8 with an immediate, LEA32, near JMP64,
+   and near RET64 without an immediate adjustment.
+   Flat data-memory MOVZX of one byte and MOV32 stores accept any address expression,
+   including scaled indexes; the stores require four-byte alignment. Other widths,
+   shifts, SETcc, sign extension and SSE2 remain.
 4. **Placement.** `DecodesLinked` covers any link, but there is no model yet of a placement that
    gives symbols their addresses, nor of the data sections (`BZ2_crc32Table`, `BZ2_rNums`, strings).
 5. **A decompiler**, as prooflib has, from listings to structured blocks. Without one, large functions

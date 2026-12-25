@@ -4,7 +4,7 @@ import fn.BZ2_decompress.TablesStraight
 /-!
 # The arm `mapping2`: the fine symbol map, and `makeMaps_d`
 
-`decompress.c:277-285`: one bit of the fine map of the sixteen values from `16 * i`. After bit
+`decompress.c:276-284`: one bit of the fine map of the sixteen values from `16 * i`. After bit
 15 the next `i` with `inUse16[i]` is searched (`Mapping1.search_run`). After the last one
 `makeMaps_d` collects the bytes in use; none is `BZ_DATA_ERROR`, else the label is `selector1`.
 -/
@@ -74,7 +74,7 @@ theorem inc_step (E : Env) (L : Layout) (x : Locals) (j : Nat) (hj : j < 16) (i 
     x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
     x.gLimit x.gBase x.gPerm (n32 j) i).run m = _
   unfold bb2040
-  simp only [run_bind, a0, ok_bind, run_pure]
+  simp only [run_bind, a0, run_pure]
   rfl
 
 theorem head_step (E : Env) (L : Layout) (x : Locals) (j : Nat) (hj : j ≤ 16) (i : Bits 32)
@@ -88,7 +88,7 @@ theorem head_step (E : Env) (L : Layout) (x : Locals) (j : Nat) (hj : j ≤ 16) 
     x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
     x.gMinlen x.gLimit x.gBase x.gPerm).run m = _
   unfold bb1960
-  simp only [run_bind, Bits.slt_ofBitVec, c, Bits.run_branch, ok_bind]
+  simp only [run_bind, Bits.slt_ofBitVec, c, Bits.run_branch]
   by_cases h : j < 16
   · rw [ite_eq_left h, decide_eq_true h]
     rfl
@@ -104,7 +104,7 @@ theorem skip_step (E : Env) (L : Layout) (x : Locals) (jv : Bits 32) (i : Nat) (
     x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
     x.gMinlen x.gLimit x.gBase x.gPerm).run m = _
   unfold bb2044
-  simp only [run_bind, a0, ok_bind, run_pure]
+  simp only [run_bind, a0, run_pure]
   rfl
 
 theorem set_step (E : Env) (L : Layout) (x : Locals) (j i : Nat) (hj : j < 16) (hi : i < 16)
@@ -140,7 +140,7 @@ theorem set_step (E : Env) (L : Layout) (x : Locals) (j i : Nat) (hj : j < 16) (
     x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
     x.gLimit x.gBase x.gPerm (n32 j) (n32 i)).run m = _
   unfold bb2033
-  simp only [run_bind, g0, mul0, a0, sext_index (i * 16 + j) (by omega), g1, s0, ok_bind,
+  simp only [run_bind, g0, mul0, a0, sext_index (i * 16 + j) (by omega), g1, s0,
     run_pure]
   rfl
 
@@ -253,7 +253,7 @@ theorem increasing_size (u : Array UInt8) (hu : Increasing u) : u.size ≤ 256 :
   have := u[256]!.toNat_lt
   omega
 
-/-! ## `makeMaps_d` (`decompress.c:285-286`) -/
+/-! ## `makeMaps_d` (`decompress.c:282-284`) -/
 
 /-- After the last bit of the map: `makeMaps_d`, the test of `nInUse` and `alphaSize`. -/
 theorem maps_run (E : Env) (callees : Callees E) (L : Layout) (g : Ghost) (x : Locals)
@@ -354,7 +354,7 @@ theorem maps_run (E : Env) (callees : Callees E) (L : Layout) (g : Ghost) (x : L
       x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
       x.gLimit x.gBase x.gPerm jv k).run m = _
     unfold bb2046
-    simp only [run_bind, call', ok_bind, g0, l0, Bits.eq_ofBitVec, Bits.run_branch]
+    simp only [run_bind, call', g0, l0, Bits.eq_ofBitVec, Bits.run_branch]
     by_cases z : n = 0
     · rw [ite_eq_left z, zero.mpr z]
       rfl
@@ -380,12 +380,12 @@ theorem maps_run (E : Env) (callees : Callees E) (L : Layout) (g : Ghost) (x : L
         x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
         x.gLimit x.gBase x.gPerm jv k).run m2 = _
       unfold bb2051
-      simp only [run_bind, g0, l0, a0, ok_bind, run_pure]
+      simp only [run_bind, g0, l0, a0, run_pure]
       rfl
     refine ⟨2, by omega, fun fuel => ?_⟩
     rw [ite_eq_right z, show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, first,
       ite_eq_right z]
-    simp only [ok_bind]
+    dsimp only
     rw [run_step_succ, second]
 
 /-! ## The Oracle's side -/
@@ -475,7 +475,8 @@ theorem after_bit (t : PState) (uc : UInt32) (hi : t.i < 16) :
     rw [step1, show a.i = t.i by rw [ea], decide_eq_true hi]
     rfl
 
-theorem firstSet_ge (a : Array Bool) : ∀ n i, i + n = 16 → i ≤ firstSet a i ∧ firstSet a i ≤ 16 := by
+theorem firstSet_ge (a : Array Bool) : ∀ n i, i + n = 16 →
+    i ≤ firstSet a i ∧ firstSet a i ≤ 16 := by
   intro n
   induction n with
   | zero =>
@@ -568,7 +569,7 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
   have bit := bit_eq v (by omega)
   rw [show BitVec.ofNat 32 v.toNat = v.toBitVec by simp] at htake
   simp only [run_bind, Bits.setWidth_ofBitVec, Bits.eq_ofBitVec, bit, Bits.run_branch,
-    ok_bind] at htake
+    ] at htake
   have hD2 := hf'.core.dreg
   -- the bit is stored in `inUse`, and `j` goes on
   have store : ∃ m3 c, c ≤ 3 ∧ Frame (Bytes L.db (L.d + 3196 + n0) 1) m2 m3 ∧
@@ -582,7 +583,7 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
       · rw [pmem k hk, Bool.false_and, Bool.or_false]
         exact h256 k hk
       · rw [show fuel + (2 + k) = fuel + 1 + 1 + k by omega, run, run_step_succ, htake]
-        simp only [ok_bind]
+        dsimp only
         rw [xi', xj', run_step_succ, inc_step E L x u.j hj16]
     · rw [hb] at htake pmem
       simp only [↓reduceIte, run_pure] at htake
@@ -605,9 +606,9 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
       · have st := set_step E L x u.j u.i hj16 hi16 m2 hD2
         rw [← hn0, ← hm3] at st
         rw [show fuel + (3 + k) = fuel + 1 + 1 + 1 + k by omega, run, run_step_succ, htake]
-        simp only [ok_bind]
+        dsimp only
         rw [xi', xj', run_step_succ, st]
-        simp only [ok_bind]
+        dsimp only
         rw [run_step_succ, inc_step E L x u.j hj16]
   obtain ⟨m3, c3, hc3, F3, hbits, go⟩ := store
   have F3' : Frame (MapW L) m2 m3 := F3.mono fun _ _ ⟨c1, c2, c3⟩ => ⟨c1, by omega, by omega⟩
@@ -693,7 +694,6 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
     rw [show fuel + (c + 1 + (1 + (c3 + k))) = fuel + c + 1 + 1 + (c3 + k) by omega, go2,
       ite_eq_right (by omega : ¬ u.j + 1 < 16), run_step_succ,
       skip_step E L x (n32 (u.j + 1)) u.i hi16]
-    simp only [ok_bind]
     exact srun fuel
   have hbelow' : ∀ k < used.size, used[k]!.toNat < 16 * (u.i + 1) := fun k hk => by
     have := plt k hk

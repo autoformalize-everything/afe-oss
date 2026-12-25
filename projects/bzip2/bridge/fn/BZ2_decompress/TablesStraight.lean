@@ -3,7 +3,7 @@ import fn.BZ2_decompress.StateCoding2
 /-!
 # The arms with no loop of their own: `selector1`, `selector2`, `coding1`, `coding3`
 
-Each reads one field (`decompress.c:287`, `289`, `325`, `330`), tests it and goes on at the next
+Each reads one field (`decompress.c:287`, `289`, `324`, `330`), tests it and goes on at the next
 label or returns `BZ_DATA_ERROR`.
 -/
 
@@ -121,10 +121,12 @@ theorem read_run {E : Env} {pc : Pc} {L : Layout} {g : Ghost} {x : Locals} {s : 
     {head take check refill hi latch : Label} {nn : Nat} {mask : BitVec 32}
     {K : Bits 32 → M (Step Label (Bits 32))}
     (hset : step E (labelBlock L x pc) = gbSet L.dp (pcCode pc) head)
-    (sh : GbLoop (step E) L.dp (BitVec.ofNat 32 nn) head take check refill hi latch (exitBlock L x 0))
+    (sh : GbLoop (step E) L.dp (BitVec.ofNat 32 nn) head take check refill hi latch
+        (exitBlock L x 0))
     (htake : step E take = gbTake L.dp (BitVec.ofNat 32 nn) mask K)
     (hmask : mask = ((1 : BitVec 32) <<< nn) - 1) (hn : nn ≤ 24)
-    (hinv : Inv pc s) (hrep : Rep L g pc x s m) (f : PState) (hf : f = fill { s with pc := pc } nn) :
+    (hinv : Inv pc s) (hrep : Rep L g pc x s m)
+        (f : PState) (hf : f = fill { s with pc := pc } nn) :
     ∃ k ≤ 5 * ((nn + 7) / 8) + 3,
       (nn ≤ f.bsLive ∧ (gbValue f nn).toNat < 2 ^ nn ∧ ∃ m1 m2,
         (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
@@ -215,7 +217,7 @@ theorem armSpec_selector1 (E : Env) : ArmSpec E .selector1 20 := by
   have c1 : BitVec.slt (BitVec.ofNat 32 n) 2 = decide (n < 2) := slt_nat n 2 (by omega) (by omega)
   have c2 : BitVec.slt 6 (BitVec.ofNat 32 n) = decide (6 < n) := slt_nat 6 n (by omega) (by omega)
   simp only [run_bind, Bits.slt_ofBitVec, c1, c2, or_ofBool, Bits.run_branch,
-    ok_bind] at htake
+    ] at htake
   have d1 : decide (v < 2) = decide (n < 2) := by
     rw [hn]; exact decide_eq_decide.mpr UInt32.lt_iff_toNat_lt
   have d2 : decide (v > 6) = decide (6 < n) := by
@@ -243,12 +245,12 @@ theorem armSpec_selector1 (E : Env) : ArmSpec E .selector1 20 := by
     simp only [Bool.false_eq_true, ↓reduceIte, run_pure] at htake
     rw [ite_eq_right Bool.false_ne_true]
     rw [Bool.or_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not] at hc
+    have I := hf'.inv
     refine ⟨k + 1, by omega,
       labelBlock L { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) } .selector2, m2,
       fun fuel => ?_, own hf'.frame, g, { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) },
       rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [show fuel + (k + 1) = fuel + 1 + k by omega, run, run_step_succ, htake]
-    have I := hf'.inv
     · exact
         { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
           inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),
@@ -316,7 +318,7 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
   rw [← hn] at htake hlt
   have hn8 : n < 32768 := hlt
   have c1 : BitVec.slt (BitVec.ofNat 32 n) 1 = decide (n < 1) := slt_nat n 1 (by omega) (by omega)
-  simp only [run_bind, Bits.slt_ofBitVec, c1, Bits.run_branch, ok_bind] at htake
+  simp only [run_bind, Bits.slt_ofBitVec, c1, Bits.run_branch] at htake
   have d1 : decide (v < 1) = decide (n < 1) := by
     rw [hn]; exact decide_eq_decide.mpr UInt32.lt_iff_toNat_lt
   have ho : (Next.label <$> (do
@@ -360,7 +362,7 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
         exact decide_eq_true (by omega)
       show (bb2197 E _ _ _ _ _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m2 = _
       unfold bb2197
-      simp only [run_bind, Bits.slt_ofBitVec, c, Bits.run_branch, ↓reduceIte, ok_bind]
+      simp only [run_bind, Bits.slt_ofBitVec, c, Bits.run_branch, ↓reduceIte]
       rfl
     have b2 : (step E (.g0 (.bb2200 (Bits.ofBitVec (BitVec.ofNat 32 n)) x.nGroups x.alphaSize
           (Bits.ofBitVec (0 : BitVec 32)) (Bits.ofBitVec (0 : BitVec 32)) L.dp L.pp x.t x.EOB
@@ -369,15 +371,15 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
         .ok (.jump (labelBlock L x' .selector3), m2) := by
       subst hx
       rfl
+    have I := hf'.inv
+    have G := I.nGroups (by decide) (by decide)
     refine ⟨k + 3, by omega, labelBlock L x' .selector3, m2,
       fun fuel => ?_, own hf'.frame, g, x', rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [show fuel + (k + 3) = fuel + 1 + 1 + 1 + k by omega, run, run_step_succ, htake]
-      simp only [ok_bind]
+      dsimp only
       rw [run_step_succ, b1]
-      simp only [ok_bind]
+      dsimp only
       rw [run_step_succ, b2]
-    have I := hf'.inv
-    have G := I.nGroups (by decide) (by decide)
     · exact
         { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
           inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),
@@ -408,14 +410,15 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
           map2 := fun a => absurd a (by decide),
           seqToUnseq := fun _ _ => hf'.body.seqToUnseq (by decide) (by decide),
           nInUse := fun _ _ => hf'.body.nInUse (by decide) (by decide),
-          nGroups := fun _ _ => hf'.body.nGroups (by decide) (by decide), nSelectors := fun _ _ => rfl,
+          nGroups := fun _ _ => hf'.body.nGroups (by decide) (by decide),
+              nSelectors := fun _ _ => rfl,
           selectorMtf := fun _ => ⟨rfl, rfl, fun k hk => absurd (show k < 0 from hk) (by omega)⟩,
           selector := fun a => absurd a (by decide),
           coding := fun a => absurd a (by decide), row := fun a => absurd a (by decide),
           symbols := fun a => absurd a (by decide), run := fun a => absurd a (by decide),
           zvec := fun a => absurd a (by decide) }
 
-/-! ## The code lengths: `coding1` and `coding3` (`decompress.c:325-331`) -/
+/-! ## The code lengths: `coding1` and `coding3` (`decompress.c:324-331`) -/
 
 /-- The block of the test `curr < 1 || curr > 20` (`decompress.c:327`). -/
 def checkBlock (L : Layout) (x : Locals) (c : Bits 32) : Label :=
@@ -433,7 +436,7 @@ theorem check_run (E : Env) (L : Layout) (x : Locals) (c : Nat) (hc : c < 2 ^ 31
   show (bb2403 E _ _ _ _ _ _ _ L.dp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
   unfold bb2403
   simp only [run_bind, Bits.slt_ofBitVec, c1, c2, or_ofBool, Bits.run_branch,
-    ok_bind]
+    ]
   by_cases h : c < 1 ∨ 20 < c
   · have e : (decide (c < 1) || decide (20 < c)) = true := by simpa using h
     rw [ite_eq_left h, e]
@@ -570,17 +573,18 @@ theorem armSpec_coding1 (E : Env) : ArmSpec E .coding1 20 := by
     subst hx0
     show (bb2400 E _ _ _ _ _ _ _ L.dp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m2 = _
     unfold bb2400
-    simp only [run_bind, c', Bits.run_branch, ↓reduceIte, ok_bind]
+    simp only [run_bind, c', Bits.run_branch, ↓reduceIte]
     rfl
   have go : ∀ fuel, (Step.run (step E) (fuel + (k + 3)) (labelBlock L x .coding1)).run m =
       (Step.run (step E) fuel (if n < 1 ∨ 20 < n then
         exitBlock L { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) } (BitVec.ofInt 32 (-4))
-        else labelBlock L { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) } .coding2)).run m2 := by
+        else labelBlock L { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) } .coding2
+            )).run m2 := by
     intro fuel
     rw [show fuel + (k + 3) = fuel + 1 + 1 + 1 + k by omega, run, run_step_succ, htake]
-    simp only [run_pure, ok_bind]
+    simp only [run_pure]
     rw [run_step_succ, b1]
-    simp only [ok_bind]
+    dsimp only
     rw [run_step_succ, check_run E L x0 n (by omega)]
   by_cases c : n < 1 ∨ 20 < n
   · rw [ite_eq_left c] at go ⊢
@@ -644,7 +648,7 @@ theorem armSpec_coding3 (E : Env) : ArmSpec E .coding3 20 := by
   rw [xc'] at htake
   simp only [run_bind, Bits.setWidth_ofBitVec, Bits.eq_ofBitVec, bit,
     Coding2.add_one u.curr (by omega), Coding2.add_neg_one u.curr (by omega) (by omega),
-    Bits.run_select, ok_bind, run_pure] at htake
+    Bits.run_select, run_pure] at htake
   have pick : (if (v == 0) = true then BitVec.ofNat 32 (u.curr + 1)
       else BitVec.ofNat 32 (u.curr - 1)) = BitVec.ofNat 32 c := by
     rw [hc]
@@ -653,10 +657,11 @@ theorem armSpec_coding3 (E : Env) : ArmSpec E .coding3 20 := by
   have go : ∀ fuel, (Step.run (step E) (fuel + (k + 2)) (labelBlock L x .coding3)).run m =
       (Step.run (step E) fuel (if c < 1 ∨ 20 < c then
         exitBlock L { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) } (BitVec.ofInt 32 (-4))
-        else labelBlock L { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) } .coding2)).run m2 := by
+        else labelBlock L { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) } .coding2
+            )).run m2 := by
     intro fuel
     rw [show fuel + (k + 2) = fuel + 1 + 1 + k by omega, run, run_step_succ, htake]
-    simp only [ok_bind]
+    dsimp only
     rw [run_step_succ, check_run E L x c (by omega)]
   by_cases d : c < 1 ∨ 20 < c
   · rw [ite_eq_left d] at go ⊢

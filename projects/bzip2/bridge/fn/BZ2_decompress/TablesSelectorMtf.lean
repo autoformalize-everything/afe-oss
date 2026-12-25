@@ -240,7 +240,7 @@ theorem init_run (E : Env) (L : Layout) (x : Locals) (N n : Nat) (hn : n ≤ 6)
         slt_nat w w (by omega) (by omega), decide_eq_false (by omega)]
     show (bb2291 E _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
     unfold bb2291
-    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, ok_bind, run_pure]
+    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
     rfl
   | succ d ih =>
     intro w m hw hr hp
@@ -253,7 +253,7 @@ theorem init_run (E : Env) (L : Layout) (x : Locals) (N n : Nat) (hn : n ≤ 6)
           slt_nat w n (by omega) (by omega), decide_eq_true (by omega)]
       show (bb2291 E _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
       unfold bb2291
-      simp only [run_bind, c, Bits.run_branch, ↓reduceIte, ok_bind, run_pure]
+      simp only [run_bind, c, Bits.run_branch, ↓reduceIte, run_pure]
       rfl
     set m1 := putBytes m L.pb w [.val (BitVec.ofNat 8 w)] with hm1
     have h2 : (step E (initBody L x N (Bits.ofBitVec (BitVec.ofNat 8 w)))).run m =
@@ -269,7 +269,7 @@ theorem init_run (E : Env) (L : Layout) (x : Locals) (N n : Nat) (hn : n ≤ 6)
         rfl
       show (bb2294 E L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
       unfold bb2294
-      simp only [run_bind, wide_index w (by omega), g0, s0, a0, ok_bind, run_pure]
+      simp only [run_bind, wide_index w (by omega), g0, s0, a0, run_pure]
       rfl
     have hp1 : PosAt L m1 (Array.range n) (w + 1) := fun k hk => by
       have e : (Array.range n)[k]! = k := by
@@ -312,7 +312,7 @@ theorem in_run (E : Env) (L : Layout) (x : Locals) (N i : Nat) (tmp : Byte) (n v
         ((Bits.ofBitVec (BitVec.ofNat 8 0)).setWidth 32)) = Bits.ofBool false := by
       rw [Bits.setWidth_ofBitVec, Bits.slt_ofBitVec]
       rfl
-    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, ok_bind, run_pure]
+    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
     rfl
   | succ w ih =>
     intro p m hwv hg hr hp
@@ -326,7 +326,7 @@ theorem in_run (E : Env) (L : Layout) (x : Locals) (N i : Nat) (tmp : Byte) (n v
           slt_nat 0 (w + 1) (by omega) (by omega), decide_eq_true (by omega)]
       show (bb2310 E _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
       unfold bb2310
-      simp only [run_bind, c, Bits.run_branch, ↓reduceIte, ok_bind, run_pure]
+      simp only [run_bind, c, Bits.run_branch, ↓reduceIte, run_pure]
       rfl
     obtain ⟨y, hy⟩ : ∃ y, y = p[w]! := ⟨_, rfl⟩
     set m1 := putBytes m L.pb (w + 1) [.val (BitVec.ofNat 8 y)] with hm1
@@ -359,7 +359,7 @@ theorem in_run (E : Env) (L : Layout) (x : Locals) (N i : Nat) (tmp : Byte) (n v
       show (bb2313 E L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
       unfold bb2313
       simp only [run_bind, s0, sext_index w (by omega), g0, l0, wide_index (w + 1) (by omega), g1,
-        s1, a0, ok_bind, run_pure]
+        s1, a0, run_pure]
       rfl
     have hp1 : PosAt L m1 (shiftStep v p (v - (w + 1))) n := by
       have e : v - (v - (w + 1)) = w + 1 := by omega
@@ -383,7 +383,7 @@ theorem in_run (E : Env) (L : Layout) (x : Locals) (N i : Nat) (tmp : Byte) (n v
 def SelW (L : Layout) : Nat → Nat → Prop := fun b j =>
   Bytes L.pb 0 6 b j ∨ Bytes L.db (L.d + 7884) 18002 b j
 
-/-- One selector (`decompress.c:315-319`). -/
+/-- One selector (`decompress.c:314-318`). -/
 theorem out_step (E : Env) (L : Layout) (x : Locals) (N i n v : Nat) (hn : n ≤ 6) (hv : v < n)
     (hN : N ≤ 18002) (hi : i < N) (p : Array Nat) (m : Mem) (hg : Groups n p)
     (hr : Reg m L.pb 0 6) (hD : Reg m L.db L.d 64144) (hpd : Disj L.pb 0 6 L.db L.d 64144)
@@ -402,7 +402,7 @@ theorem out_step (E : Env) (L : Layout) (x : Locals) (N i n v : Nat) (hn : n ≤
       rw [Bits.slt_ofBitVec, slt_nat i N (by omega) (by omega), decide_eq_true hi]
     show (bb2300 E _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
     unfold bb2300
-    simp only [run_bind, c, Bits.run_branch, ↓reduceIte, ok_bind, run_pure]
+    simp only [run_bind, c, Bits.run_branch, ↓reduceIte, run_pure]
     rfl
   have h2 : (step E (outBody L x N i)).run m =
       .ok (.jump (inHead L x N i (.val (BitVec.ofNat 8 y))
@@ -423,7 +423,7 @@ theorem out_step (E : Env) (L : Layout) (x : Locals) (N i n v : Nat) (hn : n ≤
     show (bb2302 E L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
     unfold bb2302
     simp only [run_bind, g0, sext_index i (by omega), g1, l0, wide_index v (by omega), g2, l1,
-      ok_bind, run_pure]
+      run_pure]
     rfl
   obtain ⟨m1, F1, hp1, run1⟩ := in_run E L x N i (.val (BitVec.ofNat 8 y)) n v hn hv v p m
     (le_refl _) hg hr hp
@@ -451,7 +451,7 @@ theorem out_step (E : Env) (L : Layout) (x : Locals) (N i n v : Nat) (hn : n ≤
     have a0 := add_one i (by omega) m3
     show (bb2322 E L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m1 = _
     unfold bb2322
-    simp only [run_bind, g0, s0, g1, sext_index i (by omega), g2, s1, a0, ok_bind, run_pure]
+    simp only [run_bind, g0, s0, g1, sext_index i (by omega), g2, s1, a0, run_pure]
     rfl
   have F2 : Frame (SelW L) m m2 :=
     (F1.mono fun _ _ h => Or.inl h).put fun j j1 j2 => by
@@ -493,7 +493,8 @@ theorem out_run (E : Env) (L : Layout) (x : Locals) (n : Nat) (l : List Nat) (hn
     (∀ k < l.length, At m L.db (L.d + 25886 + k) [.val (BitVec.ofNat 8 l[k]!)]) →
     ∃ m', Frame (SelW L) m m' ∧
       (∀ k < l.length, At m' L.db (L.d + 7884 + k) [.val (BitVec.ofNat 8 (mtfRun n l).2[k]!)]) ∧
-      ∃ c ≤ 14 * d + 1, Runs E c (outHead L x l.length i) m (afterBlock L x l.length l.length) m' := by
+      ∃ c ≤ 14 * d + 1, Runs E c (outHead L x l.length i) m
+          (afterBlock L x l.length l.length) m' := by
   intro d
   induction d with
   | zero =>
@@ -505,7 +506,7 @@ theorem out_run (E : Env) (L : Layout) (x : Locals) (n : Nat) (l : List Nat) (hn
       rw [Bits.slt_ofBitVec, slt_nat _ _ (by omega) (by omega), decide_eq_false (by omega)]
     show (bb2300 E _ L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
     unfold bb2300
-    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, ok_bind, run_pure]
+    simp only [run_bind, c, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
     rfl
   | succ d ih =>
     intro i m hi hr hD hp hsel hmtf
@@ -551,7 +552,7 @@ theorem out_run (E : Env) (L : Layout) (x : Locals) (n : Nat) (l : List Nat) (hn
 `s->selector` holding the selectors. `M` is `nSelectors` before the cap, `l` the codes kept. -/
 theorem selectors_done (E : Env) (L : Layout) (x : Locals) (n M : Nat) (l : List Nat)
     (hn : 2 ≤ n) (hn6 : n ≤ 6) (hg : x.nGroups = n32 n) (hM : M < 2 ^ 31)
-    (hlen : l.length = min M 18002) (hl : ∀ v ∈ l, v < n) (i413 : Bits 32) (m : Mem)
+    (hlen : l.length = min M 18002) (hl : ∀ v ∈ l, v < n) (m : Mem)
     (hr : Reg m L.pb 0 6) (hD : Reg m L.db L.d 64144) (hpd : Disj L.pb 0 6 L.db L.d 64144)
     (hmtf : ∀ k < l.length, At m L.db (L.d + 25886 + k) [.val (BitVec.ofNat 8 l[k]!)]) :
     ∃ m', Frame (SelW L) m m' ∧
@@ -579,7 +580,7 @@ theorem selectors_done (E : Env) (L : Layout) (x : Locals) (n M : Nat) (l : List
       · rw [decide_eq_false h, ite_eq_right Bool.false_ne_true, Nat.min_eq_left (by omega)]
     show (bb2287 E L.dp L.pp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m = _
     unfold bb2287
-    simp only [run_bind, c, Bits.run_select, ok_bind, run_pure, sel]
+    simp only [run_bind, c, Bits.run_select, run_pure, sel]
     rfl
   have hN : l.length ≤ 18002 := by omega
   obtain ⟨m1, F1, hp1, run1⟩ := init_run E L x l.length n hn6 hg n 0 m (by omega) hr
@@ -601,7 +602,7 @@ theorem selectors_done (E : Env) (L : Layout) (x : Locals) (n M : Nat) (l : List
         slt_nat 0 n (by omega) (by omega), decide_eq_true (by omega)]
     show (bb2330 E _ _ _ _ _ _ _ L.dp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run m2 = _
     unfold bb2330
-    simp only [run_bind, c, Bits.run_branch, ↓reduceIte, ok_bind, run_pure]
+    simp only [run_bind, c, Bits.run_branch, ↓reduceIte, run_pure]
     rfl
   refine ⟨m2, (F1.mono fun _ _ h => Or.inl h).trans F2, hsel, 1 + (2 * n + 1 + (c + 1)), by omega,
     ?_⟩

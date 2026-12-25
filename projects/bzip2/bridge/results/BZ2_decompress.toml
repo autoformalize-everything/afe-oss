@@ -25,6 +25,8 @@ A call enters at any of the 41 states BZ_X_MAGIC_1..BZ_X_CCRC_4 (bzlib_private.h
 
 The Oracle's Machine.State (Bzip2.Oracle.Stream.Decompress.Parser) would carry this invariant at L2. For L1 it has to be stated over the bytes of the 64144-byte DState.
 
+The starting point now exists, but only for the first call. BZ2_bzDecompressInit (L3) exports in fn/BZ2_bzDecompressInit/Spec.lean the DState its success leaves (`initialized`): a 64144-byte Region at d, with only state = BZ_X_MAGIC_1 (offset 8), bsBuff/bsLive (32, 36), calculatedCombinedCRC (3188), smallDecompress (44), tt/ll16/ll4 = NULL (3152, 3160, 3168), currBlockNo (48) and verbosity (52) written, from the Oracle's initial State. The rest is as the allocator left it. That covers a call entering at BZ_X_MAGIC_1. It does not cover the other 40 states, which need the save_* fields, tt/ll16/ll4 and the MTF tables as the previous BZ2_decompress call left them. That is the invariant missing above.
+
 (2) Each of the loops needs an invariant over the DState bytes and a fuel bound, through blocks whose labels carry up to 27 values. A call runs these loops (decompress.c:267-581):
 - the selector loops: nSelectors long, up to 32767 selectors read (decompress.c:291-320);
 - the coding loops: alphaSize x nGroups (decompress.c:323-335);
@@ -33,6 +35,7 @@ The Oracle's Machine.State (Bzip2.Oracle.Stream.Decompress.Parser) would carry t
 Termination of the decode loops rests on input consumption: every GET_BITS either consumes a byte or returns (decompress.c:43-66). The fuel bound is therefore a function of avail_in and of nblockMAX, not a constant.
 
 (3) The bzalloc calls go through a function pointer (callInd). The precondition has to say what the callback returns, NULL or a fresh live writable object of the requested size, so that decompress.c:216/219 and the later stores are covered.
+When strm->bzalloc is default_bzalloc, its Spec (fn/default_bzalloc/Spec.lean, L1) gives that contract in terms of malloc (Malloc E items size m p m'). BZ2_bzDecompressInit's Spec states its allocation the same way (Allocation.Call). A user callback still has to be an assumption on E.call of the slot's name, as Allocation.Call states it for BZ2_bzDecompressInit.
 
 Beyond L1:
 - L2 is the refinement of Bzip2.Oracle.Stream.Decompress.Parser.run (trial/oracle-map.tsv, "part"), with DState + save_* mapped to Machine.State.

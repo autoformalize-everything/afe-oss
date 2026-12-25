@@ -80,9 +80,9 @@ private theorem run_bb4 (E : Env) {m : Mem} {b off : Nat} {obj : Obj}
   have hnextWidth : nextHi = nextLo + half := by
     dsimp only [nextHi, nextLo, mid]
     by_cases hc : takeUpper = true
-    · rw [if_pos hc, if_pos hc]
+    · rw [ite_eq_left hc, ite_eq_left hc]
       omega
-    · rw [if_neg hc, if_neg hc]
+    · rw [ite_eq_right hc, ite_eq_right hc]
   have hadd : ¬ (BitVec.ofNat 32 lo).saddOverflow (BitVec.ofNat 32 hi) := by
     rw [BitVec.saddOverflow, toInt_ofNat32 lo (by omega), toInt_ofNat32 hi (by omega)]
     simp

@@ -1,8 +1,14 @@
 function = "mmed3"
-level = "L0"
-theorems = ["Bzip2Amd64.Fn.mmed3.ok"]
-oracle = ""
-preconditions = []
+level = "L2"
+terminates = true
+theorems = ["Bzip2Amd64.Fn.mmed3.correct"]
+oracle = "Bzip2.Oracle.Compress.MainSort.med3"
+preconditions = [
+  "One ready thread in the current live Linux process, no pending signal or registered rseq, passive world, fair run.",
+  "Plain 64-bit user registers, DF clear, baseFeatures on every core.",
+  "Stable memory in the thread view, no other buffered stores, coherent immutable code at RIP below 2^47.",
+  "RSP below 2^47 and 8 modulo 16, with a readable eight-byte return address below 2^47.",
+]
 uses = []
-blocked = "setup: this track has no call contract yet (AGENTS.md, Gaps)"
-notes = ""
+blocked = ""
+notes = "Leaf. At most 11 instructions. AL equals the Oracle median of DIL, SIL and DL. No stack scratch or other writes."

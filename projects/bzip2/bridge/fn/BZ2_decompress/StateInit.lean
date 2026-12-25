@@ -249,6 +249,7 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
     (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop) (L : Layout) (hL : L =
       { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
+        inputStart := pos, initialNext := slotBytes m s.block s.offset,
         pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
         allocName := c.allocName, context := c.context, heap })
     (allocator : AllocatorFields L m0)
@@ -307,6 +308,9 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
   have hsb : s.block < m.size := by
     obtain ⟨o, ho, _⟩ := hsm
     exact (Array.getElem?_eq_some_iff.mp ho).1
+  have cursor : Cursor L pos inEnd m := by
+    subst hL
+    exact Cursor.initial rfl rfl hsm nextIn
   subst hL
   refine ⟨rfl, ?_, fun c => absurd rfl c,
     kd 8 (encode 32 10) (by simp [initWrites]) (by rw [enc32_length]; omega)⟩
@@ -356,7 +360,8 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         live := At.push (kd 36 (encode 32 0) (by simp [initWrites])
           (by rw [enc32_length]; omega)) _,
         availIn := At.push availIn _, totalLo := At.push ?_ _, totalHi := At.push ?_ _,
-        nextIn := fun c => At.push (nextIn c) _, input := fun c => ?_ }
+        cursor := cursor.keep (fun _ _ h _ _ => h.push _),
+        input := fun c => ?_ }
     · dsimp only [startState]
       rw [total]
       exact ks 12 (encode 32 0) (by simp [initWrites]) (le_refl _)

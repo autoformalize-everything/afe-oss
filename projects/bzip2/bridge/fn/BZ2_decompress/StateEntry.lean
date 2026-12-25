@@ -942,8 +942,7 @@ theorem Reader.frame_save {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
       availIn := keepS _ _ h.availIn (by omega) (by simp only [enc32_length]; omega),
       totalLo := keepS _ _ h.totalLo (by omega) (by simp only [enc32_length]; omega),
       totalHi := keepS _ _ h.totalHi (by omega) (by simp only [enc32_length]; omega),
-      nextIn := fun l => keepS _ _ (h.nextIn l) (le_refl _)
-        (by simp only [encodePtr_length]; omega),
+      cursor := h.cursor.keep keepS,
       input := fun l => ?_ }
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj

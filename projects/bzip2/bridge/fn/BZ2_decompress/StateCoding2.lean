@@ -1107,8 +1107,7 @@ theorem reader_frame_arm {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
       availIn := keepS _ _ h.availIn (by omega) (by simp only [enc32_length]; omega),
       totalLo := keepS _ _ h.totalLo (by omega) (by simp only [enc32_length]; omega),
       totalHi := keepS _ _ h.totalHi (by omega) (by simp only [enc32_length]; omega),
-      nextIn := fun l => keepS _ _ (h.nextIn l) (le_refl _)
-        (by simp only [encodePtr_length]; omega),
+      cursor := h.cursor.keep keepS,
       input := fun l => ?_ }
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
@@ -1124,7 +1123,7 @@ theorem reader_frame_arm {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
 
 theorem reader_coding {L g u m} (h : Reader L g u m) (row : Array UInt8) (i t : Nat)
     (tables : Array Tables) : Reader L g { u with row := row, i := i, t := t, tables := tables } m :=
-  ⟨h.buff, h.live, h.availIn, h.totalLo, h.totalHi, h.nextIn, fun l =>
+  ⟨h.buff, h.live, h.availIn, h.totalLo, h.totalHi, h.cursor, fun l =>
     let j := h.input l
     ⟨j.obj, j.bytes, j.d, j.s_, j.work⟩⟩
 
@@ -1934,7 +1933,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
     ⟨by subst hb; exact hread6.buff,
       by subst hb; exact hread6.live, by subst hb; exact hread6.availIn,
       by subst hb; exact hread6.totalLo, by subst hb; exact hread6.totalHi,
-      fun l => by subst hb; exact hread6.nextIn l,
+      by subst hb; exact hread6.cursor,
       fun l => by subst hb; exact ⟨(hread6.input l).obj, (hread6.input l).bytes,
         (hread6.input l).d, (hread6.input l).s_, (hread6.input l).work⟩⟩, body⟩
 

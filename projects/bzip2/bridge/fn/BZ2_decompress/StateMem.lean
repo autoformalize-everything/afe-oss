@@ -216,6 +216,26 @@ theorem At.bytes {m b o bs} (h : At m b o bs) :
     simp only [readBytes, Array.length_toList, Array.size_extract]
     omega
 
+/-- The bytes of a pointer slot, without decoding them. -/
+def slotBytes (m : Mem) (b o : Nat) : List Byte :=
+  (m[b]?.map fun obj => readBytes obj.bytes o 8).getD []
+
+theorem At.slotBytes_eq {m b o bs} (h : At m b o bs) (len : bs.length = 8) :
+    slotBytes m b o = bs := by
+  obtain ⟨obj, hb, _, hr⟩ := h.bytes
+  rw [len] at hr
+  simp [slotBytes, hb, hr]
+
+theorem Reg.slotBytes_at {m b o} (h : Reg m b o 8) :
+    At m b o (slotBytes m b o) ∧ (slotBytes m b o).length = 8 := by
+  obtain ⟨obj, hb, _, _, hs⟩ := h
+  have eq : slotBytes m b o = readBytes obj.bytes o 8 := by simp [slotBytes, hb]
+  have len : (slotBytes m b o).length = 8 := eq ▸ readBytes_length _ _ _ hs
+  refine ⟨⟨obj, hb, by omega, fun k hk => ?_⟩, len⟩
+  rw [eq]
+  simp only [readBytes, Array.getElem?_toList, Array.getElem?_extract]
+  rw [ite_eq_left (by omega)]
+
 /-- Bytes that may be loaded as integers. Undefined bits are allowed. -/
 def IntBytes (m : Mem) (b o n : Nat) : Prop :=
   ∀ i < n, ∃ v : Byte, At m b (o + i) [v] ∧ v.bits.isSome

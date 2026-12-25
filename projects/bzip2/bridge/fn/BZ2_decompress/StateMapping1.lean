@@ -304,8 +304,7 @@ theorem Reader.frame_map {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
       availIn := keepS _ _ h.availIn (by omega) (by simp only [enc32_length]; omega),
       totalLo := keepS _ _ h.totalLo (by omega) (by simp only [enc32_length]; omega),
       totalHi := keepS _ _ h.totalHi (by omega) (by simp only [enc32_length]; omega),
-      nextIn := fun l => keepS _ _ (h.nextIn l) (le_refl _)
-        (by simp only [encodePtr_length]; omega),
+      cursor := h.cursor.keep keepS,
       input := fun l => ?_ }
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
@@ -704,7 +703,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
           row := fun a => absurd a (by decide), symbols := fun a => absurd a (by decide),
           run := fun a => absurd a (by decide) }
     · refine ⟨hc3.congr rfl rfl rfl rfl rfl,
-        ⟨hr3.buff, hr3.live, hr3.availIn, hr3.totalLo, hr3.totalHi, hr3.nextIn,
+        ⟨hr3.buff, hr3.live, hr3.availIn, hr3.totalLo, hr3.totalHi, hr3.cursor,
           fun c => let i := hr3.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_⟩
       exact
         { allocator := fun a => absurd a (by decide),
@@ -777,7 +776,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
           row := fun a => absurd a (by decide), symbols := fun a => absurd a (by decide),
           run := fun a => absurd a (by decide) }
     · refine ⟨hc4.congr rfl rfl rfl rfl rfl,
-        ⟨hr4.buff, hr4.live, hr4.availIn, hr4.totalLo, hr4.totalHi, hr4.nextIn,
+        ⟨hr4.buff, hr4.live, hr4.availIn, hr4.totalLo, hr4.totalHi, hr4.cursor,
           fun c => let i := hr4.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩, ?_⟩
       exact
         { allocator := fun a => absurd a (by decide),

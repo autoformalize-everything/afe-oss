@@ -197,7 +197,7 @@ theorem mtf5_first_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PSt
   · rw [harm, ite_eq_left h]
   · exact ⟨hf'.core.congr rfl rfl rfl rfl rfl,
       ⟨hf'.reader.buff, hf'.reader.live, hf'.reader.availIn, hf'.reader.totalLo,
-        hf'.reader.totalHi, hf'.reader.nextIn,
+        hf'.reader.totalHi, hf'.reader.cursor,
         fun c => ⟨(hf'.reader.input c).obj, (hf'.reader.input c).bytes, (hf'.reader.input c).d,
           (hf'.reader.input c).s_, (hf'.reader.input c).work⟩⟩,
       hbody⟩

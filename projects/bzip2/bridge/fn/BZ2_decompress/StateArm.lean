@@ -264,7 +264,7 @@ theorem label_bits {Λ R : Type} {step : Λ → M (Step Λ R)} {L : Layout} {g :
     (hrep.core.frame F1' fun _ _ h => h).congr rfl rfl rfl rfl rfl
   have hr1 : Reader L g { s with pc := pc } m1 :=
     let r := hrep.reader.frame hrep.core F1 fun _ _ h => h
-    ⟨r.buff, r.live, r.availIn, r.totalLo, r.totalHi, r.nextIn,
+    ⟨r.buff, r.live, r.availIn, r.totalLo, r.totalHi, r.cursor,
       fun l => let i := r.input l; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩
   have hb1 : Body L g pc x s m1 := hrep.body.frame hrep.core hinv.toInvCommon F1' fun _ _ h => h
   have hbl := hinv.bsLive

@@ -490,7 +490,7 @@ theorem refill_run {Λ R : Type} (step : Λ → M (Step Λ R)) (L : Layout) (g :
     have he : (byteIn s).inEnd = s.inEnd := rfl
     have hinp : (byteIn s).inp = s.inp := rfl
     refine ⟨by rw [hbuf]; exact h1, h2, h4, by rw [hp, hT1]; exact h5,
-      by rw [hp, hT1]; exact h6, fun _ => h3, fun hl => ?_⟩
+      by rw [hp, hT1]; exact h6, hr.cursor.refill h3, fun hl => ?_⟩
     rw [hp, he] at hl
     refine ⟨hsize1 m' F, fun k hk1 hk2 => ?_, ?_, ?_, fun k hk1 hk2 =>
       hin.work k (le_trans (Nat.le_succ _) hk1) hk2⟩
@@ -627,8 +627,7 @@ theorem Reader.frame {L g s m m' W} (h : Reader L g s m) (hc : Core L g s m) (F 
       availIn := keepS _ _ h.availIn (by omega) (by simp only [enc32_length]; omega),
       totalLo := keepS _ _ h.totalLo (by omega) (by simp only [enc32_length]; omega),
       totalHi := keepS _ _ h.totalHi (by omega) (by simp only [enc32_length]; omega),
-      nextIn := fun l => keepS _ _ (h.nextIn l) (le_refl _)
-        (by simp only [encodePtr_length]; omega),
+      cursor := h.cursor.keep keepS,
       input := fun l => ?_ }
   have hi := h.input l
   obtain ⟨o, ho, hl, hs⟩ := hi.obj
@@ -817,8 +816,7 @@ theorem take_ops {nn : Nat} (s : PState) (m : Mem) (hc : Core L g s m) (hr : Rea
         availIn := keepS _ _ hr.availIn (by omega) (by simp only [enc32_length]; omega),
         totalLo := keepS _ _ hr.totalLo (by omega) (by simp only [enc32_length]; omega),
         totalHi := keepS _ _ hr.totalHi (by omega) (by simp only [enc32_length]; omega),
-        nextIn := fun l => keepS _ _ (hr.nextIn l) (le_refl _)
-          (by simp only [encodePtr_length]; omega),
+        cursor := hr.cursor.keep keepS,
         input := fun l => ?_ }
     have hi := hr.input l
     obtain ⟨o, ho, hlv, hs⟩ := hi.obj
@@ -915,7 +913,7 @@ theorem gb_ends {nn : Nat} {k : Bits 32 → M (Step Λ R)}
         ((getBits pc nn).run.run s).2 := by
   have hc0 : Core L g { s with pc := pc } m := hc.congr rfl rfl rfl rfl rfl
   have hr0 : Reader L g { s with pc := pc } m :=
-    ⟨hr.buff, hr.live, hr.availIn, hr.totalLo, hr.totalHi, hr.nextIn,
+    ⟨hr.buff, hr.live, hr.availIn, hr.totalLo, hr.totalHi, hr.cursor,
       fun c => let i := hr.input c; ⟨i.obj, i.bytes, i.d, i.s_, i.work⟩⟩
   obtain ⟨j, hj, m1, F, hc1, hr1, run⟩ :=
     gb_loop sh { s with pc := pc } m hc0 hr0 hb hpos hav hn

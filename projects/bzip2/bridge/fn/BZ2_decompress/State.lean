@@ -12,7 +12,7 @@ The function (`decompress.c:106-647`) is a parser resumed by label: `s->state` s
 stopped, and a `switch` (`decompress.c:195`) goes back there. The proof is cut the same way. An
 *arm* is the code from one label to the next one, or to a `return`. This file states the relation
 between the lifted code's memory and the Oracle's parsing state, and what an arm proves. It
-proves nothing about the blocks itself, but `arm_eq_armF`.
+includes the Oracle correspondence `arm_eq_armF`. The companion files prove the lifted blocks.
 
 ## What to prove for a label
 
@@ -31,6 +31,11 @@ symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`
 - `needInput`: `l = exitBlock L x' 0`, `Rep` and `Inv` at `s'.pc`, and `s->state` is its code;
 - `streamEnd`: the exit with 4, the stored combined CRC and `s->state = BZ_X_IDLE`;
 - another return: only `l = exitBlock L x' (retCode e)`.
+
+The layout records the input's starting position and the eight original bytes of `next_in`.
+Keep these fixed across arms. Use `Cursor.change` on the readers before and after `GET_BITS`,
+or `ArmPost.nextIn` for the whole arm. The slot advances even on the last byte
+(`decompress.c:60`) and stays byte-for-byte unchanged when the position is unchanged.
 
 On a continuing result it also carries `currBlockNo`: the value is unchanged except after
 `blkhdr6`, which increments it (`decompress.c:237`). The `inUse16` array has 16 entries at every
@@ -206,6 +211,9 @@ structure Layout where
   s : Nat
   ib : Nat
   io : Nat
+  /-- Position and raw next_in slot when the caller supplied this input. -/
+  inputStart : Nat
+  initialNext : List Byte
   pb : Nat
   tb : Nat
   t : Nat
@@ -585,8 +593,59 @@ theorem Input.outside {L s m} (h : Input L s m) {k : Nat} (lo : s.pos ≤ k) (hi
   · omega
   · exact h.work k lo hi hw
 
-/-- The bit reader: `bsBuff`, `bsLive` and the stream's input fields (`decompress.c:43-65`).
-`next_in` and the input matter only while there is input left. -/
+/-- The slot may contain arbitrary bytes on entry with empty input. Every refill
+writes the advanced pointer, including the one-past pointer (decompress.c:60). -/
+def Layout.nextBytes (L : Layout) (pos : Nat) : List Byte :=
+  if pos = L.inputStart then L.initialNext else encodePtr (.mem L.ib (L.io + pos : Nat))
+
+/-- Exact slot contents throughout a call. Only a pending input byte requires a usable
+buffer. The raw snapshot also handles a call that reads solely from bsBuff. -/
+structure Cursor (L : Layout) (pos inEnd : Nat) (m : Mem) : Prop where
+  start : L.inputStart ≤ pos
+  len : (L.nextBytes pos).length = 8
+  slot : At m L.sb L.s (L.nextBytes pos)
+  ready : pos < inEnd → L.nextBytes pos = encodePtr (.mem L.ib (L.io + pos : Nat))
+
+/-- Start a new input window. No pointer decoding is needed for an empty window. -/
+theorem Cursor.initial {L : Layout} {pos inEnd m}
+    (start : L.inputStart = pos) (snapshot : L.initialNext = slotBytes m L.sb L.s)
+    (reg : Reg m L.sb L.s 80)
+    (ptr : pos < inEnd → At m L.sb L.s (encodePtr (.mem L.ib (L.io + pos : Nat)))) :
+    Cursor L pos inEnd m := by
+  obtain ⟨slot, len⟩ := (reg.sub (o' := L.s) (n' := 8) le_rfl (by omega)).slotBytes_at
+  have eq : L.nextBytes pos = slotBytes m L.sb L.s := by simp [Layout.nextBytes, start, snapshot]
+  exact ⟨start.le, by rw [eq, len], by rw [eq]; exact slot,
+    fun lt => eq.trans ((ptr lt).slotBytes_eq (encodePtr_length _))⟩
+
+theorem Cursor.keep {L pos inEnd m m'} (h : Cursor L pos inEnd m)
+    (keep : ∀ o bs, At m L.sb o bs → L.s ≤ o → o + bs.length ≤ L.s + 80 → At m' L.sb o bs) :
+    Cursor L pos inEnd m' :=
+  ⟨h.start, h.len, keep _ _ h.slot le_rfl (by rw [h.len]; omega), h.ready⟩
+
+theorem Cursor.refill {L pos inEnd m m'} (h : Cursor L pos inEnd m)
+    (slot : At m' L.sb L.s (encodePtr (.mem L.ib (L.io + (pos + 1) : Nat)))) :
+    Cursor L (pos + 1) inEnd m' := by
+  have lt := Nat.lt_succ_of_le h.start
+  have eq : L.nextBytes (pos + 1) = encodePtr (.mem L.ib (L.io + (pos + 1) : Nat)) :=
+    ite_eq_right (Ne.symm (Nat.ne_of_lt lt))
+  exact ⟨lt.le, by rw [eq, encodePtr_length], by rw [eq]; exact slot, fun _ => eq⟩
+
+/-- Observable change to next_in between any two represented states of a call. -/
+def NextInChange (L : Layout) (pos pos' : Nat) (m m' : Mem) : Prop :=
+  (pos = pos' → slotBytes m' L.sb L.s = slotBytes m L.sb L.s) ∧
+  (pos < pos' → At m' L.sb L.s (encodePtr (.mem L.ib (L.io + pos' : Nat))))
+
+theorem Cursor.change {L pos pos' inEnd inEnd' m m'} (h : Cursor L pos inEnd m)
+    (h' : Cursor L pos' inEnd' m') : NextInChange L pos pos' m m' := by
+  constructor
+  · intro e
+    rw [h'.slot.slotBytes_eq h'.len, h.slot.slotBytes_eq h.len, e]
+  · intro lt
+    have slot := h'.slot
+    rw [Layout.nextBytes, ite_eq_right (Nat.ne_of_gt (lt_of_le_of_lt h.start lt))] at slot
+    exact slot
+
+/-- The bit reader and the stream's input fields (decompress.c:43-65). -/
 structure Reader (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   buff : At m L.db (L.d + 32) (encode 32 s.bsBuff.toBitVec)
   live : At m L.db (L.d + 36) (encode 32 (BitVec.ofNat 32 s.bsLive))
@@ -595,8 +654,13 @@ structure Reader (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
     (encode 32 ((g.totalIn + BitVec.ofNat 64 s.pos).extractLsb' 0 32))
   totalHi : At m L.sb (L.s + 16)
     (encode 32 ((g.totalIn + BitVec.ofNat 64 s.pos).extractLsb' 32 32))
-  nextIn : s.pos < s.inEnd → At m L.sb L.s (encodePtr (.mem L.ib (L.io + s.pos : Nat)))
+  cursor : Cursor L s.pos s.inEnd m
   input : s.pos < s.inEnd → Input L s m
+
+theorem Reader.nextIn {L g s m} (h : Reader L g s m) (lt : s.pos < s.inEnd) :
+    At m L.sb L.s (encodePtr (.mem L.ib (L.io + s.pos : Nat))) := by
+  rw [← h.cursor.ready lt]
+  exact h.cursor.slot
 
 /-- The decoding table of group `t` (`decompress.c:346-352`): `limit`, `base`, the `alpha`
 entries of `perm` that `BZ2_hbCreateDecodeTables` sets, and `minLens`. -/
@@ -1036,6 +1100,37 @@ def ArmPost (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
   | .magic4 => GrowingFrame (Reach L s) m m' ∧
       ∃ L', Workspaces L L' m s' ∧ Post pc L' g r s' l m'
   | _ => Frame (Own L s) m m' ∧ Post pc L g r s' l m'
+
+/-- All continuing arms and both normal returns retain the exact input slot. -/
+theorem Post.cursor {pc L g r s' l m'} (h : Post pc L g r s' l m')
+    (ok : (∃ n, r = .ok n) ∨ r = .error .needInput ∨ r = .error .streamEnd) :
+    Cursor L s'.pos s'.inEnd m' := by
+  rcases ok with ⟨n, rfl⟩ | rfl | rfl
+  · cases n with
+    | label =>
+      obtain ⟨_, _, _, _, _, _, _, hr⟩ := h
+      exact hr.reader.cursor
+    | finish =>
+      obtain ⟨_, _, _, _, hf⟩ := h
+      obtain ⟨_, _, hr⟩ := hf.at_
+      exact hr.reader.cursor
+  all_goals
+    obtain ⟨_, _, _, _, _, _, _, hr, _⟩ := h
+    exact hr.reader.cursor
+
+/-- Even at zero availability, the caller sees the advanced pointer or the unchanged
+slot if no byte was taken (bzlib.c:1239-1240). Workspace allocation preserves the input layout. -/
+theorem ArmPost.nextIn {pc L g x s m r s' l m'} (h : ArmPost pc L g s m r s' l m')
+    (hr : Rep L g pc x s m)
+    (ok : (∃ n, r = .ok n) ∨ r = .error .needInput ∨ r = .error .streamEnd) :
+    NextInChange L s.pos s'.pos m m' := by
+  unfold ArmPost at h
+  split at h
+  · obtain ⟨_, L', hw, hp⟩ := h
+    have c := hp.cursor ok
+    rw [hw.1] at c
+    exact hr.reader.cursor.change ⟨c.start, c.len, c.slot, c.ready⟩
+  · exact hr.reader.cursor.change (h.2.cursor ok)
 
 /-- **`ArmSpec`**, the statement each arm's theorem has: from the lifted block where the label
 `pc` begins, on a memory that meets `Rep` for a state that meets `Inv`, after at most `bound`

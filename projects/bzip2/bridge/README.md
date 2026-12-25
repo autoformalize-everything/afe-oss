@@ -450,10 +450,10 @@ the specification at the call boundary.
 ## Linking proofs
 
 `Bzip2/Bridge/Linked/` proves `linked_spec` for `BZ2_bzlibVersion`, `BZ2_bz__AssertH__fail`,
-`BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `BZ2_hbMakeCodeLengths`, `add_pair_to_block`,
-`bsW`, `mainGtU`, `myfeof` and `unRLE_obuf_to_output_FAST`. Each theorem gives a bound from which
-the call in `Library.link base n` meets its existing specification in that environment.
-At depth `fuel + 1` the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
+`BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `BZ2_hbMakeCodeLengths`, `BZ2_indexIntoF`,
+`add_pair_to_block`, `bsW`, `mainGtU`, `makeMaps_d`, `myfeof` and `unRLE_obuf_to_output_FAST`.
+Each theorem gives a bound from which the call in `Library.link base n` meets its existing
+specification in that environment. At depth `fuel + 1` the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
 The bound therefore covers the entry and every callee specification it uses, plus one for
 dispatch. The assertion handler uses the linked version-query theorem and takes its `fprintf`
 and `exit` hypotheses on `base`. The `myfeof` specification's `fgetc` and `ungetc` calls

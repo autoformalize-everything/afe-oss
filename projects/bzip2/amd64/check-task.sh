@@ -50,11 +50,14 @@ else
 fi
 # At every level, "none" included: whatever Lean files the function has must build, without holes.
 if [ -z "${NO_REBUILD:-}" ]; then rm -rf ".lake/build/lib/lean/fn/$f" ".lake/build/ir/fn/$f"; fi
-mods=()
-if [ -d "fn/$f" ]; then mapfile -t mods < <(find "fn/$f" -name '*.lean' | sed 's|/|.|g; s|\.lean$||' | sort); fi
-if [ ${#mods[@]} -gt 0 ]; then
+# The search starts at fn/, so that an unreadable directory is an error and only a missing one is not.
+if ! found=$(find -L fn -path "fn/$f/*" -name '*.lean' 2>&1); then
+  fail "cannot list the Lean files of fn/$f: $found"
+elif [ -n "$found" ]; then
+  mapfile -t files <<< "$found"
+  mods=("${files[@]%.lean}"); mods=("${mods[@]//\//.}")
   out=$(lake build "${mods[@]}" 2>&1) || fail "fn/$f does not build: $(printf '%s\n' "$out" | grep -m3 'error' | tr '\n' ' ')"
-  holes=$(grep -rnwE --include='*.lean' 'sorry|admit|axiom|native_decide' "fn/$f" 2>&1)
+  holes=$(grep -HnwE 'sorry|admit|axiom|native_decide' "${files[@]}" 2>&1)
   case $? in
     0) fail "sorry, admit, axiom or native_decide: $holes" ;;
     1) ;;  # none found

@@ -12,8 +12,9 @@ objects/build.sh || { echo "verify: FAIL: objects"; exit 1; }
 LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-$jobs}" lake build Bzip2Amd64 Fn > objects/build/lake.log 2>&1 \
   || { echo "verify: FAIL: lake build"; grep -m20 -E "^error" objects/build/lake.log; status=1; }
 logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
-mapfile -t targets < <(tail -n +2 ../trial/targets.tsv | cut -f2)
-[ ${#targets[@]} -gt 0 ] || { echo "verify: FAIL: no targets"; exit 1; }
+list=$(tail -n +2 ../trial/targets.tsv | cut -f2) || { echo "verify: FAIL: cannot read the targets"; exit 1; }
+[ -n "$list" ] || { echo "verify: FAIL: no targets"; exit 1; }
+mapfile -t targets <<< "$list"
 printf '%s\n' "${targets[@]}" \
   | NO_REBUILD=1 xargs -P "$jobs" -I{} sh -c './check-task.sh "$1" > "$2/$1.log" 2>&1 && touch "$2/$1.ok"; exit 0' _ {} "$logs" \
   || { echo "verify: FAIL: the checks did not all run"; status=1; }

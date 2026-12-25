@@ -1,7 +1,8 @@
 #!/bin/bash
 # tests/run-checks.sh: check-task.sh, verify.sh and objects/build.sh must accept good input and
-# reject each of the errors below. Runs in the afe-bzip2-amd64 image, on a scratch copy with two
-# targets (myfeof, L0; bz_config_ok, none), so it changes nothing here. Exit 1 if any case fails.
+# reject each of the errors below. Runs in the afe-bzip2-amd64 image, not as root (some cases take
+# permissions away), on a scratch copy with two targets (myfeof, L0; bz_config_ok, none), so it
+# changes nothing here. Exit 1 if any case fails.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -38,6 +39,9 @@ try verify-check-cannot-run fail 'myfeof: its check did not finish' 'chmod -x ch
 try verify-no-targets fail 'no targets' 'sed -i 2,\$d ../trial/targets.tsv' './verify.sh -j 2' & slot
 try none-good pass 'bz_config_ok: ok \(none\)' : './check-task.sh bz_config_ok' & slot
 try none-hole fail 'FAIL bz_config_ok: sorry' "$hole" './check-task.sh bz_config_ok' & slot
+# A directory that cannot be listed (mode 111 or 000) must not count as one without Lean files.
+try none-unlistable fail 'cannot list the Lean files' "$hole; chmod 111 fn/bz_config_ok" './check-task.sh bz_config_ok; s=$?; chmod 755 fn/bz_config_ok; exit $s' & slot
+try none-fn-unlistable fail 'cannot list the Lean files' "$hole; chmod 000 fn" './check-task.sh bz_config_ok; s=$?; chmod 755 fn; exit $s' & slot
 try none-type-error fail 'fn/bz_config_ok does not build' "$type" './check-task.sh bz_config_ok' & slot
 try none-other-spelling pass 'bz_config_ok: ok \(none\)' 'sed -i "s/^level = /level=/" results/bz_config_ok.toml' './check-task.sh bz_config_ok' & slot
 try none-false fail 'the object has code' "$false_none" './check-task.sh myfeof' & slot

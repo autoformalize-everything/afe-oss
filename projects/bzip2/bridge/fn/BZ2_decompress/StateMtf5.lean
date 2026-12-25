@@ -3,7 +3,7 @@ import fn.BZ2_decompress.StateArm
 /-!
 # The first bits of a symbol: `mtf5` up to `lookup`
 
-`GET_MTF_VAL(BZ_X_MTF_5, BZ_X_MTF_6, nextSym)` (`decompress.c:436`, the macro at `71-98`): the
+`GET_MTF_VAL(BZ_X_MTF_5, BZ_X_MTF_6, nextSym)` (`decompress.c:489`, the macro at `74-102`): the
 block `bb3397` sets the state, `bb3399` to `bb3464` are the loop of `GET_BITS(.., zvec, zn)`, and
 `bb3403` takes the `zn` bits and goes to the lookup, `bb3466`. `mtf5_first_bits` is the arm up
 to there; `Parser.lookup` is what the lookup block has to be matched with.

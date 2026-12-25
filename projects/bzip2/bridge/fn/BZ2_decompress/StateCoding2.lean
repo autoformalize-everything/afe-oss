@@ -6,7 +6,7 @@ import fn.BZ2_decompress.StateArm
 
 `decompress.c:326-333`: one bit of a code length (`bb2411` to `bb2556`). With a `1` the label is
 `coding3`. With a `0` the length is stored; then `coding2` again for the next symbol, `coding1`
-for the next group, or, after the last group, `decompress.c:339-376` and the head of the first
+for the next group, or, after the last group, `decompress.c:338-376` and the head of the first
 `GET_MTF_VAL`, up to `mtf1`: the decoding tables of every group (`tables_run`, which calls
 `BZ2_hbCreateDecodeTables`), the clearing of `unzftab` (`unz_run`), the move-to-front list
 (`mtf_run`) and the first selector.
@@ -604,7 +604,7 @@ theorem tables_step (E : Env) (callees : Callees E) (L : Layout) (x : Locals) (m
     unfold TabW Bytes at hj
     omega
 
-/-- **The loop that makes the tables** (`decompress.c:339-352`), from group `k`. -/
+/-- **The loop that makes the tables** (`decompress.c:338-353`), from group `k`. -/
 theorem tables_run (E : Env) (callees : Callees E) (L : Layout) (x : Locals)
     (G alpha : Nat) (rows : Nat → Array UInt8) (hG : G ≤ 6) (h0 : 1 ≤ alpha) (ha : alpha ≤ 258)
     (hsz : ∀ t < G, (rows t).size = alpha)
@@ -649,7 +649,7 @@ theorem tables_run (E : Env) (callees : Callees E) (L : Layout) (x : Locals)
 
 /-! ## `unzftab` -/
 
-/-- **The loop that clears `unzftab`** (`decompress.c:363`), from `u`. -/
+/-- **The loop that clears `unzftab`** (`decompress.c:362`), from `u`. -/
 theorem unz_run (E : Env) (L : Layout) (x : Locals) (k eob nbm : Bits 32) (hal : L.d % 8 = 0) :
     ∀ (n u : Nat) (m : Mem), u + n = 256 → Reg m L.db L.d 64144 →
     ∃ m', Frame (Bytes L.db (L.d + 68 + 4 * u) (4 * n)) m m' ∧

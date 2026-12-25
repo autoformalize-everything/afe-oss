@@ -3,7 +3,7 @@ import fn.BZ2_decompress.StateArm
 /-!
 # The arm `blkhdr2`: a straight-line arm
 
-The second byte of the block magic (`decompress.c:229-230`): the block `bb882` sets the state,
+The second byte of the block magic (`decompress.c:226-227`): the block `bb882` sets the state,
 `bb884` to `bb948` are the loop of `GET_BITS`, and `bb888` takes the byte and tests it against
 `0x41`. The other arms that test one byte differ in the blocks, the byte and the error.
 -/

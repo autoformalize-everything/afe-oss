@@ -9,6 +9,7 @@ common exit when more input is needed. Allocation after the taking block is sepa
 -/
 
 set_option maxRecDepth 100000
+set_option maxHeartbeats 1000000
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress
 
@@ -221,5 +222,63 @@ theorem magic4_take_high (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, htake]
   simp only [ite_eq_right (by omega : ¬(gbValue s 8).toNat < 49)]
   rw [run_step_succ, hhigh]
+
+def magic4_smallAllocBlock (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb749 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+def magic4_fastAllocBlock (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb786 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+/-- The lifted subtraction converts an accepted header byte to a block size in `1..9`,
+then chooses the small or fast allocation path (`decompress.c:207-211`). -/
+theorem magic4_sub_run (E : Env) (L : Layout) (x : Locals) (m : Mem)
+    (v : Nat) (small : Bool) (hc : Reg m L.db L.d 64144)
+    (halign : L.d % 8 = 0)
+    (hv : At m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v)))
+    (hsmall : At m L.db (L.d + 44) [boolByte small])
+    (hlo : 49 ≤ v) (hhi : v ≤ 57) :
+    (step E (magic4_subBlock L x)).run m =
+      .ok (.jump (if small then magic4_smallAllocBlock L x
+        else magic4_fastAllocBlock L x),
+        putBytes m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 (v - 48)))) := by
+  let m' := putBytes m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 (v - 48)))
+  have hg : (gep L.dp [40]).run m = .ok (.mem L.db ((L.d : Int) + 40), m) :=
+    run_gep1 hc 40 (by omega) (by omega) (by omega) (by omega)
+  have hl : (load 32 (.mem L.db ((L.d : Int) + 40)) 8).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), m) :=
+    run_load32 (z := (L.d : Int) + 40) (k := L.d + 40) (a := 8) hc
+      (by omega) hv (by omega)
+  have hs : (sub true false (Bits.ofBitVec (BitVec.ofNat 32 v))
+      (Bits.ofBitVec (48 : BitVec 32))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (v - 48)), m) := by
+    rw [show (48 : BitVec 32) = BitVec.ofNat 32 48 from rfl,
+      run_sub_nsw (ssub_small v 48 (by omega) (by omega)),
+      ofNat32_sub v 48 (by omega)]
+  have hst : (store (Bits.ofBitVec (BitVec.ofNat 32 (v - 48)))
+      (.mem L.db ((L.d : Int) + 40)) 8).run m = .ok ((), m') :=
+    run_store32 hc (by omega) (by omega) (by omega) (by omega)
+  have hc' : Reg m' L.db L.d 64144 := hc.put
+  have hg' : (gep L.dp [44]).run m' = .ok (.mem L.db ((L.d : Int) + 44), m') :=
+    run_gep1 hc' 44 (by omega) (by omega) (by omega) (by omega)
+  have hsmall' : At m' L.db (L.d + 44) [boolByte small] :=
+    hsmall.put (by simp only [enc32_length, Disj]; omega)
+  have hl' : (load 8 (.mem L.db ((L.d : Int) + 44)) 4).run m' =
+      .ok (Bits.ofBitVec (if small then 1 else 0 : BitVec 8), m') := by
+    obtain ⟨obj, hb, hLive, _, _⟩ := hc'
+    obtain ⟨obj', hb', hs', hr'⟩ := hsmall'.bytes
+    rw [hb, Option.some.injEq] at hb'
+    subst hb'
+    simp only [List.length_singleton] at hs' hr'
+    refine run_load hb hLive (by omega) (by omega) (by omega) ?_
+    rw [show Int.toNat ((L.d : Int) + 44) = L.d + 44 by omega, hr']
+    exact Fn.BZ2_hbCreateDecodeTables.decode8_val _
+  unfold magic4_subBlock
+  simp only [step, step0, bb742, run_bind, hg, hl, hs, hst, hg', hl', ok_bind,
+    Bits.ne_ofBitVec, Bits.run_branch, run_pure]
+  cases small <;> simp [magic4_smallAllocBlock, magic4_fastAllocBlock, Bits.phi] <;> rfl
 
 end Bzip2.Bridge.Fn.BZ2_decompress

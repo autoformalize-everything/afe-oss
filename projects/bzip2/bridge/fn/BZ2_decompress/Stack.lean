@@ -39,7 +39,7 @@ abbrev Calls : List (String × Nat) :=
     ("makeMaps_d", 0), ("fprintf", 0), ("*", 0)]
 
 /-- What a block leaves: a jump to a block that is not the entry block, or a return. -/
-abbrev Next (s : Step Label (Bits 32)) : Prop := ∀ l', s = .jump l' → AfterEntry l'
+abbrev StackNext (s : Step Label (Bits 32)) : Prop := ∀ l', s = .jump l' → AfterEntry l'
 
 /-! ## Each block but the entry block is neutral
 
@@ -49,14 +49,14 @@ The nine blocks that make a call (`bb749`, `bb786`, `bb1248`, `bb2046`, `bb2611`
 
 theorem neutral_bb374 (E : Env) :
     ∀ a0 a1 a2,
-      StackNeutral E Next (step E (.g0 (.bb374 a0 a1 a2))) := by
+      StackNeutral E StackNext (step E (.g0 (.bb374 a0 a1 a2))) := by
   intro a0 a1 a2
   unfold step step0 bb374
   stack_neutral
 
 theorem neutral_bb399 (E : Env) :
     ∀ a0 a1 a2,
-      StackNeutral E Next (step E (.g0 (.bb399 a0 a1 a2))) := by
+      StackNeutral E StackNext (step E (.g0 (.bb399 a0 a1 a2))) := by
   intro a0 a1 a2
   unfold step step0 bb399
   stack_neutral
@@ -64,7 +64,7 @@ theorem neutral_bb399 (E : Env) :
 theorem neutral_bb450 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb450 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb450 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -74,7 +74,7 @@ theorem neutral_bb450 (E : Env) :
 theorem neutral_bb452 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb452 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb452 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -84,7 +84,7 @@ theorem neutral_bb452 (E : Env) :
 theorem neutral_bb456 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb456 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb456 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -94,7 +94,7 @@ theorem neutral_bb456 (E : Env) :
 theorem neutral_bb468 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb468 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb468 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -104,7 +104,7 @@ theorem neutral_bb468 (E : Env) :
 theorem neutral_bb475 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -114,7 +114,7 @@ theorem neutral_bb475 (E : Env) :
 theorem neutral_bb510 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb510 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb510 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -124,7 +124,7 @@ theorem neutral_bb510 (E : Env) :
 theorem neutral_bb516 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb516 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb516 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -134,7 +134,7 @@ theorem neutral_bb516 (E : Env) :
 theorem neutral_bb522 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb522 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb522 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -144,7 +144,7 @@ theorem neutral_bb522 (E : Env) :
 theorem neutral_bb524 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb524 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb524 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -154,7 +154,7 @@ theorem neutral_bb524 (E : Env) :
 theorem neutral_bb528 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb528 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb528 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -164,7 +164,7 @@ theorem neutral_bb528 (E : Env) :
 theorem neutral_bb540 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb540 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb540 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -174,7 +174,7 @@ theorem neutral_bb540 (E : Env) :
 theorem neutral_bb547 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb547 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb547 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -184,7 +184,7 @@ theorem neutral_bb547 (E : Env) :
 theorem neutral_bb582 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb582 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb582 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -194,7 +194,7 @@ theorem neutral_bb582 (E : Env) :
 theorem neutral_bb588 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb588 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb588 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -204,7 +204,7 @@ theorem neutral_bb588 (E : Env) :
 theorem neutral_bb594 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb594 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb594 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -214,7 +214,7 @@ theorem neutral_bb594 (E : Env) :
 theorem neutral_bb596 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb596 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb596 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -224,7 +224,7 @@ theorem neutral_bb596 (E : Env) :
 theorem neutral_bb600 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -234,7 +234,7 @@ theorem neutral_bb600 (E : Env) :
 theorem neutral_bb612 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -244,7 +244,7 @@ theorem neutral_bb612 (E : Env) :
 theorem neutral_bb619 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb619 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb619 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -254,7 +254,7 @@ theorem neutral_bb619 (E : Env) :
 theorem neutral_bb654 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb654 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb654 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -264,7 +264,7 @@ theorem neutral_bb654 (E : Env) :
 theorem neutral_bb660 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb660 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb660 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -274,7 +274,7 @@ theorem neutral_bb660 (E : Env) :
 theorem neutral_bb666 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb666 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb666 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -284,7 +284,7 @@ theorem neutral_bb666 (E : Env) :
 theorem neutral_bb668 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb668 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb668 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -294,7 +294,7 @@ theorem neutral_bb668 (E : Env) :
 theorem neutral_bb672 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb672 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb672 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -304,7 +304,7 @@ theorem neutral_bb672 (E : Env) :
 theorem neutral_bb684 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb684 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb684 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -314,7 +314,7 @@ theorem neutral_bb684 (E : Env) :
 theorem neutral_bb691 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb691 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb691 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -324,7 +324,7 @@ theorem neutral_bb691 (E : Env) :
 theorem neutral_bb726 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb726 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb726 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -334,7 +334,7 @@ theorem neutral_bb726 (E : Env) :
 theorem neutral_bb732 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb732 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb732 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -344,7 +344,7 @@ theorem neutral_bb732 (E : Env) :
 theorem neutral_bb737 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb737 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb737 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -354,7 +354,7 @@ theorem neutral_bb737 (E : Env) :
 theorem neutral_bb742 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb742 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb742 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -364,7 +364,7 @@ theorem neutral_bb742 (E : Env) :
 theorem neutral_bb749 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb749 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb749 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -373,7 +373,7 @@ theorem neutral_bb749 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb780 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb780 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb780 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -383,7 +383,7 @@ theorem neutral_bb780 (E : Env) :
 theorem neutral_bb786 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb786 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb786 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -392,7 +392,7 @@ theorem neutral_bb786 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb806 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb806 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb806 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -401,7 +401,7 @@ theorem neutral_bb806 (E : Env) :
 
 theorem neutral_bb808 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb808 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb808 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -410,7 +410,7 @@ theorem neutral_bb808 (E : Env) :
 
 theorem neutral_bb812 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb812 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb812 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -419,7 +419,7 @@ theorem neutral_bb812 (E : Env) :
 
 theorem neutral_bb824 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb824 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb824 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -428,7 +428,7 @@ theorem neutral_bb824 (E : Env) :
 
 theorem neutral_bb831 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb831 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb831 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -437,7 +437,7 @@ theorem neutral_bb831 (E : Env) :
 
 theorem neutral_bb866 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb866 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb866 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -446,7 +446,7 @@ theorem neutral_bb866 (E : Env) :
 
 theorem neutral_bb872 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb872 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb872 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -456,7 +456,7 @@ theorem neutral_bb872 (E : Env) :
 theorem neutral_bb877 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb877 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb877 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -465,7 +465,7 @@ theorem neutral_bb877 (E : Env) :
 
 theorem neutral_bb882 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb882 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb882 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -474,7 +474,7 @@ theorem neutral_bb882 (E : Env) :
 
 theorem neutral_bb884 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb884 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb884 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -483,7 +483,7 @@ theorem neutral_bb884 (E : Env) :
 
 theorem neutral_bb888 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb888 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb888 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -492,7 +492,7 @@ theorem neutral_bb888 (E : Env) :
 
 theorem neutral_bb900 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb900 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb900 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -501,7 +501,7 @@ theorem neutral_bb900 (E : Env) :
 
 theorem neutral_bb907 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb907 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb907 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -510,7 +510,7 @@ theorem neutral_bb907 (E : Env) :
 
 theorem neutral_bb942 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb942 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb942 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -519,7 +519,7 @@ theorem neutral_bb942 (E : Env) :
 
 theorem neutral_bb948 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb948 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb948 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -528,7 +528,7 @@ theorem neutral_bb948 (E : Env) :
 
 theorem neutral_bb954 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb954 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb954 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -537,7 +537,7 @@ theorem neutral_bb954 (E : Env) :
 
 theorem neutral_bb956 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb956 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb956 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -546,7 +546,7 @@ theorem neutral_bb956 (E : Env) :
 
 theorem neutral_bb960 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb960 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb960 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -555,7 +555,7 @@ theorem neutral_bb960 (E : Env) :
 
 theorem neutral_bb972 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb972 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb972 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -564,7 +564,7 @@ theorem neutral_bb972 (E : Env) :
 
 theorem neutral_bb979 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb979 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+      StackNeutral E StackNext (step E (.g0 (.bb979 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
         a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -573,7 +573,7 @@ theorem neutral_bb979 (E : Env) :
 
 theorem neutral_bb1014 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1014 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1014 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -582,7 +582,7 @@ theorem neutral_bb1014 (E : Env) :
 
 theorem neutral_bb1020 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1020 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1020 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -591,7 +591,7 @@ theorem neutral_bb1020 (E : Env) :
 
 theorem neutral_bb1026 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1026 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1026 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -600,7 +600,7 @@ theorem neutral_bb1026 (E : Env) :
 
 theorem neutral_bb1028 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -609,7 +609,7 @@ theorem neutral_bb1028 (E : Env) :
 
 theorem neutral_bb1032 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1032 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1032 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -618,7 +618,7 @@ theorem neutral_bb1032 (E : Env) :
 
 theorem neutral_bb1044 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1044 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1044 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -627,7 +627,7 @@ theorem neutral_bb1044 (E : Env) :
 
 theorem neutral_bb1051 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1051 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1051 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -636,7 +636,7 @@ theorem neutral_bb1051 (E : Env) :
 
 theorem neutral_bb1086 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1086 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1086 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -645,7 +645,7 @@ theorem neutral_bb1086 (E : Env) :
 
 theorem neutral_bb1092 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1092 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1092 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -654,7 +654,7 @@ theorem neutral_bb1092 (E : Env) :
 
 theorem neutral_bb1098 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1098 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1098 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -663,7 +663,7 @@ theorem neutral_bb1098 (E : Env) :
 
 theorem neutral_bb1100 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1100 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1100 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -672,7 +672,7 @@ theorem neutral_bb1100 (E : Env) :
 
 theorem neutral_bb1104 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1104 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1104 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -681,7 +681,7 @@ theorem neutral_bb1104 (E : Env) :
 
 theorem neutral_bb1116 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1116 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1116 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -690,7 +690,7 @@ theorem neutral_bb1116 (E : Env) :
 
 theorem neutral_bb1123 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1123 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1123 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -699,7 +699,7 @@ theorem neutral_bb1123 (E : Env) :
 
 theorem neutral_bb1158 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1158 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1158 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -708,7 +708,7 @@ theorem neutral_bb1158 (E : Env) :
 
 theorem neutral_bb1164 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1164 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1164 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -717,7 +717,7 @@ theorem neutral_bb1164 (E : Env) :
 
 theorem neutral_bb1170 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1170 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1170 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -726,7 +726,7 @@ theorem neutral_bb1170 (E : Env) :
 
 theorem neutral_bb1172 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1172 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1172 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -735,7 +735,7 @@ theorem neutral_bb1172 (E : Env) :
 
 theorem neutral_bb1176 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1176 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1176 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -744,7 +744,7 @@ theorem neutral_bb1176 (E : Env) :
 
 theorem neutral_bb1188 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1188 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1188 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -753,7 +753,7 @@ theorem neutral_bb1188 (E : Env) :
 
 theorem neutral_bb1195 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1195 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1195 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -762,7 +762,7 @@ theorem neutral_bb1195 (E : Env) :
 
 theorem neutral_bb1230 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1230 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1230 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -771,7 +771,7 @@ theorem neutral_bb1230 (E : Env) :
 
 theorem neutral_bb1236 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1236 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1236 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -780,7 +780,7 @@ theorem neutral_bb1236 (E : Env) :
 
 theorem neutral_bb1241 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1241 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1241 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -789,7 +789,7 @@ theorem neutral_bb1241 (E : Env) :
 
 theorem neutral_bb1248 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1248 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1248 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -798,7 +798,7 @@ theorem neutral_bb1248 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb1253 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1253 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1253 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -807,7 +807,7 @@ theorem neutral_bb1253 (E : Env) :
 
 theorem neutral_bb1255 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1255 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1255 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -816,7 +816,7 @@ theorem neutral_bb1255 (E : Env) :
 
 theorem neutral_bb1257 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1257 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1257 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -825,7 +825,7 @@ theorem neutral_bb1257 (E : Env) :
 
 theorem neutral_bb1261 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1261 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1261 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -834,7 +834,7 @@ theorem neutral_bb1261 (E : Env) :
 
 theorem neutral_bb1273 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1273 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1273 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -843,7 +843,7 @@ theorem neutral_bb1273 (E : Env) :
 
 theorem neutral_bb1280 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1280 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1280 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -852,7 +852,7 @@ theorem neutral_bb1280 (E : Env) :
 
 theorem neutral_bb1315 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1315 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1315 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -861,7 +861,7 @@ theorem neutral_bb1315 (E : Env) :
 
 theorem neutral_bb1321 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1321 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1321 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -870,7 +870,7 @@ theorem neutral_bb1321 (E : Env) :
 
 theorem neutral_bb1329 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1329 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1329 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -879,7 +879,7 @@ theorem neutral_bb1329 (E : Env) :
 
 theorem neutral_bb1331 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1331 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1331 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -888,7 +888,7 @@ theorem neutral_bb1331 (E : Env) :
 
 theorem neutral_bb1335 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1335 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1335 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -897,7 +897,7 @@ theorem neutral_bb1335 (E : Env) :
 
 theorem neutral_bb1347 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1347 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1347 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -906,7 +906,7 @@ theorem neutral_bb1347 (E : Env) :
 
 theorem neutral_bb1354 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1354 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1354 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -915,7 +915,7 @@ theorem neutral_bb1354 (E : Env) :
 
 theorem neutral_bb1389 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1389 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1389 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -924,7 +924,7 @@ theorem neutral_bb1389 (E : Env) :
 
 theorem neutral_bb1395 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1395 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1395 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -933,7 +933,7 @@ theorem neutral_bb1395 (E : Env) :
 
 theorem neutral_bb1403 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -942,7 +942,7 @@ theorem neutral_bb1403 (E : Env) :
 
 theorem neutral_bb1405 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1405 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1405 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -951,7 +951,7 @@ theorem neutral_bb1405 (E : Env) :
 
 theorem neutral_bb1409 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1409 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1409 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -960,7 +960,7 @@ theorem neutral_bb1409 (E : Env) :
 
 theorem neutral_bb1421 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1421 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1421 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -969,7 +969,7 @@ theorem neutral_bb1421 (E : Env) :
 
 theorem neutral_bb1428 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1428 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1428 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -978,7 +978,7 @@ theorem neutral_bb1428 (E : Env) :
 
 theorem neutral_bb1463 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1463 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1463 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -987,7 +987,7 @@ theorem neutral_bb1463 (E : Env) :
 
 theorem neutral_bb1469 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -996,7 +996,7 @@ theorem neutral_bb1469 (E : Env) :
 
 theorem neutral_bb1477 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1477 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1477 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1005,7 +1005,7 @@ theorem neutral_bb1477 (E : Env) :
 
 theorem neutral_bb1479 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1479 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1479 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1014,7 +1014,7 @@ theorem neutral_bb1479 (E : Env) :
 
 theorem neutral_bb1483 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1023,7 +1023,7 @@ theorem neutral_bb1483 (E : Env) :
 
 theorem neutral_bb1495 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1495 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1495 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1032,7 +1032,7 @@ theorem neutral_bb1495 (E : Env) :
 
 theorem neutral_bb1502 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1502 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1502 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1041,7 +1041,7 @@ theorem neutral_bb1502 (E : Env) :
 
 theorem neutral_bb1537 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1537 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1537 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1050,7 +1050,7 @@ theorem neutral_bb1537 (E : Env) :
 
 theorem neutral_bb1543 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1543 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1543 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1059,7 +1059,7 @@ theorem neutral_bb1543 (E : Env) :
 
 theorem neutral_bb1551 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1551 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1551 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1068,7 +1068,7 @@ theorem neutral_bb1551 (E : Env) :
 
 theorem neutral_bb1553 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1553 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1553 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1077,7 +1077,7 @@ theorem neutral_bb1553 (E : Env) :
 
 theorem neutral_bb1557 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1557 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1557 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1086,7 +1086,7 @@ theorem neutral_bb1557 (E : Env) :
 
 theorem neutral_bb1570 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1570 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1570 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1095,7 +1095,7 @@ theorem neutral_bb1570 (E : Env) :
 
 theorem neutral_bb1577 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1577 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1577 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1104,7 +1104,7 @@ theorem neutral_bb1577 (E : Env) :
 
 theorem neutral_bb1612 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1113,7 +1113,7 @@ theorem neutral_bb1612 (E : Env) :
 
 theorem neutral_bb1618 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1618 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1618 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1122,7 +1122,7 @@ theorem neutral_bb1618 (E : Env) :
 
 theorem neutral_bb1621 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1621 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1621 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1131,7 +1131,7 @@ theorem neutral_bb1621 (E : Env) :
 
 theorem neutral_bb1623 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1623 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1623 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1140,7 +1140,7 @@ theorem neutral_bb1623 (E : Env) :
 
 theorem neutral_bb1627 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1627 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1627 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1149,7 +1149,7 @@ theorem neutral_bb1627 (E : Env) :
 
 theorem neutral_bb1639 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1639 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1639 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1158,7 +1158,7 @@ theorem neutral_bb1639 (E : Env) :
 
 theorem neutral_bb1646 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1646 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1646 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1167,7 +1167,7 @@ theorem neutral_bb1646 (E : Env) :
 
 theorem neutral_bb1681 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1681 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1681 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1176,7 +1176,7 @@ theorem neutral_bb1681 (E : Env) :
 
 theorem neutral_bb1687 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1687 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1687 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1185,7 +1185,7 @@ theorem neutral_bb1687 (E : Env) :
 
 theorem neutral_bb1695 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1695 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1695 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1194,7 +1194,7 @@ theorem neutral_bb1695 (E : Env) :
 
 theorem neutral_bb1697 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1697 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1697 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1203,7 +1203,7 @@ theorem neutral_bb1697 (E : Env) :
 
 theorem neutral_bb1701 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1701 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1701 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1212,7 +1212,7 @@ theorem neutral_bb1701 (E : Env) :
 
 theorem neutral_bb1713 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1713 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1713 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1221,7 +1221,7 @@ theorem neutral_bb1713 (E : Env) :
 
 theorem neutral_bb1720 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1720 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1720 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1230,7 +1230,7 @@ theorem neutral_bb1720 (E : Env) :
 
 theorem neutral_bb1755 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1755 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1755 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1239,7 +1239,7 @@ theorem neutral_bb1755 (E : Env) :
 
 theorem neutral_bb1761 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1761 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1761 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1248,7 +1248,7 @@ theorem neutral_bb1761 (E : Env) :
 
 theorem neutral_bb1769 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1769 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1769 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1257,7 +1257,7 @@ theorem neutral_bb1769 (E : Env) :
 
 theorem neutral_bb1771 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1771 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1771 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1266,7 +1266,7 @@ theorem neutral_bb1771 (E : Env) :
 
 theorem neutral_bb1775 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1775 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1775 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1275,7 +1275,7 @@ theorem neutral_bb1775 (E : Env) :
 
 theorem neutral_bb1787 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1284,7 +1284,7 @@ theorem neutral_bb1787 (E : Env) :
 
 theorem neutral_bb1794 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1794 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1794 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1293,7 +1293,7 @@ theorem neutral_bb1794 (E : Env) :
 
 theorem neutral_bb1829 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1829 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1829 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1302,7 +1302,7 @@ theorem neutral_bb1829 (E : Env) :
 
 theorem neutral_bb1835 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1835 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1835 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1311,7 +1311,7 @@ theorem neutral_bb1835 (E : Env) :
 
 theorem neutral_bb1847 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1847 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1847 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1320,7 +1320,7 @@ theorem neutral_bb1847 (E : Env) :
 
 theorem neutral_bb1857 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1857 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1857 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1329,7 +1329,7 @@ theorem neutral_bb1857 (E : Env) :
 
 theorem neutral_bb1860 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1860 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1860 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1338,7 +1338,7 @@ theorem neutral_bb1860 (E : Env) :
 
 theorem neutral_bb1862 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1862 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1862 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1347,7 +1347,7 @@ theorem neutral_bb1862 (E : Env) :
 
 theorem neutral_bb1866 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1866 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1866 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1356,7 +1356,7 @@ theorem neutral_bb1866 (E : Env) :
 
 theorem neutral_bb1878 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1878 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1878 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1365,7 +1365,7 @@ theorem neutral_bb1878 (E : Env) :
 
 theorem neutral_bb1885 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1885 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1885 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1374,7 +1374,7 @@ theorem neutral_bb1885 (E : Env) :
 
 theorem neutral_bb1920 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1920 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1920 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1383,7 +1383,7 @@ theorem neutral_bb1920 (E : Env) :
 
 theorem neutral_bb1926 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1926 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1926 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1392,7 +1392,7 @@ theorem neutral_bb1926 (E : Env) :
 
 theorem neutral_bb1930 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1930 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1930 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1401,7 +1401,7 @@ theorem neutral_bb1930 (E : Env) :
 
 theorem neutral_bb1934 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1934 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1934 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1410,7 +1410,7 @@ theorem neutral_bb1934 (E : Env) :
 
 theorem neutral_bb1939 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1939 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1939 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1419,7 +1419,7 @@ theorem neutral_bb1939 (E : Env) :
 
 theorem neutral_bb1942 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1942 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1942 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1428,7 +1428,7 @@ theorem neutral_bb1942 (E : Env) :
 
 theorem neutral_bb1944 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1944 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1944 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1437,7 +1437,7 @@ theorem neutral_bb1944 (E : Env) :
 
 theorem neutral_bb1951 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1951 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1951 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1446,7 +1446,7 @@ theorem neutral_bb1951 (E : Env) :
 
 theorem neutral_bb1953 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1953 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1953 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1455,7 +1455,7 @@ theorem neutral_bb1953 (E : Env) :
 
 theorem neutral_bb1960 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1960 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1960 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1464,7 +1464,7 @@ theorem neutral_bb1960 (E : Env) :
 
 theorem neutral_bb1963 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1963 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1963 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1473,7 +1473,7 @@ theorem neutral_bb1963 (E : Env) :
 
 theorem neutral_bb1965 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1965 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1965 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1482,7 +1482,7 @@ theorem neutral_bb1965 (E : Env) :
 
 theorem neutral_bb1969 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1969 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1969 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1491,7 +1491,7 @@ theorem neutral_bb1969 (E : Env) :
 
 theorem neutral_bb1981 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1981 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1981 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1500,7 +1500,7 @@ theorem neutral_bb1981 (E : Env) :
 
 theorem neutral_bb1988 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb1988 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb1988 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1509,7 +1509,7 @@ theorem neutral_bb1988 (E : Env) :
 
 theorem neutral_bb2023 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2023 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2023 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1518,7 +1518,7 @@ theorem neutral_bb2023 (E : Env) :
 
 theorem neutral_bb2029 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2029 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2029 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1527,7 +1527,7 @@ theorem neutral_bb2029 (E : Env) :
 
 theorem neutral_bb2033 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2033 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2033 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1536,7 +1536,7 @@ theorem neutral_bb2033 (E : Env) :
 
 theorem neutral_bb2040 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2040 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2040 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1545,7 +1545,7 @@ theorem neutral_bb2040 (E : Env) :
 
 theorem neutral_bb2044 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2044 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2044 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1554,7 +1554,7 @@ theorem neutral_bb2044 (E : Env) :
 
 theorem neutral_bb2046 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2046 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2046 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1563,7 +1563,7 @@ theorem neutral_bb2046 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb2051 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2051 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2051 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2051
@@ -1571,7 +1571,7 @@ theorem neutral_bb2051 (E : Env) :
 
 theorem neutral_bb2055 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2055 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2055 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1580,7 +1580,7 @@ theorem neutral_bb2055 (E : Env) :
 
 theorem neutral_bb2057 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2057 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2057 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1589,7 +1589,7 @@ theorem neutral_bb2057 (E : Env) :
 
 theorem neutral_bb2061 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2061 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2061 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2061
@@ -1597,7 +1597,7 @@ theorem neutral_bb2061 (E : Env) :
 
 theorem neutral_bb2072 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2072 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2072 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1606,7 +1606,7 @@ theorem neutral_bb2072 (E : Env) :
 
 theorem neutral_bb2079 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2079 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2079 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1615,7 +1615,7 @@ theorem neutral_bb2079 (E : Env) :
 
 theorem neutral_bb2114 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2114 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2114 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1624,7 +1624,7 @@ theorem neutral_bb2114 (E : Env) :
 
 theorem neutral_bb2120 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2120 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2120 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1633,7 +1633,7 @@ theorem neutral_bb2120 (E : Env) :
 
 theorem neutral_bb2127 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2127 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2127 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1642,7 +1642,7 @@ theorem neutral_bb2127 (E : Env) :
 
 theorem neutral_bb2129 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2129 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2129 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1651,7 +1651,7 @@ theorem neutral_bb2129 (E : Env) :
 
 theorem neutral_bb2133 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2133 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2133 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2133
@@ -1659,7 +1659,7 @@ theorem neutral_bb2133 (E : Env) :
 
 theorem neutral_bb2144 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2144 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2144 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1668,7 +1668,7 @@ theorem neutral_bb2144 (E : Env) :
 
 theorem neutral_bb2151 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2151 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2151 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1677,7 +1677,7 @@ theorem neutral_bb2151 (E : Env) :
 
 theorem neutral_bb2186 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2186 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2186 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1686,7 +1686,7 @@ theorem neutral_bb2186 (E : Env) :
 
 theorem neutral_bb2192 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2192 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2192 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1695,7 +1695,7 @@ theorem neutral_bb2192 (E : Env) :
 
 theorem neutral_bb2197 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2197 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2197 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1704,7 +1704,7 @@ theorem neutral_bb2197 (E : Env) :
 
 theorem neutral_bb2200 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2200 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2200 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1713,7 +1713,7 @@ theorem neutral_bb2200 (E : Env) :
 
 theorem neutral_bb2201 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2201 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2201 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1722,7 +1722,7 @@ theorem neutral_bb2201 (E : Env) :
 
 theorem neutral_bb2203 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2203 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2203 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1731,7 +1731,7 @@ theorem neutral_bb2203 (E : Env) :
 
 theorem neutral_bb2207 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2207 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2207 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1740,7 +1740,7 @@ theorem neutral_bb2207 (E : Env) :
 
 theorem neutral_bb2219 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2219 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2219 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1749,7 +1749,7 @@ theorem neutral_bb2219 (E : Env) :
 
 theorem neutral_bb2226 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2226 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2226 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1758,7 +1758,7 @@ theorem neutral_bb2226 (E : Env) :
 
 theorem neutral_bb2261 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2261 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2261 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1767,7 +1767,7 @@ theorem neutral_bb2261 (E : Env) :
 
 theorem neutral_bb2267 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2267 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2267 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1776,7 +1776,7 @@ theorem neutral_bb2267 (E : Env) :
 
 theorem neutral_bb2272 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2272 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2272 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1785,7 +1785,7 @@ theorem neutral_bb2272 (E : Env) :
 
 theorem neutral_bb2277 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2277 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2277 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1794,7 +1794,7 @@ theorem neutral_bb2277 (E : Env) :
 
 theorem neutral_bb2279 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2279 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2279 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1803,7 +1803,7 @@ theorem neutral_bb2279 (E : Env) :
 
 theorem neutral_bb2285 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g0 (.bb2285 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2285 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1812,7 +1812,7 @@ theorem neutral_bb2285 (E : Env) :
 
 theorem neutral_bb2287 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g0 (.bb2287 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2287 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step0 bb2287
@@ -1820,7 +1820,7 @@ theorem neutral_bb2287 (E : Env) :
 
 theorem neutral_bb2291 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2291 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2291 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2291
@@ -1828,7 +1828,7 @@ theorem neutral_bb2291 (E : Env) :
 
 theorem neutral_bb2294 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2294 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2294 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2294
@@ -1836,7 +1836,7 @@ theorem neutral_bb2294 (E : Env) :
 
 theorem neutral_bb2300 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2300 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2300 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2300
@@ -1844,7 +1844,7 @@ theorem neutral_bb2300 (E : Env) :
 
 theorem neutral_bb2302 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g0 (.bb2302 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2302 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step0 bb2302
@@ -1853,7 +1853,7 @@ theorem neutral_bb2302 (E : Env) :
 theorem neutral_bb2310 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g0 (.bb2310 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g0 (.bb2310 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -1863,7 +1863,7 @@ theorem neutral_bb2310 (E : Env) :
 theorem neutral_bb2313 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g1 (.bb2313 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2313 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -1872,7 +1872,7 @@ theorem neutral_bb2313 (E : Env) :
 
 theorem neutral_bb2322 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb2322 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2322 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -1881,7 +1881,7 @@ theorem neutral_bb2322 (E : Env) :
 
 theorem neutral_bb2330 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2330 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2330 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2330
@@ -1889,7 +1889,7 @@ theorem neutral_bb2330 (E : Env) :
 
 theorem neutral_bb2333 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2333 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2333 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2333
@@ -1897,7 +1897,7 @@ theorem neutral_bb2333 (E : Env) :
 
 theorem neutral_bb2335 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2335 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2335 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2335
@@ -1905,7 +1905,7 @@ theorem neutral_bb2335 (E : Env) :
 
 theorem neutral_bb2339 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22,
-      StackNeutral E Next (step E (.g1 (.bb2339 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2339 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22
   unfold step step1 bb2339
@@ -1913,7 +1913,7 @@ theorem neutral_bb2339 (E : Env) :
 
 theorem neutral_bb2350 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2350 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2350 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2350
@@ -1921,7 +1921,7 @@ theorem neutral_bb2350 (E : Env) :
 
 theorem neutral_bb2357 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2357 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2357 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2357
@@ -1929,7 +1929,7 @@ theorem neutral_bb2357 (E : Env) :
 
 theorem neutral_bb2392 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2392 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2392 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2392
@@ -1937,7 +1937,7 @@ theorem neutral_bb2392 (E : Env) :
 
 theorem neutral_bb2398 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2398 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2398 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2398
@@ -1945,7 +1945,7 @@ theorem neutral_bb2398 (E : Env) :
 
 theorem neutral_bb2400 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2400 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2400 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2400
@@ -1953,7 +1953,7 @@ theorem neutral_bb2400 (E : Env) :
 
 theorem neutral_bb2403 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2403
@@ -1961,7 +1961,7 @@ theorem neutral_bb2403 (E : Env) :
 
 theorem neutral_bb2409 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2409 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2409 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2409
@@ -1969,7 +1969,7 @@ theorem neutral_bb2409 (E : Env) :
 
 theorem neutral_bb2411 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2411 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2411 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2411
@@ -1977,7 +1977,7 @@ theorem neutral_bb2411 (E : Env) :
 
 theorem neutral_bb2415 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2415 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2415 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2415
@@ -1985,7 +1985,7 @@ theorem neutral_bb2415 (E : Env) :
 
 theorem neutral_bb2427 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2427 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2427 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2427
@@ -1993,7 +1993,7 @@ theorem neutral_bb2427 (E : Env) :
 
 theorem neutral_bb2434 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2434 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2434 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2434
@@ -2001,7 +2001,7 @@ theorem neutral_bb2434 (E : Env) :
 
 theorem neutral_bb2469 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2469
@@ -2009,7 +2009,7 @@ theorem neutral_bb2469 (E : Env) :
 
 theorem neutral_bb2475 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2475
@@ -2017,7 +2017,7 @@ theorem neutral_bb2475 (E : Env) :
 
 theorem neutral_bb2481 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2481 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2481 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2481
@@ -2025,7 +2025,7 @@ theorem neutral_bb2481 (E : Env) :
 
 theorem neutral_bb2483 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2483
@@ -2033,7 +2033,7 @@ theorem neutral_bb2483 (E : Env) :
 
 theorem neutral_bb2487 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2487 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2487 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2487
@@ -2041,7 +2041,7 @@ theorem neutral_bb2487 (E : Env) :
 
 theorem neutral_bb2499 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2499 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2499 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2499
@@ -2049,7 +2049,7 @@ theorem neutral_bb2499 (E : Env) :
 
 theorem neutral_bb2506 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2506 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2506 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2506
@@ -2057,7 +2057,7 @@ theorem neutral_bb2506 (E : Env) :
 
 theorem neutral_bb2541 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2541 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2541 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2541
@@ -2065,7 +2065,7 @@ theorem neutral_bb2541 (E : Env) :
 
 theorem neutral_bb2547 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2547 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2547 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2547
@@ -2073,7 +2073,7 @@ theorem neutral_bb2547 (E : Env) :
 
 theorem neutral_bb2556 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2556 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2556 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2556
@@ -2081,7 +2081,7 @@ theorem neutral_bb2556 (E : Env) :
 
 theorem neutral_bb2566 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2566 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2566 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2566
@@ -2089,7 +2089,7 @@ theorem neutral_bb2566 (E : Env) :
 
 theorem neutral_bb2569 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18,
-      StackNeutral E Next (step E (.g1 (.bb2569 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2569 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18
   unfold step step1 bb2569
@@ -2097,7 +2097,7 @@ theorem neutral_bb2569 (E : Env) :
 
 theorem neutral_bb2572 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2572 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2572 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2572
@@ -2105,7 +2105,7 @@ theorem neutral_bb2572 (E : Env) :
 
 theorem neutral_bb2574 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2574 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2574 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2574
@@ -2113,7 +2113,7 @@ theorem neutral_bb2574 (E : Env) :
 
 theorem neutral_bb2583 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20,
-      StackNeutral E Next (step E (.g1 (.bb2583 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2583 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20
   unfold step step1 bb2583
@@ -2121,7 +2121,7 @@ theorem neutral_bb2583 (E : Env) :
 
 theorem neutral_bb2591 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2591 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2591 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2591
@@ -2129,7 +2129,7 @@ theorem neutral_bb2591 (E : Env) :
 
 theorem neutral_bb2600 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20,
-      StackNeutral E Next (step E (.g1 (.bb2600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20
   unfold step step1 bb2600
@@ -2137,7 +2137,7 @@ theorem neutral_bb2600 (E : Env) :
 
 theorem neutral_bb2609 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2609 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2609 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2609
@@ -2145,7 +2145,7 @@ theorem neutral_bb2609 (E : Env) :
 
 theorem neutral_bb2611 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20,
-      StackNeutral E Next (step E (.g1 (.bb2611 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2611 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20
   unfold step step1 bb2611
@@ -2153,7 +2153,7 @@ theorem neutral_bb2611 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb2633 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18,
-      StackNeutral E Next (step E (.g1 (.bb2633 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2633 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18
   unfold step step1 bb2633
@@ -2161,7 +2161,7 @@ theorem neutral_bb2633 (E : Env) :
 
 theorem neutral_bb2640 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2640 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2640 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2640
@@ -2169,7 +2169,7 @@ theorem neutral_bb2640 (E : Env) :
 
 theorem neutral_bb2642 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2642 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2642 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2642
@@ -2177,7 +2177,7 @@ theorem neutral_bb2642 (E : Env) :
 
 theorem neutral_bb2649 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2649
@@ -2185,7 +2185,7 @@ theorem neutral_bb2649 (E : Env) :
 
 theorem neutral_bb2652 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2652 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2652 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2652
@@ -2193,7 +2193,7 @@ theorem neutral_bb2652 (E : Env) :
 
 theorem neutral_bb2654 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2654 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2654 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2654
@@ -2201,7 +2201,7 @@ theorem neutral_bb2654 (E : Env) :
 
 theorem neutral_bb2664 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2664 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2664 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2664
@@ -2209,7 +2209,7 @@ theorem neutral_bb2664 (E : Env) :
 
 theorem neutral_bb2671 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2671 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2671 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2671
@@ -2217,7 +2217,7 @@ theorem neutral_bb2671 (E : Env) :
 
 theorem neutral_bb2673 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21,
-      StackNeutral E Next (step E (.g1 (.bb2673 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2673 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21
   unfold step step1 bb2673
@@ -2225,7 +2225,7 @@ theorem neutral_bb2673 (E : Env) :
 
 theorem neutral_bb2677 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16,
-      StackNeutral E Next (step E (.g1 (.bb2677 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2677 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16
   unfold step step1 bb2677
@@ -2233,7 +2233,7 @@ theorem neutral_bb2677 (E : Env) :
 
 theorem neutral_bb2699 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22,
-      StackNeutral E Next (step E (.g1 (.bb2699 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2699 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22
   unfold step step1 bb2699
@@ -2241,7 +2241,7 @@ theorem neutral_bb2699 (E : Env) :
 
 theorem neutral_bb2701 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2701 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2701 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2701
@@ -2249,7 +2249,7 @@ theorem neutral_bb2701 (E : Env) :
 
 theorem neutral_bb2703 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2703 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2703 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2703
@@ -2257,7 +2257,7 @@ theorem neutral_bb2703 (E : Env) :
 
 theorem neutral_bb2707 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2707 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2707 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2707
@@ -2265,7 +2265,7 @@ theorem neutral_bb2707 (E : Env) :
 
 theorem neutral_bb2720 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2720 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2720 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2720
@@ -2273,7 +2273,7 @@ theorem neutral_bb2720 (E : Env) :
 
 theorem neutral_bb2727 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2727 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2727 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2727
@@ -2281,7 +2281,7 @@ theorem neutral_bb2727 (E : Env) :
 
 theorem neutral_bb2762 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2762 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2762 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2762
@@ -2289,7 +2289,7 @@ theorem neutral_bb2762 (E : Env) :
 
 theorem neutral_bb2768 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2768 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2768 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2768
@@ -2297,7 +2297,7 @@ theorem neutral_bb2768 (E : Env) :
 
 theorem neutral_bb2770 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2770 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2770 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2770
@@ -2305,7 +2305,7 @@ theorem neutral_bb2770 (E : Env) :
 
 theorem neutral_bb2773 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2773 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2773 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2773
@@ -2313,7 +2313,7 @@ theorem neutral_bb2773 (E : Env) :
 
 theorem neutral_bb2779 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2779 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2779 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2779
@@ -2321,7 +2321,7 @@ theorem neutral_bb2779 (E : Env) :
 
 theorem neutral_bb2781 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2781 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2781 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2781
@@ -2329,7 +2329,7 @@ theorem neutral_bb2781 (E : Env) :
 
 theorem neutral_bb2783 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2783 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2783 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2783
@@ -2337,7 +2337,7 @@ theorem neutral_bb2783 (E : Env) :
 
 theorem neutral_bb2787 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2787
@@ -2345,7 +2345,7 @@ theorem neutral_bb2787 (E : Env) :
 
 theorem neutral_bb2798 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2798 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2798 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2798
@@ -2353,7 +2353,7 @@ theorem neutral_bb2798 (E : Env) :
 
 theorem neutral_bb2805 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2805 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2805 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2805
@@ -2361,7 +2361,7 @@ theorem neutral_bb2805 (E : Env) :
 
 theorem neutral_bb2840 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2840 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2840 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2840
@@ -2369,7 +2369,7 @@ theorem neutral_bb2840 (E : Env) :
 
 theorem neutral_bb2846 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2846 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2846 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2846
@@ -2377,7 +2377,7 @@ theorem neutral_bb2846 (E : Env) :
 
 theorem neutral_bb2850 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2850 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2850 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2850
@@ -2385,7 +2385,7 @@ theorem neutral_bb2850 (E : Env) :
 
 theorem neutral_bb2856 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2856 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2856 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2856
@@ -2393,7 +2393,7 @@ theorem neutral_bb2856 (E : Env) :
 
 theorem neutral_bb2863 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2863 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2863 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2863
@@ -2401,7 +2401,7 @@ theorem neutral_bb2863 (E : Env) :
 
 theorem neutral_bb2871 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2871 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2871 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2871
@@ -2409,7 +2409,7 @@ theorem neutral_bb2871 (E : Env) :
 
 theorem neutral_bb2874 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2874 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2874 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2874
@@ -2417,7 +2417,7 @@ theorem neutral_bb2874 (E : Env) :
 
 theorem neutral_bb2878 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22,
-      StackNeutral E Next (step E (.g1 (.bb2878 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2878 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22
   unfold step step1 bb2878
@@ -2425,7 +2425,7 @@ theorem neutral_bb2878 (E : Env) :
 
 theorem neutral_bb2879 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2879 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2879 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2879
@@ -2433,7 +2433,7 @@ theorem neutral_bb2879 (E : Env) :
 
 theorem neutral_bb2882 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2882 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2882 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2882
@@ -2441,7 +2441,7 @@ theorem neutral_bb2882 (E : Env) :
 
 theorem neutral_bb2884 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2884 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2884 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2884
@@ -2449,7 +2449,7 @@ theorem neutral_bb2884 (E : Env) :
 
 theorem neutral_bb2889 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2889 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2889 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2889
@@ -2457,7 +2457,7 @@ theorem neutral_bb2889 (E : Env) :
 
 theorem neutral_bb2893 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2893 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2893 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2893
@@ -2465,7 +2465,7 @@ theorem neutral_bb2893 (E : Env) :
 
 theorem neutral_bb2896 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2896 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2896 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2896
@@ -2473,7 +2473,7 @@ theorem neutral_bb2896 (E : Env) :
 
 theorem neutral_bb2900 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17,
-      StackNeutral E Next (step E (.g1 (.bb2900 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2900 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17
   unfold step step1 bb2900
@@ -2481,7 +2481,7 @@ theorem neutral_bb2900 (E : Env) :
 
 theorem neutral_bb2922 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2922 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2922 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2922
@@ -2489,7 +2489,7 @@ theorem neutral_bb2922 (E : Env) :
 
 theorem neutral_bb2924 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2924 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2924 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2924
@@ -2497,7 +2497,7 @@ theorem neutral_bb2924 (E : Env) :
 
 theorem neutral_bb2926 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2926 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2926 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2926
@@ -2505,7 +2505,7 @@ theorem neutral_bb2926 (E : Env) :
 
 theorem neutral_bb2930 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb2930 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2930 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb2930
@@ -2513,7 +2513,7 @@ theorem neutral_bb2930 (E : Env) :
 
 theorem neutral_bb2943 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2943 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2943 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2943
@@ -2521,7 +2521,7 @@ theorem neutral_bb2943 (E : Env) :
 
 theorem neutral_bb2950 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2950 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2950 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2950
@@ -2529,7 +2529,7 @@ theorem neutral_bb2950 (E : Env) :
 
 theorem neutral_bb2985 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2985 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2985 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2985
@@ -2537,7 +2537,7 @@ theorem neutral_bb2985 (E : Env) :
 
 theorem neutral_bb2991 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2991 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2991 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2991
@@ -2545,7 +2545,7 @@ theorem neutral_bb2991 (E : Env) :
 
 theorem neutral_bb2993 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2993 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2993 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2993
@@ -2553,7 +2553,7 @@ theorem neutral_bb2993 (E : Env) :
 
 theorem neutral_bb2996 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb2996 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb2996 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb2996
@@ -2561,7 +2561,7 @@ theorem neutral_bb2996 (E : Env) :
 
 theorem neutral_bb3002 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3002 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3002 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3002
@@ -2569,7 +2569,7 @@ theorem neutral_bb3002 (E : Env) :
 
 theorem neutral_bb3004 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3004 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3004 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3004
@@ -2577,7 +2577,7 @@ theorem neutral_bb3004 (E : Env) :
 
 theorem neutral_bb3006 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3006 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3006 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3006
@@ -2585,7 +2585,7 @@ theorem neutral_bb3006 (E : Env) :
 
 theorem neutral_bb3010 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3010 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3010 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3010
@@ -2593,7 +2593,7 @@ theorem neutral_bb3010 (E : Env) :
 
 theorem neutral_bb3021 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3021 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3021 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3021
@@ -2601,7 +2601,7 @@ theorem neutral_bb3021 (E : Env) :
 
 theorem neutral_bb3028 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3028
@@ -2609,7 +2609,7 @@ theorem neutral_bb3028 (E : Env) :
 
 theorem neutral_bb3063 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3063 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3063 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3063
@@ -2617,7 +2617,7 @@ theorem neutral_bb3063 (E : Env) :
 
 theorem neutral_bb3069 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3069 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3069 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3069
@@ -2625,7 +2625,7 @@ theorem neutral_bb3069 (E : Env) :
 
 theorem neutral_bb3073 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3073 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3073 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3073
@@ -2633,7 +2633,7 @@ theorem neutral_bb3073 (E : Env) :
 
 theorem neutral_bb3079 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3079 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3079 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3079
@@ -2641,7 +2641,7 @@ theorem neutral_bb3079 (E : Env) :
 
 theorem neutral_bb3086 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3086 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3086 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3086
@@ -2649,7 +2649,7 @@ theorem neutral_bb3086 (E : Env) :
 
 theorem neutral_bb3100 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3100 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3100 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3100
@@ -2657,7 +2657,7 @@ theorem neutral_bb3100 (E : Env) :
 
 theorem neutral_bb3122 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3122 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3122 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2666,7 +2666,7 @@ theorem neutral_bb3122 (E : Env) :
 
 theorem neutral_bb3124 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3124 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3124 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2675,7 +2675,7 @@ theorem neutral_bb3124 (E : Env) :
 
 theorem neutral_bb3127 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3127 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3127 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2684,7 +2684,7 @@ theorem neutral_bb3127 (E : Env) :
 
 theorem neutral_bb3137 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3137 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3137 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2693,7 +2693,7 @@ theorem neutral_bb3137 (E : Env) :
 
 theorem neutral_bb3139 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3139 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3139 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2702,7 +2702,7 @@ theorem neutral_bb3139 (E : Env) :
 
 theorem neutral_bb3142 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3142 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3142 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2711,7 +2711,7 @@ theorem neutral_bb3142 (E : Env) :
 
 theorem neutral_bb3151 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3151 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3151 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3151
@@ -2719,7 +2719,7 @@ theorem neutral_bb3151 (E : Env) :
 
 theorem neutral_bb3152 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3152 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3152 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3152
@@ -2727,7 +2727,7 @@ theorem neutral_bb3152 (E : Env) :
 
 theorem neutral_bb3155 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3155 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3155 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3155
@@ -2735,7 +2735,7 @@ theorem neutral_bb3155 (E : Env) :
 
 theorem neutral_bb3158 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3158 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3158 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2745,7 +2745,7 @@ theorem neutral_bb3158 (E : Env) :
 theorem neutral_bb3167 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3167 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3167 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2755,7 +2755,7 @@ theorem neutral_bb3167 (E : Env) :
 theorem neutral_bb3169 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3169 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3169 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2765,7 +2765,7 @@ theorem neutral_bb3169 (E : Env) :
 theorem neutral_bb3208 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3208 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3208 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2775,7 +2775,7 @@ theorem neutral_bb3208 (E : Env) :
 theorem neutral_bb3210 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3210 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3210 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2785,7 +2785,7 @@ theorem neutral_bb3210 (E : Env) :
 theorem neutral_bb3222 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g1 (.bb3222 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3222 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -2794,7 +2794,7 @@ theorem neutral_bb3222 (E : Env) :
 
 theorem neutral_bb3226 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3226 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3226 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2804,7 +2804,7 @@ theorem neutral_bb3226 (E : Env) :
 theorem neutral_bb3238 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3238 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3238 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2814,7 +2814,7 @@ theorem neutral_bb3238 (E : Env) :
 theorem neutral_bb3244 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3244 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3244 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2824,7 +2824,7 @@ theorem neutral_bb3244 (E : Env) :
 theorem neutral_bb3254 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g1 (.bb3254 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3254 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -2834,7 +2834,7 @@ theorem neutral_bb3254 (E : Env) :
 theorem neutral_bb3260 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g1 (.bb3260 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3260 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -2844,7 +2844,7 @@ theorem neutral_bb3260 (E : Env) :
 theorem neutral_bb3262 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26,
-      StackNeutral E Next (step E (.g1 (.bb3262 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3262 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26
@@ -2853,7 +2853,7 @@ theorem neutral_bb3262 (E : Env) :
 
 theorem neutral_bb3287 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3287 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3287 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2863,7 +2863,7 @@ theorem neutral_bb3287 (E : Env) :
 theorem neutral_bb3303 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3303 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3303 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2873,7 +2873,7 @@ theorem neutral_bb3303 (E : Env) :
 theorem neutral_bb3306 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27 a28,
-      StackNeutral E Next (step E (.g1 (.bb3306 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3306 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27 a28
@@ -2883,7 +2883,7 @@ theorem neutral_bb3306 (E : Env) :
 theorem neutral_bb3308 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27 a28,
-      StackNeutral E Next (step E (.g1 (.bb3308 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3308 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27 a28
@@ -2893,7 +2893,7 @@ theorem neutral_bb3308 (E : Env) :
 theorem neutral_bb3324 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
       a26 a27,
-      StackNeutral E Next (step E (.g1 (.bb3324 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3324 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25 a26 a27
@@ -2902,7 +2902,7 @@ theorem neutral_bb3324 (E : Env) :
 
 theorem neutral_bb3333 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3333 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3333 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2911,7 +2911,7 @@ theorem neutral_bb3333 (E : Env) :
 
 theorem neutral_bb3346 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3346 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3346 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2920,7 +2920,7 @@ theorem neutral_bb3346 (E : Env) :
 
 theorem neutral_bb3356 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3356 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3356 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -2929,7 +2929,7 @@ theorem neutral_bb3356 (E : Env) :
 
 theorem neutral_bb3366 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3366 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3366 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3366
@@ -2937,7 +2937,7 @@ theorem neutral_bb3366 (E : Env) :
 
 theorem neutral_bb3369 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3369 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3369 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3369
@@ -2945,7 +2945,7 @@ theorem neutral_bb3369 (E : Env) :
 
 theorem neutral_bb3373 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17,
-      StackNeutral E Next (step E (.g1 (.bb3373 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3373 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17
   unfold step step1 bb3373
@@ -2953,7 +2953,7 @@ theorem neutral_bb3373 (E : Env) :
 
 theorem neutral_bb3395 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3395 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3395 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3395
@@ -2961,7 +2961,7 @@ theorem neutral_bb3395 (E : Env) :
 
 theorem neutral_bb3397 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3397 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3397 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3397
@@ -2969,7 +2969,7 @@ theorem neutral_bb3397 (E : Env) :
 
 theorem neutral_bb3399 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3399 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3399 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3399
@@ -2977,7 +2977,7 @@ theorem neutral_bb3399 (E : Env) :
 
 theorem neutral_bb3403 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3403 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3403
@@ -2985,7 +2985,7 @@ theorem neutral_bb3403 (E : Env) :
 
 theorem neutral_bb3416 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3416 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3416 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3416
@@ -2993,7 +2993,7 @@ theorem neutral_bb3416 (E : Env) :
 
 theorem neutral_bb3423 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3423 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3423 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3423
@@ -3001,7 +3001,7 @@ theorem neutral_bb3423 (E : Env) :
 
 theorem neutral_bb3458 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3458 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3458 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3458
@@ -3009,7 +3009,7 @@ theorem neutral_bb3458 (E : Env) :
 
 theorem neutral_bb3464 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3464 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3464 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3464
@@ -3017,7 +3017,7 @@ theorem neutral_bb3464 (E : Env) :
 
 theorem neutral_bb3466 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3466 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3466 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3466
@@ -3025,7 +3025,7 @@ theorem neutral_bb3466 (E : Env) :
 
 theorem neutral_bb3469 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3469 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3469
@@ -3033,7 +3033,7 @@ theorem neutral_bb3469 (E : Env) :
 
 theorem neutral_bb3475 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3475 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3475
@@ -3041,7 +3041,7 @@ theorem neutral_bb3475 (E : Env) :
 
 theorem neutral_bb3477 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3477 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3477 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3477
@@ -3049,7 +3049,7 @@ theorem neutral_bb3477 (E : Env) :
 
 theorem neutral_bb3479 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3479 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3479 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3479
@@ -3057,7 +3057,7 @@ theorem neutral_bb3479 (E : Env) :
 
 theorem neutral_bb3483 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3483
@@ -3065,7 +3065,7 @@ theorem neutral_bb3483 (E : Env) :
 
 theorem neutral_bb3494 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3494 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3494 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3494
@@ -3073,7 +3073,7 @@ theorem neutral_bb3494 (E : Env) :
 
 theorem neutral_bb3501 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3501 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3501 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3501
@@ -3081,7 +3081,7 @@ theorem neutral_bb3501 (E : Env) :
 
 theorem neutral_bb3536 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3536 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3536 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3536
@@ -3089,7 +3089,7 @@ theorem neutral_bb3536 (E : Env) :
 
 theorem neutral_bb3542 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3542 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3542 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3542
@@ -3097,7 +3097,7 @@ theorem neutral_bb3542 (E : Env) :
 
 theorem neutral_bb3546 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3546 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3546 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3546
@@ -3105,7 +3105,7 @@ theorem neutral_bb3546 (E : Env) :
 
 theorem neutral_bb3552 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3552 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3552 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3552
@@ -3113,7 +3113,7 @@ theorem neutral_bb3552 (E : Env) :
 
 theorem neutral_bb3559 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3559 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3559 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3559
@@ -3121,7 +3121,7 @@ theorem neutral_bb3559 (E : Env) :
 
 theorem neutral_bb3567 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3567 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3567 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3567
@@ -3129,7 +3129,7 @@ theorem neutral_bb3567 (E : Env) :
 
 theorem neutral_bb3571 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3571 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3571 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3571
@@ -3137,7 +3137,7 @@ theorem neutral_bb3571 (E : Env) :
 
 theorem neutral_bb3577 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3577 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3577 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3577
@@ -3145,7 +3145,7 @@ theorem neutral_bb3577 (E : Env) :
 
 theorem neutral_bb3579 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3579 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3579 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3579
@@ -3153,7 +3153,7 @@ theorem neutral_bb3579 (E : Env) :
 
 theorem neutral_bb3585 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3585 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3585 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3585
@@ -3161,7 +3161,7 @@ theorem neutral_bb3585 (E : Env) :
 
 theorem neutral_bb3593 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3593 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3593 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3593
@@ -3169,7 +3169,7 @@ theorem neutral_bb3593 (E : Env) :
 
 theorem neutral_bb3595 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3595 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3595 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3595
@@ -3177,7 +3177,7 @@ theorem neutral_bb3595 (E : Env) :
 
 theorem neutral_bb3598 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3598 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3598 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3598
@@ -3185,7 +3185,7 @@ theorem neutral_bb3598 (E : Env) :
 
 theorem neutral_bb3600 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3600 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3600
@@ -3193,7 +3193,7 @@ theorem neutral_bb3600 (E : Env) :
 
 theorem neutral_bb3612 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3612 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3612
@@ -3201,7 +3201,7 @@ theorem neutral_bb3612 (E : Env) :
 
 theorem neutral_bb3614 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3614 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3614 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3614
@@ -3209,7 +3209,7 @@ theorem neutral_bb3614 (E : Env) :
 
 theorem neutral_bb3628 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3628 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3628 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3628
@@ -3217,7 +3217,7 @@ theorem neutral_bb3628 (E : Env) :
 
 theorem neutral_bb3630 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3630 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3630 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3630
@@ -3225,7 +3225,7 @@ theorem neutral_bb3630 (E : Env) :
 
 theorem neutral_bb3636 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3636 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3636 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3636
@@ -3233,7 +3233,7 @@ theorem neutral_bb3636 (E : Env) :
 
 theorem neutral_bb3644 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3644 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3644 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3644
@@ -3241,7 +3241,7 @@ theorem neutral_bb3644 (E : Env) :
 
 theorem neutral_bb3647 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3647 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3647 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3647
@@ -3249,7 +3249,7 @@ theorem neutral_bb3647 (E : Env) :
 
 theorem neutral_bb3649 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3649
@@ -3257,7 +3257,7 @@ theorem neutral_bb3649 (E : Env) :
 
 theorem neutral_bb3662 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3662 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3662 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3662
@@ -3265,7 +3265,7 @@ theorem neutral_bb3662 (E : Env) :
 
 theorem neutral_bb3664 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3664 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3664 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3664
@@ -3273,7 +3273,7 @@ theorem neutral_bb3664 (E : Env) :
 
 theorem neutral_bb3672 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3672 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3672 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3672
@@ -3281,7 +3281,7 @@ theorem neutral_bb3672 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb3675 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3675 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3675 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3675
@@ -3289,7 +3289,7 @@ theorem neutral_bb3675 (E : Env) :
 
 theorem neutral_bb3680 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3680 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3680 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3680
@@ -3297,7 +3297,7 @@ theorem neutral_bb3680 (E : Env) :
 
 theorem neutral_bb3682 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3682 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3682 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3682
@@ -3305,7 +3305,7 @@ theorem neutral_bb3682 (E : Env) :
 
 theorem neutral_bb3693 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3693 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3693 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3693
@@ -3313,7 +3313,7 @@ theorem neutral_bb3693 (E : Env) :
 
 theorem neutral_bb3695 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23,
-      StackNeutral E Next (step E (.g1 (.bb3695 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3695 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23
   unfold step step1 bb3695
@@ -3321,7 +3321,7 @@ theorem neutral_bb3695 (E : Env) :
 
 theorem neutral_bb3714 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3714 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3714 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3714
@@ -3329,7 +3329,7 @@ theorem neutral_bb3714 (E : Env) :
 
 theorem neutral_bb3735 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3735 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3735 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3735
@@ -3337,7 +3337,7 @@ theorem neutral_bb3735 (E : Env) :
 
 theorem neutral_bb3757 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3757 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3757 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3757
@@ -3345,7 +3345,7 @@ theorem neutral_bb3757 (E : Env) :
 
 theorem neutral_bb3765 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22,
-      StackNeutral E Next (step E (.g1 (.bb3765 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3765 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22
   unfold step step1 bb3765
@@ -3353,7 +3353,7 @@ theorem neutral_bb3765 (E : Env) :
 
 theorem neutral_bb3787 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3787 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3787
@@ -3361,7 +3361,7 @@ theorem neutral_bb3787 (E : Env) :
 
 theorem neutral_bb3815 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3815 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3815 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -3370,7 +3370,7 @@ theorem neutral_bb3815 (E : Env) :
 
 theorem neutral_bb3832 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g1 (.bb3832 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3832 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -3379,7 +3379,7 @@ theorem neutral_bb3832 (E : Env) :
 
 theorem neutral_bb3851 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3851 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3851 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3851
@@ -3387,7 +3387,7 @@ theorem neutral_bb3851 (E : Env) :
 
 theorem neutral_bb3855 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3855 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3855 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3855
@@ -3395,7 +3395,7 @@ theorem neutral_bb3855 (E : Env) :
 
 theorem neutral_bb3863 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3863 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3863 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3863
@@ -3403,7 +3403,7 @@ theorem neutral_bb3863 (E : Env) :
 
 theorem neutral_bb3873 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3873 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3873 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3873
@@ -3411,7 +3411,7 @@ theorem neutral_bb3873 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb3912 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3912 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3912 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3912
@@ -3419,7 +3419,7 @@ theorem neutral_bb3912 (E : Env) :
 
 theorem neutral_bb3925 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3925 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3925 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3925
@@ -3427,7 +3427,7 @@ theorem neutral_bb3925 (E : Env) :
 
 theorem neutral_bb3928 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3928 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3928 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3928
@@ -3435,7 +3435,7 @@ theorem neutral_bb3928 (E : Env) :
 
 theorem neutral_bb3940 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3940 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3940 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3940
@@ -3443,7 +3443,7 @@ theorem neutral_bb3940 (E : Env) :
 
 theorem neutral_bb3948 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3948 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3948 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3948
@@ -3451,7 +3451,7 @@ theorem neutral_bb3948 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb3986 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3986 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3986 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3986
@@ -3459,7 +3459,7 @@ theorem neutral_bb3986 (E : Env) :
 
 theorem neutral_bb3988 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb3988 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb3988 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb3988
@@ -3467,7 +3467,7 @@ theorem neutral_bb3988 (E : Env) :
 
 theorem neutral_bb4014 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb4014 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb4014 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb4014
@@ -3475,7 +3475,7 @@ theorem neutral_bb4014 (E : Env) :
 
 theorem neutral_bb4028 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb4028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb4028 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb4028
@@ -3483,7 +3483,7 @@ theorem neutral_bb4028 (E : Env) :
 
 theorem neutral_bb4038 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb4038 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb4038 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb4038
@@ -3491,7 +3491,7 @@ theorem neutral_bb4038 (E : Env) :
 
 theorem neutral_bb4062 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb4062 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb4062 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb4062
@@ -3499,7 +3499,7 @@ theorem neutral_bb4062 (E : Env) :
 
 theorem neutral_bb4075 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g1 (.bb4075 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g1 (.bb4075 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step1 bb4075
@@ -3507,7 +3507,7 @@ theorem neutral_bb4075 (E : Env) :
 
 theorem neutral_bb4078 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4078 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4078 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4078
@@ -3515,7 +3515,7 @@ theorem neutral_bb4078 (E : Env) :
 
 theorem neutral_bb4090 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4090 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4090 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4090
@@ -3523,7 +3523,7 @@ theorem neutral_bb4090 (E : Env) :
 
 theorem neutral_bb4098 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4098 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4098 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4098
@@ -3531,7 +3531,7 @@ theorem neutral_bb4098 (E : Env) :
 
 theorem neutral_bb4122 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4122 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4122 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4122
@@ -3539,7 +3539,7 @@ theorem neutral_bb4122 (E : Env) :
 
 theorem neutral_bb4124 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4124 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4124 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4124
@@ -3547,7 +3547,7 @@ theorem neutral_bb4124 (E : Env) :
 
 theorem neutral_bb4128 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4128 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4128 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4128
@@ -3555,7 +3555,7 @@ theorem neutral_bb4128 (E : Env) :
 
 theorem neutral_bb4140 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4140 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4140 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4140
@@ -3563,7 +3563,7 @@ theorem neutral_bb4140 (E : Env) :
 
 theorem neutral_bb4147 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4147 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4147 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4147
@@ -3571,7 +3571,7 @@ theorem neutral_bb4147 (E : Env) :
 
 theorem neutral_bb4182 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4182 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4182 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4182
@@ -3579,7 +3579,7 @@ theorem neutral_bb4182 (E : Env) :
 
 theorem neutral_bb4188 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4188 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4188 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4188
@@ -3587,7 +3587,7 @@ theorem neutral_bb4188 (E : Env) :
 
 theorem neutral_bb4194 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4194 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4194 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4194
@@ -3595,7 +3595,7 @@ theorem neutral_bb4194 (E : Env) :
 
 theorem neutral_bb4196 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4196 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4196 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4196
@@ -3603,7 +3603,7 @@ theorem neutral_bb4196 (E : Env) :
 
 theorem neutral_bb4200 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4200 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4200 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4200
@@ -3611,7 +3611,7 @@ theorem neutral_bb4200 (E : Env) :
 
 theorem neutral_bb4212 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4212 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4212 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4212
@@ -3619,7 +3619,7 @@ theorem neutral_bb4212 (E : Env) :
 
 theorem neutral_bb4219 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4219 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4219 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4219
@@ -3627,7 +3627,7 @@ theorem neutral_bb4219 (E : Env) :
 
 theorem neutral_bb4254 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4254 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4254 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4254
@@ -3635,7 +3635,7 @@ theorem neutral_bb4254 (E : Env) :
 
 theorem neutral_bb4260 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4260 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4260 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4260
@@ -3643,7 +3643,7 @@ theorem neutral_bb4260 (E : Env) :
 
 theorem neutral_bb4266 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4266 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4266 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4266
@@ -3651,7 +3651,7 @@ theorem neutral_bb4266 (E : Env) :
 
 theorem neutral_bb4268 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4268 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4268 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4268
@@ -3659,7 +3659,7 @@ theorem neutral_bb4268 (E : Env) :
 
 theorem neutral_bb4272 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4272 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4272 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4272
@@ -3667,7 +3667,7 @@ theorem neutral_bb4272 (E : Env) :
 
 theorem neutral_bb4284 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4284 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4284 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4284
@@ -3675,7 +3675,7 @@ theorem neutral_bb4284 (E : Env) :
 
 theorem neutral_bb4291 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4291 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4291 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4291
@@ -3683,7 +3683,7 @@ theorem neutral_bb4291 (E : Env) :
 
 theorem neutral_bb4326 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4326 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4326 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4326
@@ -3691,7 +3691,7 @@ theorem neutral_bb4326 (E : Env) :
 
 theorem neutral_bb4332 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4332 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4332 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4332
@@ -3699,7 +3699,7 @@ theorem neutral_bb4332 (E : Env) :
 
 theorem neutral_bb4338 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4338 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4338 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4338
@@ -3707,7 +3707,7 @@ theorem neutral_bb4338 (E : Env) :
 
 theorem neutral_bb4340 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4340 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4340 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4340
@@ -3715,7 +3715,7 @@ theorem neutral_bb4340 (E : Env) :
 
 theorem neutral_bb4344 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4344 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4344 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4344
@@ -3723,7 +3723,7 @@ theorem neutral_bb4344 (E : Env) :
 
 theorem neutral_bb4356 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4356 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4356 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4356
@@ -3731,7 +3731,7 @@ theorem neutral_bb4356 (E : Env) :
 
 theorem neutral_bb4363 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4363 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4363 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4363
@@ -3739,7 +3739,7 @@ theorem neutral_bb4363 (E : Env) :
 
 theorem neutral_bb4398 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4398 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4398 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4398
@@ -3747,7 +3747,7 @@ theorem neutral_bb4398 (E : Env) :
 
 theorem neutral_bb4404 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4404 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4404 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4404
@@ -3755,7 +3755,7 @@ theorem neutral_bb4404 (E : Env) :
 
 theorem neutral_bb4410 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4410 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4410 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4410
@@ -3763,7 +3763,7 @@ theorem neutral_bb4410 (E : Env) :
 
 theorem neutral_bb4412 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4412 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4412 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4412
@@ -3771,7 +3771,7 @@ theorem neutral_bb4412 (E : Env) :
 
 theorem neutral_bb4416 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4416 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4416 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4416
@@ -3779,7 +3779,7 @@ theorem neutral_bb4416 (E : Env) :
 
 theorem neutral_bb4428 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4428 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4428 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4428
@@ -3787,7 +3787,7 @@ theorem neutral_bb4428 (E : Env) :
 
 theorem neutral_bb4435 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4435 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4435 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4435
@@ -3795,7 +3795,7 @@ theorem neutral_bb4435 (E : Env) :
 
 theorem neutral_bb4470 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4470 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4470 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4470
@@ -3803,7 +3803,7 @@ theorem neutral_bb4470 (E : Env) :
 
 theorem neutral_bb4476 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4476 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4476 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4476
@@ -3811,7 +3811,7 @@ theorem neutral_bb4476 (E : Env) :
 
 theorem neutral_bb4481 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4481 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4481 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4481
@@ -3819,7 +3819,7 @@ theorem neutral_bb4481 (E : Env) :
 
 theorem neutral_bb4483 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4483 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4483
@@ -3827,7 +3827,7 @@ theorem neutral_bb4483 (E : Env) :
 
 theorem neutral_bb4485 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4485 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4485 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4485
@@ -3835,7 +3835,7 @@ theorem neutral_bb4485 (E : Env) :
 
 theorem neutral_bb4489 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4489 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4489 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4489
@@ -3843,7 +3843,7 @@ theorem neutral_bb4489 (E : Env) :
 
 theorem neutral_bb4501 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4501 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4501 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4501
@@ -3851,7 +3851,7 @@ theorem neutral_bb4501 (E : Env) :
 
 theorem neutral_bb4508 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4508 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4508 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4508
@@ -3859,7 +3859,7 @@ theorem neutral_bb4508 (E : Env) :
 
 theorem neutral_bb4543 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4543 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4543 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4543
@@ -3867,7 +3867,7 @@ theorem neutral_bb4543 (E : Env) :
 
 theorem neutral_bb4549 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4549 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4549 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4549
@@ -3875,7 +3875,7 @@ theorem neutral_bb4549 (E : Env) :
 
 theorem neutral_bb4557 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4557 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4557 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4557
@@ -3883,7 +3883,7 @@ theorem neutral_bb4557 (E : Env) :
 
 theorem neutral_bb4559 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4559 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4559 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4559
@@ -3891,7 +3891,7 @@ theorem neutral_bb4559 (E : Env) :
 
 theorem neutral_bb4563 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4563 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4563 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4563
@@ -3899,7 +3899,7 @@ theorem neutral_bb4563 (E : Env) :
 
 theorem neutral_bb4575 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4575 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4575 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4575
@@ -3907,7 +3907,7 @@ theorem neutral_bb4575 (E : Env) :
 
 theorem neutral_bb4582 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4582 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4582 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4582
@@ -3915,7 +3915,7 @@ theorem neutral_bb4582 (E : Env) :
 
 theorem neutral_bb4617 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4617 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4617 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4617
@@ -3923,7 +3923,7 @@ theorem neutral_bb4617 (E : Env) :
 
 theorem neutral_bb4623 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4623 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4623 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4623
@@ -3931,7 +3931,7 @@ theorem neutral_bb4623 (E : Env) :
 
 theorem neutral_bb4631 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4631 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4631 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4631
@@ -3939,7 +3939,7 @@ theorem neutral_bb4631 (E : Env) :
 
 theorem neutral_bb4633 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4633 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4633 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4633
@@ -3947,7 +3947,7 @@ theorem neutral_bb4633 (E : Env) :
 
 theorem neutral_bb4637 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4637 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4637 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4637
@@ -3955,7 +3955,7 @@ theorem neutral_bb4637 (E : Env) :
 
 theorem neutral_bb4649 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4649 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4649
@@ -3963,7 +3963,7 @@ theorem neutral_bb4649 (E : Env) :
 
 theorem neutral_bb4656 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4656 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4656 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4656
@@ -3971,7 +3971,7 @@ theorem neutral_bb4656 (E : Env) :
 
 theorem neutral_bb4691 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4691 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4691 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4691
@@ -3979,7 +3979,7 @@ theorem neutral_bb4691 (E : Env) :
 
 theorem neutral_bb4697 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4697 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4697 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4697
@@ -3987,7 +3987,7 @@ theorem neutral_bb4697 (E : Env) :
 
 theorem neutral_bb4705 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4705 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4705 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4705
@@ -3995,7 +3995,7 @@ theorem neutral_bb4705 (E : Env) :
 
 theorem neutral_bb4707 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4707 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4707 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4707
@@ -4003,7 +4003,7 @@ theorem neutral_bb4707 (E : Env) :
 
 theorem neutral_bb4711 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4711 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4711 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4711
@@ -4011,7 +4011,7 @@ theorem neutral_bb4711 (E : Env) :
 
 theorem neutral_bb4723 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4723 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4723 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4723
@@ -4019,7 +4019,7 @@ theorem neutral_bb4723 (E : Env) :
 
 theorem neutral_bb4730 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4730 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4730 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4730
@@ -4027,7 +4027,7 @@ theorem neutral_bb4730 (E : Env) :
 
 theorem neutral_bb4765 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4765 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4765 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4765
@@ -4035,7 +4035,7 @@ theorem neutral_bb4765 (E : Env) :
 
 theorem neutral_bb4771 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4771 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4771 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4771
@@ -4043,7 +4043,7 @@ theorem neutral_bb4771 (E : Env) :
 
 theorem neutral_bb4780 (E : Env) (hc : E.CallsFit Calls) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24,
-      StackNeutral E Next (step E (.g2 (.bb4780 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4780 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
   unfold step step2 bb4780
@@ -4051,7 +4051,7 @@ theorem neutral_bb4780 (E : Env) (hc : E.CallsFit Calls) :
 
 theorem neutral_bb4782 (E : Env) :
     ∀ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25,
-      StackNeutral E Next (step E (.g2 (.bb4782 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
+      StackNeutral E StackNext (step E (.g2 (.bb4782 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
         a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25))) := by
   intro a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
       a25
@@ -4060,14 +4060,14 @@ theorem neutral_bb4782 (E : Env) :
 
 theorem neutral_bb4807 (E : Env) :
     ∀ a0,
-      StackNeutral E Next (step E (.g2 (.bb4807 a0))) := by
+      StackNeutral E StackNext (step E (.g2 (.bb4807 a0))) := by
   intro a0
   unfold step step2 bb4807
   stack_neutral
 
 /-- Every block but the entry block is neutral, and none jumps back to the entry block. -/
 theorem step_neutral (E : Env) (hc : E.CallsFit Calls) :
-    ∀ l, AfterEntry l → StackNeutral E Next (step E l)
+    ∀ l, AfterEntry l → StackNeutral E StackNext (step E l)
   | .g0 (.bb ..), h => h.elim
   | .g0 (.bb374 a0 a1 a2), _ =>
     neutral_bb374 E a0 a1 a2
@@ -5919,9 +5919,9 @@ theorem step_neutral (E : Env) (hc : E.CallsFit Calls) :
 /-- **The entry block** allocates `pos`: it grows the stack by what the layout reserves for it,
 `Mem.reserve 6 = 16`, and jumps to a block that is not the entry block. -/
 theorem bb_grows (E : Env) (arg : Ptr) :
-    StackGrows E 16 0 Next (bb E arg) := by
+    StackGrows E 16 0 StackNext (bb E arg) := by
   have h : StackGrows E (Mem.reserve 6 + 0) 0
-      Next (bb E arg) := by
+      StackNext (bb E arg) := by
     unfold bb
     refine StackGrows.alloca_bind fun i => ?_
     refine StackNeutral.grows ?_

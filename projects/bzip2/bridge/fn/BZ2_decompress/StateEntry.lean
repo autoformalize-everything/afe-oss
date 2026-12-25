@@ -984,10 +984,12 @@ theorem Rep.save {L g pc x s m m'} (h : Rep L g pc x s m) (hi : Inv pc s)
 
 /-- **The entry**: from the function's first block, through the restore from `save_*` and the
 `switch`, to the block of the label, in at most 3 blocks. The new object is at the address
-chosen by `E.stackPlace`. At `magic1` the save area is set to zero as well. -/
+chosen by `E.stackPlace`. At `magic1` the save area is set to zero as well: beyond the new
+object, only the save area changes. -/
 theorem entry_run (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem)
     (hstack : StackRoom E m 16) (hinv : Inv pc s) (h : Between L g pc x s m) :
     ∃ k ≤ 3, ∃ x' m', Rep L g pc x' s m' ∧ StackRoom E m' 0 ∧ m'.size = m.size + 1 ∧
+      Frame (SaveW L) (m.push (posObj (E.stackPlace m 6))) m' ∧
       At m' L.db (L.d + 8) (encode 32 (pcCode pc)) ∧
       ∀ fuel, (Step.run (step E) (fuel + k) (.g0 (.bb L.dp))).run m =
         (Step.run (step E) fuel (labelBlock L x' pc)).run m' := by
@@ -1046,7 +1048,7 @@ theorem entry_run (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s :
       rw [enc32_length] at j2
       omega
     refine ⟨3, le_refl _, Locals.zero.reload, _, ?_, hf.stackRoom hroom, by rw [hf.size, hsize],
-      hst', fun fuel => ?_⟩
+      hf, hst', fun fuel => ?_⟩
     · exact hrep'.reload_at e
     · rw [show fuel + 3 = fuel + 1 + 1 + 1 from rfl, run_step_succ, hbb]
       simp only [ok_bind, ite_eq_left e]
@@ -1080,7 +1082,8 @@ theorem entry_run (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s :
           gLimit := y.gLimit.push new,
           gBase := y.gBase.push new,
           gPerm := y.gPerm.push new }
-    refine ⟨2, by omega, x.reload, _, hrep.reload, hroom, hsize, hstate, fun fuel => ?_⟩
+    refine ⟨2, by omega, x.reload, _, hrep.reload, hroom, hsize, Frame.refl _ _, hstate,
+      fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 from rfl, run_step_succ, hbb]
     simp only [ok_bind, ite_eq_right e]
     rw [run_step_succ, restore_run E L x pc _ hD halign hsv hstate]

@@ -866,6 +866,56 @@ theorem selector3_store_out_of_range (E : Env) (L : Layout) (x : Locals)
 private abbrev tabN32 (c : Nat) : Bits 32 :=
   Bits.ofBitVec (BitVec.ofNat 32 c)
 
+/-- The first code-length read enters the symbol loop when another symbol remains
+(`decompress.c:323-325`). -/
+theorem coding1_symbol_in_range (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i a : Nat) (hi : x.i = tabN32 i)
+    (ha : x.alphaSize = tabN32 a) (hbound : i < a) (haMax : a < 2 ^ 31) :
+    (step E (.g1 (.bb2400 x.curr x.nSelectors x.nGroups x.alphaSize x.t
+      x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+      x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+      x.gLimit x.gBase x.gPerm))).run m =
+      .ok (.jump (.g1 (.bb2403 (Bits.phi x.curr) (Bits.phi x.nSelectors)
+        (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.t)
+        (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+        x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec
+        x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m) := by
+  change (bb2400 E x.curr x.nSelectors x.nGroups x.alphaSize x.t
+    x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+    x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm).run m = _
+  unfold bb2400
+  rw [hi, ha]
+  simp only [tabN32, Bits.slt_ofBitVec,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 i a (by omega) haMax,
+    show decide (i < a) = true by simp [hbound],
+    run_bind, Bits.run_branch, ↓reduceIte, run_pure]
+
+/-- When every symbol in the group has a length, the lifted loop enters the
+group-completion blocks (`decompress.c:323-333`). -/
+theorem coding1_symbols_done (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i a : Nat) (hi : x.i = tabN32 i)
+    (ha : x.alphaSize = tabN32 a) (hbound : a ≤ i)
+    (hiMax : i < 2 ^ 31) :
+    (step E (.g1 (.bb2400 x.curr x.nSelectors x.nGroups x.alphaSize x.t
+      x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+      x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+      x.gLimit x.gBase x.gPerm))).run m =
+      .ok (.jump (.g1 (.bb2566 L.dp x.EOB x.groupNo x.groupPos
+        x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec
+        x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr
+        x.nSelectors x.nGroups x.alphaSize x.t x.j x.i)), m) := by
+  change (bb2400 E x.curr x.nSelectors x.nGroups x.alphaSize x.t
+    x.j x.i L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+    x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen
+    x.gLimit x.gBase x.gPerm).run m = _
+  unfold bb2400
+  rw [hi, ha]
+  simp only [tabN32, Bits.slt_ofBitVec,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 i a hiMax (by omega),
+    show decide (i < a) = false by simp [show ¬ i < a by omega],
+    run_bind, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+
 /-- A zero adjustment bit increments the current code length.  The opposite
 arithmetic is evaluated by the lifted block too, so both operations must be
 defined (`decompress.c:327-331`). -/

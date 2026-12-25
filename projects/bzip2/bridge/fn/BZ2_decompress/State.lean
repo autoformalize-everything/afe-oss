@@ -7,7 +7,59 @@ import Bzip2.Oracle.Stream.Decompress.Parser
 /-!
 # `BZ2_decompress`: the state relation and the shape of the proof
 
-(header)
+The function (`decompress.c:106-647`) is a parser resumed by label: `s->state` says where a call
+stopped, and a `switch` (`decompress.c:195`) goes back there. The proof is cut the same way. An
+*arm* is the code from one label to the next one, or to a `return`. This file states the relation
+between the lifted code's memory and the Oracle's parsing state, and what an arm proves. It
+proves nothing about the blocks itself, but `arm_eq_armF`.
+
+## What to prove for a label
+
+`ArmSpec E pc bound`, for your label `pc`: from `labelBlock L x pc`, on a memory `m` with
+`Rep L g pc x s m` for a state with `Inv pc s`, after at most `bound` blocks the run is at a
+block `l` with memory `m'`, only `Own L s` is written, and `Post L g r s' l m'` holds, where
+`(r, s')` is what `armF pc` does with `s`. `armF` is `Parser.arm` but that the six labels of the
+symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`).
+
+`Post` says, by `r`:
+- a label `next`: `l = labelBlock L x' next`, and `Inv next s'` and `Rep .. next x' s' m'`;
+- `.finish`: `AtFinish` (the run is at the block of `decompress.c:498`);
+- `needInput`: `l = exitBlock L x' 0`, `Rep` and `Inv` at `s'.pc`, and `s->state` is its code;
+- `streamEnd`: the exit with 4, the combined CRC check and `s->state = BZ_X_IDLE`;
+- another return: only `l = exitBlock L x' (retCode e)`.
+
+`ArmSpec` takes `Callees E` (the specs of `makeMaps_d` and `BZ2_hbCreateDecodeTables`, and
+`Fprintf`) and `StackRoom E m 0`. `bzalloc` is assumed by `Allocates`. `blkhdr6` also needs
+`g.currBlockNo ≠ BitVec.intMax 32`, because `s->currBlockNo++` (`decompress.c:237`) is a signed
+increment that the lifted code leaves undefined at the maximum.
+
+## The lemmas to use
+
+`StateArm.lean` (and `StateBits.lean`, `StateMem.lean` under it):
+- `label_bits`: from the label's block through `s->state = ..` and the loop of `GET_BITS`. Give it
+  the block's equation with `gbSet` and a `GbLoop` for the loop's six blocks (both by `rfl`); it
+  ends with `Filled`, at the taking block or at the exit for want of input.
+- `gbTake_run` (a constant `n`), `gbTakeVar_run` (`n = zn`): the taking block; then `Filled.take`.
+- `post_needInput`: the `needInput` case. `run_getBits_bind`: the Oracle's side of `getBits`.
+- `Core.frame`, `Reader.frame`, `Body.frame`: what a write keeps.
+- `Body.header`, `Inv.header`: from one label of the header (`idx` 4 to 9) to another.
+
+`StateBlkhdr2.lean` (`armSpec_blkhdr2`) is the model of a straight-line arm, `StateMapping1.lean`
+(`armSpec_mapping1`) of an arm with loops and a callee. `StateMtf5.lean` (`mtf5_first_bits`) takes
+the first bits of a symbol and stops at `lookupBlock`, where `Parser.lookup` begins.
+`StateEntry.lean` has the two ends of a call (`entry_run`, `exit_run`, `lifted_run`, and
+`Between`, the memory between two calls); `StateInit.lean` has `between_initialized`.
+
+## The relation
+
+`Rep L g pc x s m`: `L` says where the objects are, `x` holds the locals as the label's block
+takes them, `g` what the memory has and the Oracle's state does not. `Core` is what stays from
+call to call, `Reader` the bit reader and the stream's input, `Body` what is read from the label
+`pc` on: each clause of `Body` and of `Inv` names the labels it is for by `idx pc`.
+
+## Labels
+
+`labelBlock` follows the `switch` (block `bb399` of `Lifted.lean`):
 
 | label | `s->state` | block |
 |---|---|---|
@@ -301,7 +353,7 @@ def lookupBlock (L : Layout) (x : Locals) : Label :=
     x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize x.t x.j x.i
     L.dp x.zt)
 
-/-- Where `decompress.c:496` begins: the end-of-block symbol has been read. -/
+/-- Where `decompress.c:498` begins: the end-of-block symbol has been read. -/
 def finishLabel (L : Layout) (x : Locals) : Label :=
 .g1 (.bb3567 L.dp x.zt x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es
     x.nblock x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize
@@ -595,7 +647,7 @@ def Allocates (E : Env) (name : String) (ctx : Ptr) (n : Nat) (m : Mem) : Prop :
 /-! ## The arms -/
 
 /-- What an arm goes on with: a label, or the end of the block's symbols
-(`decompress.c:496`). -/
+(`decompress.c:498`). -/
 inductive Next where
   | label (pc : Pc)
   | finish
@@ -725,7 +777,7 @@ def Own (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
     Bytes L.tb L.t (4 * cap s) b k ∨ Bytes L.lb L.l ((1 + cap s) / 2) b k
 
 /-- **`AtFinish`**, between the parts `symbols` and `output`: the run is at the block where
-`decompress.c:496` begins, and the memory represents a state on which the Oracle calls
+`decompress.c:498` begins, and the memory represents a state on which the Oracle calls
 `finishBlock` (its `nextSym` is the end-of-block symbol). -/
 structure AtFinish (L : Layout) (g : Ghost) (s : PState) (l : Label) (m : Mem) : Prop where
   at_ : ∃ x, l = finishLabel L x ∧ Rep L g .mtf1 x s m

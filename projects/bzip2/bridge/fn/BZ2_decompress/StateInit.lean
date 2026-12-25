@@ -9,9 +9,10 @@ set_option maxHeartbeats 1000000
 caller has set the stream's input and output fields and possibly allocated more objects, is
 `Between` at `magic1` for `State.init small` over that input, and the state meets `Inv`.
 
-`InitChanges` protects the `DState`, `total_in`, and the allocator slots. The callback contract
-still requires a fresh object for a block allocation; an allocator that carves from an existing
-arena or changes its opaque state is a later extension.
+`InitChanges` protects the `DState`, `total_in`, and the allocator slots. The allocator may have
+carved the `DState` from an arena and changed its own state: `allocatorFields_installed` asks
+only that it left its slots in the stream alone and `opaque` usable. `heap` in the layout is
+free here; `HeapApart` constrains it where `ArmEnv` needs it.
 
 The `Ghost` there has `total_in = 0 - pos`, so that `total_in` is zero with `pos` bytes of the
 input already behind `next_in`.
@@ -26,36 +27,6 @@ open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (initialized initialState initialLabel
   Address Region Callbacks StreamPre readPtr readPtr_write_other readPtr_write_ptr callbackPtr
   usable_write)
 open Bzip2.Oracle.Stream.Decompress.Machine (Pc Ret)
-
-/-! These frame lemmas also apply when a caller has allocated more objects. They belong in
-`StateMem`'s shared frame library after the decompressor proof is assembled. -/
-namespace GrowingFrame
-
-theorem at_ {W m m' b o bs} (h : GrowingFrame W m m') (ha : At m b o bs)
-    (hd : ∀ k, o ≤ k → k < o + bs.length → ¬ W b k) : At m' b o bs := by
-  obtain ⟨obj, hb, hs, he⟩ := ha
-  obtain ⟨o', h2, _, _, _, s2, _, e2⟩ := h.obj b obj hb
-  refine ⟨o', h2, by omega, fun k hk => ?_⟩
-  rw [e2 _ (hd _ (by omega) (by omega))]
-  exact he k hk
-
-theorem reg {W m m' b o n} (h : GrowingFrame W m m') (hr : Reg m b o n) :
-    Reg m' b o n := by
-  obtain ⟨obj, hb, hl, hw, hs⟩ := hr
-  obtain ⟨o', h2, l2, w2, _, s2, _⟩ := h.obj b obj hb
-  exact ⟨o', h2, l2.trans hl, w2.trans hw, by omega⟩
-
-theorem usable {W m m' p} (h : GrowingFrame W m m') (hu : Usable m p) :
-    Usable m' p := by
-  cases p with
-  | mem b o =>
-    obtain ⟨obj, hb, hl⟩ := hu
-    obtain ⟨o', h2, l2, _⟩ := h.obj b obj hb
-    exact ⟨o', h2, l2.trans hl⟩
-  | null | fn => trivial
-  | noprov | invalid => exact hu
-
-end GrowingFrame
 
 /-- The caller may change bytes outside the `DState`, the stream's input counters, and its
 allocator fields. In particular it may set `next_in`, `avail_in`, `next_out`, and `avail_out`. -/
@@ -189,12 +160,15 @@ theorem at_readPtr {m s p} {i : Nat} (hr : Region m s 80) (hi : i + 8 ≤ 80)
   rw [ite_eq_left (by omega)]
 
 /-- The installed callback is the supplied name or the default (`bzlib.c:505-508`).
-For the initial allocation we need the callback slots and usable context to survive.
-Preserving old objects suffices, as with the block allocator. -/
+The initial allocation, to the memory `m₀`, must leave bytes 56-63 and 72-79 of the stream as
+they were and `opaque` usable; it may change anything else, such as the allocator's own
+state. -/
 theorem allocatorFields_installed {L : Layout} {m m₀ : Mem} {c : Callbacks}
     (h : StreamPre m ⟨L.sb, L.s⟩ c) (hn : L.allocName = c.allocName) (hc : L.context = c.context)
-    (keep : ∀ b < (c.installed m ⟨L.sb, L.s⟩).size,
-      m₀[b]? = (c.installed m ⟨L.sb, L.s⟩)[b]?) : AllocatorFields L m₀ := by
+    (keep : ∀ k, 56 ≤ k ∧ k < 64 ∨ 72 ≤ k ∧ k < 80 →
+      m₀[L.sb]?.bind (·.bytes[L.s + k]?) =
+        (c.installed m ⟨L.sb, L.s⟩)[L.sb]?.bind (·.bytes[L.s + k]?))
+    (usable : Usable m₀ c.context) : AllocatorFields L m₀ := by
   let s : Address := ⟨L.sb, L.s⟩
   have ha : readPtr (c.withAlloc m s) s 56 = some (.fn c.allocName) := by
     cases e : c.alloc with
@@ -227,17 +201,26 @@ theorem allocatorFields_installed {L : Layout} {m m₀ : Mem} {c : Callbacks}
         at_readPtr hr' (by decide) (hc.symm ▸ ho), hc.symm ▸ usable_write hu _ _ _⟩
     · exact ⟨at_readPtr hr (by decide) (hn.symm ▸ ha),
         at_readPtr hr (by decide) (hc.symm ▸ ho), hc.symm ▸ hu⟩
-  have transfer : ∀ {b o bs}, At (c.installed m s) b o bs → At m₀ b o bs := by
-    intro b o bs h'
-    obtain ⟨obj, hb, ht⟩ := h'
-    exact ⟨obj, (keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, ht⟩
-  refine ⟨transfer fields.alloc, transfer fields.context, ?_⟩
-  have u := fields.usable
-  cases e : L.context <;> rw [e] at u
-  case mem =>
-    obtain ⟨obj, hb, hl⟩ := u
-    exact ⟨obj, (keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, hl⟩
-  all_goals exact u
+  have transfer : ∀ {i p}, i = 56 ∨ i = 72 → At (c.installed m s) L.sb (L.s + i) (encodePtr p) →
+      At m₀ L.sb (L.s + i) (encodePtr p) := by
+    intro i p hi h'
+    obtain ⟨obj, hb, hz, he⟩ := h'
+    rw [encodePtr_length] at hz he
+    have byte : ∀ k < 8, m₀[L.sb]?.bind (·.bytes[L.s + i + k]?) = (encodePtr p)[k]? := by
+      intro k hk
+      have e := keep (i + k) (by omega)
+      rw [← Nat.add_assoc] at e
+      rw [e, show (c.installed m ⟨L.sb, L.s⟩)[L.sb]? = some obj from hb, Option.bind_some]
+      exact he k hk
+    have last := byte 7 (by decide)
+    rw [List.getElem?_eq_getElem (by rw [encodePtr_length]; decide)] at last
+    obtain ⟨obj₀, hb₀, hl₀⟩ := Option.bind_eq_some_iff.mp last
+    have hz₀ := (Array.getElem?_eq_some_iff.mp hl₀).1
+    refine ⟨obj₀, hb₀, by rw [encodePtr_length]; omega, fun k hk => ?_⟩
+    rw [encodePtr_length] at hk
+    simpa only [hb₀, Option.bind_some] using byte k hk
+  exact ⟨transfer (Or.inl rfl) fields.alloc, transfer (Or.inr rfl) fields.context,
+    hc.symm ▸ usable⟩
 
 theorem putList_usable (l : List (Nat × Nat × List Byte)) : ∀ {m p}, Usable m p →
     Usable (putList l m) p := by
@@ -264,10 +247,10 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
     (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
-    (a : Alloc) (c : Callbacks) (L : Layout) (hL : L =
+    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop) (L : Layout) (hL : L =
       { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
         pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
-        allocName := c.allocName, context := c.context })
+        allocName := c.allocName, context := c.context, heap })
     (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
     (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :

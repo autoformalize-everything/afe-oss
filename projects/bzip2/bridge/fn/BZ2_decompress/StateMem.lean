@@ -130,6 +130,40 @@ theorem GrowingFrame.trans {W m₁ m₂ m₃} (h : GrowingFrame W m₁ m₂)
     (h' : GrowingFrame W m₂ m₃) : GrowingFrame W m₁ m₃ :=
   ⟨h.same.trans h'.same, h.obj.trans h'.obj⟩
 
+namespace GrowingFrame
+
+theorem mono {W W' m m'} (h : GrowingFrame W m m') (hw : ∀ b k, W b k → W' b k) :
+    GrowingFrame W' m m' := by
+  refine ⟨h.same, fun b obj hb => ?_⟩
+  obtain ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := h.obj b obj hb
+  exact ⟨o', h2, l2, w2, k2, s2, a2, fun k hk => e2 k fun c => hk (hw b k c)⟩
+
+theorem at_ {W m m' b o bs} (h : GrowingFrame W m m') (ha : At m b o bs)
+    (hd : ∀ k, o ≤ k → k < o + bs.length → ¬ W b k) : At m' b o bs := by
+  obtain ⟨obj, hb, hs, he⟩ := ha
+  obtain ⟨o', h2, _, _, _, s2, _, e2⟩ := h.obj b obj hb
+  refine ⟨o', h2, by omega, fun k hk => ?_⟩
+  rw [e2 _ (hd _ (by omega) (by omega))]
+  exact he k hk
+
+theorem reg {W m m' b o n} (h : GrowingFrame W m m') (hr : Reg m b o n) :
+    Reg m' b o n := by
+  obtain ⟨obj, hb, hl, hw, hs⟩ := hr
+  obtain ⟨o', h2, l2, w2, _, s2, _⟩ := h.obj b obj hb
+  exact ⟨o', h2, l2.trans hl, w2.trans hw, by omega⟩
+
+theorem usable {W m m' p} (h : GrowingFrame W m m') (hu : Usable m p) :
+    Usable m' p := by
+  cases p with
+  | mem b o =>
+    obtain ⟨obj, hb, hl⟩ := hu
+    obtain ⟨o', h2, l2, _⟩ := h.obj b obj hb
+    exact ⟨o', h2, l2.trans hl⟩
+  | null | fn => trivial
+  | noprov | invalid => exact hu
+
+end GrowingFrame
+
 theorem frame_put (m : Mem) (b o : Nat) (bs : List Byte) :
     Frame (Bytes b o bs.length) m (putBytes m b o bs) := by
   refine ⟨by simp [putBytes], fun b' obj hb => ?_⟩

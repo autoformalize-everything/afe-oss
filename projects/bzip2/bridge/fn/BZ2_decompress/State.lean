@@ -19,8 +19,9 @@ proves nothing about the blocks itself, but `arm_eq_armF`.
 `ArmSpec E pc bound`, for your label `pc`: from `labelBlock L x pc`, on a memory `m` with
 `Rep L g pc x s m` for a state with `Inv pc s`, after at most `bound` blocks the run is at a
 block `l` with memory `m'` satisfying `ArmPost pc L g s m r s' l m'`. This protects old bytes
-outside `Own L s` and gives `Post` in the same layout except that `magic4` can allocate fresh
-block arrays and record their locations in a new layout. Here
+outside `Own L s` and gives `Post` in the same layout except that `magic4` can allocate the
+block arrays, record their locations in a new layout (`Workspaces`) and let the allocator
+change its own bytes, `L.heap`. Here
 `(r, s')` is what `armF pc` does with `s`. `armF` is `Parser.arm` but that the six labels of the
 symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`).
 
@@ -39,7 +40,8 @@ label. During the RUNA/RUNB loop, `N` is a power of two; `runDigit_bounds` prese
 `BZ2_hbCreateDecodeTables`, `BZ2_indexIntoF`, `default_bzalloc` and the `fprintf` contract),
 and `ArmEnv`.
 The latter supplies the globals for verbose output and, at `magic4`, the allocation
-outcomes for the stream callback in `Body.allocator`. `blkhdr6` also needs
+outcomes for the stream callback in `Body.allocator` with the separation of the allocator's
+bytes `L.heap` from the regions the function reads (`HeapApart`). `blkhdr6` also needs
 `g.currBlockNo ≠ BitVec.intMax 32`, because `s->currBlockNo++` (`decompress.c:237`) is a signed
 increment that the lifted code leaves undefined at the maximum.
 
@@ -65,8 +67,11 @@ the first bits of a symbol and stops at `lookupBlock`, where `Parser.lookup` beg
 `Between`, the memory between two calls). `StateInit.lean` has `allocatorFields_installed` and
 `between_initialized`. In `StateEnv.lean`, use `AllocatorFields.loads` for the two stream
 loads and `ArmEnv.fastAlloc` or `ArmEnv.smallAlloc` for the indirect calls.
-Combine stores with `Allocates.frame` using
-`Frame.growing` and `GrowingFrame.trans`. Use `PrintGlobals.frame`, `print_header_run` and
+They give a `GrowingFrame` over `Reach L s`; combine it with stores using `Frame.growing`,
+`GrowingFrame.mono` and `GrowingFrame.trans`. `Placed.apart` separates a new array from the
+`DState`, the stream, `pos` and the unread input, as `Core` and `Input` need.
+`allocates_malloc` and `allocates_arena` show two allocators that meet the contract. Use
+`PrintGlobals.frame` (`PrintGlobals.magic4` across the allocations), `print_header_run` and
 `print_output_run` for verbose output. At the end of the symbol loop, use `atFinish_of_eob` to
 establish the finish phase of `Inv` and `AtFinish.topOfLoop` to enter the Oracle's `finishBlock`.
 
@@ -187,7 +192,9 @@ structure Locals where
 byte `s` of `sb`, the input buffer (`inp[0]` of the Oracle's state is byte `io` of `ib`), the
 6-byte array `pos` of `decompress.c:310` (object `pb`), `s->tt` or `s->ll16` at byte `t` of
 `tb`, and `s->ll4` at byte `l` of `lb`. The stream supplies
-`allocName` and `context` until the level byte has been read. -/
+`allocName` and `context` until the level byte has been read. `heap` holds the bytes the
+allocator may change or hand out: the free part of its arena and the state it keeps, for
+instance behind `opaque`. It may name objects that do not exist yet. For `malloc` it is empty. -/
 structure Layout where
   db : Nat
   d : Nat
@@ -202,6 +209,7 @@ structure Layout where
   l : Nat
   allocName : String
   context : Ptr
+  heap : Nat → Nat → Prop
 
 /-- The `DState` pointer. -/
 def Layout.dp (L : Layout) : Ptr := .mem L.db L.d
@@ -730,18 +738,32 @@ def allocArgs (L : Layout) (n : Nat) : List Val :=
   [.ptr L.context, .int 32 (Bits.ofBitVec (BitVec.ofNat 32 n)),
     .int 32 (Bits.ofBitVec (1 : BitVec 32))]
 
+/-- The `n` bytes from `o` of object `b` are in an object that is new since `m`, or are bytes
+of the allocator. -/
+def Placed (L : Layout) (m : Mem) (b o n : Nat) : Prop :=
+  m.size ≤ b ∨ ∀ k, o ≤ k → k < o + n → L.heap b k
+
 /-- One call, following `Allocation.Call` for a stream with its callbacks already installed.
 The logical outcome follows `Alloc.take`. A successful allocation supplies an aligned region
-at any offset in a fresh object. Old objects and stack usage survive either outcome. -/
+at any offset, in a new object or in the allocator's arena (as `Allocation.Room` allows).
+In either outcome the allocator changes only its own bytes, `L.heap`, and the objects it
+creates: old objects stay live with the same size, and stack usage stays the same. -/
 structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : Nat)
     (m : Mem) (r : Allocation) : Prop where
   call : if L.allocName = "default_bzalloc" then
       Fn.default_bzalloc.Malloc E (BitVec.ofNat 32 n) 1 m r.ptr r.memory
     else (E.call L.allocName (allocArgs L n)).run m = .ok (.ptr r.ptr, r.memory)
   matchesOracle : r.Matches a
-  same : Mem.Same m r.memory
-  keep : ∀ b < m.size, r.memory[b]? = m[b]?
-  fresh : ∀ d, r.target = some d → m.size ≤ d.block ∧ Region r.memory d n
+  frame : GrowingFrame L.heap m r.memory
+  region : ∀ d, r.target = some d → Region r.memory d n ∧ Placed L m d.block d.offset n
+
+/-- The allocator's bytes are none of those the function still reads after an allocation: the
+`DState`, the stream, `pos` and the unread input. -/
+structure HeapApart (L : Layout) (s : PState) : Prop where
+  d : ∀ k, L.heap L.db k → ¬ (L.d ≤ k ∧ k < L.d + 64144)
+  s_ : ∀ k, L.heap L.sb k → ¬ (L.s ≤ k ∧ k < L.s + 80)
+  p : ∀ k, L.heap L.pb k → ¬ k < 6
+  input : ∀ k, s.pos ≤ k → k < s.inEnd → ¬ L.heap L.ib (L.io + k)
 
 /-- Only the reader, label and level may change before the first allocation. -/
 def BeforeAlloc (L : Layout) : Nat → Nat → Prop := fun b k =>
@@ -752,8 +774,8 @@ def ReadsLevel (s : PState) (level : Nat) : Prop :=
   ∃ v f, (getBits .magic4 8).run.run s = (.ok v, f) ∧ level = v.toNat - 48
 
 /-- At the level byte, the two small-mode calls are consecutive even if the first returns
-null (`decompress.c:211-220`). The second sees the first result stored in `ll16` and uses
-the advanced logical allocator. -/
+null (`decompress.c:211-220`). The second sees the first result stored in `ll16`, uses
+the advanced logical allocator, and returns a region apart from the first. -/
 def AllocationCalls (E : Env) (L : Layout) (s : PState) (m : Mem) : Prop :=
   ∀ m₁ level, Frame (BeforeAlloc L) m m₁ → ReadsLevel s level → 1 ≤ level → level ≤ 9 →
     At m₁ L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 level)) →
@@ -761,7 +783,9 @@ def AllocationCalls (E : Env) (L : Layout) (s : PState) (m : Mem) : Prop :=
     if s.small then
       ∃ r₁ r₂, Allocates E L s.alloc (2 * n) m₁ r₁ ∧
         Allocates E L r₁.after ((1 + n) / 2)
-          (putBytes r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)) r₂
+          (putBytes r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)) r₂ ∧
+        ∀ d₁ d₂, r₁.target = some d₁ → r₂.target = some d₂ →
+          Disj d₂.block d₂.offset ((1 + n) / 2) d₁.block d₁.offset (2 * n)
     else ∃ r, Allocates E L s.alloc (4 * n) m₁ r
 
 /-! ## The arms -/
@@ -900,11 +924,16 @@ structure PrintGlobals (E : Env) (W : Nat → Nat → Prop) (m : Mem) : Prop whe
   header : Usable m (E.glob "decompress.c:.str")
   output : Usable m (E.glob "decompress.c:.str.1")
 
-/-- Memory-dependent environment assumptions at a label. -/
+/-- The bytes that the function or its allocator may change. -/
+def Reach (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k => Own L s b k ∨ L.heap b k
+
+/-- Environment assumptions at a label. The allocator may not change the `stderr` slot either,
+so that `PrintGlobals` passes from `magic4` to the later labels (`PrintGlobals.magic4`). -/
 structure ArmEnv (E : Env) (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   alloc : pc = .magic4 → AllocationCalls E L s m
+  apart : pc = .magic4 → HeapApart L s
   printing : (pc = .blkhdr6 ∨ 26 ≤ idx pc ∧ idx pc ≤ 31) →
-    2 ≤ g.verbosity.toInt → PrintGlobals E (Own L s) m
+    2 ≤ g.verbosity.toInt → PrintGlobals E (Reach L s) m
 
 /-- **`AtFinish`**, between the parts `symbols` and `output`: the run is at the block where
 `decompress.c:497` begins, and the memory represents a state on which the Oracle calls
@@ -956,19 +985,23 @@ def Post (pc : Pc) (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState)
   | .error (.block _) => False
   | .error e => ∃ x', l = exitBlock L x' (retCode e)
 
-/-- Only the block array locations can change. A present workspace in the new layout
-belongs to a fresh object. The error cases of `Post` need no representation of its bytes. -/
+/-- Only the block array locations can change. A present workspace in the new layout is in a
+new object or in the allocator's bytes; where `Post` gives `Rep`, that also separates it from
+the function's other regions and the unread input. The error cases of `Post` need no
+representation of its bytes. -/
 def Workspaces (L L' : Layout) (m : Mem) (s' : PState) : Prop :=
   L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
-  (s'.hasTt = true ∨ s'.hasLl16 = true → m.size ≤ L'.tb) ∧
-  (s'.hasLl4 = true → m.size ≤ L'.lb)
+  (s'.hasTt = true → Placed L m L'.tb L'.t (4 * cap s')) ∧
+  (s'.hasLl16 = true → Placed L m L'.tb L'.t (2 * cap s')) ∧
+  (s'.hasLl4 = true → Placed L m L'.lb L'.l ((1 + cap s') / 2))
 
 /-- Only `magic4` may allocate. Even on `memError` an earlier successful allocation may
-remain. The frame always protects all unrelated pre-existing bytes. -/
+remain. The frame always protects all pre-existing bytes outside `Own L s` and, at `magic4`,
+outside the allocator's. -/
 def ArmPost (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
     (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) : Prop :=
   match pc with
-  | .magic4 => GrowingFrame (Own L s) m m' ∧
+  | .magic4 => GrowingFrame (Reach L s) m m' ∧
       ∃ L', Workspaces L L' m s' ∧ Post pc L' g r s' l m'
   | _ => Frame (Own L s) m m' ∧ Post pc L g r s' l m'
 

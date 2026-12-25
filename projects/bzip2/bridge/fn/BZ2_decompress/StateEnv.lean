@@ -1,11 +1,15 @@
 import fn.BZ2_decompress.StateArm
+import Bzip2.Bridge.Link
 
 /-!
 # Applying the environment contracts
 
 `AllocatorFields.loads` and `Allocates.run` give the pointer loads and indirect call for
-`BZALLOC`. `Allocates.frame` composes with ordinary stores via `Frame.growing`. In small mode
+`BZALLOC`. `Allocates.frame` allows changes to the allocator's own bytes only; it composes with
+ordinary stores via `Frame.growing` and `GrowingFrame.mono`. In small mode
 `Allocates.nextFields` supplies the callback fields again after storing the first result.
+`Placed.apart` separates a new array from the function's regions and the unread input.
+`allocates_malloc` and `allocates_arena` show that `malloc` and an arena meet the contract.
 `print_header_run` and `print_output_run` run both lifted diagnostic blocks.
 -/
 
@@ -55,34 +59,143 @@ theorem Allocates.run {E L a n m r} (h : Allocates E L a n m r) (hc : Callees E)
     · rfl
     · rfl
 
-theorem Allocates.frame {E L a n m r} (h : Allocates E L a n m r) (W) :
-    GrowingFrame W m r.memory := by
-  refine ⟨h.same, fun b obj hb => ?_⟩
-  exact ⟨obj, (h.keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb,
-    rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+/-- The allocator leaves the callback slots of the stream alone and `opaque` usable. -/
+theorem AllocatorFields.growing {L s m m'} (h : AllocatorFields L m)
+    (F : GrowingFrame L.heap m m') (ha : HeapApart L s) : AllocatorFields L m' := by
+  refine ⟨F.at_ h.alloc ?_, F.at_ h.context ?_, F.usable h.usable⟩
+  all_goals
+    intro k h₁ h₂ hk
+    rw [encodePtr_length] at h₂
+    exact ha.s_ k hk (by omega)
 
 /-- The second small-mode call uses the same fields even if the first returned null
 (`decompress.c:212-216`). -/
-theorem Allocates.nextFields {E L a n m r} (h : Allocates E L a n m r)
-    (hf : AllocatorFields L m) (hd : Disj L.db L.d 64144 L.sb L.s 80) :
+theorem Allocates.nextFields {E L s a n m r} (h : Allocates E L a n m r)
+    (hf : AllocatorFields L m) (ha : HeapApart L s) (hd : Disj L.db L.d 64144 L.sb L.s 80) :
     AllocatorFields L (putBytes r.memory L.db (L.d + 3160) (encodePtr r.ptr)) := by
-  apply AllocatorFields.frame _ (frame_put ..)
-  · intro k h₁ h₂ hk
-    unfold Disj at hd
-    unfold Bytes at hk
-    rw [encodePtr_length] at hk
+  refine (hf.growing h.frame ha).frame (frame_put ..) ?_
+  intro k h₁ h₂ hk
+  unfold Disj at hd
+  unfold Bytes at hk
+  rw [encodePtr_length] at hk
+  omega
+
+/-- A region placed in a later memory is placed for an earlier one. -/
+theorem Placed.mono {L m m' b o n} (h : Placed L m' b o n) (hm : m.size ≤ m'.size) :
+    Placed L m b o n :=
+  h.imp (Nat.le_trans hm) id
+
+/-- A new array is apart from everything the function reads after the allocation. `Core` asks
+for the first three parts at the next label and `Input.work` for the last. -/
+theorem Placed.apart {L g pc x s m b o n} (h : Placed L m b o n) (hn : 0 < n)
+    (ha : HeapApart L s) (hr : Rep L g pc x s m) :
+    Disj b o n L.db L.d 64144 ∧ Disj b o n L.sb L.s 80 ∧ Disj b o n L.pb 0 6 ∧
+      ∀ k, s.pos ≤ k → k < s.inEnd → ¬ Bytes b o n L.ib (L.io + k) := by
+  have old : ∀ {b' o' n'}, Reg m b' o' n' → b' < m.size := fun ⟨_, hb, _⟩ =>
+    (Array.getElem?_eq_some_iff.mp hb).1
+  have hd := old hr.core.dreg
+  have hs := old hr.core.sreg
+  have hp := old hr.core.preg
+  rcases h with h | h
+  · refine ⟨Or.inl (by omega), Or.inl (by omega), Or.inl (by omega), fun k h₁ h₂ hk => ?_⟩
+    obtain ⟨obj, hb, _⟩ := (hr.reader.input (by omega)).obj
+    have := (Array.getElem?_eq_some_iff.mp hb).1
+    have := hk.1
     omega
-  have keep : ∀ {b o bs}, At m b o bs → At r.memory b o bs := by
-    intro b o bs ha
-    obtain ⟨obj, hb, ht⟩ := ha
-    exact ⟨obj, (h.keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, ht⟩
-  refine ⟨keep hf.alloc, keep hf.context, ?_⟩
-  have u := hf.usable
-  cases e : L.context <;> rw [e] at u
-  case mem =>
-    obtain ⟨obj, hb, hl⟩ := u
-    exact ⟨obj, (h.keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, hl⟩
-  all_goals exact u
+  · have sep : ∀ {b' o' n'}, 0 < n' → (∀ k, L.heap b' k → ¬ (o' ≤ k ∧ k < o' + n')) →
+        Disj b o n b' o' n' := by
+      intro b' o' n' hn' hh
+      by_contra c
+      unfold Disj at c
+      have e : b = b' := by omega
+      subst e
+      exact hh (max o o') (h _ (by omega) (by omega)) (by omega)
+    refine ⟨sep (by omega) ha.d, sep (by omega) ha.s_, sep (by omega) fun k hk c =>
+      ha.p k hk (by omega), fun k h₁ h₂ hk => ?_⟩
+    obtain ⟨e, h₃, h₄⟩ := hk
+    exact ha.input k h₁ h₂ (e ▸ h _ h₃ h₄)
+
+/-- The library's allocator over `malloc` meets the contract, for any legal placement and with
+no bytes of its own: `L.heap` may be empty. -/
+theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} {n base : Nat}
+    {m : Mem} {place : Placement} {other : String → List Val → M Val}
+    (hE : ∀ args, E.call "malloc" args = Libc.extAt place other "malloc" args base)
+    (hL : L.allocName = "default_bzalloc") (hn : n < 2 ^ 31)
+    (ho : Placement.valid base m n (place m n) = a.take.isSome) :
+    ∃ r, Allocates E L a n m r := by
+  have hb : Fn.default_bzalloc.bytes (BitVec.ofNat 32 n) 1 = BitVec.ofNat 64 n := by
+    unfold Fn.default_bzalloc.bytes
+    rw [toInt_ofNat32 n hn, show (1 : BitVec 32).toInt = 1 from rfl, Int.mul_one]
+    exact BitVec.ofInt_natCast ..
+  have hz : (BitVec.ofNat 64 n).toNat = n := by
+    rw [BitVec.toNat_ofNat]
+    omega
+  have run : ∀ p m', (Libc.mallocAt place (BitVec.ofNat 64 n) base).run m = .ok (p, m') →
+      Fn.default_bzalloc.Malloc E (BitVec.ofNat 32 n) 1 m p m' := by
+    intro p m' h
+    unfold Fn.default_bzalloc.Malloc
+    rw [hb, hE]
+    unfold Libc.extAt
+    simp only [Val.asInt, ↓reduceDIte, run_bind, run_pure,
+      Bits.run_defd (a := Bits.ofBitVec _) _ _ rfl, Bits.ofBitVec_val, h]
+  cases e : a.take with
+  | none =>
+    rw [e] at ho
+    refine ⟨⟨m, none, a.afterFailure⟩, ?_, ?_, (Frame.refl _ m).growing, fun d h => by cases h⟩
+    · rw [ite_eq_left hL]
+      refine run _ _ ?_
+      unfold Libc.mallocAt
+      simp only [run_bind, run_get, hz, ho]
+      rfl
+    · unfold Fn.BZ2_bzDecompressInit.Allocation.Matches
+      simp only [e, and_self]
+  | some a' =>
+    rw [e] at ho
+    let obj : Obj := { bytes := Array.replicate n .undef, kind := .heap, addr := some (place m n) }
+    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_⟩
+    · rw [ite_eq_left hL]
+      refine run _ _ ?_
+      unfold Libc.mallocAt
+      simp only [run_bind, run_get, hz, ho]
+      rfl
+    · unfold Fn.BZ2_bzDecompressInit.Allocation.Matches
+      simp [e]
+    · unfold Mem.stackSize
+      by_cases h : b = m.size
+      · subst h
+        rw [Array.getElem?_push_size, Array.getElem?_eq_none (le_refl _)]
+        rfl
+      · rw [Array.getElem?_push, ite_eq_right h]
+    · intro b o hb
+      have := (Array.getElem?_eq_some_iff.mp hb).1
+      exact ⟨o, by rw [Array.getElem?_push, ite_eq_right (by omega), hb], rfl, rfl, rfl, rfl,
+        rfl, fun _ _ => rfl⟩
+    · intro d h
+      cases h
+      exact ⟨⟨rfl, obj, Array.getElem?_push_size, rfl, rfl, by simp [obj]⟩,
+        Or.inl (le_refl _)⟩
+
+/-- An allocator that carves the block from an object that exists already, and records that in
+bytes of its own (`cb`, `co`, `bs`: a counter or a free list, for instance behind `opaque`),
+meets the contract as well. -/
+theorem allocates_arena {E : Env} {L : Layout} {a a' : Bzip2.Oracle.Stream.Alloc}
+    {n b o cb co : Nat} {m : Mem} {bs : List Byte}
+    (hL : L.allocName ≠ "default_bzalloc")
+    (run : (E.call L.allocName (allocArgs L n)).run m = .ok (.ptr (.mem b o), putBytes m cb co bs))
+    (ho : a.take = some a') (free : Reg m b o n) (align : o % 8 = 0)
+    (arena : ∀ k, o ≤ k → k < o + n → L.heap b k)
+    (state : ∀ k, co ≤ k → k < co + bs.length → L.heap cb k) :
+    Allocates E L a n m ⟨putBytes m cb co bs, some ⟨b, o⟩, a'⟩ := by
+  refine ⟨?_, ?_, ((frame_put m cb co bs).mono ?_).growing, ?_⟩
+  · rw [ite_eq_right hL]
+    exact run
+  · unfold Fn.BZ2_bzDecompressInit.Allocation.Matches
+    simp [ho]
+  · rintro _ k ⟨rfl, h₁, h₂⟩
+    exact state k h₁ h₂
+  · intro d h
+    cases h
+    exact ⟨⟨align, free.put⟩, Or.inr arena⟩
 
 /-- The label and bit-reader writes and block size conversion leave both callback slots
 intact. -/
@@ -103,11 +216,12 @@ theorem ArmEnv.fastAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m)
     let n := 4 * (100000 * level)
     ∃ r, Allocates E L s.alloc n m₁ r ∧
       (callInd E (.fn L.allocName) (allocArgs L n)).run m₁ = .ok (.ptr r.ptr, r.memory) ∧
-      GrowingFrame (Own L s) m₁ r.memory := by
+      GrowingFrame (Reach L s) m₁ r.memory := by
   have calls := h.alloc rfl m₁ level F read lo hi hv
   simp only [mode, Bool.false_eq_true, ↓reduceIte] at calls
   obtain ⟨r, ha⟩ := calls
-  exact ⟨r, ha, ha.run hc (hr.beforeAlloc F) (F.stackRoom hs) (by omega), ha.frame _⟩
+  exact ⟨r, ha, ha.run hc (hr.beforeAlloc F) (F.stackRoom hs) (by omega),
+    ha.frame.mono fun _ _ => Or.inr⟩
 
 /-- Both calls in `bb749`, with the intervening pointer store in the frame. This holds
 for either null result as well as for two successful allocations. -/
@@ -122,21 +236,24 @@ theorem ArmEnv.smallAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m
       Allocates E L s.alloc (2 * n) m₁ r₁ ∧ Allocates E L r₁.after ((1 + n) / 2) m₂ r₂ ∧
       (callInd E (.fn L.allocName) (allocArgs L (2 * n))).run m₁ = .ok (.ptr r₁.ptr, r₁.memory) ∧
       (callInd E (.fn L.allocName) (allocArgs L ((1 + n) / 2))).run m₂ =
-        .ok (.ptr r₂.ptr, r₂.memory) ∧ GrowingFrame (Own L s) m₁ r₂.memory := by
+        .ok (.ptr r₂.ptr, r₂.memory) ∧ GrowingFrame (Reach L s) m₁ r₂.memory ∧
+      ∀ d₁ d₂, r₁.target = some d₁ → r₂.target = some d₂ →
+        Disj d₂.block d₂.offset ((1 + n) / 2) d₁.block d₁.offset (2 * n) := by
   have calls := h.alloc rfl m₁ level F read lo hi hv
   simp only [mode, ↓reduceIte] at calls
-  obtain ⟨r₁, r₂, ha, hb⟩ := calls
+  obtain ⟨r₁, r₂, ha, hb, hd⟩ := calls
   have store := (frame_put r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)).mono
-    (W' := Own L s) (by
+    (W' := Reach L s) (by
       rintro b k ⟨h₁, h₂, h₃⟩
       rw [encodePtr_length] at h₃
-      exact Or.inl ⟨h₁, by omega, by omega⟩)
+      exact Or.inl (Or.inl ⟨h₁, by omega, by omega⟩))
   have hf := hr.beforeAlloc F
   have hs₁ := F.stackRoom hs
-  have hs₂ := store.stackRoom (hs₁.of_same ha.same)
+  have hs₂ := store.stackRoom (hs₁.of_same ha.frame.same)
   exact ⟨r₁, r₂, ha, hb, ha.run hc hf hs₁ (by omega),
-    hb.run hc (ha.nextFields hf hr.core.ds) hs₂ (by omega),
-    ((ha.frame _).trans store.growing).trans (hb.frame _)⟩
+    hb.run hc (ha.nextFields hf (h.apart rfl) hr.core.ds) hs₂ (by omega),
+    ((ha.frame.mono fun _ _ => Or.inr).trans store.growing).trans
+      (hb.frame.mono fun _ _ => Or.inr), hd⟩
 
 /-- The reader, counter and table writes cannot disturb the diagnostic globals. -/
 theorem PrintGlobals.frame {E W m m'} (h : PrintGlobals E W m) (F : Frame W m m') :
@@ -146,6 +263,34 @@ theorem PrintGlobals.frame {E W m m'} (h : PrintGlobals E W m) (F : Frame W m m'
   exact ⟨⟨b, o, p, obj', hg, ha, hb', hl'.trans hl,
     F.at_ hp (by rw [encodePtr_length]; exact hd), F.usable hu, hd⟩,
     F.usable h.header, F.usable h.output⟩
+
+/-- The allocations of `magic4` do not disturb the diagnostic globals either, and the new
+arrays stay clear of the `stderr` slot. -/
+theorem PrintGlobals.magic4 {E L L' s s' m m'} (h : PrintGlobals E (Reach L s) m)
+    (F : GrowingFrame (Reach L s) m m') (w : Workspaces L L' m s') :
+    PrintGlobals E (Reach L' s') m' := by
+  obtain ⟨b, o, p, obj, hg, ha, hb, hl, hp, hu, hd⟩ := h.stderr
+  obtain ⟨obj', hb', hl', _⟩ := F.obj b obj hb
+  have old := (Array.getElem?_eq_some_iff.mp hb).1
+  obtain ⟨e, wt, w16, w4⟩ := w
+  have new : ∀ {b' o' n' k}, Placed L m b' o' n' → Bytes b' o' n' b k → L.heap b k := by
+    rintro b' o' n' k hp' ⟨rfl, h₁, h₂⟩
+    rcases hp' with c | c
+    · omega
+    · exact c k h₁ h₂
+  refine ⟨⟨b, o, p, obj', hg, ha, hb', hl'.trans hl,
+    F.at_ hp (by rw [encodePtr_length]; exact hd), F.usable hu, fun k h₁ h₂ c => ?_⟩,
+    F.usable h.header, F.usable h.output⟩
+  apply hd k h₁ h₂
+  rw [e] at c
+  rcases c with (c | c | c | ⟨t, c⟩ | ⟨t, c⟩ | ⟨t, c⟩) | c
+  · exact Or.inl (Or.inl c)
+  · exact Or.inl (Or.inr (Or.inl c))
+  · exact Or.inl (Or.inr (Or.inr (Or.inl c)))
+  · exact Or.inr (new (wt t) c)
+  · exact Or.inr (new (w16 t) c)
+  · exact Or.inr (new (w4 t) c)
+  · exact Or.inr c
 
 theorem PrintGlobals.load {E W m} (h : PrintGlobals E W m) :
     ∃ p, (loadPtr (E.glob "stderr") 8).run m = .ok (p, m) ∧ Usable m p := by

@@ -133,3 +133,11 @@ by = "fleet"
 hours = 3
 what = "Setup for bzip2/toolchain/bridge-quirks. Added opt-in cmpDeadPtr for equality with a pointer into a dead object. Kept the strict results and proved both address cases for BZ2_bzCompressEnd, including teardown after address reuse. Added allocation-time placement, stack accounting, Stop.stack and tight stack bounds for all eleven L1+ functions. Composed callee bounds through Library.link, including the 5216-byte BZ2_hbMakeCodeLengths call. Updated the record checker, rule and checker tests, examples, agent guidance, scorecard and bug ledger."
 measured = false
+
+[[intervention]]
+track = "prooflib"
+round = "M5"
+by = "fleet"
+hours = 0.1
+what = "Setup task bzip2/toolchain/prooflib-engine-fp pinned code-verification 48b00ab3 from bzip2/toolchain/prooflib-decompiler (code-verification#2). V2 lifts scalar floating point, low-word stack addresses and variadic FP arguments. sendMTFValues and generateMTFValues reached L0. Regeneration reproduced the existing atoms and blocks from the pinned objects."
+measured = false

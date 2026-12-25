@@ -1,5 +1,8 @@
 # Setup of the `prooflib` track (phase 1)
 
+The phase 1 account below uses the original engine. See the final section for the
+current pin and L0 coverage.
+
 Start 2026-12-14T23:37:02Z, end 2026-12-15T00:41:31Z (1 h 5 min wall; image builds and
 decompilation ran alongside the writing). One agent (Claude Opus 5.5), working directly, about 30
 iterations (tool runs that changed the plan: build, decompile, check, fix).
@@ -377,3 +380,36 @@ The L3 recipe follow-up took about four minutes. The example in `prooflib/AGENTS
 recorded `myfeof_safe` theorem to derive `StrictFnSpecAt`, then supplies the V2 call contract
 in `strictMode ∗ ctx`. The example extracted from the guide passed `lake lean` in the image.
 The reviewer command passed all 64 record checks and all 61 standalone regeneration checks.
+
+## Move to code-verification `48b00ab3`
+
+Task `bzip2/toolchain/prooflib-decompiler` added the V2 support in the fork's `afe` branch
+in [code-verification#2](https://github.com/autoformalize-everything/code-verification/pull/2).
+It certifies scalar single- and double-precision conversions and arithmetic through Arm64's
+ISA semantics. It models low-word reads of stack addresses and private spills, including
+saved D-register slots. Variadic calls and tail calls can carry prepared FP arguments across
+sites and control-flow edges, with undefined values in slots that a site does not prepare.
+
+Task `bzip2/toolchain/prooflib-engine-fp` moved the track to
+`48b00ab3053da848c7e93f90d643757b3cb93936` using the prebuilt
+`afe-bzip2-prooflib:cv-48b00ab` image. Lean is still 4.36 and all seven objects match
+`objects/SHA256SUMS`. The Lake manifest uses local path dependencies. Regenerating the seven
+atoms and all 61 existing decompilations produced byte-for-byte identical files. The other 62
+records kept their levels, and all L1+ theorem statements carry over.
+
+- `sendMTFValues` reaches L0 with 184 blocks. Its report (`compress.c:302-306`) passes the
+  computed double to `fprintf` in V0. `prooflib.py init` keeps the inferred FP count when
+  writing `fprintf = [8, 0, 1, 0]`. The only extra setting is `shards = 8` for parallel
+  certificate checking.
+- `generateMTFValues` reaches L0 with 31 blocks from the configuration `init` writes. A
+  low-word read of the stack address supports the pointer difference into `yy`
+  (`compress.c:122`, `compress.c:205`).
+- A scratch `BZ2_blockSort` configuration with block 11 restored and `fprintf = [8, 0, 1, 0]`
+  generated a kernel-checked certificate, including the ratio report (`blocksort.c:1069-1074`).
+  The committed certificate still prunes block 11. Removing the pruning is a function follow-up.
+- `BZ2_bz__AssertH__fail` still uses symbolic execution for its L1 proof. The front end
+  continues to prune its `fwrite` and `exit` blocks. `bz_config_ok` is the sole target below
+  L0 because clang emits no code atom for it.
+
+`verify.sh -j 4` reported `verify: 64 records, 0 failing`. The standalone `regen-check` loop
+then passed for all 63 functions with generated decompilations.

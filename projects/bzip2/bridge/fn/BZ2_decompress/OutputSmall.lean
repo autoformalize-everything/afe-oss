@@ -191,17 +191,17 @@ theorem SmallMem.frame {L nb p bs rnd blk m m'} (h : SmallMem L nb p bs rnd blk 
 theorem run_cftab_copy_small (E : Env) (L : Layout) (x : Locals) (m : Mem) (nb p bs : Nat)
     (rnd : Bool) (blk : List UInt8) (hm : SmallMem L nb p bs rnd blk m) :
     ∃ m', Goes E 515 (l3680 L x (0 : BitVec 32)) m (l3693 L x (0 : BitVec 32)) m' ∧
-      Frame (SmallW L nb) m m' ∧
+      Frame (Bytes L.db (L.d + 2124) 1028) m m' ∧
       Arr32 m' L.db (L.d + 2124) 257 (fun j => BitVec.ofNat 32 (cum blk j)) := by
   have body : ∀ i m₁, i < 257 →
-      (Frame (SmallW L nb) m m₁ ∧
+      (Frame (Bytes L.db (L.d + 2124) 1028) m m₁ ∧
         Arr32 m₁ L.db (L.d + 2124) i (fun j => BitVec.ofNat 32 (cum blk j))) →
       ∃ m₂, Goes E 2 (l3680 L x (BitVec.ofNat 32 i)) m₁
           (l3680 L x (BitVec.ofNat 32 (i + 1))) m₂ ∧
-        (Frame (SmallW L nb) m m₂ ∧
+        (Frame (Bytes L.db (L.d + 2124) 1028) m m₂ ∧
           Arr32 m₂ L.db (L.d + 2124) (i + 1) (fun j => BitVec.ofNat 32 (cum blk j))) := by
     intro i m₁ hi ⟨F, A⟩
-    have hm₁ := hm.frame F
+    have hm₁ := hm.frame (F.mono fun _ _ c => Or.inr (Or.inl c))
     have hD := hm₁.dreg
     have hd := hm₁.dalign
     obtain ⟨m₂, e⟩ : ∃ a, a = putBytes m₁ L.db (L.d + 2124 + 4 * i)
@@ -228,9 +228,9 @@ theorem run_cftab_copy_small (E : Env) (L : Layout) (x : Locals) (m : Mem) (nb p
     have s : (store (Bits.ofBitVec (BitVec.ofNat 32 (cum blk i)))
         (.mem L.db ((L.d + 2124 + 4 * i : Nat) : Int)) 4).run m₁ = .ok ((), m₂) := by
       rw [e]; exact run_store32 hD rfl (by omega) (by omega) (by omega)
-    have F2 : Frame (SmallW L nb) m m₂ := F.put_eq e fun k a b => by
+    have F2 : Frame (Bytes L.db (L.d + 2124) 1028) m m₂ := F.put_eq e fun k a b => by
       rw [enc32_length] at b
-      exact Or.inr (Or.inl ⟨rfl, by omega, by omega⟩)
+      exact ⟨rfl, by omega, by omega⟩
     refine ⟨m₂, ?_, F2, ?_⟩
     · have s1 : Goes E 1 (l3680 L x (BitVec.ofNat 32 i)) m₁ (l3682 L x (BitVec.ofNat 32 i)) m₁ := by
         refine Goes.step ?_
@@ -253,7 +253,7 @@ theorem run_cftab_copy_small (E : Env) (L : Layout) (x : Locals) (m : Mem) (nb p
           (by rw [enc32_length])
   obtain ⟨m1, g, F, A⟩ := Goes.loop (E := E) (c := 2) (n := 257)
     (fun i => l3680 L x (BitVec.ofNat 32 i))
-    (fun i m₁ => Frame (SmallW L nb) m m₁ ∧
+    (fun i m₁ => Frame (Bytes L.db (L.d + 2124) 1028) m m₁ ∧
       Arr32 m₁ L.db (L.d + 2124) i (fun j => BitVec.ofNat 32 (cum blk j)))
     body m ⟨Frame.refl _ _, fun k hk => by omega⟩
   have c : Bits.sle (Bits.ofBitVec (BitVec.ofNat 32 257)) (Bits.ofBitVec (256 : BitVec 32)) =

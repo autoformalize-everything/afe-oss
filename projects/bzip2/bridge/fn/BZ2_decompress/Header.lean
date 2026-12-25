@@ -1118,4 +1118,75 @@ theorem armSpec_endhdr5 (E : Env) : ArmSpec E .endhdr5 19 := by
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr6 (by decide) (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl⟩
 
+/-- The loop of `GET_BITS` of `blkhdr1`. -/
+theorem blkhdr1_loop (E : Env) (L : Layout) (x : Locals) :
+    GbLoop (step E) L.dp (BitVec.ofNat 32 8)
+      (.g0 (.bb808 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (.g0 (.bb812 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (.g0 (.bb824 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (.g0 (.bb831 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (.g0 (.bb866 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (.g0 (.bb872 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
+  x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+  x.gBase x.gPerm))
+      (exitBlock L x 0) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+
+
+/-- Run `blkhdr1` through its lifted input loop. The result is at the byte-taking
+block when eight bits are available, and at the common exit otherwise. -/
+theorem blkhdr1_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PState)
+    (m : Mem) (hi : Inv .blkhdr1 s) (hr : Rep L g .blkhdr1 x s m) :
+    ∃ k, k ≤ 8 ∧ ∃ m',
+      Filled L g .blkhdr1 x s (fill { s with pc := .blkhdr1 } 8) m m' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .blkhdr1)).run m =
+        (Step.run (step E) fuel
+          (if 8 ≤ (fill { s with pc := .blkhdr1 } 8).bsLive then
+            (.g0 (.bb812 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+                x.groupNo x.groupPos x.nextSym
+                x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+                x.gSel x.gMinlen x.gLimit x.gBase x.gPerm))
+           else exitBlock L x 0)).run m' := by
+  have hstep : step E (labelBlock L x .blkhdr1) =
+      gbSet L.dp (pcCode .blkhdr1) (.g0 (.bb808 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+                x.groupNo x.groupPos x.nextSym
+                x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+                x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)) := rfl
+  simpa using label_bits hstep (blkhdr1_loop E L x) hi hr (by omega : 8 ≤ 24)
+
+
+/-- If the `blkhdr1` byte is incomplete, the lifted arm returns for more input
+with the Oracle reader state. -/
+theorem blkhdr1_needInput (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PState)
+    (m : Mem) (hi : Inv .blkhdr1 s) (hr : Rep L g .blkhdr1 x s m)
+    (hno : (fill { s with pc := .blkhdr1 } 8).bsLive < 8) :
+    ∃ k ≤ 8, ∃ m',
+      (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .blkhdr1)).run m =
+        (Step.run (step E) fuel (exitBlock L x 0)).run m') ∧
+      Frame (Own L s) m m' ∧
+      Post .blkhdr1 L g ((armF .blkhdr1).run.run s).1 ((armF .blkhdr1).run.run s).2
+        (exitBlock L x 0) m' := by
+  obtain ⟨k, hk, m', hf, run⟩ := blkhdr1_bits E L g x s m hi hr
+  refine ⟨k, hk, m', ?_, hf.frame.mono (scratch_own L s), ?_⟩
+  · simpa only [ite_eq_right (by omega : ¬8 ≤ (fill { s with pc := .blkhdr1 } 8).bsLive)]
+      using run
+  · have horacle : (armF .blkhdr1).run.run s =
+        (.error .needInput, fill { s with pc := .blkhdr1 } 8) := by
+      simp only [armF, arm, expect, map_bind, run_getBits_bind,
+        ite_eq_right (by omega : ¬8 ≤ (fill { s with pc := .blkhdr1 } 8).bsLive)]
+    rw [horacle]
+    exact post_needInput hf
+
+
 end Bzip2.Bridge.Fn.BZ2_decompress

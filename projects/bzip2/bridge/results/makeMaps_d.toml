@@ -1,8 +1,52 @@
 function = "makeMaps_d"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.makeMaps_d.makeMaps_d_safe",
+  "Bzip2.Bridge.Fn.makeMaps_d.makeMaps_d_returns",
+  "Bzip2.Bridge.Fn.makeMaps_d.entry_spec",
+  "Bzip2.Bridge.Fn.makeMaps_d.makeMaps_d_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "Any Env E: the function calls nothing and reads no global.",
+  "s is the pointer .mem sb so: byte so of object sb of m, where m[sb] = o (Hyps.obj).",
+  "o is live and writable (Hyps.live, Hyps.writable).",
+  "so is a multiple of 8, the alignment of the i32 field nInUse at so + 3192 (Hyps.align).",
+  "o has at least so + 3724 bytes, through the end of seqToUnseq (Hyps.size).",
+  "For each i < 256 the byte inUse[i] at so + 3196 + i is a fully defined byte u i (Byte.val; Hyps.inUse). The function branches on it (decompress.c:32), so an undefined byte is UB. BZ2_decompress sets every inUse[i] to False or True before the call (decompress.c:274-280).",
+  "The other bytes of o, nInUse and seqToUnseq included, are unrestricted: the C writes nInUse before reading it and never reads seqToUnseq.",
+  "Every listed theorem takes StackRoom E m 0 and nothing else about the stack. The lifted code has no alloca and no call, so makeMaps_d_stack has no CallsFit hypothesis.",
+  "makeMaps_d_returns and makeMaps_d_safe hold with k <= fuelBound = 1027 blocks. entry_spec needs fuel >= fuelBound.",
+]
 uses = []
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:26-36: 6 blocks, bridge/fn/makeMaps_d/Lifted.lean."
+notes = '''
+L1 is the highest level: trial/oracle-map.tsv:11 gives makeMaps_d no Oracle function.
+The Oracle builds seqToUnseq while it reads the map bits, in BZ2_decompress's counterpart.
+
+makeMaps_d_safe is the L1 statement (decompress.c:26-36). Under Hyps (fn/makeMaps_d/Spec.lean),
+with enough fuel, the lifted function returns with no UB and does not run out of fuel.
+
+makeMaps_d_returns also gives the exact final memory, after m sb so o u. Only object sb changes.
+nInUse at so + 3192 holds n, the number of i < 256 with inUse[i] != 0, as a little-endian i32.
+seqToUnseq[0 ..< n] at so + 3468 holds those i in increasing order (usedUpTo u 256).
+Every other byte of every object is unchanged. The run takes at most 1027 blocks.
+
+entry_spec proves that entry meets Spec with fuel >= 1027. Spec is what BZ2_decompress may
+assume at decompress.c:282. There s is the DState that BZ2_bzDecompressInit allocates
+(bzlib.c:508), so its offset is 0. The proof is one induction on the iterations left
+(Proof.lean, loop). The memory is the old bytes with the two fields written for the indices
+seen so far (bytesAt). fn/makeMaps_d/Example.lean runs the lifted code on a DState with
+undefined nInUse and seqToUnseq and four indices in use. It checks the memory against
+after, checks that it needs exactly 775 blocks, and runs it with no stack at all, so the
+0-byte bound is tight.
+
+Follow-ups:
+* Move writeBytes_size, writeBytes_get and decode_encode32 (fn/makeMaps_d/Mem.lean) into
+  the shared library, bridge/Bzip2/Bridge/Proofs/Ops.lean. They describe any byte write
+  pointwise.
+* Share the BitVec helpers copied from fn/BZ2_hbAssignCodes/Proof.lean: toInt_ofNat32,
+  slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one and ofNat_add_one32.
+'''

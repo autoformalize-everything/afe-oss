@@ -27,13 +27,21 @@ def At (m : Mem) (b o : Nat) (bs : List Byte) : Prop :=
 def Reg (m : Mem) (b o n : Nat) : Prop :=
   ∃ obj, m[b]? = some obj ∧ obj.live = true ∧ obj.writable = true ∧ o + n ≤ obj.bytes.size
 
-/-- `m'` is `m` but for the bytes `W b k` (byte `k` of object `b`): the same objects, with the
-same sizes, kinds and flags. -/
-structure Frame (W : Nat → Nat → Prop) (m m' : Mem) : Prop where
-  size : m'.size = m.size
-  obj : ∀ b obj, m[b]? = some obj → ∃ obj', m'[b]? = some obj' ∧ obj'.live = obj.live ∧
+/-- Old objects keep their metadata and all bytes outside `W`. -/
+def Preserves (W : Nat → Nat → Prop) (m m' : Mem) : Prop :=
+  ∀ b obj, m[b]? = some obj → ∃ obj', m'[b]? = some obj' ∧ obj'.live = obj.live ∧
     obj'.writable = obj.writable ∧ obj'.kind = obj.kind ∧ obj'.bytes.size = obj.bytes.size ∧
     ∀ k, ¬ W b k → obj'.bytes[k]? = obj.bytes[k]?
+
+/-- A frame with no allocations. -/
+structure Frame (W : Nat → Nat → Prop) (m m' : Mem) : Prop where
+  size : m'.size = m.size
+  obj : Preserves W m m'
+
+/-- A frame through allocations. New objects are allowed, with no new live stack objects. -/
+structure GrowingFrame (W : Nat → Nat → Prop) (m m' : Mem) : Prop where
+  same : Mem.Same m m'
+  obj : Preserves W m m'
 
 /-- The `n` bytes from `o` of object `b`, as a set of bytes. -/
 def Bytes (b o n : Nat) : Nat → Nat → Prop := fun b' k => b' = b ∧ o ≤ k ∧ k < o + n
@@ -41,17 +49,21 @@ def Bytes (b o n : Nat) : Nat → Nat → Prop := fun b' k => b' = b ∧ o ≤ k
 /-- The two ranges share no byte. -/
 def Disj (b o n b' o' n' : Nat) : Prop := b ≠ b' ∨ o + n ≤ o' ∨ o' + n' ≤ o
 
-namespace Frame
-
-theorem refl (W : Nat → Nat → Prop) (m : Mem) : Frame W m m :=
+theorem Frame.refl (W : Nat → Nat → Prop) (m : Mem) : Frame W m m :=
   ⟨rfl, fun _ obj h => ⟨obj, h, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
 
-theorem trans {W m₁ m₂ m₃} (h : Frame W m₁ m₂) (h' : Frame W m₂ m₃) : Frame W m₁ m₃ := by
-  refine ⟨h'.size.trans h.size, fun b obj hb => ?_⟩
-  obtain ⟨o₂, h2, l2, w2, k2, s2, e2⟩ := h.obj b obj hb
-  obtain ⟨o₃, h3, l3, w3, k3, s3, e3⟩ := h'.obj b o₂ h2
+theorem Preserves.trans {W m₁ m₂ m₃}
+    (h : Preserves W m₁ m₂) (h' : Preserves W m₂ m₃) : Preserves W m₁ m₃ := by
+  intro b obj hb
+  obtain ⟨o₂, h2, l2, w2, k2, s2, e2⟩ := h b obj hb
+  obtain ⟨o₃, h3, l3, w3, k3, s3, e3⟩ := h' b o₂ h2
   exact ⟨o₃, h3, l3.trans l2, w3.trans w2, k3.trans k2, s3.trans s2,
     fun k hk => (e3 k hk).trans (e2 k hk)⟩
+
+namespace Frame
+
+theorem trans {W m₁ m₂ m₃} (h : Frame W m₁ m₂) (h' : Frame W m₂ m₃) : Frame W m₁ m₃ :=
+  ⟨h'.size.trans h.size, h.obj.trans h'.obj⟩
 
 theorem mono {W W' m m'} (h : Frame W m m') (hw : ∀ b k, W b k → W' b k) : Frame W' m m' := by
   refine ⟨h.size, fun b obj hb => ?_⟩
@@ -97,7 +109,14 @@ theorem usable {W m m' p} (h : Frame W m m') (hu : Usable m p) : Usable m' p := 
   | null | fn => trivial
   | noprov | invalid => exact hu
 
+theorem growing {W m m'} (h : Frame W m m') : GrowingFrame W m m' :=
+  ⟨h.same, h.obj⟩
+
 end Frame
+
+theorem GrowingFrame.trans {W m₁ m₂ m₃} (h : GrowingFrame W m₁ m₂)
+    (h' : GrowingFrame W m₂ m₃) : GrowingFrame W m₁ m₃ :=
+  ⟨h.same.trans h'.same, h.obj.trans h'.obj⟩
 
 theorem frame_put (m : Mem) (b o : Nat) (bs : List Byte) :
     Frame (Bytes b o bs.length) m (putBytes m b o bs) := by

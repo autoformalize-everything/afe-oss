@@ -421,7 +421,7 @@ theorem after_bit (t : PState) (uc : UInt32) :
 open Mapping1 in
 /-- **`ArmSpec` for `mapping1`**, within 600 blocks. -/
 theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
-  intro callees L g x s m hroom hinv hrep _
+  intro callees L g x s m hroom hinv hrep _ _
   have hmap := hinv.map1 rfl
   have hloop : GbLoop (step E) L.dp (BitVec.ofNat 32 1)
       (Label.g0 (.bb1862 L.dp L.pp x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
@@ -707,7 +707,8 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
         ⟨hr3.buff, hr3.live, hr3.availIn, hr3.totalLo, hr3.totalHi, hr3.nextIn,
           fun c => ⟨(hr3.input c).obj, (hr3.input c).bytes, (hr3.input c).d, (hr3.input c).s_⟩⟩, ?_⟩
       exact
-        { level := fun _ => by
+        { allocator := fun a => absurd a (by decide),
+          level := fun _ => by
             show At m3 L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 (gbDrop f 1).blockSize100k))
             exact hlevel,
           blockCrc := fun _ _ => hcrc, randomised := fun _ _ => hrand,
@@ -778,7 +779,8 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
         ⟨hr4.buff, hr4.live, hr4.availIn, hr4.totalLo, hr4.totalHi, hr4.nextIn,
           fun c => ⟨(hr4.input c).obj, (hr4.input c).bytes, (hr4.input c).d, (hr4.input c).s_⟩⟩, ?_⟩
       exact
-        { level := fun _ => by
+        { allocator := fun a => absurd a (by decide),
+          level := fun _ => by
             show At m4 L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 (gbDrop f 1).blockSize100k))
             exact hlevel4,
           blockCrc := fun _ _ => hcrc4, randomised := fun _ _ => hrand4,

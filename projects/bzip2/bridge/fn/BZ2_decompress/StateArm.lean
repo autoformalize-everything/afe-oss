@@ -26,6 +26,13 @@ def gbSet {L R : Type} (d : Ptr) (code : BitVec 32) (head : L) : M (Step L R) :=
 
 /-! ## `Body` and `Inv` under the changes of `GET_BITS` -/
 
+theorem AllocatorFields.frame {L m m' W} (h : AllocatorFields L m) (F : Frame W m m')
+    (hd : ∀ k, L.s + 56 ≤ k → k < L.s + 80 → ¬ W L.sb k) : AllocatorFields L m' := by
+  refine ⟨F.at_ h.alloc ?_, F.at_ h.context ?_, F.usable h.usable⟩
+  all_goals
+    rw [encodePtr_length]
+    exact fun k h1 h2 => hd k (by omega) (by omega)
+
 theorem Body.frame {L g pc x s m m' W} (h : Body L g pc x s m) (hc : Core L g s m)
     (hi : InvCommon pc s) (F : Frame W m m') (hW : ∀ b k, W b k → Scratch L b k) :
     Body L g pc x s m' := by
@@ -52,8 +59,13 @@ theorem Body.frame {L g pc x s m m' W} (h : Body L g pc x s m) (hc : Core L g s 
     refine F.at_ ha fun k k1 k2 c => ?_
     unfold Disj at d1 d2
     rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
+  have allocator : idx pc ≤ 3 → AllocatorFields L m' := by
+    intro a
+    refine (h.allocator a).frame F fun k k1 k2 c => ?_
+    unfold Disj at hds
+    rcases hW _ _ c with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ <;> omega
   refine
-    { level := fun a => keep4 _ _ (h.level a) (by omega) (by omega) (by omega),
+    { allocator, level := fun a => keep4 _ _ (h.level a) (by omega) (by omega) (by omega),
       blockCrc := fun a b => keep4 _ _ (h.blockCrc a b) (by omega) (by omega) (by omega),
       randomised := fun a b => keep1 _ _ (h.randomised a b) (by omega) (by omega) (by omega),
       origPtr := fun a b => keep4 _ _ (h.origPtr a b) (by omega) (by omega) (by omega),
@@ -166,8 +178,8 @@ theorem Inv.withReader {q s} (h : Inv q s) (pc buff live pos) (h1 : s.pos ≤ po
 
 theorem Body.withReader {L g q x s m} (h : Body L g q x s m) (pc buff live pos) :
     Body L g q x (withReader s pc buff live pos) m :=
-  ⟨h.level, h.blockCrc, h.randomised, h.origPtr, h.combinedCrc, h.map1, h.map2, h.seqToUnseq,
-    h.nInUse, h.nGroups, h.nSelectors, h.selectorMtf, h.selector,
+  ⟨h.allocator, h.level, h.blockCrc, h.randomised, h.origPtr, h.combinedCrc, h.map1, h.map2,
+    h.seqToUnseq, h.nInUse, h.nGroups, h.nSelectors, h.selectorMtf, h.selector,
     fun a b =>
       let ⟨ht, rows, r⟩ := h.coding a b
       ⟨ht, rows, r.size, r.range, r.table, r.bytes⟩,
@@ -343,9 +355,10 @@ From `blkhdr1` to `blkhdr6` (`idx` 4 to 9) a label reads nothing of `Body` but t
 `Inv` says the same. -/
 
 theorem Body.header {L g p x s m} (h : Body L g p x s m) (q : Pc) (hp : 4 ≤ idx p)
-    (hq : idx q ≤ 9) : Body L g q x s m := by
+    (hq0 : 4 ≤ idx q) (hq : idx q ≤ 9) : Body L g q x s m := by
   refine
-    { level := fun _ => h.level hp, blockCrc := fun a => ?_, randomised := fun a => ?_,
+    { allocator := fun a => absurd a (by omega),
+      level := fun _ => h.level hp, blockCrc := fun a => ?_, randomised := fun a => ?_,
       origPtr := fun a => ?_, combinedCrc := fun a => ?_, map1 := fun a => ?_,
       map2 := fun a => ?_, seqToUnseq := fun a => ?_, nInUse := fun a => ?_,
       nGroups := fun a => ?_, nSelectors := fun a => ?_, selectorMtf := fun a => ?_,

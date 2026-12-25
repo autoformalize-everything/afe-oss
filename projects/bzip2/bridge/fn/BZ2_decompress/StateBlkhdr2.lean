@@ -55,7 +55,7 @@ theorem uchar_ne (u : UInt32) (h : u.toNat < 256) (c : Nat) (hc : c < 256) :
 
 /-- **`ArmSpec` for `blkhdr2`**, within 19 blocks. -/
 theorem armSpec_blkhdr2 (E : Env) : ArmSpec E .blkhdr2 19 := by
-  intro _ L g x s m _ hinv hrep _
+  intro _ L g x s m _ hinv hrep _ _
   have hstep : step E (labelBlock L x .blkhdr2) =
       gbSet L.dp (pcCode .blkhdr2)
         (.g0 (.bb884 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos
@@ -114,7 +114,7 @@ theorem armSpec_blkhdr2 (E : Env) : ArmSpec E .blkhdr2 19 := by
   cases hv : gbValue (fill { s with pc := .blkhdr2 } 8) 8 != 0x41
   · exact ⟨g, x, rfl, rfl, rfl,
       hf'.inv.header .blkhdr3 (by decide) (by decide) (by decide),
-      hf'.core, hf'.reader, hf'.body.header .blkhdr3 (by decide) (by decide)⟩
+      hf'.core, hf'.reader, hf'.body.header .blkhdr3 (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

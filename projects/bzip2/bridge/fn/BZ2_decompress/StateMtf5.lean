@@ -51,7 +51,8 @@ theorem Body.mtf5_lookup {L g x x' s m} (h : Body L g .mtf5 x s m) (zvec : Nat)
   subst hx
   have y := h.symbols (by decide) (by decide)
   exact
-    { level := fun _ => h.level (by decide),
+    { allocator := fun a => absurd a (by decide),
+      level := fun _ => h.level (by decide),
       blockCrc := fun _ _ => h.blockCrc (by decide) (by decide),
       randomised := fun _ _ => h.randomised (by decide) (by decide),
       origPtr := fun _ _ => h.origPtr (by decide) (by decide),

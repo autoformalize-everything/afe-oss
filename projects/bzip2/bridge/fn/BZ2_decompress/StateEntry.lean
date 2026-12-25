@@ -100,7 +100,8 @@ theorem Rep.reload {L g pc x s m} (h : Rep L g pc x s m) : Rep L g pc x.reload s
       a = Bits.ofBitVec v := fun a b v e1 e2 => by rw [e1, e2, reloadBits_ofBitVec]
   have b := h.body
   refine ⟨h.core, h.reader,
-    { level := b.level, blockCrc := b.blockCrc, randomised := b.randomised, origPtr := b.origPtr,
+    { allocator := b.allocator,
+      level := b.level, blockCrc := b.blockCrc, randomised := b.randomised, origPtr := b.origPtr,
       combinedCrc := b.combinedCrc,
       map1 := fun a => ⟨r _ _ _ rfl (b.map1 a).1, (b.map1 a).2⟩,
       map2 := fun a => ⟨r _ _ _ rfl (b.map2 a).1, r _ _ _ rfl (b.map2 a).2.1, (b.map2 a).2.2⟩,
@@ -972,7 +973,8 @@ theorem Rep.reload_at {L g pc x s m y} (h : Rep L g pc x s m) (e : pc = .magic1)
   subst e
   refine ⟨h.core, h.reader, ?_⟩
   refine
-    { level := fun a => ?_, blockCrc := fun a => ?_, randomised := fun a => ?_,
+    { allocator := h.body.allocator,
+      level := fun a => ?_, blockCrc := fun a => ?_, randomised := fun a => ?_,
       origPtr := fun a => ?_, combinedCrc := fun a => ?_, map1 := fun a => ?_,
       map2 := fun a => ?_, seqToUnseq := fun a => ?_, nInUse := fun a => ?_,
       nGroups := fun a => ?_, nSelectors := fun a => ?_, selectorMtf := fun a => ?_,

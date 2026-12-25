@@ -14,9 +14,11 @@ input already behind `next_in`.
 namespace Bzip2.Bridge.Fn.BZ2_decompress
 
 open Bzip2.Bridge Bzip2.Oracle.Stream.Decompress
+open Bzip2.Oracle.Stream (Alloc)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes putBytes_get? writeBytes_size)
 open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (initialized initialState initialLabel write modeBits
-  Address Region)
+  Address Region Callbacks StreamPre readPtr readPtr_write_other readPtr_write_ptr callbackPtr
+  usable_write)
 open Bzip2.Oracle.Stream.Decompress.Machine (Pc Ret)
 
 theorem enc8_length (v : BitVec 8) : (encode 8 v).length = 1 := by simp [encode]
@@ -90,12 +92,12 @@ theorem initialized_eq (m : Mem) (s d : Address) (v : BitVec 32) (small : Bool) 
   rfl
 
 /-- The `Oracle`'s state at the first call: new, over the input `inp[pos, inEnd)`. -/
-def startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) : PState :=
-  { Machine.State.init small with inp, pos, inEnd }
+def startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) (a : Alloc := {}) : PState :=
+  { Machine.State.init small with inp, pos, inEnd, alloc := a }
 
 theorem inv_startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) (h1 : pos ≤ inEnd)
-    (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32) :
-    Inv .magic1 (startState small inp pos inEnd) := by
+    (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32) (a : Alloc := {}) :
+    Inv .magic1 (startState small inp pos inEnd a) := by
   refine
     { pos_le := h1, inEnd_le := h2, avail := h3, bsLive := by exact (by decide : 0 < 32),
       level := fun a => ?_, noArrays := fun _ => ⟨rfl, rfl, rfl⟩, arrays := fun a => ?_,
@@ -107,9 +109,97 @@ theorem inv_startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) (h1 : 
       further := fun a => ?_ }
   all_goals exact absurd a (by decide)
 
+/-- A decoded callback slot consists of the eight fragments of that pointer. -/
+theorem at_readPtr {m s p} {i : Nat} (hr : Region m s 80) (hi : i + 8 ≤ 80)
+    (hp : readPtr m s i = some p) : At m s.block (s.offset + i) (encodePtr p) := by
+  obtain ⟨_, obj, ho, _, _, hs⟩ := hr
+  simp only [readPtr, ho, Option.bind_some] at hp
+  have eq : readBytes obj.bytes (s.offset + i) 8 = encodePtr p := by
+    unfold decodePtr at hp
+    split at hp
+    · split at hp
+      · rename_i he
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := he
+        cases hp
+        rename_i h
+        exact h
+      · cases hp
+    · cases hp
+  refine ⟨obj, ho, by rw [encodePtr_length]; omega, fun k hk => ?_⟩
+  rw [encodePtr_length] at hk
+  rw [← eq]
+  simp only [readBytes, Array.getElem?_toList, Array.getElem?_extract]
+  rw [ite_eq_left (by omega)]
+
+/-- The installed callback is the supplied name or the default (`bzlib.c:505-508`).
+For the initial allocation we need the callback slots and usable context to survive.
+Preserving old objects suffices, as with the block allocator. -/
+theorem allocatorFields_installed {L : Layout} {m m₀ : Mem} {c : Callbacks}
+    (h : StreamPre m ⟨L.sb, L.s⟩ c) (hn : L.allocName = c.allocName) (hc : L.context = c.context)
+    (keep : ∀ b < (c.installed m ⟨L.sb, L.s⟩).size,
+      m₀[b]? = (c.installed m ⟨L.sb, L.s⟩)[b]?) : AllocatorFields L m₀ := by
+  let s : Address := ⟨L.sb, L.s⟩
+  have ha : readPtr (c.withAlloc m s) s 56 = some (.fn c.allocName) := by
+    cases e : c.alloc with
+    | none =>
+      simpa [Callbacks.withAlloc, Callbacks.allocName, e] using
+        readPtr_write_ptr h.region (i := 56) (by decide) (.fn "default_bzalloc")
+    | some name => simpa [Callbacks.withAlloc, Callbacks.allocName, e, callbackPtr, s] using h.alloc
+  have hu : Usable (c.withAlloc m s) c.context := by
+    unfold Callbacks.withAlloc
+    split
+    · exact usable_write h.contextUsable _ _ _
+    · exact h.contextUsable
+  have hr : Region (c.withAlloc m s) s 80 := by
+    unfold Callbacks.withAlloc
+    split
+    · exact h.region.after_write _ _ _
+    · exact h.region
+  have ho : readPtr (c.withAlloc m s) s 72 = some c.context := by
+    unfold Callbacks.withAlloc
+    split
+    · rw [readPtr_write_other h.region (by decide) (by decide), h.context]
+    · exact h.context
+  have fields : AllocatorFields L (c.installed m s) := by
+    unfold Callbacks.installed
+    split
+    · have hr' := hr.after_write s 64 (encodePtr (.fn "default_bzfree"))
+      rw [← readPtr_write_other hr (j := 64) (bytes := encodePtr (.fn "default_bzfree"))
+          (by decide) (by decide)] at ha ho
+      exact ⟨at_readPtr hr' (by decide) (hn.symm ▸ ha),
+        at_readPtr hr' (by decide) (hc.symm ▸ ho), hc.symm ▸ usable_write hu _ _ _⟩
+    · exact ⟨at_readPtr hr (by decide) (hn.symm ▸ ha),
+        at_readPtr hr (by decide) (hc.symm ▸ ho), hc.symm ▸ hu⟩
+  have transfer : ∀ {b o bs}, At (c.installed m s) b o bs → At m₀ b o bs := by
+    intro b o bs h'
+    obtain ⟨obj, hb, ht⟩ := h'
+    exact ⟨obj, (keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, ht⟩
+  refine ⟨transfer fields.alloc, transfer fields.context, ?_⟩
+  have u := fields.usable
+  cases e : L.context <;> rw [e] at u
+  case mem =>
+    obtain ⟨obj, hb, hl⟩ := u
+    exact ⟨obj, (keep _ (Array.getElem?_eq_some_iff.mp hb).1).trans hb, hl⟩
+  all_goals exact u
+
+theorem putList_usable (l : List (Nat × Nat × List Byte)) : ∀ {m p}, Usable m p →
+    Usable (putList l m) p := by
+  induction l with
+  | nil => exact fun h => h
+  | cons q l ih => exact fun h => ih ((frame_put _ _ _ _).usable h)
+
+theorem usable_push {m p} (h : Usable m p) (obj : Obj) : Usable (m.push obj) p := by
+  cases p with
+  | mem b o =>
+    obtain ⟨x, hb, hl⟩ := h
+    have := (Array.getElem?_eq_some_iff.mp hb).1
+    exact ⟨x, by rw [Array.getElem?_push, ite_eq_right (by omega), hb], hl⟩
+  | _ => exact h
+
 /-- **The state `BZ2_bzDecompressInit` leaves** (`bzlib.c:508-525`), once the caller has set
 `next_in` and `avail_in`: `Between` at `magic1` and `Inv`. `m0` is the allocator's memory, with the
-regions of `Allocation.Room`. -/
+regions of `Allocation.Room` and the installed allocator fields (`allocatorFields_installed`).
+The caller supplies its current logical allocator `a` along with the input. -/
 theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small : Bool)
     (hs : Region m0 s 80) (hd : Region m0 d 64144)
     (hsd : s.block ≠ d.block ∨ s.offset + 80 ≤ d.offset ∨ d.offset + 64144 ≤ s.offset)
@@ -117,14 +207,17 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
     (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
-    (L : Layout) (hL : L = { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
-                             pb := m.size, tb := 0, t := 0, lb := 0, l := 0 })
+    (a : Alloc) (c : Callbacks) (L : Layout) (hL : L =
+      { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
+        pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
+        allocName := c.allocName, context := c.context })
+    (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
-    (input : pos < inEnd → Input L (startState small inp pos inEnd) m) :
+    (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
     Between L { currBlockNo := 0, verbosity := v, totalIn := 0 - BitVec.ofNat 64 pos } .magic1 x
-        (startState small inp pos inEnd) m ∧
-      Inv .magic1 (startState small inp pos inEnd) := by
-  refine ⟨?_, inv_startState small inp pos inEnd h1 h2 h3⟩
+        (startState small inp pos inEnd a) m ∧
+      Inv .magic1 (startState small inp pos inEnd a) := by
+  refine ⟨?_, inv_startState small inp pos inEnd h1 h2 h3 a⟩
   have rs : Reg m0 s.block s.offset 80 := by
     obtain ⟨_, o, ho, hl, hw, hz⟩ := hs
     exact ⟨o, ho, hl, hw, hz⟩
@@ -149,11 +242,11 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
       forall_eq_or_imp, forall_eq, Apart, Disj, encodePtr_length, enc32_length, enc8_length,
       List.Pairwise.nil, and_true, false_implies, implies_true]
     omega
-  have a := putList_at _ hin hap
+  have written := putList_at _ hin hap
   have keep : ∀ b o bs, (b, o, bs) ∈ initWrites s d v small →
       Disj b o bs.length s.block s.offset 12 → At m b o bs := by
     intro b o bs h hd'
-    have h0 : At (putList (initWrites s d v small) m0) b o bs := a (b, o, bs) h
+    have h0 : At (putList (initWrites s d v small) m0) b o bs := written (b, o, bs) h
     refine hm.at_ h0 fun k k1 k2 c => ?_
     obtain ⟨c1, c2, c3⟩ := c
     unfold Disj at hd'
@@ -184,6 +277,19 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     intro b o n hb ⟨x, hx, h⟩
     exact ⟨x, by rw [Array.getElem?_push, ite_eq_right (by omega), hx], h⟩
   have total : (0 - BitVec.ofNat 64 pos) + BitVec.ofNat 64 pos = 0 := BitVec.sub_add_cancel _ _
+  have keepPtr : ∀ i p, 56 ≤ i → i + 8 ≤ 80 → At m0 s.block (s.offset + i) (encodePtr p) →
+      At (m.push posObj) s.block (s.offset + i) (encodePtr p) := by
+    intro i p hlow hhigh hat
+    apply At.push
+    refine hm.at_ (putList_keep _ hat ?_) ?_
+    · intro q hq
+      simp only [initWrites, List.mem_cons, List.not_mem_nil, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl | rfl | rfl
+      all_goals simp only [Disj, encodePtr_length, enc32_length, enc8_length]; omega
+    · intro k h₁ h₂ h
+      unfold Bytes at h
+      omega
   subst hL
   refine ⟨rfl, ?_, fun c => absurd rfl c,
     kd 8 (encode 32 10) (by simp [initWrites]) (by rw [enc32_length]; omega)⟩
@@ -203,7 +309,7 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     · exact kd 48 (encode 32 0) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · exact kd 52 (encode 32 v) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · have e : encode 8 (modeBits 8 small) = [boolByte small] := by cases small <;> rfl
-      rw [show [boolByte (startState small inp pos inEnd).small] = [boolByte small] from rfl, ← e]
+      rw [show [boolByte (startState small inp pos inEnd a).small] = [boolByte small] from rfl, ← e]
       exact kd 44 _ (by simp [initWrites]) (by rw [enc8_length]; omega)
     · exact kd 3152 (encodePtr .null) (by simp [initWrites]) (by rw [encodePtr_length]; omega)
     · exact kd 3160 (encodePtr .null) (by simp [initWrites]) (by rw [encodePtr_length]; omega)
@@ -228,7 +334,10 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
       dsimp only
       rw [Array.getElem?_push, ite_eq_right (by omega), ho]
   · refine
-      { level := fun a => ?_, blockCrc := fun a => ?_, randomised := fun a => ?_,
+      { allocator := fun _ => ⟨keepPtr 56 _ (by decide) (by decide) allocator.alloc,
+          keepPtr 72 _ (by decide) (by decide) allocator.context,
+          usable_push (hm.usable (putList_usable _ allocator.usable)) _⟩,
+        level := fun a => ?_, blockCrc := fun a => ?_, randomised := fun a => ?_,
         origPtr := fun a => ?_, combinedCrc := fun a => ?_, map1 := fun a => ?_,
         map2 := fun a => ?_, seqToUnseq := fun a => ?_, nInUse := fun a => ?_,
         nGroups := fun a => ?_, nSelectors := fun a => ?_, selectorMtf := fun a => ?_,

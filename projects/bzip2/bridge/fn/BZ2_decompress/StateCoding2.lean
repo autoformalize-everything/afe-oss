@@ -1164,7 +1164,8 @@ theorem body_coding {L : Layout} {g : Ghost} {x x' : Locals} {u : PState} {m m' 
     Body L g q x' { u with row := row, i := i, t := t, tables := tables } m' := by
   have n := h.nInUse (by decide) (by decide)
   refine
-    { level := fun _ => keep_arm F (h.level (by decide))
+    { allocator := fun a => absurd a (by omega),
+      level := fun _ => keep_arm F (h.level (by decide))
         (Or.inl (by rw [enc32_length]; omega)),
       blockCrc := fun _ _ => keep_arm F (h.blockCrc (by decide) (by decide))
         (Or.inr (Or.inl (by rw [enc32_length]; omega))),
@@ -1216,7 +1217,7 @@ end Coding2
 open Coding2 in
 /-- **`ArmSpec` for `coding2`**, within 11000 blocks. -/
 theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
-  intro callees L g x s m hroom hinv hrep _
+  intro callees L g x s m hroom hinv hrep _ _
   have hloop : GbLoop (step E) L.dp (BitVec.ofNat 32 1)
       (Label.g1 (.bb2411 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
       x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
@@ -1889,7 +1890,8 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
     have bnsel : (started b).nSelectors = u.nSelectors := by rw [hb]; rfl
     have bsels : (started b).selector = u.selector := by rw [hb]; rfl
     refine
-      { level := fun _ => ?_, blockCrc := fun _ _ => ?_, randomised := fun _ _ => ?_,
+      { allocator := fun a => absurd a (by decide),
+        level := fun _ => ?_, blockCrc := fun _ _ => ?_, randomised := fun _ _ => ?_,
         origPtr := fun _ _ => ?_, combinedCrc := fun a => absurd a (by decide),
         map1 := fun a => absurd a (by decide), map2 := fun a => absurd a (by decide),
         seqToUnseq := fun _ _ w hw => ?_, nInUse := fun _ a => absurd a (by decide),

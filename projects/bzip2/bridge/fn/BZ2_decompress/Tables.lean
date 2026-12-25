@@ -412,5 +412,34 @@ theorem coding3_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals)
             coding3Take L x else exitBlock L x 0)).run m' := by
   exact label_bits (coding3_set E L x) (coding3_loop E L x) hinv hrep (by omega)
 
+private def coding3Tail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  let zero := Bits.eq ((v.setWidth 8).setWidth 32) (Bits.ofBitVec (0 : BitVec 32))
+  let up ← add true false x.curr (Bits.ofBitVec (1 : BitVec 32))
+  let down ← add true false x.curr (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
+  let curr ← Bits.select zero up down
+  pure (.jump (.g1 (.bb2403 (Bits.phi curr) (Bits.phi x.nSelectors)
+    (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.t)
+    (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+    x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)))
+
+/-- The lifted `coding3` taking block consumes the adjustment bit and chooses
+the next code length (`decompress.c:329-330`). -/
+theorem coding3_take (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      (step E (coding3Take L x)).run m' =
+        (coding3Tail L x (Bits.ofBitVec (gbValue f 1).toBitVec)).run m'' := by
+  have hstep : step E (coding3Take L x) =
+      gbTake L.dp (BitVec.ofNat 32 1) 1 (coding3Tail L x) := rfl
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    gbTake_run (L := L) (g := g) (nn := 1) (mask := 1)
+      (coding3Tail L x) f m' hf.core hf.reader hf.inv.bsLive hbits
+      (by omega) (by decide)
+  exact ⟨m'', hframe, hcore, hreader, by rw [hstep, hrun]⟩
+
 
 end Bzip2.Bridge.Fn.BZ2_decompress

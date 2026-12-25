@@ -20,6 +20,7 @@ scripts/use-image-packages.sh || exit 1
 (cd ../upstream && sha256sum -c --quiet ../amd64/objects/SOURCES.sha256) || fail "the C sources differ"
 src=$(awk -F'\t' -v f="$f" '$2 == f { sub(/\.c:.*/, "", $3); print $3 }' ../trial/targets.tsv)
 [ -n "$src" ] || { fail "not in trial/targets.tsv"; exit 1; }
+[ "$(grep -c "[ /]$src\.c\$" objects/SOURCES.sha256)" -eq 1 ] || fail "SOURCES.sha256 must have exactly one line for $src.c"
 mkdir -p objects/build
 exec 9> objects/build/.lock
 flock 9
@@ -35,8 +36,12 @@ if grep -q '^level = "none"' "results/$f.toml"; then
     && fail "level none, but the object has code for it"
 else
   lake env lean --run Ingest.lean --check "$f" "objects/build/$src.o" || fail "Code.lean does not match the object"
-  if [ -z "${NO_REBUILD:-}" ]; then rm -rf ".lake/build/lib/lean/fn/$f" ".lake/build/ir/fn/$f"; fi
-  mapfile -t mods < <(find "fn/$f" -name '*.lean' | sed 's|/|.|g; s|\.lean$||' | sort)
+fi
+# At every level, "none" included: whatever Lean files the function has must build, without holes.
+if [ -z "${NO_REBUILD:-}" ]; then rm -rf ".lake/build/lib/lean/fn/$f" ".lake/build/ir/fn/$f"; fi
+mods=()
+if [ -d "fn/$f" ]; then mapfile -t mods < <(find "fn/$f" -name '*.lean' | sed 's|/|.|g; s|\.lean$||' | sort); fi
+if [ ${#mods[@]} -gt 0 ]; then
   out=$(lake build "${mods[@]}" 2>&1) || fail "fn/$f does not build: $(printf '%s\n' "$out" | grep -m3 'error' | tr '\n' ' ')"
   holes=$(find "fn/$f" -name '*.lean' -print0 | xargs -0 grep -nwE 'sorry|admit|axiom|native_decide')
   [ -z "$holes" ] || fail "sorry, admit, axiom or native_decide: $holes"

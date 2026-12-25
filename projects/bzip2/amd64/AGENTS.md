@@ -18,6 +18,7 @@ code. There is no call contract yet, so `check-task.sh` accepts nothing above L0
 | `Bzip2Amd64/Listing.lean` | what a listing says: `Line`, `Ok`, and the lemmas its proof uses |
 | `fn/<f>/Code.lean` | generated: `lines`, and `ok : Ok size lines` |
 | `Check.lean`, `check-task.sh`, `verify.sh` | the checks (`../trial/CONTRACT.md` section 5) |
+| `tests/run-checks.sh` | tests that the checks reject what they must |
 | `results/<f>.toml` | the records |
 | `patches/` | our changes to x86-model (Lean 4.36), applied in the image |
 | `vendor/x86-model` | link to the model, prebuilt in the image (`scripts/use-image-packages.sh`) |
@@ -30,6 +31,7 @@ In the `afe-bzip2-amd64` image, from this directory, without network:
 scripts/use-image-packages.sh                      # once per checkout
 ./check-task.sh <f>
 ./verify.sh -j 8                                   # everything, from clean
+tests/run-checks.sh                                # after changing a check
 lake env lean --run Ingest.lean <f> objects/build/<obj>.o   # regenerate a listing
 llvm-objdump -dr objects/build/<obj>.o --disassemble-symbols=<f>
 ```

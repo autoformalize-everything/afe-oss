@@ -706,6 +706,44 @@ theorem selector2_take_positive (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [hv, selector2_tail_positive L x m'' n hpos h15] at hrun
   exact hrun
 
+/-- A zero selector count goes to the data-error exit (`decompress.c:289-290`). -/
+theorem selector2_tail_zero (L : Layout) (x : Locals) (m : Mem) :
+    (selector2Tail L x (Bits.ofBitVec (BitVec.ofNat 32 0))).run m =
+      .ok (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+        (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+        (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+        (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+        (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+        (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+        (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 0))) (Bits.phi x.nGroups)
+        (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+        (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m) := by
+  rfl
+
+/-- Consuming a zero selector count reaches the data-error block with its
+bit-buffer write accounted for by the frame. -/
+theorem selector2_take_zero (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem)
+    (hf : Filled L g .selector2 x s f m m') (hbits : 15 ≤ f.bsLive)
+    (hv : (gbValue f 15).toBitVec = BitVec.ofNat 32 0) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 15) m'' ∧ Reader L g (gbDrop f 15) m'' ∧
+      (step E (selector2Take L x)).run m' =
+        .ok (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+          (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+          (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+          (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+          (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+          (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+          (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 0))) (Bits.phi x.nGroups)
+          (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+          (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector2_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hv, selector2_tail_zero L x m''] at hrun
+  exact hrun
+
 /-- The other three-bit group counts take the data-error exit
 (`decompress.c:287-288`). -/
 theorem selector1_tail_invalid (L : Layout) (x : Locals) (m : Mem) (n : Nat)
@@ -721,6 +759,31 @@ theorem selector1_tail_invalid (L : Layout) (x : Locals) (m : Mem) (n : Nat)
         (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
         (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m) := by
   interval_cases n <;> first | omega | rfl
+
+/-- Consuming an invalid three-bit group count reaches the data-error block,
+with the bit-buffer update accounted for by the frame (`decompress.c:287-288`). -/
+theorem selector1_take_invalid (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (n : Nat)
+    (hf : Filled L g .selector1 x s f m m') (hbits : 3 ≤ f.bsLive)
+    (hv : (gbValue f 3).toBitVec = BitVec.ofNat 32 n)
+    (h3 : n < 8) (hbad : n < 2 ∨ 6 < n) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 3) m'' ∧ Reader L g (gbDrop f 3) m'' ∧
+      (step E (selector1Take L x)).run m' =
+        .ok (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+          (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+          (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+          (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+          (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+          (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+          (Bits.phi x.nSelectors) (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 n)))
+          (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+          (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector1_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hv, selector1_tail_invalid L x m'' n h3 hbad] at hrun
+  exact hrun
 
 /-! ## The selector unary-index bounds check -/
 

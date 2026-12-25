@@ -631,4 +631,95 @@ theorem selector3_take_one (E : Env) (L : Layout) (g : Ghost) (x : Locals)
   rw [hone, selector3_tail_one] at hrun
   exact hrun
 
+/-- A valid three-bit group count passes the lifted range check and enters the
+selector-count read (`decompress.c:287-289`). -/
+theorem selector1_tail_valid (L : Layout) (x : Locals) (m : Mem) (n : Nat)
+    (hn : 2 ≤ n ∧ n ≤ 6) :
+    (selector1Tail L x (Bits.ofBitVec (BitVec.ofNat 32 n))).run m =
+      .ok (.jump (.g0 (.bb2127 (Bits.ofBitVec (BitVec.ofNat 32 n))
+        (Bits.phi x.alphaSize) (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t
+        x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+        x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+        x.gBase x.gPerm)), m) := by
+  obtain ⟨hlo, hhi⟩ := hn
+  interval_cases n <;> rfl
+
+/-- After consuming a valid group count, the lifted take block enters the
+selector-count read with the updated bit-buffer and no other writes. -/
+theorem selector1_take_valid (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (n : Nat)
+    (hf : Filled L g .selector1 x s f m m') (hbits : 3 ≤ f.bsLive)
+    (hv : (gbValue f 3).toBitVec = BitVec.ofNat 32 n)
+    (hn : 2 ≤ n ∧ n ≤ 6) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 3) m'' ∧ Reader L g (gbDrop f 3) m'' ∧
+      (step E (selector1Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2127 (Bits.ofBitVec (BitVec.ofNat 32 n))
+          (Bits.phi x.alphaSize) (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t
+          x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+          x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+          x.gBase x.gPerm)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector1_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hv, selector1_tail_valid L x m'' n hn] at hrun
+  exact hrun
+
+/-- A positive selector count passes the lifted zero-count check and starts
+reading the unary selector digits (`decompress.c:289-294`). -/
+theorem selector2_tail_positive (L : Layout) (x : Locals) (m : Mem) (n : Nat)
+    (hpos : 0 < n) (h15 : n < 2 ^ 15) :
+    (selector2Tail L x (Bits.ofBitVec (BitVec.ofNat 32 n))).run m =
+      .ok (.jump (.g0 (.bb2197 (Bits.ofBitVec (BitVec.ofNat 32 n))
+        (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.j)
+        (Bits.ofBitVec (0 : BitVec 32)) L.dp L.pp x.t x.EOB x.groupNo
+        x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt
+        x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m) := by
+  unfold selector2Tail
+  rw [Bits.slt_ofBitVec, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 n 1 (by omega) (by omega)]
+  have hnonzero : decide (n < 1) = false := by
+    simp only [decide_eq_false_iff_not]
+    omega
+  simp only [hnonzero, run_bind, Bits.run_branch,
+    Bool.false_eq_true, ↓reduceIte, run_pure]
+  rfl
+
+/-- Consuming a positive selector count enters the selector loop, with the
+reader's bit-buffer write accounted for by the frame. -/
+theorem selector2_take_positive (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s f : PState) (m m' : Mem) (n : Nat)
+    (hf : Filled L g .selector2 x s f m m') (hbits : 15 ≤ f.bsLive)
+    (hv : (gbValue f 15).toBitVec = BitVec.ofNat 32 n)
+    (hpos : 0 < n) (h15 : n < 2 ^ 15) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 15) m'' ∧ Reader L g (gbDrop f 15) m'' ∧
+      (step E (selector2Take L x)).run m' =
+        .ok (.jump (.g0 (.bb2197 (Bits.ofBitVec (BitVec.ofNat 32 n))
+          (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.j)
+          (Bits.ofBitVec (0 : BitVec 32)) L.dp L.pp x.t x.EOB x.groupNo
+          x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt
+          x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)), m'') := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector2_take E L g x s f m m' hf hbits
+  refine ⟨m'', hframe, hcore, hreader, ?_⟩
+  rw [hv, selector2_tail_positive L x m'' n hpos h15] at hrun
+  exact hrun
+
+/-- The other three-bit group counts take the data-error exit
+(`decompress.c:287-288`). -/
+theorem selector1_tail_invalid (L : Layout) (x : Locals) (m : Mem) (n : Nat)
+    (h3 : n < 8) (hbad : n < 2 ∨ 6 < n) :
+    (selector1Tail L x (Bits.ofBitVec (BitVec.ofNat 32 n))).run m =
+      .ok (.jump (.g2 (.bb4782 x.gPerm x.gBase x.gLimit
+        (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi x.zj)
+        (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr)
+        (Bits.phi x.N) (Bits.phi x.es) (Bits.phi x.nblock)
+        (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+        (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+        (Bits.phi x.nSelectors) (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 n)))
+        (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i)
+        (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m) := by
+  interval_cases n <;> first | omega | rfl
+
 end Bzip2.Bridge.Fn.BZ2_decompress

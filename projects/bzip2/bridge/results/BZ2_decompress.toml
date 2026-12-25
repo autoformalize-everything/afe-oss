@@ -40,6 +40,7 @@ When strm->bzalloc is default_bzalloc, its Spec (fn/default_bzalloc/Spec.lean, L
 Beyond L1:
 - L2 is the refinement of Bzip2.Oracle.Stream.Decompress.Parser.run (trial/oracle-map.tsv, "part"), with DState + save_* mapped to Machine.State.
 - L3 would use the Specs of BZ2_hbCreateDecodeTables (L4), makeMaps_d and BZ2_bz__AssertH__fail (L1, no Oracle function; each has fn/<g>/Spec.lean). BZ2_indexIntoF (L1) has no fn/BZ2_indexIntoF/Spec.lean yet, so its task would have to export one first.
+- Linking an L3 theorem to Library.link: bridge/Bzip2/Bridge/Linked/ now proves linked_spec for BZ2_bz__AssertH__fail and BZ2_hbCreateDecodeTables (from n >= 24001). It has none for makeMaps_d or BZ2_indexIntoF, so those two would need linking proofs too.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean.

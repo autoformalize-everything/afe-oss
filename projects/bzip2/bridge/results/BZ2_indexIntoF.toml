@@ -4,5 +4,11 @@ theorems = []
 oracle = ""
 preconditions = []
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:687-698: 3 blocks, bridge/fn/BZ2_indexIntoF/Lifted.lean."
+blocked = "L1 is missing a loop proof: for every valid cftab, show each midpoint load is in bounds and defined, the bounds narrow to one apart, and all signed arithmetic stays in range. The stack theorem alone does not show absence of UB or termination."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:687-698: 3 blocks in fn/BZ2_indexIntoF/Lifted.lean. The C starts with bounds 0 and 256, reads cftab[mid], and returns the lower bound once the gap is one (bzlib.c:692-697). Its small-mode caller passes s->tPos and s->cftab (bzlib_private.h:475-479); decompression computes the cumulative table and checks its ordering (decompress.c:507-522).
+
+fn/BZ2_indexIntoF/Stack.lean proves BZ2_indexIntoF_stack: with StackRoom E m 0, every entry run avoids Stop.stack and preserves the live stack objects when it returns. This does not establish L1 because it does not rule out other stops. Example.lean builds this theorem and checks one returning run with exactly zero bytes of stack room.
+
+Follow-up: prove L1 with a midpoint and shrinking-interval invariant over the 257-entry cumulative table, using a local lemma for the signed 32-bit arithmetic and the load. No shared-library or toolchain change is currently identified.
+'''

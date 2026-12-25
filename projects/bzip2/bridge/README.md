@@ -59,6 +59,7 @@ one function (`trial/CONTRACT.md` §5).
   test: the lifted `BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`, run by `#eval`
   in Lean through `Library.link`, are compared with the C library on five inputs
   (`run-library.sh`).
+- `fuzz/`: the same comparison by libFuzzer, on many inputs ("Fuzzing the lifted code").
 - `RECIPES.md`: how the proofs are written.
 
 ## The semantics (`Semantics.lean`)
@@ -360,6 +361,72 @@ The sizes in parentheses are the original allocation sizes before rounding.
 | `bsPutUChar`, `bsPutUInt32`, `bz_config_ok`, `copy_input_until_stop`, `copy_output_until_stop`, `default_bzalloc` | 0 | | 0 | |
 | `default_bzfree`, `fallbackSimpleSort`, `flush_RL`, `init_RL`, `isempty_RL`, `mainSimpleSort` | 0 | | 0 | |
 | `makeMaps_d`, `makeMaps_e`, `mmed3`, `prepare_new_block`, `unRLE_obuf_to_output_SMALL` | 0 | | 0 | |
+
+## Fuzzing the lifted code
+
+Nothing proves that `tools/lift_llvm.py` and `Semantics.lean` mean what Clang and LLVM mean. The
+harnesses in `fuzz/` test it: the lifted library, compiled by Lean's compiler and run by the
+semantics through `Library.link` (`fuzz/ffi/Bzip2/BridgeFfi.lean`), against `upstream/` compiled by
+Clang with ASan and UBSan. From `projects/bzip2`, in the image:
+
+```
+sh bridge/fuzz/build.sh                         # into bridge/fuzz/build/, ignored by git
+sh bridge/fuzz/self-test.sh                     # a minute of each harness, then planted mistakes
+sh bridge/fuzz/run.sh decompress_lifted 600     # or compress_lifted; the corpus is kept
+sh bridge/fuzz/coverage.sh decompress_lifted    # the code of upstream/*.c the corpus reaches
+```
+
+| Harness | Function | From the input |
+|---|---|---|
+| `decompress_lifted` | `BZ2_bzBuffToBuffDecompress` | `small`, the size of the destination, the stream |
+| `compress_lifted` | `BZ2_bzBuffToBuffCompress` | level, work factor, the size of the destination, the data |
+
+**Compared:** the return value, `*destLen`, and every byte of the destination, after an error too:
+a byte the lifted run wrote has the same value in C, and one it did not write is untouched in C.
+A lifted run that stops (`Stop.ub`, `Stop.stack`, `Stop.fuel`, `Stop.exit`) is a failure and
+prints the stop's message, and so is an undefined bit in what the function hands back.
+
+**Not compared:**
+- the other public functions, the stdio layer, verbosity above 0, and an allocation that fails;
+- memory other than the destination and `*destLen`;
+- a missing sign extension: the only values these functions sign-extend are indices and sizes
+  given to `malloc`, never negative in a run without UB, so planting that mistake changes nothing;
+- inputs past the size limits below.
+
+**Limits.** The lifted code needs microseconds for a basic block. A stream has at most 8192 bytes,
+its destination at most 20000, and the data to compress at most 12000 (`mainSort` starts at 10000).
+A stream is left out if it has a block of more than 100000 bytes, all that level 1 allows: 40 bytes
+of input can hold a block of 900000, which took from 35 seconds to more than 100.
+`fuzz/block_size.c` finds the size with a libbz2 of its own that is not instrumented, so these
+inputs count in no coverage.
+
+**Fuel and stack.** The fuel is 20000000 blocks for each call of a function. The most any input
+needed, by bisection, was 5.1 million for decompression (8192 bytes of one-bit codes that each move
+a symbol from the end of the list to its front) and 3.2 million for compression (12000 bytes of
+noise: `generateMTFValues` moves up to 256 entries for each). The stack is exactly the bound the
+table in "The stack" computes, 112 and 5408 bytes, so a `Stop.stack` would refute the table.
+
+**Speed and coverage.** One process of each harness, ten minutes from the seeds, nothing found:
+
+| Harness | Inputs per second | `blocksort.c` | `huffman.c` | `compress.c` | `decompress.c` | `bzlib.c` |
+|---|---|---|---|---|---|---|
+| `decompress_lifted` | 16 (9843 inputs) | 0 | 24.7% | 0 | 96.2% | 33.6% |
+| `compress_lifted` | 1.5 (890 inputs) | 98.5% | 67.5% | 96.6% | 0 | 24.2% |
+
+These are lines (`coverage.sh` prints branches too). What is missing of `bzlib.c` and
+`huffman.c` is mostly the stdio layer, which neither reaches, and the code of the other direction.
+`decompress_lifted` prints how many streams it left out for a large block: 1 to 2 in 100.
+
+**A longer campaign.** One process runs on one core, so start one for each core. libFuzzer writes a
+log for each job into the current directory:
+
+```
+cd bridge/fuzz/build && sh ../run.sh compress_lifted 28800 -jobs=32 -workers=32
+```
+
+A failure is saved in `build/artifacts/<harness>/`, and `build/<harness> FILE` runs it again. Reduce
+it (`-minimize_crash=1`), save it in `fuzz/findings/`, and record which side is wrong in
+`trial/bugs.toml`.
 
 ## Stage 0: which lifter (decided 2026-12-04)
 

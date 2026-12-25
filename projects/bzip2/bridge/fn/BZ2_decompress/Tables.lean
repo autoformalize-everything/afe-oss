@@ -1776,4 +1776,106 @@ theorem coding3_label_increment_invalid (E : Env) (L : Layout) (g : Ghost)
     _ = (Step.run (step E) fuel
           (codingLengthError L { x with curr := tabN32 21 })).run m'' := hrun fuel
 
+/-- A zero adjustment bit at a length below twenty returns to the valid
+length check, starting at the resumed coding3 label (`decompress.c:327-331`). -/
+theorem coding3_label_increment_valid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (c : Nat)
+    (hinv : Inv .coding3 s) (hrep : Rep L g .coding3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .coding3 } 1).bsLive)
+    (hzero : (gbValue (fill { s with pc := .coding3 } 1) 1).toBitVec =
+      (0 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 1 ≤ c) (hhi : c < 20) :
+    ∃ k, k ≤ 10 ∧ ∃ m' m'',
+      Filled L g .coding3 x s (fill { s with pc := .coding3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .coding3)).run m =
+        (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c + 1) })).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    coding3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_increment_valid E L g x s
+      (fill { s with pc := .coding3 } 1) m m' c hf hbits hzero hc hlo hhi
+  refine ⟨k + 2, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .coding3)).run m
+        = (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' := by
+          rw [show fuel + (k + 2) = (fuel + 2) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c + 1) })).run m'' := hrun fuel
+
+/-- A one adjustment bit at length one returns to the invalid length check,
+starting at the resumed coding3 label (`decompress.c:327-331`). -/
+theorem coding3_label_decrement_invalid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem)
+    (hinv : Inv .coding3 s) (hrep : Rep L g .coding3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .coding3 } 1).bsLive)
+    (hone : (gbValue (fill { s with pc := .coding3 } 1) 1).toBitVec =
+      (1 : BitVec 32))
+    (hc : x.curr = tabN32 1) :
+    ∃ k, k ≤ 10 ∧ ∃ m' m'',
+      Filled L g .coding3 x s (fill { s with pc := .coding3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .coding3)).run m =
+        (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 0 })).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    coding3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_decrement_invalid E L g x s
+      (fill { s with pc := .coding3 } 1) m m' hf hbits hone hc
+  refine ⟨k + 2, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .coding3)).run m
+        = (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' := by
+          rw [show fuel + (k + 2) = (fuel + 2) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 0 })).run m'' := hrun fuel
+
+/-- A one adjustment bit at a length above one returns to the valid length
+check, starting at the resumed coding3 label (`decompress.c:327-331`). -/
+theorem coding3_label_decrement_valid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (c : Nat)
+    (hinv : Inv .coding3 s) (hrep : Rep L g .coding3 x s m)
+    (hbits : 1 ≤ (fill { s with pc := .coding3 } 1).bsLive)
+    (hone : (gbValue (fill { s with pc := .coding3 } 1) 1).toBitVec =
+      (1 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 1 < c) (hhi : c ≤ 20) :
+    ∃ k, k ≤ 10 ∧ ∃ m' m'',
+      Filled L g .coding3 x s (fill { s with pc := .coding3 } 1) m m' ∧
+      Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      Reader L g (gbDrop (fill { s with pc := .coding3 } 1) 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + k)
+        (labelBlock L x .coding3)).run m =
+        (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c - 1) })).run m'' := by
+  obtain ⟨k, hk, m', hf, hfill⟩ :=
+    coding3_bits E L g x s m hinv hrep
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    coding3_decrement_valid E L g x s
+      (fill { s with pc := .coding3 } 1) m m' c hf hbits hone hc hlo hhi
+  refine ⟨k + 2, by omega, m', m'', hf, hframe, hcore, hreader,
+    fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + (k + 2))
+        (labelBlock L x .coding3)).run m
+        = (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' := by
+          rw [show fuel + (k + 2) = (fuel + 2) + k by omega, hfill]
+          simp only [ite_eq_left hbits]
+    _ = (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c - 1) })).run m'' := hrun fuel
+
 end Bzip2.Bridge.Fn.BZ2_decompress

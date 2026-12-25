@@ -47,6 +47,8 @@ increment that the lifted code leaves undefined at the maximum.
 `StateBlkhdr2.lean` (`armSpec_blkhdr2`) is the model of a straight-line arm, `StateMapping1.lean`
 (`armSpec_mapping1`) of an arm with loops and a callee. `StateMtf5.lean` (`mtf5_first_bits`) takes
 the first bits of a symbol and stops at `lookupBlock`, where `Parser.lookup` begins.
+`StateCoding2.lean` (`armSpec_coding2`) is an arm with nested loops; `StateTables.lean`
+(`tableOk_create`) has `TableOk` for the tables the Oracle makes.
 `StateEntry.lean` has the two ends of a call (`entry_run`, `exit_run`, `lifted_run`, and
 `Between`, the memory between two calls); `StateInit.lean` has `between_initialized`.
 

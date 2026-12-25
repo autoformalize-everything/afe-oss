@@ -215,7 +215,7 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
     rw [hx]
     simp only [run_bind, slt_n32 i alpha (by omega) (by omega), decide_eq_true hi,
       Bits.run_branch, ↓reduceIte, run_pure]
-    all_goals (unfold mmLoad; (try rw [hx]) <;> rfl)
+    (unfold mmLoad; rw [hx])
   have s2 : Runs E 1 (mmLoad L x (n32 k) (n32 i) (n32 mx) (n32 mn)) m
       (if mx < v.toNat then mmSetMax L x (n32 k) (n32 i) (n32 mn)
         else mmMin L x (n32 k) (n32 i) (n32 mx) (n32 mn)) m := by
@@ -226,8 +226,8 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
     simp only [run_bind, q.g0, sext_index k (by omega), q.g1, sext_index i (by omega), q.g2, q.l,
       setWidth_byte, slt_n32 mx v.toNat (by omega) (by omega), Bits.run_branch]
     by_cases c : mx < v.toNat
-    · simp only [c, decide_true, ↓reduceIte, run_pure]; all_goals rfl
-    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]; all_goals rfl
+    · simp only [c, decide_true, ↓reduceIte, run_pure]; rfl
+    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]; rfl
   have s3 : ∃ c ≤ 2, Runs E c (mmLoad L x (n32 k) (n32 i) (n32 mx) (n32 mn)) m
       (mmMin L x (n32 k) (n32 i) (n32 (max mx v.toNat)) (n32 mn)) m := by
     by_cases c : mx < v.toNat
@@ -240,7 +240,7 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
         unfold bb2583
         simp only [run_bind, q.g0, sext_index k (by omega), q.g1, sext_index i (by omega), q.g2,
           q.l, setWidth_byte, run_pure]
-        all_goals rfl
+        rfl
       rw [show max mx v.toNat = v.toNat by omega]
       exact ⟨2, by omega, s2.trans t⟩
     · rw [ite_eq_right c] at s2
@@ -258,8 +258,8 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
     simp only [run_bind, q.g0, sext_index k (by omega), q.g1, sext_index i (by omega), q.g2, q.l,
       setWidth_byte, slt_n32 v.toNat mn (by omega) (by omega), Bits.run_branch]
     by_cases c : v.toNat < mn
-    · simp only [c, decide_true, ↓reduceIte, run_pure]; all_goals rfl
-    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]; all_goals rfl
+    · simp only [c, decide_true, ↓reduceIte, run_pure]; rfl
+    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]; rfl
   have s5 : ∃ c ≤ 2, Runs E c (mmMin L x (n32 k) (n32 i) (n32 (max mx v.toNat)) (n32 mn)) m
       (mmNext L x (n32 k) (n32 i) (n32 (max mx v.toNat)) (n32 (min mn v.toNat))) m := by
     obtain ⟨M, hM⟩ : ∃ M, M = max mx v.toNat := ⟨_, rfl⟩
@@ -274,7 +274,7 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
         unfold bb2600
         simp only [run_bind, q.g0, sext_index k (by omega), q.g1, sext_index i (by omega), q.g2,
           q.l, setWidth_byte, run_pure]
-        all_goals rfl
+        rfl
       rw [show min mn v.toNat = v.toNat by omega]
       exact ⟨2, by omega, s4.trans t⟩
     · rw [ite_eq_right c] at s4
@@ -288,7 +288,7 @@ theorem minmax_step (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.
             x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize x.j (n32 k) (n32 i) (n32 a)).run m = _
     unfold bb2609
     simp only [run_bind, add_one i (by omega), run_pure]
-    all_goals rfl
+    rfl
   obtain ⟨c1, h1, r1⟩ := s3
   obtain ⟨c2, h2, r2⟩ := s5
   exact ⟨1 + c1 + c2 + 1, by omega, ((s1.trans r1).trans r2).trans (s6 _ _)⟩
@@ -399,7 +399,7 @@ theorem tables_step (E : Env) (callees : Callees E) (L : Layout) (x : Locals) (m
     rw [hg]
     simp only [run_bind, slt_n32 k G (by omega) (by omega), decide_eq_true hk, Bits.run_branch,
       ↓reduceIte, run_pure]
-    all_goals (unfold mmHead; (try rw [hg]) <;> rfl)
+    (unfold mmHead; rw [hg]; rfl)
   obtain ⟨c, hc, r⟩ := minmax_run E L x m hD k alpha row (by omega) ha hsz hrow hx alpha 0 0 32
     (by omega) (by omega) (by omega)
   rw [emin, emax] at r
@@ -418,7 +418,7 @@ theorem tables_step (E : Env) (callees : Callees E) (L : Layout) (x : Locals) (m
     simp only [run_bind, slt_n32 alpha alpha (by omega) (by omega),
       decide_eq_false (Nat.lt_irrefl alpha), Bits.run_branch, Bool.false_eq_true, ↓reduceIte,
       run_pure]
-    all_goals (unfold tabCall; (try rw [hx]) <;> rfl)
+    (unfold tabCall; rw [hx])
   -- the call
   have hperm : nPerm row mn mx = alpha := by
     rw [nPerm, ← hsz]
@@ -538,7 +538,7 @@ theorem tables_step (E : Env) (callees : Callees E) (L : Layout) (x : Locals) (m
     rw [hx]
     simp only [run_bind, g0, sext_index k (by omega), g1, z1, g2, g3, z2, g4, g5, z3, g6, g7, z4,
       call', g8, g9, st, add_one k (by omega), run_pure]
-    all_goals (unfold tabHead; (try rw [hx]) <;> rfl)
+    (unfold tabHead; rw [hx]; rfl)
   have F : Frame (TabW L k) m m2 := by
     rw [hm2, hm1']
     refine ((((Frame.refl _ _).put ?_).put ?_).put ?_).put ?_
@@ -675,7 +675,7 @@ theorem unz_run (E : Env) (L : Layout) (x : Locals) (k eob nbm : Bits 32) (hal :
             x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize x.j k eob nbm).run m = _
       unfold bb2640
       simp only [run_bind, Bits.sle_ofBitVec, c, Bits.run_branch, ↓reduceIte, run_pure]
-      all_goals rfl
+      rfl
     set m1 := putBytes m L.db (L.d + 68 + 4 * u) (encode 32 (0 : BitVec 32)) with hm1
     have s2 : Runs E 1 (unzBody L x k (n32 u) eob nbm) m (unzHead L x k (n32 (u + 1)) eob nbm)
         m1 := by
@@ -693,7 +693,7 @@ theorem unz_run (E : Env) (L : Layout) (x : Locals) (k eob nbm : Bits 32) (hal :
             x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize x.j k eob nbm (n32 u)).run m = _
       unfold bb2642
       simp only [run_bind, g0, sext_index u (by omega), g1, st, add_one u (by omega), run_pure]
-      all_goals rfl
+      rfl
     obtain ⟨m', F, hz, r⟩ := ih (u + 1) m1 (by omega) (hm1 ▸ hD.put)
     have F1 : Frame (Bytes L.db (L.d + 68 + 4 * u) (4 * (n + 1))) m m1 :=
       (Frame.refl _ _).put fun j j1 j2 => by
@@ -745,7 +745,7 @@ theorem seg_run (E : Env) (L : Layout) (x : Locals) (k u eob nbm : Bits 32) (ii 
             nbm u (n32 ii)).run m = _
       unfold bb2652
       simp only [run_bind, Bits.sle_ofBitVec, c, Bits.run_branch, ↓reduceIte, run_pure]
-      all_goals rfl
+      rfl
     set m1 := putBytes m L.db (L.d + 3724 + B + n) [.val (BitVec.ofNat 8 (16 * ii + n))] with hm1
     have s2 : Runs E 1 (segBody L x k u eob nbm (n32 ii) (n32 n) (n32 (B + n))) m
         (segHead L x k u eob nbm (n32 ii) (i32 n) (n32 (B + n - 1))) m1 := by
@@ -796,7 +796,7 @@ theorem seg_run (E : Env) (L : Layout) (x : Locals) (k u eob nbm : Bits 32) (ii 
             (B + n))).run m = _
       unfold bb2654
       simp only [run_bind, mu, ad, tr, g0, sext_index (B + n) (by omega), g1, st, d1, d2, run_pure]
-      all_goals rfl
+      rfl
     obtain ⟨m', F, hz, r⟩ := ih m1 (by omega) (hm1 ▸ hD.put)
     have F1 : Frame (Bytes L.db (L.d + 3724 + B) (n + 1)) m m1 :=
       (Frame.refl _ _).put fun j j1 j2 => by
@@ -851,7 +851,7 @@ theorem mtf_run (E : Env) (L : Layout) (x : Locals) (k u eob nbm : Bits 32) (hal
             nbm u).run m = _
       unfold bb2649
       simp only [run_bind, Bits.sle_ofBitVec, c, Bits.run_branch, ↓reduceIte, run_pure]
-      all_goals rfl
+      rfl
     obtain ⟨m1, F1, h1, r1⟩ := seg_run E L x k u eob nbm n B (by omega) hB 16 m (le_refl _) hD
     have hD1 := F1.reg hD
     set m2 := putBytes m1 L.db (L.d + 7820 + 4 * n) (encode 32 (BitVec.ofNat 32 B)) with hm2
@@ -885,7 +885,7 @@ theorem mtf_run (E : Env) (L : Layout) (x : Locals) (k u eob nbm : Bits 32) (hal
             x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize x.j k eob nbm u (n32 n) (n32 (B - 1))).run m1 = _
       unfold bb2664
       simp only [run_bind, a1, g0, sext_index n (by omega), g1, st, d2, run_pure]
-      all_goals rfl
+      rfl
     have hD2 : Reg m2 L.db L.d 64144 := hm2 ▸ hD1.put
     obtain ⟨c, hc, m3, F3, h3, r3⟩ := ih m2 (by omega) hD2
     rw [show 3839 + 16 * n = B - 1 by omega] at r3
@@ -915,7 +915,1015 @@ theorem mtf_run (E : Env) (L : Layout) (x : Locals) (k u eob nbm : Bits 32) (hal
       omega
     · exact h3 i (by omega)
 
+/-! ## The blocks after the bit -/
+
+/-- The locals after the last block of the arm. -/
+def symLocals (L : Layout) (x : Locals) (G used bs z ml : Nat) : Locals :=
+  { x with
+    t := n32 G, i := n32 256, EOB := n32 (used + 1), nblockMAX := n32 (100000 * bs),
+    nblock := n32 0, groupNo := n32 0, groupPos := n32 49, gSel := n32 z, gMinlen := n32 ml,
+    zn := n32 ml, gLimit := .mem L.db ((L.d + 45436 + 1032 * z : Nat) : Int),
+    gBase := .mem L.db ((L.d + 51628 + 1032 * z : Nat) : Int),
+    gPerm := .mem L.db ((L.d + 57820 + 1032 * z : Nat) : Int) }
+
+/-- The length is stored (`decompress.c:333`). -/
+theorem store_len (E : Env) (L : Layout) (x : Locals) (m : Mem) (hD : Reg m L.db L.d 64144)
+    (t i curr : Nat) (ht : t < 6) (hi : i < 258) (hx : x.t = n32 t) (hxi : x.i = n32 i)
+    (hc : x.curr = n32 curr) :
+    Runs E 1 (Label.g1 (.bb2556 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i)) m
+      (Label.g1 (.bb2400 x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm))
+      (putBytes m L.db (L.d + 43888 + 258 * t + i) [.val (BitVec.ofNat 8 curr)]) := by
+  refine Runs.one ?_
+  have g0 : (gep L.dp [43888]).run m = .ok (.mem L.db ((L.d : Int) + 43888), m) :=
+    run_gep1 hD 43888 (by omega) (by omega) (by omega) (by omega)
+  have g1 : (gep (.mem L.db ((L.d : Int) + 43888)) [(t : Int) * 258]).run m =
+      .ok (.mem L.db ((L.d : Int) + 43888 + (t : Int) * 258), m) :=
+    run_gep1 hD _ (by omega) (by omega) (by omega) (by omega)
+  have g2 : (gep (.mem L.db ((L.d : Int) + 43888 + (t : Int) * 258)) [(i : Int)]).run m =
+      .ok (.mem L.db ((L.d : Int) + 43888 + (t : Int) * 258 + i), m) :=
+    run_gep1 hD _ (by omega) (by omega) (by omega) (by omega)
+  have tr : (n32 curr).setWidth 8 = Bits.ofBitVec (BitVec.ofNat 8 curr) := by
+    rw [Bits.setWidth_ofBitVec]
+    congr 1
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+    omega
+  have st : (store (Bits.ofBitVec (BitVec.ofNat 8 curr))
+      (.mem L.db ((L.d : Int) + 43888 + (t : Int) * 258 + i)) 1).run m =
+      .ok ((), putBytes m L.db (L.d + 43888 + 258 * t + i) [.val (BitVec.ofNat 8 curr)]) :=
+    run_store8 (k := L.d + 43888 + 258 * t + i) hD (by omega) (by omega) (by omega)
+  show (bb2556 E L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+            x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+            x.alphaSize x.t x.j x.i).run m = _
+  unfold bb2556
+  rw [hx, hxi, hc]
+  simp only [run_bind, tr, g0, sext_index t (by omega), g1, sext_index i (by omega), g2, st,
+    add_one i (by omega), run_pure]
+  rfl
+
+/-! ## The Oracle's side -/
+
+theorem run_codingCheck (a : PState) (h1 : 1 ≤ a.curr) (h2 : a.curr ≤ 20) :
+    (Next.label <$> codingCheck : OM Next).run.run a = (.ok (.label .coding2), a) := by
+  have c : (decide (a.curr < 1) || decide (a.curr > Bzip2.Oracle.Decompress.Huffman.longestCode))
+      = false := by
+    have : Bzip2.Oracle.Decompress.Huffman.longestCode = 20 := rfl
+    rw [this, decide_eq_false (by omega), decide_eq_false (by omega)]
+    rfl
+  have e : (Next.label <$> codingCheck : OM Next).run.run a =
+      (Next.label <$> (if (decide (a.curr < 1) ||
+          decide (a.curr > Bzip2.Oracle.Decompress.Huffman.longestCode)) then
+        Machine.stop .dataError else pure Pc.coding2) : OM Next).run.run a := rfl
+  rw [e, c]
+  rfl
+
+/-- The state after the last group's tables and the head of the first `GET_MTF_VAL`. -/
+def started (b : PState) : PState :=
+  { b with
+    nblockMAX := 100000 * b.blockSize100k, groupsUsed := 1, groupPos := 49,
+    unzftab := Array.replicate 256 0, mtf := ByteArray.mk ((Array.range 256).map Nat.toUInt8),
+    tt := Array.emptyWithCapacity (100000 * b.blockSize100k), gSel := b.selector[0]!,
+    zn := b.tables[b.selector[0]!]!.minLen }
+
+theorem run_startSymbols (b : PState) (h : 1 ≤ b.nSelectors) :
+    (Next.label <$> startSymbols : OM Next).run.run b = (.ok (.label .mtf1), started b) := by
+  obtain ⟨n, hn⟩ : ∃ n, b.nSelectors = n + 1 := ⟨b.nSelectors - 1, by omega⟩
+  have e : b = { b with nSelectors := n + 1 } := by rw [← hn]
+  rw [e]
+  rfl
+
+/-- The state after a `0` bit, when the group's lengths are all read. -/
+def grouped (u : PState) : PState :=
+  { u with
+    row := #[], i := u.i + 1, t := u.t + 1,
+    tables := u.tables.push (tableOf (u.row.push u.curr.toUInt8)) }
+
+/-- What `Parser.arm` does after the bit of `coding2`. -/
+theorem after_bit (u : PState) (uc : UInt32) (h1 : 1 ≤ u.curr) (h2 : u.curr ≤ 20)
+    (hn : 1 ≤ u.nSelectors) :
+    (Next.label <$> (do
+        if uc == 0 then
+          modify fun m => { m with row := m.row.push m.curr.toUInt8, i := m.i + 1 }
+          if (← Machine.test fun m => m.i < m.usedBytes.size + 2) then codingCheck else groupDone
+        else pure .coding3) : OM Next).run.run u =
+      if uc == 0 then
+        if u.i + 1 < u.usedBytes.size + 2 then
+          (.ok (.label .coding2), { u with row := u.row.push u.curr.toUInt8, i := u.i + 1 })
+        else if u.t + 1 < u.nGroups then (.ok (.label .coding1), grouped u)
+        else (.ok (.label .mtf1), started (grouped u))
+      else (.ok (.label .coding3), u) := by
+  cases huc : uc == 0
+  · rfl
+  simp only [↓reduceIte]
+  obtain ⟨a, ea⟩ : ∃ a : PState,
+      a = { u with row := u.row.push u.curr.toUInt8, i := u.i + 1 } := ⟨_, rfl⟩
+  rw [← ea]
+  have step1 : (Next.label <$> (do
+        modify fun m => { m with row := m.row.push m.curr.toUInt8, i := m.i + 1 }
+        if (← Machine.test fun m => m.i < m.usedBytes.size + 2) then codingCheck
+        else groupDone) : OM Next).run.run u =
+      (Next.label <$> (if decide (a.i < a.usedBytes.size + 2) then codingCheck
+        else groupDone) : OM Next).run.run a := by
+    rw [ea]
+    rfl
+  rw [step1, show u.i + 1 = a.i by rw [ea], show u.usedBytes = a.usedBytes by rw [ea]]
+  by_cases c : a.i < a.usedBytes.size + 2
+  · rw [ite_eq_left c, decide_eq_true c]
+    exact run_codingCheck a (by rw [ea]; exact h1) (by rw [ea]; exact h2)
+  rw [ite_eq_right c, decide_eq_false c]
+  have eb : grouped u = { a with
+      tables := a.tables.push (tableOf a.row), row := #[], t := a.t + 1 } := by
+    rw [ea]
+    rfl
+  have step2 : (Next.label <$> (if false = true then codingCheck else groupDone) :
+        OM Next).run.run a =
+      (Next.label <$> (if decide ((grouped u).t < (grouped u).nGroups) then pure Pc.coding1
+        else startSymbols) : OM Next).run.run (grouped u) := by
+    rw [eb]
+    rfl
+  rw [step2, show u.t + 1 = (grouped u).t from rfl, show u.nGroups = (grouped u).nGroups from rfl]
+  by_cases d : (grouped u).t < (grouped u).nGroups
+  · rw [ite_eq_left d, decide_eq_true d]
+    rfl
+  · rw [ite_eq_right d, decide_eq_false d]
+    exact run_startSymbols (grouped u) hn
+
+/-! ## What the arm writes -/
+
+/-- `unzftab`; `mtfa` and `mtfbase`; `len`, the tables and `minLens`. -/
+def ArmW (L : Layout) : Nat → Nat → Prop := fun b j =>
+  Bytes L.db (L.d + 68) 1024 b j ∨ Bytes L.db (L.d + 3724) 4160 b j ∨
+    Bytes L.db (L.d + 43888) 20148 b j
+
+theorem keep_arm {L : Layout} {m m' : Mem} (F : Frame (ArmW L) m m') {o : Nat} {bs : List Byte}
+    (h : At m L.db o bs)
+    (ho : o + bs.length ≤ L.d + 68 ∨ (L.d + 1092 ≤ o ∧ o + bs.length ≤ L.d + 3724) ∨
+      (L.d + 7884 ≤ o ∧ o + bs.length ≤ L.d + 43888)) : At m' L.db o bs := by
+  refine F.at_ h fun j j1 j2 c => ?_
+  unfold ArmW Bytes at c
+  omega
+
+theorem core_frame_arm {L g s m m'} (h : Core L g s m) (F : Frame (ArmW L) m m') :
+    Core L g s m' := by
+  have keepE : ∀ o p, At m L.db (L.d + o) (encodePtr p) → 1092 ≤ o → o + 8 ≤ 3724 →
+      At m' L.db (L.d + o) (encodePtr p) := fun o p h h1 h2 =>
+    keep_arm F h (by rw [encodePtr_length]; omega)
+  have keepI : ∀ o (v : BitVec 32), At m L.db (L.d + o) (encode 32 v) → o + 4 ≤ 68 →
+      At m' L.db (L.d + o) (encode 32 v) := fun o v h h1 =>
+    keep_arm F h (by rw [enc32_length]; omega)
+  exact ⟨F.reg h.dreg, F.reg h.sreg, F.reg h.preg, h.dalign, h.salign, h.talign, h.ds, h.pd, h.ps,
+    fun a => ⟨F.reg (h.ttReg a).1, (h.ttReg a).2⟩, fun a => ⟨F.reg (h.llReg a).1, (h.llReg a).2⟩,
+    fun a => ⟨F.reg (h.ll4Reg a).1, (h.ll4Reg a).2⟩,
+    keep_arm F h.strm (Or.inl (by rw [encodePtr_length]; omega)), keepI _ _ h.currBlockNo (by omega),
+    keepI _ _ h.verbosity (by omega),
+    keep_arm F h.small (Or.inl (by simp only [List.length_singleton]; omega)),
+    keepE _ _ h.tt (by omega) (by omega), keepE _ _ h.ll16 (by omega) (by omega),
+    keepE _ _ h.ll4 (by omega) (by omega)⟩
+
+theorem reader_frame_arm {L g s m m'} (h : Reader L g s m) (hc : Core L g s m)
+    (F : Frame (ArmW L) m m') : Reader L g s m' := by
+  have hds := hc.ds
+  unfold Disj at hds
+  have keepD : ∀ o bs, At m L.db o bs → o + bs.length ≤ L.d + 68 → At m' L.db o bs :=
+    fun o bs ha h1 => keep_arm F ha (Or.inl h1)
+  have keepS : ∀ o bs, At m L.sb o bs → L.s ≤ o → o + bs.length ≤ L.s + 80 → At m' L.sb o bs := by
+    intro o bs ha h1 h2
+    refine F.at_ ha fun k k1 k2 c => ?_
+    unfold ArmW Bytes at c
+    omega
+  refine
+    { buff := keepD _ _ h.buff (by rw [enc32_length]; omega),
+      live := keepD _ _ h.live (by rw [enc32_length]; omega),
+      availIn := keepS _ _ h.availIn (by omega) (by simp only [enc32_length]; omega),
+      totalLo := keepS _ _ h.totalLo (by omega) (by simp only [enc32_length]; omega),
+      totalHi := keepS _ _ h.totalHi (by omega) (by simp only [enc32_length]; omega),
+      nextIn := fun l => keepS _ _ (h.nextIn l) (le_refl _)
+        (by simp only [encodePtr_length]; omega),
+      input := fun l => ?_ }
+  have hi := h.input l
+  obtain ⟨o, ho, hl, hs⟩ := hi.obj
+  obtain ⟨o', h1, h2, _, _, h3, _⟩ := F.obj _ _ ho
+  refine ⟨⟨o', h1, h2.trans hl, by omega⟩, fun k k1 k2 => ?_, hi.d, hi.s_⟩
+  refine F.at_ (hi.bytes k k1 k2) fun j j1 j2 c => ?_
+  have := hi.d
+  unfold ArmW Bytes at c
+  simp only [Disj, List.length_singleton] at this j2
+  omega
+
+/-! ## The labels of the code lengths -/
+
+theorem reader_coding {L g u m} (h : Reader L g u m) (row : Array UInt8) (i t : Nat)
+    (tables : Array Tables) : Reader L g { u with row := row, i := i, t := t, tables := tables } m :=
+  ⟨h.buff, h.live, h.availIn, h.totalLo, h.totalHi, h.nextIn, fun l =>
+    let j := h.input l
+    ⟨j.obj, j.bytes, j.d, j.s_⟩⟩
+
+/-- `Inv` at `coding1`, `coding2` or `coding3`, for a state that differs from one at `coding2`
+in the code lengths read. -/
+theorem inv_coding {u : PState} (h : Inv .coding2 u) (q : Pc) (hq : 23 ≤ idx q) (hq' : idx q ≤ 25)
+    (row : Array UInt8) (i t : Nat) (tables : Array Tables)
+    (hc : t < u.nGroups ∧ tables.size = t ∧ ∀ z < t, TableOk tables[z]! (u.usedBytes.size + 2))
+    (hr : 24 ≤ idx q → i < u.usedBytes.size + 2 ∧ row.size = i ∧
+      (∀ k < i, 1 ≤ row[k]!.toNat ∧ row[k]!.toNat ≤ 20) ∧ 1 ≤ u.curr ∧ u.curr ≤ 20) :
+    Inv q { u with row := row, i := i, t := t, tables := tables } :=
+  { pos_le := h.pos_le, inEnd_le := h.inEnd_le, avail := h.avail, bsLive := h.bsLive,
+    level := fun _ => h.level (by decide),
+    noArrays := fun a => absurd a (by omega),
+    arrays := fun _ => h.arrays (by decide),
+    origPtrRead := fun _ b => absurd b (by omega),
+    origPtr := fun _ _ => h.origPtr (by decide) (by decide),
+    map1 := fun a => absurd a (by omega),
+    map2 := fun a => absurd a (by omega),
+    used := fun _ _ => h.used (by decide) (by decide),
+    nGroups := fun _ _ => h.nGroups (by decide) (by decide),
+    nSelectorsRead := fun a => absurd a (by omega),
+    nSelectors := fun _ _ => h.nSelectors (by decide) (by decide),
+    selectorMtf := fun a => absurd a (by omega),
+    selector := fun _ _ => h.selector (by decide) (by decide),
+    coding := fun _ _ => hc,
+    row := fun a _ => hr a,
+    symbols := fun a => absurd a (by omega),
+    run := fun a => absurd a (by omega),
+    first := fun a => absurd a (by omega),
+    further := fun a => absurd a (by omega) }
+
+/-- `Body` at the same labels. -/
+theorem body_coding {L : Layout} {g : Ghost} {x x' : Locals} {u : PState} {m m' : Mem}
+    (h : Body L g .coding2 x u m) (F : Frame (ArmW L) m m') (hu : u.usedBytes.size ≤ 256)
+    (hsel : u.selector.size ≤ 18002) (q : Pc)
+    (hq : 23 ≤ idx q) (hq' : idx q ≤ 25) (row : Array UInt8) (i t : Nat) (tables : Array Tables)
+    (ha : x'.alphaSize = x.alphaSize) (hg : x'.nGroups = x.nGroups)
+    (hs : x'.nSelectors = x.nSelectors) (ht : x'.t = BitVec.ofNat 32 t)
+    (hrows : ∃ rows, Rows L m' { u with row := row, i := i, t := t, tables := tables } rows)
+    (hr : 24 ≤ idx q → x'.i = BitVec.ofNat 32 i ∧ x'.curr = BitVec.ofNat 32 u.curr ∧
+      ∀ k < i, At m' L.db (L.d + 43888 + 258 * t + k) [.val row[k]!.toBitVec]) :
+    Body L g q x' { u with row := row, i := i, t := t, tables := tables } m' := by
+  have n := h.nInUse (by decide) (by decide)
+  refine
+    { level := fun _ => keep_arm F (h.level (by decide))
+        (Or.inl (by rw [enc32_length]; omega)),
+      blockCrc := fun _ _ => keep_arm F (h.blockCrc (by decide) (by decide))
+        (Or.inr (Or.inl (by rw [enc32_length]; omega))),
+      randomised := fun _ _ => keep_arm F (h.randomised (by decide) (by decide))
+        (Or.inl (by simp only [List.length_singleton]; omega)),
+      origPtr := fun _ _ => keep_arm F (h.origPtr (by decide) (by decide))
+        (Or.inl (by rw [enc32_length]; omega)),
+      combinedCrc := fun a => absurd a (by omega),
+      map1 := fun a => absurd a (by omega),
+      map2 := fun a => absurd a (by omega),
+      seqToUnseq := fun _ _ k hk => keep_arm F (h.seqToUnseq (by decide) (by decide) k hk)
+        (Or.inr (Or.inl (by
+          have : k < u.usedBytes.size := hk
+          simp only [List.length_singleton]; omega))),
+      nInUse := fun _ _ => ⟨keep_arm F n.1 (Or.inr (Or.inl (by rw [enc32_length]; omega))),
+        ha.trans n.2⟩,
+      nGroups := fun _ _ => hg.trans (h.nGroups (by decide) (by decide)),
+      nSelectors := fun _ _ => hs.trans (h.nSelectors (by decide) (by decide)),
+      selectorMtf := fun a => absurd a (by omega),
+      selector := fun _ _ k hk => keep_arm F (h.selector (by decide) (by decide) k hk)
+        (Or.inr (Or.inr (by
+          have : k < u.selector.size := hk
+          simp only [List.length_singleton]; omega))),
+      coding := fun _ _ => ⟨ht, hrows⟩,
+      row := fun a _ => hr a,
+      symbols := fun a => absurd a (by omega),
+      run := fun a => absurd a (by omega),
+      zvec := fun a => absurd a (by omega) }
+
+/-! ## The arm -/
+
+theorem bit_zero (v : UInt32) (h : v.toNat < 2) :
+    ((v.toBitVec.setWidth 8).setWidth 32 == (0 : BitVec 32)) = (v == 0) := by
+  rcases (by omega : v.toNat = 0 ∨ v.toNat = 1) with e | e
+  · obtain rfl : v = 0 := UInt32.toNat_inj.mp e
+    rfl
+  · obtain rfl : v = 1 := UInt32.toNat_inj.mp e
+    rfl
+
+theorem push_get (a : Array UInt8) (c : UInt8) (k : Nat) (hk : k < a.size + 1) :
+    (a.push c)[k]! = if k < a.size then a[k]! else c := by
+  rw [getElem!_pos (a.push c) k (by simpa using hk), Array.getElem_push]
+  split
+  · rw [getElem!_pos a k (by assumption)]
+  · rfl
 
 end Coding2
+
+open Coding2 in
+/-- **`ArmSpec` for `coding2`**, within 11000 blocks. -/
+theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
+  intro callees L g x s m hroom hinv hrep _
+  have hloop : GbLoop (step E) L.dp (BitVec.ofNat 32 1)
+      (Label.g1 (.bb2411 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (Label.g1 (.bb2415 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (Label.g1 (.bb2427 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (Label.g1 (.bb2434 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (Label.g1 (.bb2469 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (Label.g1 (.bb2475 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))
+      (exitBlock L x 0) := ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have hstep : step E (labelBlock L x .coding2) =
+      gbSet L.dp (pcCode .coding2)
+        (Label.g1 (.bb2411 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i)) := rfl
+  obtain ⟨k, hk, m', hf, run⟩ := label_bits hstep hloop hinv hrep (by omega)
+  obtain ⟨f, hfdef⟩ : ∃ f, f = fill { s with pc := .coding2 } 1 := ⟨_, rfl⟩
+  rw [← hfdef] at hf run
+  have harm : (armF .coding2).run.run s =
+      if 1 ≤ f.bsLive then
+        (Next.label <$> (do
+          if gbValue f 1 == 0 then
+            modify fun m => { m with row := m.row.push m.curr.toUInt8, i := m.i + 1 }
+            if (← Machine.test fun m => m.i < m.usedBytes.size + 2) then codingCheck
+            else groupDone
+          else pure .coding3) : OM Next).run.run (gbDrop f 1)
+      else (.error .needInput, f) := by
+    have e : armF .coding2 = getBits .coding2 1 >>= fun uc =>
+        Next.label <$> (do
+          if uc == 0 then
+            modify fun m => { m with row := m.row.push m.curr.toUInt8, i := m.i + 1 }
+            if (← Machine.test fun m => m.i < m.usedBytes.size + 2) then codingCheck
+            else groupDone
+          else pure .coding3) := by
+      simp only [armF, arm, map_bind]
+    rw [e, run_getBits_bind, ← hfdef]
+  have own : ∀ {a}, Frame (Scratch L) m a → Frame (Own L s) m a := fun F =>
+    F.mono (scratch_own L s)
+  by_cases h : 1 ≤ f.bsLive
+  case neg =>
+    refine ⟨k, by omega, exitBlock L x 0, m', fun fuel => ?_, own hf.frame, ?_⟩
+    · rw [run, ite_eq_right h]
+    · rw [harm, ite_eq_right h]
+      exact post_needInput hf
+  have hbl : f.bsLive < 32 := hf.inv.bsLive
+  obtain ⟨m2, F2, hc2, hr2, htake⟩ := gbTake_run (L := L) (g := g) (nn := 1) (mask := 1)
+    (fun v => do
+      let c := Bits.eq ((v.setWidth 8).setWidth 32) (Bits.ofBitVec (0 : BitVec 32))
+      if (← c.branch) then
+        pure (.jump (Label.g1 (.bb2556 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i)))
+      else pure (.jump (labelBlock L x .coding3)))
+    _ m' hf.core hf.reader hbl h (by omega) (by decide)
+  have hf' := hf.take F2 hc2 hr2
+  have hblock : (step E (Label.g1 (.bb2415 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i))).run m' =
+      (gbTake L.dp (BitVec.ofNat 32 1) 1 (fun v => do
+        let c := Bits.eq ((v.setWidth 8).setWidth 32) (Bits.ofBitVec (0 : BitVec 32))
+        if (← c.branch) then
+          pure (.jump (Label.g1 (.bb2556 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i)))
+        else pure (.jump (labelBlock L x .coding3)))).run m' := rfl
+  have hlt := gbValue_lt f 1 (by omega) (by omega)
+  have hbit := bit_zero _ hlt
+  rw [htake] at hblock
+  simp only [run_bind, Bits.setWidth_ofBitVec, Bits.eq_ofBitVec, Bits.run_branch] at hblock
+  rw [hbit] at hblock
+  obtain ⟨v, hv⟩ : ∃ v, v = gbValue f 1 := ⟨_, rfl⟩
+  obtain ⟨u, hu⟩ : ∃ u, u = gbDrop f 1 := ⟨_, rfl⟩
+  rw [← hv] at hblock
+  rw [← hu] at hf'
+  have go : ∀ fuel, (Step.run (step E) (fuel + (k + 1)) (labelBlock L x .coding2)).run m =
+      (Step.run (step E) fuel
+        (if v == 0 then Label.g1 (.bb2556 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+      x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups x.alphaSize
+      x.t x.j x.i)
+          else labelBlock L x .coding3)).run m2 := by
+    intro fuel
+    rw [show fuel + (k + 1) = fuel + 1 + k by omega, run, ite_eq_left h, run_step_succ, hblock]
+    cases v == 0 <;> rfl
+  have hI : Inv .coding2 u := hf'.inv
+  have hB : Body L g .coding2 x u m2 := hf'.body
+  have hcur := hI.row (by decide) (by decide)
+  obtain ⟨hil, hrs, hrr, hc1, hc20⟩ := hcur
+  have hcod := hI.coding (by decide) (by decide)
+  obtain ⟨htl, hts, htok⟩ := hcod
+  have hG := hI.nGroups (by decide) (by decide)
+  have hsel := hI.nSelectors (by decide) (by decide)
+  have hused := hI.used (by decide) (by decide)
+  have hsels := hI.selector (by decide) (by decide)
+  have hlev := hI.level (by decide)
+  rw [harm, ite_eq_left h, ← hv, ← hu, after_bit u v hc1 hc20 hsel.1]
+  cases hz : v == 0
+  · rw [hz] at go
+    refine ⟨k + 1, by omega, _, m2, go, own hf'.frame, ?_⟩
+    exact ⟨g, x, rfl, rfl, rfl,
+      inv_coding hI .coding3 (by decide) (by decide) u.row u.i u.t u.tables ⟨htl, hts, htok⟩
+        (fun _ => ⟨hil, hrs, hrr, hc1, hc20⟩), hf'.core, hf'.reader,
+      body_coding (x' := x) hB (Frame.refl _ _) hused.2.1 (by omega) .coding3 (by decide)
+        (by decide) u.row u.i u.t u.tables rfl rfl rfl (hB.coding (by decide) (by decide)).1
+        (hB.coding (by decide) (by decide)).2 (fun _ => hB.row (by decide) (by decide))⟩
+  -- a `0`: the length is stored
+  rw [hz] at go
+  simp only [↓reduceIte] at go ⊢
+  obtain ⟨xt, rows, R⟩ := hB.coding (by decide) (by decide)
+  obtain ⟨xi, xc, xrow⟩ := hB.row (by decide) (by decide)
+  have hD := hf'.core.dreg
+  have hal := hf'.core.dalign
+  obtain ⟨t, ht⟩ : ∃ t, t = u.t := ⟨_, rfl⟩
+  obtain ⟨i, hi⟩ : ∃ i, i = u.i := ⟨_, rfl⟩
+  obtain ⟨used, hus⟩ : ∃ n, n = u.usedBytes.size := ⟨_, rfl⟩
+  obtain ⟨G, hGd⟩ : ∃ n, n = u.nGroups := ⟨_, rfl⟩
+  rw [← hus] at hused hil
+  rw [← hi] at hil hrs hrr
+  rw [← ht, ← hGd] at htl
+  rw [← hGd] at hG
+  have s1 := store_len E L x m2 hD t i u.curr (by omega) (by omega) (ht ▸ xt) (hi ▸ xi) xc
+  obtain ⟨m3, hm3⟩ : ∃ z, z = putBytes m2 L.db (L.d + 43888 + 258 * t + i)
+    [.val (BitVec.ofNat 8 u.curr)] := ⟨_, rfl⟩
+  rw [← hm3] at s1
+  have F3 : Frame (ArmW L) m2 m3 := hm3 ▸ (Frame.refl _ _).put fun j j1 j2 => by
+    simp only [List.length_singleton] at j2
+    exact Or.inr (Or.inr ⟨rfl, by omega, by omega⟩)
+  obtain ⟨row, hrow⟩ : ∃ r, r = u.row.push u.curr.toUInt8 := ⟨_, rfl⟩
+  have hrsz : row.size = i + 1 := by rw [hrow, Array.size_push, hrs]
+  have hrget : ∀ j < i + 1, row[j]! = if j < i then u.row[j]! else u.curr.toUInt8 := by
+    intro j hj
+    rw [hrow, push_get _ _ _ (by omega), hrs]
+  have hcb : u.curr.toUInt8.toNat = u.curr := by
+    simp only [Nat.toUInt8, UInt8.toNat_ofNat']
+    omega
+  have hrange : ∀ j < i + 1, 1 ≤ row[j]!.toNat ∧ row[j]!.toNat ≤ 20 := by
+    intro j hj
+    rw [hrget j hj]
+    split
+    · exact hrr j (by assumption)
+    · rw [hcb]; exact ⟨hc1, hc20⟩
+  have hbytes : ∀ j < i + 1, At m3 L.db (L.d + 43888 + 258 * t + j) [.val row[j]!.toBitVec] := by
+    intro j hj
+    rw [hrget j hj, hm3]
+    split
+    case isTrue c =>
+      refine (ht ▸ xrow j (by omega)).put (Or.inr (Or.inl ?_))
+      simp only [List.length_singleton]; omega
+    case isFalse c =>
+      obtain rfl : j = i := by omega
+      exact at_put (hD.sub (o' := L.d + 43888 + 258 * t + j) (n' := 1) (by omega) (by omega))
+        (le_refl _)
+  have hold : ∀ z < t, ∀ j < used + 2,
+      At m3 L.db (L.d + 43888 + 258 * z + j) [.val (rows z)[j]!.toBitVec] := by
+    intro z hz j hj
+    rw [hm3]
+    refine (R.bytes z (ht ▸ hz) j (hus ▸ hj)).put (Or.inr (Or.inl ?_))
+    simp only [List.length_singleton]; omega
+  have hxa : x.alphaSize = n32 (used + 2) := hus ▸ (hB.nInUse (by decide) (by decide)).2
+  have hxg : x.nGroups = n32 G := hGd ▸ hB.nGroups (by decide) (by decide)
+  have s2 : Runs E 1 (Label.g1 (.bb2400 x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm)) m3
+      (if i + 1 < used + 2 then Label.g1 (.bb2403 x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm) else Label.g1 (.bb2566 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+            x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+            x.alphaSize x.t x.j (n32 (i + 1)))) m3 := by
+    refine Runs.one ?_
+    show (bb2400 E x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm).run m3 = _
+    unfold bb2400
+    rw [hxa]
+    simp only [run_bind, slt_n32 (i + 1) (used + 2) (by omega) (by omega), Bits.run_branch]
+    by_cases c : i + 1 < used + 2
+    · simp only [c, decide_true, ↓reduceIte, run_pure]
+      (rw [← hxa]; rfl)
+    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
+  have ownA : ∀ {a}, Frame (ArmW L) m2 a → Frame (Own L s) m a := by
+    intro a F
+    refine (own hf'.frame).trans (F.mono fun b j c => Or.inl ?_)
+    unfold ArmW Bytes at c
+    unfold Bytes
+    omega
+  have hcore := hf'.core
+  have hread := hf'.reader
+  have e1 : (u.i + 1 < u.usedBytes.size + 2) = (i + 1 < used + 2) := by rw [hi, hus]
+  have e2 : (u.t + 1 < u.nGroups) = (t + 1 < G) := by rw [ht, hGd]
+  simp only [e1, e2]
+  rw [show u.i + 1 = i + 1 by rw [hi], ← hrow]
+  by_cases c1 : i + 1 < used + 2
+  · rw [ite_eq_left c1] at s2 ⊢
+    have s3 : Runs E 1 (Label.g1 (.bb2403 x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm)) m3
+        (labelBlock L { x with i := n32 (i + 1) } .coding2) m3 := by
+      refine Runs.one ?_
+      have a1 : (n32 u.curr).slt (Bits.ofBitVec (1 : BitVec 32)) = Bits.ofBool false := by
+        rw [show (Bits.ofBitVec (1 : BitVec 32)) = n32 1 from rfl,
+          slt_n32 _ _ (by omega) (by omega), decide_eq_false (by omega)]
+      have a2 : (Bits.ofBitVec (20 : BitVec 32)).slt (n32 u.curr) = Bits.ofBool false := by
+        rw [show (Bits.ofBitVec (20 : BitVec 32)) = n32 20 from rfl,
+          slt_n32 _ _ (by omega) (by omega), decide_eq_false (by omega)]
+      have o : (Bits.ofBool false ||| Bits.ofBool false : Bits 1) = Bits.ofBool false := rfl
+      show (bb2403 E x.curr x.nSelectors x.nGroups x.alphaSize x.t x.j (n32 (i + 1)) L.dp x.EOB
+            x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel
+            x.gMinlen x.gLimit x.gBase x.gPerm).run m3 = _
+      unfold bb2403
+      rw [show x.curr = n32 u.curr from xc]
+      simp only [run_bind, a1, a2, o, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+      (rw [show n32 u.curr = x.curr from xc.symm]; rfl)
+    have run3 := (s1.trans s2).trans s3
+    refine ⟨k + 1 + (1 + 1 + 1), by omega, labelBlock L { x with i := n32 (i + 1) } .coding2, m3,
+      fun fuel => ?_, ownA F3, ?_⟩
+    · rw [show fuel + (k + 1 + (1 + 1 + 1)) = fuel + (1 + 1 + 1) + (k + 1) by omega, go]
+      exact run3 fuel
+    have c1' : i + 1 < u.usedBytes.size + 2 := hus ▸ c1
+    refine ⟨g, { x with i := n32 (i + 1) }, rfl, rfl, rfl,
+      inv_coding hI .coding2 (by decide) (by decide) row (i + 1) u.t u.tables
+        ⟨by rw [← ht, ← hGd]; exact htl, hts, htok⟩ (fun _ => ⟨c1', hrsz, hrange, hc1, hc20⟩),
+      (core_frame_arm hcore F3).congr rfl rfl rfl rfl rfl,
+      reader_coding (reader_frame_arm hread hcore F3) _ _ _ _,
+      body_coding (x' := { x with i := n32 (i + 1) }) hB F3 (hus ▸ hused.2.1) (by omega) .coding2
+        (by decide) (by decide) row (i + 1) u.t u.tables rfl rfl rfl xt ⟨rows, ?_⟩
+        (fun _ => ⟨rfl, xc, ht ▸ hbytes⟩)⟩
+    exact ⟨R.size, R.range, R.table, fun z hz j hj => hold z (ht ▸ hz) j (hus ▸ hj)⟩
+  rw [ite_eq_right c1] at s2 ⊢
+  have hi2 : i + 1 = used + 2 := by omega
+  -- the group is complete
+  obtain ⟨rows', hr'⟩ : ∃ r : Nat → Array UInt8, r = fun z => if z = t then row else rows z :=
+    ⟨_, rfl⟩
+  have hr't : rows' t = row := by rw [hr']; exact ite_eq_left rfl
+  have hr'o : ∀ z < t, rows' z = rows z := fun z hz => by rw [hr']; exact ite_eq_right (by omega)
+  have Rsz : ∀ z < t + 1, (rows' z).size = used + 2 := by
+    intro z hz
+    by_cases e : z = t
+    · rw [e, hr't, hrsz, hi2]
+    · rw [hr'o z (by omega), hus]; exact R.size z (by omega)
+  have Rrg : ∀ z < t + 1, ∀ j < used + 2,
+      1 ≤ (rows' z)[j]!.toNat ∧ (rows' z)[j]!.toNat ≤ 20 := by
+    intro z hz j hj
+    by_cases e : z = t
+    · rw [e, hr't]; exact hrange j (by omega)
+    · rw [hr'o z (by omega)]; exact R.range z (by omega) j (hus ▸ hj)
+  have Rby : ∀ z < t + 1, ∀ j < used + 2,
+      At m3 L.db (L.d + 43888 + 258 * z + j) [.val (rows' z)[j]!.toBitVec] := by
+    intro z hz j hj
+    by_cases e : z = t
+    · rw [e, hr't]; exact hbytes j (by omega)
+    · rw [hr'o z (by omega)]; exact hold z (by omega) j hj
+  obtain ⟨T, hT⟩ : ∃ T, T = u.tables.push (tableOf row) := ⟨_, rfl⟩
+  have Tsz : T.size = t + 1 := by rw [hT, Array.size_push, hts, ht]
+  have Tget : ∀ z < t + 1, T[z]! = tableOf (rows' z) := by
+    intro z hz
+    rw [getElem!_pos T z (by omega)]
+    simp only [hT, Array.getElem_push]
+    split
+    case isTrue c =>
+      have c' : z < t := by omega
+      rw [hr'o z c', ← getElem!_pos u.tables z c]
+      exact R.table z (ht ▸ c')
+    case isFalse c =>
+      obtain rfl : z = t := by omega
+      rw [hr't]
+  have Tok : ∀ z < t + 1, TableOk T[z]! (used + 2) := by
+    intro z hz
+    rw [Tget z hz, ← Rsz z hz]
+    have := Rsz z hz
+    exact tableOk_create (rows' z) (by omega) (by omega)
+      (fun j hj => Rrg z hz j (by omega))
+  have s3 : Runs E 1 (Label.g1 (.bb2566 L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+            x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+            x.alphaSize x.t x.j (n32 (i + 1)))) m3 (Label.g1 (.bb2330 x.curr x.nSelectors x.nGroups x.alphaSize (n32 (t + 1)) x.j (n32 (i + 1)) L.dp
+            x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj
+            x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)) m3 := by
+    refine Runs.one ?_
+    show (bb2566 E L.dp x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn
+            x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.curr x.nSelectors x.nGroups
+            x.alphaSize x.t x.j (n32 (i + 1))).run m3 = _
+    unfold bb2566
+    rw [show x.t = n32 t from ht ▸ xt]
+    simp only [run_bind, add_one t (by omega), run_pure]
+    rfl
+  obtain ⟨x1, hx1⟩ : ∃ x1 : Locals, x1 = { x with t := n32 (t + 1), i := n32 (i + 1) } := ⟨_, rfl⟩
+  have s4 : Runs E 1 (Label.g1 (.bb2330 x.curr x.nSelectors x.nGroups x.alphaSize (n32 (t + 1)) x.j (n32 (i + 1)) L.dp
+            x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj
+            x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)) m3
+      (if t + 1 < G then labelBlock L x1 .coding1 else tabHead L x1 (n32 0)) m3 := by
+    refine Runs.one ?_
+    show (bb2330 E x.curr x.nSelectors x.nGroups x.alphaSize (n32 (t + 1)) x.j (n32 (i + 1)) L.dp
+            x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj
+            x.gSel x.gMinlen x.gLimit x.gBase x.gPerm).run m3 = _
+    unfold bb2330
+    rw [hxg]
+    simp only [run_bind, slt_n32 (t + 1) G (by omega) (by omega), Bits.run_branch]
+    by_cases c : t + 1 < G
+    · simp only [c, decide_true, ↓reduceIte, run_pure]
+      (rw [← hxg, hx1]; rfl)
+    · simp only [c, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
+      (rw [← hxg, hx1]; rfl)
+  have run4 := ((s1.trans s2).trans s3).trans s4
+  by_cases c2 : t + 1 < G
+  · rw [ite_eq_left c2] at run4 ⊢
+    refine ⟨k + 1 + (1 + 1 + 1 + 1), by omega, labelBlock L x1 .coding1, m3, fun fuel => ?_,
+      ownA F3, ?_⟩
+    · rw [show fuel + (k + 1 + (1 + 1 + 1 + 1)) = fuel + (1 + 1 + 1 + 1) + (k + 1) by omega, go]
+      exact run4 fuel
+    have eg : grouped u = { u with row := #[], i := i + 1, t := t + 1, tables := T } := by
+      rw [grouped, hT, hrow, hi, ht]
+    rw [eg]
+    refine ⟨g, x1, rfl, rfl, rfl,
+      inv_coding hI .coding1 (by decide) (by decide) #[] (i + 1) (t + 1) T
+        ⟨hGd ▸ c2, Tsz, fun z hz => hus ▸ Tok z hz⟩ (fun a => absurd a (by decide)),
+      (core_frame_arm hcore F3).congr rfl rfl rfl rfl rfl,
+      reader_coding (reader_frame_arm hread hcore F3) _ _ _ _,
+      body_coding (x' := x1) hB F3 (hus ▸ hused.2.1) (by omega) .coding1 (by decide) (by decide) #[]
+        (i + 1) (t + 1) T (by rw [hx1]) (by rw [hx1]) (by rw [hx1]) (by rw [hx1]) ⟨rows', ?_⟩
+        (fun a => absurd a (by decide))⟩
+    exact ⟨fun z hz => hus ▸ Rsz z hz, fun z hz j hj => Rrg z hz j (hus ▸ hj),
+      fun z hz => Tget z hz, fun z hz j hj => Rby z hz j (hus ▸ hj)⟩
+  -- the last group: the tables, `unzftab`, the move-to-front list, the first selector
+  rw [ite_eq_right c2] at run4 ⊢
+  have htG : t + 1 = G := by omega
+  have hsz' : ∀ z < G, (rows' z).size = used + 2 := fun z hz => Rsz z (by omega)
+  have hD3 : Reg m3 L.db L.d 64144 := F3.reg hD
+  obtain ⟨c, hc, m4, F4, tabs, _, r4⟩ := tables_run E callees L x1 G (used + 2) rows'
+    (by omega) (by omega) (by omega) hsz'
+    (fun z hz j hj => Rrg z (by omega) j (hsz' z hz ▸ hj)) (by rw [hx1]; exact hxa)
+    (by rw [hx1]; exact hxg) hal G 0 m3 (by omega) hD3
+    (F3.stackRoom (hf'.frame.stackRoom hroom))
+    (fun z hz j hj => Rby z (by omega) j (hsz' z hz ▸ hj))
+  have hD4 := F4.reg hD3
+  have F4' : Frame (ArmW L) m3 m4 := F4.mono fun b j h => by
+    unfold TabW Bytes at h
+    unfold ArmW Bytes
+    omega
+  have F24 := F3.trans F4'
+  have used40 : At m4 L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 u.blockSize100k)) :=
+    keep_arm F24 (hB.level (by decide)) (Or.inl (by rw [enc32_length]; omega))
+  have used3192 : At m4 L.db (L.d + 3192) (encode 32 (BitVec.ofNat 32 used)) :=
+    keep_arm F24 (hus ▸ (hB.nInUse (by decide) (by decide)).1)
+      (Or.inr (Or.inl (by rw [enc32_length]; omega)))
+  obtain ⟨bs, hbs⟩ : ∃ n, n = u.blockSize100k := ⟨_, rfl⟩
+  rw [← hbs] at used40 hlev
+  have s5 : Runs E 1 (tabHead L x1 (n32 G)) m4 (tabDone L x1 (n32 G)) m4 := by
+    refine Runs.one ?_
+    have hg1 : x1.nGroups = n32 G := by rw [hx1]; exact hxg
+    show (bb2569 E (n32 G) L.dp x1.nextSym x1.es x1.N x1.zt x1.zn x1.zvec x1.zj x1.gSel x1.gMinlen x1.gLimit
+            x1.gBase x1.gPerm x1.curr x1.nSelectors x1.nGroups x1.alphaSize x1.j).run m4 = _
+    unfold bb2569
+    rw [hg1]
+    simp only [run_bind, slt_n32 G G (by omega) (by omega), decide_eq_false (Nat.lt_irrefl G),
+      Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+    (unfold tabDone; rw [hg1])
+  have s6 : Runs E 1 (tabDone L x1 (n32 G)) m4
+      (unzHead L x1 (n32 G) (n32 0) (n32 (used + 1)) (n32 (100000 * bs))) m4 := by
+    refine Runs.one ?_
+    have g0 : (gep L.dp [3192]).run m4 = .ok (.mem L.db ((L.d : Int) + 3192), m4) :=
+      run_gep1 hD4 3192 (by omega) (by omega) (by omega) (by omega)
+    have l0 : (load 32 (.mem L.db ((L.d : Int) + 3192)) 8).run m4 = .ok (n32 used, m4) :=
+      run_load32 (z := (L.d : Int) + 3192) (k := L.d + 3192) (a := 8) hD4 (by omega) used3192
+        (by omega)
+    have g1 : (gep L.dp [40]).run m4 = .ok (.mem L.db ((L.d : Int) + 40), m4) :=
+      run_gep1 hD4 40 (by omega) (by omega) (by omega) (by omega)
+    have l1 : (load 32 (.mem L.db ((L.d : Int) + 40)) 8).run m4 = .ok (n32 bs, m4) :=
+      run_load32 (z := (L.d : Int) + 40) (k := L.d + 40) (a := 8) hD4 (by omega) used40 (by omega)
+    have mu : (mul true false (Bits.ofBitVec (100000 : BitVec 32)) (n32 bs)).run m4 =
+        .ok (n32 (100000 * bs), m4) := by
+      rw [run_mul (by
+        intro _ c
+        have h1 : (BitVec.ofNat 32 bs).toInt = bs :=
+          Fn.BZ2_hbCreateDecodeTables.toInt_ofNat32 bs (by omega)
+        have h2 : (100000 : BitVec 32).toInt = 100000 := by decide
+        simp only [BitVec.smulOverflow, h1, h2, Bool.or_eq_true, decide_eq_true_eq] at c
+        omega) (by simp), show (100000 : BitVec 32) = BitVec.ofNat 32 100000 from rfl,
+        ← BitVec.ofNat_mul]
+    show (bb2633 E L.dp x1.nextSym x1.es x1.N x1.zt x1.zn x1.zvec x1.zj x1.gSel x1.gMinlen x1.gLimit x1.gBase
+            x1.gPerm x1.curr x1.nSelectors x1.nGroups x1.alphaSize x1.j (n32 G)).run m4 = _
+    unfold bb2633
+    simp only [run_bind, g0, l0, add_one used (by omega), g1, l1, mu, run_pure]
+    (rw [hx1]; rfl)
+  obtain ⟨m5, F5, hz5, r7⟩ := unz_run E L x1 (n32 G) (n32 (used + 1)) (n32 (100000 * bs)) hal
+    256 0 m4 (by omega) hD4
+  have hD5 := F5.reg hD4
+  obtain ⟨c', hc', m6, F6, hmtf, r8⟩ := mtf_run E L x1 (n32 G) (n32 256) (n32 (used + 1))
+    (n32 (100000 * bs)) hal 16 m5 (le_refl _) hD5
+  have hD6 := F6.reg hD5
+  have F5' : Frame (ArmW L) m4 m5 := F5.mono fun b j h => by
+    unfold Bytes at h
+    unfold ArmW Bytes
+    omega
+  have F6' : Frame (ArmW L) m5 m6 := F6.mono fun b j h => by
+    unfold MtfW Bytes at h
+    unfold ArmW Bytes
+    omega
+  have F26 := (F24.trans F5').trans F6'
+  -- the first selector
+  obtain ⟨z, hzd⟩ : ∃ z, z = u.selector[0]! := ⟨_, rfl⟩
+  have hzG : z < G := by
+    have h0 : 0 < u.selector.size := by omega
+    have := hsels.2 0 h0
+    rw [← hzd, ← hGd] at this
+    exact this
+  have tm : ∀ w < G, TableMem L m6 w (tableOf (rows' w)) (used + 2) := by
+    intro w hw
+    refine tableMem_frame (tableMem_frame (tabs w (Nat.zero_le _) hw) F5 (by omega) (by omega)
+      fun j h => ?_) F6 (by omega) (by omega) fun j h => ?_
+    · unfold Bytes at h; omega
+    · unfold MtfW Bytes at h; omega
+  obtain ⟨ml, hml⟩ : ∃ n, n = (tableOf (rows' z)).minLen := ⟨_, rfl⟩
+  have sel6 : At m6 L.db (L.d + 7884) [.val (BitVec.ofNat 8 z)] := by
+    have := hB.selector (by decide) (by decide) 0 (by omega)
+    rw [← hzd, Nat.add_zero] at this
+    exact keep_arm F26 this (Or.inr (Or.inr (by simp only [List.length_singleton]; omega)))
+  have s9 : Runs E 1 (mtfDone L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))) m6
+      (selCheck L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))) m6 := by
+    refine Runs.one ?_
+    show (bb2671 E L.dp x1.nextSym x1.es x1.N x1.zt x1.zn x1.zvec x1.zj x1.gSel x1.gMinlen x1.gLimit x1.gBase
+            x1.gPerm x1.curr x1.nSelectors x1.nGroups x1.alphaSize x1.j (n32 G) (n32 (used + 1)) (n32
+            (100000 * bs)) (n32 256)).run m6 = _
+    rfl
+  have hns : x1.nSelectors = n32 u.nSelectors := by
+    rw [hx1]; exact hB.nSelectors (by decide) (by decide)
+  have s10 : Runs E 1 (selCheck L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))) m6
+      (selLoad L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs)) (n32 0)) m6 := by
+    refine Runs.one ?_
+    have a0 : (add true false (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
+        (Bits.ofBitVec (1 : BitVec 32))).run m6 = .ok (n32 0, m6) := by
+      rw [run_add_nsw (by decide)]
+      rfl
+    have le : (n32 u.nSelectors).sle (n32 0) = Bits.ofBool false := by
+      rw [Bits.sle_ofBitVec, Fn.BZ2_hbCreateDecodeTables.sle_ofNat32 _ 0 (by omega) (by omega),
+        decide_eq_false (by omega)]
+    show (bb2673 E L.dp x1.nextSym x1.es x1.N x1.zt x1.zn x1.zvec x1.zj x1.gSel x1.gMinlen x1.gLimit x1.gBase
+            x1.gPerm x1.curr x1.nSelectors x1.nGroups x1.alphaSize x1.j (n32 G) (n32 (used + 1)) (n32
+            (100000 * bs)) (n32 256)).run m6 = _
+    unfold bb2673
+    rw [hns]
+    simp only [run_bind, a0, le, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+    (unfold selLoad; rw [hns])
+  have s11 : Runs E 1 (selLoad L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))
+        (n32 0)) m6
+      (symStart L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))
+        (.mem L.db ((L.d + 57820 + 1032 * z : Nat) : Int))
+        (.mem L.db ((L.d + 51628 + 1032 * z : Nat) : Int))
+        (.mem L.db ((L.d + 45436 + 1032 * z : Nat) : Int)) (n32 ml) (n32 z) (n32 50) (n32 0))
+      m6 := by
+    refine Runs.one ?_
+    have g0 : (gep L.dp [7884]).run m6 = .ok (.mem L.db ((L.d : Int) + 7884), m6) :=
+      run_gep1 hD6 7884 (by omega) (by omega) (by omega) (by omega)
+    have g1 : (gep (.mem L.db ((L.d : Int) + 7884)) [((0 : Nat) : Int)]).run m6 =
+        .ok (.mem L.db ((L.d : Int) + 7884 + ((0 : Nat) : Int)), m6) :=
+      run_gep1 hD6 _ (by omega) (by omega) (by omega) (by omega)
+    have l0 : (load 8 (.mem L.db ((L.d : Int) + 7884 + ((0 : Nat) : Int))) 1).run m6 =
+        .ok (Bits.ofBitVec (BitVec.ofNat 8 z), m6) :=
+      run_load8 (k := L.d + 7884) hD6 (by omega) sel6
+    have wd : (Bits.ofBitVec (BitVec.ofNat 8 z)).setWidth 32 = n32 z := by
+      rw [Bits.setWidth_ofBitVec]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+      omega
+    have g2 : (gep L.dp [64012]).run m6 = .ok (.mem L.db ((L.d : Int) + 64012), m6) :=
+      run_gep1 hD6 64012 (by omega) (by omega) (by omega) (by omega)
+    have g3 : (gep (.mem L.db ((L.d : Int) + 64012)) [(z : Int) * 4]).run m6 =
+        .ok (.mem L.db ((L.d : Int) + 64012 + (z : Int) * 4), m6) :=
+      run_gep1 hD6 _ (by omega) (by omega) (by omega) (by omega)
+    have l1 : (load 32 (.mem L.db ((L.d : Int) + 64012 + (z : Int) * 4)) 4).run m6 =
+        .ok (n32 ml, m6) :=
+      run_load32 (z := (L.d : Int) + 64012 + (z : Int) * 4) (k := L.d + 64012 + 4 * z) (a := 4)
+        hD6 (by omega) (hml ▸ (tm z hzG).minLen) (by omega)
+    have tab : ∀ o : Nat, 45436 ≤ o → o ≤ 57820 →
+        (gep L.dp [(o : Int)]).run m6 = .ok (.mem L.db ((L.d : Int) + o), m6) ∧
+        (gep (.mem L.db ((L.d : Int) + o)) [(z : Int) * 1032]).run m6 =
+          .ok (.mem L.db ((L.d + o + 1032 * z : Nat) : Int), m6) ∧
+        (gep (.mem L.db ((L.d + o + 1032 * z : Nat) : Int)) []).run m6 =
+          .ok (.mem L.db ((L.d + o + 1032 * z : Nat) : Int), m6) := by
+      intro o h1 h2
+      refine ⟨run_gep1 hD6 _ (by omega) (by omega) (by omega) (by omega), ?_,
+        run_gep0 hD6 (by omega) (by omega)⟩
+      rw [show ((L.d + o + 1032 * z : Nat) : Int) = (L.d : Int) + o + (z : Int) * 1032 by omega]
+      exact run_gep1 hD6 _ (by omega) (by omega) (by omega) (by omega)
+    obtain ⟨a1, a2, a3⟩ := tab 45436 (by omega) (by omega)
+    obtain ⟨b1, b2, b3⟩ := tab 57820 (by omega) (by omega)
+    obtain ⟨d1, d2, d3⟩ := tab 51628 (by omega) (by omega)
+    simp only [Nat.cast_ofNat] at a1 a2 b1 b2 d1 d2
+    show (bb2677 E L.dp x1.nextSym x1.es x1.N x1.zt x1.zvec x1.zj x1.curr x1.nSelectors x1.nGroups x1.alphaSize
+            x1.j (n32 G) (n32 (used + 1)) (n32 (100000 * bs)) (n32 256) (n32 0)).run m6 = _
+    unfold bb2677
+    simp only [run_bind, g0, sext_index 0 (by omega), g1, l0, wd, g2, sext_index z (by omega), g3,
+      l1, a1, a2, a3, b1, b2, b3, d1, d2, d3, run_pure]
+    rfl
+  have s12 : Runs E 1 (symStart L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))
+        (.mem L.db ((L.d + 57820 + 1032 * z : Nat) : Int))
+        (.mem L.db ((L.d + 51628 + 1032 * z : Nat) : Int))
+        (.mem L.db ((L.d + 45436 + 1032 * z : Nat) : Int)) (n32 ml) (n32 z) (n32 50) (n32 0)) m6
+      (labelBlock L (symLocals L x1 G used bs z ml) .mtf1) m6 := by
+    refine Runs.one ?_
+    have a0 : (add true false (n32 50) (Bits.ofBitVec (BitVec.ofInt 32 (-1)))).run m6 =
+        .ok (n32 49, m6) := add_neg_one 50 (by omega) (by omega) _
+    show (bb2699 E (.mem L.db ((L.d + 57820 + 1032 * z : Nat) : Int)) (.mem L.db ((L.d + 51628 + 1032
+            * z : Nat) : Int)) (.mem L.db ((L.d + 45436 + 1032 * z : Nat) : Int)) (n32 ml) (n32 z)
+            (n32 50) (n32 0) L.dp x1.nextSym x1.es x1.N x1.zt x1.zvec x1.zj x1.curr x1.nSelectors x1.nGroups
+            x1.alphaSize x1.j (n32 G) (n32 (used + 1)) (n32 (100000 * bs)) (n32 256)).run m6 = _
+    unfold bb2699
+    simp only [run_bind, a0, run_pure]
+    rfl
+  have r4' : Runs E c (tabHead L x1 (n32 0)) m3 (tabHead L x1 (n32 G)) m4 := r4
+  have r8' : Runs E c' (mtfHead L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))
+      (i32 16) (n32 4095)) m5
+      (mtfDone L x1 (n32 G) (n32 256) (n32 (used + 1)) (n32 (100000 * bs))) m6 := r8
+  have runAll := (((((((run4.trans r4').trans s5).trans s6).trans r7).trans r8').trans s9).trans
+    s10).trans s11 |>.trans s12
+  have hc9 : c ≤ 9312 := hc.trans (Nat.le_trans (Nat.mul_le_mul (show G ≤ 6 by omega)
+    (show 6 * (used + 2) + 4 ≤ 1552 by omega)) (by omega))
+  refine ⟨k + 1 + (1 + 1 + 1 + 1 + c + 1 + 1 + (2 * 256 + 1) + c' + 1 + 1 + 1 + 1), by omega,
+    labelBlock L (symLocals L x1 G used bs z ml) .mtf1, m6, fun fuel => ?_, ownA F26, ?_⟩
+  · rw [show ∀ a, fuel + (k + 1 + a) = fuel + a + (k + 1) by omega, go]
+    exact runAll fuel
+  -- what holds at `mtf1`
+  have eg : grouped u = { u with row := #[], i := i + 1, t := t + 1, tables := T } := by
+    rw [grouped, hT, hrow, hi, ht]
+  rw [eg]
+  obtain ⟨b, hb⟩ : ∃ b : PState,
+      b = { u with row := #[], i := i + 1, t := t + 1, tables := T } := ⟨_, rfl⟩
+  rw [← hb]
+  have bsel : b.selector[0]! = z := by rw [hb, hzd]
+  have btab : ∀ w < G, b.tables[w]! = tableOf (rows' w) := fun w hw => by
+    rw [hb]; exact Tget w (by omega)
+  have bbs : b.blockSize100k = bs := by rw [hb, hbs]
+  have eml : (started b).tables[(started b).gSel]!.minLen = ml := by
+    show b.tables[b.selector[0]!]!.minLen = ml
+    rw [bsel, btab z hzG, hml]
+  have mtfget : ∀ w < 256, (started b).mtf.get! w = w.toUInt8 := by
+    intro w hw
+    show ((Array.range 256).map Nat.toUInt8)[w]! = w.toUInt8
+    rw [getElem!_pos _ w (by simpa using hw), Array.getElem_map, Array.getElem_range]
+  have mtfnat : ∀ w < 256, ((started b).mtf.get! w).toNat = w := by
+    intro w hw
+    rw [mtfget w hw]
+    simp only [Nat.toUInt8, UInt8.toNat_ofNat']
+    omega
+  have bus : b.usedBytes = u.usedBytes := by rw [hb]
+  have symi : SymInv (started b) := by
+    refine
+      { tables_size := ?_, tables_ok := ?_, groupsUsed_pos := le_refl 1, groupsUsed_le := ?_,
+        groupPos_lt := (show 49 < 50 by omega), gSel := rfl, nblockMAX := rfl,
+        nblock_le := Nat.zero_le _, tt_lt := fun w hw => absurd hw (Nat.not_lt_zero w),
+        unzftab_size := Array.size_replicate, unzftab_le := ?_, mtf_size := ?_,
+        mtf_onto := ?_, mtf_used := ?_ }
+    · show b.tables.size = b.nGroups
+      rw [hb]; show T.size = u.nGroups
+      omega
+    · intro w hw
+      have hw' : w < G := by
+        have : (started b).nGroups = G := by rw [hGd, hb]; rfl
+        omega
+      have := Tok w (by omega)
+      show TableOk b.tables[w]! (b.usedBytes.size + 2)
+      rw [bus, ← hus, hb]
+      exact this
+    · show 1 ≤ b.nSelectors
+      rw [hb]; exact hsel.1
+    · intro w hw
+      show (Array.replicate 256 (0 : UInt32))[w]!.toNat ≤ _
+      rw [getElem!_pos _ w (by simpa using hw), Array.getElem_replicate]
+      exact Nat.zero_le _
+    · show ((Array.range 256).map Nat.toUInt8).size = 256
+      rw [Array.size_map, Array.size_range]
+    · intro w hw
+      exact ⟨w, hw, mtfnat w hw⟩
+    · intro w hw
+      have hw' : w < used := by
+        have : (started b).usedBytes.size = used := by rw [hus, ← bus]; rfl
+        omega
+      rw [mtfnat w (by omega)]
+      show w < b.usedBytes.size
+      rw [bus, ← hus]; exact hw'
+  have inv : Inv .mtf1 (started b) := by
+    subst hb
+    exact
+      { pos_le := hI.pos_le, inEnd_le := hI.inEnd_le, avail := hI.avail, bsLive := hI.bsLive,
+        level := fun _ => hI.level (by decide),
+        noArrays := fun a => absurd a (by decide),
+        arrays := fun _ => hI.arrays (by decide),
+        origPtrRead := fun _ a => absurd a (by decide),
+        origPtr := fun _ _ => hI.origPtr (by decide) (by decide),
+        map1 := fun a => absurd a (by decide),
+        map2 := fun a => absurd a (by decide),
+        used := fun _ _ => hI.used (by decide) (by decide),
+        nGroups := fun _ _ => hI.nGroups (by decide) (by decide),
+        nSelectorsRead := fun a => absurd a (by decide),
+        nSelectors := fun _ _ => hI.nSelectors (by decide) (by decide),
+        selectorMtf := fun a => absurd a (by decide),
+        selector := fun _ _ => hI.selector (by decide) (by decide),
+        coding := fun _ a => absurd a (by decide),
+        row := fun _ a => absurd a (by decide),
+        symbols := fun _ _ => symi,
+        run := fun a => absurd a (by decide),
+        first := fun _ => rfl,
+        further := fun a => absurd a (by decide) }
+  have F36 := (F4'.trans F5').trans F6'
+  have hcore6 := core_frame_arm hcore F26
+  have hread6 := reader_frame_arm hread hcore F26
+  have syms : Symbols L (symLocals L x1 G used bs z ml) (started b) m6 := by
+    have gs : (started b).gSel = z := bsel
+    have usz : (started b).usedBytes.size = used := by
+      show b.usedBytes.size = used
+      rw [bus, hus]
+    refine
+      { eob := ?_, nblockMAX := ?_, nblock := rfl, groupNo := rfl, groupPos := rfl,
+        gSel := ?_, gMinlen := ?_, gLimit := ?_, gBase := ?_, gPerm := ?_, zn := ?_,
+        tables := ?_, unzftab := ?_, mtf := ⟨fun w => 3840 + 16 * w, ?_⟩,
+        tt := fun _ w hw => absurd hw (Nat.not_lt_zero w),
+        ll16 := fun _ w hw => absurd hw (Nat.not_lt_zero w) }
+    · rw [usz]; rfl
+    · show n32 (100000 * bs) = n32 (100000 * b.blockSize100k)
+      rw [bbs]
+    · rw [gs]; rfl
+    · rw [eml]; rfl
+    · rw [gs]; rfl
+    · rw [gs]; rfl
+    · rw [gs]; rfl
+    · show n32 ml = n32 (started b).tables[(started b).gSel]!.minLen
+      rw [eml]
+    · intro w hw
+      have hw' : w < G := by
+        have : (started b).nGroups = G := by rw [hGd, hb]; rfl
+        omega
+      rw [usz]
+      show TableMem L m6 w b.tables[w]! (used + 2)
+      rw [btab w hw']
+      exact tm w hw'
+    · intro w hw
+      have e : (started b).unzftab[w]! = 0 := by
+        show (Array.replicate 256 (0 : UInt32))[w]! = 0
+        rw [getElem!_pos _ w (by simpa using hw), Array.getElem_replicate]
+      rw [e]
+      refine F6.at_ (hz5 w (Nat.zero_le _) hw) fun j j1 j2 c => ?_
+      unfold MtfW Bytes at c
+      rw [enc32_length] at j2
+      omega
+    · refine ⟨fun w hw => (hmtf w hw).1, (show 1 ≤ 3840 + 16 * 0 by omega),
+        fun w hw => (show 3840 + 16 * w + 16 ≤ 3840 + 16 * (w + 1) by omega),
+        (show 3840 + 16 * 15 + 16 ≤ 4096 by omega), fun w hw => ?_⟩
+      have := (hmtf (w / 16) (by omega)).2 (w % 16) (Nat.mod_lt _ (by omega))
+      rw [mtfget w hw, Nat.add_assoc (L.d + 3724) _ (w % 16)]
+      rw [show 16 * (w / 16) + w % 16 = w by omega, Nat.add_assoc (L.d + 3724) _ (w % 16)] at this
+      exact this
+  have body : Body L g .mtf1 (symLocals L x1 G used bs z ml) (started b) m6 := by
+    have bbs' : (started b).blockSize100k = u.blockSize100k := by rw [hb]; rfl
+    have bcrc : (started b).storedBlockCRC = u.storedBlockCRC := by rw [hb]; rfl
+    have brand : (started b).blockRandomised = u.blockRandomised := by rw [hb]; rfl
+    have borig : (started b).origPtr = u.origPtr := by rw [hb]; rfl
+    have bused : (started b).usedBytes = u.usedBytes := by rw [hb]; rfl
+    have bnsel : (started b).nSelectors = u.nSelectors := by rw [hb]; rfl
+    have bsels : (started b).selector = u.selector := by rw [hb]; rfl
+    refine
+      { level := fun _ => ?_, blockCrc := fun _ _ => ?_, randomised := fun _ _ => ?_,
+        origPtr := fun _ _ => ?_, combinedCrc := fun a => absurd a (by decide),
+        map1 := fun a => absurd a (by decide), map2 := fun a => absurd a (by decide),
+        seqToUnseq := fun _ _ w hw => ?_, nInUse := fun _ a => absurd a (by decide),
+        nGroups := fun _ a => absurd a (by decide), nSelectors := fun _ _ => ?_,
+        selectorMtf := fun a => absurd a (by decide), selector := fun _ _ w hw => ?_,
+        coding := fun _ a => absurd a (by decide), row := fun _ a => absurd a (by decide),
+        symbols := fun _ _ => syms, run := fun a => absurd a (by decide),
+        zvec := fun a => absurd a (by decide) }
+    · rw [bbs']
+      exact keep_arm F26 (hB.level (by decide)) (Or.inl (by rw [enc32_length]; omega))
+    · rw [bcrc]
+      exact keep_arm F26 (hB.blockCrc (by decide) (by decide))
+        (Or.inr (Or.inl (by rw [enc32_length]; omega)))
+    · rw [brand]
+      exact keep_arm F26 (hB.randomised (by decide) (by decide))
+        (Or.inl (by simp only [List.length_singleton]; omega))
+    · rw [borig]
+      exact keep_arm F26 (hB.origPtr (by decide) (by decide))
+        (Or.inl (by rw [enc32_length]; omega))
+    · rw [bused] at hw ⊢
+      refine keep_arm F26 (hB.seqToUnseq (by decide) (by decide) w hw)
+        (Or.inr (Or.inl ?_))
+      simp only [List.length_singleton]; omega
+    · rw [bnsel]; exact hns
+    · rw [bsels] at hw ⊢
+      refine keep_arm F26 (hB.selector (by decide) (by decide) w hw)
+        (Or.inr (Or.inr ?_))
+      have := hsels.1
+      simp only [List.length_singleton]; omega
+  exact ⟨g, symLocals L x1 G used bs z ml, rfl, rfl, rfl, inv, hcore6.congr (by rw [hb]; rfl) (by rw [hb]; rfl)
+      (by rw [hb]; rfl) (by rw [hb]; rfl) (by rw [hb]; rfl),
+    ⟨by subst hb; exact hread6.buff,
+      by subst hb; exact hread6.live, by subst hb; exact hread6.availIn,
+      by subst hb; exact hread6.totalLo, by subst hb; exact hread6.totalHi,
+      fun l => by subst hb; exact hread6.nextIn l,
+      fun l => by subst hb; exact ⟨(hread6.input l).obj, (hread6.input l).bytes,
+        (hread6.input l).d, (hread6.input l).s_⟩⟩, body⟩
+
+
 
 end Bzip2.Bridge.Fn.BZ2_decompress

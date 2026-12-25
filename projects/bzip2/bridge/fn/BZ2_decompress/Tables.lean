@@ -1395,4 +1395,120 @@ theorem coding1_first_length_invalid (E : Env) (L : Layout) (g : Ghost)
     _ = (Step.run (step E) fuel (codingLengthError L y)).run m'' := by
           rw [run_step_succ, herror]
 
+/-- A zero adjustment bit increments a length below 20 and passes the next
+length check (`decompress.c:327-331`). -/
+theorem coding3_increment_valid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (c : Nat)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 0 < c) (hhi : c < 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c + 1) })).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding3_take_zero E L g x s f m m' c hf hbits hzero hc hlo (by omega)
+  change (step E (coding3Take L x)).run m' =
+    .ok (.jump (codingLengthCheck L { x with curr := tabN32 (c + 1) }), m'') at htake
+  have hvalid := codingLength_valid E L { x with curr := tabN32 (c + 1) }
+    m'' (c + 1) rfl (by omega) (by omega)
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (coding3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1)
+            (codingLengthCheck L { x with curr := tabN32 (c + 1) })).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c + 1) })).run m'' := by
+          rw [run_step_succ, hvalid]
+
+/-- Incrementing length 20 reaches the lifted data-error check
+(`decompress.c:327-331`). -/
+theorem coding3_increment_invalid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32))
+    (hc : x.curr = tabN32 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 21 })).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding3_take_zero E L g x s f m m' 20 hf hbits hzero hc (by omega) (by omega)
+  change (step E (coding3Take L x)).run m' =
+    .ok (.jump (codingLengthCheck L { x with curr := tabN32 21 }), m'') at htake
+  have herror := codingLength_invalid E L { x with curr := tabN32 21 }
+    m'' 21 rfl (by omega) (by omega)
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (coding3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1)
+            (codingLengthCheck L { x with curr := tabN32 21 })).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 21 })).run m'' := by
+          rw [run_step_succ, herror]
+
+/-- A one adjustment bit decrements a length above one and passes the next
+length check (`decompress.c:327-331`). -/
+theorem coding3_decrement_valid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (c : Nat)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hc : x.curr = tabN32 c) (hlo : 1 < c) (hhi : c ≤ 20) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c - 1) })).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding3_take_one E L g x s f m m' c hf hbits hone hc (by omega) hhi
+  change (step E (coding3Take L x)).run m' =
+    .ok (.jump (codingLengthCheck L { x with curr := tabN32 (c - 1) }), m'') at htake
+  have hvalid := codingLength_valid E L { x with curr := tabN32 (c - 1) }
+    m'' (c - 1) rfl (by omega) (by omega)
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (coding3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1)
+            (codingLengthCheck L { x with curr := tabN32 (c - 1) })).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel
+          (codingLengthValid L { x with curr := tabN32 (c - 1) })).run m'' := by
+          rw [run_step_succ, hvalid]
+
+/-- Decrementing length one reaches the lifted data-error check
+(`decompress.c:327-331`). -/
+theorem coding3_decrement_invalid (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem)
+    (hf : Filled L g .coding3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hc : x.curr = tabN32 1) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 2) (coding3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 0 })).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, htake⟩ :=
+    coding3_take_one E L g x s f m m' 1 hf hbits hone hc (by omega) (by omega)
+  change (step E (coding3Take L x)).run m' =
+    .ok (.jump (codingLengthCheck L { x with curr := tabN32 0 }), m'') at htake
+  have herror := codingLength_invalid E L { x with curr := tabN32 0 }
+    m'' 0 rfl (by omega) (by omega)
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 2) (coding3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1)
+            (codingLengthCheck L { x with curr := tabN32 0 })).run m'' := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, htake]
+    _ = (Step.run (step E) fuel
+          (codingLengthError L { x with curr := tabN32 0 })).run m'' := by
+          rw [run_step_succ, herror]
+
 end Bzip2.Bridge.Fn.BZ2_decompress

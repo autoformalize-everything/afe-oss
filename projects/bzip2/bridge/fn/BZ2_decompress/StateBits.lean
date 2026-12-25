@@ -869,4 +869,94 @@ theorem gbTakeVar_run {nn : Nat} (k : Bits 32 → M (Step Λ R)) (s : PState) (m
 
 end
 
+/-! ## `GET_BITS` as `Machine.getBits`
+
+One lemma for each shape of a use: `gb_const` where `nnn` is a constant, `gb_var` where it is
+`zn`. Each runs from the loop's head and says what both ways of ending leave. -/
+
+section
+
+variable {Λ R : Type} {step : Λ → M (Step Λ R)} {L : Layout} {g : Ghost}
+  {head take check refill hi latch zero : Λ}
+
+/-- Where a run of `GET_BITS` from `head` ends, by what `getBits` gives: `r`, and the state `s'`.
+With `n` bits `v`, the run is at `take` within `j` blocks, and `take` goes on as `k v`, on a
+memory that holds `s'`. Without them it is at `zero`, the block of `RETURN(BZ_OK)`. -/
+def GbEnds (step : Λ → M (Step Λ R)) (L : Layout) (g : Ghost) (n : Nat) (head take zero : Λ)
+    (k : Bits 32 → M (Step Λ R)) (j : Nat) (m : Mem) (r : Except Ret UInt32) (s' : PState) : Prop :=
+  match r with
+  | .ok v => v.toNat < 2 ^ n ∧ ∃ m1 m',
+      (∀ fuel, (Step.run step (fuel + j) head).run m = (Step.run step fuel take).run m1) ∧
+      (step take).run m1 = (k (Bits.ofBitVec v.toBitVec)).run m' ∧
+      Frame (GbW L) m m' ∧ Core L g s' m' ∧ Reader L g s' m'
+  | .error e => e = .needInput ∧ ∃ m',
+      (∀ fuel, (Step.run step (fuel + j) head).run m = (Step.run step fuel zero).run m') ∧
+      Frame (GbW L) m m' ∧ Core L g s' m' ∧ Reader L g s' m'
+
+/-- The loop and a taking block that does what `gbDrop` says, as `getBits`. -/
+theorem gb_ends {nn : Nat} {k : Bits 32 → M (Step Λ R)}
+    (sh : GbLoop step L.dp (BitVec.ofNat 32 nn) head take check refill hi latch zero)
+    (htake : ∀ (f : PState) (m1 : Mem), Core L g f m1 → Reader L g f m1 → f.bsLive < 32 →
+      nn ≤ f.bsLive → ∃ m', Frame (GbW L) m1 m' ∧ Core L g (gbDrop f nn) m' ∧
+        Reader L g (gbDrop f nn) m' ∧
+        (step take).run m1 = (k (Bits.ofBitVec (gbValue f nn).toBitVec)).run m')
+    (pc : Pc) (s : PState) (m : Mem) (hc : Core L g s m) (hr : Reader L g s m)
+    (hb : s.bsLive < 32) (hpos : s.pos ≤ s.inEnd) (hav : s.inEnd - s.pos < 2 ^ 32)
+    (hn : nn ≤ 24) :
+    ∃ j ≤ 5 * ((nn + 7 - s.bsLive) / 8) + 2,
+      GbEnds step L g nn head take zero k j m ((getBits pc nn).run.run s).1
+        ((getBits pc nn).run.run s).2 := by
+  have hc0 : Core L g { s with pc := pc } m := hc.congr rfl rfl rfl rfl rfl
+  have hr0 : Reader L g { s with pc := pc } m :=
+    ⟨hr.buff, hr.live, hr.availIn, hr.totalLo, hr.totalHi, hr.nextIn,
+      fun c => ⟨(hr.input c).obj, (hr.input c).bytes, (hr.input c).d, (hr.input c).s_⟩⟩
+  obtain ⟨j, hj, m1, F, hc1, hr1, run⟩ :=
+    gb_loop sh { s with pc := pc } m hc0 hr0 hb hpos hav hn
+  have hbl : (fill { s with pc := pc } nn).bsLive < 32 := by
+    rcases (fill_spec nn { s with pc := pc } hpos).2.2.2 with e | e
+    · rw [e]
+      exact hb
+    · omega
+  refine ⟨j, hj, ?_⟩
+  rw [getBits_run]
+  by_cases h : nn ≤ (fill { s with pc := pc } nn).bsLive
+  · rw [ite_eq_left h]
+    obtain ⟨m', F', hc', hr', ht⟩ := htake _ m1 hc1 hr1 hbl h
+    exact ⟨gbValue_lt _ nn hn (by omega), m1, m', fun fuel => by rw [run, ite_eq_left h], ht,
+      F.trans F', hc', hr'⟩
+  · rw [ite_eq_right h]
+    exact ⟨rfl, m1, fun fuel => by rw [run, ite_eq_right h], F, hc1, hr1⟩
+
+/-- **`GET_BITS` with a constant `nnn`** (`decompress.c:43-65`) is `Machine.getBits`. -/
+theorem gb_const {nn : Nat} {mask : BitVec 32} {k : Bits 32 → M (Step Λ R)}
+    (sh : GbLoop step L.dp (BitVec.ofNat 32 nn) head take check refill hi latch zero)
+    (htake : step take = gbTake L.dp (BitVec.ofNat 32 nn) mask k)
+    (hmask : mask = ((1 : BitVec 32) <<< nn) - 1)
+    (pc : Pc) (s : PState) (m : Mem) (hc : Core L g s m) (hr : Reader L g s m)
+    (hb : s.bsLive < 32) (hpos : s.pos ≤ s.inEnd) (hav : s.inEnd - s.pos < 2 ^ 32)
+    (hn : nn ≤ 24) :
+    ∃ j ≤ 5 * ((nn + 7 - s.bsLive) / 8) + 2,
+      GbEnds step L g nn head take zero k j m ((getBits pc nn).run.run s).1
+        ((getBits pc nn).run.run s).2 := by
+  refine gb_ends sh (fun f m1 hc1 hr1 hb1 hl => ?_) pc s m hc hr hb hpos hav hn
+  rw [htake]
+  exact gbTake_run k f m1 hc1 hr1 hb1 hl hn hmask
+
+/-- **`GET_BITS(.., zvec, zn)`** (`decompress.c:43-65`, used at `decompress.c:89`) is
+`Machine.getBits`. -/
+theorem gb_var {nn : Nat} {k : Bits 32 → M (Step Λ R)}
+    (sh : GbLoop step L.dp (BitVec.ofNat 32 nn) head take check refill hi latch zero)
+    (htake : step take = gbTakeVar L.dp (BitVec.ofNat 32 nn) k)
+    (pc : Pc) (s : PState) (m : Mem) (hc : Core L g s m) (hr : Reader L g s m)
+    (hb : s.bsLive < 32) (hpos : s.pos ≤ s.inEnd) (hav : s.inEnd - s.pos < 2 ^ 32)
+    (hn : nn ≤ 24) :
+    ∃ j ≤ 5 * ((nn + 7 - s.bsLive) / 8) + 2,
+      GbEnds step L g nn head take zero k j m ((getBits pc nn).run.run s).1
+        ((getBits pc nn).run.run s).2 := by
+  refine gb_ends sh (fun f m1 hc1 hr1 hb1 hl => ?_) pc s m hc hr hb hpos hav hn
+  rw [htake]
+  exact gbTakeVar_run k f m1 hc1 hr1 hb1 hl hn
+
+end
+
 end Bzip2.Bridge.Fn.BZ2_decompress

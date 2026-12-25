@@ -41,6 +41,8 @@ increment that the lifted code leaves undefined at the maximum.
   ends with `Filled`, at the taking block or at the exit for want of input.
 - `gbTake_run` (a constant `n`), `gbTakeVar_run` (`n = zn`): the taking block; then `Filled.take`.
 - `post_needInput`: the `needInput` case. `run_getBits_bind`: the Oracle's side of `getBits`.
+- `gb_const`, `gb_var` (`StateBits.lean`): `GET_BITS` alone, from its loop's head, as
+  `Machine.getBits`, for both ways it ends; `nnn` a constant or `zn`.
 - `Core.frame`, `Reader.frame`, `Body.frame`: what a write keeps.
 - `Body.header`, `Inv.header`: from one label of the header (`idx` 4 to 9) to another.
 

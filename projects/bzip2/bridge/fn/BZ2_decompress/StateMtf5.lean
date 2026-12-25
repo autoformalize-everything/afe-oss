@@ -93,7 +93,8 @@ theorem InvCommon.mtf5_lookup {s} (h : InvCommon .mtf5 s) (zvec : Nat) :
       coding := fun _ a => absurd a (by decide), row := fun _ a => absurd a (by decide),
       symbols := fun _ _ =>
         ⟨y.tables_size, y.tables_ok, y.groupsUsed_pos, y.groupsUsed_le, y.groupPos_lt, y.gSel,
-          y.nblockMAX, y.nblock_le, y.tt_lt, y.unzftab_size, y.unzftab_le, y.mtf_size, y.mtf_onto,
+          y.nblockMAX, y.nblock_le, y.tt_lt, y.unzftab_size, y.unzftab_le, y.histogram,
+          y.mtf_size, y.mtf_onto,
           y.mtf_used⟩,
       run := fun a => absurd a (by decide) }
 
@@ -117,7 +118,7 @@ theorem mtf5_first_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PSt
         (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .mtf5)).run m =
           (Step.run (step E) fuel (exitBlock L x 0)).run m') ∧
         Post L g ((armF .mtf5).run.run s).1 ((armF .mtf5).run.run s).2 (exitBlock L x 0) m' := by
-  have hzn1 : s.zn = s.tables[s.gSel]!.minLen := hinv.first (Or.inr (Or.inr rfl))
+  have hzn1 : s.zn = s.tables[s.gSel]!.minLen := hinv.first (Or.inr (Or.inr rfl)) rfl
   have htab := (hinv.symbols (by decide) (by decide)).tables_ok
   have hsym := hinv.symbols (by decide) (by decide)
   have hsel : s.gSel < s.nGroups := by

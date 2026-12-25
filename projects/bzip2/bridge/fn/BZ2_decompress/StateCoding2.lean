@@ -1149,7 +1149,7 @@ theorem inv_coding {u : PState} (h : Inv .coding2 u) (q : Pc) (hq : 23 ≤ idx q
     symbols := fun a => absurd a (by omega),
     run := fun a => absurd a (by omega),
     first := fun a => absurd a (by omega),
-    further := fun a => absurd a (by omega) }
+    finish := fun h => (by cases h), further := fun a => absurd a (by omega) }
 
 /-- `Body` at the same labels. -/
 theorem body_coding {L : Layout} {g : Ghost} {x x' : Locals} {u : PState} {m m' : Mem}
@@ -1775,7 +1775,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
       { tables_size := ?_, tables_ok := ?_, groupsUsed_pos := le_refl 1, groupsUsed_le := ?_,
         groupPos_lt := (show 49 < 50 by omega), gSel := rfl, nblockMAX := rfl,
         nblock_le := Nat.zero_le _, tt_lt := fun w hw => absurd hw (Nat.not_lt_zero w),
-        unzftab_size := Array.size_replicate, unzftab_le := ?_, mtf_size := ?_,
+        unzftab_size := Array.size_replicate, unzftab_le := ?_, histogram := ?_, mtf_size := ?_,
         mtf_onto := ?_, mtf_used := ?_ }
     · show b.tables.size = b.nGroups
       rw [hb]; show T.size = u.nGroups
@@ -1794,6 +1794,10 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
       show (Array.replicate 256 (0 : UInt32))[w]!.toNat ≤ _
       rw [getElem!_pos _ w (by simpa using hw), Array.getElem_replicate]
       exact Nat.zero_le _
+    · intro w hw
+      show (Array.replicate 256 (0 : UInt32))[w]!.toNat = ([] : List UInt32).count w.toUInt32
+      rw [getElem!_pos _ w (by simpa using hw), Array.getElem_replicate]
+      rfl
     · show ((Array.range 256).map Nat.toUInt8).size = 256
       rw [Array.size_map, Array.size_range]
     · intro w hw
@@ -1826,8 +1830,8 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
         row := fun _ a => absurd a (by decide),
         symbols := fun _ _ => symi,
         run := fun a => absurd a (by decide),
-        first := fun _ => rfl,
-        further := fun a => absurd a (by decide) }
+        first := fun _ _ => rfl,
+        finish := fun h => (by cases h), further := fun a => absurd a (by decide) }
   have F36 := (F4'.trans F5').trans F6'
   have hcore6 := core_frame_arm hcore F26
   have hread6 := reader_frame_arm hread hcore F26

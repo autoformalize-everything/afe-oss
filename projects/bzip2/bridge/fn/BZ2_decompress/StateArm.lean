@@ -156,13 +156,13 @@ theorem InvCommon.withReader {q s} (h : InvCommon q s) (pc buff live pos) (h1 : 
     fun a b =>
       let y := h.symbols a b
       ⟨y.tables_size, y.tables_ok, y.groupsUsed_pos, y.groupsUsed_le, y.groupPos_lt, y.gSel,
-        y.nblockMAX, y.nblock_le, y.tt_lt, y.unzftab_size, y.unzftab_le, y.mtf_size, y.mtf_onto,
-        y.mtf_used⟩,
+        y.nblockMAX, y.nblock_le, y.tt_lt, y.unzftab_size, y.unzftab_le, y.histogram,
+        y.mtf_size, y.mtf_onto, y.mtf_used⟩,
     h.run⟩
 
 theorem Inv.withReader {q s} (h : Inv q s) (pc buff live pos) (h1 : s.pos ≤ pos)
     (h2 : pos ≤ s.inEnd) (h3 : live < 32) : Inv q (withReader s pc buff live pos) :=
-  ⟨h.toInvCommon.withReader pc buff live pos h1 h2 h3, h.first, h.further⟩
+  ⟨h.toInvCommon.withReader pc buff live pos h1 h2 h3, h.first, h.further, fun h => by cases h⟩
 
 theorem Body.withReader {L g q x s m} (h : Body L g q x s m) (pc buff live pos) :
     Body L g q x (withReader s pc buff live pos) m :=
@@ -362,7 +362,8 @@ theorem Inv.header {p s} (h : Inv p s) (q : Pc) (hp : 4 ≤ idx p) (hq : 4 ≤ i
       map2 := fun a => ?_, used := fun a => ?_, nGroups := fun a => ?_,
       nSelectorsRead := fun a => ?_, nSelectors := fun a => ?_, selectorMtf := fun a => ?_,
       selector := fun a => ?_, coding := fun a => ?_, row := fun a => ?_, symbols := fun a => ?_,
-      run := fun a => ?_, first := fun a => ?_, further := fun a => ?_ }
+      run := fun a => ?_, first := fun a => ?_, finish := fun h => (by cases h),
+      further := fun a => ?_ }
   all_goals exact absurd a (by omega)
 
 end Bzip2.Bridge.Fn.BZ2_decompress

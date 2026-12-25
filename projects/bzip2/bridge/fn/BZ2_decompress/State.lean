@@ -23,7 +23,7 @@ symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`
 
 `Post` says, by `r`:
 - a label `next`: `l = labelBlock L x' next`, and `Inv next s'` and `Rep .. next x' s' m'`;
-- `.finish`: `AtFinish` (the run is at the block of `decompress.c:498`);
+- `.finish`: `AtFinish` (the run is at the block of `decompress.c:497`);
 - `needInput`: `l = exitBlock L x' 0`, `Rep` and `Inv` at `s'.pc`, and `s->state` is its code;
 - `streamEnd`: the exit with 4, the combined CRC check and `s->state = BZ_X_IDLE`;
 - another return: only `l = exitBlock L x' (retCode e)`.
@@ -357,7 +357,7 @@ def lookupBlock (L : Layout) (x : Locals) : Label :=
     x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize x.t x.j x.i
     L.dp x.zt)
 
-/-- Where `decompress.c:498` begins: the end-of-block symbol has been read. -/
+/-- Where `decompress.c:497` begins: the end-of-block symbol has been read. -/
 def finishLabel (L : Layout) (x : Locals) : Label :=
 .g1 (.bb3567 L.dp x.zt x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es
     x.nblock x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize
@@ -398,6 +398,7 @@ structure SymInv (s : PState) : Prop where
   tt_lt : ∀ k < s.tt.size, s.tt[k]!.toNat < 256
   unzftab_size : s.unzftab.size = 256
   unzftab_le : ∀ k < 256, s.unzftab[k]!.toNat ≤ s.tt.size
+  histogram : ∀ k < 256, s.unzftab[k]!.toNat = s.tt.toList.count k.toUInt32
   mtf_size : s.mtf.size = 256
   mtf_onto : ∀ v < 256, ∃ k < 256, (s.mtf.get! k).toNat = v
   mtf_used : ∀ k < s.usedBytes.size, (s.mtf.get! k).toNat < s.usedBytes.size
@@ -434,14 +435,23 @@ structure InvCommon (pc : Pc) (s : PState) : Prop where
   symbols : 26 ≤ idx pc → idx pc ≤ 31 → SymInv s
   run : idx pc = 28 ∨ idx pc = 29 → 1 ≤ s.N ∧ s.N ≤ 2 ^ 21 ∧ 0 ≤ s.es ∧ s.es ≤ 2 * s.N
 
+/-- After the final symbol there is no next code to read. -/
+inductive Phase where
+  | reading
+  | finish
+
 /-- **`Inv`**: the bounds that make the accesses from the label `pc` on safe. `first`: at the
 first bits of a symbol (`mtf1`, `mtf3`, `mtf5`), `zn` is the table's shortest code length.
 `further`: at a further bit (`mtf2`, `mtf4`, `mtf6`), `zvec`, of `zn - 1` bits, was above the
-limit. -/
-structure Inv (pc : Pc) (s : PState) : Prop extends InvCommon pc s where
-  first : idx pc = 26 ∨ idx pc = 28 ∨ idx pc = 30 → s.zn = s.tables[s.gSel]!.minLen
+limit. At the finish cut we use the common symbol facts of `mtf1`, but the last code may
+have been longer than the minimum. -/
+structure Inv (pc : Pc) (s : PState) (phase : Phase := .reading) : Prop extends InvCommon pc s where
+  first : idx pc = 26 ∨ idx pc = 28 ∨ idx pc = 30 → phase = .reading →
+    s.zn = s.tables[s.gSel]!.minLen
   further : idx pc = 27 ∨ idx pc = 29 ∨ idx pc = 31 → s.tables[s.gSel]!.minLen < s.zn ∧
     s.zn ≤ 21 ∧ s.zvec < 2 ^ (s.zn - 1) ∧ s.tables[s.gSel]!.limit[s.zn - 1]! < s.zvec
+  finish : phase = .finish → pc = .mtf1 ∧ s.nextSym = s.usedBytes.size + 1 ∧
+    s.tables[s.gSel]!.minLen ≤ s.zn ∧ s.zn ≤ 20 ∧ s.zvec < 2 ^ s.zn
 
 /-! ## The relation with memory -/
 
@@ -651,7 +661,7 @@ def Allocates (E : Env) (name : String) (ctx : Ptr) (n : Nat) (m : Mem) : Prop :
 /-! ## The arms -/
 
 /-- What an arm goes on with: a label, or the end of the block's symbols
-(`decompress.c:498`). -/
+(`decompress.c:497`). -/
 inductive Next where
   | label (pc : Pc)
   | finish
@@ -781,12 +791,30 @@ def Own (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
     Bytes L.tb L.t (4 * cap s) b k ∨ Bytes L.lb L.l ((1 + cap s) / 2) b k
 
 /-- **`AtFinish`**, between the parts `symbols` and `output`: the run is at the block where
-`decompress.c:498` begins, and the memory represents a state on which the Oracle calls
+`decompress.c:497` begins, and the memory represents a state on which the Oracle calls
 `finishBlock` (its `nextSym` is the end-of-block symbol). -/
 structure AtFinish (L : Layout) (g : Ghost) (s : PState) (l : Label) (m : Mem) : Prop where
   at_ : ∃ x, l = finishLabel L x ∧ Rep L g .mtf1 x s m
-  inv : InvCommon .mtf1 s
-  eob : s.nextSym = s.usedBytes.size + 1
+  inv : Inv .mtf1 s .finish
+
+/-- Assemble the finish cut after decoding an end-of-block symbol of any legal length. -/
+theorem atFinish_of_eob {L g s m} (x : Locals) (hr : Rep L g .mtf1 x s m)
+    (hi : InvCommon .mtf1 s) (he : s.nextSym = s.usedBytes.size + 1)
+    (hmin : s.tables[s.gSel]!.minLen ≤ s.zn) (hmax : s.zn ≤ 20) (hv : s.zvec < 2 ^ s.zn) :
+    AtFinish L g s (finishLabel L x) m :=
+  ⟨⟨x, rfl, hr⟩, ⟨hi, fun _ h => (by cases h), fun h => absurd h (by decide),
+    fun _ => ⟨rfl, he, hmin, hmax, hv⟩⟩⟩
+
+/-- The cut really is where the Oracle enters `finishBlock`. -/
+theorem AtFinish.topOfLoop {L g s l m} (h : AtFinish L g s l m) :
+    Parser.topOfLoop.run.run s = finishBlock.run.run s := by
+  have e := (h.inv.finish rfl).2.1
+  have gets_run (f : Nat × Nat → OM Pc) :
+      ((Machine.gets fun m => (m.nextSym, m.usedBytes.size + 1)) >>= f).run.run s =
+        (f (s.nextSym, s.usedBytes.size + 1)).run.run s := rfl
+  unfold Parser.topOfLoop
+  rw [gets_run]
+  simp only [e, BEq.rfl, ↓reduceIte]
 
 /-- Where the run of an arm ends: `l` and `m'`, for the Oracle's result `r` and state `s'`. -/
 def Post (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) :

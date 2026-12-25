@@ -103,7 +103,8 @@ theorem inv_startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) (h1 : 
       map2 := fun a => ?_, used := fun a => ?_, nGroups := fun a => ?_,
       nSelectorsRead := fun a => ?_, nSelectors := fun a => ?_, selectorMtf := fun a => ?_,
       selector := fun a => ?_, coding := fun a => ?_, row := fun a => ?_, symbols := fun a => ?_,
-      run := fun a => ?_, first := fun a => ?_, further := fun a => ?_ }
+      run := fun a => ?_, first := fun a => ?_, finish := fun h => (by cases h),
+      further := fun a => ?_ }
   all_goals exact absurd a (by decide)
 
 /-- **The state `BZ2_bzDecompressInit` leaves** (`bzlib.c:508-525`), once the caller has set

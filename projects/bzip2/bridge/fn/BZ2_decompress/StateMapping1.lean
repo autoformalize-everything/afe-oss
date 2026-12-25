@@ -690,7 +690,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
       labelBlock L { x with i := Bits.ofBitVec (BitVec.ofNat 32 (s.i + 1)) } .mapping1, m3,
       fun fuel => by rw [go, ite_eq_left c16], F03, ?_⟩
     refine ⟨g, { x with i := Bits.ofBitVec (BitVec.ofNat 32 (s.i + 1)) }, rfl, rfl, rfl, ?_, ?_⟩
-    · refine ⟨?_, fun a => absurd a (by decide), fun a => absurd a (by decide)⟩
+    · refine ⟨?_, fun a => absurd a (by decide), fun a => absurd a (by decide), fun h => by cases h⟩
       exact
         { pos_le := ic.pos_le, inEnd_le := ic.inEnd_le, avail := ic.avail, bsLive := ic.bsLive,
           level := fun _ => ic.level (by decide), noArrays := fun a => absurd a (by decide),
@@ -757,7 +757,7 @@ theorem armSpec_mapping1 (E : Env) : ArmSpec E .mapping1 600 := by
       fun fuel => by rw [go2, ite_eq_left cf], F04, ?_⟩
     refine ⟨g, { x with i := Bits.ofBitVec (BitVec.ofNat 32 (firstSet a' 0)),
                         j := Bits.ofBitVec (BitVec.ofNat 32 0) }, rfl, rfl, rfl, ?_, ?_⟩
-    · refine ⟨?_, fun a => absurd a (by decide), fun a => absurd a (by decide)⟩
+    · refine ⟨?_, fun a => absurd a (by decide), fun a => absurd a (by decide), fun h => by cases h⟩
       exact
         { pos_le := ic.pos_le, inEnd_le := ic.inEnd_le, avail := ic.avail, bsLive := ic.bsLive,
           level := fun _ => ic.level (by decide), noArrays := fun a => absurd a (by decide),

@@ -38,7 +38,7 @@ ROCQ_TRACKS = ("vst", "refinedc")
 AGENT = """\
 [agent.work]
 model = "opus-5.5"
-effort = "max"
+effort = "high"
 
 [agent.review]
 model = "opus-5.5"

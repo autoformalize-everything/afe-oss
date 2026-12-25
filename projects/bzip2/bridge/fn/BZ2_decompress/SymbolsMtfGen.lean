@@ -1,7 +1,7 @@
 import fn.BZ2_decompress.SymbolsMtf
 
 /-!
-# The general case of the move-to-front (`decompress.c:448-479`), and `mtf_move`
+# The general case of the move-to-front (`decompress.c:451-479`), and `mtf_move`
 
 With `nn = 16 * lno + off`: the entry moves to the front of segment `lno` (`shift_loop`); then,
 from `lno` down, segment `i`'s start moves down by one and takes the last entry of segment

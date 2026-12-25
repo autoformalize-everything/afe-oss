@@ -27,7 +27,7 @@ uses = [
   "default_bzalloc",
 ]
 blocked = '''
-L4 needs an Oracle ⊑ Spec theorem about Parser.run, one call of the parser, and proofs/ has none. The decompressor's Oracle ⊑ Spec proofs, proofs/Bzip2/Proofs/StreamInvariance/Single.lean and Whole.lean, are about the whole loop Decompress.loop with all the input (decompressStream), not about a call of Parser.run. grep for Parser.run under proofs/Bzip2/Proofs finds no theorem that also mentions a Bzip2.Spec constant. So the chain stops at L3. Nothing in the toolchain is missing.
+L4 needs an Oracle ⊑ Spec theorem about Parser.run, one call of the parser, and proofs/ has none. The proofs about the streaming decompressor, proofs/Bzip2/Proofs/StreamInvariance/Single.lean and Whole.lean, relate the whole loop Decompress.loop, given all the input, to the Oracle's one-shot decoder decompressStream. They say nothing of one call of Parser.run against a Bzip2.Spec constant. The theorems under proofs/Bzip2/Proofs that mention Parser.run (Resume/Run.lean, Machine.lean, Header/Arms.lean, Resume/Ok.lean) are about the Oracle alone. So the chain stops at L3. Nothing in the toolchain is missing.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean.

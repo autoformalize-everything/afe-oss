@@ -1511,4 +1511,100 @@ theorem coding3_decrement_invalid (E : Env) (L : Layout) (g : Ghost)
           (codingLengthError L { x with curr := tabN32 0 })).run m'' := by
           rw [run_step_succ, herror]
 
+/-! ## Selector unary-loop back edge -/
+
+/-- The selector's unary loop header passes its updated digit index to the
+resumed selector3 block (`decompress.c:294-297`). -/
+theorem selector3_continue_reenters (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (j : Nat) :
+    (step E (selector3Continue L x j)).run m =
+      .ok (.jump (labelBlock L { x with j := tabN32 j } .selector3), m) := by
+  rfl
+
+/-- A unary one below the group count consumes its bit, increments the digit,
+and returns to the selector3 input label (`decompress.c:294-297`). -/
+theorem selector3_one_reenters (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (j ng : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hone : (gbValue f 1).toBitVec = (1 : BitVec 32))
+    (hj : x.j = tabN32 j) (hg : x.nGroups = tabN32 ng)
+    (hbound : j + 1 < ng) (hgroups : ng ≤ 6) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 3) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (labelBlock L { x with j := tabN32 (j + 1) } .selector3)).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_one_continue E L g x s f m m' j ng hf hbits hone hj hg hbound hgroups
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 3) (selector3Take L x)).run m'
+        = (Step.run (step E) (fuel + 1)
+            (selector3Continue L x (j + 1))).run m'' := by
+          rw [show fuel + 3 = (fuel + 1) + 2 by omega, hrun]
+    _ = (Step.run (step E) fuel
+          (labelBlock L { x with j := tabN32 (j + 1) } .selector3)).run m'' := by
+          rw [run_step_succ, selector3_continue_reenters]
+
+/-- With another selector to read, the outer selector loop clears the unary
+digit and enters selector3 for the next selector (`decompress.c:290-304`). -/
+theorem selector3_next_reenters (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i ns : Nat) (hns : x.nSelectors = tabN32 ns)
+    (hi : i < ns) (hmax : ns < 2 ^ 15) :
+    ∀ fuel, (Step.run (step E) (fuel + 2) (selector3Next L x i)).run m =
+      (Step.run (step E) fuel
+        (labelBlock L { x with i := tabN32 i, j := tabN32 0 } .selector3)).run m := by
+  have hnext : (step E (selector3Next L x i)).run m =
+      .ok (.jump (selector3Continue L { x with i := tabN32 i } 0), m) := by
+    change (bb2197 E x.nSelectors x.nGroups x.alphaSize x.j
+      (tabN32 i) L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+      x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm).run m = _
+    unfold bb2197
+    rw [hns]
+    simp only [tabN32, Bits.slt_ofBitVec,
+      Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 i ns (by omega) (by omega),
+      show decide (i < ns) = true by simp [hi],
+      run_bind, Bits.run_branch, ↓reduceIte, run_pure]
+    rfl
+  intro fuel
+  calc
+    (Step.run (step E) (fuel + 2) (selector3Next L x i)).run m
+        = (Step.run (step E) (fuel + 1)
+            (selector3Continue L { x with i := tabN32 i } 0)).run m := by
+          rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+            run_step_succ, hnext]
+    _ = (Step.run (step E) fuel
+          (labelBlock L { x with i := tabN32 i, j := tabN32 0 } .selector3)).run m := by
+          rw [run_step_succ, selector3_continue_reenters]
+
+/-- An excess selector is parsed without a store, then the next selector
+begins with a cleared unary digit (`decompress.c:298-304`). -/
+theorem selector3_excess_zero_reenters (E : Env) (L : Layout) (g : Ghost)
+    (x : Locals) (s f : PState) (m m' : Mem) (i ns : Nat)
+    (hf : Filled L g .selector3 x s f m m') (hbits : 1 ≤ f.bsLive)
+    (hzero : (gbValue f 1).toBitVec = (0 : BitVec 32))
+    (hindex : x.i = tabN32 i) (hcap : 18002 ≤ i)
+    (hns : x.nSelectors = tabN32 ns) (hnext : i + 1 < ns)
+    (hmax : ns < 2 ^ 15) :
+    ∃ m'', Frame (GbW L) m' m'' ∧
+      Core L g (gbDrop f 1) m'' ∧ Reader L g (gbDrop f 1) m'' ∧
+      ∀ fuel, (Step.run (step E) (fuel + 5) (selector3Take L x)).run m' =
+        (Step.run (step E) fuel
+          (labelBlock L { x with i := tabN32 (i + 1), j := tabN32 0 }
+            .selector3)).run m'' := by
+  obtain ⟨m'', hframe, hcore, hreader, hrun⟩ :=
+    selector3_excess_zero E L g x s f m m' i hf hbits hzero
+      hindex hcap (by omega)
+  refine ⟨m'', hframe, hcore, hreader, fun fuel => ?_⟩
+  calc
+    (Step.run (step E) (fuel + 5) (selector3Take L x)).run m'
+        = (Step.run (step E) (fuel + 2)
+            (selector3Next L x (i + 1))).run m'' := by
+          rw [show fuel + 5 = (fuel + 2) + 3 by omega, hrun]
+    _ = (Step.run (step E) fuel
+          (labelBlock L { x with i := tabN32 (i + 1), j := tabN32 0 }
+            .selector3)).run m'' :=
+          selector3_next_reenters E L x m'' (i + 1) ns hns hnext hmax fuel
+
 end Bzip2.Bridge.Fn.BZ2_decompress

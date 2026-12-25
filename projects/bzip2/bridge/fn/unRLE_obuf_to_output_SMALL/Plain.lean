@@ -8,7 +8,7 @@ randomised one (`Rand.lean`) without `BZ_RAND_UPD_MASK`: every register is in th
 `bz_stream`, so its memory during the loop is `MF r`, with the `DState`'s fields `fastDs` (no
 `rNToGo`, `rTPos`).
 
-* `pbb516`-`pbb579`, `pbyte`: one byte of the inner loop (`bzlib.c:764-772`) is `Regs.write 1`.
+* `pbb516`-`pbb579`, `pbyte`: one byte of the inner loop (`bzlib.c:766-772`) is `Regs.write 1`.
 * `pwrite_loop`: the inner loop, `n` times, is `Regs.write n`.
 -/
 
@@ -54,7 +54,7 @@ theorem pbb523 (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List Byte)) (
     bb523,gep_s h 16 (by norm_num) (by norm_num), load_len_f h]
   split <;> rfl
 
-/-- One byte of the run (`bzlib.c:547-553`). -/
+/-- One byte of the run (`bzlib.c:766-772`). -/
 theorem pbb528 (h : LayOk E.glob m L) (c : UInt8) (len : Nat) (rn rt tp k0 used : BitVec 32)
     (crc : UInt32) (out : ByteArray) (avail : Nat) (lo hi : BitVec 32) (hl1 : 1 ≤ len)
     (hl : len < 2 ^ 31) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.limit) :
@@ -96,7 +96,7 @@ theorem pbb515 (X : Mem) :
     (step E (.bb515 (.mem L.sb L.so))).run X = .ok (.jump (.bb516 (.mem L.sb L.so)), X) := rfl
 
 
-/-- One pass of the inner loop `bzlib.c:544-554`: one byte written, in 4 or 5 blocks. -/
+/-- One pass of the inner loop `bzlib.c:763-773`: one byte written, in 4 or 5 blocks. -/
 theorem pbyte (h : LayOk E.glob m L) (z0 : ZSv) (r : Regs) (hav : 1 ≤ r.avail)
     (havl : r.avail < 2 ^ 32) (hlen : 1 ≤ r.len) (hlen' : r.len < 2 ^ 31)
     (hroom : L.oo + r.out.size + 1 ≤ L.limit) :

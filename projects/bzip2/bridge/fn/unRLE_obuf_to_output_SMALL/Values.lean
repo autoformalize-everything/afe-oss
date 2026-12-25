@@ -53,8 +53,8 @@ theorem crc_step (x : UInt32) (c : UInt8) :
   rw [h8, BitVec.shiftLeft_eq']
   rfl
 
-/-- The byte of a `tt` entry (`bzlib_private.h:448`, `bzlib_private.h:455`), as the
-Oracle reads it (`Walk.next`). -/
+/-- The byte of a `tt` entry, as the Oracle reads it (`Walk.next`,
+`oracle/Bzip2/Oracle/Decompress/Block.lean:105`). -/
 theorem byte_of_entry (e : UInt32) :
     (e.toBitVec &&& 255).setWidth 8 = ((e &&& 0xff).toUInt8).toBitVec := by
   apply BitVec.eq_of_toNat_eq
@@ -62,7 +62,8 @@ theorem byte_of_entry (e : UInt32) :
     UInt32.toNat_and]
   rfl
 
-/-- The link of a `tt` entry (`bzlib_private.h:449`, `bzlib_private.h:456`). -/
+/-- The link of a `tt` entry, as the Oracle reads it (`Walk.next`,
+`oracle/Bzip2/Oracle/Decompress/Block.lean:106`). -/
 theorem link_of_entry (e : UInt32) : e.toBitVec >>> 8 = BitVec.ofNat 32 (e >>> 8).toNat := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, UInt32.toNat_shiftRight]

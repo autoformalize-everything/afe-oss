@@ -3,11 +3,11 @@ import fn.unRLE_obuf_to_output_SMALL.Rand
 /-!
 # `unRLE_obuf_to_output_SMALL`: the randomised branch, block by block
 
-One lemma per block of the randomised loop after its writes (`bzlib.c:557-586`), at the `DState`
+One lemma per block of the randomised loop after its writes (`bzlib.c:727-756`), at the `DState`
 the proof gives it (`cur m L (randDs d)`); generated from one template per kind of block:
 
-* `BZ_GET_FAST` (`bzlib_private.h:444-449`): the bound check (`rbb85`, `rbb180`, `rbb271`,
-  `rbb362`, `rbb422`) and the read of `tt` (`rbb98`, `rbb189`, `rbb280`, `rbb370`, `rbb447`);
+* `BZ_GET_SMALL` (`bzlib_private.h:475-479`): the bound check (`rbb85`, `rbb180`, `rbb271`,
+  `rbb362`, `rbb422`) and the call of `BZ2_indexIntoF` with the read of `ll16` and `ll4` (`rbb98`, `rbb189`, `rbb280`, `rbb370`, `rbb447`);
 * `BZ_RAND_UPD_MASK` (`bzlib_private.h:143-149`): the reload of `rNToGo` (`rbb134`, ...) and the
   wrap of `rTPos` (`rbb147`, ...);
 * the decrement, the flip by `BZ_RAND_MASK` and `nblock_used++` (`rbb150`, ..., `rbb499`);
@@ -31,7 +31,7 @@ theorem beq512 (a : Nat) (ha : a < 2 ^ 32) :
 section blocks
 variable {E : Env} {m : Mem} {L : Lay}
 
-/-- `if (s->nblock_used == s->save_nblock+1) return False;` (`bzlib.c:557`). -/
+/-- `if (s->nblock_used == s->save_nblock+1) return False;` (`bzlib.c:727`). -/
 theorem rbb69 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
@@ -47,7 +47,7 @@ theorem rbb69 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     ofNat_add_one32, bv_beq u (nb + 1) (by omega) (by omega)]
   split <;> rfl
 
-/-- `if (s->nblock_used > s->save_nblock+1) return True;` (`bzlib.c:560-561`). -/
+/-- `if (s->nblock_used > s->save_nblock+1) return True;` (`bzlib.c:730-731`). -/
 theorem rbb77 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
@@ -64,7 +64,7 @@ theorem rbb77 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
   split <;> rfl
 
 /-- `s->state_out_len = 1; s->state_out_ch = s->k0;` and the bound check of the first
-`BZ_GET_FAST` (`bzlib.c:563-565`). -/
+`BZ_GET_SMALL` (`bzlib.c:733-735`). -/
 theorem rbb85 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (ch : BitVec 8) (k0 : UInt8)
@@ -460,7 +460,7 @@ theorem rbb359 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
     store_k0_r h]
   rfl
 
-/-- The bound check of the fourth `BZ_GET_FAST` (`bzlib.c:582`). -/
+/-- The bound check of the fourth `BZ_GET_SMALL` (`bzlib.c:752`). -/
 theorem rbb362 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
@@ -542,7 +542,7 @@ theorem rbb419 (h : LayOk E.glob m L) (kb : BitVec 8) (ch : BitVec 8) (len rn rt
   rfl
 
 /-- `k1 ^= BZ_RAND_MASK; s->nblock_used++; s->state_out_len = ((Int32)k1) + 4;` and the bound
-check of the fifth `BZ_GET_FAST` (`bzlib.c:583-585`). -/
+check of the fifth `BZ_GET_SMALL` (`bzlib.c:753-755`). -/
 theorem rbb422 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (b : UInt8) (x u : Nat) (hx1 : 1 ≤ x)
@@ -638,7 +638,7 @@ theorem rbb496 (h : LayOk E.glob m L) (ch : BitVec 8) (len rn rt tp k0 used crc 
   simp only [bits_simp, run_bind, step, bb496,gep_s h 28 (by norm_num) (by norm_num), store_rt_r h]
   rfl
 
-/-- `s->k0 ^= BZ_RAND_MASK; s->nblock_used++;` (`bzlib.c:586`). -/
+/-- `s->k0 ^= BZ_RAND_MASK; s->nblock_used++;` (`bzlib.c:756`). -/
 theorem rbb499 (h : LayOk E.glob m L) (b : UInt8) (x u : Nat) (hx1 : 1 ≤ x) (hx : x < 2 ^ 31)
     (hu : u + 1 < 2 ^ 31) (ch : BitVec 8) (len rt tp crc : BitVec 32) (zs : List (Nat × List Byte))
         (out : List UInt8) :

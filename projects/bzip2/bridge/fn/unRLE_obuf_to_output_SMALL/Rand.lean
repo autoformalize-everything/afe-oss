@@ -3,13 +3,13 @@ import fn.unRLE_obuf_to_output_SMALL.Walk
 /-!
 # `unRLE_obuf_to_output_SMALL`: the randomised branch, values and the output bytes
 
-The branch for a randomised block (`bzlib.c:540-587`) keeps every register in the `DState` and
+The branch for a randomised block (`bzlib.c:710-757`) keeps every register in the `DState` and
 the `bz_stream`, so its memory during the loop is `MR r`: the `DState`'s fields from the
 registers `r` (`dR r`), the `bz_stream`'s from the bytes written so far (`zR r`), and the bytes.
 
 * `flip_byte`, `flip_k0`: `BZ_RAND_MASK`'s flip (`bzlib_private.h:141`) of a byte and of `k0`.
 * `rnums_pos`: every entry of `BZ2_rNums` is between 1 and 999, so `rNToGo` never wraps.
-* `rbb5`-`rbb68`, `rbyte`: one byte of the inner loop (`bzlib.c:547-553`) is `Regs.write 1`.
+* `rbb5`-`rbb68`, `rbyte`: one byte of the inner loop (`bzlib.c:717-723`) is `Regs.write 1`.
 -/
 
 namespace Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL
@@ -18,7 +18,7 @@ open Bzip2.Bridge Bzip2.Oracle Bzip2.Oracle.Decompress.Block Bzip2.Oracle.Stream
 
 /-! ## Values -/
 
-/-- `k1 ^= BZ_RAND_MASK` on a byte (`bzlib.c:566`). -/
+/-- `k1 ^= BZ_RAND_MASK` on a byte (`bzlib.c:736`). -/
 theorem flip_byte (b : UInt8) (c : Bool) :
     ((b.toBitVec.setWidth 32) ^^^ (if c = true then (1 : BitVec 32) else 0)).setWidth 8 =
       (if c = true then b ^^^ 1 else b).toBitVec := by
@@ -28,7 +28,7 @@ theorem flip_byte (b : UInt8) (c : Bool) :
     rw [BitVec.setWidth_setWidth_of_le _ (by norm_num), BitVec.setWidth_eq]
     rfl
 
-/-- `s->k0 ^= BZ_RAND_MASK` on the `Int32` `k0` (`bzlib.c:586`). -/
+/-- `s->k0 ^= BZ_RAND_MASK` on the `Int32` `k0` (`bzlib.c:756`). -/
 theorem flip_k0 (b : UInt8) (c : Bool) :
     BitVec.ofNat 32 b.toNat ^^^ (if c = true then (1 : BitVec 32) else 0) =
       BitVec.ofNat 32 (if c = true then b ^^^ 1 else b).toNat := by
@@ -95,7 +95,7 @@ theorem gep_npR (h : LayOk E.glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
 theorem emit_zero (out : ByteArray) (crc : UInt32) (ch : UInt8) : emit out crc ch 0 = (out, crc) :=
   rfl
 
-/-- `total_out_hi32` after one more byte (`bzlib.c:552-553`). -/
+/-- `total_out_hi32` after one more byte (`bzlib.c:722-723`). -/
 theorem hi_step (lo hi : BitVec 32) (n : Nat) :
     (if (lo + BitVec.ofNat 32 n + 1 == 0) = true then
         hi + BitVec.ofNat 32 ((lo.toNat + n) / 2 ^ 32) + 1
@@ -139,7 +139,7 @@ theorem rbb12 (h : LayOk E.glob m L) (d : DSv) (zs : List (Nat × List Byte)) (o
     bb12,gep_s h 16 (by norm_num) (by norm_num), load_len_r h]
   split <;> rfl
 
-/-- One byte of the run (`bzlib.c:547-553`). -/
+/-- One byte of the run (`bzlib.c:717-723`). -/
 theorem rbb17 (h : LayOk E.glob m L) (c : UInt8) (len : Nat) (rn rt tp k0 used : BitVec 32)
     (crc : UInt32) (out : ByteArray) (avail : Nat) (lo hi : BitVec 32) (hl1 : 1 ≤ len)
     (hl : len < 2 ^ 31) (hav : 1 ≤ avail) (hroom : L.oo + out.size + 1 ≤ L.limit) :
@@ -181,7 +181,7 @@ theorem rbb4 (X : Mem) :
     (step E (.bb4 (.mem L.sb L.so))).run X = .ok (.jump (.bb5 (.mem L.sb L.so)), X) := rfl
 
 
-/-- One pass of the inner loop `bzlib.c:544-554`: one byte written, in 4 or 5 blocks. -/
+/-- One pass of the inner loop `bzlib.c:714-724`: one byte written, in 4 or 5 blocks. -/
 theorem rbyte (h : LayOk E.glob m L) (z0 : ZSv) (r : Regs) (hav : 1 ≤ r.avail)
     (havl : r.avail < 2 ^ 32) (hlen : 1 ≤ r.len) (hlen' : r.len < 2 ^ 31)
     (hroom : L.oo + r.out.size + 1 ≤ L.limit) :
@@ -237,7 +237,7 @@ theorem write_zero (r : Regs) : r.write 0 = r := rfl
 theorem write_succ (r : Regs) (n : Nat) : (r.write 1).write n = r.write (n + 1) := by
   simp only [write_eq, emit_succ, emit_zero, Nat.sub_sub, Nat.add_comm 1 n]
 
-/-- The inner loop `bzlib.c:544-554`, `n` times: `Regs.write n`, in at most `5 * n` blocks. -/
+/-- The inner loop `bzlib.c:714-724`, `n` times: `Regs.write n`, in at most `5 * n` blocks. -/
 theorem rwrite_loop (h : LayOk E.glob m L) (z0 : ZSv) :
     ∀ n (r : Regs), n ≤ r.len → n ≤ r.avail → r.avail < 2 ^ 32 → r.len < 2 ^ 31 →
       L.oo + r.out.size + r.avail ≤ L.limit →

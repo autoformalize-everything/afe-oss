@@ -97,7 +97,7 @@ structure DSv where
   used : BitVec 32
   crc : BitVec 32
 
-/-- The fields of the `DState` that the plain loop writes (`bzlib.c:670-676`): `state_out_ch`,
+/-- The fields of the `DState` that the plain loop writes (`bzlib.c:761-801`): `state_out_ch`,
 `state_out_len`, `tPos`, `k0`, `nblock_used`, `calculatedBlockCRC`. -/
 def fastDs (d : DSv) : List (Nat × List Byte) :=
   [(12, [.val d.ch]), (16, encode 32 d.len), (60, encode 32 d.tpos), (64, encode 32 d.k0),
@@ -631,7 +631,7 @@ theorem np_of_buffer (h : LayOk glob m L) (hb : L.oo < L.limit) (n : Nat) :
     np L n = .mem L.ob ((L.oo + n : Nat) : Int) := by
   cases n <;> simp [np, h.b_ptr hb]
 
-/-- `next_out + 1` (`bzlib.c:550`, `bzlib.c:618`, `bzlib.c:628`). -/
+/-- `next_out + 1` (`bzlib.c:720`, `bzlib.c:769`). -/
 theorem gep_out (h : LayOk glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
     (ds zs : List (Nat × List Byte)) (out : List UInt8) :
     (gep (np L n) [1]).run (cur m L ds zs out) =
@@ -643,7 +643,7 @@ theorem gep_out (h : LayOk glob m L) (n : Nat) (hn : L.oo + n + 1 ≤ L.limit)
   simp
   omega
 
-/-- Append `x` to the output (`bzlib.c:547`, `bzlib.c:615`, `bzlib.c:626`). -/
+/-- Append `x` to the output (`bzlib.c:717`, `bzlib.c:766`). -/
 theorem store_out (h : LayOk glob m L) (out : List UInt8)
     (hn : L.oo + out.length < L.limit) (x : UInt8) (ds zs : List (Nat × List Byte)) :
     (store (Bits.ofBitVec x.toBitVec) (np L out.length) 1).run (cur m L ds zs out) =

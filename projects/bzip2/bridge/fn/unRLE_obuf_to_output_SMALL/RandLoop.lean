@@ -107,8 +107,8 @@ theorem goodR_ret {z0 : ZSv} {tt : Array UInt32} {nb A F : Nat} {r r1 : Regs} {b
     GoodR E m L z0 tt nb A (F + 1) r :=
   ⟨by rw [hO]; exact ha, p, hb, fun fuel => by rw [hpre, hO]⟩
 
-/-- From the top of the loop: the writes (`bzlib.c:544-554`), then the tests of `bzlib.c:557-561`
-and, for a new run, `bb85` (`bzlib.c:563-565`). -/
+/-- From the top of the loop: the writes (`bzlib.c:714-724`), then the tests of `bzlib.c:727-731`
+and, for a new run, `bb85` (`bzlib.c:733-735`). -/
 theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (bs : Nat) (hbs : bs ≤ 9)
@@ -198,7 +198,7 @@ theorem rhead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
         simp only [dR]
         rw [run_jump (rbb85 h bs hbs hbsv _ ht1 _ _ _ _ _ _ _ _ _)]
 
-/-- The randomised loop (`bzlib.c:542-587`) against `smallLoop`, by induction on its fuel. -/
+/-- The randomised loop (`bzlib.c:712-757`) against `smallLoop`, by induction on its fuel. -/
 theorem rand_loop (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
     (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 8 < 2 ^ 31)

@@ -1,7 +1,7 @@
 import fn.unRLE_obuf_to_output_SMALL.PlainWalk
 
 /-!
-# `unRLE_obuf_to_output_SMALL`: the randomised loop against `smallLoop`
+# `unRLE_obuf_to_output_SMALL`: the plain loop against `smallLoop`
 
 * `psl_ret`, `psl_pass`: one pass of the Oracle's `smallLoop`, by its cases.
 * `phead`: from the top of the loop (`bb515`), the writes, then `return False` on a full buffer
@@ -105,8 +105,8 @@ theorem goodF_ret {z0 : ZSv} {tt : Array UInt32} {nb A F : Nat} {r r1 : Regs} {b
     GoodF E m L z0 tt nb A (F + 1) r :=
   ⟨by rw [hO]; exact ha, p, hb, fun fuel => by rw [hpre, hO]⟩
 
-/-- From the top of the loop: the writes (`bzlib.c:544-554`), then the tests of `bzlib.c:557-561`
-and, for a new run, `bb596` (`bzlib.c:563-565`). -/
+/-- From the top of the loop: the writes (`bzlib.c:763-773`), then the tests of `bzlib.c:776-780`
+and, for a new run, `bb596` (`bzlib.c:782-784`). -/
 theorem phead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (bs : Nat) (hbs : bs ≤ 9)
@@ -196,7 +196,7 @@ theorem phead (h : LayOk E.glob m L) {nb : Nat} (hnb : nb + 8 < 2 ^ 31)
         simp only [dR]
         rw [run_jump (pbb596 h bs hbs hbsv _ ht1 _ _ _ _ _ _ _ _ _)]
 
-/-- The randomised loop (`bzlib.c:542-587`) against `smallLoop`, by induction on its fuel. -/
+/-- The plain loop (`bzlib.c:761-801`) against `smallLoop`, by induction on its fuel. -/
 theorem plain_loop (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
     (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 8 < 2 ^ 31)

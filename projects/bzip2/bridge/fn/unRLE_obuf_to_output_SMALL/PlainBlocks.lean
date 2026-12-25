@@ -1,16 +1,16 @@
 import fn.unRLE_obuf_to_output_SMALL.Plain
 
 /-!
-# `unRLE_obuf_to_output_SMALL`: the randomised branch, block by block
+# `unRLE_obuf_to_output_SMALL`: the plain branch, block by block
 
-One lemma per block of the randomised loop after its writes (`bzlib.c:557-586`), at the `DState`
-the proof gives it (`cur m L (fastDs d)`); generated from one template per kind of block:
+One lemma per block of the plain loop after its writes (`bzlib.c:776-800`), at the `DState` the
+proof gives it (`cur m L (fastDs d)`):
 
-* `BZ_GET_FAST` (`bzlib_private.h:444-449`): the bound check (`pbb596`, `pbb660`, `pbb720`,
-  `pbb780`, `pbb422`) and the read of `tt` (`pbb609`, `pbb669`, `pbb729`, `pbb788`, `pbb834`);
-* `BZ_RAND_UPD_MASK` (`bzlib_private.h:143-149`): the reload of `rNToGo` (`pbb134`, ...) and the
-  wrap of `rTPos` (`pbb147`, ...);
-* the decrement, the flip by `BZ_RAND_MASK` and `nblock_used++` (`pbb150`, ..., `pbb499`);
+* the tests of `nblock_used` (`pbb580`, `pbb588`);
+* `BZ_GET_SMALL` (`bzlib_private.h:475-479`): the bound check (`pbb596`, `pbb660`, `pbb720`,
+  `pbb780`) and, each in one lifted block with `nblock_used++` and what follows it, the call of
+  `BZ2_indexIntoF` with the read of `ll16` and `ll4` (`pbb609`, `pbb669`, `pbb729`, `pbb788`,
+  `pbb834`);
 * the comparisons with `k0` (`pbb652`, ...) and `s->k0 = k1` (`pbb657`, ...).
 -/
 
@@ -21,7 +21,7 @@ open Bzip2.Bridge Bzip2.Oracle Bzip2.Oracle.Decompress.Block Bzip2.Oracle.Stream
 section blocks
 variable {E : Env} {m : Mem} {L : Lay}
 
-/-- `if (s->nblock_used == s->save_nblock+1) return False;` (`bzlib.c:557`). -/
+/-- `if (s->nblock_used == s->save_nblock+1) return False;` (`bzlib.c:776`). -/
 theorem pbb580 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
@@ -37,7 +37,7 @@ theorem pbb580 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     ofNat_add_one32, bv_beq u (nb + 1) (by omega) (by omega)]
   split <;> rfl
 
-/-- `if (s->nblock_used > s->save_nblock+1) return True;` (`bzlib.c:560-561`). -/
+/-- `if (s->nblock_used > s->save_nblock+1) return True;` (`bzlib.c:779-780`). -/
 theorem pbb588 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
     (u : Nat) (hu : u < 2 ^ 31) (d : DSv) (hd : d.used = BitVec.ofNat 32 u) (zs : List (Nat × List
@@ -54,7 +54,7 @@ theorem pbb588 (h : LayOk E.glob m L) (nb : Nat) (hnb : nb + 1 < 2 ^ 31)
   split <;> rfl
 
 /-- `s->state_out_len = 1; s->state_out_ch = s->k0;` and the bound check of the first
-`BZ_GET_FAST` (`bzlib.c:563-565`). -/
+`BZ_GET_SMALL` (`bzlib.c:782-784`). -/
 theorem pbb596 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (ch : BitVec 8) (k0 : UInt8)
@@ -180,7 +180,7 @@ theorem pbb777 (h : LayOk E.glob m L) (b : UInt8) (ch : BitVec 8)
     store_k0_f h]
   rfl
 
-/-- The bound check of the fourth `BZ_GET_FAST` (`bzlib.c:582`). -/
+/-- The bound check of the fourth `BZ_GET_SMALL` (`bzlib.c:798`). -/
 theorem pbb780 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs)) (t : Nat)
     (ht : t < 100000 * bs) (ch : BitVec 8) (len rn rt k0 used crc : BitVec 32)
@@ -195,10 +195,10 @@ theorem pbb780 (h : LayOk E.glob m L) (bs : Nat) (hbs : bs ≤ 9)
     ule_bs bs t hbs ht, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-/-! ### `bb788`-`bb499`: the count and the next `k0` -/
+/-! ### The walk blocks `bb609`, `bb669`, `bb729`, and the count and the next `k0` -/
 
 /-- `BZ_GET_SMALL(k1); s->nblock_used++;` and the test for the end of the block
-(`bzlib.c:781-782`), from `bb609`. -/
+(`bzlib.c:784-785`), from `bb609`. -/
 theorem pbb609 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
@@ -244,7 +244,7 @@ theorem pbb609 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0
   split <;> rfl
 
 /-- `BZ_GET_SMALL(k1); s->nblock_used++;` and the test for the end of the block
-(`bzlib.c:781-782`), from `bb669`. -/
+(`bzlib.c:784-785`), from `bb669`. -/
 theorem pbb669 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
@@ -290,7 +290,7 @@ theorem pbb669 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0
   split <;> rfl
 
 /-- `BZ_GET_SMALL(k1); s->nblock_used++;` and the test for the end of the block
-(`bzlib.c:781-782`), from `bb729`. -/
+(`bzlib.c:784-785`), from `bb729`. -/
 theorem pbb729 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31)
     (hnbv : readBytes L.os.bytes (L.so + 64080) 4 = encode 32 (BitVec.ofNat 32 nb))
@@ -336,7 +336,7 @@ theorem pbb729 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0
   split <;> rfl
 
 /-- The count: `BZ_GET_SMALL(k1); s->nblock_used++; s->state_out_len = ((Int32)k1) + 4;` and the
-bound check of the next `BZ_GET_SMALL` (`bzlib.c:796-798`), from `bb788`. -/
+bound check of the next `BZ_GET_SMALL` (`bzlib.c:798-800`), from `bb788`. -/
 theorem pbb788 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (bs : Nat) (hbs : bs ≤ 9)
     (hbsv : readBytes L.os.bytes (L.so + 40) 4 = encode 32 (BitVec.ofNat 32 bs))
@@ -387,7 +387,7 @@ theorem pbb788 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0
     ule_bs bs (tt[t]! >>> 8).toNat hbs (by omega), Bool.false_eq_true, ↓reduceIte]
   rfl
 
-/-- `BZ_GET_SMALL(s->k0); s->nblock_used++;` (`bzlib.c:799`), from `bb834`, back to the top. -/
+/-- `BZ_GET_SMALL(s->k0); s->nblock_used++;` (`bzlib.c:800`), from `bb834`, back to the top. -/
 theorem pbb834 (hix : IndexIntoF E) (h : LayOk E.glob m L) (hs : StackRoom E m 0)
     {tt : Array UInt32} {nb : Nat} {c : Nat → Nat} (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20)
     (t u : Nat) (ht : t < nb) (hu : u + 1 < 2 ^ 31) (ch : BitVec 8) (len rn rt k0 crc : BitVec 32)

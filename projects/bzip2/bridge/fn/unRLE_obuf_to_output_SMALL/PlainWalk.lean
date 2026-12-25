@@ -4,11 +4,11 @@ import fn.unRLE_obuf_to_output_SMALL.PlainBlocks
 # `unRLE_obuf_to_output_SMALL`: the plain branch, the steps of the walk
 
 * `pnext`: `Walk.next` of a block that is not randomised.
-* `pwalk_bb609`, ...: each `BZ_GET_SMALL; s->nblock_used++;` (`bzlib.c:781-799`) is one block,
+* `pwalk_bb609`, ...: each `BZ_GET_SMALL; s->nblock_used++;` (`bzlib.c:784-800`) is one block,
   the Oracle's `Walk.next`.
-* `pgrp_bb609`, `pgrp_bb669`, `pgrp_bb729`: with the tests that follow (`bzlib.c:782-793`), the
+* `pgrp_bb609`, `pgrp_bb669`, `pgrp_bb729`: with the tests that follow (`bzlib.c:785-796`), the
   three ways `smallLoop` goes on after each of the first three bytes of a run.
-* `pgrp4`: the count and the next `k0` (`bzlib.c:795-799`).
+* `pgrp4`: the count and the next `k0` (`bzlib.c:798-800`).
 -/
 
 namespace Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL
@@ -94,7 +94,7 @@ theorem pwalk_bb729 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
   rw [run_jump (pbb729 hix h hs htt h20 hnb hnbv t u ht hu _ _ _ _ _ _ _ _)]
 
 /-- The fourth `BZ_GET_SMALL`, `nblock_used++`, the count
-`s->state_out_len = ((Int32)k1) + 4` and the bound check of the fifth (`bzlib.c:796-798`),
+`s->state_out_len = ((Int32)k1) + 4` and the bound check of the fifth (`bzlib.c:798-800`),
 from `bb788` to `bb834`. -/
 theorem pwalk_bb788 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -117,7 +117,7 @@ theorem pwalk_bb788 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
   exact ⟨1, by norm_num, fun fuel =>
     run_jump (pbb788 hix h hs htt h20 bs hbs hbsv hnbs t u ht hu _ _ _ _ _ _ _ _)⟩
 
-/-- The fifth `BZ_GET_SMALL` into `k0` and `nblock_used++` (`bzlib.c:799`), from `bb834` back
+/-- The fifth `BZ_GET_SMALL` into `k0` and `nblock_used++` (`bzlib.c:800`), from `bb834` back
 to the top of the loop. -/
 theorem pwalk_bb834 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -138,7 +138,7 @@ theorem pwalk_bb834 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
   exact ⟨1, by norm_num, fun fuel =>
     run_jump (pbb834 hix h hs htt h20 t u ht hu _ _ _ _ _ _ _ _)⟩
 
-/-- One new byte of the run from `bb609` (`bzlib.c:563-568`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb609` (`bzlib.c:782-786`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem pgrp_bb609 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -182,7 +182,7 @@ theorem pgrp_bb609 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (pbb660 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb669` (`bzlib.c:570-574`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb669` (`bzlib.c:788-791`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem pgrp_bb669 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -226,7 +226,7 @@ theorem pgrp_bb669 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (pbb720 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb729` (`bzlib.c:576-580`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb729` (`bzlib.c:793-796`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem pgrp_bb729 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -270,7 +270,7 @@ theorem pgrp_bb729 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (pbb780 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- The count and the next `k0` (`bzlib.c:582-586`): `smallLoop`'s last two `Walk.next`. -/
+/-- The count and the next `k0` (`bzlib.c:798-800`): `smallLoop`'s last two `Walk.next`. -/
 theorem pgrp4 (h : LayOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
     (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)

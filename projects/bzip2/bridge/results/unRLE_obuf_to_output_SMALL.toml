@@ -1,8 +1,124 @@
 function = "unRLE_obuf_to_output_SMALL"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L2"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL.unRLE_obuf_to_output_SMALL_refines",
+  "Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL.unRLE_obuf_to_output_SMALL_safe",
+  "Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL.entry_spec",
+  "Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL.unRLE_obuf_to_output_SMALL_stack",
+]
+oracle = "Bzip2.Oracle.Stream.Decompress.Output.run"
+preconditions = [
+  "Any Env E whose E.call 'BZ2_indexIntoF' meets IndexIntoF E (Walk.lean:34). Take any memory X with StackRoom E X 0, a 32-bit indx, and 257 32-bit words c 0 .. c 256 at a 4-aligned offset of a live object (in bounds), with c 0 <= indx < c 256 as signed integers. Then the call returns some r < 256 as a fully defined i32, with c r <= indx < c (r + 1) signed, and leaves X unchanged. The C binary search keeps exactly this invariant (bzlib.c:687-698). This is the only hypothesis on E.call.",
+  "In memory m the layout L names the objects at the given IDs and their byte offsets. s points to offset so, a multiple of 8, in a live writable object sb with at least so + 64084 bytes (DState through save_nblock).",
+  "s->strm at so points to offset zo, a multiple of 8, in a live writable object zb with at least zo + 44 bytes (bz_stream through total_out_hi32).",
+  "The stream holds the original pointer value L.nextOut at zo + 24, avail_out A < 2^32 at zo + 32, and arbitrary 32-bit total_out_lo32 and total_out_hi32 values lo and hi at zo + 36 and zo + 40.",
+  "L.limit = oo + A. When A > 0, L.nextOut points to offset oo in a live writable object ob of at least L.limit bytes. Initial output bytes are unrestricted. At A = 0 the output range is empty and L.nextOut can be any pointer value.",
+  "s->ll16 at so + 3160 points to offset lo, a multiple of 2, in a live object lb with at least lo + 2 * o.nblock bytes. s->ll4 at so + 3168 points to offset qo in a live object qb with at least qo + (o.nblock + 1) / 2 bytes. Neither needs to be writable.",
+  "The small-mode tables hold the Oracle's o.tt (LL, Layout.lean:299). There is a function c such that: for j <= 256 the 32-bit word at so + 1096 + 4 * j (cftab[j]) is c j; c is nondecreasing and c 256 <= o.nblock. Every entry i < o.nblock lies in the bucket of its byte: c (tt[i] & 0xff) <= i < c ((tt[i] & 0xff) + 1). Its link tt[i] >> 8 is below o.nblock. The 16-bit ll16[i] holds the low 16 bits of the link. Nibble i % 2 of the byte ll4[i / 2] holds bits 16..19 of the link, with all four bits defined. The other nibble of that byte may be undefined: for an odd nblock the high nibble of the last byte stays as malloc gave it.",
+  "The byte ranges sb[so, so + 64084), zb[zo + 24, zo + 44) and ob[oo, L.limit) are pairwise disjoint. ll16's first o.nblock entries lb[lo, lo + 2 * o.nblock) and ll4's qb[qo, qo + (o.nblock + 1) / 2) are each disjoint from those three. The two tables may overlap each other, and all ranges may share allocation IDs. See Apart, LayOk and LL in Layout.lean.",
+  "For the Oracle Output.State o, bytes 12 and 20 of the DState (offsets from so) hold o.stateOutCh and the 0/1 encoding of o.randomised. The 32-bit fields at 16, 60, 64, 1092, 3184 and 64080 hold, in order, o.stateOutLen, o.walk.tPos, o.k0 widened to 32 bits, o.walk.used, o.crc and o.nblock. In a randomised block the 32-bit fields at 24 and 28 also hold o.walk.rand.rNToGo and o.walk.rand.rTPos.",
+  "The 32-bit blockSize100k at so + 40 holds a natural number bs <= 9 with o.nblock <= 100000 * bs.",
+  "o.nblock + 8 < 2^31, o.walk.tPos < o.nblock, o.walk.used <= o.nblock + 2, o.stateOutLen < 2^31. In a randomised block o.walk.rand.rNToGo < 2^31 and o.walk.rand.rTPos < 512.",
+  "E.glob 'BZ2_crc32Table' points to offset co, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 1024 bytes there hold the 256 32-bit little-endian entries of Bzip2.Oracle.Crc.table.",
+  "In a randomised block E.glob 'BZ2_rNums' points to offset ro, a multiple of 4, of a live object distinct from sb and zb and, when A > 0, from ob. The 2048 bytes there hold the 512 32-bit little-endian entries of Bzip2.Oracle.Decompress.Block.Rand.rNums.",
+  "Only entry_spec requires fuel >= fuelBound = 2^40. Its Pre requires a single pointer argument s, and some layout and values that satisfy the hypotheses above (Hyps, Proof.lean:67). The refinement and safety theorems supply enough fuel themselves.",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0. The lifted code makes no alloca, and its one callee needs no stack either. Every theorem takes this as a hypothesis. Under E.CallsFit [(\"BZ2_indexIntoF\", 0)], unRLE_obuf_to_output_SMALL_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:705-804: 63 blocks, bridge/fn/unRLE_obuf_to_output_SMALL/Lifted.lean."
+terminates = true
+blocked = """
+L3: the one hypothesis on a callee, IndexIntoF E (Walk.lean:34), is stated in this directory. It
+is not Fn.BZ2_indexIntoF.Spec E (E.call "BZ2_indexIntoF") because bridge/fn/BZ2_indexIntoF/ has
+no Spec.lean: it has only Example, Lifted, Proof and Stack. Its record is L1, with theorems
+_safe, _returns and _stack and no statement of what the result is (results/BZ2_indexIntoF.toml).
+trial/oracle-map.tsv:12 gives it no Oracle function, so its L1 is enough for this function's L3
+(CONTRACT.md section 8). It still needs a Spec that gives the bucket invariant, and
+bridge/AGENTS.md ("If g has no Spec yet ... report it as the blocker, do not write the spec
+yourself") makes that the BZ2_indexIntoF task's work. Once that Spec exists, derive IndexIntoF E
+from it and list BZ2_indexIntoF in uses.
+L4, beyond L3: proofs/ has no theorem that relates Output.run to Bzip2.Spec, as
+results/unRLE_obuf_to_output_FAST.toml already records. StreamInvariance/Output.lean run_spec and
+StreamInvariance/Single.lean output_pass target the Oracle, not Bzip2.Spec."""
+notes = '''
+The 63 lifted blocks implement `bzlib.c:705-804`. The only call is BZ2_indexIntoF, through
+BZ_GET_SMALL (`bzlib_private.h:475-479`) at each step of the walk. The hypothesis on it is
+IndexIntoF E (see blocked).
+
+Proof.lean proves the following under Hyps E.glob m L o A lo hi and IndexIntoF E. The lifted run
+on s = .mem L.sb L.so returns 1 exactly when (Output.run true o A).corrupt, and 0 otherwise. It
+leaves exactly after m L o A lo hi. Excluding undefined behaviour and running out of fuel, there
+is a k <= 2^40 for which this holds at every fuel + k. Both loops need at most
+5 * A + 40 * o.nblock + 121 blocks (rand_refines, plain_refines). Both loops, randomised
+(`bzlib.c:710-757`) and plain (`bzlib.c:759-803`), are the Oracle's smallLoop, and
+Output.run true takes smallLoop whatever o.randomised is.
+
+The C keeps all state in s. So after stores the fields of (run true o A).state that dS lists,
+with the two mask fields only for randomised blocks. It advances next_out and the two-word
+total_out (with carry) by the bytes reported, and stores the new avail_out. Fits proves
+(run true o A).bytes.size + (run true o A).avail = A. The safety theorem follows from the
+refinement. The corrupt result comes from the test nblock_used > save_nblock + 1
+(`bzlib.c:730-731`, `bzlib.c:779-780`), the same test as smallLoop's.
+
+The abstraction (LL in Layout.lean) maps (cftab, ll16, ll4) to o.tt, as trial/oracle-map.tsv:34
+asks. Walk.lean proves one step of BZ_GET_SMALL against the Oracle's step, which reads tt[tPos]
+(Walk.next, oracle/Bzip2/Oracle/Decompress/Block.lean:104-110):
+* The byte. The C computes BZ2_indexIntoF(tPos, cftab), which by IndexIntoF is a bucket r with
+  cftab[r] <= tPos < cftab[r + 1]. In a nondecreasing table that bucket is unique (bucket_eq),
+  so it is tt[tPos] & 0xff.
+* The link. GET_LL(tPos) = ll16[tPos] | GET_LL4(tPos) << 16 (`bzlib_private.h:464-473`). The
+  semantics reads the ll4 byte with its mask of defined bits, and the shift ((i << 2) & 4)
+  selects the nibble that Nibble says is defined. nib_and and link_eq (bv_decide) show that the
+  result is tt[tPos] >> 8, as a fully defined 32-bit value.
+* The guard. The test tPos >= 100000 * blockSize100k (`bzlib_private.h:477`) never fires,
+  because the links stay below nblock <= 100000 * bs.
+
+The Oracle's tt in small mode. Output.State documents tt as "`tt`; `ll16` and `ll4` in small
+mode" (oracle/Bzip2/Oracle/Stream/Decompress/Output.lean:60-62). The Oracle's block decoder
+builds the fast-mode tt and starts the walk at tt[origPtr] >> 8
+(oracle/Bzip2/Oracle/Decompress/Block.lean:160). Small mode builds different links.
+`decompress.c:532-551` sets T from the cftab slots and reverses the pointers from origPtr. The
+walk then starts at tPos = origPtr (`decompress.c:553`), and each byte comes from cftab, not from
+the table (`decompress.c:557`, `decompress.c:560`). So this theorem holds for any Output.State o
+whose tt the small-mode tables encode in the way LL says. A small-mode caller must supply the o
+whose tt holds the small-mode links, with each entry's byte given by its cftab bucket. That this
+walk yields the same bytes as the fast-mode one is a property of the decoder, not of this
+function (see followups).
+
+Most of Layout.lean, Fields.lean, Mem.lean, Values.lean, Rand*.lean and Plain*.lean is adapted
+from fn/unRLE_obuf_to_output_FAST. The DState layout is the same, except that tt at 3152 is
+replaced by ll16 at 3160 and ll4 at 3168. cur_tb keeps the first nblock entries of both tables
+(TableView), since the function never writes them. In the plain branch each call of
+BZ2_indexIntoF shares a lifted block with nblock_used++ and the test after it (PlainBlocks.lean
+pbb609 ... pbb834). RandLoop.lean and PlainLoop.lean prove the two loops by induction on
+smallLoop's fuel (GoodR, GoodF).
+
+entry_spec proves Spec E (entry E fuel) at sufficient fuel, under IndexIntoF E. Post gives Fits,
+the byte result and the exact memory, for every interpretation that satisfies Pre. A caller can
+assume Spec E (E.call "unRLE_obuf_to_output_SMALL") from a memory with StackRoom E m 0.
+
+Example.lean runs a one-byte block 'x' from the state the decoder leaves after its first
+BZ_GET_SMALL, with the lifted BZ2_indexIntoF as the callee. Its #guards check that the run
+returns 0, writes 'x', and leaves avail_out 9, total_out_lo32 1 and nblock_used 2. The stack
+bound 0 is reached with E.stack = 0 (room, fits, no_stop).
+
+Why callers can meet Hyps
+
+* BZ2_bzDecompress calls this function when s->smallDecompress is set (`bzlib.c:820-821`), and
+  BZ2_bzDecompressInit sets that from its small argument (`bzlib.c:520`). The decoder allocates
+  ll16 as 100000 * blockSize100k UInt16s and ll4 as (1 + 100000 * blockSize100k) >> 1 bytes
+  (`decompress.c:211-215`).
+* The decoder rejects cftab entries outside [0, nblock] and descending ones
+  (`decompress.c:507-522`). It first fills ll16[i] with the bytes (`decompress.c:408-411`,
+  `decompress.c:484-485`), then overwrites ll16 and ll4 with the links
+  (`decompress.c:532-551`). SET_LL4 writes one nibble of each ll4 byte
+  (`bzlib_private.h:458-462`).
+* The other DState, stream, CRC and randomisation hypotheses are those of
+  unRLE_obuf_to_output_FAST's record, with the same justification.
+'''
+followups = [
+  "Give BZ2_indexIntoF a Spec.lean whose Spec implies IndexIntoF (Walk.lean:34): for a table c with c 0 <= indx < c 256 (signed), the result r < 256 satisfies c r <= indx < c (r + 1), and the memory is unchanged. Then replace the hypothesis hix by Fn.BZ2_indexIntoF.Spec E (E.call \"BZ2_indexIntoF\") for L3.",
+  "Mem.lean, Fields.lean, much of Layout.lean (Apart, cur, cur_store, the field read lemmas) and Values.lean duplicate fn/unRLE_obuf_to_output_FAST. Move them into bridge/Bzip2/Bridge/Proofs so that both functions share them. The new lemmas for 16-bit loads and for nibble reads with masks of defined bits belong there too: decode_encode16, load_ll16, load_ll4, Nibble, nib_and and link_eq.",
+  "Relate the small-mode tables to the Oracle's block decoder: either have the Oracle expose a small-mode Output.State built from origPtr and the pointer reversal (`decompress.c:532-553`), or prove in proofs/ that its walk yields the same bytes as the fast-mode tt. Then BZ2_decompress in small mode can meet LL.",
+  "Prove fuel monotonicity so that Library.link can meet entry_spec's Spec (bridge/AGENTS.md:173-175).",
+]

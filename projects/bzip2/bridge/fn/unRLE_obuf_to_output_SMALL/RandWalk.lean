@@ -5,11 +5,11 @@ import fn.unRLE_obuf_to_output_SMALL.RandBlocks
 
 * `next_r1`-`next_r3`: `Walk.next` of a randomised block, by the three cases of
   `BZ_RAND_UPD_MASK` (`bzlib_private.h:143-149`).
-* `walk_bb98`, ...: the blocks of one `BZ_GET_FAST; BZ_RAND_UPD_MASK; k1 ^= BZ_RAND_MASK;
-  s->nblock_used++;` (`bzlib.c:565-566`) are the Oracle's `Walk.next`.
-* `grp_bb98`, `grp_bb189`, `grp_bb280`: with the tests that follow (`bzlib.c:567-568`), the three
+* `walk_bb98`, ...: the blocks of one `BZ_GET_SMALL; BZ_RAND_UPD_MASK; k1 ^= BZ_RAND_MASK;
+  s->nblock_used++;` (`bzlib.c:735-736`) are the Oracle's `Walk.next`.
+* `grp_bb98`, `grp_bb189`, `grp_bb280`: with the tests that follow (`bzlib.c:737-738`), the three
   ways `smallLoop` goes on after each of the first three bytes of a run.
-* `grp4`: the count and the next `k0` (`bzlib.c:582-586`).
+* `grp4`: the count and the next `k0` (`bzlib.c:752-756`).
 -/
 
 namespace Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL
@@ -59,7 +59,7 @@ theorem next_bounds (tt : Array UInt32) (v : Walk) (hx : v.rand.rNToGo < 2 ^ 31)
 section walk
 variable {E : Env} {m : Mem} {L : Lay}
 
-/-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb98`: the Oracle's
+/-- `BZ_GET_SMALL`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb98`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -113,7 +113,7 @@ theorem walk_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb150 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
-/-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb189`: the Oracle's
+/-- `BZ_GET_SMALL`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb189`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -167,7 +167,7 @@ theorem walk_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb241 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
-/-- `BZ_GET_FAST`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb280`: the Oracle's
+/-- `BZ_GET_SMALL`, `BZ_RAND_UPD_MASK`, the flip and `nblock_used++` from `bb280`: the Oracle's
 `Walk.next`, in 2 to 4 blocks. -/
 theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -221,7 +221,7 @@ theorem walk_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb332 h nb hnb hnbv _ (x) u (by omega) hx hu _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb98` (`bzlib.c:563-568`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb98` (`bzlib.c:733-738`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -266,7 +266,7 @@ theorem grp_bb98 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UIn
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (rbb180 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb189` (`bzlib.c:570-574`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb189` (`bzlib.c:740-744`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -311,7 +311,7 @@ theorem grp_bb189 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (rbb271 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- One new byte of the run from `bb280` (`bzlib.c:576-580`): the Oracle's step `smallLoop` takes
+/-- One new byte of the run from `bb280` (`bzlib.c:746-750`): the Oracle's step `smallLoop` takes
 after its `Walk.next`. -/
 theorem grp_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -356,8 +356,8 @@ theorem grp_bb280 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UI
     · simp only [c2, Bool.false_eq_true, ↓reduceIte]
       rw [run_jump (rbb362 h bs hbs hbsv w.tPos (by omega) _ _ _ _ _ _ _ _ _)]
 
-/-- The fourth `BZ_GET_FAST` with its mask, the count `s->state_out_len = ((Int32)k1) + 4` and the
-bound check of the fifth (`bzlib.c:582-585`), from `bb370` to `bb447`. -/
+/-- The fourth `BZ_GET_SMALL` with its mask, the count `s->state_out_len = ((Int32)k1) + 4` and the
+bound check of the fifth (`bzlib.c:752-755`), from `bb370` to `bb447`. -/
 theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
     (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)
@@ -414,7 +414,7 @@ theorem walk_bb370 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     rw [run_jump (rbb422 h bs hbs hbsv (tt[t]! >>> 8).toNat (by omega) _ x u (by omega) hx hu
       _ _ _ _ _ _ _)]
 
-/-- The fifth `BZ_GET_FAST` into `k0`, its mask and `nblock_used++` (`bzlib.c:585-586`), from
+/-- The fifth `BZ_GET_SMALL` into `k0`, its mask and `nblock_used++` (`bzlib.c:755-756`), from
 `bb447` back to the top of the loop. -/
 theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
@@ -466,7 +466,7 @@ theorem walk_bb447 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array U
     simp only [c0, Bool.false_eq_true, ↓reduceIte]
     rw [run_jump (rbb499 h _ x u (by omega) hx hu _ _ _ _ _ _ _)]
 
-/-- The count and the next `k0` (`bzlib.c:582-586`): `smallLoop`'s last two `Walk.next`. -/
+/-- The count and the next `k0` (`bzlib.c:752-756`): `smallLoop`'s last two `Walk.next`. -/
 theorem grp4 (h : LayOk E.glob m L) (hr : RandOk E.glob m L) {tt : Array UInt32} {nb : Nat}
     (hix : IndexIntoF E) (hs : StackRoom E m 0) {c : Nat → Nat}
     (htt : LL L tt nb c) (h20 : nb ≤ 2 ^ 20) (hnb : nb + 1 < 2 ^ 31) (bs : Nat) (hbs : bs ≤ 9)

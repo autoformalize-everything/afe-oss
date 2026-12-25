@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/run-checks.sh: check-task.sh, verify.sh and objects/build.sh must accept good input and
 # reject each of the errors below. Runs in the afe-bzip2-amd64 image, not as root (some cases take
-# permissions away), on a scratch copy with two targets (myfeof, L0; bz_config_ok, none), so it
+# permissions away), on a scratch copy with mmed3 (L2), myfeof (L0) and bz_config_ok (none), so it
 # changes nothing here. Exit 1 if any case fails.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,8 +10,13 @@ mkdir -p "$tmp/base/amd64" "$tmp/base/trial"
 cp -r "$here/../upstream" "$here/../oracle" "$tmp/base/"
 (cd "$here" && tar cf - --exclude=./.lake --exclude=./vendor --exclude=./objects/build --exclude=./fn .) \
   | tar xf - -C "$tmp/base/amd64"
-mkdir "$tmp/base/amd64/fn"; cp -r "$here/fn/myfeof" "$tmp/base/amd64/fn/"
-awk -F'\t' 'NR == 1 || $2 == "myfeof" || $2 == "bz_config_ok"' "$here/../trial/targets.tsv" > "$tmp/base/trial/targets.tsv"
+mkdir "$tmp/base/amd64/fn"; cp -r "$here/fn/myfeof" "$here/fn/mmed3" "$tmp/base/amd64/fn/"
+awk -F'\t' 'NR == 1 || $2 == "mmed3" || $2 == "myfeof" || $2 == "bz_config_ok"' "$here/../trial/targets.tsv" > "$tmp/base/trial/targets.tsv"
+
+cp "$here/../trial/oracle-map.tsv" "$tmp/base/trial/"
+# Share the setup cost. Each test still builds its own fn modules from source.
+(cd "$tmp/base/amd64" && scripts/use-image-packages.sh && lake build Bzip2Amd64) \
+  > "$tmp/setup.log" 2>&1 || { tail "$tmp/setup.log"; exit 1; }
 
 # try NAME pass|fail PATTERN SETUP COMMAND: in a fresh copy, SETUP then COMMAND must pass or fail,
 # and its output must match PATTERN (so that it fails for the intended reason).
@@ -30,7 +35,7 @@ false_none='rm -r fn/myfeof; sed "s/bz_config_ok/myfeof/" results/bz_config_ok.t
 broken() { echo "mkdir bin; printf '#!/bin/sh\nexit 1\n' > bin/$1; chmod +x bin/$1"; }
 slot() { while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done; }
 
-try verify-good pass '2 functions, 0 failing' : './verify.sh -j 2' & slot
+try verify-good pass '3 functions, 0 failing' : './verify.sh -j 2' & slot
 try verify-type-error fail 'FAIL: lake build' "$type" './verify.sh -j 2' & slot
 # A build failure that no function's check sees must still fail the whole.
 try verify-stray-module fail 'FAIL: lake build' 'mkdir fn/stray; echo "theorem wrong : 1 = 2 := rfl" > fn/stray/X.lean' './verify.sh -j 2' & slot
@@ -53,6 +58,16 @@ try L0-good pass 'myfeof: ok \(L0\)' : './check-task.sh myfeof' & slot
 try L0-edited-byte fail 'does not match the object' 'sed -i "0,/0x53\]/s//0x55]/" fn/myfeof/Code.lean' './check-task.sh myfeof' & slot
 try L0-axiom fail 'axiom cheat' 'echo "axiom cheat : False" > fn/myfeof/X.lean' './check-task.sh myfeof' & slot
 try L0-claims-L2 fail 'level L2' 'sed -i s/L0/L2/ results/myfeof.toml' './check-task.sh myfeof' & slot
+# Use a genuine L2 theorem on the wrong listing, then a
+# genuine theorem on the right listing whose conclusion is just the L0 certificate.
+wrong='sed -i -e s/L0/L1/ -e s/myfeof.ok/mmed3.correct/ results/myfeof.toml
+echo "terminates = true" >> results/myfeof.toml
+echo "import fn.mmed3.Proof" > fn/myfeof/Proof.lean'
+try L1-other-listing fail 'CallOk must use Bzip2Amd64.Fn.myfeof.lines' "$wrong" './check-task.sh myfeof' & slot
+try L1-no-contract fail 'does not state CallOk' 'sed -i "s/L2/L1/;s/mmed3.correct/mmed3.ok/" results/mmed3.toml' './check-task.sh mmed3' & slot
+try L1-good pass 'mmed3: ok \(L1\)' 'sed -i s/L2/L1/ results/mmed3.toml' './check-task.sh mmed3' & slot
+try L2-wrong-oracle fail 'postcondition must apply' 'sed -i s/MainSort.med3/MainSort.gt/ results/mmed3.toml' './check-task.sh mmed3' & slot
+try L3-callee-below-level fail 'callee myfeof below required level' 'sed -i "s/L2/L3/;s/^uses = .*/uses = [\"myfeof\"]/" results/mmed3.toml' './check-task.sh mmed3' & slot
 src='the C sources differ'
 edit='echo "/* changed */" >> ../upstream'
 try source-changed fail "$src" "$edit/bzlib.c" './check-task.sh myfeof' & slot

@@ -71,7 +71,7 @@ theorem magic4_needInput (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PS
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .magic4)).run m =
         (Step.run (step E) fuel (exitBlock L x 0)).run m') ∧
       Frame (Own L s) m m' ∧
-      Post L g ((armF .magic4).run.run s).1 ((armF .magic4).run.run s).2
+      Post .magic4 L g ((armF .magic4).run.run s).1 ((armF .magic4).run.run s).2
         (exitBlock L x 0) m' := by
   obtain ⟨k, hk, m', hf, run⟩ := magic4_bits E L g x s m hi hr
   refine ⟨k, hk, m', ?_, hf.frame.mono (scratch_own L s), ?_⟩

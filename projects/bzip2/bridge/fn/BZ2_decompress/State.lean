@@ -31,6 +31,10 @@ symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`
 - `streamEnd`: the exit with 4, the stored combined CRC and `s->state = BZ_X_IDLE`;
 - another return: only `l = exitBlock L x' (retCode e)`.
 
+On a continuing result it also carries `currBlockNo`: the value is unchanged except after
+`blkhdr6`, which increments it (`decompress.c:237`). The `inUse16` array has 16 entries at every
+label. During the RUNA/RUNB loop, `N` is a power of two; `runDigit_bounds` preserves its bound.
+
 `ArmSpec` takes `StackRoom E m 0`, `Callees E` (the specs of `makeMaps_d`,
 `BZ2_hbCreateDecodeTables`, `BZ2_indexIntoF`, `default_bzalloc` and the `fprintf` contract),
 and `ArmEnv`.
@@ -426,6 +430,7 @@ structure InvCommon (pc : Pc) (s : PState) : Prop where
   inEnd_le : s.inEnd ≤ s.inp.size
   avail : s.inEnd - s.pos < 2 ^ 32
   bsLive : s.bsLive < 32
+  inUse16_size : s.inUse16.size = 16
   level : 4 ≤ idx pc → 1 ≤ s.blockSize100k ∧ s.blockSize100k ≤ 9
   noArrays : idx pc ≤ 3 → s.hasTt = false ∧ s.hasLl16 = false ∧ s.hasLl4 = false
   arrays : 4 ≤ idx pc → s.hasTt = !s.small ∧ s.hasLl16 = s.small ∧ s.hasLl4 = s.small
@@ -448,7 +453,27 @@ structure InvCommon (pc : Pc) (s : PState) : Prop where
   row : 24 ≤ idx pc → idx pc ≤ 25 → s.i < s.usedBytes.size + 2 ∧ s.row.size = s.i ∧
     (∀ k < s.i, 1 ≤ s.row[k]!.toNat ∧ s.row[k]!.toNat ≤ 20) ∧ 1 ≤ s.curr ∧ s.curr ≤ 20
   symbols : 26 ≤ idx pc → idx pc ≤ 31 → SymInv s
-  run : idx pc = 28 ∨ idx pc = 29 → 1 ≤ s.N ∧ s.N ≤ 2 ^ 21 ∧ 0 ≤ s.es ∧ s.es ≤ 2 * s.N
+  run : idx pc = 28 ∨ idx pc = 29 →
+    (∃ k, 1 ≤ k ∧ k ≤ 21 ∧ s.N = 2 ^ k) ∧ 0 ≤ s.es ∧ s.es ≤ 2 * s.N
+
+/-- A successful `runDigit` (`decompress.c:392-400`) preserves the run bounds. The check for
+`N ≥ 2^21` handles the last power of two before the multiplication. -/
+theorem runDigit_bounds (N : Nat) (es : Int) (sym : Nat)
+    (hN : ∃ k, 1 ≤ k ∧ k ≤ 21 ∧ N = 2 ^ k)
+    (hcheck : N < 2 ^ 21) (hes : 0 ≤ es ∧ es ≤ 2 * N) (hsym : sym < 2) :
+    (∃ k, 1 ≤ k ∧ k ≤ 21 ∧ N * 2 = 2 ^ k) ∧
+      0 ≤ es + ((sym + 1) * N : Nat) ∧
+      es + ((sym + 1) * N : Nat) ≤ 2 * (N * 2) := by
+  obtain ⟨k, hk, hk21, rfl⟩ := hN
+  have hklt : k < 21 := by
+    by_contra h
+    have : k = 21 := by omega
+    subst k
+    omega
+  constructor
+  · refine ⟨k + 1, by omega, by omega, ?_⟩
+    simp [pow_succ, Nat.mul_comm]
+  · interval_cases sym <;> omega
 
 /-- After the final symbol there is no next code to read. -/
 inductive Phase where
@@ -908,17 +933,24 @@ theorem AtFinish.topOfLoop {L g s l m} (h : AtFinish L g s l m) :
   simp only [e, BEq.rfl, ↓reduceIte]
 
 /-- Where the run of an arm ends: `l` and `m'`, for the Oracle's result `r` and state `s'`. -/
-def Post (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) :
+def Post (pc : Pc) (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState)
+    (l : Label) (m' : Mem) :
     Prop :=
   match r with
-  | .ok (.label next) => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+  | .ok (.label next) => ∃ g' x',
+      g'.currBlockNo = (if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo) ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
       l = labelBlock L x' next ∧ Inv next s' ∧ Rep L g' next x' s' m'
-  | .ok .finish => ∃ g', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+  | .ok .finish => ∃ g',
+      g'.currBlockNo = (if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo) ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
       AtFinish L g' s' l m'
-  | .error .needInput => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+  | .error .needInput => ∃ g' x', g'.currBlockNo = g.currBlockNo ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
       l = exitBlock L x' 0 ∧ Inv s'.pc s' ∧ Rep L g' s'.pc x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (pcCode s'.pc))
-  | .error .streamEnd => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+  | .error .streamEnd => ∃ g' x', g'.currBlockNo = g.currBlockNo ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
       l = exitBlock L x' 4 ∧ Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (1 : BitVec 32))
   | .error (.block _) => False
@@ -937,8 +969,8 @@ def ArmPost (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
     (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) : Prop :=
   match pc with
   | .magic4 => GrowingFrame (Own L s) m m' ∧
-      ∃ L', Workspaces L L' m s' ∧ Post L' g r s' l m'
-  | _ => Frame (Own L s) m m' ∧ Post L g r s' l m'
+      ∃ L', Workspaces L L' m s' ∧ Post pc L' g r s' l m'
+  | _ => Frame (Own L s) m m' ∧ Post pc L g r s' l m'
 
 /-- **`ArmSpec`**, the statement each arm's theorem has: from the lifted block where the label
 `pc` begins, on a memory that meets `Rep` for a state that meets `Inv`, after at most `bound`

@@ -1,11 +1,17 @@
 import fn.BZ2_decompress.StateEntry
 
+set_option maxHeartbeats 1000000
+
 /-!
 # The state `BZ2_bzDecompressInit` leaves
 
 `between_initialized`: the memory `initialized` of `fn/BZ2_bzDecompressInit/Spec.lean`, after the
-caller has set `next_in` and `avail_in` (the first 12 bytes of the stream), is `Between` at
-`magic1` for `State.init small` over that input, and the state meets `Inv`.
+caller has set the stream's input and output fields and possibly allocated more objects, is
+`Between` at `magic1` for `State.init small` over that input, and the state meets `Inv`.
+
+`InitChanges` protects the `DState`, `total_in`, and the allocator slots. The callback contract
+still requires a fresh object for a block allocation; an allocator that carves from an existing
+arena or changes its opaque state is a later extension.
 
 The `Ghost` there has `total_in = 0 - pos`, so that `total_in` is zero with `pos` bytes of the
 input already behind `next_in`.
@@ -20,6 +26,56 @@ open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (initialized initialState initialLabel
   Address Region Callbacks StreamPre readPtr readPtr_write_other readPtr_write_ptr callbackPtr
   usable_write)
 open Bzip2.Oracle.Stream.Decompress.Machine (Pc Ret)
+
+/-! These frame lemmas also apply when a caller has allocated more objects. They belong in
+`StateMem`'s shared frame library after the decompressor proof is assembled. -/
+namespace GrowingFrame
+
+theorem at_ {W m m' b o bs} (h : GrowingFrame W m m') (ha : At m b o bs)
+    (hd : ∀ k, o ≤ k → k < o + bs.length → ¬ W b k) : At m' b o bs := by
+  obtain ⟨obj, hb, hs, he⟩ := ha
+  obtain ⟨o', h2, _, _, _, s2, _, e2⟩ := h.obj b obj hb
+  refine ⟨o', h2, by omega, fun k hk => ?_⟩
+  rw [e2 _ (hd _ (by omega) (by omega))]
+  exact he k hk
+
+theorem reg {W m m' b o n} (h : GrowingFrame W m m') (hr : Reg m b o n) :
+    Reg m' b o n := by
+  obtain ⟨obj, hb, hl, hw, hs⟩ := hr
+  obtain ⟨o', h2, l2, w2, _, s2, _⟩ := h.obj b obj hb
+  exact ⟨o', h2, l2.trans hl, w2.trans hw, by omega⟩
+
+theorem usable {W m m' p} (h : GrowingFrame W m m') (hu : Usable m p) :
+    Usable m' p := by
+  cases p with
+  | mem b o =>
+    obtain ⟨obj, hb, hl⟩ := hu
+    obtain ⟨o', h2, l2, _⟩ := h.obj b obj hb
+    exact ⟨o', h2, l2.trans hl⟩
+  | null | fn => trivial
+  | noprov | invalid => exact hu
+
+end GrowingFrame
+
+/-- The caller may change bytes outside the `DState`, the stream's input counters, and its
+allocator fields. In particular it may set `next_in`, `avail_in`, `next_out`, and `avail_out`. -/
+def InitChanges (s d : Address) : Nat → Nat → Prop := fun b k =>
+  ¬ (Bytes d.block d.offset 64144 b k ∨
+     Bytes s.block (s.offset + 12) 12 b k ∨
+     Bytes s.block (s.offset + 56) 24 b k)
+
+private theorem init_d_protected (d : Address) (o n k : Nat)
+    (h1 : d.offset + o ≤ k) (h2 : k < d.offset + o + n) (h3 : o + n ≤ 64144) :
+    Bytes d.block d.offset 64144 d.block k := by
+  unfold Bytes
+  omega
+
+private theorem init_s_protected (s : Address) (lo size o n k : Nat)
+    (h1 : s.offset + o ≤ k) (h2 : k < s.offset + o + n)
+    (h3 : lo ≤ o) (h4 : o + n ≤ lo + size) :
+    Bytes s.block (s.offset + lo) size s.block k := by
+  unfold Bytes
+  omega
 
 theorem enc8_length (v : BitVec 8) : (encode 8 v).length = 1 := by simp [encode]
 
@@ -100,6 +156,7 @@ theorem inv_startState (small : Bool) (inp : ByteArray) (pos inEnd : Nat) (h1 : 
     Inv .magic1 (startState small inp pos inEnd a) := by
   refine
     { pos_le := h1, inEnd_le := h2, avail := h3, bsLive := by exact (by decide : 0 < 32),
+      inUse16_size := by simp [startState, Machine.State.init],
       level := fun a => ?_, noArrays := fun _ => ⟨rfl, rfl, rfl⟩, arrays := fun a => ?_,
       origPtrRead := fun a => ?_, origPtr := fun a => ?_, map1 := fun a => ?_,
       map2 := fun a => ?_, used := fun a => ?_, nGroups := fun a => ?_,
@@ -203,7 +260,7 @@ The caller supplies its current logical allocator `a` along with the input. -/
 theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small : Bool)
     (hs : Region m0 s 80) (hd : Region m0 d 64144)
     (hsd : s.block ≠ d.block ∨ s.offset + 80 ≤ d.offset ∨ d.offset + 64144 ≤ s.offset)
-    (hm : Frame (Bytes s.block s.offset 12) (initialized m0 s d v (initialState small)) m)
+    (hm : GrowingFrame (InitChanges s d) (initialized m0 s d v (initialState small)) m)
     (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
     (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
@@ -243,26 +300,20 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
       List.Pairwise.nil, and_true, false_implies, implies_true]
     omega
   have written := putList_at _ hin hap
-  have keep : ∀ b o bs, (b, o, bs) ∈ initWrites s d v small →
-      Disj b o bs.length s.block s.offset 12 → At m b o bs := by
-    intro b o bs h hd'
-    have h0 : At (putList (initWrites s d v small) m0) b o bs := written (b, o, bs) h
-    refine hm.at_ h0 fun k k1 k2 c => ?_
-    obtain ⟨c1, c2, c3⟩ := c
-    unfold Disj at hd'
-    omega
   have kd : ∀ o bs, (d.block, d.offset + o, bs) ∈ initWrites s d v small →
       o + bs.length ≤ 64144 → At m d.block (d.offset + o) bs := by
     intro o bs h hl
-    refine keep _ _ _ h ?_
-    unfold Disj
-    omega
+    have hw : At (putList (initWrites s d v small) m0) d.block (d.offset + o) bs :=
+      written (d.block, d.offset + o, bs) h
+    exact hm.at_ hw (fun k k1 k2 c =>
+      c (Or.inl (init_d_protected d o bs.length k k1 k2 hl)))
   have ks : ∀ o bs, (s.block, s.offset + o, bs) ∈ initWrites s d v small →
-      12 ≤ o → At m s.block (s.offset + o) bs := by
-    intro o bs h hl
-    refine keep _ _ _ h ?_
-    unfold Disj
-    omega
+      12 ≤ o → o + bs.length ≤ 24 → At m s.block (s.offset + o) bs := by
+    intro o bs h hl hu
+    have hw : At (putList (initWrites s d v small) m0) s.block (s.offset + o) bs :=
+      written (s.block, s.offset + o, bs) h
+    exact hm.at_ hw (fun k k1 k2 c =>
+      c (Or.inr (Or.inl (init_s_protected s 12 12 o bs.length k k1 k2 hl (by omega)))))
   have rm : ∀ b o n, Reg m0 b o n → Reg m b o n := fun b o n h =>
     hm.reg (putList_reg _ h)
   have hdm := rm _ _ _ rd
@@ -292,8 +343,8 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         rfl | rfl | rfl | rfl
       all_goals simp only [Disj, encodePtr_length, enc32_length, enc8_length]; omega
     · intro k h₁ h₂ h
-      unfold Bytes at h
-      omega
+      exact h (Or.inr (Or.inr (init_s_protected s 56 24 i 8 k h₁
+        (by simpa only [encodePtr_length] using h₂) hlow (by omega))))
   refine ⟨?_, ?_, ?_⟩
   · refine
       { dreg := pushReg _ _ _ hdb hdm, sreg := pushReg _ _ _ hsb hsm,
@@ -325,9 +376,11 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     · dsimp only [startState]
       rw [total]
       exact ks 12 (encode 32 0) (by simp [initWrites]) (le_refl _)
+        (by rw [enc32_length]; omega)
     · dsimp only [startState]
       rw [total]
       exact ks 16 (encode 32 0) (by simp [initWrites]) (by omega)
+        (by rw [enc32_length]; omega)
     · have hi := input c
       obtain ⟨o, ho, hl, hz⟩ := hi.obj
       have hib : ib < m.size := (Array.getElem?_eq_some_iff.mp ho).1

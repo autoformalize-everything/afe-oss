@@ -162,7 +162,8 @@ abbrev withReader (s : PState) (pc : Pc) (buff : UInt32) (live pos : Nat) : PSta
 theorem InvCommon.withReader {q s} (h : InvCommon q s) (pc buff live pos) (h1 : s.pos ≤ pos)
     (h2 : pos ≤ s.inEnd) (h3 : live < 32) : InvCommon q (withReader s pc buff live pos) := by
   have := h.avail
-  exact ⟨h2, h.inEnd_le, show s.inEnd - pos < 2 ^ 32 by omega, h3, h.level, h.noArrays, h.arrays,
+  exact ⟨h2, h.inEnd_le, show s.inEnd - pos < 2 ^ 32 by omega, h3, h.inUse16_size,
+    h.level, h.noArrays, h.arrays,
     h.origPtrRead, h.origPtr, h.map1, h.map2, h.used, h.nGroups, h.nSelectorsRead, h.nSelectors,
     h.selectorMtf, h.selector, h.coding, h.row,
     fun a b =>
@@ -304,9 +305,9 @@ theorem label_bits {Λ R : Type} {step : Λ → M (Step Λ R)} {L : Layout} {g :
 
 /-- The needInput end of an arm. -/
 theorem post_needInput {L g pc x s f m m'} (h : Filled L g pc x s f m m') :
-    Post L g (.error .needInput) f (exitBlock L x 0) m' := by
+    Post pc L g (.error .needInput) f (exitBlock L x 0) m' := by
   have e := h.pc_eq
-  refine ⟨g, x, rfl, rfl, rfl, ?_, ?_, ?_⟩
+  refine ⟨g, x, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
   · rw [e]; exact h.inv
   · rw [e]; exact ⟨h.core, h.reader, h.body⟩
   · rw [e]; exact h.state
@@ -370,6 +371,7 @@ theorem Inv.header {p s} (h : Inv p s) (q : Pc) (hp : 4 ≤ idx p) (hq : 4 ≤ i
     (hq' : idx q ≤ 9) : Inv q s := by
   refine
     { pos_le := h.pos_le, inEnd_le := h.inEnd_le, avail := h.avail, bsLive := h.bsLive,
+      inUse16_size := h.inUse16_size,
       level := fun _ => h.level hp, noArrays := fun a => ?_, arrays := fun _ => h.arrays hp,
       origPtrRead := fun a => ?_, origPtr := fun a => ?_, map1 := fun a => ?_,
       map2 := fun a => ?_, used := fun a => ?_, nGroups := fun a => ?_,

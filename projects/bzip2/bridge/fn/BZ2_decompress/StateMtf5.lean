@@ -81,6 +81,7 @@ theorem InvCommon.mtf5_lookup {s} (h : InvCommon .mtf5 s) (zvec : Nat) :
   have y := h.symbols (by decide) (by decide)
   exact
     { pos_le := h.pos_le, inEnd_le := h.inEnd_le, avail := h.avail, bsLive := h.bsLive,
+      inUse16_size := h.inUse16_size,
       level := fun _ => h.level (by decide), noArrays := fun a => absurd a (by decide),
       arrays := fun _ => h.arrays (by decide), origPtrRead := fun _ a => absurd a (by decide),
       origPtr := fun _ _ => h.origPtr (by decide) (by decide),
@@ -118,7 +119,7 @@ theorem mtf5_first_bits (E : Env) (L : Layout) (g : Ghost) (x : Locals) (s : PSt
       else
         (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x .mtf5)).run m =
           (Step.run (step E) fuel (exitBlock L x 0)).run m') ∧
-        Post L g ((armF .mtf5).run.run s).1 ((armF .mtf5).run.run s).2 (exitBlock L x 0) m' := by
+        Post .mtf5 L g ((armF .mtf5).run.run s).1 ((armF .mtf5).run.run s).2 (exitBlock L x 0) m' := by
   have hzn1 : s.zn = s.tables[s.gSel]!.minLen := hinv.first (Or.inr (Or.inr rfl)) rfl
   have htab := (hinv.symbols (by decide) (by decide)).tables_ok
   have hsym := hinv.symbols (by decide) (by decide)

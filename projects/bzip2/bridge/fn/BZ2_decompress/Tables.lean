@@ -801,4 +801,64 @@ theorem selector3_increment_invalid (E : Env) (L : Layout) (x : Locals)
     Bits.run_branch, ↓reduceIte, run_pure]
   simp only [selector3Error, hg]
 
+/-! ## Selector storage bound -/
+
+private def selector3StoreCheck (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2277 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i)
+
+private def selector3Store (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2279 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i)
+
+private def selector3Skip (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2285 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i)
+
+/-- A selector index below the storage cap enters the `selectorMtf` write
+(`decompress.c:301-302`). -/
+theorem selector3_store_in_range (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i : Nat) (hi : x.i = Bits.ofBitVec (BitVec.ofNat 32 i))
+    (hbound : i < 18002) :
+    (step E (selector3StoreCheck L x)).run m =
+      .ok (.jump (selector3Store L x), m) := by
+  change (bb2277 E L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i).run m = _
+  unfold bb2277
+  rw [hi]
+  simp only [Bits.slt_ofBitVec,
+    show (18002 : BitVec 32) = BitVec.ofNat 32 18002 from rfl,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 i 18002 (by omega) (by omega),
+    show decide (i < 18002) = true by simp [hbound],
+    run_bind, Bits.run_branch, ↓reduceIte, run_pure]
+  simp only [selector3Store, hi]
+
+/-- Excess selectors are ignored after their unary digit is parsed
+(`decompress.c:298-303`). -/
+theorem selector3_store_out_of_range (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (i : Nat) (hi : x.i = Bits.ofBitVec (BitVec.ofNat 32 i))
+    (hbound : 18002 ≤ i) (hmax : i < 2 ^ 15) :
+    (step E (selector3StoreCheck L x)).run m =
+      .ok (.jump (selector3Skip L x), m) := by
+  change (bb2277 E L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i).run m = _
+  unfold bb2277
+  rw [hi]
+  simp only [Bits.slt_ofBitVec,
+    show (18002 : BitVec 32) = BitVec.ofNat 32 18002 from rfl,
+    Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 i 18002 (by omega) (by omega),
+    show decide (i < 18002) = false by simp [show ¬ i < 18002 by omega],
+    run_bind, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [selector3Skip, hi]
+
 end Bzip2.Bridge.Fn.BZ2_decompress

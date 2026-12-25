@@ -1,8 +1,38 @@
 function = "BZ2_indexIntoF"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_safe",
+  "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_returns",
+  "Bzip2.Bridge.Fn.BZ2_indexIntoF.BZ2_indexIntoF_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "Every theorem assumes StackRoom E m 0.",
+  "Safety and return theorems: indx is a fully defined 32-bit value, with any signed value allowed.",
+  "Safety and return theorems: cftab points at a nonnegative, four-byte-aligned offset in a live object of the input memory. All 257 four-byte slots fit there. Slots 1 through 255 contain fully defined 32-bit integers, with no ordering or value bounds required.",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:687-698: 3 blocks, bridge/fn/BZ2_indexIntoF/Lifted.lean."
+notes = '''
+The proof runs the lifted blocks of bzlib.c:687-698. The starting interval has width 256.
+Both outcomes of the signed comparison halve its width, and every midpoint is in 1 through
+255. At width one the search proceeds to the return block. Ten units of fuel suffice for
+the initial jump, eight search blocks and the return. The result is fully defined and below
+256, with memory unchanged.
+
+The table may start at an offset within an object. The BZ_GET_SMALL macro passes the
+s->cftab field (bzlib_private.h:475-479), a 257-element Int32 array (bzlib_private.h:377).
+The decompressor initializes the table before using the macro
+(decompress.c:507-509 and decompress.c:553-561).
+
+The function calls nothing and allocates no stack objects. The stack theorem holds for any
+entry arguments and any fuel. Example.lean runs the search with zero bytes of stack room
+and a table at a nonzero offset.
+
+trial/oracle-map.tsv gives no Oracle counterpart for this helper, so L1 is its highest level.
+'''
+followups = [
+  "Consolidate the local toInt_ofNat32 and right-shift arithmetic lemmas from Proof.lean into the bridge operation lemmas. Several other function proofs also define toInt_ofNat32.",
+]

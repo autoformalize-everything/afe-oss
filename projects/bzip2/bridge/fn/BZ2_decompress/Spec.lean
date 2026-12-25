@@ -3,7 +3,7 @@ import fn.BZ2_decompress.RunCall
 /-!
 # What a caller may assume of `BZ2_decompress`
 
-`BZ2_decompress (s)` (`decompress.c:106-647`) is called by `BZ2_bzDecompress` (`bzlib.c:858`)
+`BZ2_decompress (s)` (`decompress.c:106-647`) is called by `BZ2_bzDecompress` (`bzlib.c:842`)
 with its `DState` pointer, for a first call (state `BZ_X_MAGIC_1`, after `BZ2_bzDecompressInit`)
 and for every call after one that returned `BZ_OK` for want of input. `Spec E call` says what
 `E.call "BZ2_decompress"` must do: called with `callArgs L` on a memory that meets `Reads` for

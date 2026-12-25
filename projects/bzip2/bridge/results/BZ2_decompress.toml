@@ -1,67 +1,61 @@
 function = "BZ2_decompress"
-level = "L0"
+level = "L3"
 stack = 16
+terminates = true
 theorems = [
+  "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_decompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Stream.Decompress.Parser.run"
 preconditions = [
-  "BZ2_decompress_stack (the only theorem): StackRoom E m 16, room for the 16 bytes the layout reserves for the function's one stack object, pos (UChar pos[BZ_N_GROUPS], decompress.c:310).",
-  "BZ2_decompress_stack: Env.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"BZ2_hbCreateDecodeTables\", 0), (\"BZ2_indexIntoF\", 0), (\"makeMaps_d\", 0), (\"fprintf\", 0), (\"*\", 0)]. The library callees' calls fit in the bounds their records give (0 each), fprintf (external) fits in 0, and the bzalloc calls through strm->bzalloc fit in 0 (callInd; BZALLOC, bzlib_private.h:102, at decompress.c:212-218). Nothing is assumed of the arguments, the memory or the fuel.",
+  "BZ2_decompress_refines and entry_spec: Callees E (State.lean). The library callees meet their own exported Specs: Fn.makeMaps_d.Spec E (E.call \"makeMaps_d\") (decompress.c:282), Fn.BZ2_hbCreateDecodeTables.Spec E (E.call \"BZ2_hbCreateDecodeTables\") (decompress.c:345-351), Fn.BZ2_indexIntoF.Spec E (E.call \"BZ2_indexIntoF\") (BZ_GET_SMALL, decompress.c:557, 560) and Fn.default_bzalloc.Spec E (E.call \"default_bzalloc\") (the default allocator behind BZALLOC, decompress.c:212-218). fprintf (external, decompress.c:239, 528) returns an int and leaves the memory as it was (Fprintf).",
+  "StackRoom E m 16: room for pos, the one stack object (decompress.c:310).",
+  "Inv s.pc s: the Oracle's state s meets the parser invariant (State.lean) at its own label s.pc. The input window lies in inp and has fewer than 2^32 bytes left, and fewer than 32 bits are live. From magic4 on, the level is 1..9 and the arrays that exist are the mode's. At each label hold the bounds that the Oracle's arms keep: the selectors, the code lengths, decoding tables that are TableOk, and the symbol loop's SymInv.",
+  "Between L g s.pc x s m (StateEntry.lean): the memory between two calls represents s. With pos pushed at any address, Rep holds at the label: the 64144-byte DState and the 80-byte stream are live, writable, aligned and disjoint. The block arrays are allocated for 100000 * blockSize100k entries, apart from both. The unread input is readable and outside the function's bytes. The DState fields hold what the Oracle's state says. save_* hold the locals x, except at BZ_X_MAGIC_1, and s->state is the label's code.",
+  "CallEnv E L g s m (RunCall.lean), (a): if the call starts before the level byte (s->state is BZ_X_MAGIC_1..4), each BZALLOC of decompress.c:212-218 meets Allocates, as the parts' magic4 arm requires (AllocationCalls). This is asked for every memory that differs from m, with pos at any address, only in the function's bytes, and every state with the same mode and allocator. Allocates says: the stream's bzalloc returns NULL or an aligned region of the size asked, as the Oracle's Alloc model decides, and changes only the allocator's bytes L.heap. Also, those bytes are apart from the DState, the stream, pos and the unread input (HeapApart).",
+  "CallEnv (b): if verbosity >= 2, the stderr slot and the two format strings of decompress.c are usable, and outside the bytes the function or the allocator may change (PrintGlobals).",
+  "CallEnv (c): BZ2_rNums[0] holds 619, readable and outside the bytes the function or the allocator may change (RandHead; BZ_RAND_INIT_MASK reads it for a randomised block, decompress.c:556, 575).",
+  "If the call starts at a label up to BZ_X_BLKHDR_6 (idx s.pc <= 9), s->currBlockNo is not 2^31 - 1: s->currBlockNo++ (decompress.c:237) is a signed increment that the lifted code leaves undefined at the maximum. A call passes decompress.c:237 at most once.",
+  "entry_spec only: at least fuelBound = 2^64 blocks of fuel. Under Inv this is above call_run's bound, (bits s + 2) * 20000100 + 6304405 blocks (call_bound).",
+  "BZ2_decompress_stack: StackRoom E m 16 and Env.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"BZ2_hbCreateDecodeTables\", 0), (\"BZ2_indexIntoF\", 0), (\"makeMaps_d\", 0), (\"fprintf\", 0), (\"*\", 0)]. Nothing is assumed of the arguments, the memory or the fuel.",
 ]
-uses = []
+uses = [
+  "makeMaps_d",
+  "BZ2_hbCreateDecodeTables",
+  "BZ2_indexIntoF",
+  "default_bzalloc",
+]
 blocked = '''
-L1 is not proved. Nothing in the toolchain is missing:
-- all 470 blocks are lifted and build (Lifted.lean, about 45 s);
-- the stack proof steps through every one of them (Stack.lean, one lemma per block).
-What is missing is the safety-and-termination proof itself. This attempt did not write it, because it is large, for three reasons.
-
-(1) The function is resumable, so its precondition has to be an invariant of the DState that BZ2_bzDecompressInit and every earlier call leave. That invariant has not been written down.
-
-A call enters at any of the 41 states BZ_X_MAGIC_1..BZ_X_CCRC_4 (bzlib_private.h, values 10..50; any other state reaches AssertH 4001, decompress.c:614). It restores 24 locals from s->save_* (decompress.c:167-191) and uses them without checking them again. Examples:
-- At BZ_X_MTF_*, GET_MTF_VAL (decompress.c:74-101) indexes gLimit[zn], gBase[zn] and gPerm[...] through save_gLimit/gBase/gPerm. These must point at s->limit/base/perm[gSel] with gSel < nGroups <= 6. It also reads s->selector[groupNo] with groupNo < nSelectors.
-- The MTF update (decompress.c:427-481) reads and writes s->mtfa[s->mtfbase[k] + ...]. It stays in bounds only while mtfbase[0..15] and mtfa[0..4095] keep the layout that the MTF init (decompress.c:364-376) builds.
-- s->tt[nblock] (s->ll16 in small mode; decompress.c:408-420 and 483-486) stays in bounds only if the object allocated at decompress.c:212-218, in an earlier call, holds nblockMAX = 100000 * blockSize100k entries (decompress.c:358), with blockSize100k in 1..9.
-
-The Oracle's Machine.State (Bzip2.Oracle.Stream.Decompress.Parser) would carry this invariant at L2. For L1 it has to be stated over the bytes of the 64144-byte DState.
-
-The starting point now exists, but only for the first call. BZ2_bzDecompressInit (L3) exports in fn/BZ2_bzDecompressInit/Spec.lean the DState its success leaves (`initialized`): a 64144-byte Region at d, with only state = BZ_X_MAGIC_1 (offset 8), bsBuff/bsLive (32, 36), calculatedCombinedCRC (3188), smallDecompress (44), tt/ll16/ll4 = NULL (3152, 3160, 3168), currBlockNo (48) and verbosity (52) written, from the Oracle's initial State. The rest is as the allocator left it. That covers a call entering at BZ_X_MAGIC_1. It does not cover the other 40 states, which need the save_* fields, tt/ll16/ll4 and the MTF tables as the previous BZ2_decompress call left them. That is the invariant missing above.
-
-(2) Each of the loops needs an invariant over the DState bytes and a fuel bound, through blocks whose labels carry up to 27 values. A call runs these loops (decompress.c:267-581):
-- the selector loops: nSelectors long, up to 32767 selectors read (decompress.c:291-320);
-- the coding loops: alphaSize x nGroups (decompress.c:323-335);
-- the MTF/RLE decode loop: nblock long (decompress.c:381-491);
-- the cftab/tt loops of the output stage: up to 900000 long (decompress.c:502-581).
-Termination of the decode loops rests on input consumption: every GET_BITS either consumes a byte or returns (decompress.c:43-65). The fuel bound is therefore a function of avail_in and of nblockMAX, not a constant.
-
-(3) The bzalloc calls go through a function pointer (callInd). The precondition has to say what the callback returns, NULL or a fresh live writable object of the requested size, so that decompress.c:216/219 and the later stores are covered.
-When strm->bzalloc is default_bzalloc, its Spec (fn/default_bzalloc/Spec.lean, L1) gives that contract in terms of malloc (Malloc E items size m p m'). BZ2_bzDecompressInit's Spec states its allocation the same way (Allocation.Call). A user callback still has to be an assumption on E.call of the slot's name, as Allocation.Call states it for BZ2_bzDecompressInit.
-
-Beyond L1:
-- L2 is the refinement of Bzip2.Oracle.Stream.Decompress.Parser.run (trial/oracle-map.tsv, "part"), with DState + save_* mapped to Machine.State.
-- L3 would use the Specs of BZ2_hbCreateDecodeTables (L4), makeMaps_d and BZ2_bz__AssertH__fail (L1, no Oracle function; each has fn/<g>/Spec.lean). BZ2_indexIntoF (L1) has no fn/BZ2_indexIntoF/Spec.lean yet, so its task would have to export one first.
-- Linking an L3 theorem to Library.link: bridge/Bzip2/Bridge/Linked/ now proves linked_spec for BZ2_bz__AssertH__fail and BZ2_hbCreateDecodeTables (from n >= 24001). It has none for makeMaps_d or BZ2_indexIntoF, so those two would need linking proofs too.
+L4 needs an Oracle ⊑ Spec theorem about Parser.run, one call of the parser, and proofs/ has none. The decompressor's Oracle ⊑ Spec proofs, proofs/Bzip2/Proofs/StreamInvariance/Single.lean and Whole.lean, are about the whole loop Decompress.loop with all the input (decompressStream), not about a call of Parser.run. grep for Parser.run under proofs/Bzip2/Proofs finds no theorem that also mentions a Bzip2.Spec constant. So the chain stops at L3. Nothing in the toolchain is missing.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/decompress.c:106-647: 470 blocks, bridge/fn/BZ2_decompress/Lifted.lean.
 
-Stack.lean proves BZ2_decompress_stack, the stack bound of 16 bytes. The function has one alloca, [6 x i8] in the entry block: decompress.c:310's UChar pos[BZ_N_GROUPS], which clang hoists there. Mem.reserve 6 = 16, and every callee's bound is 0. The proof has four parts:
-- bb_grows: the entry block grows the stack by 16.
-- neutral_<block>: each of the other 469 blocks is StackNeutral, one generated lemma per block, because a single theorem over all of them ran out of the default heartbeats. The nine blocks that make a call (bb749, bb786, bb1248, bb2046, bb2611, bb3672, bb3873, bb3948, bb4780) use stack_neutral_calls hc; the others use stack_neutral.
-- step_neutral: no block jumps back to the entry block.
-- StackGrows.of_frame: the frame gives the 16 bytes back.
-A cold build of Stack.lean takes about 2.5 minutes.
+The top theorem, BZ2_decompress_refines (Spec.lean; it is call_run, RunCall.lean), says this. From the memory between calls, for the Oracle's state s at its label, lifted E (fuel + k) L.dp returns for every fuel, with k <= (bits s + 2) * armMax + outMax + 5 (armMax = 20000100, outMax = 7 * 900000 + 4400). bits s is bsLive plus 8 per input byte left. The result is retCode of Parser.run s, the Oracle's call, and the memory is as CallPost says, by the Oracle's result:
+- needInput: Rep and Inv at the label where the input ran out, the locals in save_*, and s->state that label's code. currBlockNo goes up by one exactly when the call went from the headers into a block's body (bump).
+- streamEnd: the same at ccrc4, with s->state = BZ_X_IDLE.
+- block (BZ_OK with s->state = BZ_X_OUTPUT): what output_run gives, FastExit or SmallExit for the output stage's fields, with the exit's save and save_*, in the form FastExit.hyps and SmallExit.hyps take. The Oracle's state is { s1 with tt := #[] } for the s1 on which finishBlock was called.
+- dataError, dataErrorMagic, memError: Failed (State.lean). It covers the DState and stream regions, the back pointer, the three workspace pointers (null or the last layout's array) and a label's code in s->state, never BZ_X_OUTPUT. That is what BZ2_bzDecompressEnd (bzlib.c:862-877) and BZ2_bzDecompress (bzlib.c:851) read. The other fields are not related to the Oracle's state after an error: the caller may only clean up, not decompress further. This is how Parser.run is meant: its state is exact only between calls that end in needInput, block or streamEnd (Machine.lean).
+In every case: the layout changes only at magic4, and only in the arrays (Workspaces). Every object that existed before the call keeps its metadata and its bytes outside the function's bytes in the first and the last layout and outside the allocator's (Preserves). pos dies (killStack).
 
-Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ". The DState is 64144 bytes (sizeof(DState); its last field, save_gPerm, is at 64136).
-- The run returns BZ_OK at BZ_X_MAGIC_3 with the two bytes consumed: next_in advanced, avail_in 0, total_in_lo32 2.
-- pos is left as a dead 6-byte stack object.
-- With exactly 16 bytes of room the run returns. With 16 bytes less it stops with Stop.stack at the entry block's alloca, so the bound is tight.
+The proof:
+- armSpec_all (Run.lean): the 41 labels' ArmSpec theorems from the parts, Header*.lean, State*.lean, Tables*.lean and Symbols.lean, at a common bound armMax.
+- go_run (Run.lean), by induction on the fuel of Parser.go. Each step is one arm, then the call from the label the arm goes on at. An arm that reaches the end-of-block symbol is followed by output_run (Output.lean). Every arm that goes on reads at least one bit: nb_pos under Inv, and Resume.Call.arm_bits of proofs/. So with fuel bits s + 1 or more, Parser.go's fuel never runs out, and its needInput always means that the input ran out. Parser.run gives bits s + 2.
+- RunOracle.lean, on the Oracle alone. holds_late gives the order of the labels, proved with the Holds logic of proofs/.../Machine/Post.lean. keeps_arm shows that arms other than magic4 keep the mode, the arrays, the level, the allocator and the input, and only move pos forward; keeps_finish shows the same of finishBlock. These carry GoEnv (ArmEnv at every label a call reaches) from arm to arm, and they give the frame.
+- call_run (RunCall.lean): entry_run, then go_run with Parser.run's fuel, then lifted_run. entry_run (StateEntry.lean) now also states the entry's frame, which carries CallEnv into GoEnv.
+- entry_spec (Spec.lean): entry meets Spec with fuelBound = 2^64 or more, for every reading of the arguments (call_bound bounds call_run's k under Inv).
+terminates = true: call_run shows that lifted returns, with .ok, for every fuel above k.
 
-terminates is not set: no theorem here shows that the function returns.
+L3: the callees are used only through their Specs, in Callees: makeMaps_d (L1, no Oracle function in oracle-map.tsv), BZ2_hbCreateDecodeTables (L4), BZ2_indexIntoF (L1, no Oracle function), default_bzalloc (L1, no Oracle function). The arm proofs of the parts meet their preconditions at each call. BZ2_bz__AssertH__fail is never called on these runs: Inv's labels avoid the default case, decompress.c:614, and decompress.c:617 is not reached. fprintf is external.
 
-Testing, not proof: bridge/fuzz/decompress_lifted.c (added on master, #237) runs the lifted BZ2_bzBuffToBuffDecompress, and with it this function's Lifted.lean, through Library.link against upstream compiled with ASan and UBSan, in both small and fast mode. bridge/README.md ("Fuzzing the lifted code") reports ten minutes from the seeds with nothing found, 96.2% of decompress.c's lines reached, and 5.1 million blocks as the most fuel any of its inputs needed (by bisection; streams of up to 8192 bytes, blocks of up to 100000). That is evidence for the L1 statement (no Stop.ub; a fuel bound that grows with the input). It is not a theorem, so the level stays L0.
+Stack.lean proves BZ2_decompress_stack, the stack bound of 16 bytes. The function has one alloca, [6 x i8] in the entry block: decompress.c:310's UChar pos[BZ_N_GROUPS], which clang hoists there. Mem.reserve 6 = 16, and every callee's bound is 0. Each of the 469 other blocks is StackNeutral, one generated lemma per block. Its predicate on the blocks after the entry is named StackNext, so that it does not clash with State.lean's Next when every module is imported together, as check-task does.
+
+Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ": it returns BZ_OK at BZ_X_MAGIC_3, and with 16 bytes less stack it stops with Stop.stack.
 '''
 followups = [
+  "BZ2_bzDecompress: a lemma that takes CallPost's needInput case (Rep at the label, the locals in save_*, s->state, with pos dead after killStack) to Between for the next call, with pos at the next object index. Between needs Rep for a layout whose pb is the new pos object. Rep's clauses that mention pos (Core.preg, pd, ps and the arrays' Disj with pos; Input.work) have to be shown again for the new object. This belongs with BZ2_bzDecompress's proof, or in this directory as a follow-up task.",
+  "BZ2_bzDecompress: after a block, the next call starts at BZ_X_BLKHDR_1 (bzlib.c:836 sets the state). Rep at blkhdr1 cannot be rebuilt from what output_run gives (FastExit or SmallExit, and a frame over the DState and the arrays). Output.lean could export the Rep of the parse state that the output stage leaves alone (Core, Reader, and the header fields) alongside FastExit and SmallExit.",
   "Setup: a generator in bridge/tools/ for the per-block StackNeutral lemmas of Stack.lean (one lemma per block, with hc only for the blocks that call). A 470-block function needs this pattern to stay under the default heartbeats, and sendMTFValues and mainSort would need it too.",
-  "BZ2_indexIntoF: export fn/BZ2_indexIntoF/Spec.lean (its L1 behaviour as a Spec), which BZ2_decompress's L3 would use at its two BZ_GET_SMALL calls.",
+  "Shared library: Keeps and Late (RunOracle.lean) are Hoare-style facts about Parser.arm in the style of proofs/Bzip2/Proofs/StreamInvariance/Machine/Post.lean, and would belong there. get_push, usable_push and preserves_push (RunCall.lean) belong in bridge/Bzip2/Bridge/Proofs/.",
 ]

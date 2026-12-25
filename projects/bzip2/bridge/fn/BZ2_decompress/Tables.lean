@@ -722,4 +722,83 @@ theorem selector1_tail_invalid (L : Layout) (x : Locals) (m : Mem) (n : Nat)
         (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)), m) := by
   interval_cases n <;> first | omega | rfl
 
+/-! ## The selector unary-index bounds check -/
+
+private def selector3Increment (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb2272 L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i)
+
+private def selector3Continue (L : Layout) (x : Locals) (j : Nat) : Label :=
+  .g0 (.bb2200 (Bits.phi x.nSelectors) (Bits.phi x.nGroups)
+    (Bits.phi x.alphaSize) (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 j)))
+    (Bits.phi x.i) L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+private def selector3Error (L : Layout) (x : Locals) (j : Nat) : Label :=
+  .g2 (.bb4782 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen)
+    (Bits.phi x.gSel) (Bits.phi x.zj) (Bits.phi x.zvec)
+    (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N) (Bits.phi x.es)
+    (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.nextSym)
+    (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB)
+    (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+    (Bits.phi x.t) (Bits.phi (Bits.ofBitVec (BitVec.ofNat 32 j)))
+    (Bits.phi x.i) (Bits.ofBitVec (BitVec.ofInt 32 (-4))) L.dp x.zt)
+
+/-- One more unary `1` advances the selector index while it remains below the group count
+(`decompress.c:294-297`). -/
+theorem selector3_increment_valid (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (j ng : Nat) (hj : x.j = Bits.ofBitVec (BitVec.ofNat 32 j))
+    (hg : x.nGroups = Bits.ofBitVec (BitVec.ofNat 32 ng))
+    (hbound : j + 1 < ng) (hgroups : ng ≤ 6) :
+    (step E (selector3Increment L x)).run m =
+      .ok (.jump (selector3Continue L x (j + 1)), m) := by
+  have a0 : (add true false (Bits.ofBitVec (BitVec.ofNat 32 j))
+      (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (j + 1)), m) := by
+    rw [run_add_nsw (by
+      rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
+      exact sadd_small j 1 (by omega) (by omega)), BitVec.ofNat_add]
+    rfl
+  change (bb2272 E L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i).run m = _
+  unfold bb2272
+  rw [hj, hg]
+  simp only [run_bind, a0, Bits.sle_ofBitVec,
+    Fn.BZ2_hbCreateDecodeTables.sle_ofNat32 ng (j + 1) (by omega) (by omega),
+    show decide (ng ≤ j + 1) = false by simp [show ¬ ng ≤ j + 1 by omega],
+    Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+  simp only [selector3Continue, hg]
+
+/-- One more unary `1` reaches the group count and takes the data-error exit
+(`decompress.c:294-297`). -/
+theorem selector3_increment_invalid (E : Env) (L : Layout) (x : Locals)
+    (m : Mem) (j ng : Nat) (hj : x.j = Bits.ofBitVec (BitVec.ofNat 32 j))
+    (hg : x.nGroups = Bits.ofBitVec (BitVec.ofNat 32 ng))
+    (hbound : ng ≤ j + 1) (hjmax : j < 6) (hgroups : ng ≤ 6) :
+    (step E (selector3Increment L x)).run m =
+      .ok (.jump (selector3Error L x (j + 1)), m) := by
+  have a0 : (add true false (Bits.ofBitVec (BitVec.ofNat 32 j))
+      (Bits.ofBitVec (1 : BitVec 32))).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 (j + 1)), m) := by
+    rw [run_add_nsw (by
+      rw [show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
+      exact sadd_small j 1 (by omega) (by omega)), BitVec.ofNat_add]
+    rfl
+  change (bb2272 E L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym
+    x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+    x.gSel x.gMinlen x.gLimit x.gBase x.gPerm x.nSelectors x.nGroups
+    x.alphaSize x.j x.i).run m = _
+  unfold bb2272
+  rw [hj, hg]
+  simp only [run_bind, a0, Bits.sle_ofBitVec,
+    Fn.BZ2_hbCreateDecodeTables.sle_ofNat32 ng (j + 1) (by omega) (by omega),
+    show decide (ng ≤ j + 1) = true by simp [hbound],
+    Bits.run_branch, ↓reduceIte, run_pure]
+  simp only [selector3Error, hg]
+
 end Bzip2.Bridge.Fn.BZ2_decompress

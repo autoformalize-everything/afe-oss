@@ -7,6 +7,7 @@
 #include "lifted.h"
 
 #include <bzlib.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,12 +27,22 @@
  */
 unsigned last_block_size(char *source, unsigned source_len, char *dest, unsigned cap);
 
+/* How many inputs were compared, and how many left out for a large block; printed at the end. */
+static unsigned long compared, left_out;
+
+static void print_counts(void)
+{
+    fprintf(stderr, "decompress_lifted: %lu streams compared, %lu left out for a large block\n",
+            compared, left_out);
+}
+
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
     (void)argc;
     (void)argv;
 #ifndef NATIVE_ONLY
     lifted_init();
+    atexit(print_counts);
 #endif
     return 0;
 }
@@ -52,6 +63,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     char scratch[MAX_DEST];
     if (last_block_size(source, source_len, scratch, cap) > MAX_BLOCK) {
         free(source);
+        left_out++;
         return 0;
     }
 
@@ -61,6 +73,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 #ifndef NATIVE_ONLY /* coverage.sh: which code of libbz2 these inputs reach */
     run_result lifted = lifted_decompress(data + 4, source_len, cap, small);
     compare_runs(&lifted, &native, cap);
+    compared++;
     run_free(&lifted);
 #endif
 

@@ -27,7 +27,9 @@ esac
 corpus=${CORPUS:-$build/corpus/$harness}
 mkdir -p "$corpus" "$build/artifacts/$harness"
 [ -d "$build/seeds/$harness" ] || python3 "$build/../seeds.py" "$build/seeds"
-# -timeout: the slowest input at the size limits takes about a minute on a busy machine.
+# -timeout: 12000 bytes of `abcde` repeated, at work factor 250, take 40 s, and three times
+# that on a busy machine.
 exec "$build/$harness" -max_total_time="$seconds" -max_len=$max_len -timeout=300 \
-    -rss_limit_mb=8192 -print_final_stats=1 -artifact_prefix="$build/artifacts/$harness/" "$@" \
+    -report_slow_units=300 -rss_limit_mb=8192 -print_final_stats=1 \
+    -artifact_prefix="$build/artifacts/$harness/" "$@" \
     "$corpus" "$build/seeds/$harness"

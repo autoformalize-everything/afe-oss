@@ -19,10 +19,12 @@ even compared, so nothing is assumed of it. The result is whatever `malloc` retu
 memory `malloc` leaves.
 
 `BZ2_bzCompressInit` and `BZ2_bzDecompressInit` install `default_bzalloc` when the caller gave no
-allocator (`bzlib.c:164`, `bzlib.c:505`) and call it through `BZALLOC(nnn)` (`bzlib.c:167`,
-`bzlib.c:177-179`, `bzlib.c:508`), that is
-`(strm->bzalloc)(strm->opaque,(nnn),1)` (`bzlib_private.h:102`): `callInd`, which checks the
-arguments (`callExt`) before `E.call "default_bzalloc"` runs.
+allocator (`bzlib.c:165`, `bzlib.c:505`) and call it through `BZALLOC(nnn)` (`bzlib.c:168`,
+`bzlib.c:177-179`, `bzlib.c:508`), as `BZ2_decompress` does too, through the same
+`strm->bzalloc` (`decompress.c:111`; `decompress.c:212`, `decompress.c:213-215`,
+`decompress.c:218`). `BZALLOC(nnn)` is `(strm->bzalloc)(strm->opaque,(nnn),1)`
+(`bzlib_private.h:102`): `callInd`, which checks the arguments (`callExt`) before
+`E.call "default_bzalloc"` runs.
 -/
 
 namespace Bzip2.Bridge.Fn.default_bzalloc
@@ -30,7 +32,7 @@ namespace Bzip2.Bridge.Fn.default_bzalloc
 open Bzip2.Bridge
 
 /-- `items * size` as mathematical integers is an `int` (`-2 ^ 31 ≤ items * size < 2 ^ 31`): the
-`int` multiplication of `bzlib.c:103` does not overflow (C11 6.5p5). -/
+`int` multiplication of `bzlib.c:104` does not overflow (C11 6.5p5). -/
 def NoOverflow (items size : BitVec 32) : Prop :=
   -2 ^ 31 ≤ items.toInt * size.toInt ∧ items.toInt * size.toInt < 2 ^ 31
 

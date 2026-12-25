@@ -6,7 +6,7 @@ import fn.default_bzalloc.Spec
 /-!
 # Safety and termination of `default_bzalloc` (`bzlib.c:101-106`)
 
-The lifted function is one block (`bzlib.c:103-104`): `mul nsw` of `items` and `size`, `sext` to
+The lifted function is one block (`bzlib.c:104-105`): `mul nsw` of `items` and `size`, `sext` to
 64 bits, `callExt E "malloc"`, and `ret`. One unit of fuel runs it. The theorems assume that
 the two integers are fully defined, that their product does not overflow, and that `malloc`
 returns a pointer. `fn/default_bzalloc/Example.lean` shows the run stopping with undefined
@@ -25,7 +25,7 @@ theorem no_smulOverflow {x y : BitVec 32} (hov : NoOverflow x y) :
   simp only [Nat.add_one_sub_one, Bool.or_eq_true, decide_eq_true_eq, not_or, not_le, not_lt]
   omega
 
-/-- The `mul nsw` of `bzlib.c:103` on fully defined `int`s (any tag) whose product is an `int`. -/
+/-- The `mul nsw` of `bzlib.c:104` on fully defined `int`s (any tag) whose product is an `int`. -/
 theorem run_mul_items (a b : Bits 32) (ha : a.mask = BitVec.allOnes 32)
     (hb : b.mask = BitVec.allOnes 32) (hov : NoOverflow a.val b.val) (m : Mem) :
     (mul true false a b).run m = .ok (Bits.ofBitVec (a.val * b.val), m) := by

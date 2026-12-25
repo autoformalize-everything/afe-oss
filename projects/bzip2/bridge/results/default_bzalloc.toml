@@ -16,10 +16,12 @@ preconditions = [
   or UB, and callExt rejects an undefined bit in malloc's argument
   (fn/default_bzalloc/Example.lean:77-82).""",
   """NoOverflow items size: -2^31 <= items * size < 2^31 as mathematical integers, so the int
-  multiplication at bzlib.c:103 does not overflow (C11 6.5p5; the IR's `mul nsw`).
+  multiplication at bzlib.c:104 does not overflow (C11 6.5p5; the IR's `mul nsw`).
   Example.lean:67-76 checks both ends: -2^31 runs, while 2^31 and 65536 * 65536 stop with "mul
   nsw overflow". The library's callers pass size = 1 (BZALLOC, bzlib_private.h:102) and items
-  that are ints computed by the callers themselves (bzlib.c:167, 177-179, 508).""",
+  that are ints computed by the callers themselves: BZ2_bzCompressInit (bzlib.c:168, 177-179),
+  BZ2_bzDecompressInit (bzlib.c:508) and BZ2_decompress (decompress.c:212, 213-215, 218, through
+  strm = s->strm at decompress.c:111). With size = 1 the product is items and cannot overflow.""",
   """malloc returns a pointer: E.call "malloc" [.int 64 (bytes items size)], the product converted
   to size_t, returns `.ptr p` and some memory m' from m (`Malloc` in fn/default_bzalloc/Spec.lean).
   A result that is not a pointer is UB at Val.asPtr (Example.lean:83-85). default_bzalloc_libc
@@ -41,14 +43,19 @@ The function is one block (bzlib.c:101-106): mul nsw of items and size, sext to 
   returns malloc's pointer and the memory malloc leaves.
 - default_bzalloc_safe is the L1 statement.
 - entry_spec proves that entry E fuel meets Spec (fn/default_bzalloc/Spec.lean). Spec says what
-  BZ2_bzCompressInit and BZ2_bzDecompressInit may assume of E.call "default_bzalloc" in an L3
-  proof. They install the function at bzlib.c:164 and bzlib.c:505.
+  BZ2_bzCompressInit, BZ2_bzDecompressInit and BZ2_decompress may assume of
+  E.call "default_bzalloc" in an L3 proof. The first two install the function at bzlib.c:165 and
+  bzlib.c:505; all three call it through BZALLOC (bzlib.c:168, 177-179, 508; decompress.c:212,
+  213-215, 218).
 - default_bzalloc_libc covers the track's malloc (Libc.extAt). The result is Libc.mallocAt's:
   null, or a new heap object of `bytes items size` undefined bytes.
 L1 is the highest level: trial/oracle-map.tsv:35 gives default_bzalloc no Oracle function (the
 Oracle's Alloc models the caller's allocator, not this one).
-An observation, with nothing changed: the track's Libc.mallocAt places any size whose end stays
-below 2^64. So a negative product such as -2^31 (bytes = 2^64 - 2^31) succeeds in the model, with
-an object too large to evaluate; Example.lean:67-72 uses a null-returning malloc for that case.
--1 * 1 (2^64 - 1 bytes) gives null.
 '''
+followups = [
+  """For the setup owners of the shared Libc model (bridge/Bzip2/Bridge/Link.lean): Libc.mallocAt
+  places any size whose end stays below 2^64. So a negative product such as -2^31 (bytes =
+  2^64 - 2^31) succeeds in the model, with an object too large to evaluate;
+  fn/default_bzalloc/Example.lean:67-72 uses a null-returning malloc for that case. -1 * 1
+  (2^64 - 1 bytes) gives null. Nothing was changed.""",
+]

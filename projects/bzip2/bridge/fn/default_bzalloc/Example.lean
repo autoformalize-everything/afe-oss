@@ -51,7 +51,7 @@ def sizeAt (E : Env) (m : Mem) (a b : Bits 32) (i : Nat) : Option Nat :=
   | .ok (_, m') => m'[i]?.map (·.bytes.size)
   | .error _ => none
 
--- `BZALLOC(sizeof(EState))`-like call, `items * 1` (`bzlib.c:167`): a new heap object of that size.
+-- `BZALLOC(sizeof(EState))`-like call, `items * 1` (`bzlib.c:168`): a new heap object of that size.
 #guard run libc empty (Bits.ofBitVec 55768) (Bits.ofBitVec 1) == .ok (.mem 0 0)
 #guard sizeAt libc empty (Bits.ofBitVec 55768) (Bits.ofBitVec 1) 0 == some 55768
 -- `items * size` with both factors other than 1.

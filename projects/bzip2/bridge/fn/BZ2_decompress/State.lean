@@ -1,98 +1,777 @@
 import fn.BZ2_decompress.Lifted
-import Bzip2.Bridge.Proofs.Ops
+import fn.BZ2_decompress.StateMem
+import fn.BZ2_bzDecompressInit.Spec
+import fn.makeMaps_d.Spec
+import Bzip2.Oracle.Stream.Decompress.Parser
 
 /-!
-# The resumed decompressor's first bit-reader branches
+# `BZ2_decompress`: the state relation and the shape of the proof
 
-`bb452` is the first `GET_BITS` loop head (`decompress.c:43-65`,
-`decompress.c:195-198`). `bb452_step` reads `bsLive` and selects extraction
-or refill. `bb468_step` reads `strm->avail_in` and selects the return path or
-byte refill. Both preserve memory and live block arguments. Later arm proofs
-can use the same shapes for the other expanded copies of `GET_BITS`.
+(header)
+
+| label | `s->state` | block |
+|---|---|---|
+| `magic1` | 10 | `bb450` |
+| `magic2` | 11 | `bb522` |
+| `magic3` | 12 | `bb594` |
+| `magic4` | 13 | `bb666` |
+| `blkhdr1` | 14 | `bb806` |
+| `blkhdr2` | 15 | `bb882` |
+| `blkhdr3` | 16 | `bb954` |
+| `blkhdr4` | 17 | `bb1026` |
+| `blkhdr5` | 18 | `bb1098` |
+| `blkhdr6` | 19 | `bb1170` |
+| `bcrc1` | 20 | `bb1255` |
+| `bcrc2` | 21 | `bb1329` |
+| `bcrc3` | 22 | `bb1403` |
+| `bcrc4` | 23 | `bb1477` |
+| `randbit` | 24 | `bb1551` |
+| `origptr1` | 25 | `bb1621` |
+| `origptr2` | 26 | `bb1695` |
+| `origptr3` | 27 | `bb1769` |
+| `mapping1` | 28 | `bb1860` |
+| `mapping2` | 29 | `bb1963` |
+| `selector1` | 30 | `bb2055` |
+| `selector2` | 31 | `bb2127` |
+| `selector3` | 32 | `bb2201` |
+| `coding1` | 33 | `bb2333` |
+| `coding2` | 34 | `bb2409` |
+| `coding3` | 35 | `bb2481` |
+| `mtf1` | 36 | `bb2701` |
+| `mtf2` | 37 | `bb2781` |
+| `mtf3` | 38 | `bb2924` |
+| `mtf4` | 39 | `bb3004` |
+| `mtf5` | 40 | `bb3397` |
+| `mtf6` | 41 | `bb3477` |
+| `endhdr2` | 42 | `bb4122` |
+| `endhdr3` | 43 | `bb4194` |
+| `endhdr4` | 44 | `bb4266` |
+| `endhdr5` | 45 | `bb4338` |
+| `endhdr6` | 46 | `bb4410` |
+| `ccrc1` | 47 | `bb4483` |
+| `ccrc2` | 48 | `bb4557` |
+| `ccrc3` | 49 | `bb4631` |
+| `ccrc4` | 50 | `bb4705` |
 -/
+
+set_option maxRecDepth 100000
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress
 
-open Bzip2.Bridge
+open Bzip2.Bridge Bzip2.Oracle.Stream.Decompress
+open Bzip2.Oracle.Decompress.Huffman (Tables createDecodeTables)
+open Bzip2.Oracle.Stream.Decompress.Machine (Pc Ret getBits)
+open Bzip2.Oracle.Stream.Decompress.Parser
 
-/-- One step at the first expanded `GET_BITS` loop head. -/
-theorem bb452_step (E : Env) (m : Mem) (b : Nat) (o : Int) (obj : Obj)
-    (i i370 : Ptr)
-    (i401 i403 i405 i407 i409 i411 i413 i415 i417 i419 i421 i423
-      i425 i427 i429 i431 i433 i435 i437 i439 i441 : Bits 32)
-    (i443 i445 i447 : Ptr) (v : BitVec 32) (fuel : Nat)
-    (hobj : m[b]? = some obj) (hlive : obj.live = true)
-    (hgep : inbounds obj.bytes.size o [36] = true)
-    (h0 : 0 ≤ o + 36) (hsize : o + 36 + 4 ≤ obj.bytes.size)
-    (halign : (o + 36) % 4 = 0)
-    (hread : decode 32 (readBytes obj.bytes (o + 36).toNat 4) = some v) :
-    (Step.run (step E) (fuel + 1)
-      (.g0 (.bb452 (.mem b o) i i370 i401 i403 i405 i407 i409 i411 i413
-        i415 i417 i419 i421 i423 i425 i427 i429 i431 i433 i435 i437
-        i439 i441 i443 i445 i447))).run m =
-      (Step.run (step E) fuel
-        (if (8 : BitVec 32).sle v then
-          .g0 (.bb456 (.mem b o) i i370 i401 i403 i405 i407 i409 i411 i413
-            i415 i417 i419 i421 i423 i425 i427 i429 i431 i433 i435 i437
-            i439 i441 i443 i445 i447)
-        else
-          .g0 (.bb468 (.mem b o) i i370 i401 i403 i405 i407 i409 i411 i413
-            i415 i417 i419 i421 i423 i425 i427 i429 i431 i433 i435 i437
-            i439 i441 i443 i445 i447))).run m := by
-  have hg : (gep (.mem b o) [36]).run m = .ok (.mem b (o + 36), m) :=
-    run_gep hobj hlive hgep
-  have hr : (load 32 (.mem b (o + 36)) 4).run m =
-      .ok (Bits.ofBitVec v, m) :=
-    run_load hobj hlive h0 hsize halign hread
-  simp only [run_step_succ, step, step0, bb452, run_bind, hg, hr,
-    Bits.sle_ofBitVec, Bits.run_branch]
-  cases h : (8 : BitVec 32).sle v <;> rfl
+/-- The Oracle's parser monad (`M` here is the bridge's). -/
+abbrev OM := Bzip2.Oracle.Stream.Decompress.Machine.M
 
-/-- The refill arm tests `avail_in`; zero transfers to the common return path,
-while a nonzero count enters the byte refill block (`decompress.c:54-56`). -/
-theorem bb468_step (E : Env) (m : Mem) (b sb : Nat) (o so : Int)
-    (obj streamObj : Obj) (i i370 : Ptr)
-    (i401 i403 i405 i407 i409 i411 i413 i415 i417 i419 i421 i423
-      i425 i427 i429 i431 i433 i435 i437 i439 i441 : Bits 32)
-    (i443 i445 i447 : Ptr) (v : BitVec 32) (fuel : Nat)
-    (hobj : m[b]? = some obj) (hlive : obj.live = true)
-    (hgep0 : inbounds obj.bytes.size o [] = true)
-    (hptr0 : 0 ≤ o) (hptrsize : o + 8 ≤ obj.bytes.size)
-    (hptralign : o % 8 = 0)
-    (hptr : decodePtr (readBytes obj.bytes o.toNat 8) = some (.mem sb so))
-    (hstream : m[sb]? = some streamObj) (hstreamlive : streamObj.live = true)
-    (hgep8 : inbounds streamObj.bytes.size so [8] = true)
-    (h0 : 0 ≤ so + 8) (hsize : so + 8 + 4 ≤ streamObj.bytes.size)
-    (halign : (so + 8) % 8 = 0)
-    (hread : decode 32 (readBytes streamObj.bytes (so + 8).toNat 4) = some v) :
-    (Step.run (step E) (fuel + 1)
-      (.g0 (.bb468 (.mem b o) i i370 i401 i403 i405 i407 i409 i411 i413
-        i415 i417 i419 i421 i423 i425 i427 i429 i431 i433 i435 i437
-        i439 i441 i443 i445 i447))).run m =
-      (Step.run (step E) fuel
-        (if v == (0 : BitVec 32) then
-          .g2 (.bb4782 i447 i445 i443 (Bits.phi i441) (Bits.phi i439)
-            (Bits.phi i437) (Bits.phi i435) (Bits.phi i433) (Bits.phi i429)
-            (Bits.phi i427) (Bits.phi i425) (Bits.phi i423) (Bits.phi i421)
-            (Bits.phi i419) (Bits.phi i417) (Bits.phi i415) (Bits.phi i413)
-            (Bits.phi i411) (Bits.phi i409) (Bits.phi i407) (Bits.phi i405)
-            (Bits.phi i403) (Bits.phi i401) (Bits.ofBitVec (0 : BitVec 32))
-            (.mem b o) i431)
-        else
-          .g0 (.bb475 (.mem b o) i i370 i401 i403 i405 i407 i409 i411 i413
-            i415 i417 i419 i421 i423 i425 i427 i429 i431 i433 i435 i437
-            i439 i441 i443 i445 i447))).run m := by
-  have hg0 : (gep (.mem b o) []).run m = .ok (.mem b o, m) := by
-    simpa using run_gep hobj hlive hgep0
-  have hp : (loadPtr (.mem b o) 8).run m = .ok (.mem sb so, m) :=
-    run_loadPtr hobj hlive hptr0 hptrsize hptralign hptr
-  have hg8 : (gep (.mem sb so) [8]).run m = .ok (.mem sb (so + 8), m) :=
-    run_gep hstream hstreamlive hgep8
-  have hr : (load 32 (.mem sb (so + 8)) 8).run m =
-      .ok (Bits.ofBitVec v, m) :=
-    run_load hstream hstreamlive h0 hsize halign hread
-  simp only [run_step_succ, step, step0, bb468, run_bind, hg0, hp, hg8, hr,
-    Bits.eq_ofBitVec, Bits.run_branch]
-  cases h : v == (0 : BitVec 32) <;> rfl
+/-- The Oracle's parsing state. -/
+abbrev PState := Bzip2.Oracle.Stream.Decompress.Machine.State
+
+/-! ## Labels -/
+
+/-- The position of a label: `s->state` at `pc` is `10 + idx pc` (`bzlib_private.h:294-334`). -/
+abbrev idx (pc : Pc) : Nat := pc.ctorIdx
+
+/-- `s->state` at the label `pc`. -/
+def pcCode (pc : Pc) : BitVec 32 := BitVec.ofNat 32 (10 + idx pc)
+
+/-! ## The C locals -/
+
+/-- The 24 locals of `BZ2_decompress` that are kept in `save_*` (`decompress.c:113-139`), in
+the order of `save_*`. A local that a label does not read holds anything, undefined bits
+included. -/
+structure Locals where
+  i : Bits 32
+  j : Bits 32
+  t : Bits 32
+  alphaSize : Bits 32
+  nGroups : Bits 32
+  nSelectors : Bits 32
+  EOB : Bits 32
+  groupNo : Bits 32
+  groupPos : Bits 32
+  nextSym : Bits 32
+  nblockMAX : Bits 32
+  nblock : Bits 32
+  es : Bits 32
+  N : Bits 32
+  curr : Bits 32
+  zt : Bits 32
+  zn : Bits 32
+  zvec : Bits 32
+  zj : Bits 32
+  gSel : Bits 32
+  gMinlen : Bits 32
+  gLimit : Ptr
+  gBase : Ptr
+  gPerm : Ptr
+  deriving Inhabited
+
+/-! ## Where things are -/
+
+/-- Where the function's memory is: the `DState` at byte `d` of object `db`, the `bz_stream` at
+byte `s` of `sb`, the input buffer (`inp[0]` of the Oracle's state is byte `io` of `ib`), the
+6-byte array `pos` of `decompress.c:311` (object `pb`), `s->tt` or `s->ll16` at byte `t` of
+`tb`, and `s->ll4` at byte `l` of `lb`. -/
+structure Layout where
+  db : Nat
+  d : Nat
+  sb : Nat
+  s : Nat
+  ib : Nat
+  io : Nat
+  pb : Nat
+  tb : Nat
+  t : Nat
+  lb : Nat
+  l : Nat
+
+/-- The `DState` pointer. -/
+def Layout.dp (L : Layout) : Ptr := .mem L.db L.d
+
+/-- The `bz_stream` pointer. -/
+def Layout.sp (L : Layout) : Ptr := .mem L.sb L.s
+
+/-- The pointer to the local `pos` array. -/
+def Layout.pp (L : Layout) : Ptr := .mem L.pb 0
+
+/-- What the memory holds that the Oracle's parsing state does not: `s->currBlockNo`,
+`s->verbosity`, and `total_in` less the bytes taken from this call's input. -/
+structure Ghost where
+  currBlockNo : BitVec 32
+  verbosity : BitVec 32
+  totalIn : BitVec 64
+
+/-! ## The lifted blocks of the labels -/
+
+/-- The lifted block where the label `pc` begins: the targets of the `switch` of
+`decompress.c:195` (block `bb399` of `Lifted.lean`). -/
+def labelBlock (L : Layout) (x : Locals) : Pc → Label
+| .magic1 => .g0 (.bb450 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .magic2 => .g0 (.bb522 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .magic3 => .g0 (.bb594 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .magic4 => .g0 (.bb666 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr1 => .g0 (.bb806 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr2 => .g0 (.bb882 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr3 => .g0 (.bb954 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr4 => .g0 (.bb1026 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr5 => .g0 (.bb1098 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .blkhdr6 => .g0 (.bb1170 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .bcrc1 => .g0 (.bb1255 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .bcrc2 => .g0 (.bb1329 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .bcrc3 => .g0 (.bb1403 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .bcrc4 => .g0 (.bb1477 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .randbit => .g0 (.bb1551 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .origptr1 => .g0 (.bb1621 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .origptr2 => .g0 (.bb1695 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .origptr3 => .g0 (.bb1769 L.dp L.pp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+      x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj
+      x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .mapping1 => .g0 (.bb1860 (Bits.phi x.i) L.dp L.pp x.j x.t x.alphaSize x.nGroups x.nSelectors
+      x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+      x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .mapping2 => .g0 (.bb1963 (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t x.alphaSize x.nGroups
+      x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt
+      x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .selector1 => .g0 (.bb2055 (Bits.phi x.alphaSize) (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t
+      x.nGroups x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N
+      x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .selector2 => .g0 (.bb2127 (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.j) (Bits.phi
+      x.i) L.dp L.pp x.t x.nSelectors x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock
+      x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .selector3 => .g0 (.bb2201 (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize)
+      (Bits.phi x.j) (Bits.phi x.i) L.dp L.pp x.t x.EOB x.groupNo x.groupPos x.nextSym x.nblockMAX
+      x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+| .coding1 => .g1 (.bb2333 (Bits.phi x.curr) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+      x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+      x.gBase x.gPerm)
+| .coding2 => .g1 (.bb2409 (Bits.phi x.curr) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+      x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+      x.gBase x.gPerm)
+| .coding3 => .g1 (.bb2481 (Bits.phi x.curr) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.EOB x.groupNo x.groupPos
+      x.nextSym x.nblockMAX x.nblock x.es x.N x.zt x.zn x.zvec x.zj x.gSel x.gMinlen x.gLimit
+      x.gBase x.gPerm)
+| .mtf1 => .g1 (.bb2701 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zn) (Bits.phi x.curr) (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.groupPos)
+      (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.nextSym x.es x.N x.zt x.zvec
+      x.zj)
+| .mtf2 => .g1 (.bb2781 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zj) (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.nblock) (Bits.phi
+      x.nblockMAX) (Bits.phi x.groupPos) (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi
+      x.nSelectors) (Bits.phi x.nGroups) (Bits.phi x.alphaSize) (Bits.phi x.t) (Bits.phi x.j)
+      (Bits.phi x.i) L.dp x.nextSym x.es x.N x.zt)
+| .mtf3 => .g1 (.bb2924 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zj) (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N) (Bits.phi x.es)
+      (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.nextSym) (Bits.phi x.groupPos)
+      (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.zt)
+| .mtf4 => .g1 (.bb3004 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zj) (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N) (Bits.phi x.es)
+      (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.nextSym) (Bits.phi x.groupPos)
+      (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.zt)
+| .mtf5 => .g1 (.bb3397 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zj) (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N) (Bits.phi x.es)
+      (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.nextSym) (Bits.phi x.groupPos)
+      (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.zt)
+| .mtf6 => .g1 (.bb3477 x.gPerm x.gBase x.gLimit (Bits.phi x.gMinlen) (Bits.phi x.gSel) (Bits.phi
+      x.zj) (Bits.phi x.zvec) (Bits.phi x.zn) (Bits.phi x.curr) (Bits.phi x.N) (Bits.phi x.es)
+      (Bits.phi x.nblock) (Bits.phi x.nblockMAX) (Bits.phi x.nextSym) (Bits.phi x.groupPos)
+      (Bits.phi x.groupNo) (Bits.phi x.EOB) (Bits.phi x.nSelectors) (Bits.phi x.nGroups) (Bits.phi
+      x.alphaSize) (Bits.phi x.t) (Bits.phi x.j) (Bits.phi x.i) L.dp x.zt)
+| .endhdr2 => .g2 (.bb4122 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .endhdr3 => .g2 (.bb4194 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .endhdr4 => .g2 (.bb4266 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .endhdr5 => .g2 (.bb4338 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .endhdr6 => .g2 (.bb4410 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .ccrc1 => .g2 (.bb4483 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .ccrc2 => .g2 (.bb4557 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .ccrc3 => .g2 (.bb4631 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+| .ccrc4 => .g2 (.bb4705 L.dp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB x.groupNo
+      x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec x.zj x.gSel
+      x.gMinlen x.gLimit x.gBase x.gPerm)
+
+/-- The common exit, `save_state_and_return` (`decompress.c:617-646`), with `retVal = ret`. -/
+def exitBlock (L : Layout) (x : Locals) (ret : BitVec 32) : Label :=
+.g2 (.bb4782 x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es x.nblock
+    x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize x.t x.j x.i
+    (Bits.ofBitVec ret) L.dp x.zt)
+
+/-- The head of the loop of `GET_MTF_VAL` after the first bits (`decompress.c:90`), for the use
+with the labels `mtf5` and `mtf6`. -/
+def lookupBlock (L : Layout) (x : Locals) : Label :=
+.g1 (.bb3466 x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es x.nblock
+    x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize x.t x.j x.i
+    L.dp x.zt)
+
+/-- Where `decompress.c:496` begins: the end-of-block symbol has been read. -/
+def finishLabel (L : Layout) (x : Locals) : Label :=
+.g1 (.bb3567 L.dp x.zt x.gPerm x.gBase x.gLimit x.gMinlen x.gSel x.zj x.zvec x.zn x.curr x.N x.es
+    x.nblock x.nblockMAX x.nextSym x.groupPos x.groupNo x.EOB x.nSelectors x.nGroups x.alphaSize
+    x.t x.j x.i)
+
+/-! ## The invariant -/
+
+/-- A decoding table that `GET_MTF_VAL` (`decompress.c:74-102`) can use with `alpha` symbols
+without UB. `index`: a code of `z` bits that extends one that was too large for `z - 1`, and is at
+most `limit[z]`, indexes an entry of `perm` that was written. -/
+structure TableOk (t : Tables) (alpha : Nat) : Prop where
+  minLen_pos : 1 ≤ t.minLen
+  minLen_le : t.minLen ≤ 20
+  limit_size : t.limit.size = 23
+  base_size : t.base.size = 23
+  perm_size : t.perm.size = 258
+  limit_bound : ∀ z < 23, -(2 ^ 30 : Int) ≤ t.limit[z]! ∧ t.limit[z]! < 2 ^ 30
+  base_bound : ∀ z < 23, -(2 ^ 30 : Int) ≤ t.base[z]! ∧ t.base[z]! < 2 ^ 30
+  perm_lt : ∀ k < alpha, t.perm[k]! < alpha
+  index : ∀ (z : Nat) (v : Int), t.minLen ≤ z → z ≤ 20 →
+    (z = t.minLen → 0 ≤ v) → (t.minLen < z → 2 * (t.limit[z - 1]! + 1) ≤ v) →
+    v ≤ t.limit[z]! → 0 ≤ v - t.base[z]! ∧ v - t.base[z]! < alpha
+
+/-- The bytes in use are in increasing order. -/
+def Increasing (u : Array UInt8) : Prop :=
+  ∀ a b, a < b → b < u.size → u[a]!.toNat < u[b]!.toNat
+
+/-- The invariant of the symbol loop (`decompress.c:355-492`). -/
+structure SymInv (s : PState) : Prop where
+  tables_size : s.tables.size = s.nGroups
+  tables_ok : ∀ t < s.nGroups, TableOk s.tables[t]! (s.usedBytes.size + 2)
+  groupsUsed_pos : 1 ≤ s.groupsUsed
+  groupsUsed_le : s.groupsUsed ≤ s.nSelectors
+  groupPos_lt : s.groupPos < 50
+  gSel : s.gSel = s.selector[s.groupsUsed - 1]!
+  nblockMAX : s.nblockMAX = 100000 * s.blockSize100k
+  nblock_le : s.tt.size ≤ s.nblockMAX
+  tt_lt : ∀ k < s.tt.size, s.tt[k]!.toNat < 256
+  unzftab_size : s.unzftab.size = 256
+  unzftab_le : ∀ k < 256, s.unzftab[k]!.toNat ≤ s.tt.size
+  mtf_size : s.mtf.size = 256
+  mtf_onto : ∀ v < 256, ∃ k < 256, (s.mtf.get! k).toNat = v
+  mtf_used : ∀ k < s.usedBytes.size, (s.mtf.get! k).toNat < s.usedBytes.size
+
+/-- What holds at the label `pc`, but for the code being read (`zn`, `zvec`). Each clause is
+for the labels whose `idx` it names: `magic4` is 3, `bcrc1` 10, `randbit` 14, `mapping1` 18,
+`selector1` 20, `coding1` 23, `mtf1` 26, `mtf6` 31. -/
+structure InvCommon (pc : Pc) (s : PState) : Prop where
+  pos_le : s.pos ≤ s.inEnd
+  inEnd_le : s.inEnd ≤ s.inp.size
+  avail : s.inEnd - s.pos < 2 ^ 32
+  bsLive : s.bsLive < 32
+  level : 4 ≤ idx pc → 1 ≤ s.blockSize100k ∧ s.blockSize100k ≤ 9
+  noArrays : idx pc ≤ 3 → s.hasTt = false ∧ s.hasLl16 = false ∧ s.hasLl4 = false
+  arrays : 4 ≤ idx pc → s.hasTt = !s.small ∧ s.hasLl16 = s.small ∧ s.hasLl4 = s.small
+  origPtrRead : 15 ≤ idx pc → idx pc ≤ 17 → s.origPtr < 256 ^ (idx pc - 15)
+  origPtr : 18 ≤ idx pc → idx pc ≤ 31 → s.origPtr ≤ 10 + 100000 * s.blockSize100k
+  map1 : idx pc = 18 → s.i < 16 ∧ s.inUse16.size = 16
+  map2 : idx pc = 19 → s.i < 16 ∧ s.j < 16 ∧ s.inUse16.size = 16 ∧ s.inUse16[s.i]! = true ∧
+    Increasing s.usedBytes ∧ ∀ k < s.usedBytes.size, s.usedBytes[k]!.toNat < 16 * s.i + s.j
+  used : 20 ≤ idx pc → idx pc ≤ 31 →
+    1 ≤ s.usedBytes.size ∧ s.usedBytes.size ≤ 256 ∧ Increasing s.usedBytes
+  nGroups : 21 ≤ idx pc → idx pc ≤ 31 → 2 ≤ s.nGroups ∧ s.nGroups ≤ 6
+  nSelectorsRead : idx pc = 22 → 1 ≤ s.nSelectors ∧ s.nSelectors < 2 ^ 15
+  nSelectors : 23 ≤ idx pc → idx pc ≤ 31 → 1 ≤ s.nSelectors ∧ s.nSelectors ≤ 18002
+  selectorMtf : idx pc = 22 → s.i < s.nSelectors ∧ s.j < s.nGroups ∧
+    s.selectorMtf.size = min s.i 18002 ∧ ∀ k < s.selectorMtf.size, s.selectorMtf[k]! < s.nGroups
+  selector : 23 ≤ idx pc → idx pc ≤ 31 →
+    s.selector.size = s.nSelectors ∧ ∀ k < s.selector.size, s.selector[k]! < s.nGroups
+  coding : 23 ≤ idx pc → idx pc ≤ 25 → s.t < s.nGroups ∧ s.tables.size = s.t ∧
+    ∀ t < s.t, TableOk s.tables[t]! (s.usedBytes.size + 2)
+  row : 24 ≤ idx pc → idx pc ≤ 25 → s.i < s.usedBytes.size + 2 ∧ s.row.size = s.i ∧
+    (∀ k < s.i, 1 ≤ s.row[k]!.toNat ∧ s.row[k]!.toNat ≤ 20) ∧ 1 ≤ s.curr ∧ s.curr ≤ 20
+  symbols : 26 ≤ idx pc → idx pc ≤ 31 → SymInv s
+  run : idx pc = 28 ∨ idx pc = 29 → 1 ≤ s.N ∧ s.N ≤ 2 ^ 21 ∧ 0 ≤ s.es ∧ s.es ≤ 2 * s.N
+
+/-- **`Inv`**: the bounds that make the accesses from the label `pc` on safe. `first`: at the
+first bits of a symbol (`mtf1`, `mtf3`, `mtf5`), `zn` is the table's shortest code length.
+`further`: at a further bit (`mtf2`, `mtf4`, `mtf6`), `zvec`, of `zn - 1` bits, was above the
+limit. -/
+structure Inv (pc : Pc) (s : PState) : Prop extends InvCommon pc s where
+  first : idx pc = 26 ∨ idx pc = 28 ∨ idx pc = 30 → s.zn = s.tables[s.gSel]!.minLen
+  further : idx pc = 27 ∨ idx pc = 29 ∨ idx pc = 31 → s.tables[s.gSel]!.minLen < s.zn ∧
+    s.zn ≤ 21 ∧ s.zvec < 2 ^ (s.zn - 1) ∧ s.tables[s.gSel]!.limit[s.zn - 1]! < s.zvec
+
+/-! ## The relation with memory -/
+
+/-- The number of entries of the block arrays: `100000 * blockSize100k`. -/
+def cap (s : PState) : Nat := 100000 * s.blockSize100k
+
+/-- A byte of the `DState` that holds `b`. -/
+def boolByte (b : Bool) : Byte := .val (if b then 1 else 0)
+
+/-- The regions, the separations, and what stays the same from the block size byte to the end of
+the stream. -/
+structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
+  dreg : Reg m L.db L.d 64144
+  sreg : Reg m L.sb L.s 80
+  preg : Reg m L.pb 0 6
+  dalign : L.d % 8 = 0
+  salign : L.s % 8 = 0
+  talign : L.t % 8 = 0
+  ds : Disj L.db L.d 64144 L.sb L.s 80
+  pd : Disj L.pb 0 6 L.db L.d 64144
+  ps : Disj L.pb 0 6 L.sb L.s 80
+  ttReg : s.hasTt = true → Reg m L.tb L.t (4 * cap s) ∧ Disj L.tb L.t (4 * cap s) L.db L.d 64144 ∧
+    Disj L.tb L.t (4 * cap s) L.sb L.s 80 ∧ Disj L.tb L.t (4 * cap s) L.pb 0 6
+  llReg : s.hasLl16 = true → Reg m L.tb L.t (2 * cap s) ∧ Disj L.tb L.t (2 * cap s) L.db L.d 64144 ∧
+    Disj L.tb L.t (2 * cap s) L.sb L.s 80 ∧ Disj L.tb L.t (2 * cap s) L.pb 0 6
+  ll4Reg : s.hasLl4 = true → Reg m L.lb L.l ((1 + cap s) / 2) ∧
+    Disj L.lb L.l ((1 + cap s) / 2) L.db L.d 64144 ∧
+    Disj L.lb L.l ((1 + cap s) / 2) L.sb L.s 80 ∧ Disj L.lb L.l ((1 + cap s) / 2) L.pb 0 6 ∧
+    Disj L.lb L.l ((1 + cap s) / 2) L.tb L.t (2 * cap s)
+  strm : At m L.db L.d (encodePtr L.sp)
+  currBlockNo : At m L.db (L.d + 48) (encode 32 g.currBlockNo)
+  verbosity : At m L.db (L.d + 52) (encode 32 g.verbosity)
+  small : At m L.db (L.d + 44) [boolByte s.small]
+  tt : At m L.db (L.d + 3152) (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
+  ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
+  ll4 : At m L.db (L.d + 3168) (encodePtr (if s.hasLl4 then .mem L.lb L.l else .null))
+
+/-- The rest of the input of the call, when there is some: the object it is in, and that the
+function writes none of its bytes. -/
+structure Input (L : Layout) (s : PState) (m : Mem) : Prop where
+  obj : ∃ o, m[L.ib]? = some o ∧ o.live = true ∧ L.io + s.inEnd ≤ o.bytes.size
+  bytes : ∀ k, s.pos ≤ k → k < s.inEnd → At m L.ib (L.io + k) [.val (s.inp.get! k).toBitVec]
+  d : Disj L.ib (L.io + s.pos) (s.inEnd - s.pos) L.db L.d 64144
+  s_ : Disj L.ib (L.io + s.pos) (s.inEnd - s.pos) L.sb L.s 80
+
+/-- The bit reader: `bsBuff`, `bsLive` and the stream's input fields (`decompress.c:43-65`).
+`next_in` and the input matter only while there is input left. -/
+structure Reader (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
+  buff : At m L.db (L.d + 32) (encode 32 s.bsBuff.toBitVec)
+  live : At m L.db (L.d + 36) (encode 32 (BitVec.ofNat 32 s.bsLive))
+  availIn : At m L.sb (L.s + 8) (encode 32 (BitVec.ofNat 32 (s.inEnd - s.pos)))
+  totalLo : At m L.sb (L.s + 12)
+    (encode 32 ((g.totalIn + BitVec.ofNat 64 s.pos).extractLsb' 0 32))
+  totalHi : At m L.sb (L.s + 16)
+    (encode 32 ((g.totalIn + BitVec.ofNat 64 s.pos).extractLsb' 32 32))
+  nextIn : s.pos < s.inEnd → At m L.sb L.s (encodePtr (.mem L.ib (L.io + s.pos : Nat)))
+  input : s.pos < s.inEnd → Input L s m
+
+/-- The decoding table of group `t` (`decompress.c:346-352`): `limit`, `base`, the `alpha`
+entries of `perm` that `BZ2_hbCreateDecodeTables` sets, and `minLens`. -/
+structure TableMem (L : Layout) (m : Mem) (t : Nat) (tb : Tables) (alpha : Nat) : Prop where
+  limit : ∀ z < 23, At m L.db (L.d + 45436 + 1032 * t + 4 * z)
+    (encode 32 (BitVec.ofInt 32 tb.limit[z]!))
+  base : ∀ z < 23, At m L.db (L.d + 51628 + 1032 * t + 4 * z)
+    (encode 32 (BitVec.ofInt 32 tb.base[z]!))
+  perm : ∀ k < alpha, At m L.db (L.d + 57820 + 1032 * t + 4 * k)
+    (encode 32 (BitVec.ofNat 32 tb.perm[k]!))
+  minLen : At m L.db (L.d + 64012 + 4 * t) (encode 32 (BitVec.ofNat 32 tb.minLen))
+
+/-- The move-to-front list in the C's 16 segments (`decompress.c:365-376`, `427-487`): entry `k`
+is `mtfa[mtfbase[k / 16] + k % 16]`, with `mtfbase[i] = base i`. The segments are in order,
+do not overlap, and `mtfa[0]` is free, so that the next move has room. -/
+structure MtfMem (L : Layout) (m : Mem) (mtf : ByteArray) (base : Nat → Nat) : Prop where
+  base_at : ∀ i < 16, At m L.db (L.d + 7820 + 4 * i) (encode 32 (BitVec.ofNat 32 (base i)))
+  pos : 1 ≤ base 0
+  apart : ∀ i < 15, base i + 16 ≤ base (i + 1)
+  le : base 15 + 16 ≤ 4096
+  entries : ∀ k < 256, At m L.db (L.d + 3724 + base (k / 16) + k % 16) [.val (mtf.get! k).toBitVec]
+
+/-- The code lengths of the groups that are complete (`s->len`), from which the Oracle's tables
+were made. -/
+structure Rows (L : Layout) (m : Mem) (s : PState) (rows : Nat → Array UInt8) : Prop where
+  size : ∀ t < s.t, (rows t).size = s.usedBytes.size + 2
+  range : ∀ t < s.t, ∀ k < s.usedBytes.size + 2, 1 ≤ (rows t)[k]!.toNat ∧ (rows t)[k]!.toNat ≤ 20
+  table : ∀ t < s.t, s.tables[t]! = createDecodeTables (rows t)
+    ((rows t).foldl (fun a l => min a l.toNat) 32) ((rows t).foldl (fun a l => max a l.toNat) 0)
+  bytes : ∀ t < s.t, ∀ k < s.usedBytes.size + 2,
+    At m L.db (L.d + 43888 + 258 * t + k) [.val (rows t)[k]!.toBitVec]
+
+/-- What the symbol loop reads (`decompress.c:381-492`). -/
+structure Symbols (L : Layout) (x : Locals) (s : PState) (m : Mem) : Prop where
+  eob : x.EOB = BitVec.ofNat 32 (s.usedBytes.size + 1)
+  nblockMAX : x.nblockMAX = BitVec.ofNat 32 s.nblockMAX
+  nblock : x.nblock = BitVec.ofNat 32 s.tt.size
+  groupNo : x.groupNo = BitVec.ofNat 32 (s.groupsUsed - 1)
+  groupPos : x.groupPos = BitVec.ofNat 32 s.groupPos
+  gSel : x.gSel = BitVec.ofNat 32 s.gSel
+  gMinlen : x.gMinlen = BitVec.ofNat 32 s.tables[s.gSel]!.minLen
+  gLimit : x.gLimit = .mem L.db (L.d + 45436 + 1032 * s.gSel : Nat)
+  gBase : x.gBase = .mem L.db (L.d + 51628 + 1032 * s.gSel : Nat)
+  gPerm : x.gPerm = .mem L.db (L.d + 57820 + 1032 * s.gSel : Nat)
+  zn : x.zn = BitVec.ofNat 32 s.zn
+  tables : ∀ t < s.nGroups, TableMem L m t s.tables[t]! (s.usedBytes.size + 2)
+  unzftab : ∀ k < 256, At m L.db (L.d + 68 + 4 * k) (encode 32 s.unzftab[k]!.toBitVec)
+  mtf : ∃ base, MtfMem L m s.mtf base
+  tt : s.small = false → ∀ k < s.tt.size, At m L.tb (L.t + 4 * k) (encode 32 s.tt[k]!.toBitVec)
+  ll16 : s.small = true → ∀ k < s.tt.size,
+    At m L.tb (L.t + 2 * k) (encode 16 (s.tt[k]!.toBitVec.setWidth 16))
+
+/-- What the label `pc` and the code after it read from the `DState` (beyond `Core` and
+`Reader`), from the block arrays and from the locals. The clauses are by `idx pc`, as in
+`InvCommon`. -/
+structure Body (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem) : Prop where
+  level : 4 ≤ idx pc → At m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 s.blockSize100k))
+  blockCrc : 10 ≤ idx pc → idx pc ≤ 31 →
+    At m L.db (L.d + 3176) (encode 32 s.storedBlockCRC.toBitVec)
+  randomised : 15 ≤ idx pc → idx pc ≤ 31 → At m L.db (L.d + 20) [boolByte s.blockRandomised]
+  origPtr : 15 ≤ idx pc → idx pc ≤ 31 →
+    At m L.db (L.d + 56) (encode 32 (BitVec.ofNat 32 s.origPtr))
+  combinedCrc : 37 ≤ idx pc → At m L.db (L.d + 3180) (encode 32 s.storedCombinedCRC.toBitVec)
+  map1 : idx pc = 18 → x.i = BitVec.ofNat 32 s.i ∧
+    ∀ k < s.i, At m L.db (L.d + 3452 + k) [boolByte s.inUse16[k]!]
+  map2 : idx pc = 19 → x.i = BitVec.ofNat 32 s.i ∧ x.j = BitVec.ofNat 32 s.j ∧
+    (∀ k < 16, At m L.db (L.d + 3452 + k) [boolByte s.inUse16[k]!]) ∧
+    ∀ k < 256, At m L.db (L.d + 3196 + k) [boolByte (s.usedBytes.contains k.toUInt8)]
+  seqToUnseq : 20 ≤ idx pc → idx pc ≤ 31 →
+    ∀ k < s.usedBytes.size, At m L.db (L.d + 3468 + k) [.val s.usedBytes[k]!.toBitVec]
+  nInUse : 20 ≤ idx pc → idx pc ≤ 25 →
+    At m L.db (L.d + 3192) (encode 32 (BitVec.ofNat 32 s.usedBytes.size)) ∧
+    x.alphaSize = BitVec.ofNat 32 (s.usedBytes.size + 2)
+  nGroups : 21 ≤ idx pc → idx pc ≤ 25 → x.nGroups = BitVec.ofNat 32 s.nGroups
+  nSelectors : 22 ≤ idx pc → idx pc ≤ 31 → x.nSelectors = BitVec.ofNat 32 s.nSelectors
+  selectorMtf : idx pc = 22 → x.i = BitVec.ofNat 32 s.i ∧ x.j = BitVec.ofNat 32 s.j ∧
+    ∀ k < s.selectorMtf.size,
+      At m L.db (L.d + 25886 + k) [.val (BitVec.ofNat 8 s.selectorMtf[k]!)]
+  selector : 23 ≤ idx pc → idx pc ≤ 31 → ∀ k < s.selector.size,
+    At m L.db (L.d + 7884 + k) [.val (BitVec.ofNat 8 s.selector[k]!)]
+  coding : 23 ≤ idx pc → idx pc ≤ 25 → x.t = BitVec.ofNat 32 s.t ∧ ∃ rows, Rows L m s rows
+  row : 24 ≤ idx pc → idx pc ≤ 25 → x.i = BitVec.ofNat 32 s.i ∧
+    x.curr = BitVec.ofNat 32 s.curr ∧
+    ∀ k < s.i, At m L.db (L.d + 43888 + 258 * s.t + k) [.val s.row[k]!.toBitVec]
+  symbols : 26 ≤ idx pc → idx pc ≤ 31 → Symbols L x s m
+  run : idx pc = 28 ∨ idx pc = 29 → x.es = BitVec.ofInt 32 s.es ∧ x.N = BitVec.ofNat 32 s.N
+  zvec : idx pc = 27 ∨ idx pc = 29 ∨ idx pc = 31 → x.zvec = BitVec.ofNat 32 s.zvec
+
+/-- **`Rep`**: at the label `pc`, with the locals `x`, the memory `m` represents the Oracle's
+state `s`. It says nothing of `s->state` or of `save_*`: see `Between`. -/
+structure Rep (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState) (m : Mem) : Prop where
+  core : Core L g s m
+  reader : Reader L g s m
+  body : Body L g pc x s m
+
+/-- The `save_*` fields hold the locals `x` (`decompress.c:167-191`, `618-643`). -/
+structure Saved (L : Layout) (x : Locals) (m : Mem) : Prop where
+  i : At m L.db (L.d + 64036) x.i.bytes
+  j : At m L.db (L.d + 64040) x.j.bytes
+  t : At m L.db (L.d + 64044) x.t.bytes
+  alphaSize : At m L.db (L.d + 64048) x.alphaSize.bytes
+  nGroups : At m L.db (L.d + 64052) x.nGroups.bytes
+  nSelectors : At m L.db (L.d + 64056) x.nSelectors.bytes
+  EOB : At m L.db (L.d + 64060) x.EOB.bytes
+  groupNo : At m L.db (L.d + 64064) x.groupNo.bytes
+  groupPos : At m L.db (L.d + 64068) x.groupPos.bytes
+  nextSym : At m L.db (L.d + 64072) x.nextSym.bytes
+  nblockMAX : At m L.db (L.d + 64076) x.nblockMAX.bytes
+  nblock : At m L.db (L.d + 64080) x.nblock.bytes
+  es : At m L.db (L.d + 64084) x.es.bytes
+  N : At m L.db (L.d + 64088) x.N.bytes
+  curr : At m L.db (L.d + 64092) x.curr.bytes
+  zt : At m L.db (L.d + 64096) x.zt.bytes
+  zn : At m L.db (L.d + 64100) x.zn.bytes
+  zvec : At m L.db (L.d + 64104) x.zvec.bytes
+  zj : At m L.db (L.d + 64108) x.zj.bytes
+  gSel : At m L.db (L.d + 64112) x.gSel.bytes
+  gMinlen : At m L.db (L.d + 64116) x.gMinlen.bytes
+  gLimit : At m L.db (L.d + 64120) (encodePtr x.gLimit)
+  gBase : At m L.db (L.d + 64128) (encodePtr x.gBase)
+  gPerm : At m L.db (L.d + 64136) (encodePtr x.gPerm)
+
+/-- What the memory holds between two calls, after `needInput` or `streamEnd`: `Rep` at `pc`
+with the locals in `save_*`, and `state` in `s->state` (`pcCode pc`, or `BZ_X_IDLE`). -/
+structure Between (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (s : PState)
+    (state : BitVec 32) (m : Mem) : Prop where
+  rep : Rep L g pc x s m
+  saved : Saved L x m
+  state : At m L.db (L.d + 8) (encode 32 state)
+
+/-! ## The environment -/
+
+/-- What is assumed of `fprintf`, called when `verbosity >= 2` (`decompress.c:239-240`,
+`528`): it returns an `int` and leaves the memory the bridge sees as it was. -/
+def Fprintf (E : Env) : Prop :=
+  ∀ args m, ∃ v : BitVec 32, (E.call "fprintf" args).run m = .ok (.int 32 v, m)
+
+/-- The callees: `makeMaps_d` (`decompress.c:282`) and `BZ2_hbCreateDecodeTables`
+(`decompress.c:346-351`) by their `Spec`s, and `fprintf`. `BZ2_bz__AssertH__fail` is not
+called (`decompress.c:612-615`: the label is one of the 41), and `BZ2_indexIntoF` is the
+`output` part's. -/
+structure Callees (E : Env) : Prop where
+  makeMaps : Fn.makeMaps_d.Spec E (E.call "makeMaps_d")
+  hbCreate : Fn.BZ2_hbCreateDecodeTables.Spec E (E.call "BZ2_hbCreateDecodeTables")
+  fprintf : Fprintf E
+
+/-- What is assumed of one call of `bzalloc` for `n` bytes (`BZALLOC`, `decompress.c:211-220`;
+compare `Allocation.Call` in `fn/BZ2_bzDecompressInit/Spec.lean`): `name` is the function in
+`strm->bzalloc` and `ctx` is `strm->opaque`. The call leaves every object as it was, but that it
+may add objects, and returns null or `n` writable bytes of a new object. -/
+def Allocates (E : Env) (name : String) (ctx : Ptr) (n : Nat) (m : Mem) : Prop :=
+  ∃ p m', (E.call name [.ptr ctx, .int 32 (Bits.ofBitVec (BitVec.ofNat 32 n)),
+      .int 32 (Bits.ofBitVec (1 : BitVec 32))]).run m = .ok (.ptr p, m') ∧
+    (∀ b < m.size, m'[b]? = m[b]?) ∧
+    (p = .null ∨ ∃ b, m.size ≤ b ∧ p = .mem b 0 ∧ Reg m' b 0 n)
+
+/-! ## The arms -/
+
+/-- What an arm goes on with: a label, or the end of the block's symbols
+(`decompress.c:496`). -/
+inductive Next where
+  | label (pc : Pc)
+  | finish
+
+/-- `topOfLoop`, stopping where it would call `finishBlock`. -/
+def topF : OM Next := do
+  let (sym, eob) ← Machine.gets fun m => (m.nextSym, m.usedBytes.size + 1)
+  if sym == eob then pure .finish
+  else if sym < 2 then
+    modify fun m => { m with es := -1, N := 1 }
+    Next.label <$> runDigit
+  else Next.label <$> byteSym
+
+/-- `afterSym`, the same way. -/
+def afterSymF (label2 : Pc) (sym : Nat) : OM Next := do
+  modify fun m => { m with nextSym := sym }
+  if label2 == .mtf4 then
+    if sym < 2 then Next.label <$> runDigit
+    else
+      runEnd
+      topF
+  else topF
+
+/-- `lookup`, the same way. -/
+def lookupF (label2 : Pc) : OM Next := do
+  let (zn, zvec, t) ← Machine.gets fun m => (m.zn, (m.zvec : Int), m.tables[m.gSel]!)
+  if zn > Bzip2.Oracle.Decompress.Huffman.longestCode then Machine.stop .dataError
+  else if zvec ≤ t.limit[zn]! then
+    let idx := zvec - t.base[zn]!
+    if idx < 0 || idx ≥ Bzip2.Oracle.Decompress.Huffman.maxAlphaSize then Machine.stop .dataError
+    else afterSymF label2 t.perm[idx.toNat]!
+  else
+    modify fun m => { m with zn := m.zn + 1 }
+    pure (.label label2)
+
+/-- `symBits`, the same way. -/
+def symBitsF (label1 label2 : Pc) : OM Next := do
+  let v ← getBits label1 (← Machine.gets (·.zn))
+  modify fun m => { m with zvec := v.toNat }
+  lookupF label2
+
+/-- `symBit`, the same way. -/
+def symBitF (label2 : Pc) : OM Next := do
+  let zj ← getBits label2 1
+  modify fun m => { m with zvec := m.zvec * 2 + zj.toNat }
+  lookupF label2
+
+/-- **`Parser.arm`, up to `AtFinish`**: the arm of the label `pc`, but that the six arms of
+the symbols end with `.finish` where `Parser.arm` calls `finishBlock` (`arm_eq_armF`). -/
+def armF : Pc → OM Next
+  | .mtf1 => symBitsF .mtf1 .mtf2
+  | .mtf2 => symBitF .mtf2
+  | .mtf3 => symBitsF .mtf3 .mtf4
+  | .mtf4 => symBitF .mtf4
+  | .mtf5 => symBitsF .mtf5 .mtf6
+  | .mtf6 => symBitF .mtf6
+  | pc => Next.label <$> arm pc
+
+/-- What `Parser.arm` does with what `armF` ends with. -/
+def finishNext : Next → OM Pc
+  | .label pc => pure pc
+  | .finish => finishBlock
+
+theorem arm_eq_armF (pc : Pc) : arm pc = armF pc >>= finishNext := by
+  have h0 : ∀ x : OM Pc, x = (Next.label <$> x) >>= finishNext := by
+    intro x
+    rw [map_eq_pure_bind, bind_assoc]
+    simp only [pure_bind, finishNext]
+    exact (bind_pure x).symm
+  have hrd : runDigit = (Next.label <$> runDigit) >>= finishNext := h0 _
+  have htop : topOfLoop = topF >>= finishNext := by
+    unfold topOfLoop topF
+    simp only [bind_assoc]
+    refine bind_congr fun p => ?_
+    split
+    · simp [finishNext]
+    · split
+      · simp only [bind_assoc]
+        exact bind_congr fun _ => h0 _
+      · exact h0 _
+  have hafter : ∀ l s, afterSym l s = afterSymF l s >>= finishNext := by
+    intro l s
+    unfold afterSym afterSymF
+    simp only [bind_assoc]
+    refine bind_congr fun _ => ?_
+    split
+    · split
+      · exact h0 _
+      · simp only [bind_assoc]
+        exact bind_congr fun _ => htop
+    · exact htop
+  have hlook : ∀ l, lookup l = lookupF l >>= finishNext := by
+    intro l
+    unfold lookup lookupF
+    simp only [bind_assoc]
+    refine bind_congr fun p => ?_
+    split
+    · simp [Machine.stop]
+    · split
+      · split
+        · simp [Machine.stop]
+        · exact hafter _ _
+      · simp [finishNext]
+  cases pc
+  case mtf1 | mtf3 | mtf5 =>
+    all_goals
+      simp only [arm, armF, symBits, symBitsF, bind_assoc]
+      exact bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => hlook _
+  case mtf2 | mtf4 | mtf6 =>
+    all_goals
+      simp only [arm, armF, symBit, symBitF, bind_assoc]
+      exact bind_congr fun _ => bind_congr fun _ => hlook _
+  all_goals exact h0 _
+
+/-- `retVal` of a call that ends with `r` (`bzlib.h:36-47`). -/
+def retCode : Ret → BitVec 32
+  | .needInput => 0
+  | .block _ => 0
+  | .streamEnd => 4
+  | .dataError => BitVec.ofInt 32 (-4)
+  | .dataErrorMagic => BitVec.ofInt 32 (-5)
+  | .memError => BitVec.ofInt 32 (-3)
+
+/-- The bytes the function may write. -/
+def Own (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
+  Bytes L.db L.d 64144 b k ∨ Bytes L.sb L.s 80 b k ∨ Bytes L.pb 0 6 b k ∨
+    Bytes L.tb L.t (4 * cap s) b k ∨ Bytes L.lb L.l ((1 + cap s) / 2) b k
+
+/-- **`AtFinish`**, between the parts `symbols` and `output`: the run is at the block where
+`decompress.c:496` begins, and the memory represents a state on which the Oracle calls
+`finishBlock` (its `nextSym` is the end-of-block symbol). -/
+structure AtFinish (L : Layout) (g : Ghost) (s : PState) (l : Label) (m : Mem) : Prop where
+  at_ : ∃ x, l = finishLabel L x ∧ Rep L g .mtf1 x s m
+  inv : InvCommon .mtf1 s
+  eob : s.nextSym = s.usedBytes.size + 1
+
+/-- Where the run of an arm ends: `l` and `m'`, for the Oracle's result `r` and state `s'`. -/
+def Post (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) :
+    Prop :=
+  match r with
+  | .ok (.label next) => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      l = labelBlock L x' next ∧ Inv next s' ∧ Rep L g' next x' s' m'
+  | .ok .finish => ∃ g', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      AtFinish L g' s' l m'
+  | .error .needInput => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      l = exitBlock L x' 0 ∧ Inv s'.pc s' ∧ Rep L g' s'.pc x' s' m' ∧
+      At m' L.db (L.d + 8) (encode 32 (pcCode s'.pc))
+  | .error .streamEnd => ∃ g' x', g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      l = exitBlock L x' 4 ∧ Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x' s' m' ∧
+      At m' L.db (L.d + 8) (encode 32 (1 : BitVec 32))
+  | .error (.block _) => False
+  | .error e => ∃ x', l = exitBlock L x' (retCode e)
+
+/-- **`ArmSpec`**, the statement each arm's theorem has: from the lifted block where the label
+`pc` begins, on a memory that meets `Rep` for a state that meets `Inv`, after at most `bound`
+blocks the run is where `Post` says for what `armF pc` gives, having written only the
+function's own bytes.
+
+The clause on `blkhdr6`: `s->currBlockNo++` (`decompress.c:237`) is signed, so it is UB after
+`2^31 - 1` blocks; the Oracle does not count blocks. -/
+def ArmSpec (E : Env) (pc : Pc) (bound : Nat) : Prop :=
+  Callees E → ∀ (L : Layout) (g : Ghost) (x : Locals) (s : PState) (m : Mem),
+    StackRoom E m 0 → Inv pc s → Rep L g pc x s m →
+    (pc = .blkhdr6 → g.currBlockNo ≠ BitVec.intMax 32) →
+    ∃ k ≤ bound, ∃ l m',
+      (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
+        (Step.run (step E) fuel l).run m') ∧
+      Frame (Own L s) m m' ∧
+      Post L g ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
 
 end Bzip2.Bridge.Fn.BZ2_decompress
+

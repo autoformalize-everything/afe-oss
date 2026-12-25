@@ -13,6 +13,7 @@ set_option maxRecDepth 100000
 namespace Bzip2.Bridge.Fn.BZ2_decompress
 
 open Bzip2.Bridge Bzip2.Oracle.Stream.Decompress
+open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 open Bzip2.Oracle.Stream.Decompress.Machine (Pc Ret getBits fill)
 open Bzip2.Oracle.Stream.Decompress.Parser
 
@@ -116,5 +117,82 @@ theorem magic4_high_run (E : Env) (L : Layout) (x : Locals) (m : Mem) (v : Nat)
   simp only [step, step0, bb737, run_bind, hg, hl, ok_bind, Bits.slt_ofBitVec,
     Bits.run_branch, hcmp, run_pure]
   by_cases h : 57 < v <;> simp [h, magic4_subBlock, exitBlock, Bits.phi] <;> rfl
+
+/-! The first range check is in the taking block itself (`decompress.c:207-208`). -/
+
+def magic4_takeBlock (L : Layout) (x : Locals) : Label :=
+  .g0 (.bb672 L.dp L.pp L.sp x.i x.j x.t x.alphaSize x.nGroups x.nSelectors x.EOB
+    x.groupNo x.groupPos x.nextSym x.nblockMAX x.nblock x.es x.N x.curr x.zt x.zn x.zvec
+    x.zj x.gSel x.gMinlen x.gLimit x.gBase x.gPerm)
+
+private def magic4_lowTail (L : Layout) (x : Locals) (v : Bits 32) :
+    M (Step Label (Bits 32)) := do
+  let p ← gep L.dp [40]
+  store v p 8
+  let q ← gep L.dp [40]
+  let w ← load 32 q 8
+  if (← (Bits.slt w (Bits.ofBitVec (49 : BitVec 32))).branch) then
+    pure (.jump (exitBlock L x (BitVec.ofInt 32 (-5))))
+  else
+    pure (.jump (magic4_highBlock L x))
+
+/-- The lifted taking block has the shared `GET_BITS` shape followed by the low range check. -/
+theorem magic4_take_shape (E : Env) (L : Layout) (x : Locals) :
+    step E (magic4_takeBlock L x) =
+      gbTake L.dp (BitVec.ofNat 32 8) (255 : BitVec 32) (magic4_lowTail L x) := by
+  rfl
+
+/-- The low range check stores the byte and branches to `BZ_DATA_ERROR_MAGIC` precisely
+when the byte is below `'1'` (`decompress.c:207-208`). -/
+theorem magic4_low_run (L : Layout) (x : Locals) (m : Mem) (v : Nat)
+    (hc : Reg m L.db L.d 64144) (halign : L.d % 8 = 0) (h8 : v < 256) :
+    (magic4_lowTail L x (Bits.ofBitVec (BitVec.ofNat 32 v))).run m =
+      .ok (.jump (if v < 49 then exitBlock L x (BitVec.ofInt 32 (-5))
+        else magic4_highBlock L x),
+        putBytes m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v))) := by
+  let m' := putBytes m L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v))
+  have hg : (gep L.dp [40]).run m = .ok (.mem L.db ((L.d : Int) + 40), m) :=
+    run_gep1 hc 40 (by omega) (by omega) (by omega) (by omega)
+  have hs : (store (Bits.ofBitVec (BitVec.ofNat 32 v))
+      (.mem L.db ((L.d : Int) + 40)) 8).run m = .ok ((), m') :=
+    run_store32 hc (by omega) (by omega) (by omega) (by omega)
+  have hc' : Reg m' L.db L.d 64144 := hc.put
+  have hg' : (gep L.dp [40]).run m' = .ok (.mem L.db ((L.d : Int) + 40), m') :=
+    run_gep1 hc' 40 (by omega) (by omega) (by omega) (by omega)
+  have hv : At m' L.db (L.d + 40) (encode 32 (BitVec.ofNat 32 v)) :=
+    at_put (hc.sub (o' := L.d + 40) (n' := 4) (by omega) (by omega))
+      (by simp [encode])
+  have hl : (load 32 (.mem L.db ((L.d : Int) + 40)) 8).run m' =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), m') :=
+    run_load32 (z := (L.d : Int) + 40) (k := L.d + 40) (a := 8) hc'
+      (by omega) hv (by omega)
+  have hcmp : BitVec.slt (BitVec.ofNat 32 v) (49 : BitVec 32) = decide (v < 49) := by
+    rw [show (49 : BitVec 32) = BitVec.ofNat 32 49 from rfl,
+      Fn.BZ2_hbCreateDecodeTables.slt_ofNat32 v 49 (by omega) (by omega)]
+  unfold magic4_lowTail
+  simp only [run_bind, hg, hs, hg', hl, ok_bind, Bits.slt_ofBitVec,
+    Bits.run_branch, hcmp, run_pure]
+  by_cases h : v < 49 <;> simp [h] <;> rfl
+
+/-- From a filled reader, the actual lifted taking block performs the low range check.
+The resulting memory has consumed eight bits and holds the tested byte at `d + 40`. -/
+theorem magic4_take_low (E : Env) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hc : Core L g s m) (hr : Reader L g s m)
+    (hb : s.bsLive < 32) (hl : 8 ≤ s.bsLive) :
+    ∃ m', Frame (GbW L) m m' ∧
+      (step E (magic4_takeBlock L x)).run m =
+        .ok (.jump (if (gbValue s 8).toNat < 49 then
+            exitBlock L x (BitVec.ofInt 32 (-5)) else magic4_highBlock L x),
+          putBytes m' L.db (L.d + 40)
+            (encode 32 (BitVec.ofNat 32 (gbValue s 8).toNat))) := by
+  have hm : (255 : BitVec 32) = ((1 : BitVec 32) <<< 8) - 1 := by decide
+  obtain ⟨m', F, hc', _, hrun⟩ := gbTake_run (L := L) (g := g)
+    (k := magic4_lowTail L x) s m hc hr hb hl (by omega : 8 ≤ 24) hm
+  have hv : (gbValue s 8).toNat < 256 := gbValue_lt s 8 (by omega) (by omega)
+  have ev : BitVec.ofNat 32 (gbValue s 8).toNat = (gbValue s 8).toBitVec := by
+    rw [← UInt32.toNat_toBitVec, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  refine ⟨m', F, ?_⟩
+  rw [magic4_take_shape, hrun]
+  simpa only [ev] using magic4_low_run L x m' (gbValue s 8).toNat hc'.dreg hc'.dalign hv
 
 end Bzip2.Bridge.Fn.BZ2_decompress

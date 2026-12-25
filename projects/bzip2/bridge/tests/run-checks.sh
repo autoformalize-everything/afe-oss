@@ -8,7 +8,8 @@
 # makes no call and one that does). The suite checks modified records and exercises the Lean
 # checker on hypotheses and calls in theorem statements and on the `StackRoom` hypotheses of
 # statements. It checks the exact callee lists and budgets, then proves that the linked
-# library supplies the budgets of sendMTFValues. From projects/bzip2, in the image.
+# library supplies the budgets of sendMTFValues. It also audits the axioms of the linked
+# specifications. From projects/bzip2, in the image.
 set -eu
 cd "$(dirname "$0")/../.."
 out=bridge/build/check-quirks
@@ -21,4 +22,12 @@ lake build +Bzip2.Bridge.Lifted.Library +fn.BZ2_bzlibVersion.Stack +fn.BZ2_bz__A
 lake env lean bridge/tests/StackLink.lean > "$out/link.log" 2>&1 \
   || { cat "$out/link.log"; echo "run-checks: FAILED"; exit 1; }
 echo "run-checks: linked stack bounds ok"
+if ! lake build bridge/Bzip2/Bridge/Linked/*.lean > "$out/spec-build.log" 2>&1; then
+  tail -20 "$out/spec-build.log"; echo "run-checks: FAILED"; exit 1
+fi
+if ! lake env lean bridge/tests/LinkedSpecs.lean > "$out/spec-axioms.log" 2>&1; then
+  cat "$out/spec-axioms.log"; echo "run-checks: FAILED"; exit 1
+fi
+cat "$out/spec-axioms.log"
+echo "run-checks: linked specification axioms ok"
 echo "run-checks: ok ($(grep -c ' as it should$' "$out/run.log") cases)"

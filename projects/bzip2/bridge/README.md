@@ -382,6 +382,24 @@ the specification at the call boundary.
 
 ## Linking proofs
 
-There is no general lemma that `Library.link base n` meets the callees' specifications
-for large `n`. L3 theorems quantify over environments meeting these specifications
-(see `AGENTS.md`).
+`Bzip2/Bridge/Linked/` proves `linked_spec` for `BZ2_bzlibVersion`, `BZ2_bz__AssertH__fail`,
+`BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `BZ2_hbMakeCodeLengths`, `add_pair_to_block`,
+`bsW`, `mainGtU`, `myfeof` and `unRLE_obuf_to_output_FAST`. Each theorem gives a bound from which
+the call in `Library.link base n` meets its existing specification in that environment.
+At depth `fuel + 1` the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
+The bound therefore covers the entry and every callee specification it uses, plus one for
+dispatch. The assertion handler uses the linked version-query theorem and takes its `fprintf`
+and `exit` hypotheses on `base`. The `myfeof` specification's `fgetc` and `ungetc` calls
+also go to `base` at both depths.
+
+`BZ2_bzCompressEnd` is outside this transport argument. Its `FreeSpec.callback`
+(`fn/BZ2_bzCompressEnd/Spec.lean`) reads a function name from the stream and uses `callExt`
+with that name. `callInd` uses the same name-based dispatch, which also contains
+`default_bzfree`, the callback installed by compressor initialization
+(`fn/BZ2_bzCompressInit/Lifted.lean`). A base hypothesis about external callbacks covers
+targets outside the dispatcher. Transporting the existing teardown spec also needs to
+account for internal targets across depths.
+
+`tests/LinkedSpecs.lean` prints the axioms of each linked specification and rejects any
+outside `propext`, `Classical.choice` and `Quot.sound`. `verify.sh` runs this audit through
+`tests/run-checks.sh`. See `AGENTS.md` for the recipe for later linking proofs.

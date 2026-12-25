@@ -170,9 +170,28 @@ imported from `fn/g/Spec.lean`, and nothing else about `g`.
 `BZ2_hbAssignCodes` that is `Bzip2.Proofs.Huffman.Codes.assignCodes_eq_spec`. If there is no such
 theorem for the Oracle function, the function stops at L3; say so in `blocked`.
 
-Not yet provided by the setup: a lemma that `Library.link base n` meets the callees' `Spec`s
-for `n` large enough, which needs fuel monotonicity. An L3 theorem is therefore about any
-`E` that meets the callees' specs, not about the linked library.
+## Linking specifications
+
+`Bzip2/Bridge/Linked/<f>.lean` proves `linked_spec` for the functions listed in the README's
+"Linking proofs". These theorems discharge the corresponding callee hypotheses of L3 proofs
+in `Library.link base n` from a stated bound on.
+
+Work in callee order for follow-up linking tasks.
+
+1. Check which fields the existing `Spec` reads, including its preconditions and postconditions.
+   `Linked/Basic.lean` shows that linking preserves `stack`, `glob` and `stackPlace` at every depth.
+   For an external name whose `Library.call` branch is `none`, use `callExt_link_succ` at positive
+   depth. Check indirect targets too. A user callback outside the dispatcher goes to `base`,
+   and an internal target such as `default_bzfree` goes through the dispatcher.
+2. Take the maximum of the `entry_spec` fuel bound and the linked bounds of the callees whose
+   specs it requires. Add one for dispatch. With `linked_of_entry`, the call at depth `fuel + 1`
+   uses `entry (Library.link base fuel) fuel`. Use each callee's `linked_spec` at that predecessor
+   depth. State external call hypotheses on `base` and carry them across with `callExt_link_succ`.
+   Include 1 in the maximum when the predecessor needs to forward external calls.
+3. Transport the entry specification to the successor environment using the fields checked in
+   step 1. See `Linked/BZ2_bzlibVersion.lean` for a leaf and
+   `Linked/BZ2_bz__AssertH__fail.lean` for a caller. Add the module and theorem to
+   `tests/LinkedSpecs.lean`, then run `bridge/verify.sh`.
 
 ## The stack
 

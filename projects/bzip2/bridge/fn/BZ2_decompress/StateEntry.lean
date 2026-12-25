@@ -253,6 +253,10 @@ theorem run_storeBits {m : Mem} {b o n k a : Nat} {z : Int} (h : Reg m b o n) (v
 
 /-! ## The common exit -/
 
+/-- The common exit keeps what the cleanup needs. -/
+theorem Failed.save {L s m m'} (h : Failed L s m) (F : Frame (SaveW L) m m') : Failed L s m' :=
+  h.frame F fun k ⟨_, _, _⟩ => by omega
+
 /-- **`save_state_and_return`** (`decompress.c:619-646`): two blocks, the locals in `save_*`,
 and `retVal`. -/
 theorem exit_run (E : Env) (L : Layout) (x : Locals) (ret : BitVec 32) (m : Mem)

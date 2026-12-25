@@ -762,7 +762,9 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
   · rw [ite_eq_left z]
     refine ⟨c4 + (c + 1 + (1 + (c3 + k))), by omega, _, m4,
       fun fuel => by rw [go4, ite_eq_left z]; rfl, F04,
-      { x with i := n32 16, j := jv }, rfl⟩
+      { x with i := n32 16, j := jv }, rfl,
+      ((hf'.failed.frame F3' fun k ⟨_, _, _⟩ => by omega).frame F4
+        fun k ⟨_, _, _⟩ => by omega).congr rfl rfl rfl rfl⟩
   · rw [ite_eq_right z]
     have hcore4 := core_maps hcore3 F4
     have hr4 := reader_maps hr3 hcore3 F4

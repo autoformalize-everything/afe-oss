@@ -84,6 +84,6 @@ theorem endhdr6_badMarker (E : Env) (L : Layout) (g : Ghost) (x : Locals)
     simp [hbad, Machine.stop]
     rfl
   rw [horacle]
-  exact ⟨x, rfl⟩
+  exact ⟨x, rfl, hf'.failed⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

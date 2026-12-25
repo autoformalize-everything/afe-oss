@@ -74,6 +74,10 @@ They give a `GrowingFrame` over `Reach L s`; combine it with stores using `Frame
 `PrintGlobals.frame` (`PrintGlobals.magic4` across the allocations), `print_header_run` and
 `print_output_run` for verbose output. At the end of the symbol loop, use `atFinish_of_eob` to
 establish the finish phase of `Inv` and `AtFinish.topOfLoop` to enter the Oracle's `finishBlock`.
+For the second small-mode allocation, `ArmEnv.smallAlloc` gives `IntStorage` (use
+`intStorage_arena` for an arena). Carry it as `Core.ll4Bits` through the parser using
+`Core.frame_ll4` or `IntBytes.frame`. This justifies the old-byte load in SET_LL
+(`decompress.c:538`, `AtFinish.load_ll4`).
 
 ## The relation
 
@@ -529,6 +533,8 @@ structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
     Disj L.lb L.l ((1 + cap s) / 2) L.db L.d 64144 ∧
     Disj L.lb L.l ((1 + cap s) / 2) L.sb L.s 80 ∧ Disj L.lb L.l ((1 + cap s) / 2) L.pb 0 6 ∧
     Disj L.lb L.l ((1 + cap s) / 2) L.tb L.t (2 * cap s)
+  /-- SET_LL preserves the other nibble, even on its first write (decompress.c:538). -/
+  ll4Bits : s.hasLl4 = true → IntBytes m L.lb L.l ((1 + cap s) / 2)
   strm : At m L.db L.d (encodePtr L.sp)
   currBlockNo : At m L.db (L.d + 48) (encode 32 g.currBlockNo)
   verbosity : At m L.db (L.d + 52) (encode 32 g.verbosity)
@@ -536,6 +542,17 @@ structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   tt : At m L.db (L.d + 3152) (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
   ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
   ll4 : At m L.db (L.d + 3168) (encodePtr (if s.hasLl4 then .mem L.lb L.l else .null))
+
+/-- Writes confined to the stream and DState preserve the packed array. -/
+theorem Core.frame_ll4 {L g s m m' W} (h : Core L g s m) (F : Frame W m m')
+    (inside : ∀ b k, W b k → Bytes L.db L.d 64144 b k ∨ Bytes L.sb L.s 80 b k)
+    (has : s.hasLl4 = true) : IntBytes m' L.lb L.l ((1 + cap s) / 2) := by
+  obtain ⟨_, hd, hs, _⟩ := h.ll4Reg has
+  refine (h.ll4Bits has).frame F.growing fun k lo hi hw => ?_
+  have hit := inside _ _ hw
+  unfold Disj at hd hs
+  unfold Bytes at hit
+  omega
 
 /-- The local selector array and only the allocated block regions. -/
 def WorkBytes (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
@@ -757,6 +774,11 @@ structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : 
   frame : GrowingFrame L.heap m r.memory
   region : ∀ d, r.target = some d → Region r.memory d n ∧ Placed L m d.block d.offset n
 
+/-- Only the second small-mode allocation needs an integer read before the first
+write. A null result supplies no bytes. -/
+def IntStorage (r : Allocation) (n : Nat) : Prop :=
+  ∀ d, r.target = some d → IntBytes r.memory d.block d.offset n
+
 /-- The allocator's bytes are none of those the function still reads after an allocation: the
 `DState`, the stream, `pos` and the unread input. -/
 structure HeapApart (L : Layout) (s : PState) : Prop where
@@ -784,6 +806,7 @@ def AllocationCalls (E : Env) (L : Layout) (s : PState) (m : Mem) : Prop :=
       ∃ r₁ r₂, Allocates E L s.alloc (2 * n) m₁ r₁ ∧
         Allocates E L r₁.after ((1 + n) / 2)
           (putBytes r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)) r₂ ∧
+        IntStorage r₂ ((1 + n) / 2) ∧
         ∀ d₁ d₂, r₁.target = some d₁ → r₂.target = some d₂ →
           Disj d₂.block d₂.offset ((1 + n) / 2) d₁.block d₁.offset (2 * n)
     else ∃ r, Allocates E L s.alloc (4 * n) m₁ r
@@ -949,6 +972,15 @@ theorem atFinish_of_eob {L g s m} (x : Locals) (hr : Rep L g .mtf1 x s m)
     AtFinish L g s (finishLabel L x) m :=
   ⟨⟨x, rfl, hr⟩, ⟨hi, fun _ h => (by cases h), fun h => absurd h (by decide),
     fun _ => ⟨rfl, he, hmin, hmax, hv⟩⟩⟩
+
+/-- The old packed byte for SET_LL (decompress.c:538) is readable even when
+the allocator left both nibbles undefined. -/
+theorem AtFinish.load_ll4 {L g s l m} (h : AtFinish L g s l m) (small : s.small = true)
+    {i : Nat} (hi : i < cap s) :
+    ∃ v, (load 8 (.mem L.lb (L.l + i / 2 : Nat)) 1).run m = .ok (v, m) := by
+  obtain ⟨_, _, hr⟩ := h.at_
+  have has := (h.inv.arrays (by decide)).2.2.trans small
+  exact (hr.core.ll4Bits has).load8 (hr.core.ll4Reg has).1 (by omega)
 
 /-- The cut really is where the Oracle enters `finishBlock`. -/
 theorem AtFinish.topOfLoop {L g s l m} (h : AtFinish L g s l m) :

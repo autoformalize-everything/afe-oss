@@ -338,6 +338,7 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         ttReg := fun c => (Bool.false_ne_true c).elim,
         llReg := fun c => (Bool.false_ne_true c).elim,
         ll4Reg := fun c => (Bool.false_ne_true c).elim,
+        ll4Bits := fun c => (Bool.false_ne_true c).elim,
         strm := At.push ?_ _, currBlockNo := At.push ?_ _, verbosity := At.push ?_ _,
         small := At.push ?_ _, tt := At.push ?_ _, ll16 := At.push ?_ _, ll4 := At.push ?_ _ }
     · exact kd 0 (encodePtr s.ptr) (by simp [initWrites]) (by rw [encodePtr_length]; omega)

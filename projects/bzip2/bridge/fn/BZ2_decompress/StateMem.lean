@@ -216,6 +216,37 @@ theorem At.bytes {m b o bs} (h : At m b o bs) :
     simp only [readBytes, Array.length_toList, Array.size_extract]
     omega
 
+/-- Bytes that may be loaded as integers. Undefined bits are allowed. -/
+def IntBytes (m : Mem) (b o n : Nat) : Prop :=
+  ∀ i < n, ∃ v : Byte, At m b (o + i) [v] ∧ v.bits.isSome
+
+theorem IntBytes.frame {m b o n W m'} (h : IntBytes m b o n) (F : GrowingFrame W m m')
+    (apart : ∀ k, o ≤ k → k < o + n → ¬ W b k) : IntBytes m' b o n := by
+  intro i hi
+  obtain ⟨v, hv, ok⟩ := h i hi
+  refine ⟨v, F.at_ hv ?_, ok⟩
+  intro k lo hi'
+  simp only [List.length_singleton] at hi'
+  exact apart k (by omega) (by omega)
+
+/-- An integer load from such a region succeeds, possibly with a partial mask. -/
+theorem IntBytes.load8 {m b o n} (h : IntBytes m b o n) (r : Reg m b o n) {i : Nat}
+    (hi : i < n) : ∃ v, (load 8 (.mem b (o + i : Nat)) 1).run m = .ok (v, m) := by
+  obtain ⟨x, hx, ok⟩ := h i hi
+  obtain ⟨obj, hb, hl, _, hs⟩ := r
+  obtain ⟨obj', hb', _, hr⟩ := hx.bytes
+  rw [hb, Option.some.injEq] at hb'
+  subst obj'
+  obtain ⟨⟨v, d⟩, hv⟩ := Option.isSome_iff_exists.mp ok
+  have ha := run_access (o := ((o + i : Nat) : Int)) (align := 1) (n := 1) hb hl
+    (by omega) (by omega) (by simp)
+  rw [Int.toNat_natCast] at ha
+  simp only [List.length_singleton] at hr
+  refine ⟨⟨v, d, addressTag [x]⟩, run_load_bits ha ?_⟩
+  change Bits.decode 8 (readBytes obj.bytes (o + i) 1) = _
+  rw [hr]
+  simp [Bits.decode, decodeNat2, hv]
+
 /-! ## Operations -/
 
 section

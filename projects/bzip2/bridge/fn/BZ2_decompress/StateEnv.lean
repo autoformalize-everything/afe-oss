@@ -116,13 +116,14 @@ theorem Placed.apart {L g pc x s m b o n} (h : Placed L m b o n) (hn : 0 < n)
     exact ha.input k h₁ h₂ (e ▸ h _ h₃ h₄)
 
 /-- The library's allocator over `malloc` meets the contract, for any legal placement and with
-no bytes of its own: `L.heap` may be empty. -/
+no bytes of its own: `L.heap` may be empty. Fresh undefined bytes satisfy the additional
+requirement on `ll4`. -/
 theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} {n base : Nat}
     {m : Mem} {place : Placement} {other : String → List Val → M Val}
     (hE : ∀ args, E.call "malloc" args = Libc.extAt place other "malloc" args base)
     (hL : L.allocName = "default_bzalloc") (hn : n < 2 ^ 31)
     (ho : Placement.valid base m n (place m n) = a.take.isSome) :
-    ∃ r, Allocates E L a n m r := by
+    ∃ r, Allocates E L a n m r ∧ IntStorage r n := by
   have hb : Fn.default_bzalloc.bytes (BitVec.ofNat 32 n) 1 = BitVec.ofNat 64 n := by
     unfold Fn.default_bzalloc.bytes
     rw [toInt_ofNat32 n hn, show (1 : BitVec 32).toInt = 1 from rfl, Int.mul_one]
@@ -141,7 +142,8 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   cases e : a.take with
   | none =>
     rw [e] at ho
-    refine ⟨⟨m, none, a.afterFailure⟩, ?_, ?_, (Frame.refl _ m).growing, fun d h => by cases h⟩
+    refine ⟨⟨m, none, a.afterFailure⟩, ⟨?_, ?_, (Frame.refl _ m).growing,
+      fun d h => by cases h⟩, fun d h => by cases h⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
       unfold Libc.mallocAt
@@ -152,7 +154,7 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   | some a' =>
     rw [e] at ho
     let obj : Obj := { bytes := Array.replicate n .undef, kind := .heap, addr := some (place m n) }
-    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_⟩
+    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ⟨?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_⟩, ?_⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
       unfold Libc.mallocAt
@@ -174,6 +176,14 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
       cases h
       exact ⟨⟨rfl, obj, Array.getElem?_push_size, rfl, rfl, by simp [obj]⟩,
         Or.inl (le_refl _)⟩
+    · intro d h
+      cases h
+      intro i hi
+      refine ⟨.undef, ⟨obj, Array.getElem?_push_size, by simp [obj, hi], ?_⟩, rfl⟩
+      intro k hk
+      have : k = 0 := by simp only [List.length_singleton] at hk; omega
+      subst k
+      simp [obj, hi]
 
 /-- An allocator that carves the block from an object that exists already, and records that in
 bytes of its own (`cb`, `co`, `bs`: a counter or a free list, for instance behind `opaque`),
@@ -196,6 +206,18 @@ theorem allocates_arena {E : Env} {L : Layout} {a a' : Bzip2.Oracle.Stream.Alloc
   · intro d h
     cases h
     exact ⟨⟨align, free.put⟩, Or.inr arena⟩
+
+/-- For `ll4`, an arena may hand out any integer bytes, including partially defined
+ones, when its bookkeeping write is separate from the returned region. -/
+theorem intStorage_arena {m b o n cb co} {bs : List Byte} {a : Bzip2.Oracle.Stream.Alloc}
+    (free : IntBytes m b o n) (sep : Disj b o n cb co bs.length) :
+    IntStorage ⟨putBytes m cb co bs, some ⟨b, o⟩, a⟩ n := by
+  intro d h
+  cases h
+  refine free.frame (frame_put ..).growing fun k lo hi hit => ?_
+  unfold Disj at sep
+  unfold Bytes at hit
+  omega
 
 /-- The label and bit-reader writes and block size conversion leave both callback slots
 intact. -/
@@ -234,6 +256,7 @@ theorem ArmEnv.smallAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m
     ∃ r₁ r₂ : Fn.BZ2_bzDecompressInit.Allocation,
       let m₂ := putBytes r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)
       Allocates E L s.alloc (2 * n) m₁ r₁ ∧ Allocates E L r₁.after ((1 + n) / 2) m₂ r₂ ∧
+      IntStorage r₂ ((1 + n) / 2) ∧
       (callInd E (.fn L.allocName) (allocArgs L (2 * n))).run m₁ = .ok (.ptr r₁.ptr, r₁.memory) ∧
       (callInd E (.fn L.allocName) (allocArgs L ((1 + n) / 2))).run m₂ =
         .ok (.ptr r₂.ptr, r₂.memory) ∧ GrowingFrame (Reach L s) m₁ r₂.memory ∧
@@ -241,7 +264,7 @@ theorem ArmEnv.smallAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m
         Disj d₂.block d₂.offset ((1 + n) / 2) d₁.block d₁.offset (2 * n) := by
   have calls := h.alloc rfl m₁ level F read lo hi hv
   simp only [mode, ↓reduceIte] at calls
-  obtain ⟨r₁, r₂, ha, hb, hd⟩ := calls
+  obtain ⟨r₁, r₂, ha, hb, bytes, hd⟩ := calls
   have store := (frame_put r₁.memory L.db (L.d + 3160) (encodePtr r₁.ptr)).mono
     (W' := Reach L s) (by
       rintro b k ⟨h₁, h₂, h₃⟩
@@ -250,7 +273,7 @@ theorem ArmEnv.smallAlloc {E L g x s m m₁ level} (h : ArmEnv E .magic4 L g s m
   have hf := hr.beforeAlloc F
   have hs₁ := F.stackRoom hs
   have hs₂ := store.stackRoom (hs₁.of_same ha.frame.same)
-  exact ⟨r₁, r₂, ha, hb, ha.run hc hf hs₁ (by omega),
+  exact ⟨r₁, r₂, ha, hb, bytes, ha.run hc hf hs₁ (by omega),
     hb.run hc (ha.nextFields hf (h.apart rfl) hr.core.ds) hs₂ (by omega),
     ((ha.frame.mono fun _ _ => Or.inr).trans store.growing).trans
       (hb.frame.mono fun _ _ => Or.inr), hd⟩

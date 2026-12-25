@@ -273,6 +273,12 @@ theorem Core.frame_map {L g s m m'} (h : Core L g s m) (F : Frame (MapW L) m m')
   exact ⟨F.reg h.dreg, F.reg h.sreg, F.reg h.preg, h.dalign, h.salign, h.talign, h.ds, h.pd, h.ps,
     fun a => ⟨F.reg (h.ttReg a).1, (h.ttReg a).2⟩, fun a => ⟨F.reg (h.llReg a).1, (h.llReg a).2⟩,
     fun a => ⟨F.reg (h.ll4Reg a).1, (h.ll4Reg a).2⟩,
+    h.frame_ll4 F (by
+      intro b k hw
+      left
+      unfold MapW Bytes at hw
+      unfold Bytes
+      omega),
     keep _ _ h.strm (Or.inl (by rw [encodePtr_length]; omega)), keepI _ _ h.currBlockNo (by omega),
     keepI _ _ h.verbosity (by omega),
     keep _ _ h.small (Or.inl (by simp only [List.length_singleton]; omega)),

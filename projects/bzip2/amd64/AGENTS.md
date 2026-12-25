@@ -124,8 +124,12 @@ while allowing old buffered writes to drain. `Segment.end_frame` gives the final
 2. Supply a budget including RET. For unchanged memory use `Path.step ok` with the
    line index, membership bound, non-NOP proof, entry conditions, frame and RIP
    equation. It uses `Loaded.cycle` to fetch and decode on the actual core. For
-   changed memory re-establish `Loaded` and use `Loaded.cycle` directly. Apply the
-   appropriate `WpEnv.Computes` rule (reuse the model's `jcc`), prove each branch,
+   a store, `PointsTo.guarded_frame` supplies write permission and `Frame.store`
+   preserves the frame when address aliases are excluded. After a store,
+   `PointsTo.of_frame` restores unchanged input bytes, and `Loaded.of_frame`
+   restores the listing when its bytes are outside the output and stack regions;
+   `Path.step_frame` then executes the next line.
+   Apply the appropriate `WpEnv.Computes` rule (reuse the model's `jcc`), prove each branch,
    then discharge the frame and `Returned`. See `mmed3` (`blocksort.c:581-592`) for a
    budget of 11 with a shorter taken branch and zero scratch bytes.
 3. Record every assumption in `results/<f>.toml`, set `terminates = true`, and list

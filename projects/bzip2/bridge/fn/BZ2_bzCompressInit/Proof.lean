@@ -90,23 +90,26 @@ variable {E : Env} {c : Callbacks} {level wf : BitVec 32} {m : Mem} {s : Address
   {l : Ledger}
 
 /-- The Oracle's answer for these outcomes. -/
-theorem oracle_answer (h : badParams level wf = false) (calls : o.Calls E c level m s l) :
+theorem oracle_answer (h : badParams level wf = false) (calls : o.Calls E c level m s l)
+    (follows : o.Follows l) :
     init level.toNat wf.toNat l.view =
-      (if o.state.target.isSome = true ∧ o.complete = true then Status.ok else .memError,
-        if o.state.target.isSome = true ∧ o.complete = true then some (firstState level wf)
-        else none, (o.ledger l).view) := by
+      ((o.answer level wf).1, (o.answer level wf).2, (o.ledger l).view) := by
+  unfold Outcome.answer
   have hr := level_range h
-  rw [init_accepted (by omega), attempt_view calls.state.outcome]
+  rw [init_accepted (by omega), attempt_view follows.state]
   cases hs : o.state.target with
   | none => simp [Outcome.ledger, hs]
   | some d =>
     have w := calls.workspaces d hs
-    rw [hs] at w
+    have f1 := follows.arr1 (by rw [hs]; rfl)
+    have f2 := follows.arr2 (by rw [hs]; rfl)
+    have f3 := follows.ftab (by rw [hs]; rfl)
+    rw [hs] at w f1 f2 f3
     have n1 := w.arr1.fresh
     have n2 := w.arr2.fresh
     have n3 := w.ftab.fresh
     simp only [Option.isSome_some, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      attempt_view w.arr1.outcome, attempt_view w.arr2.outcome, attempt_view w.ftab.outcome,
+      attempt_view f1, attempt_view f2, attempt_view f3,
       true_and]
     by_cases hc : o.complete = true
     · have hc' := hc
@@ -231,10 +234,74 @@ theorem opens (glob : String → Ptr) (h : badParams level wf = false)
     exact List.nodup_cons.mpr ⟨f3, List.nodup_cons.mpr ⟨f2, List.nodup_cons.mpr
       ⟨f1, List.nodup_cons.mpr ⟨f0, hnd⟩⟩⟩⟩
 
-/-- **The initializer refines the Oracle's `init`.** For accepted parameters it returns within
-twenty blocks, with the Oracle's status and allocator, the exact memory on every path, and after
-success the open stream that the later calls need. -/
-theorem BZ2_bzCompressInit_refines (E : Env)
+theorem answer_ok (h : o.state.target.isSome = true ∧ o.complete = true) :
+    o.answer level wf = (.ok, some (firstState level wf)) := by
+  unfold Outcome.answer
+  exact ite_pos h
+
+theorem answer_fail (h : ¬ (o.state.target.isSome = true ∧ o.complete = true)) :
+    o.answer level wf = (.memError, none) := by
+  unfold Outcome.answer
+  exact ite_neg h
+
+private def push (t : Option Address) (xs : List BZ2_bzCompressEnd.Address) :=
+  t.elim xs fun p => owner p :: xs
+
+private def pop (t : Option Address) (xs : List BZ2_bzCompressEnd.Address) :=
+  t.elim xs fun p => xs.erase (owner p)
+
+private theorem pop_push (t : Option Address) (xs) : pop t (push t xs) = xs := by
+  cases t with
+  | none => rfl
+  | some p => exact List.erase_cons_head ..
+
+private theorem pop_push_ne {t u : Option Address}
+    (h : ∀ p, t = some p → ∀ q, u = some q → owner p ≠ owner q) (xs) :
+    pop u (push t xs) = push t (pop u xs) := by
+  cases t with
+  | none => rfl
+  | some p =>
+    cases u with
+    | none => rfl
+    | some q => exact List.erase_cons_tail (by simpa using h p rfl q rfl)
+
+/-- Giving back what the four attempts obtained, in the C's order, restores the ledger. -/
+theorem frees_restore (l : Ledger) (d : Address) (t1 t2 t3 : Option Address)
+    (h2 : ∀ p, t2 = some p → ∀ q, t1 = some q → owner p ≠ owner q)
+    (h31 : ∀ p, t3 = some p → ∀ q, t1 = some q → owner p ≠ owner q)
+    (h32 : ∀ p, t3 = some p → ∀ q, t2 = some q → owner p ≠ owner q) :
+    ((((((((l.next (some d)).next t1).next t2).next t3).free t1).free t2).free t3).free
+      (some d)).owned = l.owned := by
+  change pop (some d) (pop t3 (pop t2 (pop t1
+    (push t3 (push t2 (push t1 (push (some d) l.owned))))))) = l.owned
+  rw [pop_push_ne h31, pop_push_ne h2, pop_push, pop_push_ne h32, pop_push, pop_push, pop_push]
+
+/-- After a failure the ledger is the caller's again: each block obtained was given back. -/
+theorem failure_ledger (calls : o.Calls E c level m s l)
+    (hn : ¬ (o.state.target.isSome = true ∧ o.complete = true)) :
+    (o.ledger l).owned = l.owned := by
+  cases hs : o.state.target with
+  | none => simp only [Outcome.ledger, hs, Ledger.next, Option.elim, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte]
+  | some d =>
+    have hc : ¬ o.complete = true := fun h => hn ⟨by rw [hs]; rfl, h⟩
+    have w := calls.workspaces d hs
+    rw [hs] at w
+    have in1 (q) (e : o.arr1.target = some q) :
+        owner q ∈ ((l.next (some d)).next o.arr1.target).owned := by
+      rw [e]; exact List.mem_cons_self ..
+    have in2 (q) (e : o.arr2.target = some q) :
+        owner q ∈ (((l.next (some d)).next o.arr1.target).next o.arr2.target).owned := by
+      rw [e]; exact List.mem_cons_self ..
+    simp only [Outcome.ledger, hs, hc, Option.isSome_some, ↓reduceIte, Bool.false_eq_true]
+    exact frees_restore l d _ _ _ (fun p e q e' he => w.arr2.fresh p e (he ▸ in1 q e'))
+      (fun p e q e' he => w.ftab.fresh p e (he ▸ mem_next (in1 q e')))
+      (fun p e q e' he => w.ftab.fresh p e (he ▸ in2 q e'))
+
+/-- **What the initializer does, for any failures.** For accepted parameters it returns within
+twenty blocks: `BZ_OK` with the open stream if the four allocations were made, and otherwise
+`BZ_MEM_ERROR` with every block obtained given back. The memory is exact on every path. -/
+theorem BZ2_bzCompressInit_returns (E : Env)
     (hc : Fn.bz_config_ok.Spec E (E.call "bz_config_ok"))
     (hd : Fn.default_bzalloc.Spec E (E.call "default_bzalloc"))
     (hi : Fn.init_RL.Spec E (E.call "init_RL"))
@@ -243,12 +310,22 @@ theorem BZ2_bzCompressInit_refines (E : Env)
     (o : Outcome) (l : Ledger) (hp : badParams level wf = false) (h : StreamPre m s c)
     (calls : o.Calls E c level m s l)
     (frees : ∀ d, o.state.target = some d → o.complete = false → o.Frees E c s d) (fuel : Nat) :
-    let (status, state, after) := init level.toNat wf.toNat l.view
+    let (status, state) := o.answer level wf
     (lifted E (fuel + 20) s.ptr (Bits.ofBitVec level) (Bits.ofBitVec v) (Bits.ofBitVec wf)).run m =
       .ok (Bits.ofBitVec (BitVec.ofInt 32 status.code), o.memory s v state) ∧
-    (o.ledger l).view = after ∧ ∀ st, state = some st → o.Opens E.glob c s v l st := by
-  rw [oracle_answer hp calls]
+    (state = none → (o.ledger l).owned = l.owned) ∧
+    ∀ st, state = some st → o.Opens E.glob c s v l st := by
   dsimp only
+  refine ⟨?_, fun h0 => failure_ledger calls fun hall => ?_, fun st e => ?_⟩
+  rotate_left
+  · rw [answer_ok hall] at h0
+    cases h0
+  · by_cases hall : o.state.target.isSome = true ∧ o.complete = true
+    · rw [answer_ok hall] at e
+      cases Option.some.inj e
+      exact opens E.glob hp calls hall v
+    · rw [answer_fail hall] at e
+      cases e
   have hl := level_range hp
   have hr0 := room_installed (s := s) (c := c) hs
   have run {n : Nat} {out : Bits 32 × Mem} (hle : n ≤ 14)
@@ -266,10 +343,8 @@ theorem BZ2_bzCompressInit_refines (E : Env)
     have b := state_step hd hr0 (stream_installed h) calls.state hu (Bits.ofBitVec level)
       (Bits.ofBitVec v) (Bits.ofBitVec (chosen wf))
     rw [ht] at b
-    refine ⟨?_, rfl, fun st e => ?_⟩
-    · rw [mem_none ht, ite_neg (by simp), code_mem]
-      exact run (by decide) (Ends.jump b (ends_exit E _ _))
-    · simp at e
+    rw [answer_fail (by rw [ht]; simp), mem_none ht, code_mem]
+    exact run (by decide) (Ends.jump b (ends_exit E _ _))
   | some d =>
     have w := calls.workspaces d ht
     have ep : o.state.ptr = d.ptr := by simp only [Allocation.ptr, ht, Option.elim]
@@ -279,25 +354,39 @@ theorem BZ2_bzCompressInit_refines (E : Env)
     rw [ep, ht] at b
     have r1 : StackRoom E o.state.memory 0 := hr0.of_same calls.state.same
     have b2 := workspaces_step hd ⟨hl.1, hl.2.1⟩ r1 w (Bits.ofBitVec v) (Bits.ofBitVec (chosen wf))
-    simp only [Option.isSome_some, true_and]
     by_cases hcomp : o.complete = true
-    · refine ⟨?_, fun st e => ?_⟩
-      · rw [ite_pos hcomp, ite_pos hcomp, mem_some ht, code_ok]
-        refine run (n := 6) (by decide) (Ends.jump b (Ends.jump b2 (tests_end w _ _ _ ?_)))
-        rw [ite_pos hcomp]
-        exact Ends.jump (success_step hi hn ⟨hl.1, hl.2.1⟩ (w.room r1) w.stream.region w.separate
-          w.slots v wf) (ends_exit E _ _)
-      · rw [ite_pos hcomp] at e
-        cases Option.some.inj e
-        exact opens E.glob hp calls ⟨by rw [ht]; rfl, hcomp⟩ v
-    · refine ⟨?_, fun st e => ?_⟩
-      · rw [ite_neg hcomp, ite_neg hcomp, mem_freed ht, code_mem]
-        refine run (n := 13) (by decide) (Ends.jump b (Ends.jump b2 (tests_end w _ _ _ ?_)))
-        rw [ite_neg hcomp]
-        exact frees_end w.stream w.slots.region w.slots.arr1 rfl
-          (frees d ht (Bool.eq_false_iff.mpr hcomp))
-      · rw [ite_neg hcomp] at e
-        cases e
+    · rw [answer_ok ⟨by rw [ht]; rfl, hcomp⟩, mem_some ht, code_ok]
+      refine run (n := 6) (by decide) (Ends.jump b (Ends.jump b2 (tests_end w _ _ _ ?_)))
+      rw [ite_pos hcomp]
+      exact Ends.jump (success_step hi hn ⟨hl.1, hl.2.1⟩ (w.room r1) w.stream.region w.separate
+        w.slots v wf) (ends_exit E _ _)
+    · rw [answer_fail fun h' => hcomp h'.2, mem_freed ht, code_mem]
+      refine run (n := 13) (by decide) (Ends.jump b (Ends.jump b2 (tests_end w _ _ _ ?_)))
+      rw [ite_neg hcomp]
+      exact frees_end w.stream w.slots.region w.slots.arr1 rfl
+        (frees d ht (Bool.eq_false_iff.mpr hcomp))
+
+/-- **The initializer refines the Oracle's `init`**, when the attempts fail where the Oracle's
+allocator does: its status, its state in the exact memory, and its allocator afterwards. After
+success the stream is open for the later calls. -/
+theorem BZ2_bzCompressInit_refines (E : Env)
+    (hc : Fn.bz_config_ok.Spec E (E.call "bz_config_ok"))
+    (hd : Fn.default_bzalloc.Spec E (E.call "default_bzalloc"))
+    (hi : Fn.init_RL.Spec E (E.call "init_RL"))
+    (hn : Fn.prepare_new_block.Spec E (E.call "prepare_new_block"))
+    (m : Mem) (hs : StackRoom E m 0) (s : Address) (level v wf : BitVec 32) (c : Callbacks)
+    (o : Outcome) (l : Ledger) (hp : badParams level wf = false) (h : StreamPre m s c)
+    (calls : o.Calls E c level m s l)
+    (frees : ∀ d, o.state.target = some d → o.complete = false → o.Frees E c s d)
+    (follows : o.Follows l) (fuel : Nat) :
+    let (status, state, after) := init level.toNat wf.toNat l.view
+    (lifted E (fuel + 20) s.ptr (Bits.ofBitVec level) (Bits.ofBitVec v) (Bits.ofBitVec wf)).run m =
+      .ok (Bits.ofBitVec (BitVec.ofInt 32 status.code), o.memory s v state) ∧
+    (o.ledger l).view = after ∧ ∀ st, state = some st → o.Opens E.glob c s v l st := by
+  rw [oracle_answer hp calls follows]
+  obtain ⟨h1, -, h3⟩ := BZ2_bzCompressInit_returns E hc hd hi hn m hs s level v wf c o l hp h calls
+    frees fuel
+  exact ⟨h1, rfl, h3⟩
 
 /-- With twenty blocks of fuel the lifted entry meets the contract. -/
 theorem entry_spec (E : Env)
@@ -313,16 +402,10 @@ theorem entry_spec (E : Env)
     refine ⟨?_, ho⟩
     simp only [callArgs, entry, run_bind, Val.run_asInt, Val.run_asPtr, run_pure, hrun]
   · intro m s level v wf c o l hs hp h calls frees
-    have hrun := BZ2_bzCompressInit_refines E hc hd hi hn m hs s level v wf c o l hp h calls frees
-      extra
-    cases hq : init level.toNat wf.toNat l.view with
-    | mk status pair =>
-      obtain ⟨state, after⟩ := pair
-      rw [hq] at hrun
-      dsimp only at hrun ⊢
-      obtain ⟨hrun, he, hopen⟩ := hrun
-      refine ⟨?_, he, hopen⟩
-      simp only [callArgs, entry, run_bind, Val.run_asInt, Val.run_asPtr, run_pure, hrun]
+    obtain ⟨hrun, hown, hopen⟩ := BZ2_bzCompressInit_returns E hc hd hi hn m hs s level v wf c o l
+      hp h calls frees extra
+    refine ⟨?_, hown, hopen, oracle_answer hp calls⟩
+    simp only [callArgs, entry, run_bind, Val.run_asInt, Val.run_asPtr, run_pure, hrun]
 
 end
 

@@ -11,12 +11,14 @@ contract). Here there are four calls, and the library reads the stream and the s
 each one, so the contract also says what each call leaves in place.
 
 * `Attempt`: one `BZALLOC` (`bzlib.c:168`, `bzlib.c:177-179`), from the memory the library has
-  made at that point. Any of the four may fail.
+  made at that point. Any of the four may fail, in any combination.
 * `Outcome.Calls`: the four attempts in the C's order.
 * `Outcome.Frees`: the frees after a failed workspace allocation (`bzlib.c:181-187`), in the C's
   order, each through `strm->bzfree` with `strm->opaque` (`bzlib_private.h:103`).
 * `Ledger`: the addresses the allocator has handed out and not got back, and its pending failure.
   Its `view` is the Oracle's `Alloc`, as for `BZ2_bzCompressEnd`'s `AllocatorState`.
+* `Outcome.Follows`: the attempts fail where the Oracle's allocator would. The equality with the
+  Oracle's `init` needs it. The result, the memory and the frees do not.
 * `Opened`: after success, `BZ2_compressBlock.Rep` for the Oracle's first state, its invariant,
   and the pointers and ownership that `BZ2_bzCompressEnd` starts from.
 -/
@@ -88,13 +90,12 @@ def Allocates (E : Env) (c : Callbacks) (items : BitVec 32) (m : Mem) (r : Alloc
     (E.call c.allocName [.ptr c.context, .int 32 (Bits.ofBitVec items),
       .int 32 (Bits.ofBitVec (1 : BitVec 32))]).run m = .ok (.ptr r.ptr, r.memory)
 
-/-- One attempt: the call's effect, no stack object of the callback outliving it, success or
-failure as the Oracle's allocator has it, and an address that is not already handed out. -/
+/-- One attempt: the call's effect, no stack object of the callback outliving it, and an address
+that is not already handed out. It may fail or not. -/
 structure Attempt (E : Env) (c : Callbacks) (items : BitVec 32) (l : Ledger) (m : Mem)
     (r : Allocation) : Prop where
   call : Allocates E c items m r
   same : Mem.Same m r.memory
-  outcome : r.target.isSome = l.view.take.isSome
   fresh : ∀ p, r.target = some p → owner p ∉ l.owned
 
 /-- The state's back pointer and workspace slots hold what the library stored. -/
@@ -163,6 +164,18 @@ structure Outcome.Calls (o : Outcome) (E : Env) (c : Callbacks) (level : BitVec 
   state : Attempt E c 55768 l (c.installed m s) o.state
   workspaces : ∀ d, o.state.target = some d →
     o.Workspaces E c level s d (l.next o.state.target)
+
+/-- The attempts fail where the Oracle's allocator has a failure pending. Its `Alloc` has at most
+one pending, so this excludes a call in which two workspaces fail. Only the equality with `init`
+assumes it. -/
+structure Outcome.Follows (o : Outcome) (l : Ledger) : Prop where
+  state : o.state.target.isSome = l.view.take.isSome
+  arr1 : o.state.target.isSome = true →
+    o.arr1.target.isSome = (l.next o.state.target).view.take.isSome
+  arr2 : o.state.target.isSome = true →
+    o.arr2.target.isSome = ((l.next o.state.target).next o.arr1.target).view.take.isSome
+  ftab : o.state.target.isSome = true → o.ftab.target.isSome =
+    (((l.next o.state.target).next o.arr1.target).next o.arr2.target).view.take.isSome
 
 /-! ## The frees after a failed workspace allocation -/
 
@@ -242,7 +255,18 @@ def initialized (m : Mem) (s d : Address) (a1 a2 : Ptr) (v : BitVec 32) (st : St
   (runFields (attached (aliases (stateFields m d v st) d a1 a2) s d) d st).modify d.block
     fun o => { o with bytes := prepare_new_block.est o.bytes d.offset st }
 
-/-- The memory after the run, given the state the Oracle returns. -/
+/-- The Oracle's state after a successful Init: `workFactor` 0 becomes 30 (`bzlib.c:164`), and
+the other fields have their defaults. -/
+def firstState (level wf : BitVec 32) : State where
+  level := level.toNat
+  workFactor := if wf.toNat == 0 then 30 else wf.toNat
+
+/-- The status and state for these outcomes: `BZ_OK` if all four allocations were made. -/
+def Outcome.answer (o : Outcome) (level wf : BitVec 32) : Status × Option State :=
+  if o.state.target.isSome = true ∧ o.complete = true then (.ok, some (firstState level wf))
+  else (.memError, none)
+
+/-- The memory after the run, given the state it leaves. -/
 def Outcome.memory (o : Outcome) (s : Address) (v : BitVec 32) (state : Option State) : Mem :=
   match o.state.target, state with
   | none, _ => o.state.memory
@@ -309,9 +333,11 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
     StackRoom E m 0 → badParams level wf = false → StreamPre m s c →
     o.Calls E c level m s l →
     (∀ d, o.state.target = some d → o.complete = false → o.Frees E c s d) →
-    let (status, state, after) := init level.toNat wf.toNat l.view
+    let (status, state) := o.answer level wf
     (call (callArgs s.ptr level v wf)).run m =
       .ok (.int 32 (Bits.ofBitVec (BitVec.ofInt 32 status.code)), o.memory s v state) ∧
-    (o.ledger l).view = after ∧ ∀ st, state = some st → o.Opens E.glob c s v l st)
+    (state = none → (o.ledger l).owned = l.owned) ∧
+    (∀ st, state = some st → o.Opens E.glob c s v l st) ∧
+    (o.Follows l → init level.toNat wf.toNat l.view = (status, state, (o.ledger l).view)))
 
 end Bzip2.Bridge.Fn.BZ2_bzCompressInit

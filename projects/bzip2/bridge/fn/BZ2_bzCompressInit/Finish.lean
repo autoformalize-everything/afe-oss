@@ -135,11 +135,6 @@ end frees
 
 /-! ## The success block -/
 
-/-- The Oracle's state after a successful Init. -/
-def firstState (level wf : BitVec 32) : State where
-  level := level.toNat
-  workFactor := if wf.toNat == 0 then 30 else wf.toNat
-
 theorem chosen_eq (wf : BitVec 32) :
     chosen wf = BitVec.ofNat 32 (if wf.toNat == 0 then 30 else wf.toNat) := by
   unfold chosen

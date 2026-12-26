@@ -37,7 +37,7 @@ theorem fread_partition (f : File) (hfail : f.failAt = none) (hpos : f.pos ≤ f
     Nat.add_sub_cancel_left, ← List.drop_drop, List.take_append_drop]
 
 /-- With no read failure, the `myfeof` probe puts back the byte it read and does not
-advance the file (`bzlib.c:905-912`). -/
+advance the file (`bzlib.c:906-912`). -/
 theorem atEof_preserves_file (f : File) (hfail : f.failAt = none)
     (hpos : f.pos ≤ f.data.size) : (f.atEof).2 = f := by
   by_cases hlt : f.pos < f.data.size
@@ -140,7 +140,7 @@ def Advances (input : ByteArray) (c : Decompress.State) (pos : Nat) (out : ByteA
     (c' : Decompress.State) (pos' : Nat) : Prop :=
   ∀ (P : ByteArray) (pe : Nat), Goal input c' pos' P pe → Goal input c pos (out ++ P) pe
 
-/-- The call of `BZ2_bzDecompress` that `BZ2_bzRead` makes on its buffer (`bzlib.c:1205`): it
+/-- The call of `BZ2_bzDecompress` that `BZ2_bzRead` makes on its buffer (`bzlib.c:1202`): it
 consumes part of the buffer, and moves the decompressor on or ends the stream. -/
 theorem step_buf {input buf : ByteArray} {pos availOut : Nat} {a : Alloc}
     {c : Decompress.State} (hpos : pos ≤ input.size) {tail : List UInt8}

@@ -10,7 +10,7 @@ Statements about whole sequences of calls on the oracle of the stdio layer
 (`Bzip2.Oracle.Stdio`), against the specification's one-stream reader
 (`Spec.Format.readStream`). The sequences are `readUntilEnd` (`BZ2_bzRead` until
 `BZ_STREAM_END`, `bzlib.c:1164-1220`) and `writeAll` (one `BZ2_bzWrite` per chunk,
-`bzlib.c:963-1005`), then `BZ2_bzWriteClose64` with `abandon` 0 (`bzlib.c:1021-1086`).
+`bzlib.c:964-1005`), then `BZ2_bzWriteClose64` with `abandon` 0 (`bzlib.c:1021-1086`).
 
 * `read_reads`: from a file with no read failure, the bytes that reads of any sizes deliver
   up to `BZ_STREAM_END` are what the specification reads from the rest of the file, and
@@ -178,10 +178,11 @@ theorem readUntilEnd_spec (input data : ByteArray) :
       exact ⟨pe, hlast, hat, hadv _ _ hg⟩
     · cases hrun
 
-/-- **Reading.** Open a file that has no read failure and read with any sizes until
-`BZ_STREAM_END`: the bytes delivered are what the specification's one-stream reader gives for
-the rest of the file, and the bytes `BZ2_bzReadGetUnused` returns, followed by what is left of
-the file, are exactly what follows the stream. -/
+/-- **Reading.** Open a file that has no read failure and is not positioned past its end, with
+no allocation to fail in the open or the reads, and read with any sizes until `BZ_STREAM_END`:
+the bytes delivered are what the specification's one-stream reader gives for the rest of the
+file, and the bytes `BZ2_bzReadGetUnused` returns, followed by what is left of the file, are
+exactly what follows the stream. -/
 theorem read_reads (f : File) (verbosity small : Int) (alloc a : Alloc) (h h' : Handle)
     (lens : List Nat) (out : ByteArray) (hfail : f.failAt = none) (hpos : f.pos ≤ f.data.size)
     (halloc : alloc.failIn = none)

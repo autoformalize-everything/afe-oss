@@ -5,7 +5,7 @@ import Bzip2.Proofs.StreamInvariance.Chunks.Frame
 # Stdio proofs: a call on a copied buffer is a call on a window of the file
 
 `BZ2_bzRead` hands `BZ2_bzDecompress` the bytes it has `fread` into `bzf->buf`
-(`bzlib.c:1196-1200`). The proofs about chunked decompression
+(`bzlib.c:1192-1202`). The proofs about chunked decompression
 (`Bzip2.Proofs.StreamInvariance.Chunks`) are about calls whose input is a window of one long
 buffer (`Decompress.stepAt`). `step_extract` says that the two calls are the same: the parser reads
 its input only through `GET_BITS` (`decompress.c:43-65`), so moving the bytes of the window to
@@ -552,7 +552,7 @@ theorem loop_move (inp : ByteArray) (d : Nat) (F : Nat) :
       | memError => rfl
 
 /-- A call on the window of `n` bytes of `input` from `pos` on is the call on a copy of those
-bytes, as `BZ2_bzRead` makes it from its buffer (`bzlib.c:1196-1205`). -/
+bytes, as `BZ2_bzRead` makes it from its buffer (`bzlib.c:1192-1202`). -/
 theorem step_extract (s : Decompress.State) (input : ByteArray) (pos n availOut : Nat)
     (a : Alloc) (hn : pos + n ≤ input.size) :
     Decompress.step s (input.extract pos (pos + n)) availOut a =

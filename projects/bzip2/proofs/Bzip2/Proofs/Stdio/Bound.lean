@@ -35,7 +35,7 @@ theorem length_flatMap_le {α β : Type} (f : α → List β) (c : Nat) :
     simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_add, Nat.mul_one]
     omega
 
-/-- The symbol map takes at most 272 bits (`compress.c:443-458`). -/
+/-- The symbol map takes at most 272 bits (`compress.c:494-515`). -/
 theorem length_mapBits (inUse : Array Bool) : (mapBits inUse).length ≤ 272 := by
   have h := length_flatMap_le (fun i => if groupUsed inUse i then
     (List.range 16).map fun j => inUse[i * 16 + j]! else []) 16 (List.range 16) fun i _ => by
@@ -48,7 +48,7 @@ theorem length_mapBits (inUse : Array Bool) : (mapBits inUse).length ≤ 272 := 
 theorem length_written' (n v : Nat) : (written n v).length = n := by
   simp [written]
 
-/-- The bits of a table of at most 258 code lengths from 1 to 17 (`compress.c:529-544`). -/
+/-- The bits of a table of at most 258 code lengths from 1 to 17 (`compress.c:531-539`). -/
 theorem length_tableBits (lens : List Nat) (hlen : lens.length ≤ 258)
     (h : ∀ l ∈ lens, l ≤ 17) : (tableBits lens).length ≤ 9035 := by
   have hb : ∀ (ls : List Nat) (c : Nat), c ≤ 17 → (∀ l ∈ ls, l ≤ 17) →
@@ -199,7 +199,7 @@ theorem length_view (w : BitWriter) : (view w).length = 8 * w.buf.size + w.nbits
   simp [view, h, length_written']
 
 /-- The last `bsW` of a block writes the code of the end of block, from 1 to 17 bits
-(`compress.c:583`). -/
+(`compress.c:554-588`). -/
 theorem lastBits_writeBlock {wf level : Nat} {b : Blocks.Block} (hb : GoodW wf level b)
     (w : BitWriter) : 1 ≤ (writeBlock wf w b).2 ∧ (writeBlock wf w b).2 ≤ 17 := by
   have hg := good_of_goodW hb

@@ -9,7 +9,7 @@ import Bzip2.Proofs.StreamInvariance.Roundtrip.Step
 A write handle holds a compressor. Between calls it is in the invariant of the roundtrip proof
 of the resumable compressor (`Bzip2.Proofs.StreamInvariance.Roundtrip.Inv.SInv`) for the bytes
 it has been given and the bytes it has written to the file (`Holds`). `write_ok` says that a
-`BZ2_bzWrite` (`bzlib.c:963-1005`) that answers `BZ_OK` has consumed all its bytes and written
+`BZ2_bzWrite` (`bzlib.c:964-1005`) that answers `BZ_OK` has consumed all its bytes and written
 all the compressor put out (`bzlib.c:994-999`), and `write_succeeds` that it does answer
 `BZ_OK` when no output call fails. `close_ok` and `close_succeeds` say the same of
 `BZ2_bzWriteClose64` with `abandon` 0 (`bzlib.c:1021-1086`), after which the bytes written are
@@ -115,7 +115,7 @@ theorem potRun_le {wf lv : Nat} {s : State} {P O : List UInt8} (h : Ready wf lv 
   unfold potRun pending
   omega
 
-/-- A `BZ_RUN` call with input and a buffer of room (`bzlib.c:991`): the compressor stays ready,
+/-- A `BZ_RUN` call with input and a buffer of room (`bzlib.c:988-990`): the compressor stays ready,
 consumes input and reports bytes; it answers `BZ_RUN_OK`, and unless it takes all the input it
 fills the buffer, lowering the potential by as much. -/
 theorem step_run {wf lv : Nat} {s : State} {P O : List UInt8} (h : Ready wf lv s P O)
@@ -394,7 +394,7 @@ theorem finish_setup {wf lv : Nat} {s : State} {P O : List UInt8} (h : Closing w
     unfold callOf
     rw [hm]
 
-/-- A `BZ_FINISH` call with no input and a buffer of room (`bzlib.c:1053`): it ends the stream
+/-- A `BZ_FINISH` call with no input and a buffer of room (`bzlib.c:1050-1052`): it ends the stream
 with all of it put out, or answers `BZ_FINISH_OK` having filled the buffer, the potential
 lowered by as much. -/
 theorem step_finish {wf lv : Nat} {s : State} {P O : List UInt8} (h : Closing wf lv s P O)

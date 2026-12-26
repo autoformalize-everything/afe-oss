@@ -14,7 +14,7 @@ each byte of input not taken yet (`potRun`); while finishing, the bytes still to
 and `Bound.zmax` while the last block is not closed (`potFin`). `handle_bound` is the result.
 
 The closing of a full block is paid for by its bytes: it has at least 99981 of them
-(`bzlib.c:194`), and one byte of input adds at most 5 to the block (`bzlib.c:219-249`).
+(`bzlib.c:194`), and one byte of input adds at most 5 to the block (`bzlib.c:224-246`).
 -/
 
 namespace Bzip2.Proofs.Stdio.Potential
@@ -147,7 +147,7 @@ theorem bnd_compressBlock {wf lv : Nat} {s : State} (hl : 1 ≤ lv ∧ lv ≤ 9)
   subst hlv hwf
   exact ⟨h.2, h.1⟩
 
-/-- A last closing puts out at least the end-of-stream magic (`compress.c:659-662`). -/
+/-- A last closing puts out at least the end-of-stream magic (`compress.c:659-661`). -/
 theorem pos_compressBlock_last {wf lv : Nat} {s : State} (hl : 1 ≤ lv ∧ lv ≤ 9)
     (hlv : s.level = lv) (hwf : s.workFactor = wf) (hbits : WF s.bits)
     (hgood : 0 < s.rl.block.size → GoodW wf lv s.rl.toBlock) :

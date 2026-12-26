@@ -367,6 +367,16 @@ def Sect (E : Env) (P : Call → Nat → Mem → Prop) (src dst : Call → Nat �
   ∃ K : Nat, ∀ (c : Call) (st : Nat) (m : Mem), P c st m →
     ∃ k ≤ K, ∃ m', Reach E k (src c st) m (dst c st) m' ∧ Unchanged (W c st) m m' ∧ Q c st m'
 
+/-- `Sect` with its bound `K` named, so that the whole call has a fuel bound that is a number. -/
+def SectK (E : Env) (K : Nat) (P : Call → Nat → Mem → Prop) (src dst : Call → Nat → Label)
+    (W : Call → Nat → Nat → Nat → Prop) (Q : Call → Nat → Mem → Prop) : Prop :=
+  ∀ (c : Call) (st : Nat) (m : Mem), P c st m →
+    ∃ k ≤ K, ∃ m', Reach E k (src c st) m (dst c st) m' ∧ Unchanged (W c st) m m' ∧ Q c st m'
+
+theorem SectK.sect {E : Env} {K : Nat} {P Q : Call → Nat → Mem → Prop} {a b : Call → Nat → Label}
+    {W : Call → Nat → Nat → Nat → Prop} (h : SectK E K P a b W Q) : Sect E P a b W Q :=
+  ⟨K, h⟩
+
 /-- Two sections in a row are one, which writes what either does. -/
 theorem Sect.trans {E : Env} {P P' Q : Call → Nat → Mem → Prop} {a b d : Call → Nat → Label}
     {W1 W2 : Call → Nat → Nat → Nat → Prop} (h1 : Sect E P a b W1 P') (h2 : Sect E P' b d W2 Q) :

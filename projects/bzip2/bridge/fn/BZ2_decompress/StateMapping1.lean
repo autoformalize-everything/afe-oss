@@ -281,6 +281,7 @@ theorem Core.frame_map {L g s m m'} (h : Core L g s m) (F : Frame (MapW L) m m')
       omega),
     keep _ _ h.strm (Or.inl (by rw [encodePtr_length]; omega)), keepI _ _ h.currBlockNo (by omega),
     keepI _ _ h.verbosity (by omega),
+    keepI _ _ h.combinedCRC (by omega),
     keep _ _ h.small (Or.inl (by simp only [List.length_singleton]; omega)),
     keepE _ _ h.tt (by omega), keepE _ _ h.ll16 (by omega), keepE _ _ h.ll4 (by omega)⟩
 

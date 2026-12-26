@@ -394,6 +394,14 @@ theorem Core.magic {L g s f s' m m'} {tb t lb l : Nat} (h : Core L g f m)
       strm := keep 0 _ h.strm (Or.inl (by rw [encodePtr_length]; omega)),
       currBlockNo := keep 48 _ h.currBlockNo (Or.inr (by rw [enc32_length]; omega)),
       verbosity := keep 52 _ h.verbosity (Or.inr (by rw [enc32_length]; omega)),
+      combinedCRC := by
+        refine F.at_ h.combinedCRC fun k k1 k2 c => ?_
+        dsimp only at k1 k2
+        rw [enc32_length] at k2
+        rcases c with c | c | c
+        · unfold Bytes at c; omega
+        · unfold Bytes at c; omega
+        · exact ha.d k c ⟨by omega, by omega⟩,
       small := by
         rw [small]
         exact keep 44 _ h.small (Or.inr (by simp only [List.length_singleton]; omega)),

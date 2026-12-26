@@ -1086,6 +1086,7 @@ theorem core_frame_arm {L g s m m'} (h : Core L g s m) (F : Frame (ArmW L) m m')
       omega),
     keep_arm F h.strm (Or.inl (by rw [encodePtr_length]; omega)), keepI _ _ h.currBlockNo (by omega),
     keepI _ _ h.verbosity (by omega),
+    keep_arm F h.combinedCRC (Or.inr (Or.inl (by rw [enc32_length]; omega))),
     keep_arm F h.small (Or.inl (by simp only [List.length_singleton]; omega)),
     keepE _ _ h.tt (by omega) (by omega), keepE _ _ h.ll16 (by omega) (by omega),
     keepE _ _ h.ll4 (by omega) (by omega)⟩

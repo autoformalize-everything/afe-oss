@@ -123,6 +123,7 @@ theorem core_end {L g s m m'} (h : Core L g s m) (F : Frame (EndW L) m m') : Cor
     fun a => ⟨F.reg (h.ttReg a).1, (h.ttReg a).2⟩, fun a => ⟨F.reg (h.llReg a).1, (h.llReg a).2⟩,
     fun a => ⟨F.reg (h.ll4Reg a).1, (h.ll4Reg a).2⟩, ll4, strm,
     keepI _ _ h.currBlockNo (by omega), keepI _ _ h.verbosity (by omega),
+    keepI _ _ h.combinedCRC (by omega),
     keep _ _ h.small (by simp only [List.length_singleton]; omega),
     keepE _ _ h.tt (by omega), keepE _ _ h.ll16 (by omega), keepE _ _ h.ll4 (by omega)⟩
 

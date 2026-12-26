@@ -256,7 +256,7 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
     (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
-    (Between L { currBlockNo := 0, verbosity := v, totalIn := 0 - BitVec.ofNat 64 pos } .magic1 x
+    (Between L { currBlockNo := 0, verbosity := v, combinedCRC := 0, totalIn := 0 - BitVec.ofNat 64 pos } .magic1 x
         (startState small inp pos inEnd a) m ∧
       At m d.block (d.offset + 3188) (encode 32 (0 : BitVec 32))) ∧
       Inv .magic1 (startState small inp pos inEnd a) := by
@@ -350,10 +350,12 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         ll4Reg := fun c => (Bool.false_ne_true c).elim,
         ll4Bits := fun c => (Bool.false_ne_true c).elim,
         strm := At.push ?_ _, currBlockNo := At.push ?_ _, verbosity := At.push ?_ _,
+        combinedCRC := At.push ?_ _,
         small := At.push ?_ _, tt := At.push ?_ _, ll16 := At.push ?_ _, ll4 := At.push ?_ _ }
     · exact kd 0 (encodePtr s.ptr) (by simp [initWrites]) (by rw [encodePtr_length]; omega)
     · exact kd 48 (encode 32 0) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · exact kd 52 (encode 32 v) (by simp [initWrites]) (by rw [enc32_length]; omega)
+    · exact kd 3188 (encode 32 0) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · have e : encode 8 (modeBits 8 small) = [boolByte small] := by cases small <;> rfl
       rw [show [boolByte (startState small inp pos inEnd a).small] = [boolByte small] from rfl, ← e]
       exact kd 44 _ (by simp [initWrites]) (by rw [enc8_length]; omega)

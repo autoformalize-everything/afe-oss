@@ -566,7 +566,8 @@ theorem Core.congr {L g s f m} (h : Core L g s m) (h1 : f.small = s.small)
   have e : cap f = cap s := by simp [cap, h5]
   exact ⟨h.dreg, h.sreg, h.preg, h.dalign, h.salign, h.talign, h.ds, h.pd, h.ps,
     by rw [h2, e]; exact h.ttReg, by rw [h3, e]; exact h.llReg, by rw [h4, e]; exact h.ll4Reg,
-    by rw [h4, e]; exact h.ll4Bits, h.strm, h.currBlockNo, h.verbosity, by rw [h1]; exact h.small, by rw [h2]; exact h.tt,
+    by rw [h4, e]; exact h.ll4Bits, h.strm, h.currBlockNo, h.verbosity, h.combinedCRC,
+    by rw [h1]; exact h.small, by rw [h2]; exact h.tt,
     by rw [h3]; exact h.ll16, by rw [h4]; exact h.ll4⟩
 
 theorem Core.frame {L g s m m' W} (h : Core L g s m) (F : Frame W m m')
@@ -596,6 +597,8 @@ theorem Core.frame {L g s m m' W} (h : Core L g s m) (F : Frame W m m')
       currBlockNo := keep _ _ h.currBlockNo (by omega) (by simp only [enc32_length]; omega)
         (by simp only [enc32_length]; omega),
       verbosity := keep _ _ h.verbosity (by omega) (by simp only [enc32_length]; omega)
+        (by simp only [enc32_length]; omega),
+      combinedCRC := keep _ _ h.combinedCRC (by omega) (by simp only [enc32_length]; omega)
         (by simp only [enc32_length]; omega),
       small := keep _ _ h.small (by omega) (by simp only [List.length_singleton]; omega)
         (by simp only [List.length_singleton]; omega),

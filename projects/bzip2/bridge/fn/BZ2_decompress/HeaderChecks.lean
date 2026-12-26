@@ -377,6 +377,7 @@ theorem Core.bumpBlock {L g s m v} (h : Core L g s m) :
       currBlockNo := at_put (h.dreg.sub (o' := L.d + 48) (n' := 4) (by omega) (by omega))
         (by rw [enc32_length]),
       verbosity := keep _ _ h.verbosity (by omega) (by rw [enc32_length]; omega),
+      combinedCRC := keep _ _ h.combinedCRC (by omega) (by rw [enc32_length]; omega),
       small := keep _ _ h.small (by omega) (by simp only [List.length_singleton]; omega),
       tt := keepP _ _ h.tt (by omega) (by omega),
       ll16 := keepP _ _ h.ll16 (by omega) (by omega),

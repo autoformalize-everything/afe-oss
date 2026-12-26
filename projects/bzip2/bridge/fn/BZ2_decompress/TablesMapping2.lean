@@ -174,6 +174,7 @@ theorem core_maps {L g s m m'} (h : Core L g s m) (F : Frame (MapsW L) m m') : C
       omega),
     keep_maps F h.strm (Or.inl (by rw [encodePtr_length]; omega)),
     keepI _ _ h.currBlockNo (by omega), keepI _ _ h.verbosity (by omega),
+    keepI _ _ h.combinedCRC (by omega),
     keep_maps F h.small (Or.inl (by simp only [List.length_singleton]; omega)),
     keepE _ _ h.tt (by omega), keepE _ _ h.ll16 (by omega), keepE _ _ h.ll4 (by omega)⟩
 

@@ -240,6 +240,7 @@ def Layout.pp (L : Layout) : Ptr := .mem L.pb 0
 structure Ghost where
   currBlockNo : BitVec 32
   verbosity : BitVec 32
+  combinedCRC : BitVec 32
   totalIn : BitVec 64
 
 /-! ## The lifted blocks of the labels -/
@@ -549,6 +550,7 @@ structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   strm : At m L.db L.d (encodePtr L.sp)
   currBlockNo : At m L.db (L.d + 48) (encode 32 g.currBlockNo)
   verbosity : At m L.db (L.d + 52) (encode 32 g.verbosity)
+  combinedCRC : At m L.db (L.d + 3188) (encode 32 g.combinedCRC)
   small : At m L.db (L.d + 44) [boolByte s.small]
   tt : At m L.db (L.d + 3152) (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
   ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))

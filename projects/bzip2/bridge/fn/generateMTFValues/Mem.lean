@@ -337,10 +337,12 @@ def FR (c : Ctx) (B : Array Byte) (K : Nat) (out : List Nat) : Prop :=
 
 /-- `arr1`'s bytes `P`, after the symbols `out` written: `mtfv[t]` (bytes `po + 2 * t` and
 `po + 2 * t + 1`) holds `out[t]` as a little-endian `UInt16` (`compress.c:178-182`,
-`compress.c:206`), and every byte from `po + 2 * |out|` on is as it was, so the entries `ptr[i]`
-for `i ≥ |out| / 2` are still there (`compress.c:166`). -/
+`compress.c:206`), and every byte before `po` or from `po + 2 * |out|` on is as it was, so the
+entries `ptr[i]` for `i ≥ |out| / 2` are still there (`compress.c:166`). -/
 def PR (c : Ctx) (P : Array Byte) (out : List Nat) : Prop :=
-  P.size = c.oP.bytes.size ∧ (∀ p < P.size, c.po + 2 * out.length ≤ p → P[p]! = c.oP.bytes[p]!) ∧
+  P.size = c.oP.bytes.size ∧
+    (∀ p < P.size, (p < c.po ∨ c.po + 2 * out.length ≤ p) →
+      P[p]! = c.oP.bytes[p]!) ∧
     ∀ t < out.length, ∀ k < 2,
       P[c.po + 2 * t + k]! = .val ((BitVec.ofNat 16 out[t]!).extractLsb' (8 * k) 8)
 
@@ -484,7 +486,7 @@ theorem PR_write (hP : PR c P out) (d : Nat) (hq : c.po + 2 * (out.length + 1) �
         List.getElem_append_left htl', getElem!_pos out t htl']
 
 theorem PR_get (hP : PR c P out) (q : Nat) (hq : q < P.size) (hw : c.po + 2 * out.length ≤ q) :
-    P[q]! = c.oP.bytes[q]! := hP.2.1 q hq hw
+    P[q]! = c.oP.bytes[q]! := hP.2.1 q hq (Or.inr hw)
 
 theorem PR_init (c : Ctx) : PR c c.oP.bytes [] :=
   ⟨rfl, fun _ _ _ => rfl, fun t ht => absurd ht (by simp)⟩

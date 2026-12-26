@@ -221,7 +221,8 @@ them, and room for the function's 272 bytes of stack (`yy[256]`), with `r` the O
 `generateMtf` of the column `bwtOf c` (`block[ptr[i] - 1]`) and the flags `inUse`, there is a fuel
 `k ≤ fuelBound` with which the lifted function, called on `s`, returns, whatever fuel is added,
 and leaves exactly `killStack (memA c Y P B)`: `yy` dead, and
-* `arr1`'s bytes `P`: `mtfv[0 .. nMTF)` holds `r.syms`, every byte after them as it was (`PR`);
+* `arr1`'s bytes `P`: `mtfv[0 .. nMTF)` holds `r.syms`, every byte before `po` and after the
+  symbols as it was (`PR`);
 * the `EState`'s bytes `B`: `nMTF = r.syms.size`, `mtfFreq[x] = r.freq[x]` for `x < nInUse + 2`,
   `nInUse = r.nInUse`, and every other byte as `makeMaps_e` left it (`SR`);
 * `yy`'s first `nInUse` bytes hold the final move-to-front list, the rest of its 256 bytes are

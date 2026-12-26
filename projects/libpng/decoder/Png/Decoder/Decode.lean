@@ -95,8 +95,7 @@ and de-interlaced, a pass at a time.
 * The loops are tail recursive; the lists they build are in reverse in an accumulator, or made by
   `List.map`, `List.flatMap`, `List.flatten`, `List.filterMap`, `List.replicate` and `List.take`,
   which compile to tail-recursive versions (the `@[csimp]` lemmas of Lean core), so run in
-  constant stack. `List.sum` has no such lemma in Lean core; `Png.Decoder.Zlib.sum_eq_sumTR` is
-  one for it.
+  constant stack.
 -/
 
 namespace Png.Decoder.Decode

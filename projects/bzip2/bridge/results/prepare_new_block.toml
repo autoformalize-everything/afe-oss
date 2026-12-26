@@ -1,8 +1,50 @@
 function = "prepare_new_block"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.prepare_new_block.prepare_new_block_refines",
+  "Bzip2.Bridge.Fn.prepare_new_block.entry_spec",
+  "Bzip2.Bridge.Fn.prepare_new_block.prepare_new_block_stack",
+]
+oracle = "Bzip2.Oracle.Stream.Compress.State.prepareNewBlock"
+preconditions = [
+  "any Env E: the function calls nothing and reads no global",
+  "s points at byte so, a multiple of 8, of a live, writable object os = m[sb] holding at least so + 664 bytes (the EState's fields up to blockNo, bzlib_private.h:196-250); the IR stores state_out_pos and blockCRC with align 8, so so must be a multiple of 8",
+  "blockNo (bytes so + 660 to so + 663) holds S.blockNo, the block number of the Oracle state S (Bzip2.Oracle.Stream.Compress.State), as a 32-bit little-endian integer; no other byte of the EState need hold anything, since the function reads no other field",
+  "S.blockNo + 1 < 2^31, so blockNo++ (bzlib.c:125, Int32 at bzlib_private.h:250) does not overflow; Example.lean shows the run stopping with 'add nsw overflow' at blockNo = 2^31 - 1",
+  "s->state is neither assumed nor written: the Oracle's prepareNewBlock also sets outputting := false, which in the C is the caller's s->state = BZ_S_INPUT (bzlib.c:376; Init has set it at bzlib.c:190), so the statement gives S.prepareNewBlock in the six fields the function writes and leaves every other byte, s->state included, as it was",
+  "entry_spec only: fuel >= fuelBound = 515 blocks (prepare_new_block_refines takes fuel + 515 for any fuel)",
+  "Stack: StackRoom E m 0 (the lifted code makes no alloca and no call, so it needs no byte of stack). Every theorem takes it as a hypothesis, and prepare_new_block_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:116-126: 4 blocks, bridge/fn/prepare_new_block/Lifted.lean."
+terminates = true
+blocked = "L4 needs an existing Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Compress.State.prepareNewBlock, and proofs/ has none. The Spec (spec/Bzip2/Spec/) has no compressor state. The only theorems in proofs/ about prepareNewBlock are steps of the stream-invariance proofs: Bzip2.Proofs.StreamInvariance.RunChunks.Core.core_prepare (proofs/Bzip2/Proofs/StreamInvariance/RunChunks/Core.lean:125) and Bzip2.Proofs.StreamInvariance.Roundtrip.Ops.sInv_prepare (proofs/Bzip2/Proofs/StreamInvariance/Roundtrip/Ops.lean:61). They show that prepareNewBlock keeps the invariants Inv and SInv of the whole Oracle state. Those invariants are about the bit buffer, the combined CRC and the blocks closed so far, which prepare_new_block neither reads nor writes and which this proof's memory view does not model. Chaining with them would only add a fact about the Oracle to the statement and would say nothing more about the C. With no callees, the L2 theorem is already L3 (uses = [])."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:116-126: 4 blocks, bridge/fn/prepare_new_block/Lifted.lean.
+
+Statements (fn/prepare_new_block/Proof.lean and Spec.lean). The preconditions above, except entry_spec's fuel and the stack, are the structure Hyps m sb so os S (fn/prepare_new_block/Layout.lean): s = .mem sb so, os = m[sb], and S the Oracle state. In any Env E:
+- prepare_new_block_refines (L2): for every fuel, (lifted E (fuel + 515) (.mem sb so)).run m = .ok ((), after m sb so os S.prepareNewBlock), where after m sb so os T = m.set! sb { os with bytes := est os.bytes so T }. So: no undefined behaviour, and the function returns in 515 blocks (bb, then bb4 and bb6 256 times, then bb4 and bb12). The only bytes it changes are those est sets from the Oracle's S.prepareNewBlock, all 32-bit little-endian except the flags:
+  - nblock (offset 108) holds the size of its block rl.block;
+  - numZ (116) holds the size of its zbits;
+  - state_out_pos (120) holds its stateOutPos;
+  - inUse[0 .. 255] (128) hold its flags rl.inUse (True as 1, False as 0, bzlib_private.h:49-50);
+  - blockCRC (648) holds its rl.crc;
+  - blockNo (660) holds its blockNo.
+  Every other byte of the EState, and every other object, stays as it was (est keeps them, and set! touches only object sb). The statement applies the Oracle function prepareNewBlock itself to S. The Oracle gives these fields as 0, 0, 0, all false, Crc.init = 0xffffffff (BZ_INITIALISE_CRC, bzlib_private.h:157-160, bzlib.c:123) and S.blockNo + 1 (Proof.lean, pnb_*). The Oracle's rl.next keeps the pending run (rl.ch, rl.len), and the C does not touch state_in_ch or state_in_len (offsets 92 and 96). Its zbits := empty is numZ = 0. Neither the C nor this statement writes the bytes zbits points at.
+- entry_spec: with fuel >= fuelBound, entry E fuel meets Spec E (fn/prepare_new_block/Spec.lean), what a caller may assume of E.call "prepare_new_block". It has the form AGENTS.md gives (forall args m, StackRoom E m 0 -> Pre args m -> exists r m', run = .ok (r, m') and Post args m r m'). Pre: the arguments are callArgs sb so = [.ptr (.mem sb so)], the EState pointer, and Hyps holds. Post: for every such reading of the arguments and memory, r = .void and the memory is after m sb so os S.prepareNewBlock. For callers, Spec.lean has after_sb and after_ne (which object changed). Layout.lean reads the fields back: est_get!, est_other, est_u, readBytes_est_nblock, readBytes_est_numZ, readBytes_est_outPos, readBytes_est_crc, readBytes_est_blockNo.
+- prepare_new_block_stack: the stack bound, 0 bytes (Stack.lean; every block is StackNeutral).
+
+Example.lean runs the lifted code on a concrete EState (blockNo 3, a 7-byte block, 5 bytes of zbits, some flags set). Its #guards check that:
+- the result is after for the Oracle state S;
+- blockNo = 2^31 - 1 stops with 'add nsw overflow';
+- the run returns with no stack at all (E.stack = 0).
+
+How the callers meet the preconditions. prepare_new_block is called by BZ2_bzCompressInit (bzlib.c:209) and handle_compress (bzlib.c:375), each with the EState pointer it holds.
+- s: the EState is BZALLOC(sizeof(EState)) (bzlib.c:168), so so = 0 in a live, writable heap object of sizeof(EState) bytes. That is more than 664, since blockSize100k and the coding tables follow blockNo (bzlib_private.h:251-263).
+- blockNo: Init sets it to 0 (bzlib.c:189) before its call, which gives the Oracle's initial blockNo = 1 (oracle/Bzip2/Oracle/Stream/Compress.lean:96-98). From then on only this function changes it, by one per call. So S.blockNo + 1 < 2^31 holds as long as the stream has had fewer than 2^31 - 1 such calls, and handle_compress's own proof has to carry that bound. A caller can exceed it: each BZ_FLUSH call with all its input taken runs flush_RL and BZ2_compressBlock and then this function once (bzlib.c:384-387, 375), even when the block is empty. Then blockNo++ is signed overflow in the library itself (follow-up 2), not a condition chosen for this proof.
+- s->state: see the precondition; handle_compress sets BZ_S_INPUT right after the call (bzlib.c:376).
+"""
+followups = [
+  "Move the generic lemmas of fn/prepare_new_block/Mem.lean (writeBytes_size, writeBytes_get!, readBytes_eq, readBytes_congr, readBytes_four_eq, encode8, encode32_length, encode32_get!, decode_encode32, lt_size_of_get?, set!_self, get?_set!_self, set!_set!_self, toInt_ofNat32, slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one, ofNat_add_one32) into Bzip2.Bridge.Proofs.Ops. The same lemmas are copied in fn/add_pair_to_block/ and other function directories.",
+  "trial/bugs.toml (outside this task's paths): consider an entry for the signed overflow of s->blockNo++ (bzlib.c:125, Int32 blockNo at bzlib_private.h:250). After 2^31 - 1 blocks, which repeated BZ_FLUSH calls can produce, it overflows. Example.lean shows the lifted code stopping there with 'add nsw overflow'.",
+]

@@ -1,4 +1,5 @@
 import fn.BZ2_decompress.RunCall
+import fn.BZ2_bzDecompress.Crc
 
 /-!
 # The parser state after a call
@@ -13,7 +14,7 @@ namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
 
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Decompress
-open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv Rep Saved At CallPost
+open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv Rep Saved At Reg CallPost
   FastExit SmallExit block smallState)
 
 /-- A parser result awaiting another input window: the saved locals and parser representation
@@ -47,6 +48,7 @@ def StreamEndSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop
   ∃ L' : Layout, ∃ x : Locals, ∃ g' : Ghost, ∃ m3 : Mem,
     m' = killStack m.size m3 ∧
     L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+    g'.verbosity = g.verbosity ∧
     g'.combinedCRC = g.combinedCRC ∧
     Inv .ccrc4 s ∧ Rep L' g' .ccrc4 x s m3 ∧ Saved L' x m3 ∧
     At m' L'.db (L'.d + 8) (encode 32 (1 : BitVec 32)) ∧
@@ -57,12 +59,59 @@ theorem streamEnd_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem
     {r : Bits 32} (h : CallPost L g s m (.streamEnd, s') r m') :
     StreamEndSuspended L g s' m m' := by
   rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
-  rcases result with ⟨g', _, _, _, hcrc, hi, hr, hstate⟩
-  refine ⟨L', x, g', m3, hm, hL, hcrc, hi, hr, saved, ?_, ?_⟩
+  rcases result with ⟨g', _, hverb, _, hcrc, hi, hr, hstate⟩
+  refine ⟨L', x, g', m3, hm, hL, hverb, hcrc, hi, hr, saved, ?_, ?_⟩
   · rw [hm]
     exact hstate.killStack m.size
   · rw [hm, ← hcrc]
     exact hr.core.combinedCRC.killStack m.size
+
+/-- The end-marker result has the remaining fields read by the wrapper's combined-CRC check
+(`bzlib.c:843-849`). The DState was allocated before this call, so ending the local `pos`
+lifetime cannot end the DState lifetime. -/
+theorem streamEnd_crc_fields {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+    (h : StreamEndSuspended L g s m m') (hold : L.db < m.size) :
+    Reg m' L.db L.d 64144 ∧ L.d % 8 = 0 ∧
+      At m' L.db (L.d + 52) (encode 32 g.verbosity) ∧
+      At m' L.db (L.d + 3180) (encode 32 s.storedCombinedCRC.toBitVec) := by
+  rcases h with ⟨L', x, g', m3, hm, hL, hverb, _, _, hr, _, _, _⟩
+  have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hd : L'.d = L.d := (congrArg Layout.d hL).trans rfl
+  have hreg : Reg (killStack m.size m3) L'.db L'.d 64144 := by
+    obtain ⟨obj, hb, hl, hw, hs⟩ := hr.core.dreg
+    have old : L'.db < m.size := by rw [hdb]; exact hold
+    refine ⟨obj, ?_, hl, hw, hs⟩
+    simp only [killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+    simp [Nat.not_le.mpr old]
+  rw [hm]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [← hdb, ← hd]; exact hreg
+  · rw [← hd]; exact hr.core.dalign
+  · rw [← hdb, ← hd, ← hverb]; exact hr.core.verbosity.killStack m.size
+  · rw [← hdb, ← hd]; exact (hr.body.combinedCrc (by decide)).killStack m.size
+
+set_option maxHeartbeats 1000000 in
+/-- The parser's end-marker result supplies the memory facts needed to execute the wrapper's
+combined-CRC comparison (`bzlib.c:843-849`), including after its local `pos` has died. -/
+theorem streamEnd_call_crc_run (E : Env) {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' : Mem} {r : Bits 32} {cc : UInt32}
+    (h : CallPost L g s m (.streamEnd, s') r m') (hold : L.db < m.size)
+    (hcc : g.combinedCRC = cc.toBitVec) (hv : g.verbosity.toInt < 3) (fuel : Nat) :
+    (Step.run (step E) (fuel + 3) (.bb99 L.dp (Bits.ofBitVec (4 : BitVec 32)))).run m' =
+      .ok (Bits.ofBitVec
+        (if cc != s'.storedCombinedCRC then BitVec.ofInt 32 (-4) else 4),
+        m') := by
+  have hs := streamEnd_suspended h
+  obtain ⟨hr, hal, hverb, hstored⟩ := streamEnd_crc_fields hs hold
+  have hcalc : At m' L.db (L.d + 3188) (encode 32 g.combinedCRC) := by
+    rcases hs with ⟨L', _, _, _, _, hL, _, _, _, _, _, _, hc⟩
+    have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
+    have hd : L'.d = L.d := (congrArg Layout.d hL).trans rfl
+    rw [← hdb, ← hd]
+    exact hc
+  rw [hcc] at hcalc
+  simpa only [Layout.dp] using
+    streamEnd_run E hr hal hv hcalc hstored hverb fuel
 
 /-- At the block result the output loop's hypotheses hold in the memory before the parser's
 save, and the parser state for the next block holds after it. -/

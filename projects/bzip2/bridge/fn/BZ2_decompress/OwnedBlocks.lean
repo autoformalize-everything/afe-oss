@@ -1,6 +1,6 @@
 import fn.BZ2_decompress.RunCall
 
-/-! Ownership facts for block arrays that precede a parser call. The allocator's
+/-! Ownership facts for block arrays before and after a parser call. The allocator's
 predicate depends on the containing object's metadata, never on its mutable bytes. -/
 
 namespace Bzip2.Bridge.Fn.BZ2_decompress
@@ -31,6 +31,44 @@ theorem OwnedRegion.killStack_old {owns} {m m' : Mem} {b o n : Nat}
   refine ⟨obj, ?_, hl, hw, hs, ho⟩
   simp only [killStack, Array.getElem?_mapIdx, hb, Option.map_some]
   simp [Nat.not_le.mpr old]
+
+/-- A live object created after the parser's local `pos` cannot be a stack object:
+the call returns with exactly the live stack objects it had when `pos` was pushed.
+Thus ending the local frame leaves an owned region in that object live. -/
+theorem OwnedRegion.killStack_new {owns} {m m' : Mem} {b o n addr : Nat}
+    (h : OwnedRegion owns m' b o n)
+    (same : Mem.Same (m.push (posObj addr)) m')
+    (fresh : m.size + 1 ≤ b) :
+    OwnedRegion owns (killStack m.size m') b o n := by
+  obtain ⟨obj, hb, hl, hw, hs, ho⟩ := h
+  have absent : Mem.stackSize (m.push (posObj addr)) b = none := by
+    unfold Mem.stackSize
+    have beyond : (m.push (posObj addr))[b]? = none :=
+      Array.getElem?_eq_none (by simp only [Array.size_push]; omega)
+    rw [beyond]
+  have notStack : obj.kind ≠ .stack := by
+    intro hk
+    have eq := same.2 b
+    rw [absent] at eq
+    simp only [Mem.stackSize, hb, hl, hk, true_and, ↓reduceIte] at eq
+    cases eq
+  refine ⟨obj, ?_, hl, hw, hs, ho⟩
+  simp only [killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+  simp [notStack]
+
+/-- The ownership fact at the parser's exit also holds after its local frame dies,
+for every workspace object other than the temporary `pos` object. -/
+theorem CallPost.owned_exit {owns L g s m p r m' b o n}
+    (h : CallPost L g s m p r m')
+    (owned : ∀ m3, (∃ L' x m2, m' = killStack m.size m3 ∧
+      Result L' g s.pc x p.1 p.2 m2 m3) → OwnedRegion owns m3 b o n)
+    (notPos : b ≠ m.size) : OwnedRegion owns m' b o n := by
+  obtain ⟨_, L', x, m2, m3, hm', ⟨_, addr, same⟩, _, _, _, _, _, _, hr⟩ := h
+  subst m'
+  have a := owned m3 ⟨L', x, m2, rfl, hr⟩
+  rcases Nat.lt_or_ge b m.size with old | fresh
+  · exact a.killStack_old old
+  · exact a.killStack_new same (by omega)
 
 /-- On every return of the lifted parser, including errors, an array already present
 on entry retains its live region and allocator metadata. -/

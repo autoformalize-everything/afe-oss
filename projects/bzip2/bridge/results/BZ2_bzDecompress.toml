@@ -54,6 +54,7 @@ The proof: pass_run (Pass.lean) is one pass of the loop (bzlib.c:817-853). passe
 Example.lean: a first call with "BZ" as input, on the lifted BZ2_decompress, returns BZ_OK with exactly 16 bytes of stack and stops with Stop.stack with none.
 
 BZ2_bzDecompress_preserves_owned proves that each workspace present on entry retains a live writable region and its allocator metadata on every lifted return, including errors. The proof uses CallPost.frame. This is partial ownership work: it does not yet cover arrays allocated during this call or carry the fact into Closeable after an error.
+The parser now has OwnedRegion.killStack_new and CallPost.owned_exit: once allocation ownership is established at the parser exit, it survives the parser's local frame on every return, errors included. The streaming CallPost and Closeable still need to carry that fact; no new streaming ownership theorem is claimed here.
 '''
 followups = [
   "Owned blocks: extend CallPost and Closeable with the ownership facts for newly allocated arrays, then prove that with a heap-base allocator and empty L.heap the array objects are pairwise distinct and differ from DState and stream.",

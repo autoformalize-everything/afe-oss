@@ -57,7 +57,7 @@ variable (E : Env) {c : Ctx}
 
 /-- `bb21`/`bb23`: `mtfFreq[x] = 0` for `x` from `x0` to `EOB` (`compress.c:157`). -/
 theorem freq_loop (h : Hyps E c) (Y P : Array Byte) :
-    ∀ r x B, x + r = N c + 2 → FR c B x [] → ∃ k B', FR c B' (N c + 2) [] ∧ ∀ fuel,
+    ∀ r x B, x + r = N c + 2 → FR c B x [] → ∃ k B', k ≤ 2 * r + 1 ∧ FR c B' (N c + 2) [] ∧ ∀ fuel,
       (Step.run (step E) (fuel + k) (.bb21 (BitVec.ofNat 32 x) sP yP pP bP pP eob)).run
           (memA c Y P B) =
         (Step.run (step E) fuel (.bb30 (BitVec.ofNat 32 0) sP yP pP bP pP eob)).run
@@ -68,7 +68,7 @@ theorem freq_loop (h : Hyps E c) (Y P : Array Byte) :
   induction r with
   | zero =>
     intro x B hx hB
-    refine ⟨1, B, by rw [← show x = N c + 2 by omega]; exact hB, fun fuel => ?_⟩
+    refine ⟨1, B, by omega, by rw [← show x = N c + 2 by omega]; exact hB, fun fuel => ?_⟩
     rw [run_step_succ]
     simp only [step, bb21, bits_simp, Bits.run_branch, run_bind, run_pure,
       sle_ofNat32 x (N c + 1) (by omega) (by omega), zero32,
@@ -77,8 +77,8 @@ theorem freq_loop (h : Hyps E c) (Y P : Array Byte) :
     intro x B hx hB
     have hBs := hB.1
     have hB' := FR_init h hB (by omega)
-    obtain ⟨k, B', hB'', hk⟩ := ih (x + 1) _ (by omega) hB'
-    refine ⟨k + 2, B', hB'', fun fuel => ?_⟩
+    obtain ⟨k, B', hkb, hB'', hk⟩ := ih (x + 1) _ (by omega) hB'
+    refine ⟨k + 2, B', by omega, hB'', fun fuel => ?_⟩
     have g1 := gep1 (memA_s h Y P B) h.slive c.so 672 (c.so + 672) (by push_cast; ring)
       (by dsimp only; omega) (by dsimp only; omega)
     have g2 := gep1 (memA_s h Y P B) h.slive (c.so + 672)
@@ -98,7 +98,7 @@ theorem freq_loop (h : Hyps E c) (Y P : Array Byte) :
 
 /-- `bb30`/`bb34`: `yy[x] = x` for `x` from `x0` to `nInUse` (`compress.c:161`). -/
 theorem yy_loop (h : Hyps E c) (P B : Array Byte) (hB : FR c B (N c + 2) []) :
-    ∀ r x Y, x + r = N c → YR Y x id → ∃ k Y', YR Y' (N c) id ∧ ∀ fuel,
+    ∀ r x Y, x + r = N c → YR Y x id → ∃ k Y', k ≤ 2 * r + 1 ∧ YR Y' (N c) id ∧ ∀ fuel,
       (Step.run (step E) (fuel + k) (.bb30 (BitVec.ofNat 32 x) sP yP pP bP pP eob)).run
           (memA c Y P B) =
         (Step.run (step E) fuel (.bb41 (BitVec.ofNat 32 0) (BitVec.ofNat 32 0)
@@ -114,7 +114,7 @@ theorem yy_loop (h : Hyps E c) (P B : Array Byte) (hB : FR c B (N c + 2) []) :
   induction r with
   | zero =>
     intro x Y hx hY
-    refine ⟨1, Y, by rw [← show x = N c by omega]; exact hY, fun fuel => ?_⟩
+    refine ⟨1, Y, by omega, by rw [← show x = N c by omega]; exact hY, fun fuel => ?_⟩
     rw [run_step_succ]
     simp only [step, bb30, bits_simp, Bits.run_branch, run_bind, run_pure, g124, l124,
       slt_ofNat32 x (N c) (by omega) (by omega), zero32,
@@ -122,12 +122,12 @@ theorem yy_loop (h : Hyps E c) (P B : Array Byte) (hB : FR c B (N c + 2) []) :
   | succ r ih =>
     intro x Y hx hY
     have hY' := YR_ext hY (by omega) x
-    obtain ⟨k, Y', hY'', hk⟩ := ih (x + 1) _ (by omega) (YR_congr hY' id (by
+    obtain ⟨k, Y', hkb, hY'', hk⟩ := ih (x + 1) _ (by omega) (YR_congr hY' id (by
       intro q hq
       by_cases hqx : q = x
       · simp [hqx]
       · simp [hqx]))
-    refine ⟨k + 2, Y', hY'', fun fuel => ?_⟩
+    refine ⟨k + 2, Y', by omega, hY'', fun fuel => ?_⟩
     have g := gep1 (memA_y h Y P B) rfl 0 ((BitVec.ofNat 32 x).signExtend 64).toInt x
       (by rw [toInt_signExtend_ofNat32 x (by omega)]; simp) (by simp [yobj]) (by
         simp only [yobj]; rw [hY.1]; omega)

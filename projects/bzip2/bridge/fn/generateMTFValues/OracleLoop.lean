@@ -36,6 +36,15 @@ def mstep (s : List Nat × Nat × List Nat) (ll : Nat) : List Nat × Nat × List
   if s.2.2[0]! = ll then (s.1, s.2.1 + 1, s.2.2)
   else (s.1 ++ runDigits s.2.1 ++ [s.2.2.idxOf ll + 1], 0, ll :: s.2.2.eraseIdx (s.2.2.idxOf ll))
 
+theorem mstep_front (out : List Nat) (z : Nat) (L : List Nat) (ll : Nat) (h : L[0]! = ll) :
+    mstep (out, z, L) ll = (out, z + 1, L) := by
+  simp only [mstep]; rw [ite_eq_left h]
+
+theorem mstep_move (out : List Nat) (z : Nat) (L : List Nat) (ll : Nat) (h : ¬ L[0]! = ll) :
+    mstep (out, z, L) ll =
+      (out ++ runDigits z ++ [L.idxOf ll + 1], 0, ll :: L.eraseIdx (L.idxOf ll)) := by
+  simp only [mstep]; rw [ite_eq_right h]
+
 /-- `mstep` over the sequence numbers `lls`, from no symbols, no run and `[0 .. N)`
 (`compress.c:159-161`). -/
 def mfold (lls : List Nat) (N : Nat) : List Nat × Nat × List Nat :=
@@ -47,6 +56,25 @@ def mfinal (t : List Nat × Nat × List Nat) (N : Nat) : List Nat :=
 
 theorem runDigits_zero : runDigits 0 = [] := by
   rw [runDigits.eq_def]; rfl
+
+/-- One digit of a run of `v + 1` zeros, then the rest (`compress.c:176-186`): the digit `v % 2`
+(`RUNB` for odd `v`), then, from `v ≥ 2`, the digits of a run of `(v - 2) / 2 + 1`. -/
+theorem digits_succ (v : Nat) :
+    runDigits (v + 1) = [v % 2] ++ (if v < 2 then [] else runDigits ((v - 2) / 2 + 1)) := by
+  rw [runDigits.eq_def (v + 1), dite_eq_right (by omega)]
+  by_cases hodd : (v + 1) % 2 = 1
+  · rw [ite_eq_left hodd]
+    simp only [Bzip2.Spec.MtfRle2.RUNA]
+    by_cases hv : v < 2
+    · rw [ite_eq_left hv, show v = 0 by omega]; simp [runDigits_zero]
+    · rw [ite_eq_right hv, show (v + 1 - 1) / 2 = (v - 2) / 2 + 1 by omega]
+      simp; omega
+  · rw [ite_eq_right hodd]
+    simp only [Bzip2.Spec.MtfRle2.RUNB]
+    by_cases hv : v < 2
+    · rw [ite_eq_left hv, show v = 1 by omega]; simp [runDigits_zero]
+    · rw [ite_eq_right hv, show (v + 1 - 2) / 2 = (v - 2) / 2 + 1 by omega]
+      simp; omega
 
 theorem mfold_append (lls : List Nat) (ll N : Nat) :
     mfold (lls ++ [ll]) N = mstep (mfold lls N) ll := by
@@ -82,7 +110,8 @@ theorem flush_cnt (K : Nat) (hK : 2 ≤ K)
       else .yield (syms.push (z % 2).toUInt16, freq.modify (z % 2) (· + 1), (z - 2) / 2))
     (z : Nat) :
     ∀ (syms : Array UInt16) (freq : Array Nat), Cnt K syms freq →
-      Cnt K (forIn Lean.Loop.mk (syms, freq, z) F).1 (forIn Lean.Loop.mk (syms, freq, z) F).2.1 := by
+      Cnt K (forIn Lean.Loop.mk (syms, freq, z) F).1
+        (forIn Lean.Loop.mk (syms, freq, z) F).2.1 := by
   induction z using Nat.strongRecOn with
   | _ z ih =>
     intro syms freq h
@@ -257,7 +286,8 @@ theorem oracle_loop (bwt : ByteArray) (inUse : Array Bool)
           s.2.2.1 (by omega)
       have hyy' : ∀ (rest : Array UInt8 × Nat), rest = forIn (m := Id) Lean.Loop.mk
           (s.2.2.1,
-            (mfold (q.map fun b => ((makeMaps inUse).1[b.toNat]!).toNat) N).2.2.idxOf c.toNat) (fun _ (st : Array UInt8 × Nat) => if st.2 > 0 then
+            (mfold (q.map fun b => ((makeMaps inUse).1[b.toNat]!).toNat) N).2.2.idxOf c.toNat)
+          (fun _ (st : Array UInt8 × Nat) => if st.2 > 0 then
             ForInStep.yield (st.1.set! st.2 st.1[st.2 - 1]!, st.2 - 1)
             else ForInStep.done (st.1, st.2)) →
           (rest.1.set! 0 c).toList.map UInt8.toNat = c.toNat ::

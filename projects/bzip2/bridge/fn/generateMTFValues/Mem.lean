@@ -335,10 +335,14 @@ def FR (c : Ctx) (B : Array Byte) (K : Nat) (out : List Nat) : Prop :=
   (∀ p < B.size, (p < c.so + 672 ∨ c.so + 672 + 4 * K ≤ p) → B[p]! = (Bm c)[p]!) ∧
   ∀ x < K, At32 B (c.so + 672 + 4 * x) (out.count x)
 
-/-- `arr1`'s bytes `P`, after `wr` symbols written: every byte from `po + 2 * wr` on is as it was,
-so the entries `ptr[i]` for `i ≥ wr / 2` are still there (`compress.c:166`). -/
-def PR (c : Ctx) (P : Array Byte) (wr : Nat) : Prop :=
-  P.size = c.oP.bytes.size ∧ ∀ p < P.size, c.po + 2 * wr ≤ p → P[p]! = c.oP.bytes[p]!
+/-- `arr1`'s bytes `P`, after the symbols `out` written: `mtfv[t]` (bytes `po + 2 * t` and
+`po + 2 * t + 1`) holds `out[t]` as a little-endian `UInt16` (`compress.c:178-182`,
+`compress.c:206`), and every byte from `po + 2 * |out|` on is as it was, so the entries `ptr[i]`
+for `i ≥ |out| / 2` are still there (`compress.c:166`). -/
+def PR (c : Ctx) (P : Array Byte) (out : List Nat) : Prop :=
+  P.size = c.oP.bytes.size ∧ (∀ p < P.size, c.po + 2 * out.length ≤ p → P[p]! = c.oP.bytes[p]!) ∧
+    ∀ t < out.length, ∀ k < 2,
+      P[c.po + 2 * t + k]! = .val ((BitVec.ofNat 16 out[t]!).extractLsb' (8 * k) 8)
 
 /-- `yy`'s bytes `Y`: 256 of them, `yy[q] = g q` for `q < K`. -/
 def YR (Y : Array Byte) (K : Nat) (g : Nat → Nat) : Prop :=
@@ -377,7 +381,7 @@ theorem Bm_unseq (c : Ctx) (hs : c.so + 1704 ≤ c.oS.bytes.size) (x : Nat) (hx 
     show c.so + 384 + x - (c.so + 384) = x by omega]
 
 section inv
-variable {E : Env} {c : Ctx} {B P Y : Array Byte} {K wr : Nat} {out : List Nat} {g : Nat → Nat}
+variable {E : Env} {c : Ctx} {B P Y : Array Byte} {K : Nat} {out : List Nat} {g : Nat → Nat}
 
 theorem FR_get (hB : FR c B K out) (p : Nat) (hp : p < B.size)
     (h1 : p < c.so + 672 ∨ c.so + 672 + 4 * K ≤ p) : B[p]! = (Bm c)[p]! :=
@@ -455,17 +459,35 @@ theorem FR_inc (h : Hyps E c) (hB : FR c B K out) (hK : K ≤ 258) (x : Nat) (hx
 theorem FR_count (hB : FR c B K out) (x : Nat) (hx : x < K) :
     At32 B (c.so + 672 + 4 * x) (out.count x) := hB.2.2 x hx
 
-/-- A symbol written at `mtfv[wr]` (`compress.c:178`, ...): two bytes at `po + 2 * wr`. -/
-theorem PR_write (hP : PR c P wr) (v : BitVec 16) :
-    PR c (writeBytes P (c.po + 2 * wr) (encode 16 v)) (wr + 1) := by
-  refine ⟨by rw [makeMaps_e.writeBytes_size, hP.1], ?_⟩
-  intro p hp h1
-  rw [makeMaps_e.writeBytes_size] at hp
-  rw [makeMaps_e.writeBytes_get _ _ _ _ hp, ite_neg (by simp [encode]; omega)]
-  exact hP.2 p hp (by omega)
+/-- A symbol `d` written at `mtfv[|out|]` (`compress.c:178`, ...): two bytes at
+`po + 2 * |out|`. -/
+theorem PR_write (hP : PR c P out) (d : Nat) (hq : c.po + 2 * (out.length + 1) ≤ P.size) :
+    PR c (writeBytes P (c.po + 2 * out.length) (encode 16 (BitVec.ofNat 16 d))) (out ++ [d]) := by
+  have hl : (encode 16 (BitVec.ofNat 16 d)).length = 2 := by simp [encode]
+  refine ⟨by rw [makeMaps_e.writeBytes_size, hP.1], ?_, ?_⟩
+  · intro p hp h1
+    rw [makeMaps_e.writeBytes_size] at hp
+    rw [List.length_append, List.length_singleton] at h1
+    rw [makeMaps_e.writeBytes_get _ _ _ _ hp, hl, ite_neg (by omega)]
+    exact hP.2.1 p hp (by omega)
+  · intro t ht k hk
+    rw [List.length_append, List.length_singleton] at ht
+    rw [makeMaps_e.writeBytes_get _ _ _ _ (by omega), hl]
+    by_cases htl : t = out.length
+    · subst htl
+      rw [ite_pos (by omega), show c.po + 2 * out.length + k - (c.po + 2 * out.length) = k by omega,
+        getElem!_pos _ _ (by simp), List.getElem_append_right (by omega)]
+      simp only [Nat.sub_self, List.getElem_singleton]
+      interval_cases k <;> rfl
+    · have htl' : t < out.length := by omega
+      rw [ite_neg (by omega), hP.2.2 t htl' k hk, getElem!_pos (out ++ [d]) t (by simp; omega),
+        List.getElem_append_left htl', getElem!_pos out t htl']
 
-theorem PR_get (hP : PR c P wr) (q : Nat) (hq : q < P.size) (hw : c.po + 2 * wr ≤ q) :
-    P[q]! = c.oP.bytes[q]! := hP.2 q hq hw
+theorem PR_get (hP : PR c P out) (q : Nat) (hq : q < P.size) (hw : c.po + 2 * out.length ≤ q) :
+    P[q]! = c.oP.bytes[q]! := hP.2.1 q hq hw
+
+theorem PR_init (c : Ctx) : PR c c.oP.bytes [] :=
+  ⟨rfl, fun _ _ _ => rfl, fun t ht => absurd ht (by simp)⟩
 
 theorem YR_write (hY : YR Y K g) (hK : K ≤ 256) (q : Nat) (v : Nat) :
     YR (writeBytes Y q (encode 8 (BitVec.ofNat 8 v))) K (fun r => if r = q then v else g r) := by

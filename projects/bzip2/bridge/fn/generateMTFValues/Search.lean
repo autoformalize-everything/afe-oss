@@ -125,8 +125,8 @@ theorem loady0 (h : Hyps E c) (Y P B : Array Byte) (hY : Y.size = 256)
 theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L : List Nat)
     (ll kk : Nat) (hL : L.length = N c) (hlt : ∀ q < N c, L[q]! < N c) (hkk : kk < N c)
     (hk : L[kk]! = ll) (hne : ∀ q, 1 ≤ q → q < kk → L[q]! ≠ ll) :
-    ∀ d t Y, t + d = kk → 1 ≤ t → YR Y (N c) (shifted L t) → ∃ k Y', YR Y' (N c) (shifted L kk) ∧
-      ∀ fuel,
+    ∀ d t Y, t + d = kk → 1 ≤ t → YR Y (N c) (shifted L t) → ∃ k Y', k ≤ 2 * d + 1 ∧
+      YR Y' (N c) (shifted L kk) ∧ ∀ fuel,
         (Step.run (step E) (fuel + k) (.bb107 (BitVec.ofNat 8 L[t]!) (.mem (yb c) (t : Int))
           sP yP pP bP pP eob x2 (BitVec.ofNat 8 ll) x39 x25)).run (memA c Y P B) =
         (Step.run (step E) fuel (.bb114 sP yP pP bP pP eob x2 x39 x25 (BitVec.ofNat 8 ll)
@@ -139,7 +139,7 @@ theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L 
     intro t Y ht h1 hY
     have htk : t = kk := by omega
     subst htk
-    refine ⟨1, Y, hY, fun fuel => ?_⟩
+    refine ⟨1, Y, le_rfl, hY, fun fuel => ?_⟩
     rw [run_step_succ]
     simp only [step, bb107, bits_simp, Bits.run_branch, run_bind, run_pure,
       hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -148,7 +148,7 @@ theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L 
     have hYs := hY.1
     have htN : t + 1 < N c := by omega
     have hY' := YR_write hY (by omega) (t + 1) L[t]!
-    obtain ⟨k, Y', hY'', hk'⟩ := ih (t + 1) _ (by omega) (by omega) (YR_congr hY' _ (by
+    obtain ⟨k, Y', hkb, hY'', hk'⟩ := ih (t + 1) _ (by omega) (by omega) (YR_congr hY' _ (by
       intro q hq
       unfold shifted
       by_cases hq0 : q = t + 1
@@ -159,7 +159,7 @@ theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L 
           by_cases hq2 : q ≤ t
           · rw [ite_pos hq2, ite_pos (by omega)]
           · rw [ite_neg hq2, ite_neg (by omega)]))
-    refine ⟨k + 2, Y', hY'', fun fuel => ?_⟩
+    refine ⟨k + 2, Y', by omega, hY'', fun fuel => ?_⟩
     have g := gepy1 E h Y P B hYs t (by omega)
     have ld := loady E h Y P B hYs (t + 1) (by omega) (BitVec.ofNat 8 L[t + 1]!) (by
       rw [hY.2 (t + 1) htN]; simp [shifted])

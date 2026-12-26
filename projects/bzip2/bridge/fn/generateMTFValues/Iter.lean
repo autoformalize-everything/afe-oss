@@ -44,8 +44,9 @@ theorem jOf_lt (h : Hyps E c) (i : Nat) (hi : i < c.n) : jOf c i < c.n := by
 
 /-- `bb41`, `bb45` and maybe `bb51`: from the loop head with `i < nblock` to `bb55` with `j`. -/
 theorem head_block (h : Hyps E c) (i : Nat) (hi : i < c.n) (x06 x03 : Bits 32) (Y P B : Array Byte)
-    (wr K : Nat) (out : List Nat) (hP : PR c P wr) (hw : wr ≤ i) (hB : FR c B K out) :
-    ∃ k, ∀ fuel,
+    (w : List Nat) (K : Nat) (out : List Nat) (hP : PR c P w) (hw : w.length ≤ i)
+    (hB : FR c B K out) :
+    ∃ k, k ≤ 3 ∧ ∀ fuel,
       (Step.run (step E) (fuel + k) (.bb41 x06 x03 (BitVec.ofNat 32 i) sP yP pP bP pP eob)).run
           (memA c Y P B) =
         (Step.run (step E) fuel (.bb55 (BitVec.ofNat 32 (jOf c i)) sP yP pP bP pP eob x06 x03
@@ -72,7 +73,7 @@ theorem head_block (h : Hyps E c) (i : Nat) (hi : i < c.n) (x06 x03 : Bits 32) (
       rw [PR_get hP _ (by omega) (by omega)]
       exact h.fptrv i hi k hk)
   by_cases h0 : c.ptrv i = 0
-  · refine ⟨3, fun fuel => ?_⟩
+  · refine ⟨3, le_rfl, fun fuel => ?_⟩
     have hj : jOf c i = c.n - 1 := by simp [jOf, h0]
     rw [h0] at li
     rw [show fuel + 3 = fuel + 1 + 1 + 1 by omega, run_step_succ]
@@ -87,7 +88,7 @@ theorem head_block (h : Hyps E c) (i : Nat) (hi : i < c.n) (x06 x03 : Bits 32) (
       run_add_nsw (a := BitVec.ofNat 32 0 - 1) (b := BitVec.ofNat 32 c.n)
         (by rw [(neg1_add c.n (by omega) (by omega)).1]; simp),
       (neg1_add c.n (by omega) (by omega)).2, hj]
-  · refine ⟨2, fun fuel => ?_⟩
+  · refine ⟨2, by omega, fun fuel => ?_⟩
     have hj : jOf c i = c.ptrv i - 1 := by simp [jOf, h0]
     rw [show fuel + 2 = fuel + 1 + 1 by omega, run_step_succ]
     simp only [step, bb41, bits_simp, Bits.run_branch, run_bind, run_pure, g108, l108,
@@ -104,9 +105,9 @@ theorem head_block (h : Hyps E c) (i : Nat) (hi : i < c.n) (x06 x03 : Bits 32) (
 theorem tail_block (h : Hyps E c) (L : List Nat) (hL : L.length = N c) (kk ll : Nat)
     (hkk : kk < N c) (hk : L[kk]! = ll) (out : List Nat) (i : Nat) (hi : i < c.n)
     (hw : out.length ≤ i) (x25 : Bits 32) (Y P B : Array Byte) (hY : YR Y (N c) (shifted L kk))
-    (hP : PR c P out.length) (hB : FR c B (N c + 2) out) :
+    (hP : PR c P out) (hB : FR c B (N c + 2) out) :
     ∃ Y' P' B', YR Y' (N c) (fun q => (ll :: L.eraseIdx kk)[q]!) ∧
-      PR c P' (out ++ [kk + 1]).length ∧ FR c B' (N c + 2) (out ++ [kk + 1]) ∧ ∀ fuel,
+      PR c P' (out ++ [kk + 1]) ∧ FR c B' (N c + 2) (out ++ [kk + 1]) ∧ ∀ fuel,
         (Step.run (step E) (fuel + 2) (.bb114 sP yP pP bP pP eob (BitVec.ofNat 32 i)
           (BitVec.ofNat 32 out.length) x25 (BitVec.ofNat 8 ll) (.mem (yb c) (kk : Int)))).run
             (memA c Y P B) =
@@ -126,12 +127,13 @@ theorem tail_block (h : Hyps E c) (L : List Nat) (hL : L.length = N c) (kk ll : 
     rw [makeMaps_e.writeBytes_size, hYs]
   have hcnt := List.count_le_length (a := kk + 1) (l := out)
   have hY' := YR_write hY (by omega) 0 ll
-  refine ⟨_, _, _, YR_congr hY' _ (by
+  refine ⟨_, writeBytes P (c.po + 2 * out.length)
+      (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16)), _, YR_congr hY' _ (by
       intro q hq
       have := mtf_list L kk (by omega) q (by omega)
       rw [hk] at this
       rw [this]),
-    by simpa using PR_write hP ((BitVec.ofNat 32 (kk + 1)).setWidth 16),
+    by rw [setWidth16_ofNat32]; exact PR_write hP (kk + 1) (by omega),
     FR_inc h hB (by omega) (kk + 1) (by omega), fun fuel => ?_⟩
   have st0 := storey0 E h Y P B hYs (BitVec.ofNat 8 ll)
   have p1 := ptoi_y E h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) P B hY1s kk (by omega)

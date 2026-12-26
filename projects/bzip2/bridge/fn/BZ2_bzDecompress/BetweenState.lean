@@ -22,7 +22,8 @@ them (`pb`, `ib`, `io`, `inputStart`, `initialNext`) are not read.
 `state` and allocator slots (`bzlib.h:61-73`), and the block arrays that exist. `OutBytes L` are
 those an output call writes (the output state, `calculatedBlockCRC` at byte 3184, `total_out`);
 `Stays L p` are the rest. `Handle.frame`: any frame that writes none of `Kept L s.parser` keeps
-the relation. `Closeable.closePre`: the relation gives `BZ2_bzDecompressEnd`'s `ClosePre`.
+the relation. `Closeable.closePre` (`BetweenEnd.lean`): the relation gives
+`BZ2_bzDecompressEnd`'s `ClosePre`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
@@ -349,7 +350,7 @@ theorem ll4Bits_frame (h : Base L g p m) (bits : p.hasLl4 = true →
     IntBytes m L.lb L.l ((1 + cap p) / 2)) (F : GrowingFrame W m m')
     (hW : ∀ b k, W b k → ¬ Stays L p b k) :
     p.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap p) / 2) := fun e =>
-  (bits e).frame F fun k k1 k2 w =>
+  (bits e).frame F fun _ k1 k2 w =>
     hW _ _ w ((h.ll4Arr e).stays k1 k2 (held_ll4 e k1 k2))
 
 /-- The parser's fields at `blkhdr1` in another memory: it reads the `DState`'s bytes from 32 to
@@ -583,7 +584,8 @@ theorem Handle.frame {L : Layout} {g : Ghost} {s : OState} {m m' : Mem} {W : Nat
         combined := h.combined
         inv := h.inv
         resume := ⟨x, ((r.input ByteArray.empty 0 0 {}).keeps h.inv.toInvCommon F hh
-          (ll4Bits_frame (p := s.parser) h.base r.ll4Bits F hs)).input s.parser.inp s.parser.pos s.parser.inEnd
+          (ll4Bits_frame (p := s.parser) h.base r.ll4Bits F hs)).input s.parser.inp s.parser.pos
+            s.parser.inEnd
             s.parser.alloc⟩ }
   | output =>
     simp only [hst] at h ⊢

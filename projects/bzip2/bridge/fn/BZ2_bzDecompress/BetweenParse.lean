@@ -210,7 +210,8 @@ theorem Failed.left {L s m} (h : Failed L s m) : Left L s m := ⟨h.strm, h.tt, 
 
 /-- What `BZ2_bzDecompressEnd` reads is there after every result. -/
 theorem closeable_after {L L' : Layout} {g : Ghost} {p p2 : PState} {m m3 : Mem} {addr : Nat}
-    {W : Nat → Nat → Prop} (b : Base L g p m) (same : Mem.Same (m.push (BZ2_decompress.posObj addr)) m3)
+    {W : Nat → Nat → Prop} (b : Base L g p m)
+    (same : Mem.Same (m.push (BZ2_decompress.posObj addr)) m3)
     (P : Preserves W m m3) (free : ∀ k, L.s + 20 ≤ k → k < L.s + 80 → ¬ W L.sb k)
     (hl : L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l })
     (left : Left L' p2 m3) : Closeable L' p2 (killStack m.size m3) := by
@@ -326,7 +327,8 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
       (Parser.run (renewState o.parser inp pos inEnd a)) r m') :
     r = Bits.ofBitVec (retCode (Parser.run (renewState o.parser inp pos inEnd a)).1) ∧
     ∃ (L' : Layout) (g' : Ghost), g'.verbosity = g.verbosity ∧
-      L' = { renewLayout L m.size ib io st nx with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      L' = { renewLayout L m.size ib io st nx with
+        tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
   have P0 := hh.parsing stage
   generalize hL1 : renewLayout L m.size ib io st nx = L1 at pre call ⊢

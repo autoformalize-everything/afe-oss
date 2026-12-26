@@ -172,7 +172,7 @@ theorem handle_initialized (m0 : Mem) (s d : Address) (v : BitVec 32) (small : B
         | exact ⟨_, _, rd, by dsimp only; omega,
             by dsimp only; simp only [encodePtr_length, enc32_length, enc8_length]; omega⟩
         | exact ⟨_, _, rs, by dsimp only; omega,
-            by dsimp only; simp only [encodePtr_length, enc32_length, enc8_length]; omega⟩
+            by dsimp only; simp only [encodePtr_length, enc32_length]; omega⟩
   have hap : (initWrites s d v small).Pairwise Apart := by
     simp only [initWrites, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq, Apart, BZ2_decompress.Disj, encodePtr_length, enc32_length,

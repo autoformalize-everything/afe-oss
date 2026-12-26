@@ -3,10 +3,10 @@ import fn.BZ2_bzDecompress.BetweenState
 /-!
 # `BZ2_bzDecompress`: what `BZ2_bzDecompressEnd` reads
 
-`Handle.closePre`: from the relation, in every stage, `ClosePre` (`fn/BZ2_bzDecompressEnd/Spec.lean`)
-for the layout `endLayout` (the three array pointers of `bzlib.c:870-874`), which matches the
-Oracle's state (`WorkspaceMatches`). `Failed.closePre`: the same from what `BZ2_decompress` leaves
-after an error.
+`Handle.closePre`: from the relation, in every stage, `ClosePre`
+(`fn/BZ2_bzDecompressEnd/Spec.lean`) for the layout `endLayout` (the three array pointers of
+`bzlib.c:870-874`), which matches the Oracle's state (`WorkspaceMatches`). `Failed.closePre`: the
+same from what `BZ2_decompress` leaves after an error.
 
 `ClosePre` reads the `DState` and the stream again after each free, and the allocator is the
 caller's. So the frees must leave the two objects alone (`FreesSpare`): a `free` of one

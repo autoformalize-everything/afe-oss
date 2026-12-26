@@ -237,7 +237,7 @@ theorem fast_field_s {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob
   have hs := h.s_size
   refine at_mapBytes (f := curByte U ds zs out) h.s_obj (by omega) fun j hj => ?_
   have c : U.inState U.sb (U.so + o + j) := ⟨rfl, by omega, by omega⟩
-  rw [curByte, if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+  rw [curByte, ite_eq_left c, put_get! _ _ _ _ (by omega), ite_eq_left (by omega),
     show U.so + o + j - U.so = o + j by omega, fieldAt_of_mem ds hd o v hm j hj,
     List.getElem?_eq_getElem hj, Option.getD_some]
 
@@ -251,7 +251,7 @@ theorem fast_field_z {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob
   refine at_mapBytes (f := curByte U ds zs out) h.z_obj (by omega) fun j hj => ?_
   have c : U.inStream U.zb (U.zo + o + j) := ⟨rfl, by omega, by omega⟩
   have c' : ¬ U.inState U.zb (U.zo + o + j) := fun s => h.s_z _ _ s c
-  rw [curByte, if_neg c', if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+  rw [curByte, ite_eq_right c', ite_eq_left c, put_get! _ _ _ _ (by omega), ite_eq_left (by omega),
     show U.zo + o + j - U.zo = o + j by omega, fieldAt_of_mem zs hd o v hm j hj,
     List.getElem?_eq_getElem hj, Option.getD_some]
 
@@ -269,7 +269,8 @@ theorem fast_frame {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob m
       rw [e, h.s_obj] at ho
       exact (Option.some.inj ho).symm
     subst eo e
-    rw [put_get! _ _ _ _ hk, if_pos c1, fieldAt_none, Option.getD_none, getElem!_pos U.os.bytes k hk]
+    rw [put_get! _ _ _ _ hk, ite_eq_left c1, fieldAt_none, Option.getD_none,
+      getElem!_pos U.os.bytes k hk]
     intro f hf ⟨k1, k2⟩
     exact nw (hds f hf k (by omega) (by omega))
   · exact absurd (hz _ _ c2) nw
@@ -425,8 +426,8 @@ theorem Handle.output_fast {glob : String → Ptr} {L : Layout} {g : Ghost} {s :
     fun o v hm h1 h2 => fast_field_z lay (zsF_disj z) hm h1 h2
   have totals : ∃ lo hi : BitVec 32, At m' L.sb (L.s + 36) (encode 32 lo) ∧
       At m' L.sb (L.s + 40) (encode 32 hi) :=
-    ⟨z.lo, z.hi, fz 36 _ (by simp [zsF]) (by omega) (by simp [enc32_length]),
-      fz 40 _ (by simp [zsF]) (by omega) (by simp [enc32_length])⟩
+    ⟨z.lo, z.hi, fz 36 _ (by simp [zsF]) (by omega) (by simp),
+      fz 40 _ (by simp [zsF]) (by omega) (by simp)⟩
   have fixed := run_fixed false s.out A
   rw [← hr] at fixed
   obtain ⟨ftt, frnd, fnb, fcrc⟩ := fixed
@@ -488,7 +489,7 @@ theorem small_field_s {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glo
   have hs := h.s_size
   refine at_mapBytes (f := curByte U ds zs out) h.s_obj (by omega) fun j hj => ?_
   have c : U.inState U.sb (U.so + o + j) := ⟨rfl, by omega, by omega⟩
-  rw [curByte, if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+  rw [curByte, ite_eq_left c, put_get! _ _ _ _ (by omega), ite_eq_left (by omega),
     show U.so + o + j - U.so = o + j by omega, fieldAt_of_mem ds hd o v hm j hj,
     List.getElem?_eq_getElem hj, Option.getD_some]
 
@@ -502,7 +503,7 @@ theorem small_field_z {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glo
   refine at_mapBytes (f := curByte U ds zs out) h.z_obj (by omega) fun j hj => ?_
   have c : U.inStream U.zb (U.zo + o + j) := ⟨rfl, by omega, by omega⟩
   have c' : ¬ U.inState U.zb (U.zo + o + j) := fun s => h.s_z _ _ s c
-  rw [curByte, if_neg c', if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+  rw [curByte, ite_eq_right c', ite_eq_left c, put_get! _ _ _ _ (by omega), ite_eq_left (by omega),
     show U.zo + o + j - U.zo = o + j by omega, fieldAt_of_mem zs hd o v hm j hj,
     List.getElem?_eq_getElem hj, Option.getD_some]
 
@@ -520,7 +521,8 @@ theorem small_frame {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob 
       rw [e, h.s_obj] at ho
       exact (Option.some.inj ho).symm
     subst eo e
-    rw [put_get! _ _ _ _ hk, if_pos c1, fieldAt_none, Option.getD_none, getElem!_pos U.os.bytes k hk]
+    rw [put_get! _ _ _ _ hk, ite_eq_left c1, fieldAt_none, Option.getD_none,
+      getElem!_pos U.os.bytes k hk]
     intro f hf ⟨k1, k2⟩
     exact nw (hds f hf k (by omega) (by omega))
   · exact absurd (hz _ _ c2) nw
@@ -722,8 +724,8 @@ theorem Handle.output_small {glob : String → Ptr} {L : Layout} {g : Ghost} {s 
     fun o v hm h1 h2 => small_field_z lay (zsF_disj z) hm h1 h2
   have totals : ∃ lo hi : BitVec 32, At m' L.sb (L.s + 36) (encode 32 lo) ∧
       At m' L.sb (L.s + 40) (encode 32 hi) :=
-    ⟨z.lo, z.hi, fz 36 _ (by simp [zsF]) (by omega) (by simp [enc32_length]),
-      fz 40 _ (by simp [zsF]) (by omega) (by simp [enc32_length])⟩
+    ⟨z.lo, z.hi, fz 36 _ (by simp [zsF]) (by omega) (by simp),
+      fz 40 _ (by simp [zsF]) (by omega) (by simp)⟩
   have fixed := run_fixed true mo A
   rw [← hrm] at fixed
   obtain ⟨ftt, frnd, fnb, fcrc⟩ := fixed

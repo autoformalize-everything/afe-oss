@@ -57,7 +57,7 @@ theorem Reach.head {E : Env} {B : Nat} {l l' l'' : Label} {M M' M'' : Mem}
 
 /-- What `fallbackSort` is called with: `fmap`, `eclass` and `bhtab` are the starts of three
 different live, writable objects `of`, `oe`, `oh` of `m`. `fmap` and `eclass` have room for
-`N = nblock` words, and `bhtab` for the bits `0 .. nblock + 63` that `blocksort.c:244-256` sets
+`N = nblock` words, and `bhtab` for the bits `0 .. nblock + 63` that `blocksort.c:244-257` sets
 and clears. -/
 structure Args (m : Mem) (bf be bh : Nat) (of oe oh : Obj) (N : Nat) : Prop where
   f_obj : m[bf]? = some of

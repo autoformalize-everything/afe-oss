@@ -1,7 +1,7 @@
 import fn.fallbackSort.Loop
 
 /-!
-# `fallbackSort`: the block written back (`blocksort.c:315-328`)
+# `fallbackSort`: the block written back (`blocksort.c:322-328`)
 
 ```c
 j = 0;

@@ -6,8 +6,8 @@ import fn.fallbackQSort3.Mem
 # `fallbackSort`: `bhtab`, one bit at a time
 
 `bhtab` is an array of `UInt32` used as a bit array (`SET_BH`, `CLEAR_BH`, `ISSET_BH`, `WORD_BH`,
-`blocksort.c:203-207`). `blocksort.c:244` zeroes words `0 .. nBhtab - 1` only, with
-`nBhtab = 2 + nblock / 32`. When `nblock % 32 ≠ 0`, the sentinel loop (`blocksort.c:253-256`) also
+`blocksort.c:205-209`). `blocksort.c:244` zeroes words `0 .. nBhtab - 1` only, with
+`nBhtab = 2 + nblock / 32`. When `nblock % 32 ≠ 0`, the sentinel loop (`blocksort.c:254-257`) also
 sets and clears bits of word `nBhtab`, which may be undefined. The semantics keeps definedness
 bit by bit, so `Marks hb W T` says of each bit of the first `W` words whether it is defined, and
 its value: `T i = some b`, or `T i = none`.
@@ -47,7 +47,8 @@ theorem and31 (k : Nat) : BitVec.ofNat 32 k &&& (31 : BitVec 32) = BitVec.ofNat 
   omega
 
 theorem run_shl1 (s : Nat) (hs : s < 32) (M : Mem) :
-    (shl false false (Bits.ofBitVec (BitVec.ofNat 32 1)) (Bits.ofBitVec (BitVec.ofNat 32 s))).run M =
+    (shl false false (Bits.ofBitVec (BitVec.ofNat 32 1)) (Bits.ofBitVec (BitVec.ofNat 32 s))).run M
+      =
       .ok (Bits.ofBitVec (bitw s), M) := by
   have e : (BitVec.ofNat 32 s).toNat = s := by simp only [BitVec.toNat_ofNat]; omega
   rw [run_shl (by rw [e]; exact hs), e]; rfl

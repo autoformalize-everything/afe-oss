@@ -4,8 +4,9 @@ import fn.fallbackSort.Proof
 # What a caller may assume of `fallbackSort`
 
 The library calls `fallbackSort (s->arr1, s->arr2, ftab, nblock, verb)` only from `BZ2_blockSort`
-(`blocksort.c:1045`, `:1079`). The three arrays are separate allocations of `100000 * blockSize100k`,
-`100000 * blockSize100k + BZ_N_OVERSHOOT` and `65537` words (`bzlib.c:176-179`), and `nblock` is
+(`blocksort.c:1045`, `:1079`). The three arrays are separate allocations of `100000 *
+  blockSize100k`,
+`100000 * blockSize100k + BZ_N_OVERSHOOT` and `65537` words (`bzlib.c:177-179`), and `nblock` is
 below `900000` (`bzlib.c:160`, `:194`), so `Args` holds.
 
 `Spec E call` says what `E.call "fallbackSort"` must do for `verb < 4`: return, and leave the memory
@@ -25,7 +26,8 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
       (call [.ptr (.mem bf 0), .ptr (.mem be 0), .ptr (.mem bh 0), .int 32 (BitVec.ofNat 32 N),
         .int 32 v]).run m = .ok (.void, m')
 
-/-- **`entry` meets `Spec`**, given `fuelBound` blocks of fuel or more, with `fallbackQSort3.Spec` as
+/-- **`entry` meets `Spec`**, given `fuelBound` blocks of fuel or more, with `fallbackQSort3.Spec`
+  as
 the only assumption about a callee. -/
 theorem entry_spec (E : Env) (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) (fuel : Nat)
     (hfuel : fuelBound ≤ fuel) : Spec E (entry E fuel) := by

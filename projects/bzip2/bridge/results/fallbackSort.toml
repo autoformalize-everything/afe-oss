@@ -1,36 +1,56 @@
 function = "fallbackSort"
-level = "L0"
+level = "L1"
 stack = 2912
-theorems = ["Bzip2.Bridge.Fn.fallbackSort.fallbackSort_stack"]
+theorems = [
+  "Bzip2.Bridge.Fn.fallbackSort.fallbackSort_safe",
+  "Bzip2.Bridge.Fn.fallbackSort.fallbackSort_run",
+  "Bzip2.Bridge.Fn.fallbackSort.entry_spec",
+  "Bzip2.Bridge.Fn.fallbackSort.fallbackSort_stack",
+]
 oracle = ""
 preconditions = [
-  "The stack theorem assumes StackRoom E m 2912. The local ftab and ftabCopy arrays (blocksort.c:218-219) each reserve 1040 bytes; fallbackQSort3 (called at blocksort.c:297) needs 832 more bytes.",
-  "The stack theorem assumes E.CallsFit [(\"fprintf\", 0), (\"fallbackQSort3\", 832), (\"BZ2_bz__AssertH__fail\", 0)] for every input, including inputs that cause undefined behaviour. It makes no assumptions about memory contents or the function's arguments.",
+  "fallbackSort_safe, fallbackSort_run (fn/fallbackSort/Proof.lean) and Spec (fn/fallbackSort/Spec.lean, proved of entry by entry_spec) assume StackRoom E m 2912. The local arrays ftab and ftabCopy (blocksort.c:218-219) each reserve 1040 bytes, and fallbackQSort3 (called at blocksort.c:297) needs 832 more.",
+  "About the callee fallbackQSort3: exactly fallbackQSort3.Spec E (E.call \"fallbackQSort3\") (fn/fallbackQSort3/Spec.lean), which that function's entry_spec proves of its lifted entry. call_qsort (Loop.lean) meets its preconditions at every call: 832 bytes of room, 0 <= l < r < nblock < 2^30, every fmap and eclass word defined and below nblock. Nothing is assumed about BZ2_bz__AssertH__fail: the proof shows that it is never called (j < 256 at blocksort.c:328).",
+  "verb < 4 as a signed Int32: the VPrintf calls at blocksort.c:229-230, 263-264, 308-309 and 320-321 are skipped. At verbosity 4 the function calls fprintf(stderr, ..), which this proof does not cover.",
+  "Args (State.lean): fmap, eclass and bhtab are the starts (offset 0) of three different live, writable objects. In the library they are s->arr1, s->arr2 and s->ftab (blocksort.c:1045, 1079), three separate allocations (bzlib.c:177-179).",
+  "Args, sizes: fmap and eclass have at least 4 * nblock bytes, and bhtab at least 4 * ((nblock + 63) / 32 + 1), the words of the bits 0 .. nblock + 63 that blocksort.c:244-257 writes. The library allocates 100000 * blockSize100k words or more for the first two and 65537 words for bhtab (bzlib.c:176-179).",
+  "Args, nblock: 0 <= nblock < 2^30 (nblock = 0 is allowed). The library's nblock is below 900000: nblockMAX = 100000 * blockSize100k - 19 with blockSize100k <= 9 (bzlib.c:160, 194).",
+  "Input.block (Proof.lean): the first nblock bytes of eclass, the block read as eclass8 (blocksort.c:232, 237), are defined. The rest of eclass, all of fmap and the words of bhtab that blocksort.c:244 zeroes may be undefined.",
+  "Input.bhtab (Proof.lean): when nblock % 32 != 0, the one word bhtab[2 + nblock / 32], which nothing zeroes and the sentinel loop reads and writes (blocksort.c:254-257), holds no byte of a stored pointer. It may be undefined. s->ftab is only ever stored to as UInt32, so the library meets this.",
+  "entry_spec assumes fuel >= fuelBound = blocks (2^30) (Proof.lean): blocks N, a cubic polynomial, bounds the blocks of a run on N bytes. Spec's preconditions are those of fallbackSort_run.",
+  "fallbackSort_stack holds for every argument list, memory and fuel, undefined behaviour included. It assumes StackRoom E m 2912 and E.CallsFit [(\"fprintf\", 0), (\"fallbackQSort3\", 832), (\"BZ2_bz__AssertH__fail\", 0)].",
 ]
 uses = []
-terminates = false
+terminates = true
 blocked = """
-L1 needs the rest of the run after bb94 (blocksort.c:243-328). No toolchain feature is known to be missing; the proofs below are.
+L2 needs that fmap[0 .. nblock - 1] ends as Bzip2.Oracle.Compress.FallbackSort.sort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:105) of the block. No toolchain feature is known to be missing; proofs are.
 
-Done (fn/fallbackSort/Phase1.lean, run_radix): with verb < 4, from the entry to bb94 the run is exact. It covers the five loops of blocksort.c:231-241, with fmap[0 .. nblock - 1] then a permutation of 0 .. nblock - 1 (fmap_perm). The callee fallbackQSort3 now has a Spec and entry_spec (fn/fallbackQSort3/Spec.lean, uniform fuel bound), whose postcondition (Win, Out, memory left exactly) is what blocksort.c:297-304 needs.
+(1) fallbackQSort3 at L2. Its Spec says that the words of fmap[l..r] stay below N and that no other byte of fmap changes, not which words they are. Nothing about the order in fmap, nor that it stays a permutation, follows from it. The Oracle reproduces the C's order of equal rotations, so a Spec that says "sorted permutation" would not be enough for a block with equal rotations: the words must be the Oracle's quickSort's. That proof is in turn stopped by fallbackSimpleSort, whose Spec is as weak (results/fallbackQSort3.toml, blocked) and whose directory this task may not change.
 
-Missing:
-(1) bhtab (blocksort.c:243-257). The zeroing loop clears words 0 .. nBhtab - 1 = 1 + nblock / 32. When nblock % 32 != 0, the sentinel loop's SET_BH/CLEAR_BH of bits up to nblock + 63 also ORs into word nBhtab, which nothing wrote. That is not UB in the semantics: or/and keep per-bit definedness (Bzip2/Bridge/Semantics.lean:307-314), and the scans only test defined bits. But icmp needs fully defined operands (Semantics.lean:340-342), so bhtab must be modelled bit by bit with definedness. The whole-word compares WORD_BH(k) == 0xffffffff / == 0 (blocksort.c:281, 288) must be shown to happen only at words <= nblock / 32 + 1.
-(2) The doubling loop (blocksort.c:260-313). Its invariants: H <= nblock at the head (H *= 2 with break on H > nblock; at most log2(nblock) + 1 rounds). Every eclass word below nblock is defined and below nblock after the first eclass loop (blocksort.c:267-271); this needs fmap_perm for k = fmap[i] - H (+ nblock), a bijection. Bits >= nblock of bhtab are never changed by the SET_BH(i), i <= r < nblock, of blocksort.c:300-303. The bucket scan (blocksort.c:276-292) terminates and r strictly increases, using the sentinels at nblock (set) and nblock + 1 (clear). At each call of fallbackQSort3 its Spec's preconditions hold with N = nblock and 0 <= l < r < nblock < 2^30 (nblock < 900000 in the library, bzlib.c:160, 194), and fmap keeps values below nblock (Win). The 4-byte eclass stores must also be reconciled with the byte view eclass8 read at blocksort.c:232, 237 and written at :326.
-(3) Reconstruction (blocksort.c:323-328). The invariant is that ftabCopy[j ..] sums to nblock - i (ftabCopy holds the byte counts, run_radix), so j < 256 at every load and AssertH (j < 256, 1005) holds; BZ2_bz__AssertH__fail is never called.
-(4) Then fallbackSort_safe on lifted with Spec E (E.call "fallbackQSort3") as the callee hypothesis, verb < 4, and an Example.lean.
+(2) The exact values through this function's own loops. The loop lemmas carry only that words are defined and below nblock (Def) and four facts about the bits of bhtab (Good). L2 needs the values: fmap after the radix sort as the Oracle's (run_radix has it, fmap[pos i] = i), the bits of bhtab as the Oracle's Bool array of bucket heads (Marks already holds each bit's value), the words of eclass after each pass of blocksort.c:267-271, and that the buckets the scans find are the Oracle's.
+
+(3) That the block is back in eclass8 (blocksort.c:323-327). It needs that fmap is a permutation sorted by first byte, so it also rests on (1).
 """
 notes = """
 Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:211-329: 62 blocks, bridge/fn/fallbackSort/Lifted.lean.
 
-Stack.lean proves fallbackSort_stack for the whole lifted entry: with 2912 bytes free and the stated call bounds, no run stops with Stop.stack, and any run that returns restores the caller's live stack and total stack use. This holds for every input and fuel. It does not show that there is no other undefined behaviour, nor that the function returns, so the level stays L0.
+What fallbackSort_run says of the memory left (Left, Proof.lean): fmap, eclass and bhtab are the same objects with as many bytes; each fmap[k], k < nblock, is a defined value below nblock; the first 4 * nblock bytes of eclass are defined; every other object of the caller is unchanged; the live stack objects are the caller's. It does not say that fmap is sorted or a permutation, nor that the block is restored.
 
-Partial results toward L1. They are proved but not listed in theorems, because they are about Step.run of step from a label, not yet about lifted or entry:
-- Mem.lean: the memory of a run, fs E m F C (ftab and ftabCopy as word arrays, reusing fn/fallbackQSort3/Mem.lean's arr lemmas), and run_bb, the entry block for verb < 4.
-- Radix.lean: loop_zero, loop_count, loop_copy and loop_cum (blocksort.c:231-234), each from its loop head to the next, with its exact block count. cnt blk i c counts the bytes c among the first i, and cum is the running sum (cum_cnt_le, cum_cnt_255). Blk m be oe N blk says what the block must be: eclass's bytes 0 .. N - 1 are the defined bytes blk j.
-- Fill.lean: loop_fill (blocksort.c:236-241). Index i goes to pos blk N i, which is below N (pos_lt) and injective (pos_ne); ftab ends holding the bucket starts. FObj says what fmap must be.
-- Phase1.lean: run_radix, from the entry to bb94 in radixBlocks N blocks, and pos_surj / fmap_perm (fmap[0 .. N - 1] is a permutation of 0 .. N - 1).
+The proof, by file:
+- Mem.lean, Radix.lean, Fill.lean, Phase1.lean: run_radix, the exact run of blocksort.c:229-241. fmap is then a permutation of 0 .. nblock - 1 (fmap_perm).
+- Bits.lean: bhtab bit by bit, each bit with its definedness (Marks, tb). SET_BH and CLEAR_BH on a partly undefined word (tb_or, tb_clear), ISSET_BH of a defined bit (bit_test), a compare of a word whose bits are all defined (word_eq), and the round trip of a partly defined word through memory (decode_bytes).
+- State.lean: St, the memory from bb94 on, with the dead stack objects the calls leave; Reach, runs of blocks with a bound.
+- Setup.lean: run_setup, blocksort.c:243-257. Bits 0 .. nblock + 63 are then defined, bits 0 and nblock are set and bit nblock + 1 is clear (Good).
+- Scan.lean: run_scan, blocksort.c:278-295. The whole-word compares only meet words whose 32 bits are all defined. The scan leaves the loop or finds l < r < nblock with l at least the last r, so r strictly increases. The break at blocksort.c:292 is never taken.
+- Loop.lean: loop_eclass, call_qsort, loop_header, loop_buckets, run_round, run_rounds. The first round defines every word of eclass because fmap is a permutation; later rounds store over defined words, so they need nothing of the order the callee leaves. H stays at most nblock at the head, so the rounds end.
+- Rebuild.lean: run_rebuild, blocksort.c:322-328. ftabCopy[j] + .. + ftabCopy[255] = nblock - i, so the skip loop stops below 256.
+- Proof.lean: fallbackSort_run and fallbackSort_safe. Spec.lean: Spec, what a caller may assume, and entry_spec.
+- Stack.lean: fallbackSort_stack. Example.lean: runs with the lifted callees on blocks of 0, 6, 32, 40 and 64 bytes return the Oracle's order and the block (#guard, single runs), the preconditions hold of one of them (pre), and 2912 is tight.
+
+uses stays empty because it is an L3 field, and fallbackQSort3 is at L1 with an Oracle function (trial/oracle-map.tsv), so it does not qualify for L3.
 
 Follow-ups, outside this task's files:
-(1) Shared library: Mem.lean's fs lemmas, like fallbackQSort3's stk lemmas, duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean; they belong in bridge/Bzip2/Bridge/Proofs/. The same goes for the byte load of a defined byte (l1 in loop_count and loop_fill) and run_sub_one32.
+(1) Shared library (bridge/Bzip2/Bridge/Proofs/): Bits.lean's lemmas on partly defined words, State.lean's get?_set!, stackUse_set! and Reach, killStack_get? (Loop.lean), and run_mul_ofNat32, run_sdiv32, run_sub_ofNat32 and sle_ofNat32. Mem.lean's fs lemmas duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean's.
+(2) Linking: a Linked/fallbackSort.lean can be built from entry_spec and fallbackQSort3's linked_spec, once that exists.
+(3) fallbackSimpleSort at L2 is the first step to L2 here.
 """

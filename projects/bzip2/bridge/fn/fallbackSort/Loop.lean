@@ -9,7 +9,7 @@ Each round, for `H = 1, 2, 4, ..`:
   (`fmap_perm`); later rounds store over words that are already defined (`Def`).
 * `loop_buckets` (`blocksort.c:273-306`): `run_scan` finds a bucket `[l, r]` with
   `0 ≤ l < r < nblock`, and `fallbackQSort3.Spec` applies to it (`call_qsort`); then
-  `loop_header` sets header bits below `nblock` (`blocksort.c:300-303`), which keeps `Good`.
+  `loop_header` sets header bits below `nblock` (`blocksort.c:300-304`), which keeps `Good`.
 * `run_rounds`: `H` doubles and stays at most `nblock`, so the loop ends.
 -/
 
@@ -113,7 +113,8 @@ theorem loop_eclass (A : Args m bf be bh of oe oh N) {fb hb : Array Byte}
       rw [BitVec.toInt_sub, BitVec.toInt_ofInt, BitVec.toInt_ofInt, BitVec.toInt_ofInt]
       simp
     have c2 : BitVec.slt (BitVec.ofInt 32 ((p : Int) - H)) (0 : BitVec 32) = decide (p < H) := by
-      rw [BitVec.slt, toInt_ofInt32 _ (by omega) (by omega), show (0 : BitVec 32).toInt = 0 from rfl]
+      rw [BitVec.slt, toInt_ofInt32 _ (by omega) (by omega), show (0 : BitVec 32).toInt = 0 from
+        rfl]
       simp only [decide_eq_decide]; omega
     have ad := run_add_ofInt32 ((p : Int) - H) N M (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
@@ -209,7 +210,8 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
   have lt1 := A.lt_f; have lt2 := A.lt_e; have lt3 := A.lt_h
   have ne1 := A.ne_ef; have ne2 := A.ne_hf
   -- what the memory left holds
-  have key : ∀ k < M.size, (killStack M.size (fm (stk E M L H) bf { of with bytes := fb } bs'))[k]? =
+  have key : ∀ k < M.size, (killStack M.size (fm (stk E M L H) bf { of with bytes := fb } bs'))[k]?
+    =
       if k = bf then some { of with bytes := bs' } else M[k]? := by
     intro k hk
     rw [killStack_get? _ _ _ hk]
@@ -254,7 +256,7 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
       rw [← hu', readBytes_four _ _ (by omega), readBytes_four _ _ (by omega),
         o _ (by omega), o _ (by omega), o _ (by omega), o _ (by omega)]
 
-/-- **The header bits** (`blocksort.c:300-303`): bits `l .. r` below `N` may be set. -/
+/-- **The header bits** (`blocksort.c:300-304`): bits `l .. r` below `N` may be set. -/
 theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte}
     (hf : ∀ j < N, Def fb N j) (he : ∀ j < N, Def eb N j) {r : Nat} (hrN : r < N)
     {i25 : Ptr} {h nd : BitVec 32} :
@@ -492,8 +494,8 @@ theorem run_rounds (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     · simp only [h1, decide_true] at c
       refine ⟨M1, fb1, eb1, hb1, S1, hf1, he1, (R1.trans (Reach.one ?_)).mono
         (by rw [hB]; exact Nat.le_add_left _ _)⟩
-      simp only [step, bb327, run_bind, bits_simp, two, mu, c, Bits.run_select_bits, Bits.run_branch,
-        ↓reduceIte, run_pure]
+      simp only [step, bb327, run_bind, bits_simp, two, mu, c, Bits.run_select_bits,
+        Bits.run_branch, ↓reduceIte, run_pure]
     · simp only [h1, decide_false] at c
       cases h2 : (BitVec.ofNat 32 nd == (0 : BitVec 32)) with
       | true =>

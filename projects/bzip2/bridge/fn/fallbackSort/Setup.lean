@@ -1,7 +1,7 @@
 import fn.fallbackSort.State
 
 /-!
-# `fallbackSort`: the bucket headers and the sentinels (`blocksort.c:243-256`)
+# `fallbackSort`: the bucket headers and the sentinels (`blocksort.c:243-257`)
 
 ```c
 nBhtab = 2 + (nblock / 32);
@@ -174,7 +174,11 @@ theorem loop_heads (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat
     obtain ⟨a, M1, hb1, l2, st, S1, hT1⟩ := S.setbh A hT (k := g i) (by omega)
     have ad := run_add_ofNat32 i 1 M1 (by omega)
     obtain ⟨M', hb', T', r1, r2, r3, r4, r5⟩ := ih (i + 1) M1 hb1 _ (by omega) (by omega) S1 hT1
-      (fun x hx => by unfold mark; split; simp; exact h1 x hx)
+      (fun x hx => by
+        unfold mark
+        split
+        · simp
+        · exact h1 x hx)
       (fun _ => by
         unfold mark
         split
@@ -192,7 +196,7 @@ theorem loop_heads (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat
     · simp only [step, bb107, run_bind, bits_simp, Bits.run_index, ix, g1, l1, and31, s1, s2, ix2,
         g2, l2, st, one32, ad, run_pure]
 
-/-- `blocksort.c:253-256`: the sentinels. -/
+/-- `blocksort.c:254-257`: the sentinels. -/
 theorem loop_sentinels (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat → Option Nat}
     {fb eb : Array Byte} :
     ∀ (n i : Nat) (M : Mem) (hb : Array Byte) (T : Nat → Option Bool), 32 - i = n → i ≤ 32 →
@@ -277,7 +281,7 @@ theorem decode_ne_none (b0 b1 b2 b3 : Byte) (h0 : b0.bits ≠ none) (h1 : b1.bit
   obtain ⟨x3, e3⟩ := Option.ne_none_iff_exists'.1 h3
   exact ⟨_, by simp only [Bits.decode, decodeNat2, e0, e1, e2, e3, Option.map_some]; rfl⟩
 
-/-- **From `bb94` to the doubling loop** (`blocksort.c:243-256`). `hh`: the word of `bhtab` past
+/-- **From `bb94` to the doubling loop** (`blocksort.c:243-257`). `hh`: the word of `bhtab` past
 the zeroed ones, which the sentinels reach when `N % 32 ≠ 0`, holds no byte of a pointer. -/
 theorem run_setup (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat}
     (hg : ∀ c < 256, g c ≤ N) (hg0 : g 0 = 0)

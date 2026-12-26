@@ -4,11 +4,11 @@ import fn.fallbackSort.Rebuild
 # `fallbackSort` has no undefined behaviour and returns (`blocksort.c:211-329`)
 
 `fallbackSort_run` chains the parts of the run, for `verb < 4`:
-* `run_radix` (`Phase1.lean`): the radix sort, `blocksort.c:228-241`;
-* `run_setup` (`Setup.lean`): the header bits and the sentinels, `blocksort.c:243-256`;
+* `run_radix` (`Phase1.lean`): the radix sort, `blocksort.c:229-241`;
+* `run_setup` (`Setup.lean`): the header bits and the sentinels, `blocksort.c:243-257`;
 * `run_rounds` (`Loop.lean`): the doubling loop, `blocksort.c:261-313`, with `fallbackQSort3.Spec`
   for the calls at `blocksort.c:297`;
-* `run_rebuild` (`Rebuild.lean`): the block written back, `blocksort.c:321-328`.
+* `run_rebuild` (`Rebuild.lean`): the block written back, `blocksort.c:322-328`.
 
 `Left` is what the caller finds afterwards. It does not say that `fmap` is sorted, nor that it is a
 permutation, nor that the block is the one given: that is the functional statement (L2).
@@ -22,7 +22,7 @@ open fallbackSimpleSort (fm lt_size_of_get?)
 
 /-- What `fallbackSort` needs of the bytes it is given, beside `Args`: the first `N` bytes of
 `eclass` (the block, read as `UChar`s) are defined, and the bytes of `bhtab` past its zeroed words
-that the sentinels reach (`blocksort.c:253-256`; there are none if `N % 32 = 0`) are not a stored
+that the sentinels reach (`blocksort.c:254-257`; there are none if `N % 32 = 0`) are not a stored
 pointer's. They may be undefined. -/
 structure Input (oe oh : Obj) (N : Nat) : Prop where
   block : ∀ j < N, ∃ b, readBytes oe.bytes j 1 = [.val b]
@@ -51,7 +51,8 @@ def fuelBound : Nat := blocks (2 ^ 30)
 theorem blocks_mono {a b : Nat} (h : a ≤ b) : blocks a ≤ blocks b := by
   have h1 : bucketBlocks a ≤ bucketBlocks b := by unfold bucketBlocks; omega
   have h2 : roundBlocks a ≤ roundBlocks b := Nat.mul_le_mul (by omega) h1
-  have h3 := Nat.mul_le_mul (show a + 1 ≤ b + 1 by omega) (show roundBlocks a + 1 ≤ roundBlocks b + 1
+  have h3 := Nat.mul_le_mul (show a + 1 ≤ b + 1 by omega) (show roundBlocks a + 1 ≤ roundBlocks b +
+    1
     by omega)
   unfold blocks radixBlocks
   omega
@@ -72,7 +73,8 @@ theorem st_radix (A : Args m bf be bh of oe oh N) (F C : Nat → Option Nat) {fb
     unfold fm
     rw [stackUse_set! (o' := { of with bytes := fb }) h0 rfl rfl hs]
     unfold fs
-    rw [Mem.stackUse_push_stack _ _ rfl rfl, Mem.stackUse_push_stack _ _ rfl rfl, arr_size, arr_size]
+    rw [Mem.stackUse_push_stack _ _ rfl rfl, Mem.stackUse_push_stack _ _ rfl rfl, arr_size,
+      arr_size]
     simp [Mem.reserve]
 
 /-- What the caller finds once the two stack arrays are dead. -/
@@ -107,10 +109,12 @@ theorem fallbackSort_run (E : Env) (hspec : fallbackQSort3.Spec E (E.call "fallb
     (m : Mem) (hs : StackRoom E m 2912) (bf be bh : Nat) (of oe oh : Obj) (N : Nat) (v : BitVec 32)
     (A : Args m bf be bh of oe oh N) (I : Input oe oh N) (hv : v.toInt < 4) :
     ∃ k ≤ blocks N, ∃ m', Left m bf be bh of oe oh N m' ∧
-      ∀ fuel, (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v).run m =
+      ∀ fuel, (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v).run m
+        =
         .ok ((), m') := by
   have hN := A.N_lt
-  obtain ⟨blk, hblk⟩ : ∃ blk : Nat → BitVec 8, ∀ j < N, readBytes oe.bytes j 1 = [.val (blk j)] := by
+  obtain ⟨blk, hblk⟩ : ∃ blk : Nat → BitVec 8, ∀ j < N, readBytes oe.bytes j 1 = [.val (blk j)] :=
+    by
     classical
     exact ⟨fun j => if h : j < N then (I.block j h).choose else 0, fun j hj => by
       simp only [hj, ↓reduceDIte]; exact (I.block j hj).choose_spec⟩
@@ -127,7 +131,8 @@ theorem fallbackSort_run (E : Env) (hspec : fallbackQSort3.Spec E (E.call "fallb
     oe.bytes hb2 T2 (by omega) S2 hT2 G2 p1 (le_refl _) (fun h => h) (by omega) (.inr p2)
   obtain ⟨M4, eb4, C4, S4, hB4, R4⟩ := run_rebuild (v := v) A hv hf3 he3 S3
     (fun c _ => cnt_le blk N c) (by rw [rest_zero, cum_cnt_255])
-  have R0 : Reach E (radixBlocks N) (.bb (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v) m
+  have R0 : Reach E (radixBlocks N) (.bb (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v)
+    m
       _ _ := ⟨radixBlocks N, le_refl _, R1⟩
   obtain ⟨k, hk, hrun⟩ := ((R0.trans R2).trans R3).trans R4
   refine ⟨k + 1, by unfold blocks; omega, _, left_of_st A S4 hf3 hB4, fun fuel => ?_⟩

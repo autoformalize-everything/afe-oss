@@ -1,8 +1,35 @@
 function = "BZ2_bsInitWrite"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L4"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.bsInitWrite_safe",
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.bsInitWrite_returns",
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.bsInitWrite_refines",
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.bsInitWrite_correct",
+  "Bzip2.Bridge.Fn.BZ2_bsInitWrite.BZ2_bsInitWrite_stack",
+]
+oracle = "Bzip2.Oracle.BitIO.BitWriter.empty"
+preconditions = [
+  "Every recorded theorem takes StackRoom E m 0. The lifted function has no alloca or call and needs zero stack bytes.",
+  "The EState pointer is .mem sb so, with m[sb] = os; os is live and writable, so is 8-byte aligned, and so + 648 <= os.bytes.size. These are Writable's fields, sufficient for both stores at offsets 644 and 640.",
+  "For L2 and L4, EmptySource additionally assumes the numZ field at so + 116 is the defined i32 zero. BZ2_bsInitWrite does not reset numZ, and the first-block call has numZ = 0 from prepare_new_block (bzlib.c:117-124, compress.c:622-623).",
+  "For L2 and L4, EmptySource also assumes the zbits pointer field at so + 80 holds .mem zb zo, m[zb] = oz, zb differs from sb, and zo fits in oz. No zbits byte must be defined or read when numZ is zero.",
+  "entry_spec assumes a callArgs singleton argument list and fuel >= 1; the other top theorems return after one block for any additional fuel.",
+]
 uses = []
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:37-41: 1 blocks, bridge/fn/BZ2_bsInitWrite/Lifted.lean."
+notes = '''
+The exact run proof covers the two stores of compress.c:39-40 in their lifted order: bsLive
+at offset 644, then bsBuff at offset 640. The old bytes of both fields are unrestricted.
+Only object sb changes, and only those two four-byte ranges in it change. The L1 theorem
+shows normal return after one block. The zero-byte stack theorem covers every input,
+including undefined-behaviour cases; Example.lean runs with exactly zero stack space.
+
+For L2, after_holds_empty proves the result against the shared C-to-Oracle writer
+representation bsW.Holds: numZ remains zero, and bsBuff/bsLive are zero. Thus the
+represented writer bsW.writer [] 0 0 equals BitWriter.empty. For L4,
+bsInitWrite_correct chains this with Proofs.Compress.Writer.view_empty, giving the
+Spec.Format.bits empty sequence. There are no callees, so L3 is vacuous.
+'''

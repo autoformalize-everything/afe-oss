@@ -31,7 +31,10 @@ started with, so `s->calculatedCombinedCRC`, which only `BZ2_bzDecompress` write
 (`bzlib.c:832-835`), is unchanged (`CallPost.combinedCRC`).
 In every case the memory differs from the one before the call only in the function's bytes (the
 `DState`, the stream's first 20 bytes, `pos`, the block arrays of the first and the last layout)
-and the allocator's, and in the objects the call created; `pos` is dead (`killStack`).
+and the allocator's, and in the objects the call created; `pos` is dead (`killStack`). None of
+the objects the call created is a live stack object (`Mem.Same` from the memory with `pos`
+pushed, from the frames' and the allocator's `Mem.Same`), so a block array the call allocated
+is still live after `pos` dies.
 -/
 
 set_option maxRecDepth 100000
@@ -122,11 +125,14 @@ def Result (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (r : Ret) (s' : PStat
 
 /-- What a call from the state `s`, on the memory `m`, leaves when the Oracle's call gives `p`:
 it returns `retCode p.1`, and the memory is `killStack m.size m3` (`pos` dead), where `m3` is the
-memory after the common exit's save (`m2` before it). -/
+memory after the common exit's save (`m2` before it). The live stack objects of `m3` are those of
+`m` with `pos` pushed (`Mem.Same`): every object the call created after `pos`, a block array
+included, is not a stack object, so `killStack` leaves it live. -/
 def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState) (r : Bits 32)
     (m' : Mem) : Prop :=
   r = Bits.ofBitVec (retCode p.1) ∧ ∃ L' x m2 m3, m' = killStack m.size m3 ∧
-    m.size ≤ m3.size ∧ (4 ≤ idx s.pc → L' = L ∧ kept p.2 = kept s) ∧
+    (m.size ≤ m3.size ∧ ∃ addr, Mem.Same (m.push (posObj addr)) m3) ∧
+    (4 ≤ idx s.pc → L' = L ∧ kept p.2 = kept s) ∧
     (idx s.pc ≤ 3 → Workspaces L L' m p.2) ∧
     L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
     Preserves (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m3 ∧
@@ -238,7 +244,10 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
       have c := Fsave.size
       simp only [Array.size_push] at c
       omega
-    refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl, hsz, h4,
+    have hsame : Mem.Same (m.push (posObj (E.stackPlace m 6))) m3 :=
+      Mem.Same.trans Fsave.same (Mem.Same.trans GF.same F3.same)
+    refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl,
+      ⟨hsz, _, hsame⟩, h4,
       fun c => (h3 c).mono (by omega), hLe,
       ?_, F3, saved, ends.result F3⟩
     refine ((preserves_push _ m _).trans (Fsave.mono fun b k c =>

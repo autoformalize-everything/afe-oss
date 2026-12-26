@@ -24,12 +24,13 @@ regions, and the new window's reader fields. `Between.renew` adds the saved loca
 `s->state`: it is the memory between calls at the label where the last call stopped.
 `CallPost.needInput_between` applies it to the `needInput` result of `BZ2_decompress`'s `Spec`,
 for a call past the stream header (`4 ≤ idx s.pc`), where the layout and the arrays are the ones
-the call started with.
+the call started with. `CallPost.needInput_renew` does the same for a call from any label, a
+header call whose `needInput` result has allocated the arrays included: `CallPost` says that the
+call's new objects are not live stack objects (`Mem.Same` from the memory with `pos` pushed), so
+the arrays survive `killStack` (`Reg.killStack_same`), and the layout is the one the call left.
 
-Not covered here: a header call whose `needInput` result has allocated the arrays (`CallPost`
-does not say that a new array is not a stack object, which `killStack` would end), and the
-block case, where the output stage writes `DState` bytes that `Held` counts as the
-decompressor's (the output state, `calculatedBlockCRC`).
+Not covered here: the block case, where the output stage writes `DState` bytes that `Held`
+counts as the decompressor's (the output state, `calculatedBlockCRC`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
@@ -539,6 +540,100 @@ theorem CallPost.needInput_between {L : Layout} {g : Ghost} {x0 : Locals} {s s1 
     (fun e => F.reg (Reg.killStack (hr.core.ttReg e).1 m.size (old.1 (ht ▸ e))))
     (fun e => F.reg (Reg.killStack (hr.core.llReg e).1 m.size (old.2.1 (hl16 ▸ e))))
     (fun e => F.reg (Reg.killStack (hr.core.ll4Reg e).1 m.size (old.2.2 (hl4 ▸ e))))
+    hu ib io st nx t inp pos inEnd a availIn totalLo totalHi cursor input
+
+/-! ## After `needInput`, from any label -/
+
+/-- A region of more than six bytes survives the death of `pos` (`killStack m.size`) when the
+live stack objects are those of `m` with `pos` pushed (`Mem.Same`, which `CallPost` gives): it is
+not in `pos`, which has six bytes, and no newer object is a live stack object. -/
+theorem Reg.killStack_same {m m3 : Mem} {b o n addr : Nat} (h : Reg m3 b o n)
+    (same : Mem.Same (m.push (posObj addr)) m3) (big : 6 < n) :
+    Reg (Bzip2.Bridge.killStack m.size m3) b o n := by
+  rcases Nat.lt_or_ge b m.size with c | c
+  · exact Reg.killStack h m.size c
+  obtain ⟨obj, hb, hl, hw, hs⟩ := h
+  have e := same.2 b
+  refine ⟨obj, ?_, hl, hw, hs⟩
+  simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+  by_cases hk : obj.kind = .stack
+  · exfalso
+    simp only [Mem.stackSize, hb, hl, hk, and_self, ite_true] at e
+    rcases Nat.lt_or_ge m.size b with c' | c'
+    · rw [Array.getElem?_eq_none (by simp only [Array.size_push]; omega)] at e
+      cases e
+    · have hbm : b = m.size := by omega
+      subst hbm
+      simp only [Array.getElem?_push_size, posObj] at e
+      split at e
+      · simp only [Option.some.injEq, Array.size_replicate] at e
+        omega
+      · cases e
+  · simp [hk]
+
+/-- A state with a block array is past the header, where the level is at least 1: the array has
+at least 100000 entries. -/
+theorem Inv.cap_of_arrays {pc s} (hi : Inv pc s)
+    (e : s.hasTt = true ∨ s.hasLl16 = true ∨ s.hasLl4 = true) : 100000 ≤ cap s := by
+  have late : 4 ≤ idx pc := by
+    rcases Nat.lt_or_ge (idx pc) 4 with c | c
+    · obtain ⟨a1, a2, a3⟩ := hi.noArrays (by omega)
+      rcases e with e | e | e
+      · rw [a1] at e; cases e
+      · rw [a2] at e; cases e
+      · rw [a3] at e; cases e
+    · exact c
+  have := (hi.level late).1
+  unfold cap
+  omega
+
+/-- **The next call after `needInput`, from any label** (the header calls included, whose
+`needInput` result may have allocated the block arrays at `magic4`): `L'` is the layout the
+call left (the one it started with past the header, `4 ≤ idx s.pc`; otherwise with the arrays
+the call allocated, `Workspaces`). After the last call's `pos` dies, the caller changes memory
+outside the decompressor's bytes of `L'` (`GrowingFrame W`, `W` apart from `Held L' s1`) and
+installs the new window; then `Between` holds at the label where the input ran out, for the new
+layout and the Oracle's state with the new input, and `Inv` holds there. The ghost keeps
+`verbosity` and the combined CRC, and `currBlockNo` is as `bump` says. The arrays stay live
+through `killStack` by `CallPost`'s `Mem.Same` (`Reg.killStack_same`). -/
+theorem CallPost.needInput_renew {L : Layout} {g : Ghost} {s s1 : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost L g s m (.needInput, s1) r m') :
+    ∃ L' : Layout, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      (4 ≤ idx s.pc → L' = L) ∧
+      ∀ (mw : Mem) (W : Nat → Nat → Prop), GrowingFrame W m' mw →
+        (∀ b k, W b k → ¬ Held L' s1 b k) →
+        (idx s1.pc ≤ 3 → Usable mw L'.context) →
+        ∀ (ib io st : Nat) (nx : List Byte) (t : BitVec 64) (inp : ByteArray) (pos inEnd : Nat)
+          (a : Bzip2.Oracle.Stream.Alloc),
+        pos ≤ inEnd → inEnd ≤ inp.size → inEnd - pos < 2 ^ 32 →
+        At mw L'.sb (L'.s + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))) →
+        At mw L'.sb (L'.s + 12) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 0 32)) →
+        At mw L'.sb (L'.s + 16) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 32 32)) →
+        Cursor (renewLayout L' mw.size ib io st nx) pos inEnd mw →
+        (pos < inEnd →
+          Input (renewLayout L' mw.size ib io st nx) (renewState s1 inp pos inEnd a) mw) →
+        ∃ (g' : Ghost) (x : Locals), g'.currBlockNo = g.currBlockNo + bump s.pc s1.pc ∧
+          g'.verbosity = g.verbosity ∧ g'.combinedCRC = g.combinedCRC ∧
+          Inv s1.pc (renewState s1 inp pos inEnd a) ∧
+          Between (renewLayout L' mw.size ib io st nx) { g' with totalIn := t } s1.pc x
+            (renewState s1 inp pos inEnd a) mw := by
+  rcases h with ⟨_, L', x, _, m3, hm, ⟨_, addr, same⟩, hlate, _, hL, _, _, saved, result⟩
+  refine ⟨L', hL, fun c => (hlate c).1, ?_⟩
+  intro mw W F hW hu ib io st nx t inp pos inEnd a h1 h2 h3 availIn totalLo totalHi cursor input
+  obtain ⟨g', hcb, hv, _, hcrc, hi, hr, hstate⟩ := result
+  subst hm
+  have K : Keeps L' s1 m3 mw :=
+    (Keeps.killStack L' s1 m3 m.size).trans (Keeps.growing F hW)
+  refine ⟨g', x, hcb, hv, hcrc, Inv.renew hi inp pos inEnd a h1 h2 h3, ?_⟩
+  exact Between.renew hr hi.toInvCommon (fun _ => saved) hstate K
+    (F.reg (Reg.killStack_same hr.core.dreg same (by omega)))
+    (F.reg (Reg.killStack_same hr.core.sreg same (by omega)))
+    (fun e => F.reg (Reg.killStack_same (hr.core.ttReg e).1 same
+      (by have := Inv.cap_of_arrays hi (Or.inl e); omega)))
+    (fun e => F.reg (Reg.killStack_same (hr.core.llReg e).1 same
+      (by have := Inv.cap_of_arrays hi (Or.inr (Or.inl e)); omega)))
+    (fun e => F.reg (Reg.killStack_same (hr.core.ll4Reg e).1 same
+      (by have := Inv.cap_of_arrays hi (Or.inr (Or.inr e)); omega)))
     hu ib io st nx t inp pos inEnd a availIn totalLo totalHi cursor input
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

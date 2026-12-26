@@ -93,7 +93,8 @@ private theorem symbolsBound (ts : List (List Nat)) (sel xs : List Nat)
   refine (flatBound _ _ 17 ?_).trans (by rw [List.length_range])
   intro i _
   rw [length_codeword]
-  have h := getBound (fun t : List Nat => ∀ x ∈ t, x ≤ 17) (by change ∀ x ∈ ([] : List Nat), x ≤ 17; simp) ts ht sel[i / 50]!
+  have h := getBound (fun t : List Nat => ∀ x ∈ t, x ≤ 17)
+    (by change ∀ x ∈ ([] : List Nat), x ≤ 17; simp) ts ht sel[i / 50]!
   generalize ts[sel[i / 50]!]! = t at h ⊢
   rw [List.getD]
   cases he : t[xs[i]!]? with
@@ -102,22 +103,22 @@ private theorem symbolsBound (ts : List (List Nat)) (sel xs : List Nat)
 
 /-- A bound on the change in bit length, composable at any initial alignment. -/
 private def Growth (f : BitWriter → BitWriter) (n : Nat) : Prop :=
-  ∀ w, WF w → WF (f w) ∧ (f w).bitLen ≤ w.bitLen + n
+  ∀ w, WF w → WF (f w) ∧ (f w).bitLen ≤ w.bitLen + n ∧ view w <+: view (f w)
 
 private theorem growth {f : BitWriter → BitWriter} {xs : List Bool} (h : Writes f xs)
     {n : Nat} (hn : xs.length ≤ n) : Growth f n := by
   intro w hw
   obtain ⟨hw', e⟩ := h w hw
-  refine ⟨hw', ?_⟩
+  refine ⟨hw', ?_, xs, e.symm⟩
   rw [← view_length, e, List.length_append, view_length]
   omega
 
 private theorem Growth.comp {f g : BitWriter → BitWriter} {a b : Nat}
     (hf : Growth f a) (hg : Growth g b) : Growth (fun w => g (f w)) (a + b) := by
   intro w hw
-  obtain ⟨h1, h2⟩ := hf w hw
-  obtain ⟨h3, h4⟩ := hg _ h1
-  exact ⟨h3, by dsimp only; omega⟩
+  obtain ⟨h1, h2, p⟩ := hf w hw
+  obtain ⟨h3, h4, q⟩ := hg _ h1
+  exact ⟨h3, by dsimp only; omega, p.trans q⟩
 
 private theorem bytesGrowth (bs : Array UInt8) :
     Growth (fun w => Stream.writeBytes w bs) (8 * bs.size) :=
@@ -217,11 +218,10 @@ private theorem blockGrowth (h : Inv s) :
   have hmap := growth (Map.writes_writeMap b.inUse) (mapBound _)
   have all := ((((hmagic.comp (uintGrowth b.crc)).comp hbit).comp hptr).comp hmap).comp hpayload
   intro w hw
-  obtain ⟨hw', hwlen⟩ := all w hw
-  refine ⟨hw', hwlen.trans ?_⟩
+  obtain ⟨hw', hwlen, pre⟩ := all w hw
+  refine ⟨hw', hwlen.trans ?_, pre⟩
   rw [show (#[0x31, 0x41, 0x59, 0x26, 0x53, 0x59] : Array UInt8).size = 6 by rfl]
   omega
-
 
 /-- The writer and last call width just before the optional trailer. -/
 def body (s : State) : BitWriter × Nat :=
@@ -263,34 +263,35 @@ private theorem trailerGrowth (c : UInt32) :
   exact ht
 
 theorem Inv.closing_bound (h : Inv s) (last : Bool) :
-    WF (closingWriter s last) ∧
+    WF (closingWriter s last) ∧ view s.bits <+: view (closingWriter s last) ∧
       (closingWriter s last).bitLen ≤ 32 + 32 + 105 + 272 + 18 + 6 * 18002 +
         6 * (5 + 35 * 258) + 17 * (s.rl.block.size + 1) + 80 := by
   let head := if s.blockNo = 1 then
     Stream.writeBytes s.bits #[0x42, 0x5a, 0x68, (0x30 + s.level).toUInt8] else s.bits
-  have hh : WF head ∧ head.bitLen ≤ 64 := by
+  have hh : WF head ∧ view s.bits <+: view head ∧ head.bitLen ≤ 64 := by
     unfold head
     split
     · have g : Growth (fun w => Stream.writeBytes w
           #[0x42, 0x5a, 0x68, (0x30 + s.level).toUInt8]) 32 :=
         bytesGrowth #[0x42, 0x5a, 0x68, (0x30 + s.level).toUInt8]
-      obtain ⟨hw, hl⟩ := g _ h.wf
-      exact ⟨hw, hl.trans (Nat.add_le_add_right h.pending _)⟩
-    · exact ⟨h.wf, h.pending.trans (by decide)⟩
-  have hb : WF (body s).1 ∧ (body s).1.bitLen ≤
+      obtain ⟨hw, hl, hp⟩ := g _ h.wf
+      exact ⟨hw, hp, hl.trans (Nat.add_le_add_right h.pending _)⟩
+    · exact ⟨h.wf, List.prefix_rfl, h.pending.trans (by decide)⟩
+  have hb : WF (body s).1 ∧ view s.bits <+: view (body s).1 ∧
+      (body s).1.bitLen ≤
       64 + (105 + 272 + (18 + 6 * 18002 + 6 * (5 + 35 * 258) + 17 * (s.rl.block.size + 1))) := by
     unfold body
     dsimp only
     split
-    · obtain ⟨hw, hl⟩ := blockGrowth h head hh.1
-      exact ⟨hw, hl.trans (Nat.add_le_add_right hh.2 _)⟩
-    · exact ⟨hh.1, hh.2.trans (Nat.le_add_right ..)⟩
-  have hl := hb.2
+    · obtain ⟨hw, hl, hp⟩ := blockGrowth h head hh.1
+      exact ⟨hw, hh.2.1.trans hp, hl.trans (Nat.add_le_add_right hh.2.2 _)⟩
+    · exact ⟨hh.1, hh.2.1, hh.2.2.trans (Nat.le_add_right ..)⟩
+  have hl := hb.2.2
   unfold closingWriter
   split
-  · obtain ⟨hw, he⟩ := trailerGrowth (combined s) _ hb.1
-    exact ⟨hw, he.trans (by omega)⟩
-  · exact ⟨hb.1, by omega⟩
+  · obtain ⟨hw, he, hp⟩ := trailerGrowth (combined s) _ hb.1
+    exact ⟨hw, hb.2.1.trans hp, he.trans (by omega)⟩
+  · exact ⟨hb.1, hb.2.1, by omega⟩
 
 /-- A prefix may stop inside any field. Even rounding up, the bytes
 fit after the block (`compress.c:619`) and their count fits signed Int32. -/
@@ -298,7 +299,7 @@ theorem Inv.prefix_room (h : Inv s) {last : Bool} {w : BitWriter}
     (hp : view w <+: view (closingWriter s last)) :
     s.rl.block.size + (w.bitLen + 7) / 8 ≤ capacity s.level ∧
       (w.bitLen + 7) / 8 < 2 ^ 31 := by
-  have hc := (h.closing_bound last).2
+  have hc := (h.closing_bound last).2.2
   have hw := hp.length_le
   rw [view_length, view_length] at hw
   have := h.level

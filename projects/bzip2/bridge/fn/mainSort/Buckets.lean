@@ -41,6 +41,10 @@ theorem smallBucketHead_eq_at (m : Mem) (A : Args) (w : ByteArray) (verb : BitVe
     (i q ss : Nat) : smallBucketHead m A w verb i q ss =
       smallBucketAt m A w verb i q ss 0 := rfl
 
+macro_rules
+  | `(tactic| rank_lt) => `(tactic| (
+      simp only [headLabel, bucketEntry, smallBucketHead, smallBucketAt]; rank_lt))
+
 /-- The diagonal bucket `[ss, ss]` is skipped by step 1: the guard and
 comparison advance `j` without touching memory (`blocksort.c:886-907`). -/
 theorem small_bucket_skips_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
@@ -53,7 +57,7 @@ theorem small_bucket_skips_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteA
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ss)
         (BitVec.ofNat 32 q)) mm := by
-    apply Reach.one
+    refine Reach.one ?_
     unfold smallBucketAt
     change (bb363 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
     unfold bb363
@@ -74,12 +78,12 @@ theorem small_bucket_skips_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteA
         (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
         (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ss)) mm := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb365 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
     simp only [bb365, Bits.ne_ofBitVec, bne_self_eq_false, run_bind, Bits.run_branch,
       Bool.false_eq_true, ↓reduceIte, Bits.phi_ofBitVec, run_pure]
   apply hcompare.trans
-  apply Reach.one
+  refine Reach.one ?_
   change (bb409 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb409, run_bind, run_addN ss 1 (by omega) true mm,
     show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
@@ -113,13 +117,13 @@ theorem small_bucket_non_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteArr
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
         (BitVec.ofNat 32 q)) mm := by
-    apply Reach.one
+    refine Reach.one ?_
     unfold smallBucketAt
     change (bb363 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
     simp only [bb363, Bits.sle_ofBitVec, hguard, run_bind, Bits.run_branch,
       ↓reduceIte, run_pure]
   apply henter.trans
-  apply Reach.one
+  refine Reach.one ?_
   change (bb365 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb365, Bits.ne_ofBitVec, hneq, run_bind, Bits.run_branch,
     ↓reduceIte, run_pure]
@@ -201,7 +205,7 @@ theorem bucket_ftab_marked (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
     run_load_cell hB hc (by omega) (by omega) (by omega)
   have hb : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32) != 0) = true :=
     bne_iff_ne.mpr hmask
-  apply Reach.one
+  refine Reach.one ?_
   change (bb367 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb367, run_bind, run_shl (a := BitVec.ofNat 32 ss)
     (b := (8 : BitVec 32)) (by decide), bucket_shift ss,
@@ -239,7 +243,7 @@ theorem bucket_ftab_unmarked (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
   have hb : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32) != 0) = false := by
     rw [hmask]
     rfl
-  apply Reach.one
+  refine Reach.one ?_
   change (bb367 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb367, run_bind, run_shl (a := BitVec.ofNat 32 ss)
     (b := (8 : BitVec 32)) (by decide), bucket_shift ss,
@@ -404,7 +408,7 @@ theorem bucket_range_skips_sort (E : Env) (m mm : Mem) (A : Args) (w : ByteArray
       (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
       ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - BitVec.ofNat 32 1) = false :=
     hsmall
-  apply Reach.one
+  refine Reach.one ?_
   change (bb375 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb375, run_bind, run_index_sext (ss * 256 + j) (by omega) mm,
     hg0, hl0, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
@@ -462,7 +466,7 @@ theorem bucket_range_enters_sort (E : Env) (m mm : Mem) (A : Args) (w : ByteArra
       (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
       ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - BitVec.ofNat 32 1) = true :=
     hlarge
-  apply Reach.one
+  refine Reach.one ?_
   change (bb375 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   simp only [bb375, run_bind, run_index_sext (ss * 256 + j) (by omega) mm,
     hg0, hl0, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
@@ -482,7 +486,7 @@ theorem bucket_sort_quiet (E : Env) (mm : Mem)
         x_922 i362 x_412 x_15 i369 i379 i385) mm
       (.bb394 arg arg23 arg24 arg25 arg26 verb arg28 i i29 i30 i31
         x_922 i362 x_412 x_15 i369 i379 i385) mm := by
-  apply Reach.one
+  refine Reach.one ?_
   change (bb387 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   unfold bb387
   rw [Bits.sle_ofBitVec]
@@ -502,7 +506,7 @@ theorem small_bucket_loop_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray
         (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm := by
-  apply Reach.one
+  refine Reach.one ?_
   unfold smallBucketAt
   change (bb363 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   unfold bb363
@@ -515,7 +519,7 @@ theorem small_bucket_loop_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray
 theorem bucket_head_enters (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
     (verb : BitVec 32) (i q : Nat) (hi : i < 256) :
     Reach E (headLabel m A w verb i q) mm (bucketEntry m A w verb i q) mm := by
-  apply Reach.one
+  refine Reach.one ?_
   unfold headLabel bucketEntry
   change (bb357 E _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   unfold bb357
@@ -540,7 +544,7 @@ theorem bucket_entry_reads_order (E : Env) (m mm : Mem) (A : Args) (w : ByteArra
   have hl : (load 32 (.mem m.size ((4 * i : Nat) : Int)) 4).run mm =
       .ok (Bits.ofBitVec (BitVec.ofNat 32 ss), mm) := by
     exact run_load_cell hB hc (by omega) (by omega) (by omega)
-  apply Reach.one
+  refine Reach.one ?_
   unfold bucketEntry smallBucketHead
   change (bb359 E _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   unfold bb359
@@ -643,13 +647,13 @@ theorem bucket_assert_1006_passes (E : Env) (m mm : Mem) (A : Args)
         (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
         (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb411 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
     simp only [bb411, run_bind, run_index_sext ss (by omega) mm, hg, hl,
       Bits.ne_ofBitVec, bne_self_eq_false, Bits.run_branch, Bool.false_eq_true,
       ↓reduceIte, run_pure]
   apply hassert.trans
-  apply Reach.one
+  refine Reach.one ?_
   change (bb417 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   rfl
 
@@ -694,7 +698,7 @@ theorem bucket_head_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
     (verb : BitVec 32) (q : Nat) :
     Reach E (headLabel m A w verb 256 q) mm
       (.bb602 (BitVec.ofNat 32 w.size) verb (BitVec.ofNat 32 q)) mm := by
-  apply Reach.one
+  refine Reach.one ?_
   unfold headLabel
   change (bb357 E _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
   unfold bb357
@@ -709,7 +713,7 @@ theorem bucket_loop_finishes (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
     (verb : BitVec 32) (q : Nat) (hv : verb.toInt < 4) :
     Reach E (headLabel m A w verb 256 q) mm .bb608 mm := by
   apply (bucket_head_exits E m mm A w verb q).trans
-  apply Reach.one
+  refine Reach.one ?_
   change (bb602 E (BitVec.ofNat 32 w.size) verb (BitVec.ofNat 32 q)).run mm = _
   unfold bb602
   rw [Bits.sle_ofBitVec]
@@ -718,18 +722,6 @@ theorem bucket_loop_finishes (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
     simp [show ¬ 4 ≤ verb.toInt by omega]
   rw [hfalse]
   simp only [run_bind, Bits.run_branch]
-  rfl
-
-/-- Once all 256 trips have finished, the lifted function returns with the
-same memory, given enough fuel for its final three blocks. -/
-theorem bucket_loop_returns (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
-    (verb : BitVec 32) (q : Nat) (hv : verb.toInt < 4) :
-    ∃ k, ∀ fuel,
-      (Step.run (step E) (fuel + k) (headLabel m A w verb 256 q)).run mm =
-        .ok ((), mm) := by
-  obtain ⟨k, hk⟩ := bucket_loop_finishes E m mm A w verb q hv
-  refine ⟨k + 1, fun fuel => ?_⟩
-  rw [show fuel + (k + 1) = (fuel + 1) + k by omega, hk, run_step_succ]
   rfl
 
 end Bzip2.Bridge.Fn.mainSort

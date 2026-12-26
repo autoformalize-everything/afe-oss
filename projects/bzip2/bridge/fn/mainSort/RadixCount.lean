@@ -246,6 +246,9 @@ def entryLabel (A : Args) (w : ByteArray) (verb : BitVec 32) : Label :=
   .bb (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
     (BitVec.ofNat 32 w.size) verb (.mem A.kb 0)
 
+macro_rules
+  | `(tactic| rank_lt) => `(tactic| (unfold entryLabel; rank_lt))
+
 /-- The entry block: the four local arrays, and `verbosity < 4` skips the message. -/
 theorem reach_entry (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toInt < 4) :
     Reach E (entryLabel A w verb) m

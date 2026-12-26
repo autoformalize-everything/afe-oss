@@ -102,7 +102,7 @@ theorem sort_block (h : Hyps E m A O w wf) (hcal : Callee E m A) (verb : BitVec 
   have hn' := h.n_le
   obtain ⟨X', dead', hd', hrun, HL⟩ := sort_call h hcal H hd hq hql hp hb0 hb hlo hhi hag hge
   generalize quickSort p (Model.extend w) q w.size lo hi 2 b = r at *
-  refine ⟨X', dead', hd', HL, Reach.one ?_⟩
+  refine ⟨X', dead', hd', HL, Reach.one ?_ (by split_ifs <;> rank_lt)⟩
   have hB := (hasMM h X' dead').2.2.2.1
   have hBs : X'.B.size = O.budget.bytes.size := HL.budget_outside.1
   have hbsz := h.budget_size
@@ -137,11 +137,12 @@ structure Small (E : Env) (m : Mem) (A : Args) (O : Objs) (w : ByteArray) (verb 
     ns + (Model.counts w)[ss * 256]! ≤ q0 + (Model.counts w)[ss * 256 + j]! ∧
     Reach E l0 mm0 (smallBucketAt m A w verb i ns ss j) (MM E m A X dead)
 
-/-- Step 1 has returned from the function: the budget is negative. The rotation map is only
-partly sorted. -/
+/-- Step 1 has returned from the function: the budget is a negative `Int32`. The rotation map has
+its `n` entries, only partly sorted. -/
 def Gone (E : Env) (m : Mem) (A : Args) (O : Objs) (w : ByteArray) (quad : Array Nat)
     (bd : Array Bool) (l0 : Label) (mm0 : Mem) (s : Model.Step1State) : Prop :=
-  s.1 = some none ∧ s.2.2.2 < 0 ∧ ∃ X dead, DeadStack dead ∧
+  s.1 = some none ∧ s.2.2.2 < 0 ∧ -2 ^ 31 ≤ s.2.2.2 ∧ s.2.1.size = w.size ∧
+    ∃ X dead, DeadStack dead ∧
     Left O w A (some none, quad, s.2.1, bd, s.2.2.1, s.2.2.2) X ∧
     Reach E l0 mm0 .bb608 (MM E m A X dead)
 
@@ -235,7 +236,7 @@ theorem step1_run (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudg
       generalize (Model.counts w)[ss * 256 + j + 1]! = hi1 at *
       rw [← e] at hag
       have hge := hQB quad p lo (hi1 - 1) b hq hp.1 hlohi (by rw [hp.1]; exact hhin) hag hb
-      obtain ⟨-, hrperm, hrout, hrb, -⟩ := Quick.quickSort_spec w (Model.extend w) quad p lo
+      obtain ⟨hrsz, hrperm, hrout, hrb, -⟩ := Quick.quickSort_spec w (Model.extend w) quad p lo
         (hi1 - 1) 2 b hn (Radix.ext_extend w (by omega)) hq (by omega) hlohi
         (by rw [hp.1]; exact hhin) (by rw [hp.1]; exact hn') hag
       obtain ⟨X1, dead1, hd1, HL, R5⟩ := sort_block h hcal verb H hd hq hql hp hb (by omega) hlohi
@@ -244,7 +245,7 @@ theorem step1_run (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudg
       generalize quickSort p (Model.extend w) quad w.size lo (hi1 - 1) 2 b = r at *
       by_cases hneg : r.2 < 0
       · rw [ite_eq_left hneg] at R6 ⊢
-        exact Or.inr ⟨_, rfl, rfl, hneg, X1, dead1, hd1, { HL with }, R6⟩
+        exact Or.inr ⟨_, rfl, rfl, hneg, hge, hrsz.trans hp.1, X1, dead1, hd1, { HL with }, R6⟩
       · rw [ite_eq_right hneg] at R6 ⊢
         have hb' : 0 ≤ r.2 := Int.not_lt.mp hneg
         obtain ⟨X', H', R'⟩ := mark_small h hc verb (dead := dead1) (HL.holds hb') hsd i

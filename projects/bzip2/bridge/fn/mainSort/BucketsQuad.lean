@@ -397,7 +397,7 @@ theorem assert_1002_value {sz s : Nat} (hsz : sz ≤ 900000) (hs : s ≤ 20)
 theorem trip_end (verb : BitVec 32) (i ns : Nat) (hi : i < 256) (mm : Mem) :
     Reach E (lab Label.bb600 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ns)) mm
       (headLabel m A w verb (i + 1) ns) mm := by
-  apply Reach.one
+  refine Reach.one ?_
   change (bb600 E _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
   simp only [bb600, run_bind, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
     run_addN i 1 (by omega), Bits.phi_ofBitVec, run_pure, headLabel]
@@ -427,7 +427,7 @@ theorem quad_run (h : Hyps E m A O w wf) (hc : Counts w (Model.counts w)) (verb 
         (BitVec.ofNat 32 (Model.counts w)[ss * 256]!)
         (BitVec.ofNat 32 ((Model.counts w)[(ss + 1) * 256]! - (Model.counts w)[ss * 256]!)))
       (MM E m A X dead) := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb554 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb554, run_bind, run_shl (a := BitVec.ofNat 32 ss) (b := (8 : BitVec 32))
       (by decide), bucket_shift ss, x1, x2, x3, Bits.and_ofBitVec, x4,
@@ -494,7 +494,7 @@ theorem step3_run (h : Hyps E m A O w wf) (hc : Counts w (Model.counts w)) (verb
           (BitVec.ofNat 32 ns)
         else lab Label.bb600 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ns))
       (MM E m A { X1 with J := wr 8 X1.J 0 ss 1 } dead) := by
-    apply Reach.one
+    refine Reach.one ?_ (by split_ifs <;> rank_lt)
     change (bb550 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb550, run_bind, run_index_sext ss (by omega), gep1 hJ ss (by omega),
       show (1 : BitVec 8) = BitVec.ofNat 8 1 from rfl, store1 hJ ss 1 (by omega), MM_J h,

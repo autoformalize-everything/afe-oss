@@ -5,14 +5,10 @@ namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
 
 open Bzip2.Bridge
 
-/-- The wrapper allocates no stack object. Its parser callee needs 16 bytes; the
-output and printing callees need none. -/
-abbrev StackCalls : List (String × Nat) :=
-  [("unRLE_obuf_to_output_SMALL", 0), ("unRLE_obuf_to_output_FAST", 0),
-    ("BZ2_decompress", 16), ("fprintf", 0)]
-
 /-- The parser call is the only block that borrows stack space. -/
-theorem bb96_within (E : Env) (hc : E.CallsFit StackCalls) (i6 : Ptr) :
+theorem bb96_within (E : Env) (hc : E.CallsFit
+    [("unRLE_obuf_to_output_SMALL", 0), ("unRLE_obuf_to_output_FAST", 0),
+      ("BZ2_decompress", 16), ("fprintf", 0)]) (i6 : Ptr) :
     StackWithin E 16 (fun _ => True) (step E (.bb96 i6)) := by
   unfold step bb96
   apply StackWithin.bind
@@ -25,7 +21,9 @@ theorem bb96_within (E : Env) (hc : E.CallsFit StackCalls) (i6 : Ptr) :
     stack_neutral
 
 /-- Every lifted block stays within the parser's 16-byte stack budget. -/
-theorem step_within (E : Env) (hc : E.CallsFit StackCalls) :
+theorem step_within (E : Env) (hc : E.CallsFit
+    [("unRLE_obuf_to_output_SMALL", 0), ("unRLE_obuf_to_output_FAST", 0),
+      ("BZ2_decompress", 16), ("fprintf", 0)]) :
     ∀ l, StackWithin E 16 (fun _ => True) (step E l)
   | .bb .. => by
       unfold step bb
@@ -103,7 +101,9 @@ theorem step_within (E : Env) (hc : E.CallsFit StackCalls) :
 
 /-- On every input and with any fuel, the wrapper cannot exhaust 16 bytes of
 stack room and restores the live stack objects on return. -/
-theorem BZ2_bzDecompress_stack (E : Env) (hc : E.CallsFit StackCalls)
+theorem BZ2_bzDecompress_stack (E : Env) (hc : E.CallsFit
+    [("unRLE_obuf_to_output_SMALL", 0), ("unRLE_obuf_to_output_FAST", 0),
+      ("BZ2_decompress", 16), ("fprintf", 0)])
     (m : Mem) (args : List Val) (fuel : Nat) (hs : StackRoom E m 16) :
     (entry E fuel args).run m ≠ .error .stack ∧
       ∀ r m', (entry E fuel args).run m = .ok (r, m') →

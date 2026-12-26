@@ -55,6 +55,11 @@ theorem setWidth_ofNat32 (j : Nat) : (BitVec.ofNat 32 j).setWidth 8 = BitVec.ofN
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   exact Nat.mod_mod_of_dvd j (by decide)
 
+theorem setWidth16_ofNat32 (j : Nat) : (BitVec.ofNat 32 j).setWidth 16 = BitVec.ofNat 16 j := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+  exact Nat.mod_mod_of_dvd j (by decide)
+
 /-- `zPend--` (`compress.c:173`, `compress.c:213`): `add nsw z, -1`. -/
 theorem saddOverflow_m1 (z : Nat) (h : 0 < z) (h2 : z < 2 ^ 31) :
     BitVec.saddOverflow (BitVec.ofNat 32 z) (BitVec.ofInt 32 (-1)) = false := by
@@ -147,6 +152,9 @@ theorem toBitVec_u8 (x : UInt8) : x.toBitVec = BitVec.ofNat 8 x.toNat := by simp
 
 /-- A byte, zero-extended, as a `getelementptr` index (`compress.c:167`). -/
 theorem toInt_setWidth8 (v : Nat) (h : v < 256) : ((BitVec.ofNat 8 v).setWidth 64).toInt = v := by
+  rw [BitVec.toInt_eq_toNat_cond]; simp; omega
+
+theorem toInt_setWidth8' (x : BitVec 8) : (x.setWidth 64).toInt = x.toNat := by
   rw [BitVec.toInt_eq_toNat_cond]; simp; omega
 
 /-- `ryy_j - &(yy[0])` (`compress.c:204`), the difference of the two addresses. -/

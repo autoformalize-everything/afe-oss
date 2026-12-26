@@ -144,6 +144,19 @@ theorem Saved.with_new_pos {L : Layout} {x : Locals} {m : Mem} (h : Saved L x m)
   gBase := h.gBase.push _
   gPerm := h.gPerm.push _
 
+/-- The persistent fields do not mention the temporary selector array's object index. -/
+theorem ReturnedCore.change_pb {L : Layout} {g : Ghost} {s : PState} {m : Mem}
+    (h : ReturnedCore L g s m) (pb : Nat) :
+    ReturnedCore { L with pb := pb } g s m := by
+  cases h
+  constructor <;> assumption
+
+/-- The saved parser locals occupy DState and do not depend on `pos`'s object index. -/
+theorem Saved.change_pb {L : Layout} {x : Locals} {m : Mem}
+    (h : Saved L x m) (pb : Nat) : Saved { L with pb := pb } x m := by
+  cases h
+  constructor <;> assumption
+
 /-- Every parser outcome leaves the saved locals in the returned memory, including errors.
 The next parser call can reuse these values after allocating its own `pos`. -/
 theorem CallPost.saved_after_return {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
@@ -223,6 +236,34 @@ theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState
     obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
     exact ⟨L', g', x, { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
       (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
+
+/-- The persistent fields, saved locals, and state code for the next call after the parser
+needs input. The next layout names the fresh `pos` object at the end of the returned memory;
+its placement address is arbitrary. The input and output windows still have to be installed. -/
+theorem CallPost.needInput_next_core {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' : Mem} {r : Bits 32} (h : CallPost L g s m (.needInput, s') r m')
+    (hd : L.db < m.size) (hs : L.sb < m.size) (addr : Nat) :
+    ∃ (Lo L' : Layout) (g' : Ghost) (x : Locals),
+      Lo = { L with tb := Lo.tb, t := Lo.t, lb := Lo.lb, l := Lo.l } ∧
+      L' = { Lo with pb := m'.size } ∧
+      Inv s'.pc s' ∧ g'.combinedCRC = g.combinedCRC ∧
+      ReturnedCore L' g' s' (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      At (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) L'.db (L'.d + 8)
+        (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s'.pc)) := by
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  obtain ⟨g', _, _, _, hcrc, hi, hr, hstate⟩ := result
+  have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
+  have hd' : Lo.db < m.size := by rw [hdb]; exact hd
+  have hs' : Lo.sb < m.size := by rw [hsb]; exact hs
+  let Ln : Layout := { Lo with pb := m'.size }
+  refine ⟨Lo, Ln, g', x, hL, rfl, hi, hcrc, ?_, ?_, ?_⟩
+  · exact ((hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr).change_pb m'.size
+  · exact Bzip2.Bridge.Fn.BZ2_bzDecompress.Saved.change_pb
+      (Saved.with_new_pos (hm ▸ Saved.after_pos saved m.size) addr) m'.size
+  · simpa only [Ln] using
+      At.push (hm ▸ hstate.killStack m.size) (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)
 
 /-- A parser result awaiting another input window: the saved locals and parser representation
 are present before `pos` dies, while the state code and combined CRC remain readable in the

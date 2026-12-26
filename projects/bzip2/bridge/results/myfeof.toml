@@ -1,37 +1,37 @@
 function = "myfeof"
-level = "L1"
+level = "L2"
 stack = 0
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.myfeof.myfeof_safe",
+  "Bzip2.Bridge.Fn.myfeof.myfeof_refines",
   "Bzip2.Bridge.Fn.myfeof.myfeof_returns",
   "Bzip2.Bridge.Fn.myfeof.entry_spec",
   "Bzip2.Bridge.Fn.myfeof.myfeof_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Stdio.File.atEof"
 preconditions = [
-  """The checked fgetc(f) returns a fully defined 32-bit character c and memory m1. The
-  stream pointer must be usable at that call (C11 6.2.4p2). The comparison with EOF
-  needs every bit of c because its result controls the branch (bzlib.c:908-909).
-  See fn/myfeof/Example.lean:60-66 for the live and dead stream runs and lines 87-90 for
-  the branch on a partially undefined character and its defined neighbour.""",
-  """If c is not EOF, ungetc(c, f) returns a 32-bit integer and memory m2 normally
-  (bzlib.c:910-911). The stream pointer must still be usable in m1 on this path.
-  fn/myfeof/Example.lean:69-73 checks the failure if fgetc ends the stream's lifetime,
-  and success if it returns EOF instead. Lines 98-106 check that the old unchecked calls
-  return normally for both dead-stream inputs. The ungetc result is ignored and may
-  be wholly undefined (lines 92-96). Neither call has to preserve memory.""",
-  """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument \
-  and the same stdio assumptions.""",
+  """The C library behind E meets the contract for stdio (Stdio.Contract E L,
+  Bzip2/Bridge/Stdio.lean), for any L. myfeof_returns and entry_spec need only its clauses for
+  fgetc and ungetc (Callees, fn/myfeof/Spec.lean), which Callees.of_contract derives from it.
+  The contract can be met: Stdio.Meets.contract.""",
+  """The stream pointer holds the File F, open for reading (L.Holds .read f F m), and F is not
+  closed. BZ2_bzRead calls myfeof on the stream of a read handle (bzlib.c:1192, bzlib.c:1207).""",
+  """For entry_spec, fuel is at least 3. The spec covers calls with one pointer argument.""",
   "All listed results require StackRoom E m 0. Only myfeof_stack assumes E.CallsFit for fgetc and ungetc, both external with bound 0. Neither may stop with Stop.stack or change the live stack objects on return. The lifted code has no alloca.",
 ]
 uses = []
 blocked = ""
 notes = '''
-Three blocks suffice for myfeof (bzlib.c:906-912). If fgetc returns EOF, the result is 1
-with memory m1. Otherwise the result is 0 with the memory left by ungetc. The lifted
-function never dereferences f itself, so Callees leaves stream validity to the environment,
-except that callExt rejects a dead, invalid or provenance-free f before the environment is asked.
-Spec describes both outcomes for BZ2_bzRead (bzlib.c:1192, bzlib.c:1207).
-L1 is the highest level because trial/oracle-map.tsv:49 gives myfeof no Oracle function.
+Three blocks suffice for myfeof (bzlib.c:906-912). The result is 1 if File.atEof says the file
+is at its end and 0 otherwise, and the stream then holds the file File.atEof leaves: the one it
+held, if a byte is left, and one with the error indicator set, if the read failed. The memory is
+given by what does not change (Post): every byte outside the footprint of the C library, every
+other stream, the live stack objects. The bytes inside the footprint are the C library's own.
+The contract promises pushback only directly after the fgetc that returned the byte, which is
+how myfeof calls ungetc (bzlib.c:908-910). The result of ungetc is ignored and may be undefined.
+fn/myfeof/Example.lean runs the lifted function in the C library of Stdio/Model.lean, at a
+byte, at the byte 255, at the end of the input and at a read error (on_stdin is the theorem for
+every host whose stdin is not closed), and shows what callExt rejects.
+L3 is not claimed: myfeof calls no function of the library.
 '''

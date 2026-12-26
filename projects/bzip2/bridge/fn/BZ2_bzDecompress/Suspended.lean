@@ -379,6 +379,42 @@ theorem CallPost.needInput_after_window {L : Layout} {g : Ghost} {s s' : PState}
     simpa only [Ln] using
       At.push hz' (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)
 
+/-- A completed parser block also leaves the persistent fields and saved locals usable after
+the caller installs another stream window and the next parser call allocates its own `pos`.
+The wrapper must finish the output and CRC check before it can resume at `blkhdr1`. -/
+theorem CallPost.block_after_window {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' mw : Mem} {r : Bits 32} {o : Output.State}
+    (h : CallPost L g s m (.block o, s') r m')
+    (hd : L.db < m.size) (hs : L.sb < m.size)
+    (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m' mw)
+    (addr : Nat) :
+    ∃ (Lo L' : Layout) (g' : Ghost) (x : Locals),
+      Lo = { L with tb := Lo.tb, t := Lo.t, lb := Lo.lb, l := Lo.l } ∧
+      L' = { Lo with pb := mw.size } ∧
+      Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧ g'.combinedCRC = g.combinedCRC ∧
+      ReturnedCore L' g' { s' with pc := .blkhdr1 }
+        (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      Saved L' x (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  obtain ⟨_, _, _, _, _, _, g', _, _, _, hcrc, hi, hr⟩ := result
+  have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
+  have hss : Lo.s = L.s := (congrArg Layout.s hL).trans rfl
+  have hd' : Lo.db < m.size := by rw [hdb]; exact hd
+  have hs' : Lo.sb < m.size := by rw [hsb]; exact hs
+  have F' : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes Lo.sb Lo.s 36) m' mw := by
+    simpa only [hsb, hss] using F
+  have hc : ReturnedCore Lo g' { s' with pc := .blkhdr1 } m' :=
+    hm ▸ ReturnedCore.of_core hr.core hd' hs'
+  have hx : Saved Lo x m' := hm ▸ Saved.after_pos saved m.size
+  let Ln : Layout := { Lo with pb := mw.size }
+  refine ⟨Lo, Ln, g', x, hL, rfl, hi, hcrc, ?_, ?_⟩
+  · exact ((hc.after_window F').with_new_pos addr).change_pb mw.size
+  · exact Bzip2.Bridge.Fn.BZ2_bzDecompress.Saved.change_pb
+      (Saved.with_new_pos (Saved.after_window hx hc.ds F') addr) mw.size
+
 /-- A parser result awaiting another input window: the saved locals and parser representation
 are present before `pos` dies, while the state code and combined CRC remain readable in the
 returned memory. -/

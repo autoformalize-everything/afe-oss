@@ -6,11 +6,11 @@ import fn.mainSort.Example
 /-!
 # Runs of `BZ2_blockSort`, and the stack bound of 4704 bytes is tight
 
-`BZ2_blockSort (s)` with an `EState` and the three arrays laid out as `BZ2_bzCompressInit` leaves them
-(`bzlib.c:177-201`), and the lifted callees. `pre` proves that this memory meets the preconditions of
-the theorems, for every block of 1 to 900000 bytes. The
-`#guard`s run the three paths: a block below 10000 bytes, a main sort that finishes, and one that
-spends its budget. Each checks `s->origPtr` and the last column against `ExactBwt.bwt`.
+`BZ2_blockSort (s)` with an `EState` and the three arrays laid out as `BZ2_bzCompressInit` leaves
+them (`bzlib.c:177-201`), and the lifted callees. `pre` proves that this memory meets the
+preconditions of the theorems, for every block of 1 to 900000 bytes. The `#guard`s run the three
+paths: a block below 10000 bytes, a main sort that finishes, and one that spends its budget. Each
+checks `s->origPtr` and the last column against `ExactBwt.bwt`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_blockSort.Example

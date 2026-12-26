@@ -3,7 +3,7 @@ import fn.mainSort.BucketsRel
 /-!
 # The main bucket loop: step 2, the two placement scans
 
-From the assertion 1006 to the assertion 1007 (`blocksort.c:909-944`). `copy_run` is the loop that
+From the assertion 1006 to the assertion 1007 (`blocksort.c:909-944`). `copy_loop` is the loop that
 fills `copyStart` and `copyEnd`, `fwd_sim` and `bwd_sim` the two scans, and `step2_run` all of it:
 the rotation map is then the Oracle's `Model.step2`, and the assertion 1007 holds. `copyEnd` and
 the counter of the backward scan are signed: both can be -1.

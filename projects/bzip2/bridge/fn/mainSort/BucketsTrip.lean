@@ -1,3 +1,4 @@
+import fn.mainSort.BucketsBudget
 import fn.mainSort.BucketsQuad
 import fn.mainSort.Radix
 
@@ -52,7 +53,7 @@ def Spent (E : Env) (m : Mem) (A : Args) (O : Objs) (w : ByteArray) (l0 : Label)
     Reach E l0 mm .bb608 (MM E m A X dead)
 
 /-- **One trip of the main loop** (`blocksort.c:868-1005`). -/
-theorem trip (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w)
+theorem trip (h : Hyps E m A O w wf) (hcal : Callee E m A)
     (verb : BitVec 32) (hv : verb.toInt < 4) {i q : Nat} (hi : i < 256) {s : Model.MainState}
     {mm : Mem} (hat : LoopAt E m A O w wf i q s mm) (hql : QuadLt w s.2.1) :
     (∃ s' q' mm', body w i s = .yield s' ∧ LoopAt E m A O w wf (i + 1) q' s' mm' ∧
@@ -98,8 +99,8 @@ theorem trip (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w)
   obtain ⟨sx, quad, p, bd, sd, b⟩ := s
   dsimp only at *
   subst hex
-  have hrun := step1_run h hcal hQB hc verb hv hquad hql hks hsml hb0 hb1 i q (order w)[i]! hss
-    (by omega) hd H hsel
+  have hrun := step1_run h hcal (quick_budget hn') hc verb hv hquad hql hks hsml hb0 hb1 i q
+    (order w)[i]! hss (by omega) hd H hsel
   have hroll : ∀ s', body w i (none, quad, p, bd, sd, b) = .yield s' →
       rest w (i + 1) s' = rest w 0 (initState w
         ((w.size : Int) * (Bzip2.Oracle.Compress.MainSort.budgetPerByte wf : Int))) :=
@@ -175,7 +176,7 @@ theorem trip (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w)
 
 /-- **The trips from `i` on**: the function runs through the Oracle's loop to the head of the loop
 with `i = 256`, or returns where the Oracle's loop ends with `none`. -/
-theorem trips (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w)
+theorem trips (h : Hyps E m A O w wf) (hcal : Callee E m A)
     (verb : BitVec 32) (hv : verb.toInt < 4) :
     ∀ (r i q : Nat) (s : Model.MainState) (mm : Mem), i + r = 256 →
       LoopAt E m A O w wf i q s mm → QuadLt w s.2.1 →
@@ -191,7 +192,7 @@ theorem trips (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w
     exact Or.inl ⟨q, mm, hat, Reach.refl _ _ _⟩
   | succ r ih =>
     intro i q s mm hi hat hql
-    rcases trip h hcal hQB verb hv (show i < 256 by omega) hat hql with
+    rcases trip h hcal verb hv (show i < 256 by omega) hat hql with
       ⟨s', q', mm', hb, hat', hql', R⟩ | ⟨s', hb, hS⟩
     · rw [rest_yield (by omega) hb]
       rcases ih (i + 1) q' s' mm' (by omega) hat' hql' with ⟨q2, mm2, h2, R2⟩ | ⟨g1, g2, X, d, g3,
@@ -203,14 +204,14 @@ theorem trips (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w
 
 /-- What the return of `mainSort` leaves: the Oracle's result `r`. If it is a rotation map, that
 is what `ptr` holds and the budget is not negative; if it is `none`, the budget is negative
-(`blocksort.c:1069`). `s` is the state the Oracle's loop ends in. -/
+(`blocksort.c:1075`). `s` is the state the Oracle's loop ends in. -/
 def Ends (O : Objs) (w : ByteArray) (A : Args) (r : Option (Array Nat)) (X : Bytes) : Prop :=
   ∃ s : Model.MainState, Left O w A s X ∧
     ((r = some s.2.2.1 ∧ 0 ≤ s.2.2.2.2.2) ∨ (r = none ∧ s.2.2.2.2.2 < 0))
 
 /-- **The main loop of `mainSort`** (`blocksort.c:868-1010`): from the start of the loop, the
 function returns, and leaves what the Oracle's `sort?` returns. -/
-theorem main_loop (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudget w)
+theorem main_loop (h : Hyps E m A O w wf) (hcal : Callee E m A)
     (verb : BitVec 32) (hv : verb.toInt < 4) {q : Nat} {mm : Mem}
     (hat : LoopAt E m A O w wf 0 q (initState w
       ((w.size : Int) * (Bzip2.Oracle.Compress.MainSort.budgetPerByte wf : Int))) mm) :
@@ -226,7 +227,7 @@ theorem main_loop (h : Hyps E m A O w wf) (hcal : Callee E m A) (hQB : QuickBudg
     refine ⟨k + 1, fun fuel => ?_⟩
     rw [show fuel + (k + 1) = (fuel + 1) + k by omega, hk, run_step_succ]
     rfl
-  rcases trips h hcal hQB verb hv 256 0 q _ mm rfl hat (quadLt_init w _) with
+  rcases trips h hcal verb hv 256 0 q _ mm rfl hat (quadLt_init w _) with
     ⟨q', mm', h2, R⟩ | ⟨g1, g2, X, dead, g3, g4, g5⟩
   · obtain ⟨X, dead, rfl, hd, H⟩ := h2.memory
     have hx := h2.inv.exit

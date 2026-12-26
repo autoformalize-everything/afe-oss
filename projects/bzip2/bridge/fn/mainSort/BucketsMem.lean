@@ -6,7 +6,7 @@ import fn.mainSort.Buckets
 During a trip of the main loop (`blocksort.c:868-1005`) memory is `MM E m A X dead`: the call's
 memory `mem E m A X`, then the dead stack objects of the calls that have returned. This module has
 the reads and writes of the loop on that memory, and says which state `Holds` after each write.
-`copyEnd` is signed (`blocksort.c:920`): the word that holds the `Int32` `x` is `u32 x`.
+`copyEnd` is signed (`blocksort.c:921`): the word that holds the `Int32` `x` is `u32 x`.
 -/
 
 namespace Bzip2.Bridge.Fn.mainSort
@@ -353,7 +353,7 @@ theorem Holds.setK (h : Hyps E m A O w wf) (H : Holds O w A (x, q, p, bd, sd, bu
   rw [writeBytes_get!_outside _ _ _ _ (by rw [encode_length]; omega)]
   exact H.block_outside.2 j hj1 hj2
 
-/-- `bigDone[k] = True` (`blocksort.c:985`). -/
+/-- `bigDone[k] = True` (`blocksort.c:987`). -/
 theorem Holds.setJ (H : Holds O w A (x, q, p, bd, sd, bu) X) {k : Nat} (hk : k < bd.size) :
     Holds O w A (x, q, p, bd.set! k true, sd, bu) { X with J := wr 8 X.J 0 k 1 } := by
   have e : (bd.set! k true).map Bool.toNat = (bd.map Bool.toNat).set! k 1 := by

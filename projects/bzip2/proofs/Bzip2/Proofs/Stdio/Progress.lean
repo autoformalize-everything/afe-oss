@@ -574,4 +574,57 @@ theorem readLoop_live (input data : ByteArray) (len pe : Nat) :
           · rw [hout, ByteArray.append_assoc]
           · rw [hP, hP', ByteArray.append_assoc]
 
+/-- With no read failure and the stream still to end, a `BZ2_bzRead` of a positive size answers
+`BZ_STREAM_END`, or `BZ_OK` with that many bytes (`bzlib.c:1214-1215`) and a handle that has
+the rest of the stream still to end. -/
+theorem read_live {input data : ByteArray} {pos pe len : Nat} {h : Handle}
+    {c : Decompress.State} {P : ByteArray} (hr : Reading input data pos h c)
+    (hl : Live input pos c P pe) (hlen : 0 < len) {alloc : Alloc} (ha : alloc.failIn = none) :
+    let r := Stdio.read (some h) true len alloc
+    (r.code = some .streamEnd ∧ ∃ h', r.handle = some h') ∨
+      (r.code = some .ok ∧ r.value.size = len ∧ r.alloc.failIn = none ∧
+        ∃ h' c' pos' P', r.handle = some h' ∧ Reading input data pos' h' c' ∧
+          Live input pos' c' P' pe ∧ P = r.value ++ P') := by
+  have hcond : (!true || decide ((len : Int) < 0)) = false := by simp
+  have h0 : ((len : Int) == 0) = false := by
+    rw [beq_eq_false_iff_ne]
+    omega
+  have hat := hr.here
+  have hfuel : data.size - h.file.pos + (if h.unused.isEmpty then 1 else 2) ≤
+      h.file.data.size - h.file.pos + 2 := by
+    rw [hat.data_eq]
+    split <;> omega
+  have hrun := readLoop_live input data len pe (h.file.data.size - h.file.pos + 2)
+    { code := .ok, state := c, unused := h.unused, file := h.file, out := .empty, alloc }
+    pos P hat ha hl hlen hfuel
+  have hspec := readLoop_spec input data len (h.file.data.size - h.file.pos + 2)
+    { code := .ok, state := c, unused := h.unused, file := h.file, out := .empty, alloc }
+    pos hat ha
+  dsimp only
+  unfold Stdio.read
+  simp only [hcond, Bool.false_eq_true, ↓reduceIte, hr.strm, h0, Int.toNat_natCast, setErr,
+    Option.map_some, Option.some.injEq]
+  generalize readLoop len (h.file.data.size - h.file.pos + 2)
+    { code := .ok, state := c, unused := h.unused, file := h.file, out := .empty, alloc } = s
+    at hrun hspec ⊢
+  rcases hrun with hc | ⟨hc, hsize, pos', X, P', hout, hP, hl', hat'⟩
+  · exact Or.inl ⟨hc, _, rfl⟩
+  · have hv : (s.code == .ok || s.code == .streamEnd) = true := by rw [hc]; rfl
+    have hX : s.out = X := by rw [hout, ByteArray.empty_append]
+    obtain ⟨-, -, -, -, ha', -⟩ := hspec.ok hc
+    simp only [hv, ↓reduceIte]
+    refine Or.inr ⟨hc, hsize, ha', _, s.state, pos', P', rfl, ⟨rfl, hat'⟩, hl', ?_⟩
+    rw [hX]
+    exact hP
+
+/-! ### The start -/
+
+/-- A stream that the one-shot decoder reads is still to end, for the decompressor that Init
+makes, at the start of the input. -/
+theorem live_start (small : Bool) (input out : ByteArray) (used : Nat)
+    (h : decompressStream input = .ok (out, used)) :
+    Live input 0 ⟨.parsing, Machine.State.init small, Output.State.empty, 0⟩ out used :=
+  ⟨_, Bzip2.Proofs.StreamInvariance.Chunks.Run.rel_init small input,
+    Accept.Run.whole_ends small input out used h, Nat.zero_lt_succ _, fun hs => by cases hs⟩
+
 end Bzip2.Proofs.Stdio.Progress

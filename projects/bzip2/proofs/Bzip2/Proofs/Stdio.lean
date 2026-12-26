@@ -1,3 +1,4 @@
+import Bzip2.Proofs.Stdio.Progress
 import Bzip2.Proofs.Stdio.Read
 import Bzip2.Proofs.Stdio.Write
 import Bzip2.Proofs.StreamInvariance.Chunks.Run
@@ -15,8 +16,10 @@ Statements about whole sequences of calls on the oracle of the stdio layer
 * `read_reads`: from a file with no read failure, the bytes that reads of any sizes deliver
   up to `BZ_STREAM_END` are what the specification reads from the rest of the file, and
   `BZ2_bzReadGetUnused` (`bzlib.c:1224-1241`) with what is left of the file is what follows the
-  stream. It says what a run that reaches `BZ_STREAM_END` delivers; that reading a valid stream
-  with positive sizes gets there is not proved.
+  stream.
+* `read_ends`: if what is left of such a file starts with a stream that the one-shot decoder
+  reads, reads of positive sizes reach `BZ_STREAM_END`: any more of them than the stream has
+  bytes will do.
 * `write_reads_back`: with no failing output call, the open, every write and the close answer
   `BZ_OK`, and the specification reads the file back to the chunks in order. `len` is an `int`,
   so each chunk has fewer than `2 ^ 31` bytes.
@@ -25,14 +28,17 @@ Statements about whole sequences of calls on the oracle of the stdio layer
 * `write_then_read`: what `writeAll` writes, `readUntilEnd` reads.
 
 The buffer of `BZ_MAX_UNUSED` bytes is in `Stdio.Read` (reading) and `Stdio.Write` (writing);
-decompression in chunks and compression in chunks are `Bzip2.Proofs.StreamInvariance`.
+decompression in chunks and compression in chunks are `Bzip2.Proofs.StreamInvariance`. That no
+call of a chunked read of a valid stream fails or stops short is `Stdio.Progress`; it rests on
+`Stdio.Accept`, where the parser is shown to take every stream the one-shot decoder reads.
 -/
 
 namespace Bzip2.Proofs.Stdio
 
 open Bzip2.Oracle Bzip2.Oracle.Stream Bzip2.Oracle.Stdio
   Bzip2.Proofs.StreamInvariance.Chunks.Relation Bzip2.Proofs.Stdio.Read
-  Bzip2.Proofs.Stdio.Write Bzip2.Proofs.StreamInvariance.Roundtrip.Inv
+  Bzip2.Proofs.Stdio.Write Bzip2.Proofs.Stdio.Progress
+  Bzip2.Proofs.StreamInvariance.Roundtrip.Inv
 
 /-! ### The call sequences -/
 
@@ -220,6 +226,52 @@ theorem read_reads (f : File) (verbosity small : Int) (alloc a : Alloc) (h h' : 
   rw [hat.data_eq, hbytes] at hrest
   exact hrest
 
+/-- Reads of positive sizes from a handle whose stream is still to end with the bytes `P` reach
+`BZ_STREAM_END`, if there are more of them than `P` has bytes. -/
+theorem readUntilEnd_live (input data : ByteArray) (pe : Nat) :
+    ∀ (lens : List Nat) (h : Handle) (c : Stream.Decompress.State) (pos : Nat) (alloc : Alloc)
+      (P : ByteArray), Reading input data pos h c → alloc.failIn = none →
+      Live input pos c P pe → (∀ n ∈ lens, 0 < n) → P.size < lens.length →
+      ∃ res, readUntilEnd lens h alloc = some res := by
+  intro lens
+  induction lens with
+  | nil => intro h c pos alloc P _ _ _ _ hlen; simp at hlen
+  | cons len lens ih =>
+    intro h c pos alloc P hr ha hl hpos hlen
+    have hn := hpos len List.mem_cons_self
+    have hs := read_live hr hl hn ha
+    dsimp only at hs
+    unfold readUntilEnd
+    dsimp only
+    rcases hs with ⟨hc, h', hh⟩ | ⟨hc, hsize, ha', h', c', pos', P', hh, hr', hl', hP⟩
+    · rw [hc, hh]
+      exact ⟨_, rfl⟩
+    · rw [hc, hh]
+      have hlen' : P'.size < lens.length := by
+        have := congrArg ByteArray.size hP
+        rw [ByteArray.size_append, hsize] at this
+        rw [List.length_cons] at hlen
+        omega
+      obtain ⟨res, hres⟩ := ih h' c' pos' _ P' hr' ha' hl'
+        (fun n hn => hpos n (List.mem_cons_of_mem _ hn)) hlen'
+      exact ⟨_, by simp only [hres, Option.map_some]; rfl⟩
+
+/-- **Reading a valid stream gets to its end.** Open a file that has no read failure and is not
+positioned past its end, with no allocation to fail, whose remaining bytes start with a stream
+that the one-shot decoder reads: reads of any positive sizes reach `BZ_STREAM_END`, if there are
+more of them than the stream has bytes. `read_reads` then says what they deliver. -/
+theorem read_ends (f : File) (verbosity small : Int) (alloc : Alloc) (h : Handle)
+    (bytes : ByteArray) (used : Nat) (hfail : f.failAt = none) (hpos : f.pos ≤ f.data.size)
+    (halloc : alloc.failIn = none)
+    (hopen : (readOpen (some f) verbosity small (some .empty) 0 alloc).handle = some h)
+    (hvalid : decompressStream (f.data.extract f.pos f.data.size) = .ok (bytes, used))
+    (lens : List Nat) (hlens : ∀ n ∈ lens, 0 < n) (hlen : bytes.size < lens.length) :
+    ∃ res, readUntilEnd lens h
+      (readOpen (some f) verbosity small (some .empty) 0 alloc).alloc = some res := by
+  obtain ⟨s, hr, ha⟩ := readOpen_reading f verbosity small alloc h hfail hpos halloc hopen
+  exact readUntilEnd_live _ _ used lens h _ 0 _ bytes hr ha (live_start s _ _ _ hvalid) hlens
+    hlen
+
 /-! ### Writing -/
 
 /-- The calls of `writeAll` that all answer `BZ_OK` leave a handle holding the chunks. -/
@@ -316,9 +368,28 @@ theorem write_reads_back (f : File) (blockSize100k verbosity workFactor : Nat) (
 
 /-! ### Both -/
 
-/-- **Both together.** What `writeAll` and the close write, reading reads: open a file of those
-bytes and read with any sizes until `BZ_STREAM_END`, and the bytes delivered are the chunks in
-order, with nothing left in the buffer or the file. -/
+/-- The one-shot decoder reads what the specification's one-stream reader does. -/
+theorem decompressStream_of_readStream (input : ByteArray) (level : Nat) (bytes : List UInt8)
+    (rest : List Bool)
+    (h : Spec.Format.readStream .upstream (Spec.Format.bits input.data.toList) =
+      .ok ((level, bytes), rest)) :
+    ∃ (out : ByteArray) (used : Nat), decompressStream input = .ok (out, used) ∧
+      out.data.toList = bytes := by
+  have hsim := Bzip2.Proofs.Decompress.Stream.sim_decode input 0
+  rw [Bzip2.Proofs.Decompress.Concat.bits_readerAt_zero, h] at hsim
+  unfold decompressStream
+  cases hd : Decompress.Stream.decode input 0 with
+  | error e => rw [hd] at hsim; exact hsim.elim
+  | ok y =>
+    obtain ⟨out, used⟩ := y
+    rw [hd] at hsim
+    exact ⟨out, used, rfl, hsim.1.1⟩
+
+/-- **Both together.** What `writeAll` and the close write, reading reads: with no allocation to
+fail, a read open of a file of those bytes gives a handle, and reads of any positive sizes, more
+of them than there are bytes, get to `BZ_STREAM_END`, deliver the chunks in order, and leave
+nothing in the buffer or the file. `verbosity'` and `small` are the arguments of the read
+open, in their ranges (`bzlib.c:1103-1108`). -/
 theorem write_then_read (f : File) (blockSize100k verbosity workFactor : Int) (alloc : Alloc)
     (h : Handle) (chunks : List ByteArray) (hnew : f.written = .empty)
     (hopen : (writeOpen (some f) blockSize100k verbosity workFactor alloc).handle = some h)
@@ -329,18 +400,33 @@ theorem write_then_read (f : File) (blockSize100k verbosity workFactor : Int) (a
     (file : File)
     (hfile : (writeThenClose chunks h
       (writeOpen (some f) blockSize100k verbosity workFactor alloc).alloc).file = some file)
-    (verbosity' small : Int) (alloc' a : Alloc) (halloc : alloc'.failIn = none) (r r' : Handle)
-    (lens : List Nat) (out : ByteArray) :
+    (verbosity' small : Nat) (hverb : verbosity' ≤ 4) (hsmall : small ≤ 1) (alloc' : Alloc)
+    (halloc : alloc'.failIn = none) :
     let opened := readOpen (some { data := file.written }) verbosity' small (some .empty) 0 alloc'
-    opened.handle = some r → readUntilEnd lens r opened.alloc = some (out, r', a) →
-      out.data.toList = joined chunks ∧ (readGetUnused (some r') true a).value = some .empty ∧
+    ∃ r, opened.handle = some r ∧ ∀ lens : List Nat, (∀ n ∈ lens, 0 < n) →
+      (joined chunks).length < lens.length →
+      ∃ (out : ByteArray) (r' : Handle) (a : Alloc),
+        readUntilEnd lens r opened.alloc = some (out, r', a) ∧
+        out.data.toList = joined chunks ∧ (readGetUnused (some r') true a).value = some .empty ∧
         r'.file.data = file.written ∧ file.written.data.toList.drop r'.file.pos = [] := by
-  intro opened hr hread
+  intro opened
   obtain ⟨file', hfile', hspec⟩ :=
     ok_accepts f _ _ _ alloc h chunks hnew hopen hwrites hclose
   rw [hfile, Option.some.injEq] at hfile'
   subst hfile'
-  obtain ⟨level, used, unused, hspec', -, hu, hdata, hrest⟩ :=
+  obtain ⟨-, r, hr⟩ := readOpen_succeeds { data := file.written } verbosity' small alloc' hverb
+    hsmall rfl halloc
+  refine ⟨r, hr, fun lens hlens hlen => ?_⟩
+  obtain ⟨bytes, used, hvalid, hbytes⟩ := decompressStream_of_readStream _ _ _ _ hspec
+  have hwhole : file.written.extract 0 file.written.size = file.written := by simp
+  obtain ⟨⟨out, r', a⟩, hread⟩ := read_ends { data := file.written } verbosity' small alloc' r
+    bytes used rfl (Nat.zero_le _) halloc hr (by dsimp only; rw [hwhole]; exact hvalid) lens
+    hlens (by
+      have hsize : bytes.size = (joined chunks).length := by
+        rw [← hbytes, Array.length_toList, ByteArray.size_data]
+      omega)
+  refine ⟨out, r', a, hread, ?_⟩
+  obtain ⟨level, used', unused, hspec', -, hu, hdata, hrest⟩ :=
     read_reads { data := file.written } verbosity' small alloc' a r r' lens out rfl
       (Nat.zero_le _) halloc hr hread
   dsimp only at hspec' hdata hrest

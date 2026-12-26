@@ -15,6 +15,33 @@ namespace Bzip2.Bridge.Fn.BZ2_compressBlock
 open Bzip2.Bridge
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (decode_encode32)
 
+/-- An empty block skips CRC finalisation, the combined CRC update, and
+`BZ2_blockSort` at the entry test (`compress.c:604-616`). -/
+theorem empty_entry_skip {E : Env} {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
+    {m : Mem} {os ob : Obj} {p : Phase} (r : Rep E.glob L s m os ob p)
+    (he : s.rl.block.size = 0) (last : Bits 8) (fuel : Nat) :
+    (lifted E (fuel + 1) L.state.ptr last).run m =
+      (Step.run (step E) fuel (.bb43 L.state.ptr last)).run m := by
+  change (Step.run (step E) (fuel + 1) (.bb L.state.ptr last)).run m = _
+  rw [run_step_succ]
+  have hg : (gep L.state.ptr [108]).run m =
+      .ok (.mem L.state.block (L.state.offset + 108), m) := by
+    apply run_gep r.state r.sroom.live
+    simp [inbounds]
+    have := r.sroom.fits
+    omega
+  have hl : (load 32 (.mem L.state.block (L.state.offset + 108)) 4).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 0), m) := by
+    apply run_load r.state r.sroom.live
+    · omega
+    · have := r.sroom.fits; omega
+    · have := r.sroom.aligned; omega
+    · change decode 32 (readBytes os.bytes (L.state.offset + 108) 4) =
+        some (BitVec.ofNat 32 0)
+      rw [r.nblock, he, decode_encode32]
+  simp only [step, bb, run_bind, hg, hl, bits_simp, Bits.run_branch]
+  rfl
+
 /-- An empty block takes `bb60` directly to the trailer decision, without
 changing memory. The phase is arbitrary because the field is fixed in `Rep`. -/
 theorem empty_payload_skip {E : Env} {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}

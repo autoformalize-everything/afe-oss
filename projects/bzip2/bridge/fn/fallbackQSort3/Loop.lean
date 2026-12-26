@@ -11,12 +11,18 @@ The outer loop of `blocksort.c:109-179`, from its head `bb27`, in the memories
 * `run_after`: from the partition's end `bb154`: the `continue` of `blocksort.c:164`, or the two
   `fvswap`s and the two `fpush`es (`blocksort.c:166-178`), back to `bb27`;
 * `loop`: from `bb27` to the return, by induction on a measure of the stack.
+
+`loop` also follows the Oracle's loop (`qrun`, `Oracle.lean`). The C's stack is the Oracle's with
+empty entries between, since C pushes an empty part (`blocksort.c:169-178`) and the Oracle does not
+(`ostack` drops them); popping one changes neither `fmap` nor `r`.
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackQSort3
 
 open Bzip2.Bridge
-open fallbackSimpleSort (fm Win Out Hyps)
+open Bzip2.Proofs.Compress.Fallback
+open fallbackSimpleSort (fm Win Out Hyps Holds)
+open private simpleSort from Bzip2.Oracle.Compress.FallbackSort
 
 theorem one_toNat32 : (1 : BitVec 32).toNat = 1 := rfl
 
@@ -51,6 +57,60 @@ theorem mu_push2 (S : Nat → Int × Int) (k : Nat) (x y : Int × Int) :
     show (if i = k then x else if i = k + 1 then y else S i) = S i
     rw [if_neg (by omega), if_neg (by omega)])]
   simp [push2]
+
+/-- The range `x` as the Oracle's stack has it: nothing if `x` is empty. -/
+def ent (x : Int × Int) : List (Nat × Nat) := if x.1 ≤ x.2 then [(x.1.toNat, x.2.toNat)] else []
+
+/-- The Oracle's stack for the stack `S 0, ..., S (n - 1)` of the C: the Oracle does not push the
+empty ranges that C pushes (`blocksort.c:169-178`). -/
+def ostack (S : Nat → Int × Int) : Nat → List (Nat × Nat)
+  | 0 => []
+  | n + 1 => ostack S n ++ ent (S n)
+
+theorem ostack_congr (S S' : Nat → Int × Int) :
+    ∀ n, (∀ i < n, S i = S' i) → ostack S n = ostack S' n
+  | 0, _ => rfl
+  | n + 1, h => by
+    simp only [ostack]
+    rw [ostack_congr S S' n (fun i hi => h i (by omega)), h n (by omega)]
+
+theorem ostack_push2 (S : Nat → Int × Int) (k : Nat) (x y : Int × Int) :
+    ostack (push2 S k x y) (k + 2) = ostack S k ++ (ent x ++ ent y) := by
+  simp only [ostack]
+  rw [ostack_congr (push2 S k x y) S k (fun i hi => by
+    show (if i = k then x else if i = k + 1 then y else S i) = S i
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)])]
+  simp [push2]
+
+/-- The part below the pivot, as the Oracle pushes it. -/
+theorem ent_left (lo ltLo unLo : Int) (h0 : 0 ≤ lo) (h1 : lo ≤ ltLo) (h2 : ltLo ≤ unLo) :
+    ent (lo, lo + unLo - ltLo - 1) =
+      (Quick.leftRange lo.toNat unLo.toNat ltLo.toNat).toList := by
+  unfold ent Quick.leftRange
+  dsimp only
+  by_cases h : lo ≤ lo + unLo - ltLo - 1
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
+    simp only [Option.toList_some, List.cons.injEq, Prod.mk.injEq, true_and, and_true]
+    omega
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
+    rfl
+
+/-- The part above the pivot, as the Oracle pushes it. -/
+theorem ent_right (hi unHi gtHi : Int) (h0 : 0 ≤ hi) (h1 : unHi ≤ gtHi) (h2 : gtHi - unHi ≤ hi) :
+    ent (hi - (gtHi - unHi) + 1, hi) = (Quick.rightRange hi.toNat unHi gtHi).toList := by
+  unfold ent Quick.rightRange
+  dsimp only
+  by_cases h : hi - (gtHi - unHi) + 1 ≤ hi
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
+    simp only [Option.toList_some, List.cons.injEq, Prod.mk.injEq, and_true]
+    omega
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
+    rfl
+
+/-- The generator of `blocksort.c:126`, in `UInt32`, is the Oracle's: `32768` divides `2 ^ 32`. -/
+theorem rng_toNat (r : BitVec 32) :
+    ((r * 7621 + 1) % 32768 : BitVec 32).toNat = (r.toNat * 7621 + 1) % 32768 := by
+  simp [BitVec.toNat_umod, BitVec.toNat_add, BitVec.toNat_mul]
 
 /-- The potential that bounds the number of blocks the outer loop runs: the sum of
 `size ^ 2 + 1` over the stack. A pop of a small range takes a term of at least `1` away; a
@@ -205,6 +265,8 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
     (hl : loSt ≤ lo) (hh : hi ≤ hiSt) (hbig : 10 ≤ hi - lo) (bs : Array Byte)
     (hs : bs.size = of.bytes.size) (hw : Win bs loSt hiSt N) :
     ∃ med : BitVec 32, med.toNat < 2 ^ 31 ∧ (∃ j, lo ≤ j ∧ j ≤ hi ∧ EC oe.bytes bs j med) ∧
+      (∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+        Quick.pivotKey p eclass ((r.toNat * 7621 + 1) % 32768) lo.toNat hi.toNat = med.toNat) ∧
       ∀ fuel, (Step.run (step E) (fuel + 6)
           (.bb27 r (BitVec.ofNat 32 (k + 1)) (.mem bf 0) (.mem be 0) (.mem m.size 0)
             (.mem (m.size + 1) 0))).run (fm (stk E m L H) bf of bs) =
@@ -241,7 +303,10 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
   have u2 := run_urem (a := (r * 7621 + 1) % 32768) (b := (3 : BitVec 32))
     (m := fm (stk E m L H) bf of bs) (by decide)
   -- the three choices of the pivot's position
-  have hpos : ∃ p, lo ≤ p ∧ p ≤ hi ∧ ∀ fuel, ∀ (w c : BitVec 32), FW bs p w → w.toNat < N →
+  have hpos : ∃ p, lo ≤ p ∧ p ≤ hi ∧ p.toNat =
+      (if (r.toNat * 7621 + 1) % 32768 % 3 == 0 then lo.toNat
+        else if (r.toNat * 7621 + 1) % 32768 % 3 == 1 then (lo.toNat + hi.toNat) / 2
+        else hi.toNat) ∧ ∀ fuel, ∀ (w c : BitVec 32), FW bs p w → w.toNat < N →
       readBytes oe.bytes (4 * w.toNat) 4 = encode 32 c →
       (Step.run (step E) (fuel + 6)
           (.bb27 r (BitVec.ofNat 32 (k + 1)) (.mem bf 0) (.mem be 0) (.mem m.size 0)
@@ -252,8 +317,12 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
             (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) (((r * 7621 + 1) % 32768 : BitVec 32)) c)).run
           (fm (stk E m L H) bf of bs) := by
     have pre : ∀ fuel, fuel + 6 = fuel + 1 + 1 + 1 + 1 + 1 + 1 := fun _ => rfl
+    have r3 : ((r * 7621 + 1) % 32768 % 3 : BitVec 32).toNat =
+        (r.toNat * 7621 + 1) % 32768 % 3 := by
+      rw [BitVec.toNat_umod, rng_toNat]; rfl
     by_cases e0 : (r * 7621 + 1) % 32768 % 3 = 0
-    · refine ⟨lo, le_refl _, by omega, fun fuel w c hwv hwN hcv => ?_⟩
+    · have n0 : (r.toNat * 7621 + 1) % 32768 % 3 = 0 := by rw [← r3, e0]; rfl
+      refine ⟨lo, le_refl _, by omega, by simp [n0], fun fuel w c hwv hwN hcv => ?_⟩
       have x1 := toInt_sext lo (by omega) (by omega)
       have gf := fallbackSimpleSort.gep_f h' bs hs lo (by omega) (by omega)
       have lf := fallbackSimpleSort.load_f h' bs hs lo (by omega) (by omega) w hwv
@@ -267,7 +336,9 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
         g1, g2, l1, l2, s1, c2, Bool.false_eq_true, mu, ad, u1, u2, Bits.run_switch, e0,
         beq_self_eq_true, x1, gf, lf, x2, ge, le]
     · by_cases e1 : (r * 7621 + 1) % 32768 % 3 = 1
-      · refine ⟨(lo + hi) / 2, by omega, by omega, fun fuel w c hwv hwN hcv => ?_⟩
+      · have n1 : (r.toNat * 7621 + 1) % 32768 % 3 = 1 := by rw [← r3, e1]; rfl
+        refine ⟨(lo + hi) / 2, by omega, by omega, by simp [n1]; omega,
+          fun fuel w c hwv hwN hcv => ?_⟩
         have a1 := run_add_ofInt lo hi (fm (stk E m L H) bf of bs) (by omega) (by omega)
           (by omega) (by omega) (by omega) (by omega)
         have sh := run_ashr (a := BitVec.ofInt 32 (lo + hi)) (b := (1 : BitVec 32))
@@ -286,7 +357,11 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
           run_add_minus_one32 (k + 1) _ (by omega) hk31, Nat.add_sub_cancel, Bits.run_index, ix,
           g1, g2, l1, l2, s1, c2, Bool.false_eq_true, mu, ad, u1, u2, Bits.run_switch, n0, e1,
           beq_self_eq_true, b10, a1, sh, x1, gf, lf, x2, ge, le]
-      · refine ⟨hi, by omega, le_refl _, fun fuel w c hwv hwN hcv => ?_⟩
+      · have n0' : (r.toNat * 7621 + 1) % 32768 % 3 ≠ 0 := by
+          rw [← r3]; exact fun e => e0 (BitVec.eq_of_toNat_eq e)
+        have n1' : (r.toNat * 7621 + 1) % 32768 % 3 ≠ 1 := by
+          rw [← r3]; exact fun e => e1 (BitVec.eq_of_toNat_eq e)
+        refine ⟨hi, by omega, le_refl _, by simp [n0', n1'], fun fuel w c hwv hwN hcv => ?_⟩
         have x1 := toInt_sext hi (by omega) (by omega)
         have gf := fallbackSimpleSort.gep_f h' bs hs hi (by omega) (by omega)
         have lf := fallbackSimpleSort.load_f h' bs hs hi (by omega) (by omega) w hwv
@@ -301,15 +376,20 @@ theorem run_pivot (h : Hyps m bf be of oe hiSt N)
           run_add_minus_one32 (k + 1) _ (by omega) hk31, Nat.add_sub_cancel, Bits.run_index, ix,
           g1, g2, l1, l2, s1, c2, Bool.false_eq_true, mu, ad, u1, u2, Bits.run_switch, n0, n1,
           x1, gf, lf, x2, ge, le]
-  obtain ⟨p, hp0, hp1, hrun⟩ := hpos
+  obtain ⟨p, hp0, hp1, hpp, hrun⟩ := hpos
   obtain ⟨w, c, hwv, hwN, hcv, hc31⟩ := word_at h he hw p (by omega) (by omega)
-  exact ⟨c, hc31, ⟨p, hp0, hp1, w, hwv, hcv⟩, fun fuel => hrun fuel w c hwv hwN hcv⟩
+  refine ⟨c, hc31, ⟨p, hp0, hp1, w, hwv, hcv⟩, fun q eclass hq hke => ?_,
+    fun fuel => hrun fuel w c hwv hwN hcv⟩
+  unfold Quick.pivotKey
+  rw [← hpp]
+  exact hq.key hke (i := p) (by omega) (by omega) (by omega) hwv hwN hcv
 
 /-- `n = fmin (ltLo - lo, unLo - ltLo)` and the start of `fvswap (lo, unLo - n, n)`
 (`blocksort.c:166`, block `bb157`). -/
 theorem run_157 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a46 : Bits 32) (lo hi ltLo unLo gtHi unHi : Int)
     (b0 : 0 ≤ lo) (b1 : lo ≤ ltLo) (b2 : ltLo ≤ unLo) (b3 : unLo < 2 ^ 31) :
-    ∃ n1, 0 ≤ n1 ∧ n1 ≤ ltLo - lo ∧ n1 ≤ unLo - ltLo ∧ ∀ fuel,
+    ∃ n1, 0 ≤ n1 ∧ n1 ≤ ltLo - lo ∧ n1 ≤ unLo - ltLo ∧ n1 = min (ltLo - lo) (unLo - ltLo) ∧
+      ∀ fuel,
       (Step.run (step E) (fuel + 1) (.bb157 fp ep pi pj a33 (BitVec.ofInt 32 lo)
         (BitVec.ofInt 32 hi) a46 (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
         (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 unHi))).run M0 =
@@ -325,12 +405,12 @@ theorem run_157 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a46 : Bits 32) (lo hi ltLo u
   by_cases hc : ltLo - lo < unLo - ltLo
   · have s3 := run_sub_ofInt unLo (ltLo - lo) M0 (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
-    refine ⟨ltLo - lo, by omega, le_refl _, by omega, fun fuel => ?_⟩
+    refine ⟨ltLo - lo, by omega, le_refl _, by omega, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb157, run_bind, bits_simp, s1, s2, c1, decide_eq_true hc,
       Bits.run_select, ↓reduceIte, s3, run_pure]
   · have s3 := run_sub_ofInt unLo (unLo - ltLo) M0 (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
-    refine ⟨unLo - ltLo, by omega, by omega, le_refl _, fun fuel => ?_⟩
+    refine ⟨unLo - ltLo, by omega, by omega, le_refl _, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb157, run_bind, bits_simp, s1, s2, c1, decide_eq_false hc,
       Bits.run_select, Bool.false_eq_true, ↓reduceIte, s3, run_pure]
 
@@ -338,7 +418,8 @@ theorem run_157 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a46 : Bits 32) (lo hi ltLo u
 (`blocksort.c:167`, block `bb184`). -/
 theorem run_184 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a36 a46 : Bits 32) (hi ltLo unLo gtHi unHi : Int)
     (b0 : -1 ≤ unHi) (b1 : unHi ≤ gtHi) (b2 : gtHi ≤ hi) (b3 : hi < 2 ^ 30) :
-    ∃ m1, 0 ≤ m1 ∧ m1 ≤ hi - gtHi ∧ m1 ≤ gtHi - unHi ∧ ∀ fuel,
+    ∃ m1, 0 ≤ m1 ∧ m1 ≤ hi - gtHi ∧ m1 ≤ gtHi - unHi ∧ m1 = min (hi - gtHi) (gtHi - unHi) ∧
+      ∀ fuel,
       (Step.run (step E) (fuel + 1) (.bb184 fp ep pi pj a33 a36
         (BitVec.ofInt 32 hi) a46 (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
         (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 unHi))).run M0 =
@@ -356,14 +437,14 @@ theorem run_184 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a36 a46 : Bits 32) (hi ltLo 
       (by omega) (by omega)
     have a1 := run_add_ofInt (hi - (hi - gtHi)) 1 M0 (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
-    refine ⟨hi - gtHi, by omega, le_refl _, by omega, fun fuel => ?_⟩
+    refine ⟨hi - gtHi, by omega, le_refl _, by omega, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb184, run_bind, bits_simp, s1, s2, c1, decide_eq_true hc,
       Bits.run_select, ↓reduceIte, s3, ofInt_one32, a1, run_pure]
   · have s3 := run_sub_ofInt hi (gtHi - unHi) M0 (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
     have a1 := run_add_ofInt (hi - (gtHi - unHi)) 1 M0 (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega)
-    refine ⟨gtHi - unHi, by omega, by omega, le_refl _, fun fuel => ?_⟩
+    refine ⟨gtHi - unHi, by omega, by omega, le_refl _, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb184, run_bind, bits_simp, s1, s2, c1, decide_eq_false hc,
       Bits.run_select, Bool.false_eq_true, ↓reduceIte, s3, ofInt_one32, a1, run_pure]
 
@@ -506,8 +587,18 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
         (.mem m.size 0) (.mem (m.size + 1) 0))).run (fm (stk E m L H) bf of bs)) ∨
     (ltLo ≤ gtHi ∧ ∃ (j : Nat) (bs' : Array Byte) (x y : Int × Int), bs'.size = of.bytes.size ∧
       Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
-      ((x = (lo, lo + unLo - ltLo - 1) ∧ y = (hi - (gtHi - (unLo - 1)) + 1, hi)) ∨
-        (x = (hi - (gtHi - (unLo - 1)) + 1, hi) ∧ y = (lo, lo + unLo - ltLo - 1))) ∧
+      ((x = (lo, lo + unLo - ltLo - 1) ∧ y = (hi - (gtHi - (unLo - 1)) + 1, hi) ∧
+          hi - (hi - (gtHi - (unLo - 1)) + 1) < lo + unLo - ltLo - 1 - lo) ∨
+        (x = (hi - (gtHi - (unLo - 1)) + 1, hi) ∧ y = (lo, lo + unLo - ltLo - 1) ∧
+          ¬ hi - (hi - (gtHi - (unLo - 1)) + 1) < lo + unLo - ltLo - 1 - lo)) ∧
+      (∀ p, Holds bs loSt hiSt p →
+        Holds bs' loSt hiSt (Partition.swapBlock
+          (Partition.swapBlock p lo.toNat
+            (unLo.toNat - min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat))
+            (min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat)))
+          unLo.toNat
+          (hi.toNat - min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat + 1)
+          (min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat))) ∧
       y.2 - y.1 ≤ x.2 - x.1 ∧ j ≤ 4 * (hi - lo + 1).toNat + 8 ∧
       ∀ fuel, (Step.run (step E) (fuel + j)
         (.bb154 (.mem bf 0) (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
@@ -525,18 +616,18 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     simp only [run_step_succ, step, bb154, run_bind, bits_simp, Bits.run_branch, c,
       decide_eq_true hc, ↓reduceIte, run_pure]
   · refine Or.inr ⟨by omega, ?_⟩
-    obtain ⟨n1, n0, n1a, n1b, hr1⟩ := run_157 (E := E) (fm (stk E m L H) bf of bs) (.mem bf 0)
+    obtain ⟨n1, n0, n1a, n1b, n1m, hr1⟩ := run_157 (E := E) (fm (stk E m L H) bf of bs) (.mem bf 0)
       (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) r' lo hi ltLo unLo gtHi
       (unLo - 1) (by omega) b1 b2 (by omega)
-    obtain ⟨k1, bs1, s1, w1, o1, hkv1, hv1⟩ := vswap1 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+    obtain ⟨k1, bs1, s1, w1, o1, hx1, hkv1, hv1⟩ := vswap1 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
       (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
       (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
       (BitVec.ofInt 32 (unLo - 1)) n1.toNat lo (unLo - n1) n1 bs rfl n0 hl (by omega) (by omega)
       (by omega) hs hw ho
-    obtain ⟨m1, m0, m1a, m1b, hr2⟩ := run_184 (E := E) (fm (stk E m L H) bf of bs1) (.mem bf 0)
+    obtain ⟨m1, m0, m1a, m1b, m1m, hr2⟩ := run_184 (E := E) (fm (stk E m L H) bf of bs1) (.mem bf 0)
       (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo) r'
       hi ltLo unLo gtHi (unLo - 1) (by omega) (by omega) b4 (by omega)
-    obtain ⟨k2, bs2, s2, w2, o2, hkv2, hv2⟩ := vswap2 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+    obtain ⟨k2, bs2, s2, w2, o2, hx2, hkv2, hv2⟩ := vswap2 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
       (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
       (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
       (BitVec.ofInt 32 (unLo - 1)) m1.toNat unLo (hi - m1 + 1) m1 bs1 rfl m0 (by omega) (by omega)
@@ -546,10 +637,29 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       b1 b2 b3 b4 (by omega) hbig
     have hjb : 1 + 1 + k1 + 1 + k2 + 1 + 2 ≤ 4 * (hi - lo + 1).toNat + 8 := by
       clear hr1 hv1 hr2 hv2 hr3; omega
+    have hx : ∀ p, Holds bs loSt hiSt p →
+        Holds bs2 loSt hiSt (Partition.swapBlock
+          (Partition.swapBlock p lo.toNat
+            (unLo.toNat - min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat))
+            (min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat)))
+          unLo.toNat
+          (hi.toNat - min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat + 1)
+          (min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat)) := by
+      intro p hq
+      have e1 : n1.toNat = min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat) := by omega
+      have e2 : (unLo - n1).toNat =
+          unLo.toNat - min (ltLo.toNat - lo.toNat) (unLo.toNat - ltLo.toNat) := by omega
+      have e3 : m1.toNat = min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat := by
+        omega
+      have e4 : (hi - m1 + 1).toNat =
+          hi.toNat - min ((hi.toNat : Int) - gtHi).toNat (gtHi - (unLo - 1)).toNat + 1 := by
+        omega
+      have := hx2 _ (hx1 p hq)
+      rwa [e1, e2, e3, e4] at this
     by_cases hd : hi - (hi - (gtHi - (unLo - 1)) + 1) < lo + unLo - ltLo - 1 - lo
     · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (lo, lo + unLo - ltLo - 1),
-        (hi - (gtHi - (unLo - 1)) + 1, hi), s2, w2, o2, Or.inl ⟨rfl, rfl⟩, by simp only; omega,
-        hjb, fun fuel => ?_⟩
+        (hi - (gtHi - (unLo - 1)) + 1, hi), s2, w2, o2, Or.inl ⟨rfl, rfl, hd⟩, hx,
+        by simp only; omega, hjb, fun fuel => ?_⟩
       rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
         run_step_succ]
       simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
@@ -557,8 +667,8 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       rw [hr1, hv1, hr2, hv2, hr3, ite_cond_eq_true _ _ (eq_true hd)]
       exact run_222 h k hk L H bs2 _ _ r' lo hi _ _ fuel
     · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (hi - (gtHi - (unLo - 1)) + 1, hi),
-        (lo, lo + unLo - ltLo - 1), s2, w2, o2, Or.inr ⟨rfl, rfl⟩, by simp only; omega,
-        hjb, fun fuel => ?_⟩
+        (lo, lo + unLo - ltLo - 1), s2, w2, o2, Or.inr ⟨rfl, rfl, hd⟩, hx,
+        by simp only; omega, hjb, fun fuel => ?_⟩
       rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
         run_step_succ]
       simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
@@ -580,6 +690,8 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
       (r : BitVec 32), mu S n = μ → Inv loSt hiSt L H S n → bs.size = of.bytes.size →
       Win bs loSt hiSt N → Out of.bytes bs loSt hiSt →
       ∃ k L' H' bs', bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+        (∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+          Holds bs' loSt hiSt (qrun eclass (p, (ostack S n).toArray, r.toNat)).1) ∧
         k ≤ 8 * phi S n + 2 ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb27 r (BitVec.ofNat 32 n) (.mem bf 0) (.mem be 0)
           (.mem m.size 0) (.mem (m.size + 1) 0))).run (fm (stk E m L H) bf of bs) =
@@ -592,7 +704,12 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
   intro n S L H bs r hμ hI hs hw ho
   cases n with
   | zero =>
-    refine ⟨2, L, H, bs, hs, hw, ho, by omega, fun fuel => ?_⟩
+    have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+        Holds bs loSt hiSt (qrun eclass (p, (ostack S 0).toArray, r.toNat)).1 := by
+      intro p eclass hq _
+      rw [show (ostack S 0).toArray = #[] from rfl, qrun_nil]
+      exact hq
+    refine ⟨2, L, H, bs, hs, hw, ho, hx, by omega, fun fuel => ?_⟩
     rw [show BitVec.ofNat 32 0 = (0 : BitVec 32) from rfl]
     exact run_empty E _ _ _ _ r _ fuel
   | succ k =>
@@ -626,44 +743,91 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
         simp only [decide_eq_true_eq]
         rw [show (10 : BitVec 32).toInt = 10 from rfl]
         omega
-      obtain ⟨bs2, s2, w2, o2, -, -, hcall⟩ := hspec (fm (stk E m L H) bf of bs) bf be
+      obtain ⟨bs2, s2, w2, o2, hempty, hexact, hcall⟩ := hspec (fm (stk E m L H) bf of bs) bf be
         { of with bytes := bs } oe lo hi N (fm_room h hsr L H bs hs) (fm_hyps h L H bs hs hi hh)
         (by omega) hle (by omega) (win_sub hw hl hh)
       rw [fm_fm] at hcall
       obtain ⟨w3, o3⟩ := win_join (bs0 := of.bytes) (by rw [hs]; exact hsz) h0 hl hh hw ho w2 o2
-      obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs2 r rfl
-        hI.pop (s2.trans hs) w3 o3
-      refine ⟨4 + kI, L', H', bs', r1, r2, r3, by rw [hφ]; omega, fun fuel => ?_⟩
+      obtain ⟨kI, L', H', bs', r1, r2, r3, rx, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs2 r
+        rfl hI.pop (s2.trans hs) w3 o3
+      have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+          Holds bs' loSt hiSt (qrun eclass (p, (ostack S (k + 1)).toArray, r.toNat)).1 := by
+        intro p eclass hq hke
+        simp only [ostack, hx, ent]
+        by_cases hlh : lo ≤ hi
+        · rw [ite_eq_left hlh, qrun_small _ _ _ _ _ _ (by omega)]
+          refine rx _ eclass ?_ hke
+          have hpsz := hq.1
+          obtain ⟨hsz', -, hframe, -⟩ :=
+            Bzip2.Proofs.Compress.Fallback.Insertion.simpleSort_spec p eclass lo.toNat hi.toNat
+              (by omega)
+          exact holds_join hq o2
+            (hexact (by omega) p eclass (Holds_sub hq hl hh) hke) (by omega) hsz'
+            (fun x hx => hframe x (by omega))
+        · rw [ite_eq_right hlh, List.append_nil]
+          have e : bs2 = bs := hempty (by omega)
+          exact rx p eclass (e ▸ hq) hke
+      refine ⟨4 + kI, L', H', bs', r1, r2, r3, hx, by rw [hφ]; omega, fun fuel => ?_⟩
       rw [show fuel + (4 + kI) = fuel + kI + 4 by omega,
         run_pop_small E _ _ _ _ _ _ L H _ (fm_lo hb L H bs) (fm_hi hb L H bs) r k (by omega) _ _
           hL hH hsub hlt, hcall]
       exact hrun fuel
     · -- a large range: the pivot, the partition, and what follows
-      obtain ⟨med, hmed, ⟨j, hj0, hj1, hj⟩, hr1⟩ := run_pivot h he loSt h0 h30 r k (by omega) L H
-        lo hi hL hH hl hh (by omega) bs hs hw
-      obtain ⟨k2, ltLo, unLo, gtHi, bs1, p1, p2, p3, p4, p5, p6, p7, p8, hk2, hr2⟩ :=
+      obtain ⟨med, hmed, ⟨j, hj0, hj1, hj⟩, hpiv, hr1⟩ := run_pivot h he loSt h0 h30 r k
+        (by omega) L H lo hi hL hH hl hh (by omega) bs hs hw
+      obtain ⟨k2, ltLo, unLo, gtHi, bs1, p1, p2, p3, p4, p5, p6, p7, p8, hpart, hk2, hr2⟩ :=
         part (E := E) (stk_hyps h E L H) he loSt lo hi h0 hl hh h30 med hmed (.mem bf 0)
           (.mem be 0) rfl rfl (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
           (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) ((r * 7621 + 1) % 32768 : BitVec 32) _ lo lo
           hi hi bs rfl le_rfl le_rfl (by omega) le_rfl le_rfl hs hw ho
           (Or.inr (Or.inr ⟨j, hj0, hj1, hj⟩))
+      have hlh : lo ≤ hi := by omega
+      have horacle : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+          ∃ q, Holds bs1 loSt hiSt q ∧
+            qrun eclass (p, (ostack S (k + 1)).toArray, r.toNat) =
+              match (Quick.afterPartition q lo.toNat hi.toNat (ostack S k).toArray
+                  ((r.toNat * 7621 + 1) % 32768) unLo.toNat ltLo.toNat (unLo - 1) gtHi).run with
+                | .done s' => s'
+                | .yield s' => qrun eclass s' := by
+        intro p eclass hq hke
+        obtain ⟨q, e, hq1⟩ := hpart p eclass hq hke
+        refine ⟨q, hq1, ?_⟩
+        rw [show ostack S (k + 1) = ostack S k ++ [(lo.toNat, hi.toNat)] by
+          simp only [ostack, hx, ent, ite_eq_left hlh]]
+        refine qrun_large _ _ _ _ _ _ (by omega) ?_
+        rw [hpiv p eclass hq hke, partition_eq, show (hi.toNat : Int) = hi by omega]
+        exact e
       rcases run_after h loSt h0 h30 ((r * 7621 + 1) % 32768) k (by omega) L H lo hi ltLo unLo
           gtHi hl hh (by omega) p1 p2 p3 p4 bs1 p6 p7 p8 with
-        ⟨hc, hr3⟩ | ⟨hc, j3, bs2, x, y, s2, w2, o2, hxy, hsxy, hj3, hr3⟩
+        ⟨hc, hr3⟩ | ⟨hc, j3, bs2, x, y, s2, w2, o2, hxy, hexact, hsxy, hj3, hr3⟩
       · -- `gtHi < ltLo`: `continue` (`blocksort.c:164`)
-        obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs1 _ rfl
-          hI.pop p6 p7 p8
+        obtain ⟨kI, L', H', bs', r1, r2, r3, rx, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs1 _
+          rfl hI.pop p6 p7 p8
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            Holds bs' loSt hiSt (qrun eclass (p, (ostack S (k + 1)).toArray, r.toNat)).1 := by
+          intro p eclass hq hke
+          obtain ⟨q, hq1, e⟩ := horacle p eclass hq hke
+          have ha : Quick.afterPartition q lo.toNat hi.toNat (ostack S k).toArray
+              ((r.toNat * 7621 + 1) % 32768) unLo.toNat ltLo.toNat (unLo - 1) gtHi =
+              pure (ForInStep.yield (q, (ostack S k).toArray,
+                (r.toNat * 7621 + 1) % 32768)) := by
+            unfold Quick.afterPartition
+            rw [ite_eq_left (by omega)]
+          have hrest := rx q eclass hq1 hke
+          rw [rng_toNat] at hrest
+          rw [e, ha]
+          exact hrest
         have hs11 : 11 ≤ (sz (lo, hi)).toNat := by simp only [sz]; omega
         have hk2' : k2 ≤ 6 * (sz (lo, hi)).toNat + 12 := by
           rw [show (sz (lo, hi)).toNat = (hi + 1 - lo).toNat by simp only [sz]; omega]; exact hk2
-        refine ⟨6 + k2 + 1 + kI, L', H', bs', r1, r2, r3,
+        refine ⟨6 + k2 + 1 + kI, L', H', bs', r1, r2, r3, hx,
           by rw [hφ]; exact cont_bound _ _ _ _ hs11 hk2' hkI, fun fuel => ?_⟩
         rw [show fuel + (6 + k2 + 1 + kI) = fuel + kI + 1 + k2 + 6 by omega, hr1, hr2, hr3]
         exact hrun fuel
       · -- two pushes (`blocksort.c:172-178`)
         have hR : (lo ≤ x.1 ∧ x.1 ≤ x.2 + 1 ∧ x.2 ≤ hi) ∧ (lo ≤ y.1 ∧ y.1 ≤ y.2 + 1 ∧ y.2 ≤ hi) ∧
             sz x + sz y + 1 ≤ sz (lo, hi) ∧ 0 ≤ sz y ∧ sz y ≤ sz x := by
-          rcases hxy with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp only [sz] at hsxy ⊢ <;> omega
+          rcases hxy with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> simp only [sz] at hsxy ⊢ <;> omega
         obtain ⟨⟨hx0, hx1, hx2⟩, ⟨hy0, hy1, hy2⟩, hsum, hy, hyx⟩ := hR
         have ht : (0 : Int) < 2 ^ k := by positivity
         have hdx : (2 : Int) ^ k * sz x ≤ hiSt - loSt + 1 :=
@@ -686,16 +850,31 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
           have := pow_add_lt (sz x).toNat (sz y).toNat (sz (lo, hi)).toNat (by omega)
             (by simp only [sz]; omega)
           omega
-        obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih _ hμ2 (k + 2) (push2 S k x y) _ _
+        obtain ⟨kI, L', H', bs', r1, r2, r3, rx, hkI, hrun⟩ := ih _ hμ2 (k + 2) (push2 S k x y) _ _
           bs2 _ rfl (hI.push x y hlen (by omega) hx1 (by omega) (by omega) hy1 (by omega) hdx hdy)
           s2 w2 o2
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            Holds bs' loSt hiSt (qrun eclass (p, (ostack S (k + 1)).toArray, r.toNat)).1 := by
+          intro p eclass hq hke
+          obtain ⟨q, hq1, e⟩ := horacle p eclass hq hke
+          have hrest := rx _ eclass (hexact q hq1) hke
+          rw [ostack_push2, rng_toNat] at hrest
+          have hbelow := ent_left lo ltLo unLo (by omega) p1 p2
+          have habove := ent_right hi (unLo - 1) gtHi (by omega) (by omega) (by omega)
+          rw [e, afterPartition_push _ _ _ _ _ _ _ _ _ (by omega)]
+          show Holds bs' loSt hiSt (qrun eclass (_, _, _)).1
+          rcases hxy with ⟨rfl, rfl, hd⟩ | ⟨rfl, rfl, hd⟩
+          · rw [ite_eq_left (by omega), ← hbelow, ← habove]
+            exact hrest
+          · rw [ite_eq_right (by omega), ← hbelow, ← habove]
+            exact hrest
         rw [phi_push2] at hkI
         have hs11 : 11 ≤ (sz (lo, hi)).toNat := by simp only [sz]; omega
         have hk2' : k2 ≤ 6 * (sz (lo, hi)).toNat + 12 := by
           rw [show (sz (lo, hi)).toNat = (hi + 1 - lo).toNat by simp only [sz]; omega]; exact hk2
         have hj3' : j3 ≤ 4 * (sz (lo, hi)).toNat + 8 := by
           rw [show (sz (lo, hi)).toNat = (hi - lo + 1).toNat by simp only [sz]]; exact hj3
-        refine ⟨6 + k2 + j3 + kI, L', H', bs', r1, r2, r3,
+        refine ⟨6 + k2 + j3 + kI, L', H', bs', r1, r2, r3, hx,
           by rw [hφ]; exact push_bound _ _ _ _ _ _ _ hs11 (by omega) hk2' hj3' hkI,
           fun fuel => ?_⟩
         rw [show fuel + (6 + k2 + j3 + kI) = fuel + kI + j3 + k2 + 6 by omega, hr1, hr2, hr3]

@@ -25,7 +25,7 @@ terminates = true
 blocked = """
 L2 needs that fmap[0 .. nblock - 1] ends as Bzip2.Oracle.Compress.FallbackSort.sort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:105) of the block. No toolchain feature is known to be missing; proofs are.
 
-(1) fallbackQSort3 at L2. Its Spec says that the words of fmap[l..r] stay below N and that no other byte of fmap changes, not which words they are. Nothing about the order in fmap, nor that it stays a permutation, follows from it. The Oracle reproduces the C's order of equal rotations, so a Spec that says "sorted permutation" would not be enough for a block with equal rotations: the words must be the Oracle's quickSort's. That proof is in turn stopped by fallbackSimpleSort, whose Spec is as weak (results/fallbackQSort3.toml, blocked) and whose directory this task may not change.
+(1) The words fallbackQSort3 leaves, through this function's loops. fallbackQSort3.Spec says they are those of the Oracle's quickSort on the arrays that the memory holds, a permutation of the old ones (results/fallbackQSort3.toml, L3). call_qsort (fn/fallbackSort/Loop.lean) does not use that yet: it keeps only that every word of fmap is defined and below nblock.
 
 (2) The exact values through this function's own loops. The loop lemmas carry only that words are defined and below nblock (Def) and four facts about the bits of bhtab (Good). L2 needs the values: fmap after the radix sort as the Oracle's (run_radix has it, fmap[pos i] = i), the bits of bhtab as the Oracle's Bool array of bucket heads (Marks already holds each bit's value), the words of eclass after each pass of blocksort.c:267-271, and that the buckets the scans find are the Oracle's.
 
@@ -47,10 +47,9 @@ The proof, by file:
 - Proof.lean: fallbackSort_run and fallbackSort_safe. Spec.lean: Spec, what a caller may assume, and entry_spec.
 - Stack.lean: fallbackSort_stack. Example.lean: runs with the lifted callees on blocks of 0, 6, 32, 40 and 64 bytes return the Oracle's order and the block (#guard, single runs), the preconditions hold of one of them (pre), and 2912 is tight.
 
-uses stays empty because it is an L3 field, and fallbackQSort3 is at L1 with an Oracle function (trial/oracle-map.tsv), so it does not qualify for L3.
+uses stays empty because it is an L3 field, and fallbackSort is at L1.
 
 Follow-ups, outside this task's files:
 (1) Shared library (bridge/Bzip2/Bridge/Proofs/): Bits.lean's lemmas on partly defined words, State.lean's get?_set!, stackUse_set! and Reach, killStack_get? (Loop.lean), and run_mul_ofNat32, run_sdiv32, run_sub_ofNat32 and sle_ofNat32. Mem.lean's fs lemmas duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean's.
 (2) Linking: a Linked/fallbackSort.lean can be built from entry_spec and fallbackQSort3's linked_spec, once that exists.
-(3) fallbackSimpleSort at L2 is the first step to L2 here.
 """

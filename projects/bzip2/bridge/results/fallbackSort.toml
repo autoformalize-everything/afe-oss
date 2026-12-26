@@ -1,8 +1,19 @@
 function = "fallbackSort"
 level = "L0"
-theorems = []
+stack = 2912
+theorems = ["Bzip2.Bridge.Fn.fallbackSort.fallbackSort_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "The stack theorem assumes StackRoom E m 2912. The local ftab and ftabCopy arrays (blocksort.c:218-219) each reserve 1040 bytes; fallbackQSort3 (called at blocksort.c:297) needs 832 more bytes.",
+  "The stack theorem assumes E.CallsFit [(\"fprintf\", 0), (\"fallbackQSort3\", 832), (\"BZ2_bz__AssertH__fail\", 0)] for every input, including inputs that cause undefined behaviour. It makes no assumptions about memory contents or the function's arguments.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:211-329: 62 blocks, bridge/fn/fallbackSort/Lifted.lean."
+terminates = false
+blocked = """
+L1 still needs invariants for the radix counts and bucket headers, the doubling loop, and reconstruction (blocksort.c:224-328), to show that every access is in bounds and the function returns. At blocksort.c:297 it also needs a callable specification for fallbackQSort3: that function's L1 proof is about its lifted run with an input-dependent existential fuel bound, but it has no Spec.lean or entry_spec, so it cannot yet discharge a general E.call hypothesis. No toolchain feature is known to be missing.
+"""
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:211-329: 62 blocks, bridge/fn/fallbackSort/Lifted.lean.
+Stack.lean proves fallbackSort_stack for the whole lifted entry: with 2912 bytes free and the stated call bounds, no run stops with Stop.stack, and any run that returns restores the caller's live stack and total stack use. This holds for every input and fuel; it does not show absence of other undefined behaviour or termination, so the level remains L0. The proof composes a 2080-byte entry allocation with an 832-byte post-entry call bound across all 62 blocks.
+The next attempt can use this bound in an L1 safety proof and should establish a callable fallbackQSort3 contract with a uniform fuel bound before proving the call at blocksort.c:297.
+"""

@@ -10,7 +10,7 @@ theorems = [
 oracle = ""
 preconditions = [
   "fallbackQSort3_safe, fallbackQSort3_run (fn/fallbackQSort3/Safe.lean) and Spec (fn/fallbackQSort3/Spec.lean, proved of entry by entry_spec) assume StackRoom E m 832: room for the two stack arrays stackLo and stackHi (blocksort.c:101-102; two alloca E 400, Mem.reserve 400 = 416 bytes each).",
-  "About the callee fallbackSimpleSort: exactly fallbackSimpleSort.Spec E (E.call \"fallbackSimpleSort\") (fn/fallbackSimpleSort/Spec.lean), which that function's task proves of its lifted entry (fallbackSimpleSort.entry_spec, results/fallbackSimpleSort.toml, L1). The proof meets the Spec's preconditions at every call (blocksort.c:115): StackRoom E M 0 (fm_room), Hyps for the popped range (fm_hyps), 0 <= lo <= hi + 1, hi + 4 < 2^31, and Win on [lo, hi] (win_sub). Nothing is assumed about BZ2_bz__AssertH__fail: the proof shows it is never called (sp <= 28 < 99 at blocksort.c:111, Inv.len).",
+  "About the callee fallbackSimpleSort: exactly fallbackSimpleSort.Spec E (E.call \"fallbackSimpleSort\") (fn/fallbackSimpleSort/Spec.lean), which that function's task proves of its lifted entry (fallbackSimpleSort.entry_spec, results/fallbackSimpleSort.toml, L3). The proof meets the Spec's preconditions at every call (blocksort.c:115): StackRoom E M 0 (fm_room), Hyps for the popped range (fm_hyps), 0 <= lo <= hi + 1, hi + 4 < 2^31, and Win on [lo, hi] (win_sub). Nothing is assumed about BZ2_bz__AssertH__fail: the proof shows it is never called (sp <= 28 < 99 at blocksort.c:111, Inv.len).",
   "fmap is .mem bf 0 and eclass is .mem be 0, with fallbackSimpleSort.Hyps m bf be of oe hiSt N: fmap's object of is live and writable with room for words 0 .. hiSt; eclass's object oe is a different live object whose words 0 .. N - 1 are defined, N <= 2^31. In the library these are s->arr1 and s->arr2 (blocksort.c:1045, 1079; bzlib.c:177-178), passed on by fallbackSort (blocksort.c:297) with hiSt = r < nblock.",
   "fallbackSimpleSort.Win of.bytes loSt hiSt N: fmap[loSt .. hiSt] hold defined values below N. fallbackSort's fmap holds the indices 0 .. nblock - 1 (fmap[k] = i, blocksort.c:236-241).",
   "Every eclass word eclass[x], x < N, is below 2^31. fallbackSort stores eclass[k] = j with j < nblock (blocksort.c:267-271). Without it the sub nsw of (Int32)eclass[fmap[unLo]] - (Int32)med (blocksort.c:138, 149) could overflow.",
@@ -21,13 +21,11 @@ preconditions = [
 uses = []
 terminates = true
 blocked = """
-L2 needs the refinement of the Oracle's quickSort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:45; its loop decomposition is quick_eq, proofs/Bzip2/Proofs/Compress/Fallback/Quick.lean:302). No toolchain feature is missing; three proofs are.
+L2 needs the refinement of the Oracle's quickSort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:45; its loop decomposition is quick_eq, proofs/Bzip2/Proofs/Compress/Fallback/Quick.lean:302). The small-pop case can now use fallbackSimpleSort.Spec for the exact Oracle words and for unchanged bytes on empty ranges.
 
-(1) fallbackSimpleSort at L2. Its Spec says only that the words of fmap[lo..hi] stay below N, not which words they are, so no statement about fmap's final contents can be derived from it. The Oracle runs its own simpleSort at every small pop.
+(1) The exact words through the partition. Part.lean and Loop.lean carry only Win (every word of [loSt, hiSt] below N), Out (no other byte changes) and the pivot facts Piv and EC. A simulation must carry fmap[loSt..hiSt] as the Oracle's Array Nat, with swp as its swap, through scanLo, scanHi, part, vswap1 and vswap2. It must also relate the stacks. C pushes empty ranges (n = lo - 1 or m = hi + 1, blocksort.c:169-177), pops them later and calls fallbackSimpleSort on them. The Oracle never pushes them (FallbackSort.lean:94-101). So C's stack is the Oracle's with empty entries interleaved, and an empty pop must be shown to leave fmap unchanged.
 
-(2) The exact words through the partition. Part.lean and Loop.lean carry only Win (every word of [loSt, hiSt] below N), Out (no other byte changes) and the pivot facts Piv and EC. A simulation must carry fmap[loSt..hiSt] as the Oracle's Array Nat, with swp as its swap, through scanLo, scanHi, part, vswap1 and vswap2. It must also relate the stacks. C pushes empty ranges (n = lo - 1 or m = hi + 1, blocksort.c:169-177), pops them later and calls fallbackSimpleSort on them. The Oracle never pushes them (FallbackSort.lean:94-101). So C's stack is the Oracle's with empty entries interleaved, and an empty pop must be shown to leave fmap unchanged.
-
-(3) Spec.lean and entry_spec exist (with the uniform fuel bound fuelBound), but Spec only carries the L1 postcondition (Win and Out); an L2 Spec must give fmap's final words as the Oracle's.
+(2) Spec.lean and entry_spec exist (with the uniform fuel bound fuelBound), but Spec only carries the L1 postcondition (Win and Out); an L2 Spec must give fmap's final words as the Oracle's.
 """
 notes = """
 Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:92-180: 37 blocks, bridge/fn/fallbackQSort3/Lifted.lean.
@@ -44,7 +42,7 @@ The proof, by file:
 - Stack.lean proves fallbackQSort3_stack (832 bytes). The entry block grows the stack by the two arrays, every other block is neutral under the CallsFit hypothesis, and frame gives the 832 bytes back. Example.lean shows that 832 is tight on a run with eleven equal keys.
 - Mem.lean models the two stack arrays as word functions Nat -> Option Nat (stk E m L H). Its lemmas are copied from fn/BZ2_hbMakeCodeLengths/Mem.lean.
 
-The only callee hypothesis is fallbackSimpleSort.Spec. uses stays empty because that is an L3 field, and fallbackSimpleSort is at L1 with an Oracle function (trial/oracle-map.tsv:20), so it does not qualify for L3.
+The only callee hypothesis is fallbackSimpleSort.Spec. The L1 proof uses its size, Win and Out guarantees.
 
 Follow-ups, outside this task's files:
 (1) Shared library: move the stack-array lemmas of Mem.lean, which duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean, into bridge/Bzip2/Bridge/Proofs/.

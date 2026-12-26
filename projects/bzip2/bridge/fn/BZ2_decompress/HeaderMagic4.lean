@@ -458,15 +458,19 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
     intro s' a b c
     exact ⟨rfl, fun h => absurd h (by simp [a]), fun h => absurd h (by simp [b]),
       fun h => absurd h (by simp [c])⟩
+  have noBlocks : ∀ (s' : PState) (m' : Mem), s'.hasTt = false → s'.hasLl16 = false →
+      s'.hasLl4 = false → Shape s' ∧ Blocks L s' m' := fun s' m' a b c =>
+    ⟨⟨by simp [a, b, c], by simp [a]⟩, Blocks.none ⟨a, b, c⟩⟩
   by_cases ready : 8 ≤ f.bsLive
   case neg =>
     obtain ⟨k, hk, m', run, F, P⟩ := magic4_needInput E L g x s m hinv hrep (by
       show f.bsLive < 8
       omega)
     refine ⟨k, by omega, exitBlock L x 0, m', run,
-      (F.mono fun _ _ => Or.inl).growing, L, ?_, P⟩
-    rw [harm, ite_eq_right ready]
-    exact noWork f ftt f16 f4
+      (F.mono fun _ _ => Or.inl).growing, L, ?_, ?_, P⟩
+    all_goals rw [harm, ite_eq_right ready]
+    · exact noWork f ftt f16 f4
+    · exact noBlocks f _ ftt f16 f4
   obtain ⟨k, hk, m', F0, hc, hr, hi, hst, run⟩ := magic4_bits_frame E L g x s m hinv hrep
   -- the taking block and the first range check
   have hbl : f.bsLive < 32 := hi.bsLive
@@ -536,7 +540,8 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
     refine ⟨k + n, by omega, exitBlock L x (BitVec.ofInt 32 (-5)), mm, fun fuel => ?_, ?_⟩
     · rw [show fuel + (k + n) = fuel + n + k by omega, run, ite_eq_left ready, go]
     · rw [res]
-      exact ⟨(F.mono (BeforeAlloc_reach L s)).growing, L, noWork _ ftt f16 f4, x, rfl,
+      exact ⟨(F.mono (BeforeAlloc_reach L s)).growing, L, noWork _ ftt f16 f4,
+        noBlocks _ _ ftt f16 f4, x, rfl,
         fail⟩
   by_cases low : u.toNat < 49
   · refine badPost mA 1 (by omega) FA failA (Or.inl low) fun fuel => ?_
@@ -700,6 +705,14 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
       simp only [L', hd, Option.elim_some]
       exact placed d hd
+    have blocks : Shape s' ∧ Blocks L' s' md := by
+      have e16 : s'.hasLl16 = false := f16
+      have e4 : s'.hasLl4 = false := f4
+      refine ⟨⟨fun _ => lvlo, fun _ => ⟨e16, e4⟩⟩, fun h => ?_, by simp [e16], by simp [e4],
+        by simp [e4]⟩
+      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
+      simp only [L', hd, Option.elim_some]
+      exact (ha.ownedRegion hd).preserves (pput r.memory 3152 r.ptr (by omega) (by omega)).obj
     have four : ∀ fuel, (Step.run (step E) (fuel + 4) (magic4_takeBlock L x)).run m' =
         (Step.run (step E) fuel (if r.target.isSome then labelBlock L x .blkhdr1
           else exitBlock L x (BitVec.ofInt 32 (-3)))).run md := by
@@ -713,7 +726,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
     refine ⟨((FB.mono (BeforeAlloc_reach L s)).growing).trans
       (((ha.frame.mono fun _ _ h => Or.inr h)).trans
         ((pput r.memory 3152 r.ptr (by omega) (by omega)).mono (MagicW_reach L s)).growing),
-      L', work, ?_⟩
+      L', work, blocks, ?_⟩
     cases ht : r.target with
     | none =>
       have has : s'.hasTt = false := by simp [s', ht]
@@ -909,6 +922,20 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
         simp only [L', hd, Option.elim_some]
         exact placed2 d hd
+    have blocks : Shape s' ∧ Blocks L' s' m₃ := by
+      have et : s'.hasTt = false := ftt
+      refine ⟨⟨fun _ => lvlo, by simp [et]⟩, by simp [et], fun h => ?_, fun h => ?_,
+        fun h h' => ?_⟩
+      · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
+        simp only [L', hd, Option.elim_some]
+        exact (((ha.ownedRegion hd).preserves P2.obj).preserves hb.frame.obj).preserves P3.obj
+      · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
+        simp only [L', hd, Option.elim_some]
+        exact (hb.ownedRegion hd).preserves P3.obj
+      · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h
+        obtain ⟨d', hd'⟩ := Option.isSome_iff_exists.mp h'
+        simp only [L', hd, hd', Option.elim_some]
+        exact disj d d' hd hd'
     have total : GrowingFrame (Reach L s) m m₃ :=
       ((((FB.mono (BeforeAlloc_reach L s)).growing.trans
         (ha.frame.mono fun _ _ h => Or.inr h)).trans
@@ -941,7 +968,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       · rw [show fuel + (k + 4) = fuel + 4 + k by omega, run, ite_eq_left ready, four, h1]
         rfl
       · rw [res, h1]
-        exact ⟨total, L', work, x, rfl, fail⟩
+        exact ⟨total, L', work, blocks, x, rfl, fail⟩
     | some e₁ =>
       have five : ∀ fuel, (Step.run (step E) (fuel + 5) (magic4_takeBlock L x)).run m' =
           (Step.run (step E) fuel (if r₂.target.isSome then labelBlock L x .blkhdr1
@@ -953,7 +980,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
       refine ⟨k + 5, by omega, _, m₃, fun fuel => by
         rw [show fuel + (k + 5) = fuel + 5 + k by omega, run, ite_eq_left ready, five], ?_⟩
       rw [res, h1]
-      refine ⟨total, L', work, ?_⟩
+      refine ⟨total, L', work, blocks, ?_⟩
       cases h2 : r₂.target with
       | none => exact ⟨x, rfl, fail⟩
       | some e₂ =>

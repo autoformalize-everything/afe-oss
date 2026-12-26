@@ -62,7 +62,7 @@ theorem Moved.trans {L L1 L2 : Layout} {p p1 p2 : PState} {m m1 : Mem} (h : Move
     (k : Moved L1 L2 p1 p2 m1) (size : m.size ≤ m1.size) : Moved L L2 p p2 m := by
   refine ⟨k.layout.trans (congrArg (fun X : Layout =>
     { X with pb := L2.pb, tb := L2.tb, t := L2.t, lb := L2.lb, l := L2.l }) h.layout),
-    fun b j old w => ?_⟩
+    fun b j old w => ?_, fun x => k.shape (h.shape x)⟩
   rcases k.arrays b j (Nat.lt_of_lt_of_le old size) w with w | w
   · exact h.arrays b j old w
   · rw [h.heap] at w

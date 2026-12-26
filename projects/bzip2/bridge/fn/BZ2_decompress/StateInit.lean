@@ -248,11 +248,12 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
     (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
-    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop) (L : Layout) (hL : L =
+    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop)
+    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop) (L : Layout) (hL : L =
       { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
         inputStart := pos, initialNext := slotBytes m s.block s.offset,
         pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
-        allocName := c.allocName, context := c.context, heap })
+        allocName := c.allocName, context := c.context, heap, owns })
     (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
     (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
@@ -405,16 +406,17 @@ theorem between_initialized_combinedCRC (m0 m : Mem) (s d : Address) (v : BitVec
     (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
     (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
     (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
-    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop) (L : Layout) (hL : L =
+    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop)
+    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop) (L : Layout) (hL : L =
       { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
         inputStart := pos, initialNext := slotBytes m s.block s.offset,
         pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
-        allocName := c.allocName, context := c.context, heap })
+        allocName := c.allocName, context := c.context, heap, owns })
     (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
     (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
     At m d.block (d.offset + 3188) (encode 32 (0 : BitVec 32)) := by
   exact (between_initialized m0 m s d v small hs hd hsd hm inp ib io pos inEnd x
-    h1 h2 h3 availIn a c heap L hL allocator nextIn input).1.2
+    h1 h2 h3 availIn a c heap owns L hL allocator nextIn input).1.2
 
 end Bzip2.Bridge.Fn.BZ2_decompress

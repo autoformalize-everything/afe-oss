@@ -1,5 +1,4 @@
 import fn.BZ2_bzDecompress.Call
-import fn.BZ2_decompress.OwnedBlocks
 
 /-!
 # What a caller may assume of `BZ2_bzDecompress`
@@ -20,6 +19,14 @@ says what `E.call "BZ2_bzDecompress"` must do, with 16 bytes of stack room:
   * the Oracle's allocator: the live allocations went up by the block arrays that the call made;
   * the memory for the next call (`Handle`), and in every case, errors included, what
     `BZ2_bzDecompressEnd` reads (`Closeable`; `CallPost.closePre` gives its `ClosePre`);
+  * the block arrays, in every case, errors and a failed allocation included, as something that can
+    be freed (`Closeable.blocks`, `bzlib.c:870-874`): each array present is a region of a live,
+    writable object that meets what the caller's allocator says of the objects it returns
+    (`L.owns`), and `ll16` and `ll4` share no byte. `Handle` has the same before a call, where the
+    call before it (or `handle_initialized`, without arrays) gives it. With `owns` true of
+    everything, as an arena may have it, that is no more than `Base` says (`blocks_of_arrays`);
+    with an allocator like `malloc`, the arrays are bases of heap objects, all different
+    (`HeapArrays.lean`);
   * that nothing else changed, the stream's `bzalloc`, `bzfree` and `opaque` among it.
 
 **After an error** (`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, `BZ_MEM_ERROR`, when the Oracle's next
@@ -126,35 +133,6 @@ theorem BZ2_bzDecompress_refines (E : Env) (specs : Specs E) (L : Layout) (g : G
       CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' :=
   call_run specs c h
 
-/-- One lifted streaming call retains the live region and allocator metadata of each
-workspace already present on entry, including when the call returns an error. -/
-theorem BZ2_bzDecompress_preserves_owned (E : Env) (specs : Specs E) (L : Layout) (g : Ghost)
-    (s : OState) (c : Call) (m : Mem) (hstack : StackRoom E m 16)
-    (h : CallPre E L g s c m)
-    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop)
-    (htt : s.parser.hasTt = true →
-      BZ2_decompress.OwnedRegion owns m L.tb L.t (4 * BZ2_decompress.cap s.parser))
-    (hll16 : s.parser.hasLl16 = true →
-      BZ2_decompress.OwnedRegion owns m L.tb L.t (2 * BZ2_decompress.cap s.parser))
-    (hll4 : s.parser.hasLl4 = true →
-      BZ2_decompress.OwnedRegion owns m L.lb L.l ((1 + BZ2_decompress.cap s.parser) / 2)) :
-    ∃ k ≤ 32 * (c.inEnd - c.start) + 67, ∃ (rb : Bits 32) (L' : Layout)
-      (g' : Ghost) (m' : Mem),
-      (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
-      (s.parser.hasTt = true →
-        BZ2_decompress.OwnedRegion owns m' L.tb L.t (4 * BZ2_decompress.cap s.parser)) ∧
-      (s.parser.hasLl16 = true →
-        BZ2_decompress.OwnedRegion owns m' L.tb L.t (2 * BZ2_decompress.cap s.parser)) ∧
-      (s.parser.hasLl4 = true →
-        BZ2_decompress.OwnedRegion owns m' L.lb L.l
-          ((1 + BZ2_decompress.cap s.parser) / 2)) := by
-  obtain ⟨k, hk, rb, L', g', m', run, post⟩ :=
-    BZ2_bzDecompress_refines E specs L g s c m hstack h
-  exact ⟨k, hk, rb, L', g', m', run,
-    fun e => (htt e).preserves post.frame.obj,
-    fun e => (hll16 e).preserves post.frame.obj,
-    fun e => (hll4 e).preserves post.frame.obj⟩
-
 /-- **The same for `step`**, the Oracle's call with the whole of `inp` as the `avail_in` bytes at
 `next_in`. -/
 theorem BZ2_bzDecompress_refines_step (E : Env) (specs : Specs E) (L : Layout) (g : Ghost)
@@ -197,6 +175,7 @@ theorem Handle.window {L : Layout} {g : Ghost} {s : OState} {m : Mem} (h : Handl
       Base (renewLayout L pb ib io st nx) g p m := fun b =>
     { dreg := b.dreg, sreg := b.sreg, dalign := b.dalign, salign := b.salign, ds := b.ds,
       strm := b.strm, slot := b.slot, tt := b.tt, ll16 := b.ll16, ll4 := b.ll4,
+      blocks := b.blocks.like rfl,
       talign := b.talign, verbosity := b.verbosity, small := b.small, totalIn := b.totalIn,
       totalOut := b.totalOut,
       ttArr := fun e => ⟨(b.ttArr e).reg, (b.ttArr e).d, (b.ttArr e).s⟩,
@@ -224,7 +203,8 @@ theorem Handle.window {L : Layout} {g : Ghost} {s : OState} {m : Mem} (h : Handl
     · rw [ite_eq_right small] at tab ⊢
       exact tab
   | idle => exact ⟨base h.base, h.state⟩
-  | halted status => exact { h with }
+  | halted status => exact { h with
+      blocks := h.blocks.like rfl }
 
 /-- `CallPre.blocks` for the first call after `BZ2_bzDecompressInit`, which sets
 `s->currBlockNo` to 0 (`bzlib.c:524`), with any `avail_in`. -/

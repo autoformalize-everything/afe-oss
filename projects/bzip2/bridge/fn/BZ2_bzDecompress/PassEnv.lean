@@ -92,10 +92,11 @@ theorem Preserves.object {W : Nat → Nat → Prop} {m m' : Mem} {b : Nat} {obj 
 
 /-- What a pass does to the layout: it may set the `pos` object and the arrays' places, and every
 byte of an old object in an array of the new state was one of the old state's or the
-allocator's. -/
+allocator's. The arrays' `Shape` (`BZ2_decompress/State.lean`) passes on. -/
 structure Moved (L L' : Layout) (p p' : PState) (m : Mem) : Prop where
   layout : L' = { L with pb := L'.pb, tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l }
   arrays : ∀ b k, b < m.size → Arrays L' p' b k → Arrays L p b k ∨ L.heap b k
+  shape : BZ2_decompress.Shape p → BZ2_decompress.Shape p'
 
 namespace Moved
 
@@ -110,6 +111,7 @@ theorem io (h : Moved L L' p p' m) : L'.io = L.io := by rw [h.layout]
 theorem heap (h : Moved L L' p p' m) : L'.heap = L.heap := by rw [h.layout]
 theorem inputStart (h : Moved L L' p p' m) : L'.inputStart = L.inputStart := by rw [h.layout]
 theorem initialNext (h : Moved L L' p p' m) : L'.initialNext = L.initialNext := by rw [h.layout]
+theorem owns (h : Moved L L' p p' m) : L'.owns = L.owns := by rw [h.layout]
 theorem allocName (h : Moved L L' p p' m) : L'.allocName = L.allocName := by rw [h.layout]
 theorem context (h : Moved L L' p p' m) : L'.context = L.context :=
   congrArg (·.context) h.layout
@@ -118,7 +120,8 @@ theorem context (h : Moved L L' p p' m) : L'.context = L.context :=
 theorem refl (L : Layout) (p p' : PState) (m : Mem)
     (tt : p'.hasTt = p.hasTt) (ll16 : p'.hasLl16 = p.hasLl16) (ll4 : p'.hasLl4 = p.hasLl4)
     (bs : p'.blockSize100k = p.blockSize100k) : Moved L L p p' m := by
-  refine ⟨rfl, fun b k _ h => Or.inl ?_⟩
+  refine ⟨rfl, fun b k _ h => Or.inl ?_, fun h => ⟨by rw [tt, ll16, ll4, bs]; exact h.level,
+    by rw [tt, ll16, ll4]; exact h.one⟩⟩
   have c : cap p' = cap p := by unfold cap; rw [bs]
   unfold Arrays at h ⊢
   rwa [tt, ll16, ll4, c] at h

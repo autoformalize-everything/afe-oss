@@ -24,8 +24,8 @@ What `CallPost` gives, by the Oracle's result:
   `Decompress.lean:113-116`), `Rep` and `Inv` at `blkhdr1` of that state (`rep_nextBlock`), with
   `currBlockNo` as `bump` says: the stream's input fields, `bsBuff`, `bsLive`, the level, the
   mode, `currBlockNo`, `verbosity` and the arrays are what the Oracle's state says;
-* an error: `Failed`, what `BZ2_bzDecompressEnd` reads. The other fields are not related to the
-  Oracle's state after an error: the caller may only clean up.
+* an error: `Failed`, what `BZ2_bzDecompressEnd` reads, with `Blocks` below. The other fields are
+  not related to the Oracle's state after an error: the caller may only clean up.
 In the first three cases the ghost's `verbosity`, `totalIn` and `combinedCRC` are the ones the call
 started with, so `s->calculatedCombinedCRC`, which only `BZ2_bzDecompress` writes
 (`bzlib.c:832-835`), is unchanged (`CallPost.combinedCRC`).
@@ -35,6 +35,13 @@ and the allocator's, and in the objects the call created; `pos` is dead (`killSt
 the objects the call created is a live stack object (`Mem.Same` from the memory with `pos`
 pushed, from the frames' and the allocator's `Mem.Same`), so a block array the call allocated
 is still live after `pos` dies.
+
+**The block arrays, in every case**, an error and a failed second allocation
+(`decompress.c:213-215`) included: each array that the Oracle's state has is a region of a live,
+writable object of the memory the call leaves, that object meets what the allocator says of its
+objects (`L.owns`), and `ll16` and `ll4` share no byte (`Blocks`). For arrays there were before the
+call this is given that it held then; a call that starts before the level byte has none (`CallPost.blocks`, `blocks_early`).
+`Shape`: the arrays are not empty, and `tt` exists only without the other two.
 -/
 
 set_option maxRecDepth 100000
@@ -79,6 +86,47 @@ theorem RandHead.push {E W m} (h : RandHead E W m) (obj : Obj) : RandHead E W (m
 theorem saveW_own (L : Layout) (s : PState) : ∀ b k, SaveW L b k → Own L s b k := by
   rintro b k ⟨e, h1, h2⟩
   exact Or.inl ⟨e, by omega, by omega⟩
+
+/-- The death of `pos` leaves an owned region of more than six bytes live: `pos` has six bytes, and
+no newer object is a live stack object (`Mem.Same`). -/
+theorem OwnedRegion.killStack {owns} {m m3 : Mem} {b o n addr : Nat}
+    (h : OwnedRegion owns m3 b o n) (same : Mem.Same (m.push (posObj addr)) m3) (big : 6 < n) :
+    OwnedRegion owns (Bzip2.Bridge.killStack m.size m3) b o n := by
+  obtain ⟨obj, hb, hl, hw, hs, ho⟩ := h
+  refine ⟨obj, ?_, hl, hw, hs, ho⟩
+  simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+  by_cases hk : m.size ≤ b ∧ obj.kind = .stack
+  · exfalso
+    have e := same.2 b
+    simp only [Mem.stackSize, hb, hl, hk.2, and_self, ite_true] at e
+    rcases Nat.lt_or_ge m.size b with c | c
+    · rw [Array.getElem?_eq_none (by simp only [Array.size_push]; omega)] at e
+      cases e
+    · have hbm : b = m.size := by omega
+      subst hbm
+      simp only [Array.getElem?_push_size, posObj] at e
+      split at e
+      · simp only [Option.some.injEq, Array.size_replicate] at e
+        omega
+      · cases e
+  · simp [hk]
+
+/-- The arrays outlive `pos`. -/
+theorem Blocks.killStack {L s} {m m3 : Mem} {addr : Nat} (h : Blocks L s m3) (shape : Shape s)
+    (same : Mem.Same (m.push (posObj addr)) m3) :
+    Blocks L s (Bzip2.Bridge.killStack m.size m3) := by
+  have big : s.hasTt = true ∨ s.hasLl16 = true ∨ s.hasLl4 = true → 100000 ≤ cap s := fun e => by
+    have := shape.level e
+    unfold cap
+    omega
+  refine ⟨fun e => (h.tt e).killStack same ?_, fun e => (h.ll16 e).killStack same ?_,
+    fun e => (h.ll4 e).killStack same ?_, h.apart⟩
+  · have := big (Or.inl e)
+    omega
+  · have := big (Or.inr (Or.inl e))
+    omega
+  · have := big (Or.inr (Or.inr e))
+    omega
 
 /-! ## What a call needs -/
 
@@ -128,7 +176,8 @@ def Result (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (r : Ret) (s' : PStat
 it returns `retCode p.1`, and the memory is `killStack m.size m3` (`pos` dead), where `m3` is the
 memory after the common exit's save (`m2` before it). The live stack objects of `m3` are those of
 `m` with `pos` pushed (`Mem.Same`): every object the call created after `pos`, a block array
-included, is not a stack object, so `killStack` leaves it live. -/
+included, is not a stack object, so `killStack` leaves it live. The last line is of every result,
+errors included: see "The block arrays" in the module doc. -/
 def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState) (r : Bits 32)
     (m' : Mem) : Prop :=
   r = Bits.ofBitVec (retCode p.1) ∧ ∃ L' x m2 m3, m' = killStack m.size m3 ∧
@@ -137,7 +186,8 @@ def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState)
     (idx s.pc ≤ 3 → Workspaces L L' m p.2) ∧
     L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
     Preserves (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m3 ∧
-    Frame (SaveW L') m2 m3 ∧ Saved L' x m3 ∧ Result L' g s.pc x p.1 p.2 m2 m3
+    Frame (SaveW L') m2 m3 ∧ Saved L' x m3 ∧ Result L' g s.pc x p.1 p.2 m2 m3 ∧
+    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m')
 
 /-- `Parser.run` is `Parser.go` with `bits s + 2` arms. -/
 theorem parser_run_eq (s : PState) : Parser.run s =
@@ -214,10 +264,11 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
       CallPost L g s m (Parser.run s) r m' := by
   obtain ⟨k0, hk0, x0, ml, rep, room, hsz0, Fsave, _, run0⟩ :=
     entry_run E L g s.pc x s m hstack hinv hb
-  obtain ⟨k1, hk1, l, m2, run1, L', h4, h3, GF, ends⟩ := go_run E hc (bits s + 2) s.pc L g x0 s ml
+  obtain ⟨k1, hk1, l, m2, run1, L', h4, h3, GF, ends, shape, blocks⟩ :=
+    go_run E hc (bits s + 2) s.pc L g x0 s ml
     room hinv rep (henv.goEnv _ Fsave) hblk (by omega)
   rcases hg : (Parser.go (bits s + 2) s.pc).run.run s with ⟨r0, s'⟩
-  rw [hg] at h4 h3 GF ends
+  rw [hg] at h4 h3 GF ends shape blocks
   rcases r0 with e | u
   · have hpr : Parser.run s = (e, s') := by simp only [parser_run_eq, hg]
     rw [hpr]
@@ -250,7 +301,10 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
     refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl,
       ⟨hsz, _, hsame⟩, h4,
       fun c => (h3 c).mono (by omega), hLe,
-      ?_, F3, saved, ends.result F3⟩
+      ?_, F3, saved, ends.result F3, shape, fun b => ?_⟩
+    swap
+    · exact ((blocks ((b.preserves (preserves_push (fun _ _ => False) m _)).preserves
+        Fsave.obj)).preserves F3.obj).killStack shape hsame
     refine ((preserves_push _ m _).trans (Fsave.mono fun b k c =>
       Or.inl (Or.inl (saveW_own L s b k c))).obj).trans (GF.obj.trans (F3.mono fun b k c => ?_).obj)
     exact Or.inr (saveW_own L' s' b k c)
@@ -273,7 +327,7 @@ its start. -/
 theorem CallPost.combinedCRC {L g s m p r m'} (h : CallPost L g s m p r m')
     (hr : p.1 = .needInput ∨ p.1 = .streamEnd ∨ ∃ o, p.1 = .block o) :
     At m' L.db (L.d + 3188) (encode 32 g.combinedCRC) := by
-  obtain ⟨_, L', x, m2, m3, rfl, -, -, -, hLe, -, -, -, hres⟩ := h
+  obtain ⟨_, L', x, m2, m3, rfl, -, -, -, hLe, -, -, -, hres, -⟩ := h
   have hdb : L'.db = L.db := (congrArg Layout.db hLe).trans rfl
   have hd : L'.d = L.d := (congrArg Layout.d hLe).trans rfl
   refine At.killStack ?_ m.size
@@ -289,5 +343,48 @@ theorem CallPost.combinedCRC {L g s m p r m'} (h : CallPost L g s m p r m')
   · obtain ⟨s1, -, -, -, -, -, -, g', -, -, -, hcc, -, hrep⟩ := hres
     rw [← hcc]
     exact hrep.core.combinedCRC
+
+/-! ## The block arrays after a call -/
+
+/-- The three array pointers of the `DState` (`s->tt`, `s->ll16`, `s->ll4`) are those of `L` for
+the arrays that `p` has, and null for the others. -/
+structure ArrayPointers (L : Layout) (p : PState) (m : Mem) : Prop where
+  tt : At m L.db (L.d + 3152) (encodePtr (if p.hasTt then .mem L.tb L.t else .null))
+  ll16 : At m L.db (L.d + 3160) (encodePtr (if p.hasLl16 then .mem L.tb L.t else .null))
+  ll4 : At m L.db (L.d + 3168) (encodePtr (if p.hasLl4 then .mem L.lb L.l else .null))
+
+theorem Core.arrayPointers {L g s m} (h : Core L g s m) : ArrayPointers L s m :=
+  ⟨h.tt, h.ll16, h.ll4⟩
+
+theorem Result.arrayPointers {L g pc x r s' m2 m3} (h : Result L g pc x r s' m2 m3) :
+    ArrayPointers L s' m3 := by
+  cases r with
+  | needInput =>
+    obtain ⟨_, _, _, _, _, _, hr, _⟩ := h
+    exact hr.core.arrayPointers
+  | streamEnd =>
+    obtain ⟨_, _, _, _, _, _, hr, _⟩ := h
+    exact hr.core.arrayPointers
+  | block o =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hr⟩ := h
+    exact ⟨hr.core.tt, hr.core.ll16, hr.core.ll4⟩
+  | dataError => exact ⟨h.tt, h.ll16, h.ll4⟩
+  | dataErrorMagic => exact ⟨h.tt, h.ll16, h.ll4⟩
+  | memError => exact ⟨h.tt, h.ll16, h.ll4⟩
+
+/-- A call that starts before the level byte (`decompress.c:206`) starts with no array. -/
+theorem blocks_early {pc L s m} (h : InvCommon pc s) (early : idx pc ≤ 3) : Blocks L s m :=
+  Blocks.none (h.noArrays early)
+
+/-- **The block arrays after a call**, however it ended: the `DState` points to them, and they can
+be freed. -/
+theorem CallPost.blocks {L g s m p r m'} (h : CallPost L g s m p r m') (b : Blocks L s m) :
+    ∃ L', L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      (idx s.pc ≤ 3 → Workspaces L L' m p.2) ∧ ArrayPointers L' p.2 m' ∧ Shape p.2 ∧
+      Blocks L' p.2 m' := by
+  obtain ⟨_, L', x, m2, m3, rfl, -, -, early, hLe, -, -, -, hres, shape, blocks⟩ := h
+  have a := hres.arrayPointers
+  exact ⟨L', hLe, early, ⟨a.tt.killStack _, a.ll16.killStack _, a.ll4.killStack _⟩, shape,
+    blocks b⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

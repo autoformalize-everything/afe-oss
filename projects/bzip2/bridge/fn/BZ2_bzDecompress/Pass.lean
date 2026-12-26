@@ -182,7 +182,7 @@ theorem Caller.after_output {t : BitVec 64} {nextOut : Ptr} {ob oo A : Nat}
       header := fun p h => absurd h (header p)
       room := c.room.of_same growing.same
       verbosity := verbosity ▸ c.verbosity }
-  · exact sink.carry ⟨moved.layout, fun b k old => moved.arrays b k (F.size ▸ old)⟩
+  · exact sink.carry ⟨moved.layout, fun b k old => moved.arrays b k (F.size ▸ old), moved.shape⟩
       (growing_refl (fun _ _ => False) m') fun _ _ _ f => f
   · refine c.tables.carry moved growing (fun b k o apart h => ?_) (by omega)
     rcases h with h | h | h
@@ -504,7 +504,8 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
       -- the two halves together
       have size : m1.size = m.size := F.size
       have moved' : Moved L L' s.parser s'.parser m := by
-        refine ⟨after2.moved.layout, fun b k old w => ?_⟩
+        refine ⟨after2.moved.layout, fun b k old w => ?_,
+          fun h => after2.moved.shape (moved.shape h)⟩
         rcases after2.moved.arrays b k (size ▸ old) w with w | w
         · exact moved.arrays b k old w
         · exact Or.inr w

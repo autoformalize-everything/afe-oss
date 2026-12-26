@@ -1,5 +1,4 @@
 import fn.BZ2_decompress.RunCall
-import fn.BZ2_decompress.OwnedBlocks
 
 /-!
 # What a caller may assume of `BZ2_decompress`
@@ -28,6 +27,16 @@ the last layout) and a label's code in `s->state` (never `BZ_X_OUTPUT`), which i
 `BZ2_bzDecompressEnd` and `BZ2_bzDecompress` read (`bzlib.c:851`, `bzlib.c:862-877`); with the
 frame (`Preserves`), which says that nothing else changed. It does not relate the other fields to
 the Oracle's state: after an error the caller may only clean up, not decompress further.
+
+**The block arrays** (`Blocks`, in `CallPost`), on every return, an error and a failed second
+allocation included: each array present is a region of a live, writable object of the memory left,
+that object meets what the caller's allocator says of its objects (`L.owns`, which
+`Allocates.owned` gives for each allocation), and `ll16` and `ll4` share no byte. For arrays there
+were before the call this is given that `Blocks` held before it, which the call that allocated them
+gives; before the level byte there are none (`blocks_early`). `BZ2_decompress_blocks` puts the two
+together. An allocator with an arena may take `owns := fun _ _ _ _ _ => True`: then
+`Allocates.owned` asks nothing (`trivial`), and `Blocks` before a call follows from `Between`
+(`Between.blocks`).
 
 `entry_spec`: the lifted `entry` meets `Spec` with `fuelBound` (`2 ^ 64`) blocks of fuel or more,
 given the callees' contracts (`Callees`). `fuelBound` is above `call_run`'s bound for every state
@@ -121,105 +130,58 @@ theorem BZ2_decompress_refines (E : Env) (hc : Callees E) (L : Layout) (g : Ghos
       CallPost L g s m (Parser.run s) r m' :=
   call_run E hc L g x s m hstack hinv hb henv hblk
 
-/-- Arrays present before the lifted parser call retain a live writable region and
-their allocator's object metadata on every return, including errors. -/
-theorem BZ2_decompress_preserves_owned (E : Env) (hc : Callees E) (L : Layout) (g : Ghost)
-    (x : Locals) (s : PState) (m : Mem) (hstack : StackRoom E m 16)
-    (hinv : Inv s.pc s) (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
-    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
-    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop)
-    (htt : s.hasTt = true → OwnedRegion owns m L.tb L.t (4 * cap s))
-    (hll16 : s.hasLl16 = true → OwnedRegion owns m L.tb L.t (2 * cap s))
-    (hll4 : s.hasLl4 = true → OwnedRegion owns m L.lb L.l ((1 + cap s) / 2)) :
-    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
-      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      (s.hasTt = true → OwnedRegion owns m' L.tb L.t (4 * cap s)) ∧
-      (s.hasLl16 = true → OwnedRegion owns m' L.tb L.t (2 * cap s)) ∧
-      (s.hasLl4 = true → OwnedRegion owns m' L.lb L.l ((1 + cap s) / 2)) := by
-  obtain ⟨k, hk, r, m', run, post⟩ :=
-    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
-  exact ⟨k, hk, r, m', run, fun e => post.owned_old (htt e),
-    fun e => post.owned_old (hll16 e), fun e => post.owned_old (hll4 e)⟩
+/-- For an allocator that says nothing of its objects, the memory between calls has all that
+`Blocks` says: `CallPost`'s clause on the arrays then asks nothing of the caller. -/
+theorem Between.blocks {L g pc x s m} (h : Between L g pc x s m) (hi : InvCommon pc s)
+    (all : ∀ b o k z a, L.owns b o k z a) : Blocks L s m := by
+  have core := (h.rep 0).core
+  have shape := hi.shape
+  have cap_ : s.hasTt = true ∨ s.hasLl16 = true ∨ s.hasLl4 = true → 100000 ≤ cap s := fun e => by
+    have := shape.level e
+    unfold cap
+    omega
+  -- a region of more than six bytes is not in `pos`
+  have old : ∀ b o n, Reg (m.push (posObj 0)) b o n → 6 < n → Reg m b o n := by
+    intro b o n ⟨obj, hb, hl, hw, hs⟩ big
+    rw [Array.getElem?_push] at hb
+    split at hb
+    · cases hb
+      simp only [posObj, Array.size_replicate] at hs
+      omega
+    · exact ⟨obj, hb, hl, hw, hs⟩
+  refine ⟨fun e => .of_reg (old _ _ _ (core.ttReg e).1 ?_) all,
+    fun e => .of_reg (old _ _ _ (core.llReg e).1 ?_) all,
+    fun e => .of_reg (old _ _ _ (core.ll4Reg e).1 ?_) all, fun _ e => (core.ll4Reg e).2.2.2.2⟩
+  · have := cap_ (Or.inl e)
+    omega
+  · have := cap_ (Or.inr (Or.inl e))
+    omega
+  · have := cap_ (Or.inr (Or.inr e))
+    omega
 
-/-- With an empty allocator arena, a workspace present after an early lifted
-parser call has a fresh object index, including on an error return. -/
-theorem BZ2_decompress_fresh_workspaces (E : Env) (hc : Callees E) (L : Layout)
-    (g : Ghost) (x : Locals) (s : PState) (m : Mem)
-    (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
+/-- **After every call the block arrays can be freed**: from the memory between calls, on every
+return, errors and a failed allocation included, the three array pointers of the `DState` are those
+of `L'`, each array present is a region of a live, writable object that meets `L.owns`, and `ll16`
+and `ll4` share no byte (`Blocks`). The call may have allocated them (`Workspaces`: they are in new
+objects or the allocator's bytes), or they were there before it, with `Blocks`. -/
+theorem BZ2_decompress_blocks (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals)
+    (s : PState) (m : Mem) (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
     (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
     (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
-    (early : idx s.pc ≤ 3) (empty : ∀ b k, ¬ L.heap b k)
-    (positive : 0 < cap (Parser.run s).2) :
-    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m', ∃ L' : Layout,
-      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      ((Parser.run s).2.hasTt = true → m.size ≤ L'.tb) ∧
-      ((Parser.run s).2.hasLl16 = true → m.size ≤ L'.tb) ∧
-      ((Parser.run s).2.hasLl4 = true → m.size ≤ L'.lb) := by
-  obtain ⟨k, hk, r, m', run, post⟩ :=
-    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
-  obtain ⟨L', tt, ll16, ll4⟩ := post.fresh_workspaces early empty positive
-  exact ⟨k, hk, r, m', L', run, tt, ll16, ll4⟩
-
-/-- An early lifted parser call with a non-arena allocator leaves each present
-workspace in an object distinct from the pre-existing state and stream objects,
-including when an allocation fails or parsing returns an error. -/
-theorem BZ2_decompress_fresh_workspaces_apart_state (E : Env) (hc : Callees E) (L : Layout)
-    (g : Ghost) (x : Locals) (s : PState) (m : Mem)
-    (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
-    (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
-    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
-    (early : idx s.pc ≤ 3) (empty : ∀ b k, ¬ L.heap b k)
-    (positive : 0 < cap (Parser.run s).2) :
-    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
-      ∃ (L' : Layout) (x' : Locals) (m2 m3 : Mem),
-      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      m' = killStack m.size m3 ∧ Workspaces L L' m (Parser.run s).2 ∧
-      Result L' g s.pc x' (Parser.run s).1 (Parser.run s).2 m2 m3 ∧
-      ((Parser.run s).2.hasTt = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
-      ((Parser.run s).2.hasLl16 = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
-      ((Parser.run s).2.hasLl4 = true → L'.lb ≠ L.db ∧ L'.lb ≠ L.sb) := by
-  obtain ⟨k, hk, r, m', run, post⟩ :=
-    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
-  obtain ⟨L', x', m2, m3, hm', work, result, tt, ll16, ll4⟩ :=
-    post.fresh_workspaces_apart_state
-    early empty positive hb.state.lt hb.stream_old
-  exact ⟨k, hk, r, m', L', x', m2, m3, run, hm', work, result, tt, ll16, ll4⟩
-
-/-- On a normal return from an early parser call, the returned parser invariant
-supplies positive capacity whenever an array is present. Thus no separate capacity
-assumption is needed to prove that its object is fresh. -/
-theorem BZ2_decompress_fresh_workspaces_normal (E : Env) (hc : Callees E) (L : Layout)
-    (g : Ghost) (x : Locals) (s : PState) (m : Mem)
-    (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
-    (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
-    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
-    (early : idx s.pc ≤ 3) (empty : ∀ b k, ¬ L.heap b k)
-    (normal : (Parser.run s).1 = .needInput ∨ (Parser.run s).1 = .streamEnd ∨
-      ∃ o, (Parser.run s).1 = .block o) :
-    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
-      ∃ (L' : Layout) (x' : Locals) (m2 m3 : Mem),
-      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      m' = killStack m.size m3 ∧ Workspaces L L' m (Parser.run s).2 ∧
-      Result L' g s.pc x' (Parser.run s).1 (Parser.run s).2 m2 m3 ∧
-      ((Parser.run s).2.hasTt = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
-      ((Parser.run s).2.hasLl16 = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
-      ((Parser.run s).2.hasLl4 = true → L'.lb ≠ L.db ∧ L'.lb ≠ L.sb) := by
-  obtain ⟨k, hk, r, m', run, post⟩ :=
-    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
-  obtain ⟨_, L', x', m2, m3, hm', _, _, hw, _, _, _, _, result⟩ := post
-  have work := hw early
-  refine ⟨k, hk, r, m', L', x', m2, m3, run, hm', work, result, ?_, ?_, ?_⟩
-  · intro has
-    have positive := result.positive_capacity_of_present normal (Or.inl has)
-    have fresh := (work.2.1 has).fresh_of_empty_heap (by omega) empty
-    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
-  · intro has
-    have positive := result.positive_capacity_of_present normal (Or.inr (Or.inl has))
-    have fresh := (work.2.2.1 has).fresh_of_empty_heap (by omega) empty
-    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
-  · intro has
-    have positive := result.positive_capacity_of_present normal (Or.inr (Or.inr has))
-    have fresh := (work.2.2.2 has).fresh_of_empty_heap (by omega) empty
-    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
+    (before : 4 ≤ idx s.pc → Blocks L s m) :
+    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ m' L',
+      (∀ fuel, (lifted E (fuel + k) L.dp).run m =
+        .ok (Bits.ofBitVec (retCode (Parser.run s).1), m')) ∧
+      L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      (idx s.pc ≤ 3 → Workspaces L L' m (Parser.run s).2) ∧
+      ArrayPointers L' (Parser.run s).2 m' ∧ Shape (Parser.run s).2 ∧
+      Blocks L' (Parser.run s).2 m' := by
+  obtain ⟨k, hk, r, m', run, post⟩ := call_run E hc L g x s m hstack hinv hb henv hblk
+  have b : Blocks L s m := by
+    rcases Nat.lt_or_ge (idx s.pc) 4 with c | c
+    · exact blocks_early hinv.toInvCommon (by omega)
+    · exact before c
+  obtain ⟨L', h1, h2, h3, h4, h5⟩ := post.blocks b
+  exact ⟨k, hk, m', L', post.1 ▸ run, h1, h2, h3, h4, h5⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

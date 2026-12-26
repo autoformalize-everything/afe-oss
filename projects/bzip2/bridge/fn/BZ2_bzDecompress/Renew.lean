@@ -524,7 +524,7 @@ theorem CallPost.needInput_between {L : Layout} {g : Ghost} {x0 : Locals} {s s1 
       Inv s1.pc (renewState s1 inp pos inEnd a) ∧
       Between (renewLayout L mw.size ib io st nx) { g' with totalIn := t } s1.pc x
         (renewState s1 inp pos inEnd a) mw := by
-  rcases h with ⟨_, Lo, x, _, m3, hm, _, hlate, _, _, _, _, saved, result⟩
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, hlate, _, _, _, _, saved, result, -⟩
   obtain ⟨hLo, hk⟩ := hlate late
   subst Lo
   obtain ⟨g', hcb, hv, _, hcrc, hi, hr, hstate⟩ := result
@@ -618,7 +618,7 @@ theorem CallPost.needInput_renew {L : Layout} {g : Ghost} {s s1 : PState} {m m' 
           Inv s1.pc (renewState s1 inp pos inEnd a) ∧
           Between (renewLayout L' mw.size ib io st nx) { g' with totalIn := t } s1.pc x
             (renewState s1 inp pos inEnd a) mw := by
-  rcases h with ⟨_, L', x, _, m3, hm, ⟨_, addr, same⟩, hlate, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, L', x, _, m3, hm, ⟨_, addr, same⟩, hlate, _, hL, _, _, saved, result, -⟩
   refine ⟨L', hL, fun c => (hlate c).1, ?_⟩
   intro mw W F hW hu ib io st nx t inp pos inEnd a h1 h2 h3 availIn totalLo totalHi cursor input
   obtain ⟨g', hcb, hv, _, hcrc, hi, hr, hstate⟩ := result

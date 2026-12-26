@@ -55,9 +55,9 @@
 /* png_pass_inc (pngpread.c:39-40): the factor png_do_read_interlace spreads a pixel by. */
 static const unsigned char pass_inc[7] = {8, 8, 4, 4, 2, 2, 1};
 
-/* The chunks the oracle does not interpret: a warning whose text starts with the name and `: `
-   is dropped (docs/PLAN.md, "The VM", "Normalisation"; Png.Oracle.Vm.skippedChunks). */
-static const char *const skipped_chunks[] = {
+/* The chunks whose content the oracle does not interpret (Png.Oracle.Vm.skippedChunks): see
+   skipped_chunk below for what is done with them. */
+const char vm_skipped_chunks[VM_SKIPPED_CHUNKS][5] = {
     "cHRM", "cICP", "cLLI", "eXIf", "gAMA", "hIST", "iCCP", "iTXt", "mDCV", "oFFs",
     "pCAL", "pHYs", "sBIT", "sCAL", "sPLT", "sRGB", "tEXt", "tIME", "zTXt"};
 
@@ -84,6 +84,7 @@ typedef struct {
 
     int interlace;  /* SETINTERLACE: the first info callback calls png_set_interlace_handling */
     int resume;     /* RESUME: after an error, go on */
+    int feeding;    /* png_process_data is running */
     int errored;    /* an error has returned to the setjmp */
     int resumed;    /* a FEED ran after an error: libpng is used outside its contract */
     int have_info;  /* the info callback has recorded an event */
@@ -95,6 +96,15 @@ typedef struct {
 
     uint8_t *trace;
     size_t trace_len, trace_cap;
+
+    /* What the caller gets as vm_unmodelled. `errors` has room for one error of each instruction:
+       an error ends the instruction that raised it. */
+    size_t *errors;
+    size_t errors_len;
+    uint32_t uncounted;
+    /* libpng warned of the CRC of an iCCP while the handler held the stream: it may have counted
+       that chunk as seen, which the oracle has not (note_iccp_crc). */
+    int iccp_crc_counted;
 
     /* The live blocks of libpng's allocator. */
     vm_block *blocks;
@@ -311,19 +321,93 @@ static void free_blocks(vm_state *vm)
 
 /* --- The error and warning functions, and the callbacks ----------------------------------- */
 
-static int is_skipped_warning(png_const_charp message)
+/* The index in vm_skipped_chunks of the chunk libpng is processing, or -1 when it is none of them.
+
+   png_struct::chunk_name alone does not say so: it keeps its value until the next header is read
+   (pngrutil.c:198, pngpread.c:417).
+   - Between two FEEDs it still names the last chunk, and SETCRC can warn there
+     (pngrtran.c:65-67): hence `feeding`.
+   - While the next header is read, a length over 2^31-1 is an error before the new name is
+     stored (pngrutil.c:45-46, 197-198), and a bad header is one after it (pngrutil.c:210-215).
+     Neither is about the content of a chunk: hence PNG_HAVE_CHUNK_HEADER, set once
+     png_read_chunk_header has returned (pngpread.c:197-198) and cleared once the chunk is done
+     (pngpread.c:287).
+   In between, with one of the 19 names, png_push_read_chunk only waits for the whole chunk and
+   calls png_handle_chunk (pngpread.c:281-285), so every warning is about this chunk. (The errors
+   of the waiting, pngpread.c:358-378, need a system out of memory or a buffer of 2^64 bytes.) One
+   error is not: see is_mirrored. */
+static int skipped_chunk(const vm_state *vm, png_const_structrp png_ptr)
 {
+    if (!vm->feeding || (png_ptr->mode & PNG_HAVE_CHUNK_HEADER) == 0)
+        return -1;
+    for (int i = 0; i < VM_SKIPPED_CHUNKS; i++)
+        if (png_ptr->chunk_name == PNG_CHUNK_FROM_STRING(vm_skipped_chunks[i]))
+            return i;
+    return -1;
+}
+
+/* Whether the oracle mirrors the check that raised `message` while libpng was processing the
+   skipped chunk `chunk`. Those checks are
+
+   - the CRC (pngrutil.c:342-351), which handleSkipped makes too;
+   - what png_handle_chunk checks before it calls the handler (pngrutil.c:3142-3193), which
+     Png.Oracle.Dispatch.handleChunk makes too. libpng's `duplicate` is one of them, but for the
+     iCCP of note_iccp_crc, which the caller handles. `too short` is also what the handler of iCCP
+     says of its content (pngrutil.c:1360-1365); the table's is for less than LKMin = 14 bytes
+     (pngrutil.c:3033, 3061, 3163-3164);
+   - `Not enough compressed data` (pngpread.c:420-425), about the IDAT before the chunk, raised
+     once the header of the chunk has been read.
+
+   All other messages come from the chunk's handler and the functions it calls. */
+static int is_mirrored(png_const_structrp png_ptr, int chunk, png_const_charp message)
+{
+    static const char *const reasons[] = {"CRC error", "missing IHDR", "out of place", "duplicate",
+                                          "too long", "length exceeds libpng limit"};
+
     if (message == NULL)
         return 0;
-    for (size_t i = 0; i < sizeof skipped_chunks / sizeof skipped_chunks[0]; i++)
-        if (strncmp(message, skipped_chunks[i], 4) == 0 && message[4] == ':' && message[5] == ' ')
+    if (strcmp(message, "Not enough compressed data") == 0)
+        return 1;
+    if (strncmp(message, vm_skipped_chunks[chunk], 4) != 0 || strncmp(message + 4, ": ", 2) != 0)
+        return 0;
+    message += 6;
+    if (strcmp(message, "too short") == 0)
+        return png_ptr->chunk_name != png_iCCP || png_ptr->push_length < 14;
+    for (size_t i = 0; i < sizeof reasons / sizeof reasons[0]; i++)
+        if (strcmp(message, reasons[i]) == 0)
             return 1;
     return 0;
 }
 
+/* Notes that libpng complained about the content of the skipped chunk `chunk`. Its handler may
+   then have returned handled_error, and png_handle_chunk has not counted the chunk as seen
+   (pngrutil.c:3219-3223). That matters where a second one is a duplicate, so not for the four
+   that may occur more than once (pngrutil.c:3068-3071, 3076). */
+static void note_content(vm_state *vm, png_const_structrp png_ptr, int chunk)
+{
+    if (png_ptr->chunk_name != png_iTXt && png_ptr->chunk_name != png_sPLT &&
+        png_ptr->chunk_name != png_tEXt && png_ptr->chunk_name != png_zTXt)
+        vm->uncounted |= (uint32_t)1 << chunk;
+}
+
+/* Notes the one place where libpng counts as seen a chunk that the oracle does not: the handler
+   of iCCP ignores the result of the CRC check it makes on a profile it accepted, while it still
+   holds the zlib stream (pngrutil.c:1466), so a CRC error that only warns leaves handled_ok, and
+   handleSkipped gives `error`. A later `iCCP: duplicate` is then libpng's alone. The handler's
+   other CRC checks (pngrutil.c:1362, 1547) come where it holds no stream. A stream that an earlier
+   iCCP left owned, after an error, can still be owned there, and the flag is then set for a chunk
+   that neither side counts. That hides nothing: unless libpng has counted a chunk that the oracle
+   has not, the oracle raises each `duplicate` libpng raises, and equal events are compared. */
+static void note_iccp_crc(vm_state *vm, png_const_structrp png_ptr, png_const_charp message)
+{
+    if (png_ptr->zowner == png_iCCP && message != NULL && strcmp(message, "iCCP: CRC error") == 0)
+        vm->iccp_crc_counted = 1;
+}
+
 /* png_error calls this (pngerror.c:38-49); it must not return, so the event is recorded and
    control goes back to the setjmp of run_program (or of png_create_png_struct, while the read
-   struct is made). */
+   struct is made). An error that only libpng can reach because of the content of a skipped chunk is
+   marked as unmodelled. */
 static void vm_error(png_structp png_ptr, png_const_charp message)
 {
     vm_state *vm = png_get_error_ptr(png_ptr);
@@ -333,18 +417,38 @@ static void vm_error(png_structp png_ptr, png_const_charp message)
                 message != NULL ? message : "");
         unit_fail("push-vm: libpng raised an error while it was destroyed");
     }
-    if (vm->recording)
+    if (vm->recording) {
+        int chunk = skipped_chunk(vm, png_ptr);
+
+        if (chunk >= 0 && !is_mirrored(png_ptr, chunk, message)) {
+            note_content(vm, png_ptr, chunk);
+            vm->errors[vm->errors_len++] = vm->trace_len;
+        } else if (chunk >= 0 && vm->iccp_crc_counted && message != NULL &&
+                   strcmp(message, "iCCP: duplicate") == 0) {
+            vm->errors[vm->errors_len++] = vm->trace_len;
+        }
         put_text(vm, 5, message);
+    }
     png_longjmp(png_ptr, 1);
 }
 
-/* png_warning calls this (pngerror.c:176-185): record warnings that pass the prefix filter. */
+/* png_warning calls this (pngerror.c:176-185): the event is recorded, unless libpng is processing
+   a skipped chunk. */
 static void vm_warning(png_structp png_ptr, png_const_charp message)
 {
     vm_state *vm = png_get_error_ptr(png_ptr);
+    int chunk;
 
-    if (vm->recording && !is_skipped_warning(message))
+    if (!vm->recording)
+        return;
+    chunk = skipped_chunk(vm, png_ptr);
+    if (chunk < 0) {
         put_text(vm, 4, message);
+    } else if (!is_mirrored(png_ptr, chunk, message)) {
+        note_content(vm, png_ptr, chunk);
+    } else {
+        note_iccp_crc(vm, png_ptr, message);
+    }
 }
 
 /* png_push_have_info (pngpread.c:883-888). png_get_IHDR checks the header again with the
@@ -475,7 +579,9 @@ static void feed(vm_state *vm, size_t n)
     vm->pos += n;
     if (vm->errored)
         vm->resumed = 1;
+    vm->feeding = 1;
     png_process_data(vm->png_ptr, vm->info_ptr, n != 0 ? vm->piece : &none, n);
+    vm->feeding = 0;
     free(vm->piece);
     vm->piece = NULL;
 }
@@ -558,6 +664,7 @@ static void run_program(vm_state *vm)
         if (setjmp(png_jmpbuf(vm->png_ptr)) != 0) {
             free(vm->piece);
             vm->piece = NULL;
+            vm->feeding = 0;
             vm->errored = 1;
             if (!vm->resume || vm->nomem)
                 return;
@@ -573,21 +680,23 @@ static void finish(vm_state *vm)
     free_blocks(vm);
     free(vm->piece);
     free(vm->trace);
+    free(vm->errors);
     free(vm);
 }
 
 int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t size,
-           uint8_t **trace, size_t *trace_len)
+           uint8_t **trace, size_t *trace_len, vm_unmodelled *unmodelled)
 {
     vm_state *vm;
     png_structp png_ptr;
     png_infop info_ptr;
     int status = VM_FAILED;
 
-    if (trace == NULL || trace_len == NULL)
+    if (trace == NULL || trace_len == NULL || unmodelled == NULL)
         return VM_FAILED;
     *trace = NULL;
     *trace_len = 0;
+    memset(unmodelled, 0, sizeof *unmodelled);
     if ((prog == NULL && prog_len != 0) || (data == NULL && size != 0))
         return VM_FAILED;
 
@@ -599,7 +708,10 @@ int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t siz
     vm->data = data;
     vm->size = size;
     vm->blocks = calloc(64, sizeof *vm->blocks);
-    if (vm->blocks == NULL) {
+    vm->errors = calloc(prog_len + 1, sizeof *vm->errors);
+    if (vm->blocks == NULL || vm->errors == NULL) {
+        free(vm->blocks);
+        free(vm->errors);
         free(vm);
         return VM_FAILED;
     }
@@ -638,6 +750,10 @@ int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t siz
         } else {
             *trace_len = vm->trace_len;
             vm->trace = NULL;
+            unmodelled->errors = vm->errors;
+            unmodelled->errors_len = vm->errors_len;
+            unmodelled->uncounted = vm->uncounted;
+            vm->errors = NULL;
         }
     }
     finish(vm);

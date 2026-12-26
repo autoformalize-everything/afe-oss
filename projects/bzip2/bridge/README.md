@@ -180,6 +180,9 @@ libc and stdio. `callInd` requires a function pointer and does the same checks f
 argument the callee ignores. A callee's unused result can remain undefined, as in the
 `ungetc` and `fprintf` examples.
 
+What the stdio functions may assume of `fread`, `fopen` and the other calls they make is stated
+once ("C's stdio", below).
+
 The caller specifies the public output ranges. In `tests/RunLibrary.lean`,
 `handBackOutputs` checks the return status with `handBackVal` and the four-byte length
 and returned prefix of the destination with `handBack`. Both destination buffers start
@@ -361,6 +364,34 @@ The sizes in parentheses are the original allocation sizes before rounding.
 | `bsPutUChar`, `bsPutUInt32`, `bz_config_ok`, `copy_input_until_stop`, `copy_output_until_stop`, `default_bzalloc` | 0 | | 0 | |
 | `default_bzfree`, `fallbackSimpleSort`, `flush_RL`, `init_RL`, `isempty_RL`, `mainSimpleSort` | 0 | | 0 | |
 | `makeMaps_d`, `makeMaps_e`, `mmed3`, `prepare_new_block`, `unRLE_obuf_to_output_SMALL` | 0 | | 0 | |
+
+## C's stdio (`Bzip2/Bridge/Stdio.lean`)
+
+`Contract E L` is what a proof may assume of the C library behind `E` for `fread`, `fwrite`,
+`fgetc`, `ungetc`, `ferror`, `fflush`, `fclose`, `fopen`, `fdopen`, `strcat`, `strcmp` and
+`__ctype_b_loc`, as `callExt` calls them. `L : Lib` is the environment's own reading of memory:
+`L.Holds d f F m` says that the stream pointer `f` stands for the oracle's `File` `F`, open in
+direction `d` (`.read` or `.write`), and `L.Own m` is the *footprint*, the bytes that belong to
+the C library. Nothing is said about where a `FILE` is or what it contains.
+
+- **Each call** returns what the function on `File` returns, and leaves `f` holding the next
+  file. It changes only the footprint and, for `fread` and `strcat`, the bytes they deliver
+  (`L.Step`), and every other stream holds what it held (`L.Others`). It may allocate, and only
+  new objects may join the footprint.
+- **A change outside the footprint** (a store, a new object, `free`) keeps all of that (`frame`).
+  The footprint lies in the objects there are (`own_lt`) and is apart from the globals of libbz2
+  (`own_globals`). That it is apart from the buffers and handles of the caller is a hypothesis of
+  each theorem about them.
+- **What a call needs**: an open stream of its direction, `n` writable bytes for `fread`, `n`
+  defined ones for `fwrite`, C strings for `fopen` and the string functions, all outside the
+  footprint. `ungetc` is only for the byte the call of `fgetc` just before it returned.
+- **`fopen` and `fdopen`** answer what `L.Opens` says of the source and direction, with the mode
+  string `"rb"` or `"wb"`. `L.HostIs` relates a memory to the oracle's `Host`.
+
+The module doc gives the reason for each choice. The contract can be met: `Stdio/Model.lean`
+is a C library that keeps its files in memory as plain bytes, `Meets.contract` proves every clause
+for it, and `Meets.hostIs_start` gives a memory for every `Host` whose file to open is not
+already closed.
 
 ## Fuzzing the lifted code
 

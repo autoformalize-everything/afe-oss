@@ -46,20 +46,20 @@ BZ2_bzDecompress	Bzip2.Oracle.Stream.Decompress.step	part	next_in/avail_in/avail
 BZ2_bzDecompressEnd	Bzip2.Oracle.Stream.Decompress.close	part	Oracle gives only the Alloc after freeing tt/ll16/ll4/DState; C also returns BZ_OK and clears strm->state; PARAM_ERROR paths not in close
 BZ2_bzBuffToBuffCompress	Bzip2.Oracle.Stream.Compress.run	part	the call sequence is run level wf source [(.finish, sourceLen, *destLen)] (Init, one BZ_FINISH, End); C maps BZ_FINISH_OK to BZ_OUTBUFF_FULL and sets *destLen; argument checks and malloc never failing (failAt = none) are preconditions; Bzip2.Oracle.compress differs (oneShot, workFactor 30, no output limit; Blocks.lean:37-47)
 BZ2_bzBuffToBuffDecompress	Bzip2.Oracle.Stream.Decompress.run	part	the call sequence is run small source [(sourceLen, *destLen)]; C maps BZ_OK to BZ_UNEXPECTED_EOF (avail_out > 0) or BZ_OUTBUFF_FULL and sets *destLen; argument checks and failAt = none are preconditions; decompressStream has its result classes but no output limit (Decompress.lean doc)
-myfeof		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzWriteOpen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzWrite		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzWriteClose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzWriteClose64		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzReadOpen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzReadClose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzRead		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzReadGetUnused		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-bzopen_or_bzdopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzdopen		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzread		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzwrite		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzflush		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzclose		none	M8 stdio layer (FILE*): no Oracle function; L1 only
-BZ2_bzerror		none	M8 stdio layer (FILE*): no Oracle function; L1 only
+myfeof	Bzip2.Oracle.Stdio.File.atEof	exact	FILE* = File (Stdio module doc); result = (return value, the file after fgetc and ungetc)
+BZ2_bzWriteOpen	Bzip2.Oracle.Stdio.writeOpen	part	f = NULL is none; Reply code = *bzerror, handle = the bzFile (none = NULL); sizeof(bzFile) is counted in Alloc, then the compressor's four; what verbosity prints is not modelled
+BZ2_bzWrite	Bzip2.Oracle.Stdio.write	part	b = NULL and buf = NULL are none; requires buf to hold len bytes; strm = Writer (EState, total_in, total_out), next_in/avail_in = Handle.unused; FILE* = File, whose script says what each fwrite does; writeLoop's 2^32 passes are more than an int len takes
+BZ2_bzWriteClose	Bzip2.Oracle.Stdio.writeClose	part	as BZ2_bzWriteClose64; value = (*nbytes_in, *nbytes_out), none if the call does not store them
+BZ2_bzWriteClose64	Bzip2.Oracle.Stdio.writeClose64	part	value = the four counters, none if not touched (with NULL counter pointers, ignore it); abandon != 0 = true; handle none = bzFile freed; finishLoop's 2^32 passes are more than the output takes
+BZ2_bzReadOpen	Bzip2.Oracle.Stdio.readOpen	part	f = NULL and unused = NULL are none; requires nUnused <= the bytes unused holds; sizeof(bzFile) is counted in Alloc, then DState; the buffer and avail_in = Handle.unused
+BZ2_bzReadClose	Bzip2.Oracle.Stdio.readClose	part	b = NULL is none; handle none = bzFile freed; the FILE stays open (Reply.file)
+BZ2_bzRead	Bzip2.Oracle.Stdio.read	part	hasBuf = buf != NULL; value = the first `return value` bytes of buf (none when an error returns 0: what else buf holds is not modelled); requires room for len in buf and no read after a decoding error (BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC, BZ_MEM_ERROR), as for BZ2_bzDecompress; readLoop's fuel, the bytes left in the file + 2, is not used up
+BZ2_bzReadGetUnused	Bzip2.Oracle.Stdio.readGetUnused	part	b = NULL is none; hasPtrs = unused != NULL && nUnused != NULL; value = the *nUnused bytes at *unused
+bzopen_or_bzdopen	Bzip2.Oracle.Stdio.openMode	part	path and mode are C strings as String, NULL = none; fromFd = open_mode; fd is not an argument: Host.opened is what fopen or fdopen returns; the mode loop is parseMode; not BZ_STRICT_ANSI; stdin/stdout = File.std
+BZ2_bzopen	Bzip2.Oracle.Stdio.bzopen	part	as bzopen_or_bzdopen with open_mode = 0
+BZ2_bzdopen	Bzip2.Oracle.Stdio.bzdopen	part	as bzopen_or_bzdopen with open_mode = 1; fd is not an argument
+BZ2_bzread	Bzip2.Oracle.Stdio.bzread	part	requires b != NULL (bzlib.c:1484) and what read requires; value = (return value, the bytes read)
+BZ2_bzwrite	Bzip2.Oracle.Stdio.bzwrite	part	value = return value; requires what write requires
+BZ2_bzflush	Bzip2.Oracle.Stdio.bzflush	exact	returns 0 and changes nothing
+BZ2_bzclose	Bzip2.Oracle.Stdio.bzclose	part	b = NULL is none; Reply.file = the FILE after the call, closed unless std (stdin or stdout); what fclose flushes or returns is not modelled
+BZ2_bzerror	Bzip2.Oracle.Stdio.bzerror	part	requires b != NULL and errnum != NULL; value = the returned string, code = *errnum

@@ -195,7 +195,7 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
   have hy : Hyps M bf be { of with bytes := fb } { oe with bytes := eb } (r : Int) N :=
     ⟨S.f, A.f_live, A.f_writable, by simp only; omega, S.e, A.e_live, A.ne_ef, by simp only; omega,
       fun x hx => by obtain ⟨u, -, hu⟩ := he x hx; exact ⟨_, hu⟩, by omega⟩
-  obtain ⟨L, H, bs', q1, q2, q3, q4⟩ := hspec M bf be _ _ (l : Int) (r : Int) N hroom hy
+  obtain ⟨L, H, bs', q1, q2, q3, -, q4⟩ := hspec M bf be _ _ (l : Int) (r : Int) N hroom hy
     (fun x hx c hc => by
       obtain ⟨u, hu, hur⟩ := he x hx
       have := encode_inj (hc.symm.trans hur)

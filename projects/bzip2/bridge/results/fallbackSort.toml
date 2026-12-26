@@ -20,7 +20,7 @@ preconditions = [
   "Args, nblock: 0 <= nblock < 2^30 (nblock = 0 is allowed). The library's nblock is below 900000: nblockMAX = 100000 * blockSize100k - 19 with blockSize100k <= 9 (bzlib.c:160, 194).",
   "Input.block (Proof.lean): the first nblock bytes of eclass, the block read as eclass8 (blocksort.c:232, 237), are defined. The rest of eclass, all of fmap and the words of bhtab that blocksort.c:244 zeroes may be undefined.",
   "Input.bhtab (Proof.lean): when nblock % 32 != 0, the one word bhtab[2 + nblock / 32], which nothing zeroes and the sentinel loop reads and writes (blocksort.c:254-257), holds no byte of a stored pointer. It may be undefined. s->ftab is only ever stored to as UInt32, so the library meets this.",
-  "entry_spec assumes fuel >= fuelBound = blocks (2^30) (Proof.lean): blocks N, a cubic polynomial, bounds the blocks of a run on N bytes. fallbackSort_refines and fallbackSort_run bound k by blocks nblock. Spec's preconditions are those of fallbackSort_run.",
+  "entry_spec assumes fuel >= fuelBound = blocks (2^30) (Proof.lean): blocks N, a cubic polynomial, bounds the blocks of a run on N bytes. fallbackSort_refines, fallbackSort_correct and fallbackSort_run bound k by blocks nblock. Spec's preconditions are those of fallbackSort_run.",
   "fallbackSort_stack holds for every argument list, memory and fuel, undefined behaviour included. It assumes StackRoom E m 2912 and E.CallsFit [(\"fprintf\", 0), (\"fallbackQSort3\", 832), (\"BZ2_bz__AssertH__fail\", 0)].",
 ]
 uses = ["fallbackQSort3"]

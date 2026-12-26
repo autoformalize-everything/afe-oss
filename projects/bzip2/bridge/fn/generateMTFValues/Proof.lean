@@ -10,7 +10,7 @@ hypotheses allow.
 
 The run: the entry block (`entry_block`), the two initialisation loops (`freq_loop`, `yy_loop`),
 the main loop (`main_loop`), then `final_block`: the pending run flushed (`flush_loop2`,
-`compress.c:211-227`), `mtfv[wr] = EOB; mtfFreq[EOB]++; s->nMTF = wr + 1`
+`compress.c:212-226`), `mtfv[wr] = EOB; mtfFreq[EOB]++; s->nMTF = wr + 1`
 (`compress.c:228-230`, `eob_block`).
 -/
 

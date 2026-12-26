@@ -60,7 +60,7 @@ theorem setWidth16_ofNat32 (j : Nat) : (BitVec.ofNat 32 j).setWidth 16 = BitVec.
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   exact Nat.mod_mod_of_dvd j (by decide)
 
-/-- `zPend--` (`compress.c:173`, `compress.c:213`): `add nsw z, -1`. -/
+/-- `zPend--` (`compress.c:175`, `compress.c:213`): `add nsw z, -1`. -/
 theorem saddOverflow_m1 (z : Nat) (h : 0 < z) (h2 : z < 2 ^ 31) :
     BitVec.saddOverflow (BitVec.ofNat 32 z) (BitVec.ofInt 32 (-1)) = false := by
   rw [BitVec.saddOverflow, toInt_ofNat32 z h2]
@@ -71,8 +71,8 @@ theorem add_m1 (z : Nat) (h : 0 < z) (h2 : z < 2 ^ 31) :
     BitVec.ofNat 32 z + BitVec.ofInt 32 (-1) = BitVec.ofNat 32 (z - 1) := by
   bv_omega
 
-/-- `zPend & 1` (`compress.c:176`). -/
-theorem and1_ne (v : Nat) (h2 : v < 2 ^ 31) :
+/-- `zPend & 1` (`compress.c:177`, `compress.c:215`). -/
+theorem and1_ne (v : Nat) (_h2 : v < 2 ^ 31) :
     (BitVec.ofNat 32 v &&& 1 != 0) = decide (v % 2 = 1) := by
   have e : (BitVec.ofNat 32 v &&& 1).toNat = v % 2 := by
     rw [BitVec.toNat_and]
@@ -89,7 +89,7 @@ theorem and1_ne (v : Nat) (h2 : v < 2 ^ 31) :
 
 theorem two32 : (2 : BitVec 32) = BitVec.ofNat 32 2 := rfl
 
-/-- `zPend - 2` (`compress.c:186`): `sub nsw`, from `zPend ≥ 2`. -/
+/-- `zPend - 2` (`compress.c:185`, `compress.c:223`): `sub nsw`, from `zPend ≥ 2`. -/
 theorem ssubOverflow_two (v : Nat) (h : 2 ≤ v) (h2 : v < 2 ^ 31) :
     BitVec.ssubOverflow (BitVec.ofNat 32 v) (BitVec.ofNat 32 2) = false := by
   rw [BitVec.ssubOverflow, toInt_ofNat32 v h2, toInt_ofNat32 2 (by omega)]
@@ -100,7 +100,7 @@ theorem sub_two (v : Nat) (h : 2 ≤ v) (h2 : v < 2 ^ 31) :
     BitVec.ofNat 32 v - BitVec.ofNat 32 2 = BitVec.ofNat 32 (v - 2) := by
   bv_omega
 
-/-- `/ 2` (`compress.c:186`): `sdiv` of a nonnegative `i32`. -/
+/-- `/ 2` (`compress.c:185`, `compress.c:223`): `sdiv` of a nonnegative `i32`. -/
 theorem sdiv_two (w : Nat) (h2 : w < 2 ^ 31) :
     (BitVec.ofNat 32 w).sdiv (BitVec.ofNat 32 2) = BitVec.ofNat 32 (w / 2) := by
   have : (BitVec.ofNat 32 w).msb = false := by
@@ -113,7 +113,7 @@ theorem sdiv_two (w : Nat) (h2 : w < 2 ^ 31) :
 
 theorem two_ne_zero32 : BitVec.ofNat 32 2 ≠ 0 := by decide
 
-theorem not_intMin (w : Nat) (h2 : w < 2 ^ 31) :
+theorem not_intMin (w : Nat) (_h2 : w < 2 ^ 31) :
     ¬ (BitVec.ofNat 32 w = BitVec.intMin 32 ∧ BitVec.ofNat 32 2 = -1) := by
   rintro ⟨-, h⟩
   exact absurd h (by decide)
@@ -137,12 +137,13 @@ theorem neg1_add (n : Nat) (h : 1 ≤ n) (h2 : n < 2 ^ 31) :
     omega
   · bv_omega
 
-/-- The byte comparisons of `compress.c:169` and `compress.c:198`, on values below 256. -/
+/-- The byte comparisons of `compress.c:170` and `compress.c:197`, on values below 256. -/
 theorem eq8 (a b : Nat) (ha : a < 256) (hb : b < 256) :
     ((BitVec.ofNat 8 a).setWidth 32 == (BitVec.ofNat 8 b).setWidth 32) = decide (a = b) := by
   by_cases hab : a = b
   · simp [hab]
-  · simp [hab]; bv_omega
+  · rw [decide_eq_false hab, beq_eq_false_iff_ne]
+    bv_omega
 
 theorem ne8 (a b : Nat) (ha : a < 256) (hb : b < 256) :
     ((BitVec.ofNat 8 a).setWidth 32 != (BitVec.ofNat 8 b).setWidth 32) = !decide (a = b) := by
@@ -151,14 +152,11 @@ theorem ne8 (a b : Nat) (ha : a < 256) (hb : b < 256) :
 theorem toBitVec_u8 (x : UInt8) : x.toBitVec = BitVec.ofNat 8 x.toNat := by simp
 
 /-- A byte, zero-extended, as a `getelementptr` index (`compress.c:167`). -/
-theorem toInt_setWidth8 (v : Nat) (h : v < 256) : ((BitVec.ofNat 8 v).setWidth 64).toInt = v := by
-  rw [BitVec.toInt_eq_toNat_cond]; simp; omega
-
 theorem toInt_setWidth8' (x : BitVec 8) : (x.setWidth 64).toInt = x.toNat := by
   rw [BitVec.toInt_eq_toNat_cond]; simp; omega
 
-/-- `ryy_j - &(yy[0])` (`compress.c:204`), the difference of the two addresses. -/
-theorem ptrdiff (a t : Nat) (h : a + t < 2 ^ 64) :
+/-- `ryy_j - &(yy[0])` (`compress.c:205`), the difference of the two addresses. -/
+theorem ptrdiff (a t : Nat) (_h : a + t < 2 ^ 64) :
     (BitVec.ofNat 64 (a + t) - BitVec.ofNat 64 (a + 0)).setWidth 32 = BitVec.ofNat 32 t := by
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_sub]

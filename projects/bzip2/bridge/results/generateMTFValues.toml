@@ -1,20 +1,53 @@
 function = "generateMTFValues"
-level = "L0"
+level = "L1"
 stack = 272
-theorems = ["Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_stack"]
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_safe",
+  "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_stack",
+]
 oracle = ""
 preconditions = [
-  "For the recorded stack theorem, E.CallsFit [(\"makeMaps_e\", 0)]: the callee invoked at compress.c:154 needs no stack bytes and restores the caller's live stack objects on return.",
-  "For the recorded stack theorem, StackRoom E m 272: enough room to reserve the local yy[256] array at compress.c:122; the theorem holds for every argument list and every fuel value.",
+  "Any Env E whose call of makeMaps_e meets makeMaps_e's proved Spec: makeMaps_e.Spec E (E.call \"makeMaps_e\") (fn/makeMaps_e/Spec.lean), the callee's L3 specification, met at the call (compress.c:154) from the memory after yy is allocated.",
+  "StackRoom E m 272: room for the 272 bytes the bridge reserves for yy[256] (compress.c:122). Nothing else is assumed of the stack.",
+  "The objects and values are a Ctx c (fn/generateMTFValues/Mem.lean) with Hyps E c; m is c.m and the argument s is the pointer .mem sb so. Each field of Hyps follows.",
+  "The EState: m[sb] = oS, live and writable, so a multiple of 8 (the pointer fields are loaded with align 8, mtfFreq[0] with align 8), with at least so + 1704 bytes (through mtfFreq[258], bzlib_private.h:255) (Hyps.sobj, slive, swrit, salign, ssize). BZ2_bzCompressInit allocates it (bzlib.c:168): so = 0 in a heap block of sizeof(EState) bytes.",
+  "s->inUse[i] is a defined byte u i for each i < 256 (Hyps.inUse), as makeMaps_e's Spec needs; prepare_new_block and ADD_CHAR_TO_BLOCK set them to False/True (bzlib.c:124, bzlib.c:223, bzlib.c:238, bzlib.c:268).",
+  "s->ptr and s->mtfv hold the same pointer .mem pb po, and s->block holds .mem bb bo, each as the 8 fragments of one stored pointer (Hyps.fptr, fmtfv, fblock); BZ2_bzCompressInit sets s->ptr = s->mtfv = arr1 and s->block = arr2 (bzlib.c:198-201).",
+  "s->nblock (byte so + 108) holds n as a defined i32, with n + 2 < 2^31 (Hyps.fnblock, nlt); callers keep nblock <= nblockMAX = 100000 * blockSize100k - 19 (bzlib.c:194).",
+  "arr1: m[pb] = oP, live and writable, po a multiple of 4, with room for n UInt32s and n + 1 UInt16s from po: po + 4n <= size and po + 2(n + 1) <= size (Hyps.pobj, plive, pwrit, palign, psize, psize2); bzlib.c:177 allocates 100000 * blockSize100k * 4 bytes.",
+  "ptr[i] (bytes po + 4i, i < n) is a defined i32 ptrv i <= n (Hyps.fptrv, ptrv_le); after BZ2_blockSort ptr[0 .. n) is a permutation of 0 .. n - 1.",
+  "arr2: m[bb] = oB, live, with at least bo + n bytes; block[j] (byte bo + j, j < n) is a defined byte blk j whose inUse flag is nonzero, u (blk j) != 0 (Hyps.bobj, blive, bsize, fblk, blk_used); ADD_CHAR_TO_BLOCK marks every byte it stores (bzlib.c:223-243, bzlib.c:268-269).",
+  "The EState, arr1 and arr2 are three distinct objects (Hyps.sp, sbb, pbb).",
+  "c.a = E.stackPlace m 256, the address the placement gives yy, and c.a + 256 < 2^64 (Hyps.addr, fits): the C guarantee that an object lies in the address space (Placement.Guarantee.fits, which Placement.StackOk gives under Placement.Room). The function's ptrtoint of &yy[j] (compress.c:205) checks it.",
+  "generateMTFValues_safe gives a k such that, for every fuel, lifted E (fuel + k) s returns some result: no undefined behaviour, no running out of fuel.",
+  "generateMTFValues_stack (Stack.lean) assumes only E.CallsFit [(\"makeMaps_e\", 0)] and StackRoom E m 272, for every argument list, memory and fuel.",
 ]
-uses = []
-blocked = "L1 is missing a full memory-safety and termination proof for the lifted function. In particular, the proof must relate the overlapping ptr/mtfv storage (compress.c:135-140, 166, 178-182, 206), establish that the move-to-front search terminates within yy (compress.c:193-205), and bound the pending-run loops and all writes (compress.c:174-186, 212-228). The stack and control-flow theorems do not prove L1."
+uses = ["makeMaps_e"]
+blocked = "L2: the Oracle refinement is not proved. generateMTFValues_safe keeps only what safety needs: mtfFreq[x] holds the count of x in the symbol list out written so far (FR), the arr1 bytes from po + 2 * |out| on are unchanged (PR), and yy holds a permutation of 0 .. nInUse - 1 (YR); out itself is existential. For L2 the invariants must also (1) say that mtfv[t] (bytes po + 2t) holds out[t], (2) identify out, yy and zPend after i iterations with the Oracle's loop state of Bzip2.Oracle.Compress.Mtf.generateMtf on the BWT column block[jOf i] (the C reads block[ptr[i]-1] itself, compress.c:166-167, the Oracle takes the column), through its while/repeat loops as proofs/Bzip2/Proofs/Rle/MtfEncode.lean does for the symbols (search_loop, shift_loop, flush_loop, generateMtf_syms; nothing there covers freq), and (3) give the final memory exactly: the EState after makeMaps_e with mtfFreq[0 .. nInUse + 1] and nMTF, arr1 with mtfv[0 .. nMTF) over the ptr entries, the dead yy, then export Spec.lean with the facts sendMTFValues needs (TASK.md: mtfFreq the counts of mtfv, 1 <= nMTF <= nblock + 1, every symbol below nInUse + 2). This is proof work, not a toolchain gap: every block of the lifted code is stepped through by the L1 proof."
 notes = '''
-Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean. Intended Oracle for L2: Bzip2.Oracle.Compress.Mtf.generateMtf, taking the BWT last column built from block[ptr[i]-1] (compress.c:166-167).
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean.
 
-Proved in Stack.lean: generateMTFValues_stack gives the exact 272-byte stack budget of the local yy[256] (compress.c:122), assuming E.CallsFit [("makeMaps_e", 0)] for the call at compress.c:154. For any arguments, memory and fuel with StackRoom E m 272, entry E fuel args never stops with Stop.stack; if it returns, stackUse and the live stack objects are restored. This is a resource theorem only: it does not establish termination, absence of other UB, or Oracle refinement. The supporting step_neutral, bb_grows, run_grows, lifted_within and entry_within theorems let the next proof use this bound. The function remains at L0.
+The L1 theorem (fn/generateMTFValues/Proof.lean):
+generateMTFValues_safe (E) (hmm : makeMaps_e.Spec E (E.call "makeMaps_e")) (c : Ctx) (hs : StackRoom E c.m 272) (h : Hyps E c) : ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) (.mem c.sb c.so)).run c.m = .ok (r, m').
+It runs the whole lifted function, every block:
+- Init.lean, entry_block: alloca of yy, the three pointer loads, the call of makeMaps_e through its Spec (the memory is then makeMaps_e.after, rewritten as memA by memA_after), EOB = nInUse + 1 (compress.c:150-155). nInUse <= 256 and every used byte's sequence number < nInUse come from Bzip2.Proofs.Rle.MtfEncode.makeMaps_eq (N_le, seq_lt).
+- Init.lean, freq_loop and yy_loop: mtfFreq[0 .. EOB] = 0 and yy[i] = i (compress.c:157, compress.c:161).
+- Iter.lean, Search.lean, Flush.lean, Loop.lean: one iteration of the main loop (iter), then all of them (main_loop, by induction on nblock - i). The invariant: |out| + zPend <= i (the AssertD of compress.c:165 with the pending run counted), so each mtfv write at po + 2 * wr with wr <= i lies below po + 4 * (i + 1), behind the ptr reads still to come (compress.c:166); yy holds a permutation L of 0 .. nInUse - 1; mtfFreq holds the counts of out. j = ptr[i] - 1, plus nblock if negative, is jOf c i < nblock (head_block). The search loop (search_loop, compress.c:197-203) is proved to stop at the index of ll_i in L, which exists since L is a permutation and ll_i < nInUse; the new yy is ll_i :: L.eraseIdx kk, again a permutation (mtf_list, mtf_perm). The run loops (flush_loop, flush_loop2, compress.c:175-186, compress.c:213-224) are proved by strong induction on zPend: each writes at most zPend symbols.
+- Proof.lean, final_block and eob_block: the last pending run, mtfv[wr] = EOB, mtfFreq[EOB]++, s->nMTF = wr (compress.c:212-230).
+Every i32 is BitVec.ofNat 32 v with v < 2^31 (Arith.lean); no nsw operation overflows: wr, i, zPend <= nblock, counts <= |out| <= nblock + 1.
+The ptrtoint/sub of compress.c:205 is the difference of two pointers into yy (one object, C11 6.5.6p9), computed from the address c.a (Search.lean, ptoi_y, sub_addr, ptrdiff).
 
-The eventual L2/L3 Spec must describe syms, freq and nInUse, and give mtfFreq counts of mtfv, 1 <= nMTF <= nblock + 1, and every symbol below nInUse + 2 for sendMTFValues. L3 must use makeMaps_e.Spec, not the callee's code. No functional theorem or Spec is claimed here.
+Mem.lean: Ctx, Hyps (the preconditions above), memA (the memory with the EState's, arr1's and yy's bytes replaced), the specialised op lemmas (gep1, load32, load8, loadPtr1, store_s, store_p, store_y) and the invariants FR, PR, YR.
 
-Control.lean proves two equations about the actual lifted Step.run, for every Env and memory. scan_exit takes the main loop head at i = nblock (compress.c:163) to the final pending-run test when the load of nblock succeeds; no pointer or array contents are assumed beyond that load. no_pending takes that test with zPend = 0 (compress.c:212) to the final EOB-write block (compress.c:228). These are small control-flow lemmas for a future L1 proof, not a safety or termination result for the function.
+terminates = true: the theorem gives a fuel bound k after which the run returns for every extra fuel.
+
+uses = ["makeMaps_e"]: the only callee is used through makeMaps_e.Spec, its L3 record's exported specification, not its code; the proof meets its Hyps at the call (the EState live and writable, so % 4 = 0, size >= so + 640, defined inUse bytes, StackRoom 0 after yy is pushed: Mem.stackUse_push_stack).
+
+Stack.lean (unchanged from the earlier attempt): generateMTFValues_stack, the exact 272-byte bound of yy[256], assuming E.CallsFit [("makeMaps_e", 0)]. Control.lean (earlier attempt): two small control-flow equations (scan_exit, no_pending); the L1 proof does not use them.
+
+Follow-ups, outside this task's files:
+* Arith.lean copies BitVec helpers from fn/makeMaps_e/Proof.lean (toInt_ofNat32, slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one, ofNat_add_one32, setWidth_ofNat32) and adds more (sle_ofNat32, and1_ne, sdiv_two, sub_two, add_m1, eq8, ne8, ptrdiff): they belong in bridge/Bzip2/Bridge/Proofs/Ops.lean.
+* Mem.lean's gep1, gep0, load32, load8, loadByte1, loadPtr1 are generic specialisations of Ops.lean's run_ lemmas to a Nat offset; Search.lean's sub_addr (sub of two ptrtoint results of one object) and lt_size_of_get? are generic too. They belong in the shared library.
+* It uses fn/makeMaps_e/Mem.lean's writeBytes_size, writeBytes_get and decode_encode32 (the makeMaps_e record already proposes moving them to Ops.lean).
 '''

@@ -429,7 +429,8 @@ theorem FR_init (h : Hyps E c) (hB : FR c B K []) (hK : K < 258) :
     · rw [ite_neg (by omega)]
       exact hB.2.2 x (by omega) k hk
 
-/-- A symbol `x < K` written: `mtfFreq[x]++` (`compress.c:180`, `compress.c:206`, ...). -/
+/-- A symbol `x < K` written: `mtfFreq[x]++` (`compress.c:179`, `compress.c:182`,
+`compress.c:206`, ...). -/
 theorem FR_inc (h : Hyps E c) (hB : FR c B K out) (hK : K ≤ 258) (x : Nat) (hx : x < K) :
     FR c (writeBytes B (c.so + 672 + 4 * x) (encode 32 (BitVec.ofNat 32 (out.count x + 1)))) K
       (out ++ [x]) := by

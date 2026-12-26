@@ -117,7 +117,7 @@ theorem iter (h : Hyps E c) (i : Nat) (hi : i < c.n) (out : List Nat) (z : Nat) 
             (memA c Y' P' B') := by
       intro out2 P2 B2 hl2 hP2 hB2
       obtain ⟨Y3, hY3, hf⟩ := front_block E h P2 B2 (BitVec.ofNat 32 i)
-        (BitVec.ofNat 32 out2.length) (BitVec.ofNat 32 0) (BitVec.ofNat 8 ll) L hLlen hLlt h2 Y hY
+        (BitVec.ofNat 32 out2.length) (BitVec.ofNat 32 0) (BitVec.ofNat 8 ll) L h2 Y hY
       obtain ⟨k4, Y4, hY4, hk4⟩ := search_loop E h P2 B2 (BitVec.ofNat 32 i)
         (BitVec.ofNat 32 out2.length) (BitVec.ofNat 32 0) L ll kk hLlen hLlt (by omega) hk hne
         (kk - 1) 1 Y3 (by omega) le_rfl hY3

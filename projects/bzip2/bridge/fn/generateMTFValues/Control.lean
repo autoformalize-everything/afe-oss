@@ -5,7 +5,7 @@ import Bzip2.Bridge.Proofs.Ops
 Control-flow facts for the two exits of the main loop in `generateMTFValues`.
 The first compares the processed-block index with `s->nblock`
 (`compress.c:163`); the second skips run encoding when no zero run is pending
-(`compress.c:211`). These equalities hold for every memory and environment.
+(`compress.c:212`). These equalities hold for every memory and environment.
 -/
 
 namespace Bzip2.Bridge.Fn.generateMTFValues

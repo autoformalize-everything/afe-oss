@@ -3,7 +3,7 @@ import fn.generateMTFValues.Init
 /-!
 # The two zero-run loops of `generateMTFValues`
 
-`compress.c:174-186` (blocks `bb74` to `bb96`, inside the main loop) and `compress.c:214-226`
+`compress.c:175-186` (blocks `bb74` to `bb96`, inside the main loop) and `compress.c:213-224`
 (blocks `bb139` to `bb161`, after it) write a pending run of `zPend` repeats as RUNA/RUNB
 digits: `mtfv[wr] = z & 1; wr++; mtfFreq[z & 1]++`, then `z = (z - 2) / 2` until `z < 2`.
 Each lemma runs the loop from `z = v` to its exit, by strong induction on `v`: every iteration
@@ -32,8 +32,7 @@ variable (E : Env) {c : Ctx}
 
 /-- The memory effect of writing the run digit `d` (`0` or `1`) at `mtfv[wr]` and counting it
 (`compress.c:178-182`): `bb77` for `d = 1`, `bb85` for `d = 0`. -/
-theorem digit_mem (h : Hyps E c) (Y P B : Array Byte) (out : List Nat) (lim : Nat)
-    (hlim : lim ≤ c.n) (hw : out.length + 1 ≤ lim) (hP : PR c P out.length)
+theorem digit_mem (h : Hyps E c) (P B : Array Byte) (out : List Nat) (hP : PR c P out.length)
     (hB : FR c B (N c + 2) out) (d : Nat) (hd : d < 2) :
     PR c (writeBytes P (c.po + 2 * out.length) (encode 16 (BitVec.ofNat 16 d)))
         (out ++ [d]).length ∧
@@ -73,8 +72,8 @@ theorem flush_loop (h : Hyps E c) (Y : Array Byte) (x2 : Bits 32) (i62 : Bits 8)
   have g672 := fun (P' : Array Byte) => gep1 (memA_s h Y P' B) h.slive c.so 672 (c.so + 672)
     (by push_cast; ring) (by dsimp only; omega) (by dsimp only; omega)
   have hcnt := fun x => count_le out x
-  obtain ⟨hP1, hB1⟩ := digit_mem E h Y P B out lim hlim (by omega) hP hB 1 (by omega)
-  obtain ⟨hP0, hB0⟩ := digit_mem E h Y P B out lim hlim (by omega) hP hB 0 (by omega)
+  obtain ⟨hP1, hB1⟩ := digit_mem E h P B out hP hB 1 (by omega)
+  obtain ⟨hP0, hB0⟩ := digit_mem E h P B out hP hB 0 (by omega)
   have hlen : (out ++ [v % 2]).length = out.length + 1 := by simp
   by_cases hodd : v % 2 = 1
   · -- `bb77`: RUNB
@@ -205,8 +204,8 @@ theorem flush_loop2 (h : Hyps E c) (Y : Array Byte) (lim : Nat)
   have g672 := fun (P' : Array Byte) => gep1 (memA_s h Y P' B) h.slive c.so 672 (c.so + 672)
     (by push_cast; ring) (by dsimp only; omega) (by dsimp only; omega)
   have hcnt := fun x => count_le out x
-  obtain ⟨hP1, hB1⟩ := digit_mem E h Y P B out lim hlim (by omega) hP hB 1 (by omega)
-  obtain ⟨hP0, hB0⟩ := digit_mem E h Y P B out lim hlim (by omega) hP hB 0 (by omega)
+  obtain ⟨hP1, hB1⟩ := digit_mem E h P B out hP hB 1 (by omega)
+  obtain ⟨hP0, hB0⟩ := digit_mem E h P B out hP hB 0 (by omega)
   have hlen : (out ++ [v % 2]).length = out.length + 1 := by simp
   by_cases hodd : v % 2 = 1
   · -- `bb142`: RUNB

@@ -5,9 +5,9 @@ import fn.generateMTFValues.Flush
 
 `yy[0 .. nInUse)` holds a list `L`, a permutation of `0 .. nInUse - 1`. For a symbol
 `ll = L[kk]` with `kk ≥ 1`:
-* `bb100` saves `yy[1]` and copies `yy[0]` there (`compress.c:194-196`);
+* `bb100` saves `yy[1]` and copies `yy[0]` there (`compress.c:193-195`);
 * the loop `bb107`/`bb111` walks `ryy_j` up, shifting each entry one place, until it finds `ll`
-  (`compress.c:198-203`): `search_loop`, by induction on the places left, `kk - t`;
+  (`compress.c:197-203`): `search_loop`, by induction on the places left, `kk - t`;
 * `bb114` puts `ll` in front, writes `mtfv[wr] = kk + 1` and counts it
   (`compress.c:204-206`); `bb133` goes on with the next `i`.
 
@@ -45,8 +45,9 @@ theorem mtf_list (L : List Nat) (kk : Nat) (hk : kk < L.length) (q : Nat) (hq : 
       Nat.add_sub_cancel]
     rw [getElem!_pos _ q hq', List.getElem_eraseIdx]
     by_cases hqk : q < kk
-    · rw [dif_pos hqk, if_pos (by omega), getElem!_pos L q (by omega)]
-    · rw [dif_neg hqk, if_neg (by omega), getElem!_pos L (q + 1) (by omega)]
+    · rw [dite_eq_left_of_eq_true (eq_true hqk), ite_pos (by omega), getElem!_pos L q (by omega)]
+    · rw [dite_eq_right_of_eq_false (eq_false hqk), ite_neg (by omega),
+        getElem!_pos L (q + 1) (by omega)]
 
 theorem mtf_perm (L : List Nat) (n kk : Nat) (hL : L.Perm (List.range n)) (hk : kk < L.length) :
     (L[kk]! :: L.eraseIdx kk).Perm (List.range n) := by
@@ -81,7 +82,7 @@ theorem ptoi_y0 (h : Hyps E c) (Y P B : Array Byte) (hY : Y.size = 256) :
       .ok (⟨BitVec.ofNat 64 (c.a + 0), BitVec.allOnes 64, .addr (yb c)⟩, memA c Y P B) := by
   simpa using ptoi_y E h Y P B hY 0 (by omega)
 
-/-- The difference of two addresses in `yy` (`compress.c:204`; C11 6.5.6p9: one object). -/
+/-- The difference of two addresses in `yy` (`compress.c:205`; C11 6.5.6p9: one object). -/
 theorem sub_addr (M : Mem) (b x y : Nat) :
     (sub false false (⟨BitVec.ofNat 64 x, BitVec.allOnes 64, .addr b⟩ : Bits 64)
       ⟨BitVec.ofNat 64 y, BitVec.allOnes 64, .addr b⟩).run M =
@@ -120,7 +121,7 @@ theorem loady0 (h : Hyps E c) (Y P B : Array Byte) (hY : Y.size = 256)
   simpa using load8 (memA_y h Y P B) rfl 0 16 (by simp [yobj, hY]) (by omega) v
     (by simpa [yobj] using hv)
 
-/-- The search loop, from `yy[t]` to `yy[kk]` where `ll` is (`compress.c:198-203`). -/
+/-- The search loop, from `yy[t]` to `yy[kk]` where `ll` is (`compress.c:197-203`). -/
 theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L : List Nat)
     (ll kk : Nat) (hL : L.length = N c) (hlt : ∀ q < N c, L[q]! < N c) (hkk : kk < N c)
     (hk : L[kk]! = ll) (hne : ∀ q, 1 ≤ q → q < kk → L[q]! ≠ ll) :
@@ -172,10 +173,9 @@ theorem search_loop (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (L 
     simp only [step, bb111, bits_simp, run_bind, run_pure, g, ld, st]
     exact hk' fuel
 
-/-- `bb100`: `rtmp = yy[1]; yy[1] = yy[0]` (`compress.c:194-196`), from `yy` holding `L`. -/
+/-- `bb100`: `rtmp = yy[1]; yy[1] = yy[0]` (`compress.c:193-195`), from `yy` holding `L`. -/
 theorem front_block (h : Hyps E c) (P B : Array Byte) (x2 x39 x25 : Bits 32) (i62 : Bits 8)
-    (L : List Nat) (hL : L.length = N c) (hlt : ∀ q < N c, L[q]! < N c) (h2 : 2 ≤ N c)
-    (Y : Array Byte) (hY : YR Y (N c) (fun q => L[q]!)) :
+    (L : List Nat) (h2 : 2 ≤ N c) (Y : Array Byte) (hY : YR Y (N c) (fun q => L[q]!)) :
     ∃ Y', YR Y' (N c) (shifted L 1) ∧ ∀ fuel,
       (Step.run (step E) (fuel + 1) (.bb100 x39 x25 sP yP pP bP pP eob x2 i62)).run
           (memA c Y P B) =

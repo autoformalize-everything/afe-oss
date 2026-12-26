@@ -79,7 +79,7 @@ theorem head_block (h : Hyps E c) (i : Nat) (hi : i < c.n) (x06 x03 : Bits 32) (
     simp only [step, bb41, bits_simp, Bits.run_branch, run_bind, run_pure, g108, l108,
       slt_ofNat32 i c.n (by omega) (by omega), show i < c.n from hi, decide_true, ↓reduceIte]
     rw [run_step_succ]
-    simp only [step, bb45, bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_pure, gi, h0,
+    simp only [step, bb45, bits_simp, Bits.run_branch, Bits.run_index, run_bind, run_pure, gi,
       li, run_sub (a := BitVec.ofNat 32 0) (b := 1) (nsw := false) (nuw := false) (by simp)
         (by simp), zero32, neg1_slt, ↓reduceIte]
     rw [run_step_succ]
@@ -131,7 +131,8 @@ theorem tail_block (h : Hyps E c) (L : List Nat) (hL : L.length = N c) (kk ll : 
       have := mtf_list L kk (by omega) q (by omega)
       rw [hk] at this
       rw [this]),
-    by simpa using PR_write hP ((BitVec.ofNat 32 (kk + 1)).setWidth 16), FR_inc h hB (by omega) (kk + 1) (by omega), fun fuel => ?_⟩
+    by simpa using PR_write hP ((BitVec.ofNat 32 (kk + 1)).setWidth 16),
+    FR_inc h hB (by omega) (kk + 1) (by omega), fun fuel => ?_⟩
   have st0 := storey0 E h Y P B hYs (BitVec.ofNat 8 ll)
   have p1 := ptoi_y E h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) P B hY1s kk (by omega)
   have p0 := ptoi_y0 E h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) P B hY1s
@@ -139,16 +140,27 @@ theorem tail_block (h : Hyps E c) (L : List Nat) (hL : L.length = N c) (kk ll : 
     (((BitVec.ofNat 32 out.length).signExtend 64).toInt * 2) (c.po + 2 * out.length)
     (by rw [toInt_signExtend_ofNat32 _ (by omega)]; push_cast; ring) (by dsimp only; omega)
     (by dsimp only; omega)
-  have sw := store_p h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) P B ((BitVec.ofNat 32 (kk + 1)).setWidth 16) (c.po + 2 * out.length) 2 (by simp; omega) (by omega)
-  have g672 := gep1 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B) h.slive c.so 672 (c.so + 672) (by push_cast; ring)
+  have sw := store_p h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) P B
+    ((BitVec.ofNat 32 (kk + 1)).setWidth 16) (c.po + 2 * out.length) 2
+    (by simp; omega) (by omega)
+  have g672 := gep1 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll)))
+    (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B)
+    h.slive c.so 672 (c.so + 672) (by push_cast; ring)
     (by dsimp only; omega) (by dsimp only; omega)
-  have gf := gep1 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B) h.slive (c.so + 672)
+  have gf := gep1 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll)))
+    (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B)
+    h.slive (c.so + 672)
     (((BitVec.ofNat 32 (kk + 1)).signExtend 64).toInt * 4) (c.so + 672 + 4 * (kk + 1))
     (by rw [toInt_signExtend_ofNat32 _ (by omega)]; push_cast; ring) (by dsimp only; omega)
     (by dsimp only; omega)
-  have lf := load32 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B) h.slive (c.so + 672 + 4 * (kk + 1)) 4
+  have lf := load32 (memA_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll)))
+    (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B)
+    h.slive (c.so + 672 + 4 * (kk + 1)) 4
     (by dsimp only; omega) (by omega) _ (FR_count hB (kk + 1) (by omega))
-  have sf := store_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll))) (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16))) B hBs (BitVec.ofNat 32 (out.count (kk + 1) + 1))
+  have sf := store_s h (writeBytes Y 0 (encode 8 (BitVec.ofNat 8 ll)))
+    (writeBytes P (c.po + 2 * out.length) (encode 16 ((BitVec.ofNat 32 (kk + 1)).setWidth 16)))
+    B hBs
+    (BitVec.ofNat 32 (out.count (kk + 1) + 1))
     (c.so + 672 + 4 * (kk + 1)) 4 (by omega) (by omega)
   rw [show fuel + 2 = fuel + 1 + 1 by omega, run_step_succ]
   simp only [step, bb114, bits_simp, Bits.run_index, run_bind, run_pure, gepy0 E h, st0,

@@ -131,7 +131,7 @@ theorem yy_loop (h : Hyps E c) (P B : Array Byte) (hB : FR c B (N c + 2) []) :
     have g := gep1 (memA_y h Y P B) rfl 0 ((BitVec.ofNat 32 x).signExtend 64).toInt x
       (by rw [toInt_signExtend_ofNat32 x (by omega)]; simp) (by simp [yobj]) (by
         simp only [yobj]; rw [hY.1]; omega)
-    have st := store_y h Y P B (BitVec.ofNat 8 x) x 1 (by simp; rw [hY.1]; omega) (by omega)
+    have st := store_y h Y P B (BitVec.ofNat 8 x) x 1 (by rw [hY.1]; omega) (by omega)
     rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega, run_step_succ]
     simp only [step, bb30, bits_simp, Bits.run_branch, run_bind, run_pure, g124, l124,
       slt_ofNat32 x (N c) (by omega) (by omega), show x < N c by omega, decide_true, ↓reduceIte]
@@ -160,7 +160,7 @@ theorem entry_block (h : Hyps E c) (hmm : makeMaps_e.Spec E (E.call "makeMaps_e"
     rw [yobj, h.addr]
   rw [e0] at ha
   have hS0 : (c.m.push (yobj c (Array.replicate 256 .undef)))[c.sb]? = some c.oS := by
-    rw [Array.getElem?_push, if_neg (by have := lt_size_of_get? h.sobj; omega), h.sobj]
+    rw [Array.getElem?_push, ite_neg (by have := lt_size_of_get? h.sobj; omega), h.sobj]
   have g56 := gep1 hS0 h.slive c.so 56 (c.so + 56) (by push_cast; ring) (by omega) (by omega)
   have g64 := gep1 hS0 h.slive c.so 64 (c.so + 64) (by push_cast; ring) (by omega) (by omega)
   have g72 := gep1 hS0 h.slive c.so 72 (c.so + 72) (by push_cast; ring) (by omega) (by omega)

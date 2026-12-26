@@ -164,6 +164,22 @@ structure SmallExit (L : Layout) (blk : List UInt8) (p : Nat) (o : Output.State)
   tapartS : Disj L.tb L.t (2 * blk.length) L.sb L.s 80
   lapartS : Disj L.lb L.l ((blk.length + 1) / 2) L.sb L.s 80
 
+/-- `SmallExit` at any point of the block: an output call moves the walk, so `o` is then no longer
+`smallState`, but its table and `nblock` are (`decompress.c:532-561`). -/
+structure SmallTab (L : Layout) (blk : List UInt8) (p : Nat) (o : Output.State) (m : Mem) :
+    Prop extends ExitState L o m where
+  tt_eq : o.tt = smallTT blk p
+  nblock_eq : o.nblock = blk.length
+  hp : p < blk.length
+  hL : blk.length < 2 ^ 24
+  mem : ∃ bs, SmallMem L blk.length p bs o.randomised blk m
+  links : LLT L blk.length (fun z => (smallLinks blk p (cumArr blk))[z]!) m
+  tapartS : Disj L.tb L.t (2 * blk.length) L.sb L.s 80
+  lapartS : Disj L.lb L.l ((blk.length + 1) / 2) L.sb L.s 80
+
+theorem SmallExit.tab {L blk p o m} (h : SmallExit L blk p o m) : SmallTab L blk p o m :=
+  { h with tt_eq := by rw [h.eq]; rfl, nblock_eq := by rw [h.eq]; rfl }
+
 /-- The first step of the walk from a link, on either kind of block. -/
 theorem first_walk (tt : Array UInt32) (rnd : Bool) (t : Nat) :
     let w := (Walk.next tt rnd { tPos := t, used := 0, rand := Rand.init }).2
@@ -207,7 +223,8 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
           x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock) ∧
           (s.small = false → FastExit L o m') ∧
           (s.small = true → SmallExit L (block s) s.origPtr
-            (smallState (block s) s.origPtr s.blockRandomised s.storedBlockCRC) m')
+            (smallState (block s) s.origPtr s.blockRandomised s.storedBlockCRC) m') ∧
+          o = fastState (block s) s.origPtr s.blockRandomised s.storedBlockCRC
       | _ => False := by
   obtain ⟨x, rfl, rep⟩ := h.at_
   have ic := h.inv.toInvCommon
@@ -323,7 +340,7 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
       show _ = Bits.ofBitVec (BitVec.ofNat 32 blk.length)
       rw [hlen]
       exact syms.nblock),
-      fun _ => ?_, fun c => by simp at c⟩
+      fun _ => ?_, fun c => by simp at c, rfl⟩
     -- the exit's memory
     have links := fastTT_links blk hsL
     have w := first_walk (fastTT blk) s.blockRandomised ((fastTT blk)[s.origPtr]! >>> 8).toNat
@@ -448,7 +465,7 @@ theorem output_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (s : PSta
       (by
       show _ = Bits.ofBitVec (BitVec.ofNat 32 blk.length)
       rw [hlen]
-      exact syms.nblock), fun c => by simp at c, fun _ => ?_⟩
+      exact syms.nblock), fun c => by simp at c, fun _ => ?_, rfl⟩
     -- the exit's memory
     have w := first_walk (smallTT blk s.origPtr) s.blockRandomised s.origPtr
     have parts := smallTT_parts blk s.origPtr (by omega) hsL s.origPtr (by omega)
@@ -719,8 +736,9 @@ structure CallerSmall (glob : String → Ptr) (m : Mem) (U : Lay) (A : Nat) (lo 
   room : U.oo + A = U.limit
 
 open Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL in
-/-- **Small mode's `Hyps`** (`bzlib.c:706-804`), after the exit block has saved the locals. -/
-theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
+/-- **Small mode's `Hyps`** (`bzlib.c:706-804`) at any point of the block, after a save of the
+locals. -/
+theorem SmallTab.hyps {L blk p o m m'} (h : SmallTab L blk p o m) {x : Locals}
     (hx : x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock)) (F : Frame (SaveW L) m m')
     (S : Saved L x m') (glob : String → Ptr) (U : Lay) (A : Nat) (lo hi : BitVec 32)
     (sb : U.sb = L.db) (so : U.so = L.d) (zb : U.zb = L.sb) (zo : U.zo = L.s)
@@ -730,7 +748,7 @@ theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
     Hyps glob m' U o A lo hi := by
   have X := h.toExitState.save F
   obtain ⟨mbs, M⟩ := h.mem
-  have nbl : o.nblock = blk.length := by rw [h.eq]; rfl
+  have nbl : o.nblock = blk.length := h.nblock_eq
   have hp := h.hp
   have hL := h.hL
   have td := M.tapart
@@ -842,8 +860,8 @@ theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
       (fun b k ⟨e1, a1, a2⟩ ⟨e2, b1, b2⟩ => by
         rw [qb] at e1; rw [qof] at a1 a2; rw [zb] at e2; rw [zo] at b1 b2; omega)
       (nbl ▸ c.q_b)
-    rw [nbl]
-    rwa [← h.eq] at T
+    rw [nbl, h.tt_eq]
+    exact T
   exact
     { lay := lay
       rnums := c.rnums
@@ -875,5 +893,17 @@ theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
       lenLt := X.lenLt
       rnLt := X.rnLt
       rtLt := X.rtLt }
+
+open Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL in
+/-- **Small mode's `Hyps`** (`bzlib.c:706-804`), after the exit block has saved the locals. -/
+theorem SmallExit.hyps {L blk p o m m'} (h : SmallExit L blk p o m) {x : Locals}
+    (hx : x.nblock = Bits.ofBitVec (BitVec.ofNat 32 o.nblock)) (F : Frame (SaveW L) m m')
+    (S : Saved L x m') (glob : String → Ptr) (U : Lay) (A : Nat) (lo hi : BitVec 32)
+    (sb : U.sb = L.db) (so : U.so = L.d) (zb : U.zb = L.sb) (zo : U.zo = L.s)
+    (lb : U.lb = L.tb) (lof : U.lo = L.t) (qb : U.qb = L.lb) (qof : U.qo = L.l)
+    (os : m'[L.db]? = some U.os) (oz : m'[L.sb]? = some U.oz) (oll : m'[L.tb]? = some U.oll)
+    (oq : m'[L.lb]? = some U.oq) (c : CallerSmall glob m' U A lo hi o.randomised o.nblock) :
+    Hyps glob m' U o A lo hi :=
+  h.tab.hyps hx F S glob U A lo hi sb so zb zo lb lof qb qof os oz oll oq c
 
 end Bzip2.Bridge.Fn.BZ2_decompress

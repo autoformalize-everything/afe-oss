@@ -270,7 +270,7 @@ theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : M
     obtain ⟨g', _, _, _, _, _, hr, _⟩ := hres
     exact ⟨L', g', s', hL, Or.inl rfl, hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
   · subst he
-    obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
+    obtain ⟨_, _, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
     exact ⟨L', g', { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
       hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
 
@@ -304,7 +304,7 @@ theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState
     exact ⟨L', g', x, s', hL, Or.inl rfl,
       (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
   · subst he
-    obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
+    obtain ⟨_, _, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
     exact ⟨L', g', x, { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
       (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
 
@@ -397,7 +397,7 @@ theorem CallPost.block_after_window {L : Layout} {g : Ghost} {s s' : PState}
         (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
       Saved L' x (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
   rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
-  obtain ⟨_, _, _, _, _, _, g', _, _, _, hcrc, hi, hr⟩ := result
+  obtain ⟨_, _, _, _, _, _, _, g', _, _, _, hcrc, hi, hr⟩ := result
   have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
   have hss : Lo.s = L.s := (congrArg Layout.s hL).trans rfl
@@ -532,7 +532,7 @@ theorem block_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
     {r : Bits 32} {o : Output.State} (h : CallPost L g s m (.block o, s') r m') :
     BlockSuspended L g s' o m m' := by
   rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
-  rcases result with ⟨s1, hs, _, _, hf, hsmall, g', _, _, _, hcrc, hi, hr⟩
+  rcases result with ⟨s1, hs, _, _, hf, hsmall, _, g', _, _, _, hcrc, hi, hr⟩
   refine ⟨L', x, g', m2, m3, s1, hm, hL, hcrc, hs, hf, hsmall, hi, hr, saved, ?_⟩
   rw [hm, ← hcrc]
   exact hr.core.combinedCRC.killStack m.size

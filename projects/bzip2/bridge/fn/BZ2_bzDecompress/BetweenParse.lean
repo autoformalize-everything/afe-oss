@@ -24,7 +24,7 @@ open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv InvCommon Bo
   Frame GrowingFrame Preserves Bytes Disj cap idx pcCode IntBytes FirstByte Arr32 LLT Nib
   Related smallLinks smallState fastState related_start Failed CallPost Result Between Rep Core
   Own Reach WorkBytes Placed Workspaces FastExit SmallExit ExitState SaveW retCode kept
-  kept_fields enc32_length encodePtr_length boolByte block)
+  kept_fields enc32_length encodePtr_length boolByte block bump)
 
 /-! ## The Oracle's state after the parser -/
 
@@ -312,27 +312,47 @@ theorem resume_after {L : Layout} {g : Ghost} {pc : Pc} {x : Locals} {p : PState
   obtain ⟨v, hv, ok⟩ := h.core.ll4Bits e i hi
   exact ⟨v, hv.killStack _, ok⟩
 
-/-- **The relation after a parser call**: from the parsing stage, `BZ2_decompress`'s call on the
-memory `Between` describes leaves the relation with the Oracle's state `parsed` gives, for the
-layout with the arrays the call leaves. -/
-theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bits 32}
+/-- **The relation after a parser call, with what it does to `currBlockNo`**: `Handle.parsed`
+with the parts of `CallPost` as hypotheses, so that the layout `L'` is the caller's. The ghost's
+`currBlockNo` is the one `Result` gives for the three results that are no error
+(`decompress.c:237`). -/
+theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
     {x0 : Locals} {inp : ByteArray} {pos inEnd : Nat} {a : Bzip2.Oracle.Stream.Alloc}
     {ib io st : Nat} {nx : List Byte} {t : BitVec 64}
     (hh : Handle L g o m) (stage : o.stage = .parsing)
     (inv : Inv o.parser.pc (renewState o.parser inp pos inEnd a))
     (pre : Between (renewLayout L m.size ib io st nx) { g with totalIn := t } o.parser.pc x0
       (renewState o.parser inp pos inEnd a) m)
-    (call : CallPost (renewLayout L m.size ib io st nx) { g with totalIn := t }
-      (renewState o.parser inp pos inEnd a) m
-      (Parser.run (renewState o.parser inp pos inEnd a)) r m') :
-    r = Bits.ofBitVec (retCode (Parser.run (renewState o.parser inp pos inEnd a)).1) ∧
-    ∃ (L' : Layout) (g' : Ghost), g'.verbosity = g.verbosity ∧
-      L' = { renewLayout L m.size ib io st nx with
-        tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+    (L' : Layout) (x : Locals) (m2 m3 : Mem) (hm : m' = killStack m.size m3)
+    (same : ∃ addr, Mem.Same (m.push (BZ2_decompress.posObj addr)) m3)
+    (late : 4 ≤ idx (renewState o.parser inp pos inEnd a).pc →
+      L' = renewLayout L m.size ib io st nx ∧
+        kept (Parser.run (renewState o.parser inp pos inEnd a)).2 =
+          kept (renewState o.parser inp pos inEnd a))
+    (early : idx (renewState o.parser inp pos inEnd a).pc ≤ 3 →
+      Workspaces (renewLayout L m.size ib io st nx) L' m
+        (Parser.run (renewState o.parser inp pos inEnd a)).2)
+    (hl : L' = { renewLayout L m.size ib io st nx with
+      tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l })
+    (P : Preserves (fun b k =>
+      Reach (renewLayout L m.size ib io st nx) (renewState o.parser inp pos inEnd a) b k ∨
+        Own L' (Parser.run (renewState o.parser inp pos inEnd a)).2 b k) m m3)
+    (F23 : Frame (SaveW L') m2 m3) (saved : Saved L' x m3)
+    (result : Result L' { g with totalIn := t } (renewState o.parser inp pos inEnd a).pc x
+      (Parser.run (renewState o.parser inp pos inEnd a)).1
+      (Parser.run (renewState o.parser inp pos inEnd a)).2 m2 m3) :
+    ∃ g' : Ghost, g'.verbosity = g.verbosity ∧
+      ((Parser.run (renewState o.parser inp pos inEnd a)).1 = .needInput →
+        g'.currBlockNo = g.currBlockNo +
+          bump o.parser.pc (Parser.run (renewState o.parser inp pos inEnd a)).2.pc) ∧
+      ((Parser.run (renewState o.parser inp pos inEnd a)).1 = .streamEnd →
+        g'.currBlockNo = g.currBlockNo) ∧
+      (∀ out, (Parser.run (renewState o.parser inp pos inEnd a)).1 = .block out →
+        g'.currBlockNo = g.currBlockNo + bump o.parser.pc .mtf1) ∧
       Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
   have P0 := hh.parsing stage
-  generalize hL1 : renewLayout L m.size ib io st nx = L1 at pre call ⊢
-  generalize hp : renewState o.parser inp pos inEnd a = p at inv pre call ⊢
+  generalize hL1 : renewLayout L m.size ib io st nx = L1 at pre late early hl P ⊢
+  generalize hp : renewState o.parser inp pos inEnd a = p at inv pre late early P result ⊢
   have b : Base L1 g p m := by
     subst hL1 hp
     have h := P0.base
@@ -347,10 +367,9 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
         llApart := h.llApart, heapD := h.heapD, heapS := h.heapS, context := h.context }
   have pb : L1.pb = m.size := by subst hL1; rfl
   have hpc : p.pc = o.parser.pc := by subst hp; rfl
-  generalize hrun : Parser.run p = res at call ⊢
+  generalize hrun : Parser.run p = res at late early P result ⊢
   obtain ⟨ret, p2⟩ := res
-  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, addr, same⟩, late, early, hl, P, F23, saved, result⟩ := call
-  refine ⟨hr, L', ?_⟩
+  obtain ⟨addr, same⟩ := same
   subst hm
   have free := call_keeps_stream b pb hl late early
   have sb' : L'.sb = L1.sb := by rw [hl]
@@ -369,8 +388,9 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
     Inv.renew h ByteArray.empty 0 0 {} (Nat.le_refl _) (Nat.zero_le _) (by omega)
   cases ret with
   | needInput =>
-    obtain ⟨g', _, hv, _, hcrc, hi, hrep, hstate⟩ := result
-    refine ⟨g', hv, hl, Handle.of_parsing ?_ stage⟩
+    obtain ⟨g', hn, hv, _, hcrc, hi, hrep, hstate⟩ := result
+    refine ⟨g', hv, fun _ => by rw [hn, hpc], fun c => by simp at c, fun _ c => by simp at c,
+      Handle.of_parsing ?_ stage⟩
     have c := counters hrep
     exact
       { base := base_after b same P free hl hrep.core hi c.1 c.2
@@ -379,15 +399,17 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
         inv := idle hi
         resume := ⟨x, resume_after hrep hi.toInvCommon saved ctx⟩ }
   | streamEnd =>
-    obtain ⟨g', _, hv, _, _, hi, hrep, hstate⟩ := result
-    refine ⟨g', hv, hl, Handle.of_idle ?_ rfl⟩
+    obtain ⟨g', hn, hv, _, _, hi, hrep, hstate⟩ := result
+    refine ⟨g', hv, fun c => by simp at c, fun _ => hn, fun _ c => by simp at c,
+      Handle.of_idle ?_ rfl⟩
     have c := counters hrep
     exact
       { base := base_after b same P free hl hrep.core hi c.1 c.2
         state := hstate.killStack _ }
   | block out =>
-    obtain ⟨s1, hs1, _, hx, fast, small, hout, g', _, hv, _, hcrc, hi, hrep⟩ := result
-    refine ⟨g', hv, hl, Handle.of_output ?_ rfl⟩
+    obtain ⟨s1, hs1, _, hx, fast, small, hout, g', hn, hv, _, hcrc, hi, hrep⟩ := result
+    refine ⟨g', hv, fun c => by simp at c, fun c => by simp at c,
+      fun _ _ => by rw [hn, hpc], Handle.of_output ?_ rfl⟩
     have c := counters hrep
     have base : Base L' g' { p2 with pc := .blkhdr1 } (killStack m.size m3) :=
       base_after b same P free hl hrep.core hi c.1 c.2
@@ -509,10 +531,36 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
         resume := ⟨x, resume_after hrep hi.toInvCommon saved ctx⟩
         block := writing }
   | dataError =>
-    exact ⟨g, rfl, hl, closed (Failed.left result)⟩
+    exact ⟨g, rfl, fun c => by simp at c, fun c => by simp at c, fun _ c => by simp at c,
+      closed (Failed.left result)⟩
   | dataErrorMagic =>
-    exact ⟨g, rfl, hl, closed (Failed.left result)⟩
+    exact ⟨g, rfl, fun c => by simp at c, fun c => by simp at c, fun _ c => by simp at c,
+      closed (Failed.left result)⟩
   | memError =>
-    exact ⟨g, rfl, hl, closed (Failed.left result)⟩
+    exact ⟨g, rfl, fun c => by simp at c, fun c => by simp at c, fun _ c => by simp at c,
+      closed (Failed.left result)⟩
+
+/-- **The relation after a parser call**: from the parsing stage, `BZ2_decompress`'s call on the
+memory `Between` describes leaves the relation with the Oracle's state `parsed` gives, for the
+layout with the arrays the call leaves. -/
+theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bits 32}
+    {x0 : Locals} {inp : ByteArray} {pos inEnd : Nat} {a : Bzip2.Oracle.Stream.Alloc}
+    {ib io st : Nat} {nx : List Byte} {t : BitVec 64}
+    (hh : Handle L g o m) (stage : o.stage = .parsing)
+    (inv : Inv o.parser.pc (renewState o.parser inp pos inEnd a))
+    (pre : Between (renewLayout L m.size ib io st nx) { g with totalIn := t } o.parser.pc x0
+      (renewState o.parser inp pos inEnd a) m)
+    (call : CallPost (renewLayout L m.size ib io st nx) { g with totalIn := t }
+      (renewState o.parser inp pos inEnd a) m
+      (Parser.run (renewState o.parser inp pos inEnd a)) r m') :
+    r = Bits.ofBitVec (retCode (Parser.run (renewState o.parser inp pos inEnd a)).1) ∧
+    ∃ (L' : Layout) (g' : Ghost), g'.verbosity = g.verbosity ∧
+      L' = { renewLayout L m.size ib io st nx with
+        tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
+  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, same⟩, late, early, hl, P, F23, saved, result⟩ := call
+  obtain ⟨g', hv, _, _, _, h⟩ :=
+    hh.parsed_at stage inv pre L' x m2 m3 hm same late early hl P F23 saved result
+  exact ⟨hr, L', g', hv, hl, h⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

@@ -74,4 +74,48 @@ theorem CallPost.fresh_workspaces {L g s m p r m'}
   · intro has
     exact (ll4 has).fresh_of_empty_heap (by omega) empty
 
+/-- The stream object exists before the temporary six-byte `pos` object is pushed.
+The stream's 80-byte region cannot be that temporary object. -/
+theorem Between.stream_old {L g pc x s m} (h : Between L g pc x s m) :
+    L.sb < m.size := by
+  obtain ⟨obj, hb, _, _, hs⟩ := (h.rep 0).core.sreg
+  have lt : L.sb < (m.push (posObj 0)).size := by
+    by_contra hn
+    have hn' : (m.push (posObj 0))[L.sb]? = none := Array.getElem?_eq_none (by omega)
+    rw [hb] at hn'
+    cases hn'
+  have near : L.sb ≤ m.size := by simpa using lt
+  by_contra hn
+  have eq : L.sb = m.size := by omega
+  rw [eq] at hb
+  simp at hb
+  subst obj
+  simp [posObj] at hs
+
+/-- On an early call with a non-arena allocator, every present workspace is in
+an object other than the pre-existing `DState` and stream objects. This includes
+the first array when a later allocation fails. -/
+theorem CallPost.fresh_workspaces_apart_state {L g s m p r m'}
+    (h : CallPost L g s m p r m') (early : idx s.pc ≤ 3)
+    (empty : ∀ b k, ¬ L.heap b k) (positive : 0 < cap p.2)
+    (db : L.db < m.size) (sb : L.sb < m.size) :
+    ∃ (L' : Layout) (x : Locals) (m2 m3 : Mem),
+      m' = killStack m.size m3 ∧ Workspaces L L' m p.2 ∧
+      Result L' g s.pc x p.1 p.2 m2 m3 ∧
+      (p.2.hasTt = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
+      (p.2.hasLl16 = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
+      (p.2.hasLl4 = true → L'.lb ≠ L.db ∧ L'.lb ≠ L.sb) := by
+  obtain ⟨_, L', x, m2, m3, hm', _, _, hw, _, _, _, _, hr⟩ := h
+  have work := hw early
+  refine ⟨L', x, m2, m3, hm', work, hr, ?_, ?_, ?_⟩
+  · intro has
+    have fresh := (work.2.1 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by omega, by omega⟩
+  · intro has
+    have fresh := (work.2.2.1 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by omega, by omega⟩
+  · intro has
+    have fresh := (work.2.2.2 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by omega, by omega⟩
+
 end Bzip2.Bridge.Fn.BZ2_decompress

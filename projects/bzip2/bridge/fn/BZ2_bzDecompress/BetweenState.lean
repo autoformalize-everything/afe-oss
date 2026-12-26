@@ -335,24 +335,24 @@ theorem ll4Bits_frame (h : Base L g p m) (bits : p.hasLl4 = true →
   (bits e).frame F fun k k1 k2 w =>
     hW _ _ w ((h.ll4Arr e).stays k1 k2 (held_ll4 e k1 k2))
 
-/-- At `blkhdr1` the parser reads no byte that an output call writes. -/
-theorem Resume.frame_blkhdr1 {x : Locals} (h : Resume L g .blkhdr1 p x m) (b : Base L g p m)
-    (F : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Stays L p b k) :
-    Resume L g .blkhdr1 p x m' := by
-  have ds := b.ds
-  have keep : ∀ o bs, At m L.db o bs → L.d + 32 ≤ o →
-      (o + bs.length ≤ L.d + 60 ∨ L.d + 3188 ≤ o ∧ o + bs.length ≤ L.d + 64144) →
-      At m' L.db o bs := fun o bs ha h0 h1 =>
-    keep_stays F hW ha fun k k1 k2 => stays_d ds (by omega) (by omega) (by omega)
+/-- The parser's fields at `blkhdr1` in another memory: it reads the `DState`'s bytes from 32 to
+60 (the bit reader, the level and `currBlockNo`), the saved locals, the combined CRC and `ll4`. -/
+theorem Resume.keep_blkhdr1 {x : Locals} {g' : Ghost} (h : Resume L g .blkhdr1 p x m)
+    (cb : g'.currBlockNo = g.currBlockNo)
+    (keep : ∀ o bs, At m L.db o bs → L.d + 32 ≤ o →
+      (o + bs.length ≤ L.d + 60 ∨ L.d + 3192 ≤ o ∧ o + bs.length ≤ L.d + 64144) → At m' L.db o bs)
+    (cc : At m' L.db (L.d + 3188) (encode 32 g'.combinedCRC))
+    (ll4 : p.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap p) / 2)) :
+    Resume L g' .blkhdr1 p x m' := by
   have keep4 : ∀ o (v : BitVec 32), At m L.db o (encode 32 v) → L.d + 32 ≤ o →
-      (o + 4 ≤ L.d + 60 ∨ L.d + 3188 ≤ o ∧ o + 4 ≤ L.d + 64144) →
+      (o + 4 ≤ L.d + 60 ∨ L.d + 3192 ≤ o ∧ o + 4 ≤ L.d + 64144) →
       At m' L.db o (encode 32 v) := fun o v ha h0 h1 =>
     keep o _ ha h0 (by rw [enc32_length]; exact h1)
   have saved : ∀ o bs, At m L.db o bs → L.d + 64036 ≤ o → o + bs.length ≤ L.d + 64144 →
       At m' L.db o bs := fun o bs ha h0 h1 => keep o bs ha (by omega) (by omega)
-  refine ⟨keep4 _ _ h.currBlockNo (by omega) (by omega),
-    keep4 _ _ h.combinedCRC (by omega) (by omega), keep4 _ _ h.buff (by omega) (by omega),
-    keep4 _ _ h.live (by omega) (by omega), ll4Bits_frame b h.ll4Bits F hW, ?_, fun c => ?_⟩
+  refine ⟨cb ▸ keep4 _ _ h.currBlockNo (by omega) (by omega), cc,
+    keep4 _ _ h.buff (by omega) (by omega), keep4 _ _ h.live (by omega) (by omega), ll4, ?_,
+    fun c => ?_⟩
   · have hb := h.body
     refine
       { allocator := fun c => absurd c (by decide)
@@ -400,6 +400,19 @@ theorem Resume.frame_blkhdr1 {x : Locals} (h : Resume L g .blkhdr1 p x m) (b : B
         gLimit := saved _ _ s.gLimit (by omega) (by rw [encodePtr_length]; omega)
         gBase := saved _ _ s.gBase (by omega) (by rw [encodePtr_length]; omega)
         gPerm := saved _ _ s.gPerm (by omega) (by simp) }
+
+/-- At `blkhdr1` the parser reads no byte that an output call writes. -/
+theorem Resume.frame_blkhdr1 {x : Locals} (h : Resume L g .blkhdr1 p x m) (b : Base L g p m)
+    (F : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Stays L p b k) :
+    Resume L g .blkhdr1 p x m' := by
+  have ds := b.ds
+  have keep : ∀ o bs, At m L.db o bs → L.d + 32 ≤ o →
+      (o + bs.length ≤ L.d + 60 ∨ L.d + 3188 ≤ o ∧ o + bs.length ≤ L.d + 64144) →
+      At m' L.db o bs := fun o bs ha h0 h1 =>
+    keep_stays F hW ha fun k k1 k2 => stays_d ds (by omega) (by omega) (by omega)
+  exact h.keep_blkhdr1 rfl (fun o bs ha h0 h1 => keep o bs ha h0 (by omega))
+    (keep _ _ h.combinedCRC (by omega) (by rw [enc32_length]; omega))
+    (ll4Bits_frame b h.ll4Bits F hW)
 
 /-- `Resume` reads nothing of the input or the allocator of the parser's state. -/
 theorem Resume.input {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (inp : ByteArray)

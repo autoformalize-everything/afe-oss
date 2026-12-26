@@ -4,6 +4,7 @@ stack = 16
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_preserves_owned",
   "Bzip2.Bridge.Fn.BZ2_decompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_stack",
 ]
@@ -19,6 +20,7 @@ preconditions = [
   "If the call starts at a label up to BZ_X_BLKHDR_6 (idx s.pc <= 9), s->currBlockNo is not 2^31 - 1: s->currBlockNo++ (decompress.c:237) is a signed increment that the lifted code leaves undefined at the maximum. A call passes decompress.c:237 at most once.",
   "entry_spec only: at least fuelBound = 2^64 blocks of fuel. Under Inv this is above call_run's bound, (bits s + 2) * 20000100 + 6304405 blocks (call_bound).",
   "BZ2_decompress_stack: StackRoom E m 16 and Env.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"BZ2_hbCreateDecodeTables\", 0), (\"BZ2_indexIntoF\", 0), (\"makeMaps_d\", 0), (\"fprintf\", 0), (\"*\", 0)]. Nothing is assumed of the arguments, the memory or the fuel.",
+  "BZ2_decompress_preserves_owned: the refinement preconditions and one StackRoom E m 16; for each workspace already present on entry, its array lies in a live writable region whose containing object meets the caller's metadata predicate owns. The predicate depends on block, offset, kind, object size and address, and may be True for an arena allocator.",
 ]
 uses = [
   "makeMaps_d",
@@ -53,8 +55,12 @@ Stack.lean proves BZ2_decompress_stack, the stack bound of 16 bytes. The functio
 
 Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ": it returns BZ_OK at BZ_X_MAGIC_3, and with 16 bytes less stack it stops with Stop.stack.
 StateInit.lean's between_initialized now gives the zeroed calculatedCombinedCRC at DState byte 3188 as part of Between and alongside it. Between.combinedCRC (StateEntry.lean) exposes g.combinedCRC directly in memory between calls; between_initialized_combinedCRC specialises it to zero for the wrapper's first call (bzlib.c:515). Core carries the field through its frame lemmas. Post (State.lean), Ends (Run.lean) and Result (RunCall.lean) give g'.combinedCRC = g.combinedCRC beside the verbosity and totalIn equalities, for needInput, streamEnd and block (and Post for an arm that goes on), so CallPost relates the returned Rep's combined CRC to the one the call started with. CallPost.combinedCRC (RunCall.lean) states it in memory: after those three results the memory the call leaves (pos dead) holds g.combinedCRC at DState byte 3188.
+
+OwnedBlocks.lean and BZ2_decompress_preserves_owned prove that each workspace present on entry remains in a live writable object meeting the same allocator metadata predicate after every lifted return, errors included. This is partial ownership work: newly allocated arrays are not yet covered, and the call postcondition does not yet carry their region on failure.
 '''
 followups = [
+  "Owned blocks: strengthen Allocates.region, Workspaces, Failed and CallPost so newly allocated arrays retain live writable regions and allocator metadata after errors, and carry the ll16/ll4 disjointness through every return.",
+  "Shared library: the metadata predicate and preservation lemmas in OwnedBlocks.lean are generic memory facts and should move to bridge/Bzip2/Bridge/Proofs/ after this function task.",
   "Setup: a generator in bridge/tools/ for the per-block StackNeutral lemmas of Stack.lean (one lemma per block, with hc only for the blocks that call). A 470-block function needs this pattern to stay under the default heartbeats, and sendMTFValues and mainSort would need it too.",
   "Shared library: Keeps and Late (RunOracle.lean) are Hoare-style facts about Parser.arm in the style of proofs/Bzip2/Proofs/StreamInvariance/Machine/Post.lean, and would belong there. get_push, usable_push and preserves_push (RunCall.lean) belong in bridge/Bzip2/Bridge/Proofs/.",
 ]

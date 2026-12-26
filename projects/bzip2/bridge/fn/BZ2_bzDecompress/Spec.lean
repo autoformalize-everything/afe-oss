@@ -1,4 +1,5 @@
 import fn.BZ2_bzDecompress.Call
+import fn.BZ2_decompress.OwnedBlocks
 
 /-!
 # What a caller may assume of `BZ2_bzDecompress`
@@ -124,6 +125,35 @@ theorem BZ2_bzDecompress_refines (E : Env) (specs : Specs E) (L : Layout) (g : G
       (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
       CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' :=
   call_run specs c h
+
+/-- One lifted streaming call retains the live region and allocator metadata of each
+workspace already present on entry, including when the call returns an error. -/
+theorem BZ2_bzDecompress_preserves_owned (E : Env) (specs : Specs E) (L : Layout) (g : Ghost)
+    (s : OState) (c : Call) (m : Mem) (hstack : StackRoom E m 16)
+    (h : CallPre E L g s c m)
+    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop)
+    (htt : s.parser.hasTt = true →
+      BZ2_decompress.OwnedRegion owns m L.tb L.t (4 * BZ2_decompress.cap s.parser))
+    (hll16 : s.parser.hasLl16 = true →
+      BZ2_decompress.OwnedRegion owns m L.tb L.t (2 * BZ2_decompress.cap s.parser))
+    (hll4 : s.parser.hasLl4 = true →
+      BZ2_decompress.OwnedRegion owns m L.lb L.l ((1 + BZ2_decompress.cap s.parser) / 2)) :
+    ∃ k ≤ 32 * (c.inEnd - c.start) + 67, ∃ (rb : Bits 32) (L' : Layout)
+      (g' : Ghost) (m' : Mem),
+      (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
+      (s.parser.hasTt = true →
+        BZ2_decompress.OwnedRegion owns m' L.tb L.t (4 * BZ2_decompress.cap s.parser)) ∧
+      (s.parser.hasLl16 = true →
+        BZ2_decompress.OwnedRegion owns m' L.tb L.t (2 * BZ2_decompress.cap s.parser)) ∧
+      (s.parser.hasLl4 = true →
+        BZ2_decompress.OwnedRegion owns m' L.lb L.l
+          ((1 + BZ2_decompress.cap s.parser) / 2)) := by
+  obtain ⟨k, hk, rb, L', g', m', run, post⟩ :=
+    BZ2_bzDecompress_refines E specs L g s c m hstack h
+  exact ⟨k, hk, rb, L', g', m', run,
+    fun e => (htt e).preserves post.frame.obj,
+    fun e => (hll16 e).preserves post.frame.obj,
+    fun e => (hll4 e).preserves post.frame.obj⟩
 
 /-- **The same for `step`**, the Oracle's call with the whole of `inp` as the `avail_in` bytes at
 `next_in`. -/

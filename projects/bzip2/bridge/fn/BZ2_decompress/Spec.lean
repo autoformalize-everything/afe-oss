@@ -1,4 +1,5 @@
 import fn.BZ2_decompress.RunCall
+import fn.BZ2_decompress.OwnedBlocks
 
 /-!
 # What a caller may assume of `BZ2_decompress`
@@ -119,5 +120,25 @@ theorem BZ2_decompress_refines (E : Env) (hc : Callees E) (L : Layout) (g : Ghos
       (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
       CallPost L g s m (Parser.run s) r m' :=
   call_run E hc L g x s m hstack hinv hb henv hblk
+
+/-- Arrays present before the lifted parser call retain a live writable region and
+their allocator's object metadata on every return, including errors. -/
+theorem BZ2_decompress_preserves_owned (E : Env) (hc : Callees E) (L : Layout) (g : Ghost)
+    (x : Locals) (s : PState) (m : Mem) (hstack : StackRoom E m 16)
+    (hinv : Inv s.pc s) (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
+    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
+    (owns : Nat → Nat → Kind → Nat → Option Nat → Prop)
+    (htt : s.hasTt = true → OwnedRegion owns m L.tb L.t (4 * cap s))
+    (hll16 : s.hasLl16 = true → OwnedRegion owns m L.tb L.t (2 * cap s))
+    (hll4 : s.hasLl4 = true → OwnedRegion owns m L.lb L.l ((1 + cap s) / 2)) :
+    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
+      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
+      (s.hasTt = true → OwnedRegion owns m' L.tb L.t (4 * cap s)) ∧
+      (s.hasLl16 = true → OwnedRegion owns m' L.tb L.t (2 * cap s)) ∧
+      (s.hasLl4 = true → OwnedRegion owns m' L.lb L.l ((1 + cap s) / 2)) := by
+  obtain ⟨k, hk, r, m', run, post⟩ :=
+    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
+  exact ⟨k, hk, r, m', run, fun e => post.owned_old (htt e),
+    fun e => post.owned_old (hll16 e), fun e => post.owned_old (hll4 e)⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

@@ -4,6 +4,7 @@ stack = 16
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzDecompress.BZ2_bzDecompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzDecompress.BZ2_bzDecompress_preserves_owned",
   "Bzip2.Bridge.Fn.BZ2_bzDecompress.BZ2_bzDecompress_refines_step",
   "Bzip2.Bridge.Fn.BZ2_bzDecompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzDecompress.BZ2_bzDecompress_param_error",
@@ -24,6 +25,7 @@ preconditions = [
   "entry_spec only: at least fuelBound = 2^38 blocks of fuel for the wrapper's own blocks. This is above call_run's bound, 32 * avail_in + 67 (call_bound).",
   "BZ2_bzDecompress_param_error, and the first conjunct of the Spec in entry_spec: StackRoom E m 16 and BadParameter m arg, which is one of: a null stream; a live stream with an aligned, readable state slot holding null; or a live stream and state with aligned, readable pointer slots, a usable back pointer, and an owner different from the stream (bzlib.c:812-815).",
   "BZ2_bzDecompress_stack: StackRoom E m 16 and Env.CallsFit [(\"unRLE_obuf_to_output_SMALL\", 0), (\"unRLE_obuf_to_output_FAST\", 0), (\"BZ2_decompress\", 16), (\"fprintf\", 0)]. Nothing is assumed of the arguments, the memory or the fuel.",
+  "BZ2_bzDecompress_preserves_owned: the refinement preconditions and one StackRoom E m 16; for each workspace present before the call, its region is live and writable and its containing object's kind, size and address meet the caller's metadata predicate owns. The predicate may be True for an arena allocator.",
 ]
 uses = [
   "BZ2_decompress",
@@ -50,8 +52,11 @@ BZ2_bzDecompress_refines_step is the case start = 0, avail = the size of the inp
 The proof: pass_run (Pass.lean) is one pass of the loop (bzlib.c:817-853). passes_run (CallPasses.lean) is the induction over the passes, on passBound (Count.lean), and After.trans composes the effects of two runs of passes. loop_later (CallOracle.lean) is the accounting of the allocator. The relation between calls is in Between.lean and the Between*.lean files. Handle.frame and Handle.window (Spec.lean) carry it over the caller's writes and to its next input window. These use Crc.lean, Suspended.lean and Renew.lean.
 
 Example.lean: a first call with "BZ" as input, on the lifted BZ2_decompress, returns BZ_OK with exactly 16 bytes of stack and stops with Stop.stack with none.
+
+BZ2_bzDecompress_preserves_owned proves that each workspace present on entry retains a live writable region and its allocator metadata on every lifted return, including errors. The proof uses CallPost.frame. This is partial ownership work: it does not yet cover arrays allocated during this call or carry the fact into Closeable after an error.
 '''
 followups = [
+  "Owned blocks: extend CallPost and Closeable with the ownership facts for newly allocated arrays, then prove that with a heap-base allocator and empty L.heap the array objects are pairwise distinct and differ from DState and stream.",
   "Shared library: BZ2_decompress/StateMem.lean's At, Reg, Frame and the run_load32/run_store32/run_gep1 lemmas are not about bzip2 and belong in bridge/Bzip2/Bridge/Proofs/. So do at_append and GrowingFrame.trans_old (CallPasses.lean).",
   "proofs/: loop_later and the lemmas before it (CallOracle.lean) are about the Oracle alone and belong with proofs/Bzip2/Proofs/StreamInvariance/.",
   "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzDecompress.lean, a linked_spec that discharges Specs E in Library.link, once its three callees have theirs.",

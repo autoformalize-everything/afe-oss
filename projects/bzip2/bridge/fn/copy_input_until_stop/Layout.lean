@@ -266,6 +266,34 @@ theorem read_es_same {o n : Nat} (hs : so + 652 ≤ bs.size) (h1 : o + n ≤ so 
   | none => rfl
   | some x => exact read_write_ne (by omega) (by rw [encode32_length]; omega)
 
+/-- A byte outside every field written in the EState remains available as input even when
+`next_in` points into the EState's backing object. -/
+theorem esBytes_get_same {p : Nat} (hp : p < bs.size)
+    (ha : p < so + 16 ∨ so + 20 ≤ p)
+    (hc : p < so + 92 ∨ so + 100 ≤ p)
+    (hn : p < so + 108 ∨ so + 112 ≤ p)
+    (hu : p < so + 128 ∨ so + 384 ≤ p)
+    (hr : p < so + 648 ∨ so + 652 ≤ p) :
+    (esBytes bs so V)[p]! = bs[p]! := by
+  rw [esBytes, est_get! (by simpa [lowBytes_size] using hp), estByte,
+    ite_neg (by omega), ite_neg (by omega), ite_neg (by omega), lowBytes,
+    writeBytes_get! _ _ _ _ (by simp only [writeBytes_size, aieBytes_size]; exact hp),
+    ite_neg (by rw [encode32_length]; omega),
+    writeBytes_get! _ _ _ _ (by rw [aieBytes_size]; exact hp),
+    ite_neg (by rw [encode32_length]; omega)]
+  cases V.aie with
+  | none => rfl
+  | some x =>
+    rw [aieBytes, writeBytes_get! _ _ _ _ hp,
+      ite_neg (by rw [encode32_length]; omega)]
+
+/-- A byte outside the bytes appended to the block remains available as input when it shares
+the block's backing object. -/
+theorem blk_get_same {p bo n0 : Nat} {d : List UInt8} (hp : p < bs.size)
+    (h : p < bo + n0 ∨ bo + d.length ≤ p) :
+    (blk bs bo n0 d)[p]! = bs[p]! := by
+  rw [blk_get! hp, blkByte, ite_neg (by omega)]
+
 theorem read_es_aie {x : BitVec 32} (hs : so + 652 ≤ bs.size) (hx : V.aie = some x) :
     readBytes (esBytes bs so V) (so + 16) 4 = encode 32 x := by
   have hs1 := aieBytes_size bs so V.aie

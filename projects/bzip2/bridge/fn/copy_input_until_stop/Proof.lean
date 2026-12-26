@@ -582,8 +582,8 @@ theorem stop_le : stopOf s input pos ≤ input.size := by
   unfold stopOf
   split <;> omega
 
-/-- **`copy_input_until_stop` refines the Oracle's `copyInput`** (L3). In any `Env` where the call
-of `add_pair_to_block` meets its `Spec`, for a memory `m` that holds the Oracle's stream state
+/-- **`copy_input_until_stop` refines the Oracle's `copyInput`** (recorded L2). In any `Env` where
+the call of `add_pair_to_block` meets its `Spec`, for a memory `m` that holds the Oracle's stream state
 `s`, the input `input` from `pos` on and `total_in = T` (`Hyps`), the lifted function returns
 without undefined behaviour, within `12 * avail_in + 5` blocks: it returns `True` if
 `s.copyInput input pos` takes at least one byte and `False` otherwise, and leaves exactly
@@ -649,7 +649,7 @@ theorem copy_input_until_stop_refines (E : Env)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Inv (RInv)
 open Bzip2.Proofs.Rle.Split (pendingOf)
 
-/-- **`copy_input_until_stop` meets the Spec** (L4). As `copy_input_until_stop_refines`, for a
+/-- A conditional consequence in the Spec's terms. As `copy_input_until_stop_refines`, for a
 state `s` whose run-length part comes from the input: `RInv s.level bs s.rl P`, the invariant of
 `Bzip2.Proofs` that the closed blocks `bs`, the block being filled and the pending run hold the
 bytes `P`. The function takes `n` bytes of the input and leaves, in memory (`after`), the state

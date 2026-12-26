@@ -1,8 +1,53 @@
 function = "mainQSort3"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
+level = "L4"
+stack = 1296
+theorems = [
+  "Bzip2.Bridge.Fn.mainQSort3.mainQSort3_refines",
+  "Bzip2.Bridge.Fn.mainQSort3.mainQSort3_correct",
+  "Bzip2.Bridge.Fn.mainQSort3.entry_spec",
+  "Bzip2.Bridge.Fn.mainQSort3.mainQSort3_stack",
+]
+oracle = "_private.Bzip2.Oracle.Compress.MainSort.0.Bzip2.Oracle.Compress.MainSort.quickSort"
+preconditions = [
+  "E.call \"mainSimpleSort\" and E.call \"mmed3\" meet those functions' own specifications, Bzip2.Bridge.Fn.mainSimpleSort.Spec E (E.call \"mainSimpleSort\") (fn/mainSimpleSort/Spec.lean) and Bzip2.Bridge.Fn.mmed3.Spec E (E.call \"mmed3\") (fn/mmed3/Spec.lean). Nothing else is assumed of them. Their preconditions are proved to hold at every call (call_simple and call_med in fn/mainQSort3/Mem.lean, used by leaf_run and pivot_run in Loop.lean). Nothing is assumed of BZ2_bz__AssertH__fail: the assertion of blocksort.c:646 is proved to hold, so it is never called.",
+  "The call is mainQSort3 (ptr, block, quadrant, nblock, loSt, hiSt, dSt, budget), with nblock = n, loSt = lo, hiSt = hi and dSt = d natural numbers, passed as 32-bit integers.",
+  "ptr points at a byte op, a multiple of 4, of a live, writable object (kp) of at least op + 4 * p.size bytes, and the p.size little-endian 32-bit words from op on are the Oracle's rotation map p.",
+  "block points at byte ob of a live object (kb) of at least ob + n + 34 bytes, and the n + 34 bytes from ob on are integer bytes, the Oracle's block (34 is BZ_N_OVERSHOOT, bzlib_private.h).",
+  "quadrant points at an even byte oq of a live object (kq, possibly block's) of at least oq + 2 * (n + 34) bytes, and the n + 34 little-endian 16-bit values from oq on are the Oracle's quadrant.",
+  "budget points at a byte od, a multiple of 4, of a live, writable object (kd) of at least od + 4 bytes, and those 4 bytes hold budget as a little-endian 32-bit integer, budget < 2^31.",
+  "The global incs (E.glob \"blocksort.c:incs\"), which mainSimpleSort reads, is the start of a live object (kg) of at least 56 bytes that holds the 14 gaps of blocksort.c:480-482 as little-endian 32-bit words. incs is not const, so this is an assumption about memory. fn/mainSimpleSort/Example.lean's incs_ok proves it of the object the C initialises.",
+  "Separation: ptr's object is none of block's, quadrant's, budget's and incs's, and budget's object is none of block's, quadrant's and incs's.",
+  "8 <= n and n + 8 < 2^31 (needed by mainGtU, which mainSimpleSort calls).",
+  "lo <= hi + 1, hi < p.size, hi < 2^30 (lo + hi, blocksort.c:659, does not overflow), and hi + 1 - lo <= 2391484, mainSimpleSort's bound on a range, as the whole range can go to it. The library's ranges have at most 900000 places.",
+  "The entries p[lo..hi] are below n, and d <= 15. The only caller passes d = 2 (BZ_N_RADIX, blocksort.c:899).",
+  "The budget's decrements do not overflow: -2^31 <= (quickSort p block quadrant n lo hi d budget).2, the budget the Oracle leaves ((*budget)-- is a signed decrement, blocksort.c:464). The budget never rises (loopOut_le in Oracle.lean), so this covers every call of mainSimpleSort, whose budget precondition has the same form. Callers still have to discharge it: see notes.",
+  "mainQSort3_correct (L4) only: n = w.size >= 10000 for a block w (the main sort runs only then, blocksort.c:1044-1046); p.size <= 900000; lo <= hi (the caller has hi > lo, blocksort.c:892); Ext w block (block is w followed by its first 34 bytes); QuadOk w quadrant (of two places with the same byte, the one with the smaller quadrant value starts the smaller rotation); and Agree w p lo (hi + 1) d (the entries at lo..hi start rotations that agree on their first d bytes). The three are defined in proofs/Bzip2/Proofs/Compress/MainSort/Basic.lean.",
+  "entry_spec only: fuel >= fuelBound = 2^74 blocks. mainQSort3_refines and mainQSort3_correct need no fuel hypothesis: they give a k <= 2^74 that suffices with any fuel on top.",
+  "Stack: StackRoom E m 1296, in every theorem: the three arrays of 400 bytes and three of 12 bytes (blocksort.c:633-639), 3 * 416 + 3 * 16 as the layout reserves them. The callees need 0 bytes.",
+  "mainQSort3_stack only: E.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"mainSimpleSort\", 0), (\"mmed3\", 0)], that is, the callees keep the live stack objects and need no stack bytes. It assumes nothing about the arguments, the rest of the memory or the fuel.",
+]
+uses = ["mainSimpleSort", "mmed3"]
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:620-717: 37 blocks, bridge/fn/mainQSort3/Lifted.lean."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:620-717: 37 blocks, bridge/fn/mainQSort3/Lifted.lean.
+
+The oracle field names the private constant Bzip2.Oracle.Compress.MainSort.quickSort, reached with open private.
+
+Statements. The preconditions, except those marked, are the structure Hyps (fn/mainQSort3/Spec.lean). after m .. r is the memory m with the rotation map r.1 in ptr's words and the budget r.2 in its 4 bytes, every other byte unchanged; dead E m S is the function's six arrays, dead, which come after the caller's objects.
+- mainQSort3_refines (L2, L3): there are a k <= 2^74 and an S such that for every fuel, lifted E (fuel + k) .. run from m returns with memory after m .. (quickSort p block quadrant n lo hi d budget) ++ dead E m S. So it terminates with no undefined behaviour and no failed assertion, and the rotation map and the budget are the Oracle's. S, what the dead arrays last held, is left open.
+- mainQSort3_correct (L4): chained with Bzip2.Proofs.Compress.MainSort.Quick.quickSort_spec. The map is p rearranged, unchanged outside lo..hi, the budget is not raised, and, if the budget is not negative, the rotations at the places lo..hi are in the order Bzip2.Spec.Bwt.le.
+- entry_spec: with fuel >= 2^74, entry E fuel meets Spec E, what a caller may assume of E.call "mainQSort3".
+- mainQSort3_stack: no run stops for lack of stack, whatever the arguments. Example.lean shows that 1296 is the least: a run returns with exactly that room and stops with Stop.stack with 16 bytes less.
+
+How the proof goes. Oracle.lean unfolds the Oracle's loops once each. Mem.lean has the memory during a run (the caller's, the current map and budget, and the six arrays as partial maps from places to words) and the operations and calls on it. Part.lean has the partition (blocksort.c:661-687) and the two block exchanges (696-697), Push.lean the sort of the three new ranges (702-708) and the pushes (713-715), Loop.lean the pop, the two calls and the main loop. The loop's induction is on Quick.total, the sum over the pending ranges of (size^2 + 1) * (16 - depth), which every iteration lowers.
+
+The assertion of blocksort.c:646 (sp < 98). Each split pushes its largest range first and its smallest last, so for the range at place j of the stack the sizes on top of it shrink: RInv in Oracle.lean keeps size_j^2 * 3^j <= 2391484^2, and a range that is split has 21 places or more. So at most 24 ranges are pending. The task offers the assertion as a precondition; it is not needed.
+
+The budget precondition. It is not proved here that the library's calls meet it. mainSort calls with a budget >= 0 (it returns once the budget is negative, blocksort.c:902), and mainQSort3 returns after the first call of mainSimpleSort that leaves a negative budget (blocksort.c:652). So it is mainSimpleSort's precondition for one call with a budget >= 0, for which results/mainSimpleSort.toml gives an argument on paper.
+
+Follow-ups, outside this task's files:
+- prove in Lean that a call of mainSimpleSort with a budget >= 0 leaves at least -2^31. mainQSort3's budget precondition then follows from budget >= 0.
+- add bridge/Bzip2/Bridge/Linked/mainQSort3.lean (linked_spec), from entry_spec and the callees' Linked files, once mainSimpleSort and mmed3 have theirs.
+- move the general lemmas into bridge/Bzip2/Bridge/Proofs/: run_load_arr, run_store_arr and set!_comm (Mem.lean), and slt_int, run_inc and run_dec (Part.lean).
+"""

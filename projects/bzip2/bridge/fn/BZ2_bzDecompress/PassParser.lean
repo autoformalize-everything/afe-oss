@@ -49,12 +49,12 @@ theorem at_of_readBytes {m : Mem} {b o n : Nat} {bs : List Byte} {x : Obj} (hb :
   refine ⟨x, hb, by rw [len]; exact size, fun k hk => ?_⟩
   rw [len] at hk
   unfold readBytes
-  rw [Array.getElem?_toList, Array.getElem?_extract, if_pos (by omega)]
+  rw [Array.getElem?_toList, Array.getElem?_extract, ite_eq_left (by omega)]
 
 theorem stackSize_push_lt (m : Mem) (o : Obj) {b : Nat} (h : b < m.size) :
     Mem.stackSize (m.push o) b = Mem.stackSize m b := by
   unfold Mem.stackSize
-  rw [Array.getElem?_push, if_neg (by omega)]
+  rw [Array.getElem?_push, ite_eq_right (by omega)]
 
 /-- The return from `BZ2_decompress`: with `pos` dead again, the live stack objects are those
 there were, and old objects are as `BZ2_decompress` left them. -/

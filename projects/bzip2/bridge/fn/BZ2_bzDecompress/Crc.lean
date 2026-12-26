@@ -119,14 +119,14 @@ theorem blockCrc_run (E : Env) {m : Mem} {db d : Nat} (hr : Reg m db d 64144) (h
     (hcc : At m db (d + 3188) (encode 32 cc.toBitVec))
     (hbc : At m db (d + 3184) (encode 32 bc.toBitVec))
     (hsc : At m db (d + 3176) (encode 32 sc.toBitVec))
-    (hvb : At m db (d + 52) (encode 32 v)) (fuel : Nat) :
-    (Bzip2.Oracle.Crc.finalise bc ≠ sc →
+    (hvb : At m db (d + 52) (encode 32 v)) :
+    (Bzip2.Oracle.Crc.finalise bc ≠ sc → ∀ fuel : Nat,
       (Step.run (step E) (fuel + 3) (.bb46 (.mem db (d : Int)))).run m =
         (Step.run (step E) fuel (.bb125 (Bits.ofBitVec (BitVec.ofInt 32 (-4))))).run
           (putBytes m db (d + 3184) (encode 32 (Bzip2.Oracle.Crc.finalise bc).toBitVec))) ∧
     (Bzip2.Oracle.Crc.finalise bc = sc → ∃ m',
-      (Step.run (step E) (fuel + 4) (.bb46 (.mem db (d : Int)))).run m =
-        (Step.run (step E) fuel (.bb92 (.mem db (d : Int)))).run m' ∧
+      (∀ fuel : Nat, (Step.run (step E) (fuel + 4) (.bb46 (.mem db (d : Int)))).run m =
+        (Step.run (step E) fuel (.bb92 (.mem db (d : Int)))).run m') ∧
       Frame (fun b k => Bytes db (d + 3184) 4 b k ∨ Bytes db (d + 3188) 4 b k ∨
         Bytes db (d + 8) 4 b k) m m' ∧
       At m' db (d + 3184) (encode 32 (Bzip2.Oracle.Crc.finalise bc).toBitVec) ∧
@@ -182,7 +182,7 @@ theorem blockCrc_run (E : Env) {m : Mem} {db d : Nat} (hr : Reg m db d 64144) (h
       v2, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, gp m1 3184 hr1 (by omega) (by omega),
       lf, gp m1 3176 hr1 (by omega) (by omega), ls, hc]
     cases c <;> rfl
-  refine ⟨fun hne => ?_, fun heq => ?_⟩
+  refine ⟨fun hne fuel => ?_, fun heq => ?_⟩
   · have hc : (f.toBitVec != sc.toBitVec) = true := by
       simp only [bne_iff_ne, ne_eq]
       intro e
@@ -195,7 +195,7 @@ theorem blockCrc_run (E : Env) {m : Mem} {db d : Nat} (hr : Reg m db d 64144) (h
     have hcc1 : At m1 db (d + 3188) (encode 32 cc.toBitVec) := hcc.put (by
       unfold Bzip2.Bridge.Fn.BZ2_decompress.Disj; simp only [enc32_length]; omega)
     obtain ⟨m', run75, F, h3188, h8, hr'⟩ := bb75_run E hr1 hal hcc1 hf1
-    refine ⟨m', ?_, ?_, ?_, h3188, h8, hr'⟩
+    refine ⟨m', fun fuel => ?_, ?_, ?_, h3188, h8, hr'⟩
     · rw [show fuel + 4 = (fuel + 1) + 3 by omega,
         pre false (fuel + 1) hc]
       simp only [Bool.false_eq_true, ↓reduceIte, run_step_succ, step, run75]

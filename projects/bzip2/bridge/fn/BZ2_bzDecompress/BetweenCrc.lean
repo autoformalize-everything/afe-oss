@@ -131,21 +131,22 @@ theorem Handle.nextBlock {L : Layout} {g : Ghost} {s : OState} {m m' : Mem}
 `BZ_DATA_ERROR` (-4), where `BZ2_bzDecompressEnd`'s fields are intact. A match reaches `bb92`,
 and the memory holds the state in which the Oracle's `loop` goes on. -/
 theorem Handle.blockCrc (E : Env) {L : Layout} {g : Ghost} {s : OState} {m : Mem}
-    (h : Handle L g s m) (stage : s.stage = .output) (quiet : g.verbosity.toInt < 2)
-    (fuel : Nat) :
+    (h : Handle L g s m) (stage : s.stage = .output) (quiet : g.verbosity.toInt < 2) :
     let crc := Crc.finalise s.out.crc
+    let W : Nat → Nat → Prop := fun b k => Bytes L.db (L.d + 3184) 4 b k ∨
+      Bytes L.db (L.d + 3188) 4 b k ∨ Bytes L.db (L.d + 8) 4 b k
     (crc ≠ s.out.storedCrc → ∃ m',
-      (Step.run (step E) (fuel + 3) (.bb46 (.mem L.db (L.d : Int)))).run m =
-        (Step.run (step E) fuel (.bb125 (Bits.ofBitVec (BitVec.ofInt 32 (-4))))).run m' ∧
-      Handle L g (s.halt .dataError) m') ∧
+      (∀ fuel : Nat, (Step.run (step E) (fuel + 3) (.bb46 (.mem L.db (L.d : Int)))).run m =
+        (Step.run (step E) fuel (.bb125 (Bits.ofBitVec (BitVec.ofInt 32 (-4))))).run m') ∧
+      Frame W m m' ∧ Handle L g (s.halt .dataError) m') ∧
     (crc = s.out.storedCrc → ∃ m',
-      (Step.run (step E) (fuel + 4) (.bb46 (.mem L.db (L.d : Int)))).run m =
-        (Step.run (step E) fuel (.bb92 (.mem L.db (L.d : Int)))).run m' ∧
-      Handle L { g with combinedCRC := (Crc.combine s.combinedCrc crc).toBitVec }
+      (∀ fuel : Nat, (Step.run (step E) (fuel + 4) (.bb46 (.mem L.db (L.d : Int)))).run m =
+        (Step.run (step E) fuel (.bb92 (.mem L.db (L.d : Int)))).run m') ∧
+      Frame W m m' ∧ Handle L { g with combinedCRC := (Crc.combine s.combinedCrc crc).toBitVec }
         { s with
           stage := .parsing, combinedCrc := Crc.combine s.combinedCrc crc,
           parser := { s.parser with pc := .blkhdr1 } } m') := by
-  intro crc
+  intro crc W
   have hh := h
   have h := h.output stage
   obtain ⟨mo, tab, walk⟩ := h.block
@@ -169,8 +170,8 @@ theorem Handle.blockCrc (E : Env) {L : Layout} {g : Ghost} {s : OState} {m : Mem
   have hsc : At m L.db (L.d + 3176) (encode 32 s.out.storedCrc.toBitVec) :=
     fields.2 ▸ walk.storedCrc
   have run := blockCrc_run E h.base.dreg h.base.dalign (cc := s.combinedCrc) (bc := s.out.crc)
-    (sc := s.out.storedCrc) quiet hcc hbc hsc h.base.verbosity fuel
-  refine ⟨fun ne => ⟨_, run.1 ne, ?_⟩, fun eq => ?_⟩
+    (sc := s.out.storedCrc) quiet hcc hbc hsc h.base.verbosity
+  refine ⟨fun ne => ?_, fun eq => ?_⟩
   · -- only `calculatedBlockCRC` is written
     have F : Frame (fun b k => Bytes L.db (L.d + 3184) 4 b k) m
         (putBytes m L.db (L.d + 3184) (encode 32 (Crc.finalise s.out.crc).toBitVec)) := by
@@ -180,9 +181,9 @@ theorem Handle.blockCrc (E : Env) {L : Layout} {g : Ghost} {s : OState} {m : Mem
     have B : Base L g s.parser _ := h.base.crcFrame rfl F fun b k c => by
       unfold Bytes at c
       exact ⟨c.1, by omega⟩
-    exact B.toCloseable
+    exact ⟨_, run.1 ne, F.mono fun _ _ c => Or.inl c, B.toCloseable⟩
   · obtain ⟨m', hrun, F, _, hcc', hst, _⟩ := run.2 eq
-    refine ⟨m', hrun, hh.nextBlock stage F (fun b k c => ?_) hcc' hst⟩
+    refine ⟨m', hrun, F, hh.nextBlock stage F (fun b k c => ?_) hcc' hst⟩
     unfold Bytes at c
     omega
 

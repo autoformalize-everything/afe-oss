@@ -112,7 +112,7 @@ theorem symBits_block {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c 
 
 /-! ## One `BZ_ITAH` -/
 
-/-- The instructions of `BZ_ITAH(nn)` (`compress.c:562-564`), then `k`. -/
+/-- The instructions of `BZ_ITAH(nn)` (`compress.c:562-566`), then `k`. -/
 def itah {α : Type} (E : Env) (arg mtfv lenp codep : Ptr) (gs : Bits 32) (nn : BitVec 32)
     (k : M α) : M α := do
   let a ← add true false gs (Bits.ofBitVec nn)
@@ -138,7 +138,7 @@ def itahs {α : Type} (E : Env) (arg mtfv lenp codep : Ptr) (gs : Bits 32) : Lis
   | n :: ns, k =>
     itah E arg mtfv lenp codep gs (BitVec.ofNat 32 n) (itahs E arg mtfv lenp codep gs ns k)
 
-/-- The pointers of the fast track (`compress.c:556-559`), then `k`. -/
+/-- The pointers of the fast track (`compress.c:556-560`), then `k`. -/
 def fastHead {α : Type} (arg : Ptr) (selCtr : Bits 32) (k : Ptr → Ptr → M α) : M α := do
   let i2411 ← gep arg [37708]
   let i2412 ← gep arg [1704]
@@ -240,7 +240,7 @@ private theorem loadSel {bits : List Bool} {last : Option Nat} {m : Mem}
 
 include hb h
 
-/-- **One `BZ_ITAH`** (`compress.c:562-564`): symbol `p = gs + nn`, in the table of its group. -/
+/-- **One `BZ_ITAH`** (`compress.c:562-566`): symbol `p = gs + nn`, in the table of its group. -/
 private theorem itah_run {α : Type} (k : M α) (gs nn p : Nat) (hp : p < c.nMTF)
     (e : gs + nn = p) (t : Nat) (ht : symT c p = t) {m : Mem} {bits : List Bool}
     {last : Option Nat} (o : Out c m1 bits last m) (hbound : bits.length ≤ writeBound c) :
@@ -679,7 +679,7 @@ private theorem groups_goes :
     exact r2.mono (by omega)
 
 omit nB in
-/-- **The symbols** (`compress.c:545-597`): from `compress.c:546` (`bb2378`) the run writes
+/-- **The symbols** (`compress.c:545-597`): from `compress.c:545` (`bb2378`) the run writes
 `symBits` through `bsW.Spec`, the last call being of the width of the last symbol's code, and
 reaches the return. -/
 theorem sym_goes (m : Mem) (bits : List Bool) (last : Option Nat) (o : Out c m1 bits last m)

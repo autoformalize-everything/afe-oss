@@ -393,7 +393,7 @@ private theorem loopT :
 
 omit nB in
 /-- **The code lengths** (`compress.c:529-542`): from `compress.c:529` (`bb2324`) the run writes
-`tablesBits` through `bsW.Spec` and reaches `compress.c:546` (`bb2378`). -/
+`tablesBits` through `bsW.Spec` and reaches `compress.c:545` (`bb2378`). -/
 theorem len_goes (m : Mem) (bits : List Bool) (last : Option Nat) (o : Out c m1 bits last m)
     (hbound : (bits ++ tablesBits (c.tables.len.toList.map Array.toList)).length ≤
       writeBound c) :

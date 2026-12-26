@@ -224,7 +224,7 @@ theorem Out.stack_byte (h : Start E c st m1) (o : Out c m1 bits last m) {b i : N
   unfold bsWWrites InField
   omega
 
-/-- `numZ` is some word, which the messages' code loads (`compress.c:518`, `529`, `546`). -/
+/-- `numZ` is some word, which the messages' code loads (`compress.c:518`, `529`, `545`). -/
 theorem Out.numZ (o : Out c m1 bits last m) :
     ∃ x : BitVec 32, (load 32 (.mem c.sb (c.so + 116 : Nat)) 4).run m =
       .ok (Bits.ofBitVec x, m) := by

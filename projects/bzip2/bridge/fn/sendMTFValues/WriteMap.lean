@@ -103,11 +103,11 @@ private abbrev N : Bits 32 := Bits.ofBitVec (BitVec.ofNat 32 c.nSelectors)
 /-- A number as an `i32`. -/
 local notation "w32 " n => Bits.ofBitVec (BitVec.ofNat 32 n)
 
-/-- `compress.c:496`, the test of the outer loop at `i`. -/
+/-- `compress.c:497`, the test of the outer loop at `i`. -/
 private def head16 (i : Nat) : Label :=
   .bb2218 (w32 i) (S c) (I st) (V c) (A c) (G c) (N c)
 
-/-- `compress.c:498`, the test of the inner loop at `i`, `j`. -/
+/-- `compress.c:499`, the test of the inner loop at `i`, `j`. -/
 private def in16 (i j : Nat) : Label :=
   .bb2223 (w32 j) (S c) (I st) (V c) (A c) (G c) (N c) (w32 i)
 
@@ -566,7 +566,7 @@ private theorem loop2 :
       exact (Goes.block b1 (Goes.block b2 r)).mono (by omega)
 
 /-- **The map** (`compress.c:503-515`): from `compress.c:503` (`bb2242`), with `inUse16` filled,
-the run writes `mapBits` through `bsW.Spec` and reaches `compress.c:519` (`bb2295`). -/
+the run writes `mapBits` through `bsW.Spec` and reaches `compress.c:518` (`bb2295`). -/
 theorem map_goes (m : Mem) (bits : List Bool) (last : Option Nat) (o : Out c m1 bits last m)
     (hbound : bits.length + 272 ≤ writeBound c) :
     Goes E 1200 (.bb2242 (S c) (I st) (V c) (A c) (G c) (N c)) m

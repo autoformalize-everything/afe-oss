@@ -1,4 +1,4 @@
-import fn.generateMTFValues.Proof
+import fn.generateMTFValues.Encode
 import fn.generateMTFValues.Stack
 import fn.makeMaps_e.Proof
 import fn.makeMaps_e.Stack
@@ -9,11 +9,12 @@ import fn.makeMaps_e.Stack
 Object 0 is the `EState` (1704 bytes, from byte 0): `ptr` and `mtfv` point to object 1, `block`
 to object 2, `nblock = 4`, `inUse` marks `a` and `b`; every other byte is undefined. Object 1 is
 `arr1`, `ptr = [1, 2, 3, 0]`; object 2 is `arr2`, the block `abba`. `hyps` shows the call meets
-`Hyps`, so `generateMTFValues_safe` applies to it (`safe`).
+`Hyps`, so `generateMTFValues_safe`, `generateMTFValues_refines` and, as `inUse` marks exactly
+`a` and `b` (`exact`), `generateMTFValues_encode` apply to it (`safe`, `refines`, `encode`).
 
 The `#guard`s run the lifted code. The BWT column `block[ptr[i] - 1]` (`compress.c:166`) is `abba`;
 the run leaves `mtfv = [RUNA, 2, RUNA, 2, EOB]`, `nMTF = 5` and `mtfFreq = [2, 0, 2, 1]`: what the
-Oracle's `generateMtf` gives for that column (not a theorem here: L2 is not proved).
+Oracle's `generateMtf` gives for that column, as `refines` proves for every such call.
 
 The last section is the stack: with exactly 272 bytes of room the run returns, with 256 it stops
 with `Stop.stack` at the `alloca` of `yy`.
@@ -177,6 +178,22 @@ theorem mm : makeMaps_e.Spec E0 (E0.call "makeMaps_e") := by
 theorem safe : ∃ k, ∀ fuel, ∃ r m',
     (lifted E0 (fuel + k) (.mem ctx.sb (ctx.so : Int))).run ctx.m = .ok (r, m') :=
   generateMTFValues_safe E0 mm ctx (by decide +kernel) hyps
+
+/-- `generateMTFValues_refines` applies to the call. -/
+example := generateMTFValues_refines E0 mm ctx (by decide +kernel) hyps
+
+/-- Every byte marked in `inUse` (`a` and `b`) occurs in the column. -/
+theorem exact : ∀ x < 256, ctx.u x ≠ 0 → ∃ i < ctx.n, (ctx.blk (jOf ctx i)).toNat = x := by
+  intro x hx hu
+  have hab : x = 97 ∨ x = 98 := by
+    by_contra hne
+    exact hu (by simp [ctx, u, hne])
+  rcases hab with rfl | rfl
+  · exact ⟨0, by decide, by decide⟩
+  · exact ⟨1, by decide, by decide⟩
+
+/-- `generateMTFValues_encode` applies to the call. -/
+example := generateMTFValues_encode E0 mm ctx (by decide +kernel) hyps exact
 
 /-- The run of the lifted code in `E`, with enough fuel. -/
 def runE (E : Env) : Except Stop (Unit × Mem) := (lifted E 10000 (.mem 0 0)).run mem

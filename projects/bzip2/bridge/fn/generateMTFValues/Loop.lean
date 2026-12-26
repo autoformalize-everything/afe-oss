@@ -4,8 +4,9 @@ import fn.generateMTFValues.Iter
 # The main loop of `generateMTFValues` (`compress.c:163-209`), one iteration and all of them
 
 `iter` takes the loop head `bb41` at `i < nblock` to the loop head at `i + 1`, keeping the
-invariant of `Iter.lean`; `main_loop` runs it `nblock - i` times, by induction, to the exit
-`bb135`.
+invariant of `Iter.lean`, with the state `(out, zPend, yy)` going to `mstep` of it on
+`ll_i = llC c i` (`OracleLoop.lean`); `main_loop` runs it `nblock - i` times, by induction, to the
+exit `bb135`, the state the fold of `mstep`. Each iteration takes at most `iterBound c` blocks.
 -/
 
 namespace Bzip2.Bridge.Fn.generateMTFValues

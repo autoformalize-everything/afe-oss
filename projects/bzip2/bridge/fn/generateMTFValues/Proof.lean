@@ -1,17 +1,21 @@
 import fn.generateMTFValues.Loop
 
 /-!
-# `generateMTFValues` is safe and returns (L1; `compress.c:119-231`)
+# `generateMTFValues` refines the Oracle's `generateMtf` (L2; `compress.c:119-231`)
 
-`generateMTFValues_safe`: for an `EState` and its arrays as `Hyps` describes them (`Mem.lean`),
-and a `makeMaps_e` that meets its proved `Spec` (`fn/makeMaps_e/Spec.lean`), the lifted function
-returns, with enough fuel: no undefined behaviour and no running out of fuel, on every input the
-hypotheses allow.
+`generateMTFValues_refines`: for an `EState` and its arrays as `Hyps` describes them
+(`Mem.lean`), and a `makeMaps_e` that meets its proved `Spec` (`fn/makeMaps_e/Spec.lean`), the
+lifted function returns within `fuelBound` blocks and leaves exactly the memory the Oracle's
+`generateMtf` of the column `bwtOf c` gives: `mtfv[0 .. nMTF)` its symbols (`PR`), `nMTF` their
+number and `mtfFreq` its `freq` (`SR`), `yy` dead. `generateMTFValues_safe` (L1) follows.
+
+The C loop computes `mfold` over the column's sequence numbers (`main_loop`, `OracleLoop.lean`),
+and so does the Oracle (`generateMtf_eq`).
 
 The run: the entry block (`entry_block`), the two initialisation loops (`freq_loop`, `yy_loop`),
 the main loop (`main_loop`), then `final_block`: the pending run flushed (`flush_loop2`,
 `compress.c:212-226`), `mtfv[wr] = EOB; mtfFreq[EOB]++; s->nMTF = wr + 1`
-(`compress.c:228-230`, `eob_block`).
+(`compress.c:228-230`, `eob_block`); `run_all` puts them together.
 -/
 
 namespace Bzip2.Bridge.Fn.generateMTFValues

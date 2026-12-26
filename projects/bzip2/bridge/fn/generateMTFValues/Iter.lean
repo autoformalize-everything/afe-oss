@@ -13,8 +13,9 @@ import fn.generateMTFValues.Search
   (`flush_loop`) and `ll_i` moved to the front (`front_block`, `search_loop`, `tail_block`).
 
 The invariant: `wr + zPend ≤ i` (the `AssertD` of `compress.c:165`, with the pending run counted),
-`yy` holds a permutation of `0 .. nInUse - 1`, the bytes of `arr1` from `2 * wr` on are as they
-were (so `ptr[i]` is still there when read), and `mtfFreq` holds the counts of the symbols written.
+`yy` holds a permutation of `0 .. nInUse - 1`, `mtfv[0 .. wr)` holds the symbols written and the
+bytes of `arr1` from `2 * wr` on are as they were (so `ptr[i]` is still there when read), and
+`mtfFreq` holds the counts of the symbols written.
 -/
 
 namespace Bzip2.Bridge.Fn.generateMTFValues

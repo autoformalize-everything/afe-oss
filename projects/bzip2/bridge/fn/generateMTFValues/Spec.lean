@@ -4,9 +4,9 @@ import Bzip2.Proofs.Compress.MtfFacts
 /-!
 # What a caller may assume of `generateMTFValues` (`compress.c:119-231`)
 
-`compressBlock` calls `generateMTFValues(s)` after `BZ2_blockSort` (`compress.c:651-660`), then
-`sendMTFValues(s)`. `Spec E call`: called with `s` on a memory with room for the function's
-272 bytes of stack (`StackRoom E m 272`) and objects as `Hyps` describes them (`CallPre`), the
+`BZ2_compressBlock` calls `generateMTFValues(s)` after `BZ2_blockSort(s)` (`compress.c:616`,
+`compress.c:651`), then `sendMTFValues(s)` (`compress.c:652`). `Spec E call`: called with `s` on
+a memory with room for the function's 272 bytes of stack (`StackRoom E m 272`) and objects as `Hyps` describes them (`CallPre`), the
 call returns `void` and leaves the memory `generateMTFValues_refines` gives (`CallPost`): `yy`
 dead, `arr1`'s `mtfv[0 .. nMTF)` holding the Oracle's symbols `symsOf c`, every later byte of
 `arr1` as it was, and in the `EState` `nMTF`, `mtfFreq[0 .. nInUse + 1]`, every other byte as

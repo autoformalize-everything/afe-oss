@@ -20,8 +20,8 @@ The function reads and writes four objects:
 
 `memA c Y P B` is the memory with the `EState`'s bytes `B`, `arr1`'s bytes `P` and `yy`'s bytes
 `Y`, every other object as in the initial memory `c.m`. The predicates `FR`, `PR` and `YR` say
-what the loops keep of each: the counts in `mtfFreq`, the `ptr` entries not yet overwritten,
-and the move-to-front list in `yy`.
+what the loops keep of each: the counts in `mtfFreq`, the symbols in `mtfv` and the `ptr` entries
+not yet overwritten, and the move-to-front list in `yy`.
 -/
 
 namespace Bzip2.Bridge.Fn.generateMTFValues

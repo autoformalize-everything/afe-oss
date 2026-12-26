@@ -1,17 +1,20 @@
 function = "generateMTFValues"
-level = "L1"
+level = "L4"
 stack = 272
 terminates = true
 theorems = [
+  "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_encode",
+  "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_refines",
+  "Bzip2.Bridge.Fn.generateMTFValues.entry_spec",
   "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_safe",
   "Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Compress.Mtf.generateMtf"
 preconditions = [
-  "Any Env E whose call of makeMaps_e meets makeMaps_e's proved Spec: makeMaps_e.Spec E (E.call \"makeMaps_e\") (fn/makeMaps_e/Spec.lean), the callee's L3 specification, met at the call (compress.c:154) from the memory after yy is allocated.",
+  "Any Env E whose call of makeMaps_e meets makeMaps_e's proved Spec: makeMaps_e.Spec E (E.call \"makeMaps_e\") (fn/makeMaps_e/Spec.lean), the callee's L3 specification and nothing else about it, met at the call (compress.c:154) from the memory after yy is allocated.",
   "StackRoom E m 272: room for the 272 bytes the bridge reserves for yy[256] (compress.c:122). Nothing else is assumed of the stack.",
   "The objects and values are a Ctx c (fn/generateMTFValues/Mem.lean) with Hyps E c; m is c.m and the argument s is the pointer .mem sb so. Each field of Hyps follows.",
-  "The EState: m[sb] = oS, live and writable, so a multiple of 8 (the pointer fields are loaded with align 8, mtfFreq[0] with align 8), with at least so + 1704 bytes (through mtfFreq[258], bzlib_private.h:255) (Hyps.sobj, slive, swrit, salign, ssize). BZ2_bzCompressInit allocates it (bzlib.c:168): so = 0 in a heap block of sizeof(EState) bytes.",
+  "The EState: m[sb] = oS, live and writable, so a multiple of 8 (the pointer fields are loaded with align 8, mtfFreq[0] with align 8), with at least so + 1704 bytes (through mtfFreq[257], bzlib_private.h:255) (Hyps.sobj, slive, swrit, salign, ssize). BZ2_bzCompressInit allocates it (bzlib.c:168): so = 0 in a heap block of sizeof(EState) bytes.",
   "s->inUse[i] is a defined byte u i for each i < 256 (Hyps.inUse), as makeMaps_e's Spec needs; prepare_new_block and ADD_CHAR_TO_BLOCK set them to False/True (bzlib.c:124, bzlib.c:223, bzlib.c:238, bzlib.c:268).",
   "s->ptr and s->mtfv hold the same pointer .mem pb po, and s->block holds .mem bb bo, each as the 8 fragments of one stored pointer (Hyps.fptr, fmtfv, fblock); BZ2_bzCompressInit sets s->ptr = s->mtfv = arr1 and s->block = arr2 (bzlib.c:198-201).",
   "s->nblock (byte so + 108) holds n as a defined i32, with n + 2 < 2^31 (Hyps.fnblock, nlt); callers keep nblock <= nblockMAX = 100000 * blockSize100k - 19 (bzlib.c:194).",
@@ -20,36 +23,38 @@ preconditions = [
   "arr2: m[bb] = oB, live, with at least bo + n bytes; block[j] (byte bo + j, j < n) is a defined byte blk j whose inUse flag is nonzero, u (blk j) != 0 (Hyps.bobj, blive, bsize, fblk, blk_used); ADD_CHAR_TO_BLOCK marks every byte it stores (bzlib.c:223-243, bzlib.c:268-269).",
   "The EState, arr1 and arr2 are three distinct objects (Hyps.sp, sbb, pbb).",
   "c.a = E.stackPlace m 256, the address the placement gives yy, and c.a + 256 < 2^64 (Hyps.addr, fits): the C guarantee that an object lies in the address space (Placement.Guarantee.fits, which Placement.StackOk gives under Placement.Room). The function's ptrtoint of &yy[j] (compress.c:205) checks it.",
-  "generateMTFValues_safe gives a k such that, for every fuel, lifted E (fuel + k) s returns some result: no undefined behaviour, no running out of fuel.",
+  "generateMTFValues_encode (L4) alone adds hexact: every byte x < 256 marked in inUse (u x != 0) occurs in the column, x = blk (jOf c i) for some i < n. The specification's encode recomputes the used bytes from the column, so it agrees with the C only when inUse marks exactly its bytes. The callers meet it: prepare_new_block clears every flag (bzlib.c:124), ADD_CHAR_TO_BLOCK sets the flag of each byte it stores into block (bzlib.c:223-243, bzlib.c:268-269), and once BZ2_blockSort has made ptr[0 .. n) a permutation of 0 .. n - 1 the column block[ptr[i] - 1] holds every byte of the block.",
+  "generateMTFValues_refines and generateMTFValues_encode give a k <= fuelBound = 2^72 such that for every fuel, lifted E (fuel + k) s returns, with the memory they state. generateMTFValues_safe gives a k with which it returns for every extra fuel. entry_spec needs fuel >= fuelBound.",
   "generateMTFValues_stack (Stack.lean) assumes only E.CallsFit [(\"makeMaps_e\", 0)] and StackRoom E m 272, for every argument list, memory and fuel.",
 ]
 uses = ["makeMaps_e"]
-blocked = "L2: the Oracle refinement is not proved. generateMTFValues_safe keeps only what safety needs: mtfFreq[x] holds the count of x in the symbol list out written so far (FR), the arr1 bytes from po + 2 * |out| on are unchanged (PR), and yy holds a permutation of 0 .. nInUse - 1 (YR); out itself is existential. For L2 the invariants must also (1) say that mtfv[t] (bytes po + 2t) holds out[t], (2) identify out, yy and zPend after i iterations with the Oracle's loop state of Bzip2.Oracle.Compress.Mtf.generateMtf on the BWT column block[jOf i] (the C reads block[ptr[i]-1] itself, compress.c:166-167, the Oracle takes the column), through its while/repeat loops as proofs/Bzip2/Proofs/Rle/MtfEncode.lean does for the symbols (search_loop, shift_loop, flush_loop, generateMtf_syms; nothing there covers freq), and (3) give the final memory exactly: the EState after makeMaps_e with mtfFreq[0 .. nInUse + 1] and nMTF, arr1 with mtfv[0 .. nMTF) over the ptr entries, the dead yy, then export Spec.lean with the facts sendMTFValues needs (TASK.md: mtfFreq the counts of mtfv, 1 <= nMTF <= nblock + 1, every symbol below nInUse + 2). This is proof work, not a toolchain gap: every block of the lifted code is stepped through by the L1 proof."
+blocked = ""
 notes = '''
-Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean.
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean (unchanged).
 
-The L1 theorem (fn/generateMTFValues/Proof.lean):
-generateMTFValues_safe (E) (hmm : makeMaps_e.Spec E (E.call "makeMaps_e")) (c : Ctx) (hs : StackRoom E c.m 272) (h : Hyps E c) : ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) (.mem c.sb c.so)).run c.m = .ok (r, m').
-It runs the whole lifted function, every block:
-- Init.lean, entry_block: alloca of yy, the three pointer loads, the call of makeMaps_e through its Spec (the memory is then makeMaps_e.after, rewritten as memA by memA_after), EOB = nInUse + 1 (compress.c:150-155). nInUse <= 256 and every used byte's sequence number < nInUse come from Bzip2.Proofs.Rle.MtfEncode.makeMaps_eq (N_le, seq_lt).
-- Init.lean, freq_loop and yy_loop: mtfFreq[0 .. EOB] = 0 and yy[i] = i (compress.c:157, compress.c:161).
-- Iter.lean, Search.lean, Flush.lean, Loop.lean: one iteration of the main loop (iter), then all of them (main_loop, by induction on nblock - i). The invariant: |out| + zPend <= i (the AssertD of compress.c:165 with the pending run counted), so each mtfv write at po + 2 * wr with wr <= i lies below po + 4 * (i + 1), behind the ptr reads still to come (compress.c:166); yy holds a permutation L of 0 .. nInUse - 1; mtfFreq holds the counts of out. j = ptr[i] - 1, plus nblock if negative, is jOf c i < nblock (head_block). The search loop (search_loop, compress.c:197-203) is proved to stop at the index of ll_i in L, which exists since L is a permutation and ll_i < nInUse; the new yy is ll_i :: L.eraseIdx kk, again a permutation (mtf_list, mtf_perm). The run loops (flush_loop, flush_loop2, compress.c:175-186, compress.c:213-224) are proved by strong induction on zPend: each writes at most zPend symbols.
-- Proof.lean, final_block and eob_block: the last pending run, mtfv[wr] = EOB, mtfFreq[EOB]++, s->nMTF = wr (compress.c:212-230).
-Every i32 is BitVec.ofNat 32 v with v < 2^31 (Arith.lean); no nsw operation overflows: wr, i, zPend <= nblock, counts <= |out| <= nblock + 1.
-The ptrtoint/sub of compress.c:205 is the difference of two pointers into yy (one object, C11 6.5.6p9), computed from the address c.a (Search.lean, ptoi_y, sub_addr, ptrdiff).
+The theorems (in any Env E with makeMaps_e.Spec E (E.call "makeMaps_e"), StackRoom E c.m 272 and Hyps E c):
+- generateMTFValues_refines (L2, Proof.lean). r = Bzip2.Oracle.Compress.Mtf.generateMtf (bwtOf c) (makeMaps_e.inUseOf c.u): the Oracle function itself, on the BWT column bwtOf c (byte i is block[j], j = ptr[i] - 1 plus nblock if negative, jOf; compress.c:166-167: the C reads the column through ptr, the Oracle takes it) and the flags inUse as makeMaps_e's Spec reads them. There is a k <= fuelBound such that for every fuel the run returns ((), killStack c.m.size (memA c Y P B)): the memory is given exactly, every object but three as in c.m, and
+  * arr1's bytes P (PR, Mem.lean): mtfv[t] (bytes po + 2t, po + 2t + 1) holds r.syms[t] as a little-endian UInt16 for t < r.syms.size, every other byte of arr1 as it was (the ptr entries beyond the symbols);
+  * the EState's bytes B (SR, Proof.lean): nMTF (so + 668) holds r.syms.size, mtfFreq[x] (so + 672 + 4x) holds r.freq[x] for x < nInUse + 2, nInUse (so + 124) holds r.nInUse, and every other byte is as makeMaps_e's Spec leaves it (Bm c: nInUse and the used entries of unseqToSeq written, the rest as in c.m);
+  * yy, pushed after the caller's objects, dead (killStack), at the address E.stackPlace c.m 256, with 256 bytes. Its bytes are not stated beyond the first nInUse (the final move-to-front list, run_all): the object is dead and no load can read it.
+- generateMTFValues_encode (L4, Encode.lean): with hexact as well, the same run leaves mtfv[0 .. nMTF) holding Bzip2.Spec.MtfRle2.encode of the column (the specification's MTF indices from its used bytes, its RUNA/RUNB zero-run code, then EOB), nMTF its length, mtfFreq[x] the count of x in it, and nInUse = Bzip2.Spec.MtfRle2.nInUse of the column. It chains generateMTFValues_refines with the Oracle-to-Spec theorem Bzip2.Proofs.Rle.MtfEncode.generateMtf_syms (proofs/Bzip2/Proofs/Rle/MtfEncode.lean:476), through usedOf_eq_used: MtfEncode.usedOf inUse is Spec.MtfRle2.used of the column when inUse marks exactly its bytes.
+- entry_spec (Spec.lean): for fuel >= fuelBound, entry E fuel meets Spec, the specification exported to callers: on CallPre (some Ctx c with c.m = m, args = [ptr s], Hyps E c) the call returns void and leaves Leaves c: the memory above with symsOf c = r.syms as numbers, plus what sendMTFValues relies on (TASK.md): mtfFreq[x] is the count of x in mtfv[0 .. nMTF) for x < nInUse + 2 (and r.freq[x] is that count), 1 <= nMTF <= nblock + 1, and every symbol is below nInUse + 2. CallPost holds for every reading c of the arguments, since the run is the same.
+- generateMTFValues_safe (L1, Proof.lean): a corollary of generateMTFValues_refines.
+- generateMTFValues_stack (Stack.lean, unchanged): the exact 272-byte bound of yy[256], assuming E.CallsFit [("makeMaps_e", 0)].
 
-Mem.lean: Ctx, Hyps (the preconditions above), memA (the memory with the EState's, arr1's and yy's bytes replaced), the specialised op lemmas (gep1, load32, load8, loadPtr1, store_s, store_p, store_y) and the invariants FR, PR, YR.
+How it is proved.
+- OracleLoop.lean, the Oracle side, pure Lean: mstep is one pass of the loop on lists (the symbols out, zPend, the move-to-front list L), mfold runs it over the column's sequence numbers. oracle_loop: the Oracle's loop state (freq, syms, yy, zPend) is mfold's, with freq the counts of syms (Cnt; flush_cnt and cnt_push are new: proofs/Bzip2/Proofs/Rle/MtfEncode.lean proves the symbols only); generateMtf_eq: its result is mfinal (the last run's digits, then EOB) of mfold, freq their counts, nInUse makeMaps'. It reuses MtfEncode's search_loop, shift_loop, flushRun_syms and forIn_inv.
+- The C side keeps the L1 proof's structure with exact states: PR now records mtfv's contents; flush_loop and flush_loop2 (compress.c:175-186, compress.c:213-224) write out ++ runDigits zPend (digits_succ); iter (compress.c:164-208) goes from (out, z, L) to mstep of it on ll_i = unseqToSeq[block[jOf c i]] (llC); main_loop gives the fold; final_block and eob_block (compress.c:212-230) give the final bytes (SR_of_FR). Every lemma also bounds its fuel: at most 600 + 4 * nblock blocks per iteration (iterBound), so k <= 2^72 for nblock < 2^31 (run_all).
+- Init.lean: the entry block calls makeMaps_e through its Spec only (memA_after), and meets its Hyps (the EState live and writable, so % 4 = 0, size >= so + 640, defined inUse bytes, StackRoom 0 after yy is pushed: Mem.stackUse_push_stack). nInUse <= 256 and every used byte's sequence number < nInUse come from Bzip2.Proofs.Rle.MtfEncode.makeMaps_eq.
+- Safety: every i32 is BitVec.ofNat 32 v with v < 2^31 (Arith.lean); wr + zPend <= i keeps each mtfv write behind the ptr reads still to come (compress.c:165-166); the ptrtoint/sub of compress.c:205 is a difference of two pointers into yy (Search.lean).
 
-terminates = true: the theorem gives a fuel bound k after which the run returns for every extra fuel.
+uses = ["makeMaps_e"]: its record is L3; the proof uses makeMaps_e.Spec only and meets its precondition at the call.
 
-uses = ["makeMaps_e"]: the only callee is used through makeMaps_e.Spec, its L3 record's exported specification, not its code; the proof meets its Hyps at the call (the EState live and writable, so % 4 = 0, size >= so + 640, defined inUse bytes, StackRoom 0 after yy is pushed: Mem.stackUse_push_stack).
-
-Stack.lean (unchanged from the earlier attempt): generateMTFValues_stack, the exact 272-byte bound of yy[256], assuming E.CallsFit [("makeMaps_e", 0)]. Control.lean (earlier attempt): two small control-flow equations (scan_exit, no_pending); the L1 proof does not use them.
-
-Example.lean: a concrete call (nblock = 4, ptr = [1, 2, 3, 0], block "abba", inUse at 'a' and 'b') with makeMaps_e the lifted one. hyps proves Hyps for it and mm the makeMaps_e Spec (makeMaps_e.entry_spec), so safe applies generateMTFValues_safe to it: the preconditions can be met. The #guards run it: mtfv = [0, 2, 0, 2, 3], nMTF = 5, mtfFreq = [2, 0, 2, 1], as the Oracle's generateMtf of the column gives. With exactly stackUse + 272 bytes of stack it returns (fits gives the CallsFit that generateMTFValues_stack needs, no_stop), with 256 it stops with Stop.stack: the bound is tight.
+Example.lean: a concrete call (nblock = 4, ptr = [1, 2, 3, 0], block "abba", inUse at 'a' and 'b'): hyps proves Hyps for it and mm the makeMaps_e Spec, so generateMTFValues_safe, generateMTFValues_refines and (with exact: the flags are exactly the column's bytes) generateMTFValues_encode apply. Its #guards run the lifted code to mtfv = [0, 2, 0, 2, 3], nMTF = 5, mtfFreq = [2, 0, 2, 1], as the Oracle gives. With exactly 272 free stack bytes it returns, with 256 it stops with Stop.stack: the bound is tight.
 
 Follow-ups, outside this task's files:
 * Arith.lean copies BitVec helpers from fn/makeMaps_e/Proof.lean (toInt_ofNat32, slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one, ofNat_add_one32, setWidth_ofNat32) and adds more (sle_ofNat32, and1_ne, sdiv_two, sub_two, add_m1, eq8, ne8, ptrdiff): they belong in bridge/Bzip2/Bridge/Proofs/Ops.lean.
-* Mem.lean's gep1, gep0, load32, load8, loadByte1, loadPtr1 are generic specialisations of Ops.lean's run_ lemmas to a Nat offset; Search.lean's sub_addr (sub of two ptrtoint results of one object) and lt_size_of_get? are generic too. They belong in the shared library.
+* Mem.lean's gep1, gep0, load32, load8, loadByte1, loadPtr1 are generic specialisations of Ops.lean's run_ lemmas to a Nat offset; Search.lean's sub_addr and lt_size_of_get? are generic too. They belong in the shared library.
+* OracleLoop.lean's Cnt, cnt_push, flush_cnt, flushRun_cnt, oracle_loop and generateMtf_eq (generateMtf's freq as the counts of its symbols), runDigits_length_le and mfinal_length_le, and Encode.lean's usedOf_eq_used are facts about the Oracle and the Spec with no bridge content: they belong in proofs/Bzip2/Proofs/Rle/MtfEncode.lean (or Compress/MtfFacts.lean), next to generateMtf_syms.
 * It uses fn/makeMaps_e/Mem.lean's writeBytes_size, writeBytes_get and decode_encode32 (the makeMaps_e record already proposes moving them to Ops.lean).
 '''

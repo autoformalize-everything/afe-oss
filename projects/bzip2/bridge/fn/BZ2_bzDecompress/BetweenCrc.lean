@@ -4,7 +4,8 @@ import fn.BZ2_bzDecompress.Crc
 /-!
 # `BZ2_bzDecompress`: from a finished block back to the parser
 
-`Handle.blockCrc`: in the output stage, with `s->verbosity < 2`, the lifted blocks of the block's
+`Handle.nextBlock` is the step back to the parser, on the memory alone. `Handle.blockCrc`: in
+the output stage, with `s->verbosity < 2`, the lifted blocks of the block's
 CRC check (`bzlib.c:825-836`, from `bb46`, `blockCrc_run`) compare what the Oracle compares
 (`oracle/Bzip2/Oracle/Stream/Decompress.lean:106-111`). On a mismatch they reach the return of
 `BZ_DATA_ERROR`, with what `BZ2_bzDecompressEnd` reads intact; on a match they reach `bb92` in a
@@ -79,6 +80,52 @@ theorem Base.crcFrame {L : Layout} {g g' : Ghost} {p : PState} {m m' : Mem}
       heapS := h.heapS
       context := F.growing.usable h.context }
 
+/-- **The next block** (`bzlib.c:836`, `Decompress.lean:112-116`): from the output stage, a memory
+that differs from `m` in `s->state` and the two calculated CRCs only, with the combined CRC of
+this block and `BZ_X_BLKHDR_1` (14) in them, holds the state at `blkhdr1`. This is what the CRC
+check leaves, whatever `s->verbosity` is. -/
+theorem Handle.nextBlock {L : Layout} {g : Ghost} {s : OState} {m m' : Mem}
+    {W : Nat → Nat → Prop} (h : Handle L g s m) (stage : s.stage = .output) (F : Frame W m m')
+    (hW : ∀ b k, W b k → b = L.db ∧
+      (L.d + 8 ≤ k ∧ k < L.d + 12 ∨ L.d + 3184 ≤ k ∧ k < L.d + 3192))
+    (combined : At m' L.db (L.d + 3188)
+      (encode 32 (Crc.combine s.combinedCrc (Crc.finalise s.out.crc)).toBitVec))
+    (state : At m' L.db (L.d + 8) (encode 32 (14 : BitVec 32))) :
+    Handle L
+      { g with combinedCRC := (Crc.combine s.combinedCrc (Crc.finalise s.out.crc)).toBitVec }
+      { s with
+        stage := .parsing,
+        combinedCrc := Crc.combine s.combinedCrc (Crc.finalise s.out.crc),
+        parser := { s.parser with pc := .blkhdr1 } } m' := by
+  have h := h.output stage
+  obtain ⟨x, r⟩ := h.resume
+  have B : Base L
+      { g with combinedCRC := (Crc.combine s.combinedCrc (Crc.finalise s.out.crc)).toBitVec }
+      s.parser m' := h.base.crcFrame rfl F hW
+  have keep : ∀ o bs, At m L.db o bs → L.d + 32 ≤ o →
+      (o + bs.length ≤ L.d + 60 ∨ L.d + 3192 ≤ o ∧ o + bs.length ≤ L.d + 64144) →
+      At m' L.db o bs := fun o bs ha h0 h1 => F.at_ ha fun k k1 k2 w => by
+    have := (hW _ _ w).2
+    omega
+  have ll4 : s.parser.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap s.parser) / 2) := fun e =>
+    (r.ll4Bits e).frame F.growing fun k k1 k2 w => by
+      obtain ⟨eb, c⟩ := hW _ _ w
+      have d := (h.base.ll4Arr e).d
+      unfold Disj at d
+      replace k2 : k < L.l + (1 + cap s.parser) / 2 := k2
+      omega
+  have r' := r.keep_blkhdr1
+    (g' := { g with
+      combinedCRC := (Crc.combine s.combinedCrc (Crc.finalise s.out.crc)).toBitVec })
+    rfl keep combined ll4
+  refine Handle.of_parsing ?_ rfl
+  exact
+    { base := { B with }
+      state := state
+      combined := rfl
+      inv := h.inv
+      resume := ⟨x, { r' with body := { r'.body with } }⟩ }
+
 /-- **The block's CRC check keeps the relation** (`bzlib.c:825-836`,
 `Decompress.lean:106-111`): from the output stage, at `bb46`. A mismatch reaches `bb125` with
 `BZ_DATA_ERROR` (-4), where `BZ2_bzDecompressEnd`'s fields are intact. A match reaches `bb92`,
@@ -99,6 +146,7 @@ theorem Handle.blockCrc (E : Env) {L : Layout} {g : Ghost} {s : OState} {m : Mem
           stage := .parsing, combinedCrc := Crc.combine s.combinedCrc crc,
           parser := { s.parser with pc := .blkhdr1 } } m') := by
   intro crc
+  have hh := h
   have h := h.output stage
   obtain ⟨mo, tab, walk⟩ := h.block
   -- the walk of either mode has the Oracle's CRCs
@@ -134,34 +182,8 @@ theorem Handle.blockCrc (E : Env) {L : Layout} {g : Ghost} {s : OState} {m : Mem
       exact ⟨c.1, by omega⟩
     exact B.toCloseable
   · obtain ⟨m', hrun, F, _, hcc', hst, _⟩ := run.2 eq
-    refine ⟨m', hrun, Handle.of_parsing ?_ rfl⟩
-    have W : ∀ b k, (Bytes L.db (L.d + 3184) 4 b k ∨ Bytes L.db (L.d + 3188) 4 b k ∨
-        Bytes L.db (L.d + 8) 4 b k) → b = L.db ∧
-        (L.d + 8 ≤ k ∧ k < L.d + 12 ∨ L.d + 3184 ≤ k ∧ k < L.d + 3192) := by
-      intro b k c
-      unfold Bytes at c
-      omega
-    have B : Base L { g with combinedCRC := (Crc.combine s.combinedCrc crc).toBitVec }
-        s.parser m' := h.base.crcFrame rfl F W
-    have keep : ∀ o bs, At m L.db o bs → L.d + 32 ≤ o →
-        (o + bs.length ≤ L.d + 60 ∨ L.d + 3192 ≤ o ∧ o + bs.length ≤ L.d + 64144) →
-        At m' L.db o bs := fun o bs ha h0 h1 => F.at_ ha fun k k1 k2 w => by
-      have := (W _ _ w).2
-      omega
-    have ll4 : s.parser.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap s.parser) / 2) := fun e =>
-      (r.ll4Bits e).frame F.growing fun k k1 k2 w => by
-        obtain ⟨eb, c⟩ := W _ _ w
-        have d := (h.base.ll4Arr e).d
-        unfold Disj at d
-        replace k2 : k < L.l + (1 + cap s.parser) / 2 := k2
-        omega
-    have r' := r.keep_blkhdr1
-      (g' := { g with combinedCRC := (Crc.combine s.combinedCrc crc).toBitVec }) rfl keep hcc' ll4
-    exact
-      { base := { B with }
-        state := hst
-        combined := rfl
-        inv := h.inv
-        resume := ⟨x, { r' with body := { r'.body with } }⟩ }
+    refine ⟨m', hrun, hh.nextBlock stage F (fun b k c => ?_) hcc' hst⟩
+    unfold Bytes at c
+    omega
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

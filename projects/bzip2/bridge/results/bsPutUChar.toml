@@ -1,8 +1,44 @@
 function = "bsPutUChar"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
+level = "L4"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.bsPutUChar.bsPutUChar_spec",
+  "Bzip2.Bridge.Fn.bsPutUChar.bsPutUChar_refines",
+  "Bzip2.Bridge.Fn.bsPutUChar.entry_spec",
+  "Bzip2.Bridge.Fn.bsPutUChar.bsPutUChar_stack",
+]
+oracle = "Bzip2.Oracle.BitIO.BitWriter.writeByte"
+preconditions = [
+  "bsW meets its own proved specification, Fn.bsW.Spec E (E.call \"bsW\") (fn/bsW/Spec.lean): the only assumption about the Env. Bzip2.Bridge.Linked.bsW.linked_spec proves it for the linked library, Library.link base n with n >= 12",
+  "the memory and the arguments meet bsW's preconditions for the call bsW (s, 8, (UInt32)c) that the function makes (compress.c:96): Fn.bsW.Hyps m sb so zb zo os oz Z buff live 8 c.toUInt32, with s = .mem sb so. Its fields are the next seven items",
+  "s points at byte so, a multiple of 8, of a live, writable object holding at least so + 648 bytes (the struct's fields up to bsLive)",
+  "zbits (bytes so + 80 to so + 87) holds a pointer to byte zo of a live, writable object other than s's",
+  "numZ (bytes so + 116 to so + 119) holds Z.length as a 32-bit integer, and zbits[0..numZ) hold the bytes Z, as integer bytes: Z is the list of bytes the writer has finished",
+  "room: zo + numZ + live / 8 <= the size of zbits's object, because bsNEEDW stores live / 8 bytes from zbits[numZ] on (compress.c:60-66)",
+  "numZ + live / 8 < 2^31, because numZ++ is a signed add (compress.c:63)",
+  "bsBuff (bytes so + 640 to so + 643) holds any 32 bits buff, and bsLive (bytes so + 644 to so + 647) holds live as a 32-bit integer, with 0 <= live <= 32 and the bits of buff below its top live bits zero (buff mod 2^(32 - live) = 0). This is the writer's invariant, which BZ2_bsInitWrite sets up and every bsW keeps (Fn.bsW.hyps_after)",
+  "the width and value fields of Hyps (1 <= live % 8 + 8, live % 8 + 8 <= 32 and c < 2^8) hold for every live and every byte c: byte_n_pos, byte_n_le and byte_v_lt prove them, so they restrict nothing",
+  "c is any byte (UInt8), passed as the lifted code's i8 argument c.toBitVec, which is fully defined",
+  "entry_spec only: fuel >= fuelBound = 1 block. bsPutUChar_refines and bsPutUChar_spec hold with fuel + 1 for any fuel",
+  "Stack: StackRoom E m 0, since neither bsPutUChar nor bsW makes an alloca. Every theorem takes it. bsPutUChar_stack is the only theorem that also assumes E.CallsFit [(\"bsW\", 0)], bsW's recorded bound. It says this is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were",
+]
+uses = ["bsW"]
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:93-97: 1 blocks, bridge/fn/bsPutUChar/Lifted.lean."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:93-97: 1 block, bridge/fn/bsPutUChar/Lifted.lean. The C is one call, bsW( s, 8, (UInt32)c ) (compress.c:96). The lifted block zero-extends the i8 argument to i32 and calls E.call "bsW" [.ptr arg, .int 32 8, .int 32 i].
+
+L3: the proofs use only Fn.bsW.Spec E (E.call "bsW") for bsW, never its code, and they meet its precondition Fn.bsW.Pre at the call. The arguments are Fn.bsW.callArgs sb so 8 c.toUInt32 (zext_eq: setWidth 32 of c.toBitVec is c.toUInt32.toBitVec; call_args). The memory is the caller's own, and bsW's Hyps for n = 8, v = c is this function's precondition. The postcondition gives the memory exactly: Fn.bsW.after, the memory that bsW's Spec gives. The lemmas used from fn/bsW/Spec.lean and Writer.lean are about bsW's Spec and the Oracle's abstraction (holds_after, writer_after, view_writer, wf_writer), not about bsW's code.
+
+Statements (fn/bsPutUChar/Proof.lean, Spec.lean). Each holds in any Env E with hbsW : Fn.bsW.Spec E (E.call "bsW"), h : Fn.bsW.Hyps m sb so zb zo os oz Z buff live 8 c.toUInt32 and StackRoom E m 0:
+- bsPutUChar_refines (L2, by L3's method). There are m', Z', buff', live' such that, for every fuel, (lifted E (fuel + 1) (.mem sb so) c.toBitVec).run m = .ok ((), m'): there is no undefined behaviour, and the function returns. The values are Z' = Z ++ topBytes buff (live / 8), buff' = buff <<< 8 * (live / 8) ||| c <<< (32 - live % 8 - 8) and live' = live % 8 + 8. m' = Fn.bsW.after m sb so zb zo os oz Z buff live 8 c.toUInt32: numZ, bsBuff, bsLive and zbits[numZ .. numZ + live / 8) change, and every other byte and object stays the same. m' holds the writer (Z', buff', live'), and writer Z' buff' live' = (writer Z buff live).writeByte c. So the Oracle's writer of the state the call leaves is the Oracle function BitWriter.writeByte itself, applied to the Oracle's writer of the state the call starts from. writer is the abstraction of trial/oracle-map.tsv, from fn/bsW/Writer.lean.
+- bsPutUChar_spec (L4). The same run and memory, and Bzip2.Spec.Format.bits Z' ++ written live' (buff' / 2^(32 - live')) = Bzip2.Spec.Format.bits Z ++ written live (buff / 2^(32 - live)) ++ written 8 c. In the Spec's bit order, the bits the state holds become the bits it held followed by the 8 bits of c, most significant first, and the Spec's reader Bzip2.Spec.Format.readNat 8 reads those bits back as c. It chains bsPutUChar_refines with the project's Oracle-to-Spec theorem for writeByte, Bzip2.Proofs.Compress.Writer.writes_writeByte, through view_writer (fn/bsW/Writer.lean), and with Bzip2.Proofs.Compress.Parse.reads_readNat.
+- entry_spec. With fuel >= fuelBound = 1, entry E fuel meets Spec E (fn/bsPutUChar/Spec.lean), what a caller may assume of E.call "bsPutUChar", in the form AGENTS.md gives. Pre: the arguments are callArgs sb so c = [.ptr (.mem sb so), .int 8 c.toBitVec], as BZ2_compressBlock's lifted code passes them (E.call "bsPutUChar" [.ptr arg, .int 8 (Bits.ofBitVec (66 : BitVec 8))], ...), and bsW's Hyps holds for (s, 8, c). Post: for every such reading of the arguments and memory, r = .void and the memory is Fn.bsW.after m sb so zb zo os oz Z buff live 8 c.toUInt32. writer_after_byte (Spec.lean) restates writer_after for the byte. For a caller, bsW's after_sb, after_zb, after_ne, holds_after and hyps_after apply to that memory. BZ2_compressBlock's runs of bsPutUChar calls (compress.c:624-627, 632-634, 659-661) can therefore chain through hyps_after, whose n and v conditions hold for every byte (byte_n_pos, byte_n_le, byte_v_lt).
+- bsPutUChar_stack (Stack.lean). StackRoom E m 0 and E.CallsFit [("bsW", 0)] give no Stop.stack and the same live stack objects, on every input and with any fuel.
+
+fn/bsPutUChar/Example.lean uses bsW's example memory: an EState with numZ = 2 and the 13 live bits 1010110010111, with zbits in an object of its own, as BZ2_compressBlock lays it out. The call is bsPutUChar (s, 0x5A), in an Env whose bsW is the lifted bsW; hbsW proves bsW's Spec for that Env from Fn.bsW.entry_spec. hyps proves bsW's Hyps for (s, 8, 0x5A), so the theorems are not vacuous, and run_mem applies run_eq. The #guards run the lifted code. It moves 0xAC to zbits[2] and leaves numZ = 3, bsLive = 13 and 1011101011010 at the top of bsBuff, which is Fn.bsW.after. The Oracle's writeByte 0x5A of the old writer gives the bytes [0xAB, 0xCD, 0xAC, 0xBA] and the pending bits 11010, which is the new state's writer. The stack bound 0 is reached with no room to spare. env 0 has no stack, StackRoom (env 0) mem 0 holds with equality (room), fits proves E.CallsFit [("bsW", 0)] for it from bsW_stack, and the run still returns with the same memory (run_noStack and a #guard).
+'''
+followups = [
+  "Bzip2.Bridge.Linked: a linked_spec for bsPutUChar and its entry in tests/LinkedSpecs.lean. Library.link base n would meet Fn.bsPutUChar.Spec for large enough n, from entry_spec and Linked.bsW.linked_spec. This is setup work outside this task's files.",
+  "fn/bsW/Writer.lean's writer, topBytes, view_writer and wf_writer, which this proof uses, belong in a shared module next to Bzip2.Proofs.Compress.Writer, as bsW's record already proposes.",
+]

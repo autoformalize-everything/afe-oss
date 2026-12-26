@@ -1,8 +1,52 @@
 function = "copy_input_until_stop"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
+level = "L4"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.copy_input_until_stop.copy_input_until_stop_spec",
+  "Bzip2.Bridge.Fn.copy_input_until_stop.copy_input_until_stop_refines",
+  "Bzip2.Bridge.Fn.copy_input_until_stop.entry_spec",
+  "Bzip2.Bridge.Fn.copy_input_until_stop.copy_input_until_stop_stack",
+]
+oracle = "Bzip2.Oracle.Stream.Compress.State.copyInput"
+preconditions = [
+  "The callee: E.call 'add_pair_to_block' meets its proved Spec, Fn.add_pair_to_block.Spec E (E.call 'add_pair_to_block'). Nothing else is assumed of E.call. copy_input_until_stop_stack assumes instead only that the call fits 0 bytes of stack (E.CallsFit [('add_pair_to_block', 0)]).",
+  "s points at byte so, a multiple of 8, of a live, writable object holding at least so + 652 bytes (the struct's fields up to blockCRC).",
+  "s->strm (bytes so to so + 7) points at byte zo, a multiple of 8, of a live, writable object holding at least zo + 20 bytes (the stream's fields up to total_in_hi32).",
+  "s->block (bytes so + 64 to so + 71) points at byte bo of a live, writable object with at least bo + nblockMAX + 4 bytes; what the block's bytes hold does not matter.",
+  "The EState, the stream and the block are in three different objects. That the block is not in the EState's object is add_pair_to_block's own precondition; that the stream is in neither is this proof's. This leaves out a user bzalloc that carves the EState and arr2 from one C object, and a bz_stream placed inside either object. The compressor's shared state relation (BZ2_compressBlock.Rep, field apart) requires the same.",
+  "E.glob 'BZ2_crc32Table' is byte tof, a multiple of 4, of a live object that is none of those three, whose 1024 bytes from tof hold the Oracle's CRC table (add_pair_to_block.Table).",
+  "The memory holds an Oracle state s (Stream.Compress.State): mode holds s.mode (1 idle, 2 running, 3 flushing, 4 finishing; all four are allowed); nblockMAX holds nblockMax s.level = 100000 * level - 19, with nblockMAX + 4 < 2^31; state_in_ch holds the pending byte, or 256 when no run is pending; state_in_len, nblock, blockCRC and the 256 inUse flags (as 0 or 1) hold s.rl's, with nblock < 2^31.",
+  "state_in_len is 0 when no run is pending, else from 1 to 255.",
+  "avail_in_expect holds s.availInExpect < 2^32, unless the mode is running: then the field may hold anything, undefined bytes included.",
+  "avail_in holds input.size - pos < 2^32, for the Oracle's input and position pos <= input.size; total_in_lo32 and total_in_hi32 hold the low and high halves of a number T (any two defined values do).",
+  "Only if avail_in > 0: next_in points at byte io of a live object whose next avail_in bytes are defined and are the Oracle's input from pos on. The input may be in any object, if it shares no byte with what the loop writes: in the EState's object, bytes so+16..19, so+92..99, so+108..111, so+128..383 and so+648..651; in the stream's, bytes zo..zo+19; in the block's, block[nblock .. nblockMAX - 1] (nblock at the call). With avail_in = 0, next_in may be anything.",
+  "copy_input_until_stop_spec only: RInv s.level bs s.rl P (Bzip2.Proofs.StreamInvariance.Roundtrip.Inv), for some closed blocks bs and input P: the closed blocks, the block being filled and the pending run come from the input P. No other theorem here needs it.",
+  "Fuel: copy_input_until_stop_refines and copy_input_until_stop_spec give a k <= 12 * avail_in + 5 that suffices with any fuel on top; entry_spec takes fuel >= fuelBound = 12 * 2^32 + 5.",
+  "Stack: StackRoom E m 0. The function makes no alloca and its callee's bound is 0.",
+]
+uses = ["add_pair_to_block"]
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:288-329: 31 blocks, bridge/fn/copy_input_until_stop/Lifted.lean."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:288-329: 31 blocks, bridge/fn/copy_input_until_stop/Lifted.lean.
+
+Statements (Hyps in Proof.lean is the preconditions above; L : Lay names the objects and offsets).
+- copy_input_until_stop_refines (L3): with (n, s') = s.copyInput input pos, the lifted function returns 1 if n > 0 and 0 if n = 0, and leaves exactly `after m L avail_in T s' n`. For n = 0 that is m. Otherwise it is m with state_in_ch, state_in_len, nblock, inUse and blockCRC those of s'.rl, avail_in_expect that of s' unless running, next_in n further, avail_in n less, the 64-bit total_in n more (modulo 2^64, with the carry of bzlib.c:306 and bzlib.c:324), and the block's bytes from block[nblock] on those of s'.rl.block. Every other byte of every object is unchanged.
+- copy_input_until_stop_spec (L4): the same run, and about the s' it leaves: the closed blocks, the block and the pending run decode, by Spec.Rle1.decodeRle1, to P followed by the n bytes taken; blockCRC is Spec.Crc.crcUpdate folded over the bytes the block decodes to; inUse marks exactly the block's bytes; and the function stopped because it took all it may or because the block is full.
+- entry_spec: entry meets Spec (Spec.lean), what handle_compress may assume of E.call "copy_input_until_stop".
+- copy_input_until_stop_stack: bound 0, on every input.
+
+The Oracle's copyInput (oracle/Bzip2/Oracle/Stream/Compress.lean) fits in part (trial/oracle-map.tsv:38): it returns the number of bytes taken, of which the C returns whether it is positive, and has no next_in, avail_in or total_in. The theorems state those in `after`.
+
+Proof. Layout.lean: the memory as `cur m L V`, V the values of the written fields; nblock, inUse, blockCRC and the block are written with add_pair_to_block's own est and blk. Blocks.lean: the body of the two loops is one macro lifted twice (bzlib.c:302-306 and bzlib.c:320-324), so each block's effect is stated once (Loop) and proved for both sets of labels (loop_run, loop_other); add_char shows that ADD_CHAR_TO_BLOCK (bzlib.c:260-284) is the Oracle's addCharToBlock, fast track included. Proof.lean: loop_from, by induction on the bytes left, against the Oracle's loop (CopyInput.copyBody).
+
+L3: the only hypothesis about the callee is its Spec. pair_hyps (Blocks.lean) proves add_pair_to_block's precondition at the call (bzlib.c:278, for both loops), from the loop's invariant: a run is pending (the test of bzlib.c:277), its length is from 1 to 255, and nblock < nblockMAX (bzlib.c:298, bzlib.c:314), so that the at most 5 bytes it appends fit. L4 chains with Proofs.StreamInvariance.Roundtrip.CopyInput.copy_loop and Proofs.Crc.updateByte_eq_spec. input_object and input_load (Proof.lean) show that the input still reads as it did after the loop's stores, in whichever object it is: the last read is made while nblock < nblockMAX, so an input at block[nblockMAX] or later is read before the last pair can overwrite it.
+
+How the caller meets the preconditions. The one call is in handle_compress (bzlib.c:383). Rep.copy_hyps (Caller.lean) proves Hyps from the state relation the compressor's functions share, BZ2_compressBlock.Rep, and its invariant Inv, for a stream that takes input in any mode but idle (BZ2_bzCompress returns first in that mode, bzlib.c:419-420). What it takes besides is the user's part: avail_in and next_in. BZ2_bzCompressInit's Opened gives Rep and Inv for a new stream, and default_opens proves it for the default allocator. RInv holds of a new stream and is kept by the Oracle's run (Inv.sInv_init, SInv.rle). avail_in_expect is not set by BZ2_bzCompressInit but first when a flush or a finish begins (bzlib.c:429, bzlib.c:435), so the field may hold anything while the stream runs.
+
+Limit of the domain. The level is that of the theorems under the preconditions listed. They do not cover the one-object layouts named above (three different objects), which C allows a user's bzalloc to produce. An earlier version of this record held the level at L2 for that reason. The L2 theorem has the same precondition, so the level does not express the limit; the precondition does. add_pair_to_block, flush_RL and BZ2_compressBlock.Rep have the same limit between the EState and the block, and removing it starts with add_pair_to_block's Spec (follow-up 3).
+
+Example.lean proves Hyps on a concrete memory for the running and the finishing mode, and RInv for the running one, and runs the lifted code with 0 bytes of stack: a call of add_pair_to_block, the fast track, a run that grows, a carry into total_in_hi32, a stop at avail_in_expect, and a call without input and a null next_in. The runs agree with `after`. input_in_block and the last run have the input in the block's own object, just before the block.
+
+Follow-ups, outside this task's files. (1) For bridge/Bzip2/Bridge/Proofs/: from Layout.lean, read_write_ne, read_write_eq, write_comm, write_over, write_self, get?_set!_ne, get?_set!_eq, stackSize_set (also in fn/flush_RL/Proof.lean) and the gep/load/store lemmas for a field; from Blocks.lean, Reach and run_jump_ite. (2) Linked/copy_input_until_stop.lean: linked_spec from entry_spec and add_pair_to_block's. (3) State the separation of the EState and the block in add_pair_to_block's Hyps by bytes, not by objects; then do the same in BZ2_compressBlock.Rep, flush_RL and here.
+"""

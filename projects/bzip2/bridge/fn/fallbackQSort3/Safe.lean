@@ -19,13 +19,14 @@ The preconditions, and why `fallbackSort` (`blocksort.c:297`, its only caller) m
 * `Hyps m bf be of oe hiSt N`: `fmap` and `eclass` are the starts of two different live objects,
   `fmap` writable with room for words `0 .. hiSt`, `eclass` with `N ≤ 2 ^ 31` defined words. They are
   `s->arr1` and `s->arr2` (`blocksort.c:1045`, `:1079`; `bzlib.c:177-178`), and `hiSt = r < nblock`.
-* `Win of.bytes loSt hiSt N`: `fmap[loSt .. hiSt]` hold values below `N` (`fmap` is a permutation
-  of `0 .. nblock - 1`).
-* `eclass` words below `2 ^ 31`: `eclass[k] = j` with `j < nblock` (`blocksort.c:267-271`). This
-  keeps the `sub nsw` of `eclass[fmap[unLo]] - med` (`blocksort.c:129`, `:140`) from overflowing.
+* `Win of.bytes loSt hiSt N`: `fmap[loSt .. hiSt]` hold values below `N` (`fmap[k] = i` for each `i < nblock`,
+  `blocksort.c:236-241`).
+* `eclass` words below `2 ^ 31`: `eclass[k] = j` with `j < nblock` (`blocksort.c:267-271`, the store at `:270`). This
+  keeps the `sub nsw` of `eclass[fmap[unLo]] - med` (`blocksort.c:138`, `:149`) from overflowing.
 * `0 ≤ loSt ≤ hiSt + 1` and `hiSt < 2 ^ 30`: `fallbackSort` calls it with `0 ≤ l < r < nblock`, and
-  `nblock` is at most 900000 (`BZ2_blockSort`). `hiSt < 2 ^ 30` keeps `lo + hi`
-  (`blocksort.c:124`) and `lo + unLo` (`blocksort.c:169`) from overflowing.
+  `nblock` is below `nblockMAX = 100000 * blockSize100k - 19` with
+  `blockSize100k <= 9` (`bzlib.c:194`, `:160`). `hiSt < 2 ^ 30` keeps `lo + hi`
+  (`blocksort.c:129`) and `lo + unLo` (`blocksort.c:169`) from overflowing.
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackQSort3

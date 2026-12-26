@@ -7,9 +7,9 @@ The outer loop of `blocksort.c:109-179`, from its head `bb27`, in the memories
 `fm (stk E m L H) bf of bs` of `State.lean`:
 
 * `run_pivot`: a pop of a range `[lo, hi]` with `hi - lo ≥ 10` and the choice of the pivot
-  (`blocksort.c:111-125`), up to the partition's head `bb76`;
-* `run_after`: from the partition's end `bb154`: the `continue` of `blocksort.c:154`, or the two
-  `fvswap`s and the two `fpush`es (`blocksort.c:156-178`), back to `bb27`;
+  (`blocksort.c:111-133`), up to the partition's head `bb76`;
+* `run_after`: from the partition's end `bb154`: the `continue` of `blocksort.c:164`, or the two
+  `fvswap`s and the two `fpush`es (`blocksort.c:166-178`), back to `bb27`;
 * `loop`: from `bb27` to the return, by induction on a measure of the stack.
 -/
 
@@ -152,7 +152,7 @@ theorem win_sub {bs : Array Byte} {loSt hiSt lo hi : Int} {N : Nat} (hw : Win bs
 section
 variable {E : Env} {m : Mem} {bf be : Nat} {of oe : Obj} {hiSt : Int} {N : Nat}
 
-/-- **A pop of a large range, and the pivot** (`blocksort.c:111-125`): from the loop head with
+/-- **A pop of a large range, and the pivot** (`blocksort.c:111-133`): from the loop head with
 `sp = k + 1 < 99` and `stackLo[k] = lo`, `stackHi[k] = hi`, `hi - lo ≥ 10`, six blocks pop the
 range, step `r` and load the pivot `med = eclass[fmap[p]]` for `p` one of `lo`, `(lo + hi) >> 1`,
 `hi`. -/
@@ -447,7 +447,7 @@ theorem run_233 (h : Hyps m bf be of oe hiSt N) (k : Nat) (hk : k + 2 ≤ 99)
   simp only [run_step_succ, step, bb233, bb244, run_bind, bits_simp, Bits.run_index, ix0, g1, st1, g2,
     st2, one32, a1, ix1, g3, st3, g4, st4, a2, run_pure]
 
-/-- **After the partition** (`blocksort.c:154-178`): from `bb154` back to the loop head. Either
+/-- **After the partition** (`blocksort.c:164-178`): from `bb154` back to the loop head. Either
 `gtHi < ltLo` (every word equalled the pivot) and the loop goes on with `sp = k` (`continue`), or
 the two `fvswap`s move the equal words to the middle and two `fpush`es put the parts
 `[lo, n]` and `[m, hi]` at `k` and `k + 1`, the larger one first (`x`, then `y`). -/
@@ -604,7 +604,7 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
       rcases run_after h loSt h0 h30 ((r * 7621 + 1) % 32768) k (by omega) L H lo hi ltLo unLo
           gtHi hl hh (by omega) p1 p2 p3 p4 bs1 p6 p7 p8 with
         ⟨hc, hr3⟩ | ⟨hc, j3, bs2, x, y, s2, w2, o2, hxy, hsxy, hr3⟩
-      · -- `gtHi < ltLo`: `continue` (`blocksort.c:154`)
+      · -- `gtHi < ltLo`: `continue` (`blocksort.c:164`)
         obtain ⟨kI, L', H', bs', r1, r2, r3, hrun⟩ := ih (mu S k) (by omega) k S L H bs1 _ rfl
           hI.pop p6 p7 p8
         refine ⟨6 + k2 + 1 + kI, L', H', bs', r1, r2, r3, fun fuel => ?_⟩

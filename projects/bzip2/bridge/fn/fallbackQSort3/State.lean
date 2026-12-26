@@ -7,8 +7,8 @@ The memory during a run of `fallbackQSort3 (fmap, eclass, loSt, hiSt)` (`blockso
 `fm (stk E m L H) bf of bs`: the caller's memory `m`, the two stack arrays `stackLo` and `stackHi`
 pushed after it holding the words `L` and `H` (`stk`, `Mem.lean`), and `fmap`'s object `of`
 (number `bf`, an object of `m`) with its bytes replaced by `bs` (`fallbackSimpleSort.fm`). The
-stores into `fmap` (the swaps of `blocksort.c:132`, `:143`, `:149`, `:70`) change `bs`; the stores
-of `fpush` (`blocksort.c:172-178`) change `L` and `H`; a call of `fallbackSimpleSort`
+stores into `fmap` (the swaps of `blocksort.c:140`, `:151`, `:159`, `:72`) change `bs`; the stores
+of `fpush` (`blocksort.c:107`, `:172-178`) change `L` and `H`; a call of `fallbackSimpleSort`
 (`blocksort.c:115`) changes `bs` as that function's `Spec` says.
 
 This file proves:
@@ -66,7 +66,7 @@ theorem toInt_sext (x : Int) (h0 : -2 ^ 31 ≤ x) (h1 : x < 2 ^ 31) :
     ((BitVec.ofInt 32 x).signExtend 64).toInt = x :=
   fallbackSimpleSort.toInt_signExtend_ofInt32 x h0 h1
 
-/-- `(lo + hi) >> 1` (`blocksort.c:124`), an `ashr` of a non-negative sum. -/
+/-- `(lo + hi) >> 1` (`blocksort.c:129`), an `ashr` of a non-negative sum. -/
 theorem sshiftRight_ofInt (x : Int) (h0 : 0 ≤ x) (h1 : x < 2 ^ 31) :
     (BitVec.ofInt 32 x).sshiftRight 1 = BitVec.ofInt 32 (x / 2) := by
   apply BitVec.eq_of_toInt_eq
@@ -75,7 +75,7 @@ theorem sshiftRight_ofInt (x : Int) (h0 : 0 ≤ x) (h1 : x < 2 ^ 31) :
   simp [Int.shiftRight_eq_div_pow]
 
 /-- An `eclass` word `c` against the pivot `med`, both below `2 ^ 31`: `sub nsw` does not
-overflow (`blocksort.c:129`, `:140`). -/
+overflow (`blocksort.c:138`, `:149`). -/
 theorem ssubOverflow_lt (c d : BitVec 32) (hc : c.toNat < 2 ^ 31) (hd : d.toNat < 2 ^ 31) :
     BitVec.ssubOverflow c d = false := by
   have ec : c.toInt = c.toNat := by rw [BitVec.toInt_eq_toNat_cond]; split <;> omega

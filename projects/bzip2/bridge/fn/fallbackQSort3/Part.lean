@@ -1,25 +1,25 @@
 import fn.fallbackQSort3.State
 
 /-!
-# `fallbackQSort3`: the three-way partition (`blocksort.c:126-162`)
+# `fallbackQSort3`: the three-way partition (`blocksort.c:132-160`)
 
 The partition of a popped range `[lo, hi]` around the pivot value `med`, in the memories
 `fm M bf of bs` of `State.lean` (`M` is any memory meeting `Hyps`; in a run it is
 `stk E m L H`). The four indices are `ltLo ≤ unLo ≤ unHi + 1 ≤ gtHi + 1`, all in `[lo, hi + 1]`.
 
-* `scanLo`: the first inner loop (`blocksort.c:127-136`; blocks `bb77` to `bb107`);
-* `scanHi`: the second (`blocksort.c:137-146`; blocks `bb108` to `bb136`);
-* `part`: the outer loop (`blocksort.c:126-150`; `bb76` and `bb138`, `bb141`), up to `bb154`.
+* `scanLo`: the first inner loop (`blocksort.c:136-146`; blocks `bb77` to `bb107`);
+* `scanHi`: the second (`blocksort.c:147-157`; blocks `bb108` to `bb136`);
+* `part`: the outer loop (`blocksort.c:135-160`; `bb76` and `bb138`, `bb141`), up to `bb154`.
 
 Each keeps `Win` and `Out` on the whole bucket `[loSt, hiSt]` (`Hyps`' `hi` is `hiSt`): every
 store is half of a swap of two words of `[lo, hi]` (`swp_win`).
 
 For termination of the outer loop of `fallbackQSort3`, `part` also proves that some word
 equal to the pivot was moved to an end (`lo < ltLo ∨ gtHi < hi`). `Piv` is its invariant: the
-pivot was read from a word of `[lo, hi]` (`blocksort.c:122-124`), and as long as no equal word
+pivot was read from a word of `[lo, hi]` (`blocksort.c:128-130`), and as long as no equal word
 has been moved to an end, a word equal to it is still in `[unLo, unHi]`. The same bookkeeping
-shows that the final swap (`blocksort.c:149`) is of two different words, `unLo < unHi`, so that
-the partition ends with `unHi = unLo - 1` (the `AssertD` of `blocksort.c:152`).
+shows that the final swap (`blocksort.c:159`) is of two different words, `unLo < unHi`, so that
+the partition ends with `unHi = unLo - 1` (the `AssertD` of `blocksort.c:162`).
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackQSort3
@@ -57,9 +57,9 @@ theorem word_at (h : Hyps M bf be of oe hiSt N)
   obtain ⟨c, hc⟩ := h.e_words w.toNat hwN
   exact ⟨w, c, hwv, hwN, hc, he _ hwN c hc⟩
 
-/-- **The first inner loop** (`blocksort.c:127-136`): from `bb77` with `ltLo ≤ unLo ≤ unHi + 1`
+/-- **The first inner loop** (`blocksort.c:136-146`): from `bb77` with `ltLo ≤ unLo ≤ unHi + 1`
 to `bb108` (through `bb107`), with the `ltLo'` and `unLo'` at which it stops. If it stops with
-`unLo' ≤ unHi`, word `unLo'` is above the pivot (`n > 0`, `blocksort.c:134`). -/
+`unLo' ≤ unHi`, word `unLo'` is above the pivot (`n > 0`, `blocksort.c:144`). -/
 theorem scanLo (h : Hyps M bf be of oe hiSt N)
     (he : ∀ x < N, ∀ c : BitVec 32, readBytes oe.bytes (4 * x) 4 = encode 32 c → c.toNat < 2 ^ 31)
     (loSt lo hi gtHi unHi : Int) (h0 : 0 ≤ loSt) (hl : loSt ≤ lo) (hh : hi ≤ hiSt)
@@ -88,7 +88,7 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
   have hsz := h.f_size
   have c1 := slt_ofInt32 unHi unLo (by omega) (by omega) (by omega) (by omega)
   by_cases hc : unHi < unLo
-  · -- `unLo > unHi`: the loop ends (`blocksort.c:128`)
+  · -- `unLo > unHi`: the loop ends (`blocksort.c:137`)
     refine ⟨2, ltLo, unLo, bs, le_refl _, hl1, le_refl _, hu1, hs, hw, ho, hp,
       fun h' => absurd h' (by omega), fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 by rfl]
@@ -140,7 +140,7 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
         rw [sub_eq_zero_lt]; simp [hcm]
       have c2 := slt_zero_sub c med hc31 hmed
       by_cases hgt : med.toNat < c.toNat
-      · -- above the pivot: the loop ends (`blocksort.c:134`)
+      · -- above the pivot: the loop ends (`blocksort.c:144`)
         refine ⟨4, ltLo, unLo, bs, le_refl _, hl1, le_refl _, hu1, hs, hw, ho, hp,
           fun _ => ⟨c, hEC, hgt⟩, fun fuel => ?_⟩
         rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 by rfl]
@@ -170,10 +170,10 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
           a2]
         exact hrun fuel
 
-/-- **The second inner loop** (`blocksort.c:137-146`): from `bb108` with `unLo ≤ unHi + 1` to
+/-- **The second inner loop** (`blocksort.c:147-157`): from `bb108` with `unLo ≤ unHi + 1` to
 `bb138`, with the `gtHi'` and `unHi'` at which it stops. Word `unLo` is not touched while
 `unLo ≤ unHi`, so it stays above the pivot; if the loop stops with `unLo ≤ unHi'`, word `unHi'`
-is below it (`n < 0`, `blocksort.c:145`). -/
+is below it (`n < 0`, `blocksort.c:155`). -/
 theorem scanHi (h : Hyps M bf be of oe hiSt N)
     (he : ∀ x < N, ∀ c : BitVec 32, readBytes oe.bytes (4 * x) 4 = encode 32 c → c.toNat < 2 ^ 31)
     (loSt lo hi ltLo unLo : Int) (h0 : 0 ≤ loSt) (hl : loSt ≤ lo) (hh : hi ≤ hiSt)
@@ -205,7 +205,7 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
   have hsz := h.f_size
   have c1 := slt_ofInt32 unHi unLo (by omega) (by omega) (by omega) (by omega)
   by_cases hc : unHi < unLo
-  · -- `unLo > unHi`: the loop ends (`blocksort.c:139`)
+  · -- `unLo > unHi`: the loop ends (`blocksort.c:148`)
     refine ⟨1, gtHi, unHi, bs, le_refl _, le_refl _, hu1, hg, hs, hw, ho, hp,
       fun h' => absurd h' (by omega), fun fuel => ?_⟩
     simp only [run_step_succ, step, bb108, run_bind, bits_simp, Bits.run_branch, c1,
@@ -264,7 +264,7 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
         rw [sub_eq_zero_lt]; simp [hcm]
       have c2 := slt_sub_zero c med hc31 hmed
       by_cases hlt : c.toNat < med.toNat
-      · -- below the pivot: the loop ends (`blocksort.c:145`)
+      · -- below the pivot: the loop ends (`blocksort.c:155`)
         refine ⟨3, gtHi, unHi, bs, le_refl _, le_refl _, hu1, hg, hs, hw, ho, hp,
           fun _ => ⟨⟨cl, hcl, hcl'⟩, c, hEC, hlt⟩, fun fuel => ?_⟩
         rw [show fuel + 3 = fuel + 1 + 1 + 1 by rfl]
@@ -293,7 +293,7 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
           Bits.run_index, x1, g1, l1, x2, g2, l2, s1, hne, c2, decide_eq_false hlt, a2]
         exact hrun fuel
 
-/-- **The partition** (`blocksort.c:126-150`): from `bb76` to `bb154`, where it ends with
+/-- **The partition** (`blocksort.c:132-160`): from `bb76` to `bb154`, where it ends with
 `unHi = unLo - 1` and some word equal to the pivot moved to an end: `lo < ltLo` or `gtHi < hi`. -/
 theorem part (h : Hyps M bf be of oe hiSt N)
     (he : ∀ x < N, ∀ c : BitVec 32, readBytes oe.bytes (4 * x) 4 = encode 32 c → c.toNat < 2 ^ 31)
@@ -328,7 +328,7 @@ theorem part (h : Hyps M bf be of oe hiSt N)
   subst hfp hep
   have c1 := slt_ofInt32 unHi2 unLo1 (by omega) (by omega) (by omega) (by omega)
   by_cases hc : unHi2 < unLo1
-  · -- `unLo > unHi`: the partition ends (`blocksort.c:148`)
+  · -- `unLo > unHi`: the partition ends (`blocksort.c:158`)
     obtain rfl : unHi2 = unLo1 - 1 := by omega
     have hend : lo < ltLo1 ∨ gtHi2 < hi := by
       rcases q8 with e | e | ⟨j, hj0, hj1, _⟩
@@ -342,7 +342,7 @@ theorem part (h : Hyps M bf be of oe hiSt N)
     rw [hrun1, hrun2]
     simp only [run_step_succ, step, bb138, run_bind, bits_simp, Bits.run_branch, c1,
       decide_eq_true hc, ↓reduceIte, run_pure]
-  · -- `fswap (fmap[unLo], fmap[unHi]); unLo++; unHi--` (`blocksort.c:149`)
+  · -- `fswap (fmap[unLo], fmap[unHi]); unLo++; unHi--` (`blocksort.c:159`)
     have hle : unLo1 ≤ unHi2 := Int.not_lt.mp hc
     obtain ⟨⟨cl, hcl, hcl'⟩, ch, hch, hch'⟩ := q9 hle
     clear q9 p9

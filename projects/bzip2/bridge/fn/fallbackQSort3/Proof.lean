@@ -29,8 +29,8 @@ code (`Lifted.lean`) block by block:
   `fallbackSimpleSort.Spec` (`fn/fallbackSimpleSort/Spec.lean`), whose preconditions the proof
   meets at the call (`stk_room`, `stk_hyps`).
 
-What is missing for L1 is the partition and the pushes (`blocksort.c:126-178`): see the
-record's `blocked`.
+`run_bb`, `run_pop_small` and `run_empty` are the pieces the full L1 proof uses
+(`Loop.lean`, `Safe.lean`); the partition and the pushes are in `Part.lean` and `Loop.lean`.
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackQSort3

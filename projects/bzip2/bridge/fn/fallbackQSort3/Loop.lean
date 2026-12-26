@@ -169,7 +169,7 @@ theorem run_157 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a46 : Bits 32) (lo hi ltLo u
 /-- `m = fmin (hi - gtHi, gtHi - unHi)` and the start of `fvswap (unLo, hi - m + 1, m)`
 (`blocksort.c:167`, block `bb184`). -/
 theorem run_184 (M0 : Mem) (fp ep pi pj : Ptr) (a33 a36 a46 : Bits 32) (hi ltLo unLo gtHi unHi : Int)
-    (b0 : 0 ≤ unHi) (b1 : unHi ≤ gtHi) (b2 : gtHi ≤ hi) (b3 : hi < 2 ^ 30) :
+    (b0 : -1 ≤ unHi) (b1 : unHi ≤ gtHi) (b2 : gtHi ≤ hi) (b3 : hi < 2 ^ 30) :
     ∃ m1, 0 ≤ m1 ∧ m1 ≤ hi - gtHi ∧ m1 ≤ gtHi - unHi ∧ ∀ fuel,
       (Step.run (step E) (fuel + 1) (.bb184 fp ep pi pj a33 a36
         (BitVec.ofInt 32 hi) a46 (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
@@ -319,6 +319,82 @@ theorem run_233 (h : Hyps m bf be of oe hiSt N) (k : Nat) (hk : k + 2 ≤ 99)
   rw [show fuel + 2 = fuel + 1 + 1 by rfl]
   simp only [run_step_succ, step, bb233, bb244, run_bind, bits_simp, Bits.run_index, ix0, g1, st1, g2,
     st2, one32, a1, ix1, g3, st3, g4, st4, a2, run_pure]
+
+/-- **After the partition** (`blocksort.c:154-178`): from `bb154` back to the loop head. Either
+`gtHi < ltLo` (every word equalled the pivot) and the loop goes on with `sp = k` (`continue`), or
+the two `fvswap`s move the equal words to the middle and two `fpush`es put the parts
+`[lo, n]` and `[m, hi]` at `k` and `k + 1`, the larger one first (`x`, then `y`). -/
+theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
+    (h30 : hiSt < 2 ^ 30) (r' : BitVec 32) (k : Nat) (hk : k + 2 ≤ 99) (L H : Nat → Option Nat)
+    (lo hi ltLo unLo gtHi : Int) (hl : loSt ≤ lo) (hh : hi ≤ hiSt) (hbig : lo + 10 ≤ hi)
+    (b1 : lo ≤ ltLo) (b2 : ltLo ≤ unLo) (b3 : unLo ≤ gtHi + 1) (b4 : gtHi ≤ hi)
+    (bs : Array Byte) (hs : bs.size = of.bytes.size) (hw : Win bs loSt hiSt N)
+    (ho : Out of.bytes bs loSt hiSt) :
+    (gtHi < ltLo ∧ ∀ fuel, (Step.run (step E) (fuel + 1)
+        (.bb154 (.mem bf 0) (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
+          (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
+          (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 (unLo - 1)))).run (fm (stk E m L H) bf of bs) =
+      (Step.run (step E) fuel (.bb27 r' (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0)
+        (.mem m.size 0) (.mem (m.size + 1) 0))).run (fm (stk E m L H) bf of bs)) ∨
+    (ltLo ≤ gtHi ∧ ∃ (j : Nat) (bs' : Array Byte) (x y : Int × Int), bs'.size = of.bytes.size ∧
+      Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+      ((x = (lo, lo + unLo - ltLo - 1) ∧ y = (hi - (gtHi - (unLo - 1)) + 1, hi)) ∨
+        (x = (hi - (gtHi - (unLo - 1)) + 1, hi) ∧ y = (lo, lo + unLo - ltLo - 1))) ∧
+      y.2 - y.1 ≤ x.2 - x.1 ∧
+      ∀ fuel, (Step.run (step E) (fuel + j)
+        (.bb154 (.mem bf 0) (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
+          (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
+          (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 (unLo - 1)))).run (fm (stk E m L H) bf of bs) =
+      (Step.run (step E) fuel (.bb27 r' (BitVec.ofNat 32 (k + 2)) (.mem bf 0) (.mem be 0)
+        (.mem m.size 0) (.mem (m.size + 1) 0))).run
+        (fm (stk E m (upd (upd L k (BitVec.ofInt 32 x.1).toNat) (k + 1) (BitVec.ofInt 32 y.1).toNat)
+          (upd (upd H k (BitVec.ofInt 32 x.2).toNat) (k + 1) (BitVec.ofInt 32 y.2).toNat)) bf of
+          bs')) := by
+  have h' := stk_hyps h E L H
+  have c := slt_ofInt32 gtHi ltLo (by omega) (by omega) (by omega) (by omega)
+  by_cases hc : gtHi < ltLo
+  · refine Or.inl ⟨hc, fun fuel => ?_⟩
+    simp only [run_step_succ, step, bb154, run_bind, bits_simp, Bits.run_branch, c,
+      decide_eq_true hc, ↓reduceIte, run_pure]
+  · refine Or.inr ⟨by omega, ?_⟩
+    obtain ⟨n1, n0, n1a, n1b, hr1⟩ := run_157 (E := E) (fm (stk E m L H) bf of bs) (.mem bf 0)
+      (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) r' lo hi ltLo unLo gtHi
+      (unLo - 1) (by omega) b1 b2 (by omega)
+    obtain ⟨k1, bs1, s1, w1, o1, hv1⟩ := vswap1 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+      (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
+      (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
+      (BitVec.ofInt 32 (unLo - 1)) n1.toNat lo (unLo - n1) n1 bs rfl n0 hl (by omega) (by omega)
+      (by omega) hs hw ho
+    obtain ⟨m1, m0, m1a, m1b, hr2⟩ := run_184 (E := E) (fm (stk E m L H) bf of bs1) (.mem bf 0)
+      (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo) r'
+      hi ltLo unLo gtHi (unLo - 1) (by omega) (by omega) b4 (by omega)
+    obtain ⟨k2, bs2, s2, w2, o2, hv2⟩ := vswap2 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+      (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
+      (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
+      (BitVec.ofInt 32 (unLo - 1)) m1.toNat unLo (hi - m1 + 1) m1 bs1 rfl m0 (by omega) (by omega)
+      (by omega) (by omega) s1 w1 o1
+    have hr3 := run_212 (E := E) (fm (stk E m L H) bf of bs2) (.mem bf 0) (.mem be 0)
+      (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) r' lo hi ltLo unLo gtHi (by omega)
+      b1 b2 b3 b4 (by omega) hbig
+    by_cases hd : hi - (hi - (gtHi - (unLo - 1)) + 1) < lo + unLo - ltLo - 1 - lo
+    · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (lo, lo + unLo - ltLo - 1),
+        (hi - (gtHi - (unLo - 1)) + 1, hi), s2, w2, o2, Or.inl ⟨rfl, rfl⟩, by simp only; omega,
+        fun fuel => ?_⟩
+      rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
+        run_step_succ]
+      simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
+        decide_eq_false hc, Bool.false_eq_true, ↓reduceIte, run_pure]
+      rw [hr1, hv1, hr2, hv2, hr3, ite_cond_eq_true _ _ (eq_true hd)]
+      exact run_222 h k hk L H bs2 _ _ r' lo hi _ _ fuel
+    · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (hi - (gtHi - (unLo - 1)) + 1, hi),
+        (lo, lo + unLo - ltLo - 1), s2, w2, o2, Or.inr ⟨rfl, rfl⟩, by simp only; omega,
+        fun fuel => ?_⟩
+      rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
+        run_step_succ]
+      simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
+        decide_eq_false hc, Bool.false_eq_true, ↓reduceIte, run_pure]
+      rw [hr1, hv1, hr2, hv2, hr3, ite_cond_eq_false _ _ (eq_false hd)]
+      exact run_233 h k hk L H bs2 _ _ r' lo hi _ _ fuel
 
 end
 

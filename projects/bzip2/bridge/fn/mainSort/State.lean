@@ -5,13 +5,13 @@ import Bzip2.Proofs.Compress.MainSort.Sort
 /-!
 # `mainSort`: what memory holds at the start of each trip of the main loop
 
-`mainSort` (`blocksort.c:751-1012`) is split at the start of its main loop (`blocksort.c:875`).
+`mainSort` (`blocksort.c:751-1011`) is split at the start of its main loop (`blocksort.c:868`).
 This module says what a call needs (`Hyps`), restates the Oracle's `sort?` by the trips of that
 loop (`rest`, `sort?_eq_rest`), and says what memory and the locals hold when trip `i` begins
 (`LoopAt`). `Radix.lean` proves that a call reaches `LoopAt 0`.
 
 The call. `ptr`, `block`, `ftab` and `budget` are objects `pb`, `bb`, `fb` and `kb`, pointed to at
-offset 0, as `BZ2_blockSort` passes them (`blocksort.c:1033-1035`, `blocksort.c:1071`).
+offset 0, as `BZ2_blockSort` passes them (`blocksort.c:1033-1035`, `blocksort.c:1068`).
 `quadrant` is the offset `qo` of the object of `block` (`blocksort.c:1052-1054`). The block is
 `w`, of `n = w.size` bytes, with `10000 ≤ n` (`blocksort.c:1044`) and `n ≤ 900000`.
 
@@ -61,7 +61,7 @@ structure Objs where
   budget : Obj
 
 /-- The bytes `mainSort`'s four local arrays take on the stack: `runningOrder`, `bigDone`,
-`copyStart` and `copyEnd` (`blocksort.c:758-761`), 1040 + 272 + 1040 + 1040. -/
+`copyStart` and `copyEnd` (`blocksort.c:760-763`), 1040 + 272 + 1040 + 1040. -/
 def frameBytes : Nat := 3392
 
 /-- What a call of `mainSort` needs of memory `m`: `ptr` holds `n` words, `block` holds the block
@@ -109,10 +109,10 @@ def initState (w : ByteArray) (b : Int) : Model.MainState :=
   (none, Array.replicate (w.size + 34) 0, Model.radixed w, Array.replicate 256 false,
     Array.replicate 65536 false, b)
 
-/-- The order of the big buckets (`blocksort.c:842-864`). -/
+/-- The order of the big buckets (`blocksort.c:837-860`). -/
 def order (w : ByteArray) : Array Nat := Model.runOrder (Model.counts w)
 
-/-- One trip of the Oracle's loop (`blocksort.c:875-1006`). -/
+/-- One trip of the Oracle's loop (`blocksort.c:868-1006`). -/
 def body (w : ByteArray) (i : Nat) (s : Model.MainState) : Id (ForInStep Model.MainState) :=
   Model.mainBody w (Model.extend w) w.size (Model.counts w) (order w) i s
 
@@ -139,7 +139,7 @@ theorem sort?_eq_rest (w : ByteArray) (workFactor : Nat) (hw : w.size ≠ 0) :
       Model.counts Model.radixed Model.place Model.prefixSums Model.hist Model.extend
     dsimp only [Id.run, bind, pure]
     rfl
-  rw [h, if_neg (by simpa using hw)]
+  rw [h, ite_eq_right (by simpa using hw)]
 
 private theorem range_cons (i : Nat) (hi : i < 256) :
     List.range' i ([i:256] : Std.Legacy.Range).size 1 =
@@ -160,7 +160,7 @@ theorem rest_yield {w : ByteArray} {i : Nat} {s s' : Model.MainState} (hi : i < 
   rw [range_cons i hi, List.forIn_cons, h]
   rfl
 
-/-- A trip that ends the loop, as when the budget is used up (`blocksort.c:910`). -/
+/-- A trip that ends the loop, as when the budget is used up (`blocksort.c:902`). -/
 theorem rest_done {w : ByteArray} {i : Nat} {s s' : Model.MainState} (hi : i < 256)
     (h : body w i s = .done s') : rest w i s = s' := by
   unfold rest
@@ -226,7 +226,7 @@ structure Holds (O : Objs) (w : ByteArray) (A : Args) (s : Model.MainState) (X :
   /-- `ptr[0 .. n-1]` is `p` -/
   p : Words 32 X.P 0 s.2.2.1
   p_outside : Outside X.P O.ptr.bytes 0 (4 * w.size)
-  /-- `block` and the 34 bytes after it (`blocksort.c:802-805`) -/
+  /-- `block` and the 34 bytes after it (`blocksort.c:795-798`) -/
   block : Words 8 X.K 0 (Array.ofFn (n := w.size + 34) fun i => (w.get! (i.1 % w.size)).toNat)
   /-- `quadrant[0 .. n+33]` -/
   quad : Words 16 X.K A.qo s.2.1
@@ -248,7 +248,7 @@ structure Holds (O : Objs) (w : ByteArray) (A : Args) (s : Model.MainState) (X :
   copyStart_size : X.C.size = 1024
   copyEnd_size : X.D.size = 1024
 
-/-- The label of the head of the main loop (`blocksort.c:875`), block `bb357`, with the loop's
+/-- The label of the head of the main loop (`blocksort.c:868`), block `bb357`, with the loop's
 `i` and `numQSorted = q`. -/
 def headLabel (m : Mem) (A : Args) (w : ByteArray) (verb : BitVec 32) (i q : Nat) : Label :=
   .bb357 (BitVec.ofNat 32 i) (BitVec.ofNat 32 q) (.mem A.pb 0) (.mem A.bb 0)
@@ -273,7 +273,7 @@ structure LoopAt (E : Env) (m : Mem) (A : Args) (O : Objs) (w : ByteArray) (work
   /-- `count` is the table of the first places of the buckets -/
   counts : Basic.Counts w (Model.counts w)
   i_le : i ≤ 256
-  /-- `numQSorted += hi - lo + 1` does not overflow (`blocksort.c:909`) -/
+  /-- `numQSorted += hi - lo + 1` does not overflow (`blocksort.c:901`) -/
   q_le : q ≤ i * w.size
   /-- the budget only goes down -/
   budget_le : s.2.2.2.2.2 ≤

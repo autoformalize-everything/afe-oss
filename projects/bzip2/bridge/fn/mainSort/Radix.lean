@@ -3,7 +3,7 @@ import fn.mainSort.RadixOrder
 /-!
 # `mainSort`: the radix sort and the running order
 
-From the entry to the start of the main loop (`blocksort.c:763-875`): a call that meets `Hyps`,
+From the entry to the start of the main loop (`blocksort.c:769-866`): a call that meets `Hyps`,
 with `verbosity < 4`, reaches the block `bb357`, the head of the main loop, with memory and locals
 as `LoopAt 0` says (`mainSort_radix`, and `mainSort_radix_lifted` for the function with its
 frame). No callee is called on the way, so there is no hypothesis about any.
@@ -94,7 +94,7 @@ theorem holds_initState (h : Hyps E m A O w wf) (X : Bytes) (hX : Ordered O w A 
     exact hX.placed.block.block j hj'
   · have hj' : j < w.size + 34 := by simpa [initState] using hj
     show Cell 16 X.K A.qo j (Array.replicate (w.size + 34) 0)[j]!
-    rw [getElem!_replicate, if_pos hj']
+    rw [getElem!_replicate, ite_eq_left hj']
     exact hX.placed.block.quad j hj'
   · have e : ftabWords (Model.counts w) (Array.replicate 65536 false) = Model.counts w := by
       unfold ftabWords
@@ -104,7 +104,7 @@ theorem holds_initState (h : Hyps E m A O w wf) (X : Bytes) (hX : Ordered O w A 
         rw [Array.getElem_ofFn]
         show (Model.counts w)[i]! +
           (if (Array.replicate 65536 false)[i]! then 2097152 else 0) = (Model.counts w)[i]
-        rw [hsd, if_neg Bool.false_ne_true, Nat.add_zero, getElem!_pos (Model.counts w) i h2]
+        rw [hsd, ite_eq_right Bool.false_ne_true, Nat.add_zero, getElem!_pos (Model.counts w) i h2]
     show Words 32 X.F 0 (ftabWords (Model.counts w) (Array.replicate 65536 false))
     rw [e]
     exact hX.placed.ftab

@@ -3,8 +3,8 @@ import fn.mainSort.RadixPlace
 /-!
 # `mainSort`: the running order
 
-`bigDone` cleared, `runningOrder` started as `0 .. 255` (`blocksort.c:842-845`) and put in the
-order of the sizes of the big buckets by a Shell sort (`blocksort.c:847-865`), which the proofs
+`bigDone` cleared, `runningOrder` started as `0 .. 255` (`blocksort.c:837-840`) and put in the
+order of the sizes of the big buckets by a Shell sort (`blocksort.c:842-860`), which the proofs
 library's `MainSort.Order` cuts into the parts of the C code (`slide`, `insertAt`, `shellPass`,
 `shellRound`, `shellSort`).
 -/
@@ -114,7 +114,7 @@ theorem reach_fill (h : Hyps E m A O w wf) (verb : BitVec 32) (t : Nat) (ht : t 
       rw [Bits.sle_ofBitVec, show (255 : BitVec 32) = BitVec.ofNat 32 255 from rfl,
         sle_ofNat32 _ _ (by omega) (by omega), run_bind, Bits.run_branch,
         decide_eq_true (by omega : t ≤ 255)]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb283 E _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       unfold bb283
       rw [run_bind, run_index_sext t (by omega)]
@@ -134,7 +134,7 @@ theorem reach_fill (h : Hyps E m A O w wf) (verb : BitVec 32) (t : Nat) (ht : t 
       dsimp only
       rw [run_pure, Bits.phi_ofBitVec]
 
-/-- `h = 1; do h = 3 * h + 1; while (h <= 256);` ends with 364 (`blocksort.c:850`). -/
+/-- `h = 1; do h = 3 * h + 1; while (h <= 256);` ends with 364 (`blocksort.c:845`). -/
 theorem reach_gap (verb : BitVec 32) (mm : Mem) :
     Reach E (lbl (.bb291 (BitVec.ofNat 32 1)) m A w verb) mm
       (lbl (.bb297 (BitVec.ofNat 32 364)) m A w verb) mm := by
@@ -161,7 +161,7 @@ theorem InOrder.set {I : Array Byte} {o : Array Nat} (h : InOrder I o) {j v : Na
   ⟨words_wr h.words (by rw [h.bytes.1]; exact hj), by simpa using h.size,
     byteOrder_set h.bytes j v hv⟩
 
-/-- The `while` of one insertion (`blocksort.c:856-860`): the blocks `bb305` and `bb335`, from
+/-- The `while` of one insertion (`blocksort.c:851-855`): the blocks `bb305` and `bb335`, from
 the hole at `j`, to `bb348` with the hole where `slide` leaves it. -/
 theorem reach_slide (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat)
     (hct : CountTable w count) (gap v i : Nat) (hg : 1 ≤ gap) (hg' : gap ≤ 256) (hv : v < 256)
@@ -270,7 +270,7 @@ theorem reach_slide (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Na
       split <;> rfl
     by_cases hc : count[(u + 1) * 256]! - count[u * 256]! >
         count[(v + 1) * 256]! - count[v * 256]!
-    · rw [if_pos hc] at hstep
+    · rw [ite_eq_left hc] at hstep
       have hI1 : InOrder (wr 32 X.I 0 j u) (o.set! j u) := hI.set hj' hu
       have hs1 : Sizes O { X with I := wr 32 X.I 0 j u } := { hs with I := by simp [hs.I] }
       have hslide : slide count gap (count[(v + 1) * 256]! - count[v * 256]!) () (o, j) =
@@ -278,7 +278,7 @@ theorem reach_slide (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Na
           else .yield (o.set! j u, j - gap) := by
         unfold slide
         dsimp only
-        rw [hu', if_pos hc]
+        rw [hu', ite_eq_left hc]
         rfl
       have hbr : BitVec.sle (BitVec.ofNat 32 (j - gap)) (BitVec.ofNat 32 (gap - 1)) =
           decide (j - gap ≤ gap - 1) := sle_ofNat32 _ _ (by omega) (by omega)
@@ -320,13 +320,14 @@ theorem reach_slide (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Na
           (slide count gap (count[(v + 1) * 256]! - count[v * 256]!)) := rfl
       rw [forIn_loop_unfold, hslide] at hr
       by_cases hd : j - gap ≤ gap - 1
-      · rw [if_pos hd] at hr h335
+      · rw [ite_eq_left hd] at hr h335
         dsimp only at hr
         rw [hr]
-        refine ⟨_, hI1, show j - gap < 256 by omega, Reach.head (l' := lbl (.bb335 · · · · · · · · · · ·
+        refine ⟨_, hI1, show j - gap < 256 by omega,
+          Reach.head (l' := lbl (.bb335 · · · · · · · · · · ·
           (BitVec.ofNat 32 gap) (BitVec.ofNat 32 i) (BitVec.ofNat 32 v) (BitVec.ofNat 32 j))
           m A w verb) (m2 := mem E m A X) hstep (Reach.one h335)⟩
-      · rw [if_neg hd] at hr h335
+      · rw [ite_eq_right hd] at hr h335
         dsimp only at hr
         obtain ⟨I', hI', hr2, hreach⟩ := ih (j - gap) (by omega) (by omega) (by omega)
           (o.set! j u) { X with I := wr 32 X.I 0 j u } hs1 hF hI1
@@ -334,12 +335,12 @@ theorem reach_slide (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Na
         refine ⟨I', hI', hr2, Reach.head (l' := lbl (.bb335 · · · · · · · · · · ·
           (BitVec.ofNat 32 gap) (BitVec.ofNat 32 i) (BitVec.ofNat 32 v) (BitVec.ofNat 32 j))
           m A w verb) (m2 := mem E m A X) hstep (Reach.head h335 hreach)⟩
-    · rw [if_neg hc] at hstep
+    · rw [ite_eq_right hc] at hstep
       have hslide : slide count gap (count[(v + 1) * 256]! - count[v * 256]!) () (o, j) =
           .done (o, j) := by
         unfold slide
         dsimp only
-        rw [hu', if_neg hc]
+        rw [hu', ite_eq_right hc]
         rfl
       have hr : r = (o, j) := by
         show forIn (m := Id) Lean.Loop.mk (o, j) _ = _
@@ -363,7 +364,7 @@ theorem passFrom_cons (count : Array Nat) (gap i : Nat) (hi : i < 256) (o : Arra
   unfold passFrom
   rw [show 256 - i = (256 - (i + 1)) + 1 by omega, List.range'_succ, List.foldl_cons]
 
-/-- One pass of the Shell sort (`blocksort.c:853-863`): the blocks from `bb299` to `bb354`. -/
+/-- One pass of the Shell sort (`blocksort.c:848-858`): the blocks from `bb299` to `bb354`. -/
 theorem reach_pass (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat)
     (hct : CountTable w count) (hsz : count.size = 65537) (gap : Nat) (hg : 1 ≤ gap)
     (hg' : gap ≤ 256) (i : Nat) (hi : gap ≤ i) (hi' : i ≤ 256) (o : Array Nat) (X : Bytes)
@@ -415,8 +416,9 @@ theorem reach_pass (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat
       rw [run_pure, Bits.phi_ofBitVec]
     obtain ⟨I1, hI1, hr2, hreach⟩ := reach_slide h verb count hct gap v i hg hg' hv i hi hilt o
       X hs hF hsz hI
-    generalize e : (forIn (m := Id) Lean.Loop.mk (o, i)
-      (slide count gap (count[(v + 1) * 256]! - count[v * 256]!)) : Array Nat × Nat) = r at hI1 hr2 hreach
+    obtain ⟨r, e⟩ : ∃ r : Array Nat × Nat, forIn (m := Id) Lean.Loop.mk (o, i)
+        (slide count gap (count[(v + 1) * 256]! - count[v * 256]!)) = r := ⟨_, rfl⟩
+    rw [e] at hI1 hr2 hreach
     have hins : insertAt count gap i o = r.1.set! r.2 v := by
       unfold insertAt
       dsimp only
@@ -453,7 +455,7 @@ theorem reach_pass (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat
         (Reach.head (m2 := mem E m A X) h301
           (hreach.trans (Reach.head h348 hrest)))
 
-/-- The loop over the gaps (`blocksort.c:851-864`), from the last gap `p`. -/
+/-- The loop over the gaps (`blocksort.c:846-859`), from the last gap `p`. -/
 theorem reach_gaps (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat)
     (hct : CountTable w count) (hsz : count.size = 65537) (p : Nat)
     (hp : p = 364 ∨ p = 121 ∨ p = 40 ∨ p = 13 ∨ p = 4) (o : Array Nat) (X : Bytes)
@@ -492,7 +494,7 @@ theorem reach_gaps (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat
       rw [hg]
       by_cases e : g = 1
       · subst e; rfl
-      · rw [if_neg (by simpa using e), if_neg e]
+      · rw [ite_eq_right (by simpa using e), ite_eq_right e]
         rfl
     have h354 : (bb354 E (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int))
         (.mem A.fb 0) (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
@@ -524,13 +526,13 @@ theorem reach_gaps (h : Hyps E m A O w wf) (verb : BitVec 32) (count : Array Nat
         else forIn (m := Id) Lean.Loop.mk (shellPass count g o, g) (shellRound count) := by
       rw [forIn_loop_unfold, hround]
       by_cases e : g = 1
-      · rw [if_pos e, if_pos e]
-      · rw [if_neg e, if_neg e]
+      · rw [ite_eq_left e, ite_eq_left e]
+      · rw [ite_eq_right e, ite_eq_right e]
     by_cases e : g = 1
-    · rw [if_pos e] at h354 hfor
+    · rw [ite_eq_left e] at h354 hfor
       rw [hfor]
       exact ⟨I1, hI1, Reach.head h297 (hpass.trans (Reach.one h354))⟩
-    · rw [if_neg e] at h354 hfor
+    · rw [ite_eq_right e] at h354 hfor
       have hgp : g = 121 ∨ g = 40 ∨ g = 13 ∨ g = 4 := by omega
       obtain ⟨I2, hI2, hrest⟩ := ih g (by omega) (by omega) _ { X with I := I1 } hs1 hF hI1
       rw [hfor]

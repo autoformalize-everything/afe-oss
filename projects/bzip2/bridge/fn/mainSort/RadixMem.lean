@@ -30,36 +30,37 @@ theorem writeBytes_getElem? (a : Array Byte) (o : Nat) (bs : List Byte) (i : Nat
   induction bs generalizing a o with
   | nil =>
     simp only [writeBytes, List.length_nil, Nat.add_zero]
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
   | cons b bs ih =>
     simp only [writeBytes]
     rw [ih]
     simp only [Array.set!, Array.size_setIfInBounds, Array.getElem?_setIfInBounds,
       List.length_cons]
     by_cases h1 : o + 1 ≤ i ∧ i < o + 1 + bs.length ∧ i < a.size
-    · rw [if_pos h1, if_pos (by omega), show i - o = (i - (o + 1)) + 1 by omega,
+    · rw [ite_eq_left h1, ite_eq_left (by omega), show i - o = (i - (o + 1)) + 1 by omega,
         List.getElem?_cons_succ]
-    · rw [if_neg h1]
+    · rw [ite_eq_right h1]
       by_cases h2 : o = i
       · subst h2
         by_cases h3 : o < a.size
-        · rw [if_pos rfl, if_pos h3, if_pos (by omega)]; simp
-        · rw [if_pos rfl, if_neg h3, if_neg (by omega), Array.getElem?_eq_none (by omega)]
-      · rw [if_neg h2, if_neg (by omega)]
+        · rw [ite_eq_left rfl, ite_eq_left h3, ite_eq_left (by omega)]; simp
+        · rw [ite_eq_left rfl, ite_eq_right h3, ite_eq_right (by omega),
+            Array.getElem?_eq_none (by omega)]
+      · rw [ite_eq_right h2, ite_eq_right (by omega)]
 
 theorem writeBytes_get!_outside (a : Array Byte) (o : Nat) (bs : List Byte) (i : Nat)
     (h : i < o ∨ o + bs.length ≤ i) : (writeBytes a o bs)[i]! = a[i]! := by
-  rw [getElem!_def, getElem!_def, writeBytes_getElem?, if_neg (by omega)]
+  rw [getElem!_def, getElem!_def, writeBytes_getElem?, ite_eq_right (by omega)]
 
 theorem readBytes_getElem? (a : Array Byte) (o n k : Nat) :
     (readBytes a o n)[k]? = if k < n then a[o + k]? else none := by
   simp only [readBytes, Array.getElem?_toList, Array.getElem?_extract]
   by_cases h : k < n
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     split
     · rfl
     · rw [Array.getElem?_eq_none (by omega)]
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
 
 theorem readBytes_writeBytes_disjoint (a : Array Byte) (o n o' : Nat) (bs : List Byte)
     (h : o + n ≤ o' ∨ o' + bs.length ≤ o) :
@@ -68,7 +69,7 @@ theorem readBytes_writeBytes_disjoint (a : Array Byte) (o n o' : Nat) (bs : List
   intro k
   rw [readBytes_getElem?, readBytes_getElem?]
   split
-  · rw [writeBytes_getElem?, if_neg (by omega)]
+  · rw [writeBytes_getElem?, ite_eq_right (by omega)]
   · rfl
 
 theorem readBytes_writeBytes_same (a : Array Byte) (o : Nat) (bs : List Byte)
@@ -77,7 +78,7 @@ theorem readBytes_writeBytes_same (a : Array Byte) (o : Nat) (bs : List Byte)
   intro k
   rw [readBytes_getElem?]
   split
-  · rw [writeBytes_getElem?, if_pos (by omega), Nat.add_sub_cancel_left]
+  · rw [writeBytes_getElem?, ite_eq_left (by omega), Nat.add_sub_cancel_left]
   · rw [List.getElem?_eq_none (by omega)]
 
 @[simp] theorem encode_length (w : Nat) (v : BitVec w) : (encode w v).length = w / 8 := by
@@ -124,13 +125,13 @@ theorem words_wr {w : Nat} {B : Array Byte} {off j v : Nat} {a : Array Nat}
   rw [Bzip2.Bridge.get!_set! a j k v hk']
   by_cases hjk : j = k
   · subst hjk
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     apply cell_wr_same
     have := Nat.mul_le_mul_left (w / 8) (Nat.succ_le_of_lt hj)
     rw [Nat.mul_succ] at this
     have := h.1
     omega
-  · rw [if_neg hjk, cell_wr_ne (Ne.symm hjk)]
+  · rw [ite_eq_right hjk, cell_wr_ne (Ne.symm hjk)]
     exact h.2 k hk'
 
 /-- A write in another region leaves an array as it is. -/
@@ -178,12 +179,12 @@ theorem upd_getElem? (m : Mem) (b c : Nat) (B : Array Byte) :
 theorem has_upd_same {mm : Mem} {b : Nat} {B0 B : Array Byte} (h : Has mm b B0) :
     Has (upd mm b B) b B := by
   obtain ⟨o, ho, hl, hw, _⟩ := h
-  exact ⟨{ o with bytes := B }, by rw [upd_getElem?, if_pos rfl, ho]; rfl, hl, hw, rfl⟩
+  exact ⟨{ o with bytes := B }, by rw [upd_getElem?, ite_eq_left rfl, ho]; rfl, hl, hw, rfl⟩
 
 theorem has_upd_ne {mm : Mem} {b c : Nat} {B C : Array Byte} (h : Has mm c C) (hne : b ≠ c) :
     Has (upd mm b B) c C := by
   obtain ⟨o, ho, hl, hw, hb⟩ := h
-  exact ⟨o, by rw [upd_getElem?, if_neg hne]; exact ho, hl, hw, hb⟩
+  exact ⟨o, by rw [upd_getElem?, ite_eq_right hne]; exact ho, hl, hw, hb⟩
 
 theorem upd_upd (m : Mem) (b : Nat) (B B' : Array Byte) : upd (upd m b B) b B' = upd m b B' := by
   apply Array.ext_getElem?
@@ -208,7 +209,8 @@ theorem allocs_size (E : Env) (m : Mem) : (allocs E m).size = m.size + 4 := by
 
 theorem allocs_old (E : Env) (m : Mem) {c : Nat} (h : c < m.size) : (allocs E m)[c]? = m[c]? := by
   simp only [allocs, Array.getElem?_push, Array.size_push]
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega)]
 
 theorem has_allocs_local (E : Env) (m : Mem) (k : Nat) (hk : k < 4) :
     Has (allocs E m) (m.size + k) (Array.replicate (if k = 1 then 256 else 1024) .undef) := by
@@ -429,9 +431,9 @@ theorem set!_eq_upd {mm : Mem} {b : Nat} {obj : Obj} (h : mm[b]? = some obj) (B 
   simp only [Array.set!, Array.getElem?_setIfInBounds]
   by_cases hbc : b = c
   · subst hbc
-    rw [if_pos rfl, if_pos rfl, if_pos hb, h]
+    rw [ite_eq_left rfl, ite_eq_left rfl, ite_eq_left hb, h]
     rfl
-  · rw [if_neg hbc, if_neg hbc]
+  · rw [ite_eq_right hbc, ite_eq_right hbc]
 
 theorem run_store_cell {w : Nat} {mm : Mem} {b : Nat} {B : Array Byte} (h : Has mm b B)
     {off j v : Nat} {o : Int} {align : Nat}
@@ -489,7 +491,7 @@ theorem store_P (h : Hyps E m A O w wf) {X : Bytes} (hs : Sizes O X) (j v : Nat)
 
 /-! ### `block` -/
 
-theorem gep_blk0 (h : Hyps E m A O w wf) {X : Bytes} (hs : Sizes O X) :
+theorem gep_blk0 (h : Hyps E m A O w wf) {X : Bytes} (_hs : Sizes O X) :
     (gep (.mem A.bb 0) []).run (mem E m A X) = .ok (.mem A.bb 0, mem E m A X) := by
   obtain ⟨obj, ho, hl, _, _⟩ := (has_all h X).K
   rw [run_gep ho hl (by simp [inbounds])]
@@ -622,7 +624,7 @@ theorem run_index_sext (j : Nat) (hj : j < 2 ^ 31) (mm : Mem) :
   rw [Bits.signExtend_ofBitVec, Bits.run_index]
   congr 2
   rw [BitVec.toInt_signExtend_of_le (by omega), BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt (by omega), if_pos (by omega)]
+    Nat.mod_eq_of_lt (by omega), ite_eq_left (by omega)]
 
 /-- A `UInt16`, zero-extended to an index. -/
 theorem run_index_zext (j : Nat) (hj : j < 2 ^ 16) (mm : Mem) :
@@ -632,7 +634,7 @@ theorem run_index_zext (j : Nat) (hj : j < 2 ^ 16) (mm : Mem) :
   congr 2
   rw [BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt (show j < 2 ^ 16 by omega), Nat.mod_eq_of_lt (by omega),
-    if_pos (by omega)]
+    ite_eq_left (by omega)]
 
 /-! ## Runs of blocks -/
 

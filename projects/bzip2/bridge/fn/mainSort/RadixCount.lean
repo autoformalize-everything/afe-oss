@@ -4,10 +4,10 @@ import Bzip2.Bridge.Proofs.Stack
 /-!
 # `mainSort`: from the entry to the counts of the buckets
 
-The blocks of `mainSort` from the entry to the running sums (`blocksort.c:763-808`): the four
+The blocks of `mainSort` from the entry to the running sums (`blocksort.c:769-803`): the four
 `alloca`s, `ftab` cleared (`blocksort.c:770`), the two loops that count the rotations of each
-two-byte bucket and clear `quadrant` (`blocksort.c:772-796`), the 34 bytes of the overshoot
-(`blocksort.c:799-802`) and the running sums (`blocksort.c:808`).
+two-byte bucket and clear `quadrant` (`blocksort.c:772-792`), the 34 bytes of the overshoot
+(`blocksort.c:795-798`) and the running sums (`blocksort.c:803`).
 -/
 
 namespace Bzip2.Bridge.Fn.mainSort
@@ -20,7 +20,7 @@ open Bzip2.Proofs.Compress.MainSort.Radix (countEq countLt countLe)
 
 theorem toInt_ofNat32 (j : Nat) (h : j < 2 ^ 31) : (BitVec.ofNat 32 j).toInt = j := by
   rw [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
-    if_pos (by omega)]
+    ite_eq_left (by omega)]
 
 theorem sle_ofNat32 (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
     BitVec.sle (BitVec.ofNat 32 a) (BitVec.ofNat 32 b) = decide (a ≤ b) := by
@@ -43,7 +43,8 @@ theorem sle_zero_pred (t : Nat) (ht : t < 2 ^ 31) :
   cases t with
   | zero => decide
   | succ t =>
-    rw [ofInt_pred _ (by omega), Nat.add_sub_cancel, show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl,
+    rw [ofInt_pred _ (by omega), Nat.add_sub_cancel,
+      show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl,
       sle_ofNat32 0 t (by omega) (by omega)]
     simp
 
@@ -53,7 +54,8 @@ theorem sle_three_pred (t : Nat) (ht : t < 2 ^ 31) :
   cases t with
   | zero => decide
   | succ t =>
-    rw [ofInt_pred _ (by omega), Nat.add_sub_cancel, show (3 : BitVec 32) = BitVec.ofNat 32 3 from rfl,
+    rw [ofInt_pred _ (by omega), Nat.add_sub_cancel,
+      show (3 : BitVec 32) = BitVec.ofNat 32 3 from rfl,
       sle_ofNat32 3 t (by omega) (by omega)]
     simp
 
@@ -145,7 +147,7 @@ theorem blockArr_get (w : ByteArray) {j : Nat} (hj : j < w.size + 34) :
   rw [getElem!_pos _ j (by simpa using hj), Array.getElem_ofFn]
 
 /-- `j = (j >> 8) | (block[i] << 8)`: the bucket of the rotation at `i` from the one of the
-rotation after it (`blocksort.c:776-791`). -/
+rotation after it (`blocksort.c:776-786`). -/
 theorem word_step (j b : Nat) (hj : j < 65536) (hb : b < 256) :
     (BitVec.ofNat 32 j).sshiftRight 8 |||
         ((((BitVec.ofNat 8 b).setWidth 16).setWidth 32) <<< 8) =
@@ -282,7 +284,7 @@ theorem reach_entry (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toInt 
     rw [run_bind, al _ 1024 (by rw [u, u, u]; omega)]
     dsimp only
     rw [Bits.sle_ofBitVec, hbr, run_bind, Bits.run_branch]
-    simp [allocs, run_pure] <;> rfl
+    simp [allocs]; rfl
   · rfl
 
 /-! ## `ftab` cleared -/
@@ -323,7 +325,7 @@ theorem reach_clear (h : Hyps E m A O w wf) (verb : BitVec 32) (t : Nat) (ht : t
       unfold bb37
       rw [Bits.sle_ofBitVec, sle_zero_pred _ (by omega), run_bind, Bits.run_branch,
         ofInt_pred (s + 1) (by omega), Nat.add_sub_cancel]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb39 E _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       unfold bb39
       rw [run_bind, run_index_sext s (by omega)]
@@ -346,7 +348,7 @@ theorem run_ix (x k : Nat) (hk : k ≤ x) (hx : x < 2 ^ 31) (mm : Mem) :
         mm = .ok (Bits.ofBitVec (BitVec.ofNat 32 (x - k)), mm) :=
   run_subN x k hk hx true mm
 
-/-- One rotation of the counting loops (`blocksort.c:775-778`), with the index `ix`: the
+/-- One rotation of the counting loops (`blocksort.c:775-777`), with the index `ix`: the
 quadrant value cleared and the bucket counted. -/
 def countOne (arg23 arg24 arg25 : Ptr) (ix : M (Bits 32)) (j : Bits 32) : M (Bits 32) := do
   let a ← ix
@@ -426,7 +428,7 @@ theorem countOne_run (h : Hyps E m A O w wf) (t j : Nat) (ht : t < w.size) (hj :
         exact cell_wr_same (by omega)
       · rw [show F' = wr 32 X.F 0 k (cnt w (t + 1) k + 1) from rfl, cell_wr_ne e]
         have : cnt w t b = cnt w (t + 1) b := by
-          rw [cnt_cons w t b ht, if_neg (Ne.symm e)]
+          rw [cnt_cons w t b ht, ite_eq_right (Ne.symm e)]
           rfl
         rw [this]
         exact hc.ftab b hb'
@@ -498,7 +500,7 @@ theorem key2_div (w : ByteArray) (t : Nat) : key2 w t / 256 = byte w t := by
   unfold byte at *
   omega
 
-/-- The loop that counts one rotation at a time (`blocksort.c:792-796`). -/
+/-- The loop that counts one rotation at a time (`blocksort.c:788-792`). -/
 theorem reach_count1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht : t ≤ w.size)
     (hj : j < 65536) (hj' : j / 256 = byte w t) (X : Bytes) (hs : Sizes O X)
     (hc : Counting O w A t X.K X.F) :
@@ -527,7 +529,7 @@ theorem reach_count1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       unfold bb118
       rw [Bits.sle_ofBitVec, sle_zero_pred _ (by omega), run_bind, Bits.run_branch,
         ofInt_pred (s + 1) (by omega), Nat.add_sub_cancel]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb120 E _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       rw [bb120_eq, run_bind, hr1]
       dsimp only
@@ -535,7 +537,7 @@ theorem reach_count1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       dsimp only
       rw [run_pure, Bits.phi_ofBitVec, Bits.phi_ofBitVec]
 
-/-- The unrolled loop (`blocksort.c:774-791`), then the one that finishes it. -/
+/-- The unrolled loop (`blocksort.c:774-787`), then the one that finishes it. -/
 theorem reach_count4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht : t ≤ w.size)
     (hj : j < 65536) (hj' : j / 256 = byte w t) (X : Bytes) (hs : Sizes O X)
     (hc : Counting O w A t X.K X.F) :
@@ -571,7 +573,7 @@ theorem reach_count4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
         unfold bb50
         rw [Bits.sle_ofBitVec, sle_three_pred _ (by omega), run_bind, Bits.run_branch,
           ofInt_pred (s + 4) (by omega), show s + 4 - 1 = s + 3 by omega]
-        simp [run_pure] <;> rfl
+        simp; rfl
       · show (bb52 E _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
         rw [bb52_eq, run_bind, hr1]
         dsimp only
@@ -590,7 +592,7 @@ theorem reach_count4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       unfold bb50
       rw [Bits.sle_ofBitVec, sle_three_pred _ (by omega), run_bind, Bits.run_branch,
         decide_eq_false h4]
-      simp [run_pure] <;> rfl
+      simp; rfl
 
 /-! ## The overshoot -/
 
@@ -662,7 +664,7 @@ theorem reach_copy (h : Hyps E m A O w wf) (verb : BitVec 32) (t : Nat) (ht : t 
       unfold bb138
       rw [Bits.slt_ofBitVec, show (34 : BitVec 32) = BitVec.ofNat 32 34 from rfl,
         slt_ofNat32 _ _ (by omega) (by omega), run_bind, Bits.run_branch, decide_eq_true htlt]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb140 E _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       unfold bb140
       have hadd := run_addN w.size t (by omega) true
@@ -745,7 +747,7 @@ theorem reach_sums (h : Hyps E m A O w wf) (verb : BitVec 32) (i : Nat) (hi : 1 
       rw [Bits.sle_ofBitVec, show (65536 : BitVec 32) = BitVec.ofNat 32 65536 from rfl,
         sle_ofNat32 _ _ (by omega) (by omega), run_bind, Bits.run_branch,
         decide_eq_true (by omega : i ≤ 65536)]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb160 E _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       unfold bb160
       have hsum : countEq w i w.size + countLe w (i - 1) = countLe w i := by

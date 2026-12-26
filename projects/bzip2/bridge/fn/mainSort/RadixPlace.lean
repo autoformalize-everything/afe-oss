@@ -4,7 +4,7 @@ import fn.mainSort.RadixCount
 # `mainSort`: placing the pointers
 
 The unrolled loop and the one that finishes it that put every rotation at the last free place of
-its bucket, from the last one down (`blocksort.c:810-835`). Afterwards `ftab` holds the first
+its bucket, from the last one down (`blocksort.c:805-830`). Afterwards `ftab` holds the first
 place of every bucket and `ptr` the Oracle's `Model.radixed`.
 -/
 
@@ -26,7 +26,7 @@ theorem countEq_succ' (w : ByteArray) (b x : Nat) :
     countEq w b (x + 1) = countEq w b x + if key2 w x = b then 1 else 0 :=
   Radix.countEq_succ w b x
 
-/-- One rotation of the placement loops (`blocksort.c:814-817`), with the index `ix`. -/
+/-- One rotation of the placement loops (`blocksort.c:808-811`), with the index `ix`. -/
 def placeOne (arg arg23 arg25 : Ptr) (ix : M (Bits 32)) (s : Bits 16) : M (Bits 16) := do
   let hi ← ashr (s.setWidth 32) (Bits.ofBitVec (8 : BitVec 32))
   let a ← ix
@@ -50,7 +50,8 @@ def placeOne (arg arg23 arg25 : Ptr) (ix : M (Bits 32)) (s : Bits 16) : M (Bits 
 
 /-- `run_index_zext`, with the extension already done. -/
 theorem run_index_zext' (j : Nat) (hj : j < 2 ^ 16) (mm : Mem) :
-    (Bits.index (Bits.ofBitVec ((BitVec.ofNat 16 j).setWidth 64))).run mm = .ok ((j : Int), mm) := by
+    (Bits.index (Bits.ofBitVec ((BitVec.ofNat 16 j).setWidth 64))).run mm =
+      .ok ((j : Int), mm) := by
   rw [← Bits.setWidth_ofBitVec, run_index_zext j hj]
 
 /-- The bytes while the rotations are placed: those from `t` on are. -/
@@ -82,7 +83,7 @@ theorem placeOne_run (h : Hyps E m A O w wf) (t j : Nat) (ht : t < w.size) (hj :
   have hk : k < 65536 := key2_lt w t
   have hpl : place_ w t < w.size := pos_lt (key2 w) w.size t ht
   have hload : countLt w k + countEq w k (t + 1) = place_ w t + 1 := by
-    rw [countEq_succ', if_pos rfl, place_eq]
+    rw [countEq_succ', ite_eq_left rfl, place_eq]
     rfl
   let F' := wr 32 X.F 0 k (place_ w t)
   let P' := wr 32 X.P 0 (place_ w t) t
@@ -107,7 +108,7 @@ theorem placeOne_run (h : Hyps E m A O w wf) (t j : Nat) (ht : t < w.size) (hj :
         exact cell_wr_same (by omega)
       · rw [show F' = wr 32 X.F 0 k (place_ w t) from rfl, cell_wr_ne e]
         have : countEq w b (t + 1) = countEq w b t := by
-          rw [countEq_succ', if_neg (Ne.symm e)]
+          rw [countEq_succ', ite_eq_right (Ne.symm e)]
           rfl
         rw [← this]
         exact hc.ftab b hb
@@ -139,7 +140,8 @@ theorem placeOne_run (h : Hyps E m A O w wf) (t j : Nat) (ht : t < w.size) (hj :
     simp only [Bits.setWidth_ofBitVec]
     rw [run_shl (by decide)]
     dsimp only
-    rw [Bits.or_ofBitVec, show (8 : BitVec 32).toNat = 8 from rfl, hbyte, word_step j (byte w t) hj (byte_lt w t),
+    rw [Bits.or_ofBitVec, show (8 : BitVec 32).toNat = 8 from rfl, hbyte,
+      word_step j (byte w t) hj (byte_lt w t),
       hv]
     simp only [Bits.setWidth_ofBitVec, htr]
     rw [run_bind, run_index_zext' k (by omega)]
@@ -197,7 +199,7 @@ theorem bb260_eq (arg : Ptr) (arg23 : Ptr) (arg24 : Ptr) (arg25 : Ptr) (arg26 ar
 def BlockIn (w : ByteArray) (K : Array Byte) : Prop :=
   ∀ j, j < w.size + 34 → Cell 8 K 0 j (byte w j)
 
-/-- The loop that places one rotation at a time (`blocksort.c:831-835`). -/
+/-- The loop that places one rotation at a time (`blocksort.c:825-830`). -/
 theorem reach_place1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht : t ≤ w.size)
     (hj : j < 65536) (hj' : j / 256 = byte w t) (X : Bytes) (hs : Sizes O X)
     (hblk : BlockIn w X.K) (hc : Placing O w t X.P X.F) :
@@ -226,7 +228,7 @@ theorem reach_place1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       unfold bb258
       rw [Bits.sle_ofBitVec, sle_zero_pred _ (by omega), run_bind, Bits.run_branch,
         ofInt_pred (s + 1) (by omega), Nat.add_sub_cancel]
-      simp [run_pure] <;> rfl
+      simp; rfl
     · show (bb260 E _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
       rw [bb260_eq, run_bind, hr1]
       dsimp only
@@ -234,7 +236,7 @@ theorem reach_place1 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       dsimp only
       rw [run_pure, Bits.phi_ofBitVec, Bits.phi_ofBitVec]
 
-/-- The unrolled loop (`blocksort.c:812-830`), then the one that finishes it. -/
+/-- The unrolled loop (`blocksort.c:807-824`), then the one that finishes it. -/
 theorem reach_place4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht : t ≤ w.size)
     (hj : j < 65536) (hj' : j / 256 = byte w t) (X : Bytes) (hs : Sizes O X)
     (hblk : BlockIn w X.K) (hc : Placing O w t X.P X.F) :
@@ -270,7 +272,7 @@ theorem reach_place4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
         unfold bb178
         rw [Bits.sle_ofBitVec, sle_three_pred _ (by omega), run_bind, Bits.run_branch,
           ofInt_pred (s + 4) (by omega), show s + 4 - 1 = s + 3 by omega]
-        simp [run_pure] <;> rfl
+        simp; rfl
       · show (bb180 E _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
         rw [bb180_eq, run_bind, hr1]
         dsimp only
@@ -293,7 +295,7 @@ theorem reach_place4 (h : Hyps E m A O w wf) (verb : BitVec 32) (t j : Nat) (ht 
       unfold bb178
       rw [Bits.sle_ofBitVec, sle_three_pred _ (by omega), run_bind, Bits.run_branch,
         decide_eq_false h4]
-      simp [run_pure] <;> rfl
+      simp; rfl
 
 /-! ## The phase -/
 

@@ -169,7 +169,7 @@ theorem arm_bcrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (HdrFieldW_own L s)), ?_⟩
   · rw [run_step_succ, hstep, run]
   · have hinv := hf'.inv
-    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact Inv.ofFields (by omega) (by omega) hinv.pos_le hinv.inEnd_le hinv.avail hinv.bsLive
         hinv.inUse16_size (hinv.level (by omega)) (hinv.arrays (by omega))
         (fun _ _ => by omega) (fun _ => by omega) (fun _ => by omega)
@@ -286,7 +286,7 @@ theorem armSpec_randbit (E : Env) : ArmSpec E .randbit 9 := by
   · rw [run_step_succ, hstep, htake]
     simp only [run_bind, Bits.setWidth_ofBitVec, g20, s20, g56, s56, ok_bind, run_pure]
   · have hinv := hf'.inv
-    refine ⟨g, x, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g, x, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact Inv.ofFields (by decide) (by decide) hinv.pos_le hinv.inEnd_le hinv.avail hinv.bsLive
         hinv.inUse16_size (hinv.level (by decide)) (hinv.arrays (by decide))
         (fun _ _ => by show 0 < 256 ^ 0; omega) (fun a => absurd a (by decide))
@@ -370,7 +370,7 @@ theorem arm_orig {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     (F.mono (GbW_scratch L)).mono (scratch_own L s) |>.trans (F2.mono (HdrFieldW_own L s)), ?_⟩
   · rw [run_step_succ, hstep, run]
   · have hinv := hf'.inv
-    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · refine Inv.ofFields (by omega) (by omega) hinv.pos_le hinv.inEnd_le hinv.avail hinv.bsLive
         hinv.inUse16_size (hinv.level (by omega)) (hinv.arrays (by omega))
         (fun _ _ => ?_) (fun _ => by omega) (fun _ => by omega)
@@ -477,7 +477,7 @@ theorem arm_ccrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
   · rw [run_step_succ, hstep, run]
   · have hinv := hf.inv
     have hbl : f.bsLive < 32 := hinv.bsLive
-    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, ?_, hc, hr,
+    refine ⟨g, x, (ite_eq_right hne').symm, rfl, rfl, rfl, rfl, ?_, hc, hr,
       Body.ofCombined hq hlevel hcrc⟩
     exact Inv.ofFields (by omega) (by omega) hinv.pos_le hinv.inEnd_le hinv.avail
       (show f.bsLive - 8 < 32 by omega)
@@ -578,7 +578,7 @@ theorem armSpec_ccrc4 (E : Env) : ArmSpec E .ccrc4 9 := by
       (fun _ a => absurd a (by decide)) (fun a => absurd a (by decide))
       (fun a => absurd a (by decide))
     have hb : Body L g .ccrc4 x s' m'' := Body.ofCombined (by decide) hlevel hcrc
-    refine ⟨g, x, rfl, rfl, rfl, rfl, hi',
+    refine ⟨g, x, rfl, rfl, rfl, rfl, rfl, hi',
       ⟨hc3, hr3, hb.frame hc hi'.toInvCommon (F3.mono (StateW_scratch L)) fun _ _ h => h⟩,
       at_put (hd.sub (o' := L.d + 8) (n' := 4) (by omega) (by omega)) (by rw [enc32_length])⟩
 

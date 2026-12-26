@@ -367,7 +367,7 @@ theorem armSpec_magic2 (E : Env) : ArmSpec E .magic2 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .magic2 } 8) 8 != 0x5a
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic3 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic3 (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -431,7 +431,7 @@ theorem armSpec_magic1 (E : Env) : ArmSpec E .magic1 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .magic1 } 8) 8 != 0x42
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic2 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic2 (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -495,7 +495,7 @@ theorem armSpec_magic3 (E : Env) : ArmSpec E .magic3 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .magic3 } 8) 8 != 0x68
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.streamMagic .magic4 (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.streamMagic .magic4 (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -584,7 +584,7 @@ theorem armSpec_blkhdr3 (E : Env) : ArmSpec E .blkhdr3 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .blkhdr3 } 8) 8 != 0x59
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr4 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr4 (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -672,7 +672,7 @@ theorem armSpec_blkhdr4 (E : Env) : ArmSpec E .blkhdr4 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .blkhdr4 } 8) 8 != 0x26
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr5 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr5 (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -760,7 +760,7 @@ theorem armSpec_blkhdr5 (E : Env) : ArmSpec E .blkhdr5 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .blkhdr5 } 8) 8 != 0x53
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr6 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr6 (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -849,7 +849,7 @@ theorem armSpec_endhdr2 (E : Env) : ArmSpec E .endhdr2 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .endhdr2 } 8) 8 != 0x72
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr3 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr3 (by decide) (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -937,7 +937,7 @@ theorem armSpec_endhdr3 (E : Env) : ArmSpec E .endhdr3 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .endhdr3 } 8) 8 != 0x45
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr4 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr4 (by decide) (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -1025,7 +1025,7 @@ theorem armSpec_endhdr4 (E : Env) : ArmSpec E .endhdr4 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .endhdr4 } 8) 8 != 0x38
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr5 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr5 (by decide) (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩
@@ -1113,7 +1113,7 @@ theorem armSpec_endhdr5 (E : Env) : ArmSpec E .endhdr5 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .endhdr5 } 8) 8 != 0x50
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.endMagic .endhdr6 (by decide) (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.endMagic .endhdr6 (by decide) (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩

@@ -1333,7 +1333,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
   cases hz : v == 0
   · rw [hz] at go
     refine ⟨k + 1, by omega, _, m2, go, own hf'.frame, ?_⟩
-    exact ⟨g, x, rfl, rfl, rfl, rfl,
+    exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       inv_coding hI .coding3 (by decide) (by decide) u.row u.i u.t u.tables ⟨htl, hts, htok⟩
         (fun _ => ⟨hil, hrs, hrr, hc1, hc20⟩), hf'.core, hf'.reader,
       body_coding (x' := x) hB (Frame.refl _ _) hused.2.1 (by omega) .coding3 (by decide)
@@ -1452,7 +1452,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
     · rw [show fuel + (k + 1 + (1 + 1 + 1)) = fuel + (1 + 1 + 1) + (k + 1) by omega, go]
       exact run3 fuel
     have c1' : i + 1 < u.usedBytes.size + 2 := hus ▸ c1
-    refine ⟨g, { x with i := n32 (i + 1) }, rfl, rfl, rfl, rfl,
+    refine ⟨g, { x with i := n32 (i + 1) }, rfl, rfl, rfl, rfl, rfl,
       inv_coding hI .coding2 (by decide) (by decide) row (i + 1) u.t u.tables
         ⟨by rw [← ht, ← hGd]; exact htl, hts, htok⟩ (fun _ => ⟨c1', hrsz, hrange, hc1, hc20⟩),
       (core_frame_arm hcore F3).congr rfl rfl rfl rfl rfl,
@@ -1545,7 +1545,7 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
     have eg : grouped u = { u with row := #[], i := i + 1, t := t + 1, tables := T } := by
       rw [grouped, hT, hrow, hi, ht]
     rw [eg]
-    refine ⟨g, x1, rfl, rfl, rfl, rfl,
+    refine ⟨g, x1, rfl, rfl, rfl, rfl, rfl,
       inv_coding hI .coding1 (by decide) (by decide) #[] (i + 1) (t + 1) T
         ⟨hGd ▸ c2, Tsz, fun z hz => hus ▸ Tok z hz⟩ (fun a => absurd a (by decide)),
       (core_frame_arm hcore F3).congr rfl rfl rfl rfl rfl,
@@ -1929,7 +1929,8 @@ theorem armSpec_coding2 (E : Env) : ArmSpec E .coding2 11000 := by
         (Or.inr (Or.inr ?_))
       have := hsels.1
       simp only [List.length_singleton]; omega
-  exact ⟨g, symLocals L x1 G used bs z ml, rfl, rfl, rfl, rfl, inv, hcore6.congr (by rw [hb]; rfl) (by rw [hb]; rfl)
+  exact ⟨g, symLocals L x1 G used bs z ml, rfl, rfl, rfl, rfl, rfl, inv,
+    hcore6.congr (by rw [hb]; rfl) (by rw [hb]; rfl)
       (by rw [hb]; rfl) (by rw [hb]; rfl) (by rw [hb]; rfl),
     ⟨by subst hb; exact hread6.buff,
       by subst hb; exact hread6.live, by subst hb; exact hread6.availIn,

@@ -643,7 +643,7 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
     refine ⟨1 + (c3 + k), by omega,
       labelBlock L { x with j := n32 (u.j + 1), i := n32 u.i } .mapping2, m3,
       fun fuel => ?_, F03, g, { x with j := n32 (u.j + 1), i := n32 u.i },
-      rfl, rfl, rfl, rfl, ?_, ?_⟩
+      rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [show fuel + (1 + (c3 + k)) = fuel + 1 + (c3 + k) by omega, go2,
         ite_eq_left (by omega : u.j + 1 < 16)]
     · exact
@@ -709,7 +709,7 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
     refine ⟨c + 1 + (1 + (c3 + k)), by omega,
       labelBlock L { x with i := n32 i', j := n32 0 } .mapping2, m3,
       fun fuel => by rw [go3, ite_eq_left ci], F03, g,
-      { x with i := n32 i', j := n32 0 }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+      { x with i := n32 i', j := n32 0 }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact
         { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
           inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),
@@ -775,7 +775,7 @@ theorem armSpec_mapping2 (E : Env) : ArmSpec E .mapping2 100 := by
       labelBlock L { x with alphaSize := n32 (used.size + 2), j := jv, i := n32 16 } .selector1,
       m4, fun fuel => by rw [go4, ite_eq_right z], F04, g,
       { x with alphaSize := n32 (used.size + 2), j := jv, i := n32 16 },
-      rfl, rfl, rfl, rfl, ?_, ?_⟩
+      rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · have size := increasing_size used pinc
       exact
         { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,

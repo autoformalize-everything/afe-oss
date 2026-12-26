@@ -316,7 +316,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
     · rw [ite_eq_right d] at one ⊢
       refine ⟨k + 3, by omega, labelBlock L { x with j := n32 (u.j + 1), i := x.i } .selector3, m2,
         fun fuel => ?_, own hf'.frame, g, { x with j := n32 (u.j + 1), i := x.i },
-        rfl, rfl, rfl, rfl, ?_, ?_⟩
+        rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · rw [show fuel + (k + 3) = fuel + 1 + 1 + (k + 1) by omega, go, run_step_succ, one]
         dsimp only
         rw [run_step_succ, more_step]
@@ -509,7 +509,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
       refine ⟨k + 1 + c3 + 1 + 1, by omega,
         labelBlock L { x with j := n32 0, i := n32 (u.i + 1) } .selector3, m3,
         go2.trans (Runs.one (more_step E L x _ _ m3)), F03, g,
-        { x with j := n32 0, i := n32 (u.i + 1) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+        { x with j := n32 0, i := n32 (u.i + 1) }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · exact
           { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
             inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),
@@ -598,7 +598,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
         keep_end F4' hcore3.pd (keep_end F3' hf'.core.pd ha (by omega) (by omega)
           (Or.inl (by omega))) (by omega) (by omega) (Or.inl (by omega))
       refine ⟨k + 1 + c3 + 1 + c4, by omega, labelBlock L x' .coding1, m4, go2.trans run4,
-        F03.trans (endOwn F4'), g, x', rfl, rfl, rfl, rfl, ?_, ?_⟩
+        F03.trans (endOwn F4'), g, x', rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · exact
           { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
             inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),

@@ -776,7 +776,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
         have sm : s'.small = false := fsmall.trans mode
         rw [sm, has, e16, e4]
         exact ⟨rfl, rfl, rfl⟩
-      exact ⟨g, x, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel leveld⟩
+      exact ⟨g, x, rfl, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel leveld⟩
   case true =>
     obtain ⟨r₁, r₂, ha, hb, bytes, call1, call2, _, disj⟩ :=
       henv.smallAlloc hcallees hrep hstack FB mode read lvlo lvhi hat1
@@ -1019,6 +1019,6 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
           have sm : s'.small = true := fsmall.trans mode
           rw [sm, ett, e16, e4]
           exact ⟨rfl, rfl, rfl⟩
-        exact ⟨g, x, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel level3⟩
+        exact ⟨g, x, rfl, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel level3⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

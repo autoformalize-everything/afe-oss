@@ -15,7 +15,11 @@ some layout `L`, ghost `g`, saved locals `x` and Oracle state `s` (the memory be
 `Between`, at the label `s.pc` where `s` resumes; `Inv` there; `CallEnv`, the environment; and
 `currBlockNo` below the maximum if the call can still pass `decompress.c:237`), with 16 bytes of
 stack room, it returns, with what `CallPost` says of `Parser.run s`, the Oracle's call: the return
-code, and the memory as `Result` gives it for each way the call ends (see `RunCall.lean`).
+code, and the memory as `Result` gives it for each way the call ends (see `RunCall.lean`). When
+the call ends for want of input, at the end of the stream or with a block, the ghost it returns
+has the `verbosity`, `totalIn` and `combinedCRC` it started with: `s->calculatedCombinedCRC`
+(`DState` byte 3188), which belongs to `BZ2_bzDecompress` (`bzlib.c:832-835`, `847`), is what it
+was (`CallPost.combinedCRC`).
 
 After an error (`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, `BZ_MEM_ERROR`), `Result` is `Failed`: the
 `DState` and stream regions, the back pointer, the three workspace pointers (null or the array of

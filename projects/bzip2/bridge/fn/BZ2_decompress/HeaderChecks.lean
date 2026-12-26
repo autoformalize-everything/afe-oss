@@ -231,7 +231,7 @@ theorem armSpec_origptr3 (E : Env) : ArmSpec E .origptr3 11 := by
     rw [run_step_succ, h1857]
   · rw [show R = (.ok (.label .mapping1), { s1 with i := 0 }) from ite_eq_right c]
     have hinv := hf'.inv
-    refine ⟨g, { x with i := Bits.ofBitVec (0 : BitVec 32) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g, { x with i := Bits.ofBitVec (0 : BitVec 32) }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact Inv.ofFields (by decide) (by decide) hinv.pos_le hinv.inEnd_le hinv.avail
         hinv.bsLive hinv.inUse16_size (hinv.level (by decide)) (hinv.arrays (by decide))
         (fun _ a => absurd a (by decide))
@@ -331,7 +331,7 @@ theorem armSpec_endhdr6 (E : Env) : ArmSpec E .endhdr6 10 := by
   · rw [show R = (.ok (.label .ccrc1), { gbDrop f 8 with storedCombinedCRC := 0 }) from
       ite_eq_right hne]
     have hinv := hf'.inv
-    refine ⟨g, x, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g, x, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact Inv.ofFields (by decide) (by decide) hinv.pos_le hinv.inEnd_le hinv.avail
         hinv.bsLive hinv.inUse16_size (hinv.level (by decide)) (hinv.arrays (by decide))
         (fun _ a => absurd a (by decide)) (fun a => absurd a (by decide))
@@ -568,7 +568,7 @@ theorem armSpec_blkhdr6 (E : Env) : ArmSpec E .blkhdr6 12 := by
       simp only [Disj, List.length_singleton] at this ⊢
       omega
     have hr4 := hreader3.frame_field hc3 F4
-    refine ⟨g', x, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨g', x, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact Inv.ofFields (by decide) (by decide) hinv.pos_le hinv.inEnd_le hinv.avail
         hinv.bsLive hinv.inUse16_size (hinv.level (by decide)) (hinv.arrays (by decide))
         (fun a => absurd a (by decide)) (fun a => absurd a (by decide))

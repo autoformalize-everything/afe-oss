@@ -250,7 +250,7 @@ theorem armSpec_selector1 (E : Env) : ArmSpec E .selector1 20 := by
     refine ⟨k + 1, by omega,
       labelBlock L { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) } .selector2, m2,
       fun fuel => ?_, own hf'.frame, g, { x with nGroups := Bits.ofBitVec (BitVec.ofNat 32 n) },
-      rfl, rfl, rfl, rfl, ?_, ?_⟩
+      rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [show fuel + (k + 1) = fuel + 1 + k by omega, run, run_step_succ, htake]
     · exact
         { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
@@ -376,7 +376,7 @@ theorem armSpec_selector2 (E : Env) : ArmSpec E .selector2 30 := by
     have I := hf'.inv
     have G := I.nGroups (by decide) (by decide)
     refine ⟨k + 3, by omega, labelBlock L x' .selector3, m2,
-      fun fuel => ?_, own hf'.frame, g, x', rfl, rfl, rfl, rfl, ?_, ?_⟩
+      fun fuel => ?_, own hf'.frame, g, x', rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [show fuel + (k + 3) = fuel + 1 + 1 + 1 + k by omega, run, run_step_succ, htake]
       dsimp only
       rw [run_step_succ, b1]
@@ -595,7 +595,7 @@ theorem armSpec_coding1 (E : Env) : ArmSpec E .coding1 20 := by
       hf'.failed.congr rfl rfl rfl rfl⟩
   · rw [ite_eq_right c] at go ⊢
     refine ⟨k + 3, by omega, _, m2, go, own hf'.frame, g,
-      { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+      { x0 with curr := Bits.ofBitVec (BitVec.ofNat 32 n) }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact inv_lengths I (by decide) (by decide) (by decide) (by decide) #[] 0 n
         (fun _ => ⟨by omega, rfl, fun k hk => absurd hk (by omega), by omega, by omega⟩)
     · refine ⟨hf'.core.congr rfl rfl rfl rfl rfl,
@@ -673,7 +673,7 @@ theorem armSpec_coding3 (E : Env) : ArmSpec E .coding3 20 := by
       hf'.failed.congr rfl rfl rfl rfl⟩
   · rw [ite_eq_right d] at go ⊢
     refine ⟨k + 2, by omega, _, m2, go, own hf'.frame, g,
-      { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+      { x with curr := Bits.ofBitVec (BitVec.ofNat 32 c) }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · exact inv_lengths I (by decide) (by decide) (by decide) (by decide) u.row u.i c
         (fun _ => ⟨hil, hrs, hrr, by omega, by omega⟩)
     · refine ⟨hf'.core.congr rfl rfl rfl rfl rfl,

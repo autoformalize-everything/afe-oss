@@ -161,7 +161,7 @@ theorem armSpec_blkhdr1 (E : Env) : ArmSpec E .blkhdr1 20 := by
     rw [harm, ite_eq_left h]
     dsimp only [u] at hend
     simp only [hend, ↓reduceIte, Functor.map, ExceptT.run_pure]
-    exact ⟨g, x, rfl, rfl, rfl, rfl, hf'.inv.blkhdr1End,
+    exact ⟨g, x, rfl, rfl, rfl, rfl, rfl, hf'.inv.blkhdr1End,
       hf'.core, hf'.reader, hf'.body.blkhdr1End⟩
   have hmarker := blkhdr1_marker E L x u hu
   dsimp only [u] at hmarker
@@ -193,7 +193,7 @@ theorem armSpec_blkhdr1 (E : Env) : ArmSpec E .blkhdr1 20 := by
     rw [harm, ite_eq_left h]
     dsimp only [u] at hend hbad
     simp only [hend, hbad, ↓reduceIte, Functor.map, ExceptT.run_pure]
-    exact ⟨g, x, rfl, rfl, rfl, rfl,
+    exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr2 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader,
       hf'.body.header .blkhdr2 (by decide) (by decide) (by decide)⟩

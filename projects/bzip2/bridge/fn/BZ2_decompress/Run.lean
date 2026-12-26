@@ -335,11 +335,11 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
   match r with
   | .ok _ => False
   | .error .needInput => ∃ g' x', g'.currBlockNo = g.currBlockNo + bump pc s'.pc ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       l = exitBlock L x' 0 ∧ Inv s'.pc s' ∧ Rep L g' s'.pc x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (pcCode s'.pc)) ∧ Reaches pc s'.pc
   | .error .streamEnd => ∃ g' x', g'.currBlockNo = g.currBlockNo ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       l = exitBlock L x' 4 ∧ Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (1 : BitVec 32)) ∧ ¬ (10 ≤ idx pc ∧ idx pc ≤ 31)
   | .error (.block o) => ∃ s1 x', s' = { s1 with tt := #[] } ∧
@@ -349,7 +349,8 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
       (s1.small = true → SmallExit L (block s1) s1.origPtr
         (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m') ∧
       ∃ g', g'.currBlockNo = g.currBlockNo + bump pc .mtf1 ∧ g'.verbosity = g.verbosity ∧
-        g'.totalIn = g.totalIn ∧ Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
+        g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
+        Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
         Rep L g' .blkhdr1 x' { s' with pc := .blkhdr1 } m' ∧ Reaches pc .mtf1
   | .error e => ∃ x', l = exitBlock L x' (retCode e) ∧ Failed L s' m'
 
@@ -361,27 +362,29 @@ def GoPost (L : Layout) (g : Ghost) (pc : Pc) (s : PState) (m : Mem)
 
 theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : Late pc q)
     (hcb : g'.currBlockNo = if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo)
-    (hv : g'.verbosity = g.verbosity) (ht : g'.totalIn = g.totalIn) : Ends L g pc r s' l m' := by
+    (hv : g'.verbosity = g.verbosity) (ht : g'.totalIn = g.totalIn)
+    (hcc : g'.combinedCRC = g.combinedCRC) : Ends L g pc r s' l m' := by
   rcases r with e | u
   · cases e with
     | needInput =>
-      obtain ⟨g'', x', h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-      refine ⟨g'', x', ?_, h2.trans hv, h3.trans ht, h4, h5, h6, h7, reaches_step late h8⟩
+      obtain ⟨g'', x', h1, h2, h3, h3', h4, h5, h6, h7, h8⟩ := h
+      refine ⟨g'', x', ?_, h2.trans hv, h3.trans ht, h3'.trans hcc, h4, h5, h6, h7,
+        reaches_step late h8⟩
       rw [h1, hcb, bump_step late h8]
     | streamEnd =>
-      obtain ⟨g'', x', h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+      obtain ⟨g'', x', h1, h2, h3, h3', h4, h5, h6, h7, h8⟩ := h
       obtain ⟨a, b, c, d, e, f⟩ := late
       have h9 : idx Pc.blkhdr6 = 9 := rfl
-      refine ⟨g'', x', ?_, h2.trans hv, h3.trans ht, h4, h5, h6, h7, ?_⟩
+      refine ⟨g'', x', ?_, h2.trans hv, h3.trans ht, h3'.trans hcc, h4, h5, h6, h7, ?_⟩
       · rw [h1, hcb, if_neg]
         rintro rfl
         exact h8 ⟨b (by omega), f rfl⟩
       · rintro ⟨h10, h31⟩
         exact h8 ⟨b (by omega), c h10 h31⟩
     | block o =>
-      obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', c1, c2, c3, c4, c5, c6⟩ := h
-      refine ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', ?_, c2.trans hv, c3.trans ht, c4, c5,
-        reaches_step late c6⟩
+      obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', c1, c2, c3, c3', c4, c5, c6⟩ := h
+      refine ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', ?_, c2.trans hv, c3.trans ht, c3'.trans hcc,
+        c4, c5, reaches_step late c6⟩
       rw [c1, hcb, bump_step late c6]
     | dataError => exact h
     | dataErrorMagic => exact h
@@ -454,16 +457,16 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
           exact workspaces_none L m (noArrays_of hinv h3 (kept_of_arm hp harm).1)
       · cases e with
         | needInput =>
-          obtain ⟨g', x', h1, h2, h3, h4, h5, h6, h7⟩ := post
+          obtain ⟨g', x', h1, h2, h3, h3', h4, h5, h6, h7⟩ := post
           have hpc := arm_need_pc harm
-          refine ⟨g', x', ?_, h2, h3, h4, h5, h6, h7, hpc ▸ reaches_refl pc⟩
+          refine ⟨g', x', ?_, h2, h3, h3', h4, h5, h6, h7, hpc ▸ reaches_refl pc⟩
           rw [h1, hpc, bump_self]
           exact (BitVec.add_zero _).symm
         | streamEnd =>
-          obtain ⟨g', x', h1, h2, h3, h4, h5, h6, h7⟩ := post
+          obtain ⟨g', x', h1, h2, h3, h3', h4, h5, h6, h7⟩ := post
           have hpc : pc = .ccrc4 := Bzip2.Proofs.StreamInvariance.Machine.halts_streamEnd harm
           subst hpc
-          exact ⟨g', x', h1, h2, h3, h4, h5, h6, h7, by decide⟩
+          exact ⟨g', x', h1, h2, h3, h3', h4, h5, h6, h7, by decide⟩
         | block o => exact post.elim
         | dataError => exact post
         | dataErrorMagic => exact post
@@ -476,7 +479,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
       have hgo : (Parser.go (n + 1) pc).run.run s = (Parser.go n q).run.run s1 := by
         rw [hgo1, harm]
       rw [hgo]
-      obtain ⟨g', x', hcb, hv, ht, rfl, hinv1, hrep1⟩ := post
+      obtain ⟨g', x', hcb, hv, ht, hcc, rfl, hinv1, hrep1⟩ := post
       have late := late_of_arm harm
       have hbits := (Bzip2.Proofs.StreamInvariance.Resume.Call.arm_bits harm).2
       have hnb := nb_pos hinv
@@ -492,7 +495,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         subst hL'
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
           L', fun c => absurd c (by decide), fun _ => w.congr hk', ?_,
-          ends.cont late hcb hv ht⟩
+          ends.cont late hcb hv ht hcc⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · refine GF.mono (fun _ _ c => Or.inl c) |>.trans (GF2.mono fun b k c => ?_)
           rcases c with (c | c) | c
@@ -520,7 +523,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         obtain ⟨k2, hk2, l2, m2, run2, L', h4, h3, GF2, ends⟩ := go_run E hc n q L1 g' x' s1 m1
           (F.stackRoom hroom) hinv1 hrep1 (henv.next F hk hpos late hv) hblk1 (by omega)
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
-          L', fun c => ?_, fun c => ?_, ?_, ends.cont late hcb hv ht⟩
+          L', fun c => ?_, fun c => ?_, ?_, ends.cont late hcb hv ht hcc⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · obtain ⟨e1, e2⟩ := h4 (late.1 (by omega))
           exact ⟨e1, e2.trans hk⟩
@@ -541,7 +544,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
       have hL1 := (hnm hp).1
       subst hL1
       have F := (hnm hp).2
-      obtain ⟨g', hcb, hv, ht, hat⟩ := post
+      obtain ⟨g', hcb, hv, ht, hcc, hat⟩ := post
       have harm : (Parser.arm pc).run.run s = Parser.finishBlock.run.run s1 := by
         rw [arm_run_armF, hF]
         rfl
@@ -611,7 +614,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             have hsym' := hsym
             unfold SymL at hsym'
             subst hs2
-            refine ⟨s1, x2, rfl, hfb, rfl, hnb, hfast, hsmall, g', ?_, hv, ht,
+            refine ⟨s1, x2, rfl, hfb, rfl, hnb, hfast, hsmall, g', ?_, hv, ht, hcc,
               inv_nextBlock hat.inv.toInvCommon,
               rep_nextBlock x2 hrep1 hat.inv.toInvCommon F2 hll4,
               ⟨fun _ => by decide, fun _ _ => by decide, fun c => absurd c (by omega)⟩⟩

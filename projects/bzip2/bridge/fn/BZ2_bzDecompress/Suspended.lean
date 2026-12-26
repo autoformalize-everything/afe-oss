@@ -64,6 +64,82 @@ theorem ReturnedCore.of_core {L : Layout} {g : Ghost} {s : PState} {m : Mem} {cu
   ll16 := h.ll16.killStack cut
   ll4 := h.ll4.killStack cut
 
+/-- The parser's saved locals occupy the persistent `DState`; ending the lifetime of its
+temporary `pos` object leaves every saved byte available to the next call. -/
+theorem Saved.after_pos {L : Layout} {x : Locals} {m : Mem} (h : Saved L x m) (cut : Nat) :
+    Saved L x (killStack cut m) where
+  i := h.i.killStack cut
+  j := h.j.killStack cut
+  t := h.t.killStack cut
+  alphaSize := h.alphaSize.killStack cut
+  nGroups := h.nGroups.killStack cut
+  nSelectors := h.nSelectors.killStack cut
+  EOB := h.EOB.killStack cut
+  groupNo := h.groupNo.killStack cut
+  groupPos := h.groupPos.killStack cut
+  nextSym := h.nextSym.killStack cut
+  nblockMAX := h.nblockMAX.killStack cut
+  nblock := h.nblock.killStack cut
+  es := h.es.killStack cut
+  N := h.N.killStack cut
+  curr := h.curr.killStack cut
+  zt := h.zt.killStack cut
+  zn := h.zn.killStack cut
+  zvec := h.zvec.killStack cut
+  zj := h.zj.killStack cut
+  gSel := h.gSel.killStack cut
+  gMinlen := h.gMinlen.killStack cut
+  gLimit := h.gLimit.killStack cut
+  gBase := h.gBase.killStack cut
+  gPerm := h.gPerm.killStack cut
+
+/-- A fresh `pos` allocation cannot change the saved locals in the older `DState` object. -/
+theorem Saved.with_new_pos {L : Layout} {x : Locals} {m : Mem} (h : Saved L x m)
+    (addr : Nat) : Saved L x (m.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) where
+  i := h.i.push _
+  j := h.j.push _
+  t := h.t.push _
+  alphaSize := h.alphaSize.push _
+  nGroups := h.nGroups.push _
+  nSelectors := h.nSelectors.push _
+  EOB := h.EOB.push _
+  groupNo := h.groupNo.push _
+  groupPos := h.groupPos.push _
+  nextSym := h.nextSym.push _
+  nblockMAX := h.nblockMAX.push _
+  nblock := h.nblock.push _
+  es := h.es.push _
+  N := h.N.push _
+  curr := h.curr.push _
+  zt := h.zt.push _
+  zn := h.zn.push _
+  zvec := h.zvec.push _
+  zj := h.zj.push _
+  gSel := h.gSel.push _
+  gMinlen := h.gMinlen.push _
+  gLimit := h.gLimit.push _
+  gBase := h.gBase.push _
+  gPerm := h.gPerm.push _
+
+/-- Every parser outcome leaves the saved locals in the returned memory, including errors.
+The next parser call can reuse these values after allocating its own `pos`. -/
+theorem CallPost.saved_after_return {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+    {p : Bzip2.Oracle.Stream.Decompress.Machine.Ret × PState} {r : Bits 32}
+    (h : CallPost L g s m p r m') :
+    ∃ L' x, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      Saved L' x m' := by
+  rcases h with ⟨_, L', x, _, m3, hm, _, _, _, hL, _, _, saved, _⟩
+  exact ⟨L', x, hL, hm ▸ Saved.after_pos saved m.size⟩
+
+/-- The next call receives the old saved locals under every placement of its new `pos` object. -/
+theorem CallPost.saved_with_new_pos {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+    {p : Bzip2.Oracle.Stream.Decompress.Machine.Ret × PState} {r : Bits 32}
+    (h : CallPost L g s m p r m') (addr : Nat) :
+    ∃ L' x, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
+  obtain ⟨L', x, hL, hs⟩ := CallPost.saved_after_return h
+  exact ⟨L', x, hL, Saved.with_new_pos hs addr⟩
+
 /-- For each successful parser return, the wrapper receives the persistent DState and stream
 fields. The next call still needs a new input window and a new `pos` representation. -/
 theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}

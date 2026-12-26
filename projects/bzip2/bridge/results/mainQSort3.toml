@@ -1,8 +1,15 @@
 function = "mainQSort3"
 level = "L0"
-theorems = []
+stack = 1296
+theorems = ["Bzip2.Bridge.Fn.mainQSort3.mainQSort3_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "StackRoom E m 1296 for the six local arrays (three 400-byte and three 12-byte arrays).",
+  "For mainQSort3_stack only: E.CallsFit for BZ2_bz__AssertH__fail, mainSimpleSort and mmed3, each with a 0-byte stack bound.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:620-717: 37 blocks, bridge/fn/mainQSort3/Lifted.lean."
+blocked = "L1 needs a whole-function proof that the partition loops terminate without UB and that the pending-range stack stays below 98 entries (the AssertH at blocksort.c:646). This requires an invariant for the three-way partition and each push/pop, including signed arithmetic and array indices; mainQSort3_stack proves only the stack-resource part."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:620-717: 37 blocks, bridge/fn/mainQSort3/Lifted.lean.
+The proved mainQSort3_stack theorem covers all argument lists, including malformed or undefined ones, and every fuel value. The entry block's six allocations reserve 3 * 416 + 3 * 16 = 1296 bytes. The theorem is progress toward L1 but does not establish termination or absence of other undefined behaviour, so the level remains L0.
+"""

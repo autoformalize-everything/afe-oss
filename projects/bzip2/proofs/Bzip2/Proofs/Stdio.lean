@@ -5,15 +5,16 @@ import Bzip2.Oracle.Stdio
 
 `BZ2_bzRead` refills its input with at most `BZ_MAX_UNUSED` bytes at a time
 (`bzlib.c:1192-1200`). The first invariant below says that, in a file without
-read failures, a refill preserves the unconsumed suffix of the file. This is
-the buffer step needed to connect stdio calls to streaming decompression.
+read failures, the `fread` part of a refill preserves the unconsumed suffix of
+the file. This is the buffer step needed to connect stdio calls to streaming
+decompression.
 -/
 
 namespace Bzip2.Proofs.Stdio
 
 open Bzip2.Oracle.Stdio
 
-/-- A successful 5000-byte `fread` advances by exactly the bytes it returns and
+/-- A 5000-byte `fread` without an injected failure advances by the bytes it returns and
 partitions the unread part of the file into its buffer and the new remainder. -/
 theorem fread_partition (f : File) (hfail : f.failAt = none)
     (hpos : f.pos ≤ f.data.size) :

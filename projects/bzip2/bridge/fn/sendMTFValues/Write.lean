@@ -61,13 +61,16 @@ def writeBitsOf (c : Call) : List Bool :=
     symBits (c.tables.len.toList.map Array.toList) c.tables.selector.toList
       (c.mtfv.toList.map UInt16.toNat)
 
-/-- The Oracle's four writers append `writeBitsOf`. -/
-theorem writes_oracleWrite {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
+/-- The Oracle's four writers append `writeBitsOf`, for every call that meets `Inputs`. -/
+theorem writes_oracleWrite {c : Call} {m1 : Mem} (h : Inputs m1 c) :
     Writes (oracleWrite c) (writeBitsOf c) := by
-  obtain ⟨h2, h258⟩ := alpha_bounds h
-  have ab := assert_bounds h.1.hyps.toInputs
-  have hg : c.tables.nGroups = c.nGroups := (sizes_of_hyps h.1.hyps).1
-  have hs : c.tables.selector.size = c.nSelectors := (sizes_of_hyps h.1.hyps).2
+  have hin := h.nInUse_le
+  have h2 : 2 ≤ c.alpha := by unfold Call.alpha; omega
+  have h258 : c.alpha ≤ 258 := by unfold Call.alpha; omega
+  have ab := assert_bounds h
+  have hg : c.tables.nGroups = c.nGroups :=
+    Bzip2.Proofs.Compress.Selectors.choose_nGroups_eq _ _
+  have hs : c.tables.selector.size = c.nSelectors := ab.2.2.2.2.2
   have hg6 := nGroups_bounds c
   have hn : c.nSelectors ≤ 18002 := ab.2.2.1.2
   have hsel : ∀ s ∈ c.tables.selector.toList, s < c.tables.nGroups := by
@@ -81,7 +84,7 @@ theorem writes_oracleWrite {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 hs'
     rw [Array.length_toList] at hj
     rw [Array.getElem_toList, ← getElem!_pos c.mtfv j hj]
-    exact h.1.hyps.sym_lt j hj
+    exact h.sym_lt j hj
   have hlen : ∀ a ∈ c.tables.len.toList, ∀ x ∈ a.toList, x < 32 := by
     obtain ⟨hsz, hone⟩ := Bzip2.Proofs.Huffman.Tables.choose_lengths c.mtfv c.alpha h2 h258
     change c.tables.len.size = c.tables.nGroups at hsz
@@ -124,7 +127,7 @@ private theorem length_tablesBits {E : Env} {c : Call} {st : Nat} {m1 : Mem}
     (h : Start E c st m1) :
     (tablesBits (c.tables.len.toList.map Array.toList)).length ≤
       c.nGroups * (5 + c.alpha * 33) := by
-  obtain ⟨h2, -⟩ := alpha_bounds h
+  obtain ⟨h2, -⟩ := start_alpha_bounds h
   have one : ∀ t < c.nGroups, (tableBits (lensOf c t)).length ≤ 5 + c.alpha * 33 := by
     intro t ht
     have hall : ∀ l ∈ lensOf c t, 1 ≤ l ∧ l ≤ 17 := by
@@ -193,7 +196,7 @@ private theorem start_after {E : Env} {c : Call} {st : Nat} {m m1 : Mem} (h : St
   have hz := h.1.locals.z_lt
   have hsb := h.1.hyps.s_obj.lt
   have hg := nGroups_bounds c
-  have ha : c.alpha ≤ 258 := (alpha_bounds h).2
+  have ha : c.alpha ≤ 258 := (start_alpha_bounds h).2
   refine ⟨h.1.unchanged u (fun _ _ => by omega) (fun _ => by omega) (fun _ _ _ => by omega),
     { h.2 with len_bytes := ?_, selector_bytes := ?_, code_words := ?_, selectorMtf_bytes := ?_ }⟩
   · intro t ht v hv'
@@ -215,9 +218,10 @@ private theorem start_after {E : Env} {c : Call} {st : Nat} {m m1 : Mem} (h : St
 `AtCoded` the run reaches the return, writes only `writeWrites`, and leaves `Written`: the bits
 of the Oracle's `writeMap`, `writeSelectors`, `writeLengths` and `writeSymbols`, in `zbits` and
 the bit buffer as the last `bsW` call leaves them. -/
-theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
-    WriteSect E (fun c _ m => Written m c) := by
-  refine ⟨3000000, fun c st m h => ?_⟩
+theorem write_sectK (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
+    SectK E 3000000 (AtCoded E) codedCut (fun _ _ => returnCut) writeWrites
+      (fun c _ m => Written m c) := by
+  intro c st m h
   have hn : c.nSelectors ≤ 18002 := (assert_bounds h.1.hyps.toInputs).2.2.1.2
   obtain ⟨k1, hk1, m1, r1, u1, h16⟩ := inUse16_goes E c st m h
   have h1 : Start E c st m1 := start_after h u1
@@ -260,7 +264,7 @@ theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
     · exact Or.inr (Or.inl x)
     · exact Or.inr (Or.inr (Or.inl x))
   · obtain ⟨-, Z, buff, live, w, hview, -, -, hlast⟩ := o5
-    have hW := writes_oracleWrite h1 (bsW.writer c.Z c.buff c.live) (bsW.wf_writer _ _ _)
+    have hW := writes_oracleWrite h1.1.hyps.toInputs (bsW.writer c.Z c.buff c.live) (bsW.wf_writer _ _ _)
     have e : bsW.writer Z buff live = oracleWrite c (bsW.writer c.Z c.buff c.live) := by
       refine bsW.view_inj _ _ (bsW.wf_writer _ _ _) hW.1 ?_
       rw [hview, hW.2, writeBitsOf, view0]
@@ -278,5 +282,10 @@ theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
     obtain ⟨a, b⟩ := hlast _ rfl
     rw [← e, hbit, hl]
     omega
+
+/-- `write_sectK` as `State.lean` states the third section, `WriteSect`. -/
+theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
+    WriteSect E (fun c _ m => Written m c) :=
+  (write_sectK E hb).sect
 
 end Bzip2.Bridge.Fn.sendMTFValues

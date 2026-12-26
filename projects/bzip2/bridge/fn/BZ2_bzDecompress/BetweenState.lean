@@ -135,6 +135,8 @@ structure Base (L : Layout) (g : Ghost) (p : PState) (m : Mem) : Prop extends Cl
   llApart : p.hasLl4 = true → Disj L.lb L.l ((1 + cap p) / 2) L.tb L.t (2 * cap p)
   heapD : ∀ k, L.heap L.db k → ¬ (L.d ≤ k ∧ k < L.d + 64144)
   heapS : ∀ k, L.heap L.sb k → ¬ (L.s ≤ k ∧ k < L.s + 80)
+  /-- The caller's `opaque` stays usable (`AllocatorFields` at `BZ2_bzDecompressInit`). -/
+  context : Usable m L.context
 
 /-- What `BZ2_decompress` needs beyond `Base` to go on at the label `pc` with the locals `x`:
 the bit reader, the fields it reads from the label on, and the saved locals. -/
@@ -322,7 +324,8 @@ theorem Base.frame (h : Base L g p m) (F : GrowingFrame W m m')
       ll4Arr := fun e => (h.ll4Arr e).frame F
       llApart := h.llApart
       heapD := h.heapD
-      heapS := h.heapS }
+      heapS := h.heapS
+      context := F.usable h.context }
 
 /-- The bytes of `ll4` stay integers. -/
 theorem ll4Bits_frame (h : Base L g p m) (bits : p.hasLl4 = true →

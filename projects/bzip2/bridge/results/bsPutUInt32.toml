@@ -1,8 +1,18 @@
 function = "bsPutUInt32"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.bsPutUInt32.bsPutUInt32_safe",
+  "Bzip2.Bridge.Fn.bsPutUInt32.bsPutUInt32_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "E.call bsW meets the proved bsW.Spec for calls satisfying its precondition",
+  "s is a writer state whose initial and three successive predicted states each satisfy bsW.Hyps for the corresponding 8-bit high-to-low byte of u (Chain); this includes a live, writable, aligned EState, a separate live writable zbits object with enough room for each call, its numZ/bsBuff/bsLive fields holding a valid bit writer, and each byte fitting in 8 bits",
+  "StackRoom E s.m 0: no stack allocation is required by this function or its bsW callee",
+  "bsPutUInt32_stack only: E.CallsFit [(\"bsW\", 0)] for the callee's zero-byte stack bound",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:82-89: 1 blocks, bridge/fn/bsPutUInt32/Lifted.lean."
+terminates = true
+blocked = "L2 needs a theorem that four bsW.writer_after steps equal Bzip2.Oracle.Compress.Stream.writeUInt32, including the byte identities between the lifted shift/mask/truncate arguments and the Oracle's UInt32 shifts. The current theorem proves return but does not state the Oracle result."
+notes = "Lifted from upstream/compress.c:82-89. Proof.lean unfolds the single LLVM block and uses bsW.Spec for all four calls; it proves return with one block of fuel. Example.lean runs a zero-stack call. Followup: replace Chain's four staged bsW.Hyps assumptions by a single initial writer hypothesis and a zbits capacity bound, deriving later stages using bsW.hyps_after."

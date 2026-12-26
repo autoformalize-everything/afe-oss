@@ -164,6 +164,31 @@ theorem Rep.addPair_after (r : Rep glob L s m os ob) (h : Inv s)
     exact ⟨buf, l, ⟨(keep 640 4 (by decide) (by decide)).trans hb.buff_bytes,
       (keep 644 4 (by decide) (by decide)).trans hb.live_bytes, hb.bound, hb.low⟩, hw⟩
 
+/-- Enter the writing phase after the CRC updates (`compress.c:604-609`),
+the zbits store (`compress.c:619`) and, on the first closing only, buffer
+initialisation (`compress.c:623`, `compress.c:37-40`). The block CRC slot
+may now hold the finalised CRC. Other closings reuse the pending bits. -/
+theorem Rep.startWriting {crc : UInt32}
+    (r : Rep glob L { s with combinedCRC := combined s, rl := { s.rl with crc := crc } } m os ob)
+    (h : Inv s) (hi : s.outputting = false)
+    (hz : readBytes os.bytes (L.state.offset + 80) 8 =
+      encodePtr (.mem L.arr2.block (L.z s)))
+    (init : s.blockNo = 1 →
+      readBytes os.bytes (L.state.offset + 640) 4 = encode 32 (BitVec.ofNat 32 0) ∧
+      readBytes os.bytes (L.state.offset + 644) 4 = encode 32 (BitVec.ofNat 32 0)) :
+    ∃ buf l, Rep glob L s m os ob (.writing s.bits [] buf l) := by
+  have x := r.input hi
+  have pending : Pending L os.bytes s.bits := by
+    by_cases hno : s.blockNo = 1
+    · obtain ⟨hb, hl⟩ := init hno
+      rw [h.first hi hno]
+      exact ⟨0, 0, ⟨hb, hl, by decide, by decide⟩, rfl⟩
+    · exact x.bits hno
+  obtain ⟨buf, l, hb, hw⟩ := pending
+  exact ⟨buf, l, r.apart, r.others, r.state, r.block, r.sroom, r.broom,
+    { r.fixed with ch := r.fixed.ch, len := r.fixed.len }, r.nblock,
+    ⟨hz, x.numZ, by simp, hb, hw⟩⟩
+
 /-- Once zbits and the writer are installed, the prefix theorem supplies
 both room and the signed increment bound for any admissible bsW arguments. -/
 theorem Rep.bsW_hyps (r : Rep glob L s m os ob (.writing w Z buff live)) (h : Inv s)
@@ -195,7 +220,8 @@ private theorem writerRead {a : Array Byte} {so : Nat} {nz bb bl : BitVec 32}
 
 /-- Re-establish the writing phase with the Oracle's writeBits result. -/
 theorem Rep.bsW_after (r : Rep glob L s m os ob (.writing w Z buff live))
-    (hyp : bsW.Hyps m L.state.block L.state.offset L.arr2.block (L.z s) os ob Z buff live n v) :
+    (h : Inv s) {last : Bool} (hp : view w <+: view (closingWriter s last))
+    (hn : 1 ≤ live % 8 + n) (hn' : live % 8 + n ≤ 32) (hv : v.toNat < 2 ^ n) :
     let Z' := bsW.newZ Z buff live
     let buff' := bsW.newBuff buff live n v
     let live' := live % 8 + n
@@ -206,6 +232,7 @@ theorem Rep.bsW_after (r : Rep glob L s m os ob (.writing w Z buff live))
       os ob Z buff live n v) { os with bytes := a } { ob with bytes := b }
       (.writing (w.writeBits n v) Z' buff' live') := by
   intro Z' buff' live' a b
+  have hyp := r.bsW_hyps h hp hn hn' hv
   have x : Writing L s os.bytes ob.bytes w Z buff live := r.contents
   have hs : L.state.offset + 668 ≤ os.bytes.size := by have := r.sroom.fits; omega
   have keep (d n : Nat) (hn : d + n ≤ 668)
@@ -231,5 +258,30 @@ theorem Rep.bsW_after (r : Rep glob L s m os ob (.writing w Z buff live))
   · exact bsW.low_or _ _ _ _ hyp.n_le (bsW.low_loop buff live hyp.live_le hyp.buff_low)
   · rw [← x.writer]
     exact bsW.writer_after hyp
+
+/-- The lifted call on input with a pending run. -/
+theorem Rep.addPair_entry {E : Env} (r : Rep E.glob L s m os ob) (h : Inv s)
+    (hi : s.outputting = false) (hc : s.rl.ch = some c)
+    (hs : StackRoom E m 0) {fuel : Nat} (hf : add_pair_to_block.fuelBound ≤ fuel) :
+    let m' := add_pair_to_block.after m L.state.block L.state.offset L.arr2.block L.arr2.offset
+      os ob s.rl
+    (add_pair_to_block.entry E fuel
+      (add_pair_to_block.callArgs L.state.block L.state.offset)).run m = .ok (.void, m') ∧
+    ∃ os' ob', Rep E.glob L { s with rl := addPairToBlock s.rl } m' os' ob' :=
+  ⟨add_pair_to_block.entry_run E (r.addPair_hyps h hi hc) hs _ hf, _, _,
+    r.addPair_after h hi hc⟩
+
+/-- The lifted call at an arbitrary prefix, including the initial writer
+by `Inv.closing_bound`. -/
+theorem Rep.bsW_entry {E : Env} (r : Rep E.glob L s m os ob (.writing w Z buff live))
+    (h : Inv s) {last : Bool} (hp : view w <+: view (closingWriter s last))
+    (hn : 1 ≤ live % 8 + n) (hn' : live % 8 + n ≤ 32) (hv : v.toNat < 2 ^ n)
+    (hs : StackRoom E m 0) {fuel : Nat} (hf : bsW.fuelBound ≤ fuel) :
+    let m' := bsW.after m L.state.block L.state.offset L.arr2.block (L.z s) os ob Z buff live n v
+    (bsW.entry E fuel (bsW.callArgs L.state.block L.state.offset n v)).run m = .ok (.void, m') ∧
+    ∃ os' ob', Rep E.glob L s m' os' ob' (.writing (w.writeBits n v)
+      (bsW.newZ Z buff live) (bsW.newBuff buff live n v) (live % 8 + n)) :=
+  ⟨bsW.entry_run E (r.bsW_hyps h hp hn hn' hv) hs _ hf, _, _,
+    r.bsW_after h hp hn hn' hv⟩
 
 end Bzip2.Bridge.Fn.BZ2_compressBlock

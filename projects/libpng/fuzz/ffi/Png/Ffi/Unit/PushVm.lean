@@ -21,8 +21,15 @@ harness compares them. This module is what the C harness calls for the oracle's 
 * `Png.Oracle.Vm.run` of them on `input`, with real zlib (`Png.Ffi.Zlib.real`, the zlib libpng
   links): the events of the whole run;
 * `filterWarnings` drops a warning when its text starts with the name of a chunk the oracle
-  skips followed by `: `. The C side applies the same filter as it records events;
+  skips followed by `: `, as every warning the oracle raises about such a chunk does. The C side
+  drops what libpng warns about while it processes one of them, whatever the text, since some of
+  libpng's handlers warn without the name (`pngrutil.c:1635`);
 * `encodeTrace`: the events as bytes.
+
+Errors are all in the trace. The oracle does not check the content of the skipped chunks, so
+libpng can raise an error the oracle does not, and the oracle a `duplicate` for a chunk libpng has
+not counted (`Png.Oracle.Dispatch`, "The handlers that are `handleSkipped`"). The harness ends the
+comparison without a finding at such an error (`vm_unmodelled`, `fuzz/vm/vm.h`).
 
 ## Choices
 

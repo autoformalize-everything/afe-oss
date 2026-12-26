@@ -31,9 +31,11 @@
      04 length(2) text                                                      a warning
      05 length(2) text                                                      an error
 
-   A warning is dropped if its text begins with the name of one of the 19 chunks the oracle skips
-   followed by `: ` (for example, "tEXt: ..."). Png.Oracle.Vm.filterWarnings applies the same rule
-   (docs/PLAN.md, "Normalisation").
+   The oracle does not interpret the content of the 19 chunks of vm_skipped_chunks (docs/PLAN.md,
+   "Normalisation"). A warning raised while libpng is processing one of them is not in the trace,
+   whatever its text: some do not begin with the chunk's name and `: ` (pngrutil.c:1635). In the
+   oracle all do, and Png.Oracle.Vm.filterWarnings drops them by it. An error raised there is in the
+   trace, and vm_unmodelled says which of them the oracle does not model.
 
    libpng allocates through this file's malloc and free functions, which keep a table of the live
    blocks (png_create_read_struct_2, png.h:885-888, and PNG_USER_MEM_SUPPORTED,
@@ -53,16 +55,39 @@ extern "C" {
 /* vm_run could not do its work: the system refused memory (to the harness, or for a request of
    libpng's: the oracle does not model memory exhaustion, so the run says nothing about libpng),
    libpng gave no read or info struct, or the arguments cannot be a program and a datastream
-   (`prog` or `data` NULL with a non-zero size, `trace` or `trace_len` NULL). Nothing is returned;
+   (`prog` or `data` NULL with a non-zero size, an output pointer NULL). Nothing is returned;
    a harness skips the input. */
 #define VM_FAILED (-1)
+
+/* The chunks whose content the oracle does not interpret: Png.Oracle.Vm.skippedChunks, in its
+   order. */
+#define VM_SKIPPED_CHUNKS 19
+extern const char vm_skipped_chunks[VM_SKIPPED_CHUNKS][5];
+
+/* Which errors only one side can reach, because the oracle does not model the content of the
+   skipped chunks. A harness that finds such an error on one side, and not the same event on the
+   other, has compared all there is to compare. */
+typedef struct {
+    /* libpng's side: the positions in the trace of the errors raised by the handler of a skipped
+       chunk over its content, `errors_len` of them, ascending. Not among them are the errors the
+       oracle mirrors: the CRC error and what png_handle_chunk checks before it calls the handler
+       (is_mirrored, vm.c). A buffer the caller releases with `free`. */
+    size_t *errors;
+    size_t errors_len;
+    /* The oracle's side: bit i is set when libpng complained about the content of a chunk
+       vm_skipped_chunks[i] that may occur only once. libpng may then not have counted it as seen
+       (pngrutil.c:3219-3223), and the oracle has: the next one is a `duplicate` for the oracle
+       alone. */
+    uint32_t uncounted;
+} vm_unmodelled;
 
 /* Runs the program `prog[0..prog_len)` on the datastream `data[0..size)`: a new read struct,
    made with png_create_read_struct_2 and the allocator described above, with an error and a
    warning function and the info, row and end callbacks of docs/PLAN.md that record the events
    above, and the instructions in order. On VM_OK `*trace` holds the trace in a malloc'd buffer
    of `*trace_len` bytes (possibly 0, the buffer is there all the same), which the caller
-   releases with `free`. On VM_FAILED `*trace` is NULL and `*trace_len` is 0 (if both are valid).
+   releases with `free`, and `*unmodelled` is filled in. On VM_FAILED `*trace` is NULL,
+   `*trace_len` is 0 and `*unmodelled` is all zero (if the three pointers are valid).
 
    Each piece a FEED hands to png_process_data is a copy of its own, of exactly its size, so that
    AddressSanitizer sees a read past the end of the piece. The run ends with
@@ -93,7 +118,7 @@ extern "C" {
    png_destroy_read_struct are freed), the traces are still compared, since the oracle mirrors
    libpng's code there too. No allocation is made to fail. */
 int vm_run(const uint8_t *prog, size_t prog_len, const uint8_t *data, size_t size,
-           uint8_t **trace, size_t *trace_len);
+           uint8_t **trace, size_t *trace_len, vm_unmodelled *unmodelled);
 
 #ifdef __cplusplus
 }

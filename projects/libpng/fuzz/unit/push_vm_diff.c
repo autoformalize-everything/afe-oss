@@ -1,6 +1,7 @@
 /* push_vm_diff: libpng's progressive reader against the oracle's VM, driven by the same byte-coded
    program (docs/PLAN.md, "The VM"). The two traces of what the application's callbacks saw, and of
-   the warnings and errors libpng raised, must be equal byte for byte.
+   the warnings and errors libpng raised, must be equal byte for byte, up to the first error that
+   only one side can reach ("Skipped chunks" below).
 
    Input, front to back:
 
@@ -19,9 +20,23 @@
    png_create_read_struct_2 and its own allocator, the info, row and end callbacks of the PLAN, and
    the instructions, each FEED a png_process_data call on a copy of its piece (pngpread.c:49-62).
    The oracle is given the same bytes (Png.Ffi.Unit.PushVm.trace): the program decoded by
-   decodeProgram and run by Png.Oracle.Vm.run on real zlib (Png.Ffi.Zlib.real). Both sides drop a
-   warning when its text starts with the name of a chunk the oracle skips followed by `: `
-   (filterWarnings on the oracle side), then encode the remaining events in the PLAN's format.
+   decodeProgram and run by Png.Oracle.Vm.run on real zlib (Png.Ffi.Zlib.real). Both sides write
+   the events in the PLAN's format.
+
+   Skipped chunks: the oracle reads 19 ancillary chunks and checks their CRC, but not their content
+   (vm_skipped_chunks, vm.h).
+
+   - Warnings about them are in neither trace. libpng's side drops what is raised while libpng is
+     processing one of them, the oracle's (filterWarnings) what starts with the name of one and
+     `: `.
+   - An error is *unmodelled* when only one side can reach it for that reason: an error of libpng's
+     over the content of such a chunk, or the oracle's `duplicate` for a chunk libpng has complained
+     about before and so may not have counted (vm_unmodelled, vm.h). When the next event of one side
+     is an unmodelled error and the other's is not the same, or there is none, the comparison ends
+     there without a finding: what came before it has been compared, and what follows is outside
+     the oracle's model. If the two are the same, the comparison goes on.
+   - All other errors are compared: `CRC error`, and what png_handle_chunk checks before it calls a
+     handler, such as `out of place`.
 
    The preconditions of png_process_data, and how vm_run meets them:
 
@@ -146,11 +161,35 @@ static void show_trace_result(const char *label, const uint8_t *trace, size_t le
     }
 }
 
-/* Whether the traces are the same; if not, prints where they first differ and returns the words
-   of the finding. The traces are read event by event, so that the finding names the kind of the
-   first event that differs. */
+/* Whether the event of libpng's trace at `pos` is an unmodelled error. */
+static int libpng_unmodelled(const vm_unmodelled *unmodelled, size_t pos)
+{
+    for (size_t i = 0; i < unmodelled->errors_len; i++)
+        if (unmodelled->errors[i] == pos)
+            return 1;
+    return 0;
+}
+
+/* Whether the oracle's event, of `size` bytes, is an unmodelled error: `NAME: duplicate`, where
+   libpng may not have counted an earlier chunk NAME. */
+static int oracle_unmodelled(const vm_unmodelled *unmodelled, const uint8_t *event, size_t size)
+{
+    static const char duplicate[] = ": duplicate";
+    const size_t n = sizeof duplicate - 1;
+
+    if (size != 3 + 4 + n || event[0] != 5 || memcmp(event + 3 + 4, duplicate, n) != 0)
+        return 0;
+    for (int i = 0; i < VM_SKIPPED_CHUNKS; i++)
+        if (memcmp(event + 3, vm_skipped_chunks[i], 4) == 0)
+            return unmodelled->uncounted >> i & 1;
+    return 0;
+}
+
+/* NULL if the traces are the same, up to an unmodelled error if there is one; if not, prints where
+   they first differ and returns the words of the finding. The traces are read event by event, so
+   that the finding names the kind of the first event that differs. */
 static const char *first_difference(const uint8_t *lib, size_t lib_len, const uint8_t *orc,
-                                    size_t orc_len)
+                                    size_t orc_len, const vm_unmodelled *unmodelled)
 {
     size_t a = 0, b = 0, index = 0;
 
@@ -160,6 +199,9 @@ static const char *first_difference(const uint8_t *lib, size_t lib_len, const ui
         if (a == lib_len && b == orc_len)
             return NULL;
         if (a == lib_len || b == orc_len) {
+            if (a < lib_len ? libpng_unmodelled(unmodelled, a)
+                            : oracle_unmodelled(unmodelled, orc + b, event_size(orc, orc_len, b)))
+                return NULL;
             fprintf(stderr, "push-vm: event %zu is the first of one trace only\n", index);
             show_trace_result("libpng's result", lib, lib_len, a);
             show_trace_result("the oracle's result", orc, orc_len, b);
@@ -177,6 +219,8 @@ static const char *first_difference(const uint8_t *lib, size_t lib_len, const ui
             unit_fail("push-vm: a trace is not a sequence of events");
         }
         if (la != lb || memcmp(lib + a, orc + b, la) != 0) {
+            if (libpng_unmodelled(unmodelled, a) || oracle_unmodelled(unmodelled, orc + b, lb))
+                return NULL;
             fprintf(stderr, "push-vm: the traces first differ in event %zu, libpng's at byte %zu "
                     "of %zu, the oracle's at byte %zu of %zu\n", index, a, lib_len, b, orc_len);
             unit_show("libpng's event", lib + a, la);
@@ -193,6 +237,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     const uint8_t *prog, *stream;
     size_t n, stream_size, trace_len;
     uint8_t *trace;
+    vm_unmodelled unmodelled;
     lean_object *oracle;
     const char *what;
 
@@ -207,21 +252,23 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (libpng_app_skip(stream, stream_size))
         return 0;
 
-    if (vm_run(prog, n, stream, stream_size, &trace, &trace_len) != VM_OK)
+    if (vm_run(prog, n, stream, stream_size, &trace, &trace_len, &unmodelled) != VM_OK)
         return 0;
     if (unit_dump("AFE_FUZZ_DUMP", trace, trace_len)) {
+        free(unmodelled.errors);
         free(trace);
         return 0;
     }
 
     oracle = png_push_vm_lean_trace(unit_bytes(prog, n), unit_bytes(stream, stream_size));
-    what = first_difference(trace, trace_len, unit_data(oracle), unit_size(oracle));
+    what = first_difference(trace, trace_len, unit_data(oracle), unit_size(oracle), &unmodelled);
     if (what != NULL) {
         unit_show("program", prog, n);
         fprintf(stderr, "datastream: %zu bytes\n", stream_size);
         unit_fail(what);
     }
     lean_dec(oracle);
+    free(unmodelled.errors);
     free(trace);
     return 0;
 }

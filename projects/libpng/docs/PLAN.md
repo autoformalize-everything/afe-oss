@@ -289,13 +289,29 @@ one byte `n`, then `n` bytes of program, then the datastream.
 A row's bytes are the first `ROWBYTES(pixel_depth, w)` bytes of the row buffer, `w` being `iwidth`, or `iwidth * png_pass_inc[pass]` after
 interlace expansion (`pass < 6`). The palette and tRNS bytes of a finish event are as in the canonical encoding.
 
-**Normalisation.** libpng and the oracle both drop, before comparing, the *warning* events whose text starts with the name of a
-known chunk the oracle does not interpret, then `: `. The oracle mirrors IHDR, PLTE, IDAT, IEND, tRNS and bKGD; the 19 others
-with a handler (cHRM, cICP, cLLI, eXIf, gAMA, hIST, iCCP, iTXt, mDCV, oFFs, pCAL, pHYs, sBIT, sCAL, sPLT, sRGB, tEXt, tIME,
-zTXt) are skipped by `handleSkipped`, which reads, checks the CRC of and drops them. acTL, fcTL and fdAT have no handler
-(`pngrutil.c:2980-2982`), so `png_handle_chunk` gives them to `png_handle_unknown` (`pngrutil.c:3132-3136`) as it does unknown
-chunks, and so does the oracle (`handleUnknown`). If a handler of one of the 19 can raise an *error*, or an event the outcome
-contains, `push-vm` will show it; then that chunk's check is mirrored.
+**Normalisation.** The traces do not contain the *warnings* about a known chunk the oracle does not interpret. libpng's side
+drops every warning raised while libpng is processing such a chunk, whatever its text (`sPLT chunk has bad length`,
+`pngrutil.c:1635`, does not begin with `sPLT: `); the oracle's side drops those whose text starts with the chunk's name, then
+`: `, as all of the oracle's do. A warning raised between two `FEED`s is about no chunk and stays. The oracle mirrors IHDR,
+PLTE, IDAT, IEND, tRNS and bKGD; the 19 others with a handler (cHRM, cICP, cLLI, eXIf, gAMA, hIST, iCCP, iTXt, mDCV, oFFs, pCAL,
+pHYs, sBIT, sCAL, sPLT, sRGB, tEXt, tIME, zTXt) are skipped by `handleSkipped`, which reads, checks the CRC of and drops them.
+acTL, fcTL and fdAT have no handler (`pngrutil.c:2980-2982`), so `png_handle_chunk` gives them to `png_handle_unknown`
+(`pngrutil.c:3132-3136`) as it does unknown chunks, and so does the oracle (`handleUnknown`).
+
+An *error* is *unmodelled* if it is raised while one of the 19 is processed and only one side can reach it, because the oracle
+does not model the chunk's content. There are two kinds. libpng's handler, or a `png_set_*` function it calls, rejects the
+content: with `SETBENIGN 0` that is an error, and the oracle goes on. And libpng does not count a chunk it rejected as seen
+(`pngrutil.c:3219-3223`), the oracle does: once libpng has complained about the content of a chunk that may occur only once, a
+later `duplicate` of the oracle's is unmodelled. When the next event of one side is an unmodelled error and the other side's is
+not the same, or there is none, the comparison ends there without a finding; if they are the same it goes on. All other errors
+are compared, in these chunks too: `CRC error`, and what `png_handle_chunk` checks before it calls the handler (`missing IHDR`,
+`out of place`, `duplicate` of libpng's, `too short`, `too long`, `length exceeds libpng limit`; `pngrutil.c:3142-3193`). The
+handler of iCCP has a `too short` of its own (`pngrutil.c:1360-1365`), which is unmodelled.
+
+One effect of these chunks is outside this rule. The handler of iCCP checks the CRC while it still owns the zlib stream
+(`pngrutil.c:1466`). If that is an error (`SETCRC`) and `RESUME` then takes libpng past the chunk, the stream still has its
+owner, and the next IDAT warns `IDAT: iCCP using zstream` (`pngrutil.c:428-440`). `handleSkipped` never owns the stream, so
+`push-vm` reports the difference.
 
 ## 8. The fuzzing layer
 

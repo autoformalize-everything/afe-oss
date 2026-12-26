@@ -40,13 +40,16 @@ can choose and what libpng does differently for it:
                             middle of the stream, including a setting warning after tEXt
   limits-, chunkcache-, chunkmalloc-, benign-    one setting each
   error-, resume-           an error ends the run; RESUME goes on feeding libpng after it
-  palette-, compressed-, skipped-, iend-, filters-    the end event with a palette and tRNS; a block
-                            of fixed Huffman codes with matches; chunks whose warnings the
-                            comparison drops; data after IEND; the five filter types
+  palette-, compressed-, iend-, filters-    the end event with a palette and tRNS; a block of fixed
+                            Huffman codes with matches; data after IEND; the five filter types
+  skipped-                  the 19 chunks whose content the oracle does not model (docs/PLAN.md,
+                            "Normalisation"): warnings the comparison drops, errors at which it
+                            ends, and errors and warnings in or next to such a chunk that it compares
 """
 
 from __future__ import annotations
 
+import base64
 import re
 import struct
 import sys
@@ -455,6 +458,60 @@ def seeds() -> dict[str, bytes]:
                          bad_crc(b"tEXt", b"Title\0x"), chunk(b"cHRM", bytes(32)),
                          chunk(b"IDAT", z2), iend())
     add("skipped-chunks", program(feedall()), skipped)
+    # What the comparison does with the skipped chunks. First three inputs the fuzzer found when it
+    # dropped libpng's warnings by their prefix and compared all errors: an error of zlib's in a zTXt
+    # with benign errors off, and two sPLT whose warning has no prefix (pngrutil.c:1635).
+    out["skipped-found-ztxt-error"] = base64.b64decode(
+        "SQQEBAEFAAEFAAEFAAEFAAENAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAEFAAUABQABAQEF"
+        "AQAABQEFAAEFAACJUE5HDQoaCgAAAA1JSERSAAAACAAAAAUIAAAAAF368okAAAA0elRYdElENgAAAAAAAAAB"
+        "CwsLCwsLCwsLCwsLCwsLCwsLCwslCwsLCwsLCwsLCwv4AAAAAElEQVQwrwYeAAAABUlEQVR4AQEGAGoKWBMA"
+        "AAAASURBVDWvBh4AAAAESURBVPn/ABCyYpqjAAAACElEQVQgADBAAXYAoQKmgMwAAAALCwtbQFBgcICQoAJQ"
+        "YHCAkKBQ8gFG")
+    out["skipped-found-splt-length"] = base64.b64decode(
+        "BQQEBAIAiVBORw0KGgoAAAANSUhEUgAAAL8AAAACCAAAAABX3VL4AAAADHNQTFQ6IAAAQQwMDAwMDAwMCAAA"
+        "AABX3XRlIAUEZGF0")
+    out["skipped-found-splt-last"] = base64.b64decode(
+        "BQQEBAIAiVBORw0KGgoAAAANSUhEUgAAAL8AAAACCAAAAABX3VL4AAAAHHNQTFQAAAC/AAAAAggAAAAAV91S"
+        "+AAAABxpVFh0AAAAAAAAAAAAAARnQU1B/96wjwv8AAAw8AT///8=")
+    idat = chunk(b"IDAT", z2)
+    head = ihdr(2, 2, 8, 0)
+    bad_gamma, gamma = chunk(b"gAMA", be32(0x80000000)), chunk(b"gAMA", be32(45455))
+    # A warning of a png_set_ function (pngset.c:1170), dropped; and one of SETCRC's in the middle of
+    # a tEXt, which is about no chunk and is compared.
+    add("skipped-set-warning", program(feedall()),
+        datastream(head, chunk(b"tIME", bytes(7)), idat, iend()))
+    text = datastream(head, chunk(b"tEXt", b"Title\0one"), idat, iend())
+    add("skipped-setcrc-inside", program(feed(8 + 25 + 8 + 3), setcrc(CRC_WARN_DISCARD, CRC_DEFAULT),
+                                         feedall()), text)
+    # A warning about a tRNS right after a tEXt: the oracle models tRNS, so it is compared.
+    add("skipped-then-trns-warning", program(feedall()),
+        datastream(head, chunk(b"tEXt", b"Title\0one"), chunk(b"tRNS", bytes(3)), idat, iend()))
+    # Unmodelled errors: the handler of gAMA rejects the value (pngrutil.c:1123-1127), with RESUME
+    # after it; the handler of iCCP finds 40 bytes `too short` (pngrutil.c:1360-1365); and, with
+    # benign errors on for the first gAMA only, the second is a duplicate for the oracle alone.
+    add("skipped-error-resume", program(resume(), setbenign(False), feed(60), feedall()),
+        datastream(head, bad_gamma, idat, iend()))
+    add("skipped-iccp-handler-short", program(setbenign(False), feedall()),
+        datastream(head, chunk(b"iCCP", b"name\0\0" + bytes(34)), idat, iend()))
+    add("skipped-oracle-duplicate", program(feed(8 + 25 + 16), setbenign(False), feedall()),
+        datastream(head, bad_gamma, gamma, idat, iend()))
+    # Errors in a skipped chunk that both sides raise: what png_handle_chunk checks
+    # (pngrutil.c:3142-3193), and the CRC, after which RESUME goes on.
+    add("skipped-iccp-table-short", program(setbenign(False), feedall()),
+        datastream(head, chunk(b"iCCP", b"name\0\0"), idat, iend()))
+    add("skipped-both-duplicate", program(setbenign(False), feedall()),
+        datastream(head, gamma, gamma, idat, iend()))
+    add("skipped-out-of-place", program(setbenign(False), feedall()),
+        datastream(head, idat, gamma, iend()))
+    add("skipped-crc-error", program(resume(), setcrc(CRC_DEFAULT, CRC_ERROR_QUIT), feed(60),
+                                     feedall()),
+        datastream(head, bad_crc(b"tEXt", b"Title\0one"), idat, iend()))
+    # Errors that are not about the skipped chunk whose name libpng holds: the length of the header
+    # after a tEXt (pngrutil.c:45-46), and an IDAT that ends too soon before one (pngpread.c:425).
+    add("skipped-then-bad-length", program(feedall()),
+        datastream(head, chunk(b"tEXt", b"Title\0one"), be32(0x80000000) + b"IDAT"))
+    add("skipped-after-short-idat", program(feedall()),
+        datastream(head, chunk(b"IDAT", z2[:5]), chunk(b"tEXt", b"Title\0one"), iend()))
     trailing = datastream(ihdr(2, 2, 8, 0), chunk(b"IDAT", z2), iend(), b"trailing garbage",
                           chunk(b"IEND"))
     add("iend-trailing", program(feed(90), feed(5), feedall()), trailing)

@@ -1,8 +1,12 @@
 function = "BZ2_bzDecompress"
 level = "L0"
-theorems = []
+stack = 16
+theorems = ["Bzip2.Bridge.Fn.BZ2_bzDecompress.BZ2_bzDecompress_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "The stack theorem assumes StackRoom E m 16 on every input and fuel.",
+  "The stack theorem assumes Env.CallsFit for unRLE_obuf_to_output_SMALL (0), unRLE_obuf_to_output_FAST (0), BZ2_decompress (16), and fprintf (0).",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:808-858: 25 blocks, bridge/fn/BZ2_bzDecompress/Lifted.lean."
+blocked = "L1 needs a terminating no-UB proof for the parse/output loop and parameter-error branches (bzlib.c:812-853). The parser contract must first preserve calculatedCombinedCRC across each of its result cases; the current Rep/Result does not establish that field. L4 also lacks an Oracle-to-Spec theorem for one call of Stream.Decompress.step."
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:808-858: 25 blocks, bridge/fn/BZ2_bzDecompress/Lifted.lean. Stack.lean proves the wrapper uses at most 16 bytes of semantic stack on every input and restores the prior live stack objects on return. Its own blocks allocate nothing; BZ2_decompress has a 16-byte bound (bzlib.c:842) and the output and fprintf callees have zero-byte bounds (bzlib.c:821-829, 845). Functional and termination proofs remain open."

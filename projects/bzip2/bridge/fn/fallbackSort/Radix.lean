@@ -1,7 +1,7 @@
 import fn.fallbackSort.Mem
 
 /-!
-# `fallbackSort`: the initial radix sort (`blocksort.c:230-233`)
+# `fallbackSort`: the initial radix sort (`blocksort.c:231-234`)
 
 One lemma per loop, from its head to the head of the next loop, by induction on the iterations
 left. Each gives the number of blocks it runs and the words of `ftab` and `ftabCopy` it leaves.
@@ -16,7 +16,7 @@ open fallbackQSort3 (arr upd arr_size run_gep_arr run_load_arr run_store_arr toI
 section
 variable {E : Env} {m : Mem} {fp ep hp : Ptr} {nb v : BitVec 32}
 
-/-- **`for (i = 0; i < 257; i++) ftab[i] = 0;`** (`blocksort.c:230`): from `bb31` with
+/-- **`for (i = 0; i < 257; i++) ftab[i] = 0;`** (`blocksort.c:231`): from `bb31` with
 `ftab[0 .. i - 1]` zero, `2 * (257 - i) + 1` blocks reach `bb39` with all of `ftab` zero. -/
 theorem loop_zero (C : Nat → Option Nat) :
     ∀ (n i : Nat) (F : Nat → Option Nat), 257 - i = n → i ≤ 257 → (∀ j < i, F j = some 0) →
@@ -57,7 +57,7 @@ theorem loop_zero (C : Nat → Option Nat) :
       · exact hF j (by omega)) fuel
 
 /-- The number of `j < i` whose block byte is `c`: `ftab[c]` after `i` iterations of
-`blocksort.c:231`. -/
+`blocksort.c:232`. -/
 def cnt (blk : Nat → BitVec 8) : Nat → Nat → Nat
   | 0, _ => 0
   | i + 1, c => cnt blk i c + if (blk i).toNat = c then 1 else 0
@@ -84,7 +84,7 @@ theorem toInt_setWidth8 (b : BitVec 8) : (b.setWidth 64).toInt = b.toNat := by
 
 /-- What the radix sort needs of the block: `eclass` is the start of a live object `oe` of the
 caller's memory, whose bytes `0 .. N - 1` are the defined bytes `blk j` (`eclass8`,
-`blocksort.c:194-196`). -/
+`blocksort.c:192-196`). -/
 structure Blk (m : Mem) (be : Nat) (oe : Obj) (N : Nat) (blk : Nat → BitVec 8) : Prop where
   e_obj : m[be]? = some oe
   e_live : oe.live = true
@@ -95,7 +95,7 @@ theorem Blk.lt {m : Mem} {be : Nat} {oe : Obj} {N : Nat} {blk : Nat → BitVec 8
     (h : Blk m be oe N blk) : be < m.size :=
   (Array.getElem?_eq_some_iff.1 h.e_obj).1
 
-/-- **`for (i = 0; i < nblock; i++) ftab[eclass8[i]]++;`** (`blocksort.c:231`): from `bb39`
+/-- **`for (i = 0; i < nblock; i++) ftab[eclass8[i]]++;`** (`blocksort.c:232`): from `bb39`
 with `ftab[c] = cnt blk i c`, `2 * (N - i) + 1` blocks reach `bb52` with `ftab[c]` the number of
 bytes `c` in the block. -/
 theorem loop_count {be : Nat} {oe : Obj} {N : Nat} {blk : Nat → BitVec 8} (hb : Blk m be oe N blk)
@@ -172,7 +172,7 @@ theorem run_sub_one32 (a : Nat) (M : Mem) (h1 : 1 ≤ a) (h : a < 2 ^ 31) :
     omega
   rw [run_sub_nsw (by rw [ho]; simp), e]
 
-/-- **`for (i = 0; i < 256; i++) ftabCopy[i] = ftab[i];`** (`blocksort.c:232`): from `bb52` with
+/-- **`for (i = 0; i < 256; i++) ftabCopy[i] = ftab[i];`** (`blocksort.c:233`): from `bb52` with
 `ftab` holding `g` and `ftabCopy[0 .. i - 1]` copied, `2 * (256 - i) + 1` blocks reach `bb63` with
 `ftabCopy` holding `g`. -/
 theorem loop_copy (g : Nat → Nat) (hg : ∀ c, g c < 2 ^ 32) :
@@ -216,7 +216,7 @@ theorem loop_copy (g : Nat → Nat) (hg : ∀ c, g c < 2 ^ 32) :
     · subst e; simp only [↓reduceIte, fallbackQSort3.toNat_ofNat32 _ (hg j)]
     · simp only [e, ↓reduceIte]; exact hC j (by omega)
 
-/-- The running sums `g 0 + ... + g c`: `ftab[c]` after `blocksort.c:233`. -/
+/-- The running sums `g 0 + ... + g c`: `ftab[c]` after `blocksort.c:234`. -/
 def cum (g : Nat → Nat) : Nat → Nat
   | 0 => g 0
   | c + 1 => cum g c + g (c + 1)
@@ -272,7 +272,7 @@ theorem cum_mono (g : Nat → Nat) {a b : Nat} (h : a ≤ b) : cum g a ≤ cum g
     · obtain rfl : a = b + 1 := by omega
       exact le_refl _
 
-/-- **`for (i = 1; i < 257; i++) ftab[i] += ftab[i-1];`** (`blocksort.c:233`): from `bb63` with
+/-- **`for (i = 1; i < 257; i++) ftab[i] += ftab[i-1];`** (`blocksort.c:234`): from `bb63` with
 `ftab[0 .. i - 1]` the running sums of `g` and `ftab[i .. 256]` still `g`, `2 * (257 - i) + 1`
 blocks reach `bb77` with `ftab` the running sums. The sums stay below `2 ^ 31` (`hg`). -/
 theorem loop_cum (g : Nat → Nat) (hg : ∀ c < 257, cum g c < 2 ^ 31) (C : Nat → Option Nat) :

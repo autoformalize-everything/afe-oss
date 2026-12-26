@@ -4,9 +4,9 @@ import fn.fallbackSort.Fill
 # `fallbackSort`: from the entry to the end of the radix sort (`blocksort.c:211-241`)
 
 `run_radix` chains the entry block (`run_bb`, `verb < 4`) and the five loops of
-`blocksort.c:230-240`. When it reaches `bb94` (`nBhtab = 2 + nblock / 32`, `blocksort.c:243`):
+`blocksort.c:231-241`. When it reaches `bb94` (`nBhtab = 2 + nblock / 32`, `blocksort.c:243`):
 * `ftab[c]` is the start of bucket `c`, `cum (cnt blk N) c - cnt blk N c`;
-* `ftabCopy[c]` is the number of bytes `c` in the block, `cnt blk N c` (`blocksort.c:232`);
+* `ftabCopy[c]` is the number of bytes `c` in the block, `cnt blk N c` (`blocksort.c:233`);
 * `fmap[pos i] = i` for each `i < N`, and `pos` is a bijection of `[0, N)` (`pos_surj`), so
   `fmap[0 .. N - 1]` is a permutation of `0 .. N - 1` (`fmap_perm`);
 * no byte of `fmap` past word `N - 1` changed, and nothing else in the caller's memory did.
@@ -48,7 +48,7 @@ theorem fmap_perm (blk : Nat → BitVec 8) {N : Nat} {fb : Array Byte}
   obtain ⟨i, hi, rfl⟩ := pos_surj blk hk
   exact ⟨i, hi, hw i hi⟩
 
-/-- The entry block and `bb30`: to the head of `blocksort.c:230` with `i = 0`. -/
+/-- The entry block and `bb30`: to the head of `blocksort.c:231` with `i = 0`. -/
 theorem run_entry (E : Env) (m : Mem) {fp ep hp : Ptr} {nb v : BitVec 32}
     (hs : StackRoom E m 2912) (hv : v.toInt < 4) (fuel : Nat) :
     (Step.run (step E) (fuel + 2) (.bb fp ep hp nb v)).run m =

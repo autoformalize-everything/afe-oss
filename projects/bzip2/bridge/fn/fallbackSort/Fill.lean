@@ -2,7 +2,7 @@ import fn.fallbackSort.Radix
 import fn.fallbackSimpleSort.Words
 
 /-!
-# `fallbackSort`: the placement of the radix sort (`blocksort.c:235-240`)
+# `fallbackSort`: the placement of the radix sort (`blocksort.c:236-241`)
 
 ```c
 for (i = 0; i < nblock; i++) {
@@ -161,7 +161,7 @@ theorem toInt_sext_setWidth8 (b : BitVec 8) : ((b.setWidth 32).signExtend 64).to
 section
 variable {E : Env} {m : Mem} {fp ep hp : Ptr} {v : BitVec 32}
 
-/-- **The placement** (`blocksort.c:235-240`): from `bb77` with `ftab[c]` the running sums less
+/-- **The placement** (`blocksort.c:236-241`): from `bb77` with `ftab[c]` the running sums less
 the bytes `c` already placed, and `fmap[pos j] = j` for each `j < i`, `2 * (N - i) + 1` blocks
 reach `bb94` with `ftab[c]` the start of bucket `c` and `fmap[pos j] = j` for each `j < N`. No
 byte of `fmap` past word `N - 1` changes. -/

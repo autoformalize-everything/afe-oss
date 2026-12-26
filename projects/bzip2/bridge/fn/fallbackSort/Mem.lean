@@ -89,8 +89,8 @@ theorem arr_congr_fs_C {E : Env} {m : Mem} (F C C' : Nat â†’ Option Nat) (h : âˆ
     fs E m F C = fs E m F C' := by
   unfold fs; rw [arr_congr _ _ C C' h]
 
-/-- **The entry block** (`blocksort.c:211-229`) with `verb < 4`: the two `alloca`s of `ftab` and
-`ftabCopy`, no progress message (`blocksort.c:228-229`), and the jump to `bb30`. -/
+/-- **The entry block** (`blocksort.c:211-230`) with `verb < 4`: the two `alloca`s of `ftab` and
+`ftabCopy`, no progress message (`blocksort.c:229-230`), and the jump to `bb30`. -/
 theorem run_bb (E : Env) (m : Mem) (fp ep hp : Ptr) (nb v : BitVec 32)
     (hs : StackRoom E m 2912) (hv : v.toInt < 4) :
     (bb E fp ep hp nb v).run m =

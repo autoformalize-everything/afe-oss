@@ -10,10 +10,27 @@ preconditions = [
 uses = []
 terminates = false
 blocked = """
-L1 still needs invariants for the radix counts and bucket headers, the doubling loop, and reconstruction (blocksort.c:224-328), to show that every access is in bounds and the function returns. At blocksort.c:297 it also needs a callable specification for fallbackQSort3: that function's L1 proof is about its lifted run with an input-dependent existential fuel bound, but it has no Spec.lean or entry_spec, so it cannot yet discharge a general E.call hypothesis. No toolchain feature is known to be missing.
+L1 needs the rest of the run after bb94 (blocksort.c:243-328). No toolchain feature is known to be missing; the proofs below are.
+
+Done (fn/fallbackSort/Phase1.lean, run_radix): with verb < 4, from the entry to bb94 the run is exact. It covers the five loops of blocksort.c:231-241, with fmap[0 .. nblock - 1] then a permutation of 0 .. nblock - 1 (fmap_perm). The callee fallbackQSort3 now has a Spec and entry_spec (fn/fallbackQSort3/Spec.lean, uniform fuel bound), whose postcondition (Win, Out, memory left exactly) is what blocksort.c:297-304 needs.
+
+Missing:
+(1) bhtab (blocksort.c:243-257). The zeroing loop clears words 0 .. nBhtab - 1 = 1 + nblock / 32. When nblock % 32 != 0, the sentinel loop's SET_BH/CLEAR_BH of bits up to nblock + 63 also ORs into word nBhtab, which nothing wrote. That is not UB in the semantics: or/and keep per-bit definedness (Bzip2/Bridge/Semantics.lean:307-314), and the scans only test defined bits. But icmp needs fully defined operands (Semantics.lean:340-342), so bhtab must be modelled bit by bit with definedness. The whole-word compares WORD_BH(k) == 0xffffffff / == 0 (blocksort.c:281, 288) must be shown to happen only at words <= nblock / 32 + 1.
+(2) The doubling loop (blocksort.c:260-313). Its invariants: H <= nblock at the head (H *= 2 with break on H > nblock; at most log2(nblock) + 1 rounds). Every eclass word below nblock is defined and below nblock after the first eclass loop (blocksort.c:267-271); this needs fmap_perm for k = fmap[i] - H (+ nblock), a bijection. Bits >= nblock of bhtab are never changed by the SET_BH(i), i <= r < nblock, of blocksort.c:300-303. The bucket scan (blocksort.c:276-292) terminates and r strictly increases, using the sentinels at nblock (set) and nblock + 1 (clear). At each call of fallbackQSort3 its Spec's preconditions hold with N = nblock and 0 <= l < r < nblock < 2^30 (nblock < 900000 in the library, bzlib.c:160, 194), and fmap keeps values below nblock (Win). The 4-byte eclass stores must also be reconciled with the byte view eclass8 read at blocksort.c:232, 237 and written at :326.
+(3) Reconstruction (blocksort.c:323-328). The invariant is that ftabCopy[j ..] sums to nblock - i (ftabCopy holds the byte counts, run_radix), so j < 256 at every load and AssertH (j < 256, 1005) holds; BZ2_bz__AssertH__fail is never called.
+(4) Then fallbackSort_safe on lifted with Spec E (E.call "fallbackQSort3") as the callee hypothesis, verb < 4, and an Example.lean.
 """
 notes = """
 Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:211-329: 62 blocks, bridge/fn/fallbackSort/Lifted.lean.
-Stack.lean proves fallbackSort_stack for the whole lifted entry: with 2912 bytes free and the stated call bounds, no run stops with Stop.stack, and any run that returns restores the caller's live stack and total stack use. This holds for every input and fuel; it does not show absence of other undefined behaviour or termination, so the level remains L0. The proof composes a 2080-byte entry allocation with an 832-byte post-entry call bound across all 62 blocks.
-The next attempt can use this bound in an L1 safety proof and should establish a callable fallbackQSort3 contract with a uniform fuel bound before proving the call at blocksort.c:297.
+
+Stack.lean proves fallbackSort_stack for the whole lifted entry: with 2912 bytes free and the stated call bounds, no run stops with Stop.stack, and any run that returns restores the caller's live stack and total stack use. This holds for every input and fuel. It does not show that there is no other undefined behaviour, nor that the function returns, so the level stays L0.
+
+Partial results toward L1. They are proved but not listed in theorems, because they are about Step.run of step from a label, not yet about lifted or entry:
+- Mem.lean: the memory of a run, fs E m F C (ftab and ftabCopy as word arrays, reusing fn/fallbackQSort3/Mem.lean's arr lemmas), and run_bb, the entry block for verb < 4.
+- Radix.lean: loop_zero, loop_count, loop_copy and loop_cum (blocksort.c:231-234), each from its loop head to the next, with its exact block count. cnt blk i c counts the bytes c among the first i, and cum is the running sum (cum_cnt_le, cum_cnt_255). Blk m be oe N blk says what the block must be: eclass's bytes 0 .. N - 1 are the defined bytes blk j.
+- Fill.lean: loop_fill (blocksort.c:236-241). Index i goes to pos blk N i, which is below N (pos_lt) and injective (pos_ne); ftab ends holding the bucket starts. FObj says what fmap must be.
+- Phase1.lean: run_radix, from the entry to bb94 in radixBlocks N blocks, and pos_surj / fmap_perm (fmap[0 .. N - 1] is a permutation of 0 .. N - 1).
+
+Follow-ups, outside this task's files:
+(1) Shared library: Mem.lean's fs lemmas, like fallbackQSort3's stk lemmas, duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean; they belong in bridge/Bzip2/Bridge/Proofs/. The same goes for the byte load of a defined byte (l1 in loop_count and loop_fill) and run_sub_one32.
 """

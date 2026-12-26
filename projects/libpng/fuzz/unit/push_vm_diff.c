@@ -30,13 +30,14 @@
      processing one of them, the oracle's (filterWarnings) what starts with the name of one and
      `: `.
    - An error is *unmodelled* when only one side can reach it for that reason: an error of libpng's
-     over the content of such a chunk, or the oracle's `duplicate` for a chunk libpng has complained
+     over the content of such a chunk, libpng's `iCCP: duplicate` after an iCCP it counted in spite
+     of its CRC (pngrutil.c:1466), or the oracle's `duplicate` for a chunk libpng has complained
      about before and so may not have counted (vm_unmodelled, vm.h). When the next event of one side
      is an unmodelled error and the other's is not the same, or there is none, the comparison ends
      there without a finding: what came before it has been compared, and what follows is outside
      the oracle's model. If the two are the same, the comparison goes on.
    - All other errors are compared: `CRC error`, and what png_handle_chunk checks before it calls a
-     handler, such as `out of place`.
+     handler, such as `out of place` (but for that `iCCP: duplicate`).
 
    The preconditions of png_process_data, and how vm_run meets them:
 

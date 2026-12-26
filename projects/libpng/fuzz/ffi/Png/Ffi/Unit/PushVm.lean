@@ -28,8 +28,10 @@ harness compares them. This module is what the C harness calls for the oracle's 
 
 Errors are all in the trace. The oracle does not check the content of the skipped chunks, so
 libpng can raise an error the oracle does not, and the oracle a `duplicate` for a chunk libpng has
-not counted (`Png.Oracle.Dispatch`, "The handlers that are `handleSkipped`"). The harness ends the
-comparison without a finding at such an error (`vm_unmodelled`, `fuzz/vm/vm.h`).
+not counted (`Png.Oracle.Dispatch`, "The handlers that are `handleSkipped`"). libpng can also raise
+`iCCP: duplicate` where the oracle does not: it counts an iCCP with a good profile and a CRC error
+that only warns (`pngrutil.c:1466`). The harness ends the comparison without a finding at such an
+error (`vm_unmodelled`, `fuzz/vm/vm.h`).
 
 ## Choices
 

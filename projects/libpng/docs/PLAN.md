@@ -299,19 +299,27 @@ acTL, fcTL and fdAT have no handler (`pngrutil.c:2980-2982`), so `png_handle_chu
 (`pngrutil.c:3132-3136`) as it does unknown chunks, and so does the oracle (`handleUnknown`).
 
 An *error* is *unmodelled* if it is raised while one of the 19 is processed and only one side can reach it, because the oracle
-does not model the chunk's content. There are two kinds. libpng's handler, or a `png_set_*` function it calls, rejects the
-content: with `SETBENIGN 0` that is an error, and the oracle goes on. And libpng does not count a chunk it rejected as seen
+does not model the chunk's content. There are three kinds. libpng's handler, or a `png_set_*` function it calls, rejects the
+content: with `SETBENIGN 0` that is an error, and the oracle goes on. libpng does not count a chunk it rejected as seen
 (`pngrutil.c:3219-3223`), the oracle does: once libpng has complained about the content of a chunk that may occur only once, a
-later `duplicate` of the oracle's is unmodelled. When the next event of one side is an unmodelled error and the other side's is
-not the same, or there is none, the comparison ends there without a finding; if they are the same it goes on. All other errors
-are compared, in these chunks too: `CRC error`, and what `png_handle_chunk` checks before it calls the handler (`missing IHDR`,
-`out of place`, `duplicate` of libpng's, `too short`, `too long`, `length exceeds libpng limit`; `pngrutil.c:3142-3193`). The
-handler of iCCP has a `too short` of its own (`pngrutil.c:1360-1365`), which is unmodelled.
+later `duplicate` of the oracle's is unmodelled. And libpng counts one chunk that the oracle does not: the handler of iCCP
+ignores the result of its CRC check on a profile it has accepted (`pngrutil.c:1466`), so a wrong CRC that only warns leaves the
+chunk seen, where `handleSkipped` gives `error`; after that, `iCCP: duplicate` of libpng's is unmodelled. When the next event of
+one side is an unmodelled error and the other side's is not the same, or there is none, the comparison ends there without a
+finding; if they are the same it goes on. All other errors are compared, in these chunks too: `CRC error`, and what
+`png_handle_chunk` checks before it calls the handler (`missing IHDR`, `out of place`, `duplicate` of libpng's but for that of
+iCCP above, `too short`, `too long`, `length exceeds libpng limit`; `pngrutil.c:3142-3193`). The handler of iCCP has a
+`too short` of its own (`pngrutil.c:1360-1365`), which is unmodelled.
 
-One effect of these chunks is outside this rule. The handler of iCCP checks the CRC while it still owns the zlib stream
-(`pngrutil.c:1466`). If that is an error (`SETCRC`) and `RESUME` then takes libpng past the chunk, the stream still has its
-owner, and the next IDAT warns `IDAT: iCCP using zstream` (`pngrutil.c:428-440`). `handleSkipped` never owns the stream, so
-`push-vm` reports the difference.
+Some effects of these chunks are outside this rule, by way of the zlib stream: iCCP, zTXt and iTXt claim it
+(`png_inflate_claim`, `pngrutil.c:426`; called at `pngrutil.c:1383` and, through `png_decompress_chunk`, at `pngrutil.c:711`),
+and `handleSkipped` never does. `push-vm` reports these differences, which need `RESUME` to take libpng past an error:
+
+- The handler of iCCP checks the CRC while it still owns the stream (`pngrutil.c:1466`). If that is an error (`SETCRC`), the
+  stream keeps its owner, and the next IDAT warns `IDAT: iCCP using zstream` (`pngrutil.c:428-440`).
+- After `Not enough compressed data` (`pngpread.c:425`) the stream of the image data is unfinished. A compressed zTXt or iTXt
+  that follows resets it (`pngrutil.c:485`; an iCCP there is `out of place`, `pngrutil.c:3061`), so libpng reads later IDAT
+  data differently: it can warn `Extra compression data in IDAT` where the oracle has a row.
 
 ## 8. The fuzzing layer
 

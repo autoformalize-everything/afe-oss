@@ -102,6 +102,9 @@ typedef struct {
     size_t *errors;
     size_t errors_len;
     uint32_t uncounted;
+    /* libpng warned of the CRC of an iCCP while the handler held the stream: it may have counted
+       that chunk as seen, which the oracle has not (note_iccp_crc). */
+    int iccp_crc_counted;
 
     /* The live blocks of libpng's allocator. */
     vm_block *blocks;
@@ -348,8 +351,8 @@ static int skipped_chunk(const vm_state *vm, png_const_structrp png_ptr)
 
    - the CRC (pngrutil.c:342-351), which handleSkipped makes too;
    - what png_handle_chunk checks before it calls the handler (pngrutil.c:3142-3193), which
-     Png.Oracle.Dispatch.handleChunk makes too. libpng's `duplicate` is one of them: the oracle
-     counts every chunk as seen that libpng does. `too short` is also what the handler of iCCP
+     Png.Oracle.Dispatch.handleChunk makes too. libpng's `duplicate` is one of them, but for the
+     iCCP of note_iccp_crc, which the caller handles. `too short` is also what the handler of iCCP
      says of its content (pngrutil.c:1360-1365); the table's is for less than LKMin = 14 bytes
      (pngrutil.c:3033, 3061, 3163-3164);
    - `Not enough compressed data` (pngpread.c:420-425), about the IDAT before the chunk, raised
@@ -387,9 +390,24 @@ static void note_content(vm_state *vm, png_const_structrp png_ptr, int chunk)
         vm->uncounted |= (uint32_t)1 << chunk;
 }
 
+/* Notes the one place where libpng counts as seen a chunk that the oracle does not: the handler
+   of iCCP ignores the result of the CRC check it makes on a profile it accepted, while it still
+   holds the zlib stream (pngrutil.c:1466), so a CRC error that only warns leaves handled_ok, and
+   handleSkipped gives `error`. A later `iCCP: duplicate` is then libpng's alone. The handler's
+   other CRC checks (pngrutil.c:1362, 1547) come where it holds no stream. A stream that an earlier
+   iCCP left owned, after an error, can still be owned there, and the flag is then set for a chunk
+   that neither side counts. That hides nothing: unless libpng has counted a chunk that the oracle
+   has not, the oracle raises each `duplicate` libpng raises, and equal events are compared. */
+static void note_iccp_crc(vm_state *vm, png_const_structrp png_ptr, png_const_charp message)
+{
+    if (png_ptr->zowner == png_iCCP && message != NULL && strcmp(message, "iCCP: CRC error") == 0)
+        vm->iccp_crc_counted = 1;
+}
+
 /* png_error calls this (pngerror.c:38-49); it must not return, so the event is recorded and
    control goes back to the setjmp of run_program (or of png_create_png_struct, while the read
-   struct is made). An error about the content of a skipped chunk is marked as unmodelled. */
+   struct is made). An error that only libpng can reach because of the content of a skipped chunk is
+   marked as unmodelled. */
 static void vm_error(png_structp png_ptr, png_const_charp message)
 {
     vm_state *vm = png_get_error_ptr(png_ptr);
@@ -404,6 +422,9 @@ static void vm_error(png_structp png_ptr, png_const_charp message)
 
         if (chunk >= 0 && !is_mirrored(png_ptr, chunk, message)) {
             note_content(vm, png_ptr, chunk);
+            vm->errors[vm->errors_len++] = vm->trace_len;
+        } else if (chunk >= 0 && vm->iccp_crc_counted && message != NULL &&
+                   strcmp(message, "iCCP: duplicate") == 0) {
             vm->errors[vm->errors_len++] = vm->trace_len;
         }
         put_text(vm, 5, message);
@@ -421,10 +442,13 @@ static void vm_warning(png_structp png_ptr, png_const_charp message)
     if (!vm->recording)
         return;
     chunk = skipped_chunk(vm, png_ptr);
-    if (chunk < 0)
+    if (chunk < 0) {
         put_text(vm, 4, message);
-    else if (!is_mirrored(png_ptr, chunk, message))
+    } else if (!is_mirrored(png_ptr, chunk, message)) {
         note_content(vm, png_ptr, chunk);
+    } else {
+        note_iccp_crc(vm, png_ptr, message);
+    }
 }
 
 /* png_push_have_info (pngpread.c:883-888). png_get_IHDR checks the header again with the

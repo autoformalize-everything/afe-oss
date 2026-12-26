@@ -357,6 +357,20 @@ INTERLACED = bytes(lean_list("interlacedList")) if VM_LEAN.exists() else b""
 # ---------------------------------------------------------------------------------------------
 # The seeds
 
+def gray_icc_profile() -> bytes:
+    """An ICC profile that png_icc_check_length, png_icc_check_header and png_icc_check_tag_table
+    accept without a warning in a grayscale image (png.c:1593-1840): the header of 128 bytes and a
+    tag count of 0."""
+    profile = bytearray(132)
+    profile[0:4] = be32(len(profile))
+    profile[12:16] = b"mntr"
+    profile[16:20] = b"GRAY"
+    profile[20:24] = b"XYZ "
+    profile[36:40] = b"acsp"
+    profile[68:80] = be32(0x0000F6D6, 0x00010000, 0x0000D32D)  # D50
+    return bytes(profile)
+
+
 def seeds() -> dict[str, bytes]:
     """The harness inputs of fuzz/seeds/push_vm/, by name."""
     gray2 = BASE  # the 2x2 image of checks/oracle/vm.lean, which gray_image(2, 2) makes too
@@ -499,6 +513,11 @@ def seeds() -> dict[str, bytes]:
     # (pngrutil.c:3142-3193), and the CRC, after which RESUME goes on.
     add("skipped-iccp-table-short", program(setbenign(False), feedall()),
         datastream(head, chunk(b"iCCP", b"name\0\0"), idat, iend()))
+    # A wrong CRC in an iCCP with a good profile only warns, and libpng counts the chunk
+    # (pngrutil.c:1466), the oracle does not: the second is a duplicate for libpng alone.
+    iccp = b"gray\0\0" + zlib_stored(gray_icc_profile())
+    add("skipped-iccp-crc-counted", program(setbenign(False), feedall()),
+        datastream(head, bad_crc(b"iCCP", iccp), chunk(b"iCCP", iccp), idat, iend()))
     add("skipped-both-duplicate", program(setbenign(False), feedall()),
         datastream(head, gamma, gamma, idat, iend()))
     add("skipped-out-of-place", program(setbenign(False), feedall()),

@@ -71,7 +71,9 @@ typedef struct {
     /* libpng's side: the positions in the trace of the errors raised by the handler of a skipped
        chunk over its content, `errors_len` of them, ascending. Not among them are the errors the
        oracle mirrors: the CRC error and what png_handle_chunk checks before it calls the handler
-       (is_mirrored, vm.c). A buffer the caller releases with `free`. */
+       (is_mirrored, vm.c). Of the latter, one is among them: `iCCP: duplicate` after libpng has
+       warned of the CRC of an iCCP and may have counted it all the same (pngrutil.c:1466), which
+       the oracle has not. A buffer the caller releases with `free`. */
     size_t *errors;
     size_t errors_len;
     /* The oracle's side: bit i is set when libpng complained about the content of a chunk

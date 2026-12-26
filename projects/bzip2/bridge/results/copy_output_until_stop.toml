@@ -1,21 +1,35 @@
 function = "copy_output_until_stop"
-level = "L0"
+level = "L1"
 stack = 0
+terminates = true
 theorems = [
-  "Bzip2.Bridge.Fn.copy_output_until_stop.no_space_returns",
-  "Bzip2.Bridge.Fn.copy_output_until_stop.block_done_returns",
+  "Bzip2.Bridge.Fn.copy_output_until_stop.copy_output_until_stop_safe",
+  "Bzip2.Bridge.Fn.copy_output_until_stop.entry_spec",
   "Bzip2.Bridge.Fn.copy_output_until_stop.copy_output_until_stop_stack",
 ]
 oracle = ""
 preconditions = [
-  "For no_space_returns only: the EState pointer addresses a live object at an 8-byte aligned offset with its stream pointer field readable; that pointer addresses a live bz_stream object with a readable, aligned avail_out field equal to zero.",
-  "For block_done_returns only: the EState and bz_stream fields read by bb1 and bb7 are in live, aligned objects; avail_out is defined and nonzero; state_out_pos and numZ are defined, and signed state_out_pos >= numZ. No writeability is assumed because this path returns before storing.",
-  "StackRoom E m 0; the lifted function makes no alloca or call, and copy_output_until_stop_stack proves this bound for every argument and memory, including runs that stop for other reasons.",
+  "Any environment E, with no hypothesis on its calls or globals (the function has none), and any memory m with StackRoom E m 0. This is the only assumption of copy_output_until_stop_stack.",
+  "s points to byte so, a multiple of 8, of a live object with at least so + 124 bytes (the EState through state_out_pos). Its strm field (so) holds a pointer to byte zo, a multiple of 8, of a live object with at least zo + 44 bytes (the bz_stream through total_out_hi32).",
+  "avail_out (zo + 32) holds a defined A < 2^32, and state_out_pos (so + 120) and numZ (so + 116) hold defined P < 2^31 and Z < 2^31, that is, nonnegative Int32s. P may be above Z.",
+  "Everything below is assumed only when n = min (Z - P) A > 0, that is, when a byte is copied. When n = 0, zbits, next_out and total_out may hold anything and nothing need be writable.",
+  "The objects of the EState and the bz_stream are writable.",
+  "zbits (so + 80) holds a pointer to byte co of a live object with at least co + P + n bytes. The bytes copied may be undefined.",
+  "next_out (zo + 24) holds a pointer to byte oo of a live writable object with at least oo + n bytes.",
+  "total_out_lo32 (zo + 36) and total_out_hi32 (zo + 40) hold defined values: the low and high 32 bits of a natural number T.",
+  "Byte ranges, which may lie in the same objects: the EState's [so, so + 124), the stream's output fields [zo + 24, zo + 44) and the output [oo, oo + n) are pairwise disjoint, and the source [co + P, co + P + n) is disjoint from state_out_pos [so + 120, so + 124), from the stream's output fields and from the output.",
+  "Fuel: copy_output_until_stop_safe takes at least 5 * n + 4 blocks, entry_spec at least fuelBound = 5 * 2^31 + 4.",
 ]
 uses = []
-blocked = "L1 needs a terminating, UB-free proof of the copying loop for nonzero avail_out and state_out_pos < numZ. The missing invariant must track the exact output bytes, state_out_pos, avail_out, next_out and the low/high total_out carry through bb14, bb49 and bb55, while preserving the memory accesses and signed increment bound. Proof.lean covers both immediate exits (bzlib.c:340-344) but not any copying iteration. The full caller-facing Spec and entry_spec therefore remain unproved."
+blocked = "L2 needs an Oracle function, and trial/oracle-map.tsv:39 gives none: the Oracle merges this function into the output branch of Stream.Compress.State.handleCompress. L1 is its highest level."
 notes = """
-Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:333-356: 7 blocks, bridge/fn/copy_output_until_stop/Lifted.lean.
-Proof.lean proves both exits before the copying path: no_space_returns takes 3 blocks when avail_out is zero (bzlib.c:340-341), and block_done_returns takes 4 when state_out_pos >= numZ (bzlib.c:343-344). Each returns False with the entire memory unchanged, matching the initial progress_out = False at bzlib.c:336. Stack.lean proves that the function requires zero stack bytes on every input and at every fuel value.
-These results are partial. No theorem establishes termination and absence of UB for the copying path, or its exact final memory, so this record remains L0 and does not set terminates = true. The function's callers need a full Spec and entry_spec that include the bytes copied and all updated fields (bzlib.c:346-353).
+What is proved. For the lifted copy_output_until_stop (bzlib.c:333-356), copy_output_until_stop_safe gives the result and the exact memory: the run returns the byte 1 if n = min (numZ - state_out_pos) avail_out is positive and 0 otherwise, and leaves `after`. That is m itself when n = 0. Otherwise the next n bytes of zbits are at the old next_out, state_out_pos and next_out are n further, avail_out is n less, the 64-bit total_out is n more (modulo 2^64, the carry of bzlib.c:352 included), and every other byte is as it was. The theorem holds for every fuel from the stated bound on, so the function returns.
+
+For callers. Spec.lean states this as Spec, and entry_spec proves that the lifted entry meets it. after_out, after_state, after_stream and after_same read `after` back, field by field. This is what the output branch of handleCompress does (oracle/Bzip2/Oracle/Stream/Compress.lean:159-164). No theorem relates it to the Oracle: that is handle_compress's task.
+
+Why the callers can meet the preconditions (an informal argument, not proved here). Its only call is in handle_compress (bzlib.c:370). prepare_new_block sets numZ and state_out_pos to 0 (bzlib.c:121-122), numZ then only grows as bytes are stored in zbits (compress.c:49-50, compress.c:61-63) or is reset (compress.c:609), and only this function moves state_out_pos, up to numZ. zbits points into arr2 (compress.c:619), a block of its own (bzlib.c:178). BZ2_bzCompressInit sets total_out to 0 (bzlib.c:206-207). BZ2_bzWrite and BZ2_bzWriteClose64 point next_out at bzf->buf (bzlib.c:989, bzlib.c:1051), in the same malloc'ed bzFile as the bz_stream (bzlib.c:892-902): this is why the ranges are only disjoint, not in different objects. A caller of BZ2_bzCompress with avail_out = 0 may leave next_out unset, which the n > 0 condition allows.
+
+Example.lean runs the lifted code with 0 bytes of stack on the bzFile layout, with an undefined byte copied and a carry into total_out_hi32, and shows that the preconditions hold there and in a call with a null next_out and no room.
+
+Follow-ups outside this function: writeBytes_size, writeBytes_get!, readBytes_of_get!, get!_of_readBytes, decode_encode32 and decodePtr_encodePtr (Layout.lean), and the 32-bit and field-access lemmas at the top of Proof.lean, belong in bridge/Bzip2/Bridge/Proofs/. Several are also in fn/unRLE_obuf_to_output_FAST/Mem.lean.
 """

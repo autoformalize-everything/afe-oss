@@ -18,6 +18,7 @@ executables reach real zlib through `fuzz/ffi`, which supplies an `Inflate` buil
 * `adler32`: RFC 1950's check value, the one `png-3.md §10.1` puts at the end of the zlib
   datastream, in one pass and without a table.
 * `stored`: an `Inflate` for zlib streams made only of stored blocks.
+* `sumTR`: `List.sum` in constant stack, which the compiled code uses in its place.
 * `After`, `readImage`: libpng's reading of the IDAT payloads, call by call, and what it met after
   the last row.
 * `decompress`: the filtered image data the IDAT payloads stand for, under each `Quirks`.

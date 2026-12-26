@@ -287,7 +287,7 @@ theorem fwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) (MM E m A X dead)
       (lab Label.bb452 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)
         (BitVec.ofNat 32 j)) (MM E m A X dead) := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb447 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb447, run_bind, run_index_sext ss (by omega), gep4 hC' ss (by omega),
       load4 hC' w1 (by omega), Bits.slt_ofBitVec, slt_ofNat32 j _ (by omega) hcss,
@@ -297,7 +297,7 @@ theorem fwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       (lab (Label.bb447 (BitVec.ofNat 32 (j + 1))) m A w verb (BitVec.ofNat 32 i)
         (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) mm := by
     intro mm
-    apply Reach.one
+    refine Reach.one ?_
     change (bb476 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb476, run_bind, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
       run_addN j 1 (by omega), Bits.phi_ofBitVec, run_pure]
@@ -308,7 +308,7 @@ theorem fwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       else lab Label.bb468 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss)
         (BitVec.ofNat 32 ns) (BitVec.ofNat 32 j) (BitVec.ofNat 32 k) (BitVec.ofNat 8 c))
       (MM E m A X dead) := by
-    apply Reach.one
+    refine Reach.one ?_ (by split_ifs <;> rank_lt)
     change (bb452 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb452, run_bind, run_index_sext j (by omega), g1, l1, run_ptr_pred _
       (show p[j]! < 2 ^ 31 by omega), run_add_n _ _ ha (by omega), Bits.slt_ofBitVec,
@@ -467,7 +467,7 @@ theorem bwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) (MM E m A X dead)
       (lab Label.bb491 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)
         (BitVec.ofInt 32 j)) (MM E m A X dead) := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb486 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb486, run_bind, run_index_sext ss (by omega), gep4 hD' ss (by omega),
       load4I hD' w1 (by omega), Bits.slt_ofBitVec,
@@ -478,7 +478,7 @@ theorem bwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       (lab (Label.bb486 (BitVec.ofInt 32 (j - 1))) m A w verb (BitVec.ofNat 32 i)
         (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) mm := by
     intro mm
-    apply Reach.one
+    refine Reach.one ?_
     change (bb515 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb515, run_bind, run_decI j (by omega) (by omega), Bits.phi_ofBitVec, run_pure]
   have R2 : Reach E (lab Label.bb491 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss)
@@ -488,7 +488,7 @@ theorem bwd_iter (h : Hyps E m A O w wf) (hbd : bd.size = 256) (verb : BitVec 32
       else lab Label.bb507 m A w verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss)
         (BitVec.ofNat 32 ns) (BitVec.ofInt 32 j) (BitVec.ofNat 32 k) (BitVec.ofNat 8 c))
       (MM E m A X dead) := by
-    apply Reach.one
+    refine Reach.one ?_ (by split_ifs <;> rank_lt)
     change (bb491 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb491, run_bind, run_index_int hj0 (show j < 2 ^ 31 by omega), g1, l1,
       run_ptr_pred _ (show p[j.toNat]! < 2 ^ 31 by omega), run_add_n _ _ ha (by omega),
@@ -637,7 +637,7 @@ theorem assert_1007 (h : Hyps E m A O w wf) (verb : BitVec 32) {p cs : Array Nat
       true (MM E m A X dead)
     rwa [BitVec.ofInt_natCast] at this
   by_cases he : (cs[ss]! : Int) - 1 = ce[ss]!
-  · apply Reach.one
+  · refine Reach.one ?_
     change (bb517 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb517, run_bind, run_index_sext ss (by omega), gep4 hC' ss (by omega),
       load4 hC' w1 (by omega), hsub, gep4 hD' ss (by omega), load4I hD' w2 (by omega), he,
@@ -762,7 +762,7 @@ theorem step2_run (h : Hyps E m A O w wf) (hc : Counts w (Model.counts w)) (verb
       (BitVec.ofNat 32 ns)) (MM E m A X1 dead)
       (lab (Label.bb447 (BitVec.ofNat 32 (Model.counts w)[ss * 256]!)) m A w verb
         (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) (MM E m A X1 dead) := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb441 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     simp only [bb441, run_bind, run_shl (a := BitVec.ofNat 32 ss) (b := (8 : BitVec 32))
       (by decide), bucket_shift ss, x1, x2, x3, Bits.and_ofBitVec, x4, Bits.phi_ofBitVec, run_pure]
@@ -807,7 +807,7 @@ theorem step2_run (h : Hyps E m A O w wf) (hc : Counts w (Model.counts w)) (verb
       (BitVec.ofNat 32 ns)) (MM E m A X2 dead)
       (lab (Label.bb486 (BitVec.ofInt 32 (((Model.counts w)[(ss + 1) * 256]! : Int) - 1))) m A w
         verb (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 ns)) (MM E m A X2 dead) := by
-    apply Reach.one
+    refine Reach.one ?_
     change (bb478 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run _ = _
     have hadd : (add true false (Bits.ofBitVec (BitVec.ofNat 32 ss))
         (Bits.ofBitVec (1 : BitVec 32))).run (MM E m A X2 dead) =

@@ -1,8 +1,49 @@
 function = "mainSort"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
+level = "L4"
+stack = 4688
+theorems = [
+  "Bzip2.Bridge.Fn.mainSort.mainSort_refines",
+  "Bzip2.Bridge.Fn.mainSort.mainSort_correct",
+  "Bzip2.Bridge.Fn.mainSort.entry_spec",
+  "Bzip2.Bridge.Fn.mainSort.mainSort_stack",
+]
+oracle = "Bzip2.Oracle.Compress.MainSort.sort?"
+preconditions = [
+  "E.call \"mainQSort3\" meets that function's own specification, Bzip2.Bridge.Fn.mainQSort3.Spec E (E.call \"mainQSort3\") (fn/mainQSort3/Spec.lean). Nothing else is assumed of it. Its preconditions are proved to hold at every call (sort_call in fn/mainSort/BucketsCall.lean, quick_budget in BucketsBudget.lean). Nothing is assumed of BZ2_bz__AssertH__fail or fprintf: the three assertions (blocksort.c:909, 937 and 1003) are proved to hold, and with verb < 4 nothing is printed, so neither is called.",
+  "The call is mainSort (ptr, block, quadrant, ftab, nblock, verb, budget) with verb < 4 as a signed Int32: at verbosity 4 the function calls fprintf(stderr, ..) (blocksort.c:767, 800, 893, 1008), which this proof does not cover. The other preconditions are the structure Call (fn/mainSort/Spec.lean).",
+  "nblock = w.size for a block w, with 10000 <= w.size <= 900000. BZ2_blockSort calls mainSort only from 10000 bytes on (blocksort.c:1044), and a block has fewer than 900000 (bzlib.c:176, 194).",
+  "ptr is the start of a live, writable object of at least 4 * w.size bytes. What it holds on entry does not matter.",
+  "block is the start of a live, writable object whose first w.size bytes are the bytes of w.",
+  "quadrant points into the same object as block, at an even offset qo >= w.size + 34, and the object has at least qo + 2 * (w.size + 34) bytes. That is where BZ2_blockSort puts it (blocksort.c:1052-1054). What is there on entry does not matter.",
+  "ftab is the start of a live, writable object of at least 4 * 65537 bytes. What it holds on entry does not matter.",
+  "budget is the start of a live, writable object of at least 4 bytes, which holds the 32-bit integer w.size * budgetPerByte wf for a natural number wf, the work factor. That is what BZ2_blockSort computes (blocksort.c:1063-1066) and what the Oracle starts from.",
+  "The objects of ptr, block, ftab and budget are four different ones. In the library they are s->arr1, s->arr2, s->ftab (bzlib.c:177-179) and a local variable of BZ2_blockSort.",
+  "The global incs (E.glob \"blocksort.c:incs\"), which mainSimpleSort reads, is the start of a live object of at least 56 bytes, none of those four, that holds the 14 gaps of blocksort.c:480-482 as little-endian 32-bit words. incs is not const, so this is an assumption about memory. fn/mainSimpleSort/Example.lean's incs_ok proves it of the object the C initialises.",
+  "entry_spec only: fuel >= fuelBound = 2^44 blocks. mainSort_refines and mainSort_correct need no fuel hypothesis: they give a k <= 2^44 that suffices with any fuel on top.",
+  "Stack: StackRoom E m 4688, in every theorem: 1040 + 272 + 1040 + 1040 = 3392 bytes for the four local arrays (blocksort.c:760-763), as the layout reserves them, and 1296 for mainQSort3.",
+  "mainSort_stack only: E.CallsFit [(\"fprintf\", 0), (\"mainQSort3\", 1296), (\"BZ2_bz__AssertH__fail\", 0)], that is, each callee fits in its bound and keeps the live stack objects. It assumes nothing about the arguments, the rest of the memory or the fuel.",
+]
+uses = ["mainQSort3"]
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:750-1011: 80 blocks, bridge/fn/mainSort/Lifted.lean."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:750-1011: 80 blocks, bridge/fn/mainSort/Lifted.lean.
+
+Statements.
+- mainSort_refines (L2, L3): there are a k <= 2^44 and a memory m' such that for every fuel, lifted E (fuel + k) .. run from m returns with m', and Returned E m A O w wf (sort? w wf) m' holds. So it terminates with no undefined behaviour and no failed assertion.
+- Returned (Spec.lean) is about both outcomes. If sort? w wf = some p, ptr[0 .. nblock-1] is p and *budget is not negative. If it is none, *budget is a negative Int32. In both cases the block's nblock bytes are unchanged; ptr, block, ftab and budget are the same objects, as large, live and writable; the bytes outside ptr[0 .. nblock-1], the block with its 34 bytes of overshoot, quadrant[0 .. nblock+33], ftab[0 .. 65536] and *budget are unchanged; every other object of the caller is unchanged; and the live stack objects are the caller's. Its field memory gives all of m': what each written byte of the caller's objects holds, from the state final w wf in which the Oracle's own loop ends (Left, BucketsCall.lean), then the function's four arrays and those of the calls of mainQSort3, dead. The last contents of copyStart and copyEnd, and the arrays of mainQSort3, are left open.
+- mainSort_correct (L4): chained with the proofs library's step of the main loop (Sort.main_step, with Quick.quickSort_spec and Step2.step2_spec) and Bwt.Rotations.eq_sortedRotations. If the result is some p, p lists 0 .. nblock-1 once each, and the rotations at p[0], p[1], ... are Bzip2.Spec.Bwt.sortedRotations of the block. sort?_sorts (Proof.lean) is that fact for every work factor; Exact.MainSortSorts states it for the work factor 30 only.
+- entry_spec: with fuel >= 2^44, entry E fuel meets Spec E, what a caller may assume of E.call "mainSort".
+- mainSort_stack: no run stops for lack of stack, whatever the arguments.
+- Not in theorems, as it is about no run: Returned.fallback (Caller.lean). What the call leaves meets the preconditions of fallbackSort about its arrays (fallbackSort.Args and Input) and holds the block, so BZ2_blockSort can go on after a spent budget (blocksort.c:1075-1080). It takes one more fact about the caller's memory, that the object of block has 4 * nblock bytes, which s->arr2 has (bzlib.c:178).
+
+How the proof goes. State.lean has the memory during the loop and the Oracle's loop by trips. Radix*.lean runs the function to the head of the main loop, Buckets*.lean the 256 trips, for both outcomes (main_loop, BucketsTrip.lean). Proof.lean joins them. Rank.lean bounds the length of a run: rank gives each label a number that every step lowers, so that the bound needs no counting in the loop lemmas (Reach, RadixMem.lean).
+
+Example.lean: pre proves that a memory laid out as BZ2_blockSort's meets the preconditions, for every block of 10000 to 900000 bytes. Runs with the lifted callees on two blocks of 10000 bytes, one sorted and one that spends the budget, leave what the theorem states, with exactly 4688 bytes of stack. With 16 bytes less the run stops with Stop.stack.
+
+Follow-ups, outside this task's files:
+- add bridge/Bzip2/Bridge/Linked/mainSort.lean (linked_spec), from entry_spec and mainQSort3's Linked file, once that exists.
+- cover verb >= 4: the calls of fprintf (blocksort.c:767, 800, 894, 1009) under the stdio Contract.
+- move the general lemmas into bridge/Bzip2/Bridge/Proofs/: killStack_append and stackSize_append_dead (StateCall.lean), run_frame_eq (Radix.lean), killStack_old (Proof.lean), and Cell and Words with their lemmas (State.lean, RadixMem.lean).
+- state Exact.MainSortSorts (proofs/) for every work factor, as sort?_sorts proves it.
+"""

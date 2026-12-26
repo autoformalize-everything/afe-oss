@@ -354,6 +354,145 @@ theorem bucket_unmarked_from_loop (E : Env) (m mm : Mem) (A : Args) (O : Objs)
     contradiction
   exact bucket_ftab_unmarked E m mm A w verb i q ss j _ hss hj B hB hsize hcell hz
 
+/-! ## The unmarked bucket's range test -/
+
+/-- When the signed range comparison is false, the lifted range test skips
+`mainQSort3` (`blocksort.c:889-892`). The values may include the marker bit;
+the lifted block clears it before comparing. -/
+theorem bucket_range_skips_sort (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
+    (verb : BitVec 32) (i q ss j v0 v1 : Nat) (hss : ss < 256) (hj : j < 256)
+    (B : Array Byte) (hB : Has mm A.fb B) (hsize : 4 * 65537 ≤ B.size)
+    (hc0 : Cell 32 B 0 (ss * 256 + j) v0)
+    (hc1 : Cell 32 B 0 (ss * 256 + j + 1) v1)
+    (hsmall : BitVec.slt
+      (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
+      ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - 1) = false) :
+    Reach E
+      (.bb375 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q) (BitVec.ofNat 32 (ss * 256 + j))) mm
+      (.bb403 (BitVec.ofNat 32 q) (.mem A.pb 0) (.mem A.bb 0)
+        (.mem A.bb (A.qo : Int)) (.mem A.fb 0) (BitVec.ofNat 32 w.size)
+        verb (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
+        (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 (ss * 256 + j))) mm := by
+  have hg0 : (gep (.mem A.fb 0) [((ss * 256 + j : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hg1 : (gep (.mem A.fb 0) [((ss * 256 + j + 1 : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j + 1 : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hl0 : (load 32 (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v0), mm) :=
+    run_load_cell hB hc0 (by omega) (by omega) (by omega)
+  have hl1 : (load 32 (.mem A.fb (((ss * 256 + j + 1 : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v1), mm) :=
+    run_load_cell hB hc1 (by omega) (by omega) (by omega)
+  have hs : (sub false false
+      (Bits.ofBitVec (BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)))
+      (Bits.ofBitVec (BitVec.ofNat 32 1))).run mm =
+      .ok (Bits.ofBitVec ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - 1), mm) :=
+    run_sub (by simp) (by simp)
+  have hsmall' : BitVec.slt
+      (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
+      ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - BitVec.ofNat 32 1) = false :=
+    hsmall
+  apply Reach.one
+  change (bb375 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  simp only [bb375, run_bind, run_index_sext (ss * 256 + j) (by omega) mm,
+    hg0, hl0, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+    run_addN (ss * 256 + j) 1 (by omega) true mm,
+    run_index_sext (ss * 256 + j + 1) (by omega) mm, hg1, hl1,
+    Bits.and_ofBitVec, hs, Bits.slt_ofBitVec,
+    hsmall', Bits.run_branch, Bool.false_eq_true, ↓reduceIte,
+    Bits.phi_ofBitVec, run_pure]
+
+/-- When the signed range comparison is true, the lifted range test enters
+the optional printing block before `mainQSort3` (`blocksort.c:889-900`). -/
+theorem bucket_range_enters_sort (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
+    (verb : BitVec 32) (i q ss j v0 v1 : Nat) (hss : ss < 256) (hj : j < 256)
+    (B : Array Byte) (hB : Has mm A.fb B) (hsize : 4 * 65537 ≤ B.size)
+    (hc0 : Cell 32 B 0 (ss * 256 + j) v0)
+    (hc1 : Cell 32 B 0 (ss * 256 + j + 1) v1)
+    (hlarge : BitVec.slt
+      (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
+      ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - 1) = true) :
+    Reach E
+      (.bb375 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q) (BitVec.ofNat 32 (ss * 256 + j))) mm
+      (.bb387 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q) (BitVec.ofNat 32 (ss * 256 + j))
+        (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
+        ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - (1 : BitVec 32))) mm := by
+  have hg0 : (gep (.mem A.fb 0) [((ss * 256 + j : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hg1 : (gep (.mem A.fb 0) [((ss * 256 + j + 1 : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j + 1 : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hl0 : (load 32 (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v0), mm) :=
+    run_load_cell hB hc0 (by omega) (by omega) (by omega)
+  have hl1 : (load 32 (.mem A.fb (((ss * 256 + j + 1 : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v1), mm) :=
+    run_load_cell hB hc1 (by omega) (by omega) (by omega)
+  have hs : (sub false false
+      (Bits.ofBitVec (BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)))
+      (Bits.ofBitVec (BitVec.ofNat 32 1))).run mm =
+      .ok (Bits.ofBitVec ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - 1), mm) :=
+    run_sub (by simp) (by simp)
+  have hlarge' : BitVec.slt
+      (BitVec.ofNat 32 v0 &&& BitVec.ofInt 32 (-2097153))
+      ((BitVec.ofNat 32 v1 &&& BitVec.ofInt 32 (-2097153)) - BitVec.ofNat 32 1) = true :=
+    hlarge
+  apply Reach.one
+  change (bb375 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  simp only [bb375, run_bind, run_index_sext (ss * 256 + j) (by omega) mm,
+    hg0, hl0, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+    run_addN (ss * 256 + j) 1 (by omega) true mm,
+    run_index_sext (ss * 256 + j + 1) (by omega) mm, hg1, hl1,
+    Bits.and_ofBitVec, hs, Bits.slt_ofBitVec,
+    hlarge', Bits.run_branch, ↓reduceIte, Bits.phi_ofBitVec, run_pure]
+
+/-- With verbosity below four, a nontrivial bucket reaches the sort call
+without printing its range (`blocksort.c:893-900`). -/
+theorem bucket_sort_quiet (E : Env) (mm : Mem)
+    (arg arg23 arg24 arg25 arg28 i i29 i30 i31 : Ptr)
+    (arg26 x_922 i362 x_412 x_15 i369 i379 i385 : Bits 32)
+    (verb : BitVec 32) (hv : verb.toInt < 4) :
+    Reach E
+      (.bb387 arg arg23 arg24 arg25 arg26 verb arg28 i i29 i30 i31
+        x_922 i362 x_412 x_15 i369 i379 i385) mm
+      (.bb394 arg arg23 arg24 arg25 arg26 verb arg28 i i29 i30 i31
+        x_922 i362 x_412 x_15 i369 i379 i385) mm := by
+  apply Reach.one
+  change (bb387 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  unfold bb387
+  rw [Bits.sle_ofBitVec]
+  have hfalse : BitVec.sle (4 : BitVec 32) verb = false := by
+    rw [BitVec.sle]
+    simp [show ¬ 4 ≤ verb.toInt by omega]
+  rw [hfalse]
+  simp only [run_bind, Bits.run_branch]
+  rfl
+
 /-- At `j = 256`, step 1 leaves the small-bucket loop and enters the
 `bigDone[ss]` assertion (`blocksort.c:909`). -/
 theorem small_bucket_loop_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)

@@ -115,11 +115,9 @@ theorem loop_189 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     ∀ (n k : Nat), N + 1 - k = n → k ≤ N + 1 → ∃ k', k ≤ k' ∧ k' ≤ N + 1 ∧
       (T k' = some true → k' % 32 = 0) ∧
       Reach E (2 * n + 1) (.bb189 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M (.bb205
-              (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
-              (BitVec.ofNat 32 k')) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+        (.bb205 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25
+        (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 k')) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -141,9 +139,8 @@ theorem loop_189 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, h3, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb203 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 k))
-              ?_ (Reach.head ?_ h4)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
       · simp only [step, bb189, run_bind, bits_simp, Bits.run_index, one32, f1, f2, f3, f5, and31,
           f4, f6, unaligned, Bits.run_select_bits, Bits.run_branch, hc2, ne_eq, not_false_eq_true,
           decide_true, ↓reduceIte, run_pure]
@@ -168,10 +165,9 @@ theorem loop_215 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) :
     ∀ (n k : Nat), N + 1 - k ≤ n → k ≤ N + 1 → k % 32 = 0 → ∃ k', k ≤ k' ∧ k' ≤ N + 1 ∧
       Reach E (2 * n + 1) (.bb215 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M (.bb224
-              (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+        (.bb224 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
+        (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -215,9 +211,8 @@ theorem loop_215 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb221 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 k))
-              ?_ (Reach.head ?_ h3)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h3)
       · simp only [step, bb215, run_bind, bits_simp, Bits.run_index, f1, f2, f3, w1, w2,
           Bits.run_branch, ↓reduceIte, run_pure]
       · simp only [step, bb221, run_bind, bits_simp, e32, ad, run_pure]
@@ -227,10 +222,9 @@ theorem loop_224 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) :
     ∀ (n k : Nat), N + 1 - k = n → k ≤ N + 1 → ∃ k', k ≤ k' ∧ k' ≤ N + 1 ∧ T k' = some false ∧
       Reach E (2 * n + 1) (.bb224 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M (.bb236
-              (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+        (.bb236 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
+        (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -250,9 +244,8 @@ theorem loop_224 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, h3, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb233 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 k))
-              ?_ (Reach.head ?_ h4)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
       · simp only [step, bb224, run_bind, bits_simp, Bits.run_index, one32, f1, f2, f3, f5, and31,
           f4, f6, Bits.run_branch, ↓reduceIte, run_pure]
       · simp only [step, bb233, run_bind, bits_simp, one32, ad, run_pure]
@@ -266,11 +259,10 @@ theorem loop_241 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     ∀ (n k : Nat), N - k = n → k ≤ N → ∃ k', k ≤ k' ∧ k' ≤ N ∧
       (T k' = some false → k' % 32 = 0) ∧
       Reach E (2 * n + 1) (.bb241 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M
-        (.bb257 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
-              (BitVec.ofNat 32 k')) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l)
+        M
+        (.bb257 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0)
+          i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l (BitVec.ofNat 32 k')) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -292,9 +284,8 @@ theorem loop_241 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, h3, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb255 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
-              (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
       · simp only [step, bb241, run_bind, bits_simp, Bits.run_index, one32, f1, f2, f3, f5, and31,
           f4, f6, unaligned, Bits.run_select_bits, Bits.run_branch, hc2, ne_eq, not_false_eq_true,
           decide_true, Bool.false_eq_true, ↓reduceIte, run_pure]
@@ -319,10 +310,10 @@ theorem loop_267 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) (l : BitVec 32) :
     ∀ (n k : Nat), N - k ≤ n → k ≤ N → k % 32 = 0 → ∃ k', k ≤ k' ∧ k' ≤ N ∧
       Reach E (2 * n + 1) (.bb267 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l)
+        M
         (.bb276 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
+          (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -366,9 +357,8 @@ theorem loop_267 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb273 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
-              (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h3)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h3)
       · simp only [step, bb267, run_bind, bits_simp, Bits.run_index, f1, f2, f3, w1, w2,
           Bits.run_branch, ↓reduceIte, run_pure]
       · simp only [step, bb273, run_bind, bits_simp, e32, ad, run_pure]
@@ -378,10 +368,10 @@ theorem loop_276 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) (l : BitVec 32) :
     ∀ (n k : Nat), N - k = n → k ≤ N → ∃ k', k ≤ k' ∧ k' ≤ N ∧ T k' = some true ∧
       Reach E (2 * n + 1) (.bb276 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l)
+        M
         (.bb289 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
+          (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
   have hN := A.N_lt
   intro n
   induction n with
@@ -404,9 +394,8 @@ theorem loop_276 (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       refine ⟨k', by omega, h2, h3, ?_⟩
       rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
       refine Reach.head (M' := M) (l' := .bb286 (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
-              (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l
+        (BitVec.ofNat 32 k)) ?_ (Reach.head ?_ h4)
       · simp only [step, bb276, run_bind, bits_simp, Bits.run_index, one32, f1, f2, f3, f5, and31,
           f4, f6, not_ofBool, Bool.not_false, Bits.run_branch, ↓reduceIte, run_pure]
       · simp only [step, bb286, run_bind, bits_simp, one32, ad, run_pure]
@@ -416,10 +405,9 @@ theorem scan_clear (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe o
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) (k : Nat) (hk : k ≤ N) :
     ∃ k', k ≤ k' ∧ 1 ≤ k' ∧ k' ≤ N + 1 ∧ T k' = some false ∧
       Reach E (6 * N + 12) (.bb189 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M (.bb236
-              (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+        (.bb236 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
+        (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M := by
   have hN := A.N_lt
   have pos : ∀ x, T x = some false → 1 ≤ x := fun x hx => by
     rcases Nat.eq_zero_or_pos x with h | h
@@ -446,10 +434,10 @@ theorem scan_set (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) (l : BitVec 32) (k : Nat) (hk : k ≤ N) :
     ∃ k', k ≤ k' ∧ k' ≤ N ∧ T k' = some true ∧
       Reach E (6 * N + 12) (.bb241 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l)
+        M
         (.bb289 (BitVec.ofNat 32 k') (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
+          (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) l) M := by
   have hN := A.N_lt
   obtain ⟨k1, a1, a2, a3, R1⟩ := loop_241 (v := v) (i25 := i25) (h := h) (nd := nd) A S hT G l _ k
     rfl
@@ -473,17 +461,15 @@ loop (`bb322`), or reaches the call (`bb295`) with `r + 1 ≤ l + 1`, `l < r'` a
 theorem run_scan (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh M fb eb hb F C)
     (hT : Marks hb ((N + 63) / 32 + 1) T) (G : Good T N) (k : Nat) (hk : k ≤ N) :
     Reach E (12 * N + 30) (.bb189 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-      (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M (.bb322
-              (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M ∨
+      (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+      (.bb322 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25
+      (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M ∨
     ∃ l r', k ≤ l + 1 ∧ l < r' ∧ r' < N ∧
       Reach E (12 * N + 30) (.bb189 (BitVec.ofNat 32 k) (.mem bf 0) (.mem be 0) (.mem bh 0)
-        (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
-        (.bb295 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 l)
-              (BitVec.ofNat 32 r')) M := by
+        (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)) M
+        (.bb295 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0)
+          i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 l) (BitVec.ofNat 32 r')) M
+          := by
   have hN := A.N_lt
   obtain ⟨k1, a1, a2, a3, a4, R1⟩ := scan_clear (v := v) (i25 := i25) (h := h) (nd := nd) A S hT G
     k hk
@@ -506,12 +492,12 @@ theorem run_scan (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     simp only [show k1 - 1 < k2 - 1 by omega, decide_true] at cl3
     refine ⟨k1 - 1, k2 - 1, by omega, by omega, by omega, (R1.trans (Reach.head (M' := M)
       (l' := .bb241 (BitVec.ofNat 32 k1) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 (k1
-              - 1))) ?_
+        (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
+        (BitVec.ofNat 32 (k1 - 1))) ?_
       (R2.trans (Reach.head (M' := M)
         (l' := .bb293 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-            (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd) (BitVec.ofNat 32 (k1
-              - 1)) (BitVec.ofNat 32 (k2 - 1))) ?_
+          (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h) (BitVec.ofNat 32 nd)
+          (BitVec.ofNat 32 (k1 - 1)) (BitVec.ofNat 32 (k2 - 1))) ?_
         (Reach.one ?_))))).mono (by omega)⟩
     · simp only [step, bb236, run_bind, bits_simp, sb, cl, Bits.run_branch, Bool.false_eq_true,
         ↓reduceIte, run_pure]

@@ -264,11 +264,12 @@ theorem gep_e (h : Hyps m bf be of oe hi N) (bs : Array Byte) (x : Nat) (hx : x 
 
 /-- `eclass[x]`, for `x < N`. -/
 theorem load_e (h : Hyps m bf be of oe hi N) (bs : Array Byte) (x : Nat) (hx : x < N) :
-    ∃ v : BitVec 32, (load 32 (.mem be ((x : Int) * 4)) 4).run (fm m bf of bs) =
+    ∃ v : BitVec 32, readBytes oe.bytes (4 * x) 4 = encode 32 v ∧
+      (load 32 (.mem be ((x : Int) * 4)) 4).run (fm m bf of bs) =
       .ok (Bits.ofBitVec v, fm m bf of bs) := by
   have := h.e_size
   obtain ⟨v, hv⟩ := h.e_words x hx
-  refine ⟨v, ?_⟩
+  refine ⟨v, hv, ?_⟩
   apply run_load (fm_e h bs) h.e_live (by omega) (by simp; omega) (by omega)
   rw [show ((x : Int) * 4).toNat = 4 * x by omega, show 32 / 8 = 4 by rfl, hv, decode_encode32]
 

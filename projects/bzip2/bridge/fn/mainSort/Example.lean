@@ -92,6 +92,30 @@ def periodic : ByteArray := ⟨((List.range 10000).map fun i => UInt8.ofNat (i %
 
 /-! ## The preconditions can be met -/
 
+/-- The first bytes of `block` are the block. -/
+theorem block_words (bs : ByteArray) (wf : Nat) : Words 8 (objs bs wf).block.bytes 0
+    (Array.ofFn (n := bs.size) fun i => (bs.get! i.1).toNat) := by
+  have hb : bs.data.size = bs.size := rfl
+  refine ⟨by simp [objs], fun j hj => ?_⟩
+  have hj' : j < bs.size := by simpa using hj
+  have e : (objs bs wf).block.bytes[j]? = some (.val (bs.get! j).toBitVec) := by
+    show ((bs.data.map fun b => Byte.val b.toBitVec) ++
+      Array.replicate (3 * bs.size + 136) .undef)[j]? = _
+    rw [Array.getElem?_append_left (by simpa using hj'), Array.getElem?_map,
+      Array.getElem?_eq_getElem (by omega)]
+    show some (Byte.val bs.data[j].toBitVec) = some (.val (bs.data[j]!).toBitVec)
+    rw [getElem!_pos bs.data j (by omega)]
+  rw [getElem!_pos _ j hj, Array.getElem_ofFn]
+  unfold Cell
+  apply List.ext_getElem?
+  intro k
+  rw [readBytes_getElem?]
+  rcases k with _ | k
+  · rw [ite_eq_left (by omega), show 0 + 8 / 8 * j + 0 = j by omega, e]
+    simp [encode]
+  · rw [ite_eq_right (by omega)]
+    simp [encode]
+
 /-- The memory of the runs meets the preconditions, for every block of 10000 to 900000 bytes and
 every work factor. -/
 theorem pre (bs : ByteArray) (wf stack : Nat) (h1 : 10000 ≤ bs.size) (h2 : bs.size ≤ 900000) :
@@ -108,26 +132,7 @@ theorem pre (bs : ByteArray) (wf stack : Nat) (h1 : 10000 ≤ bs.size) (h2 : bs.
       block_obj := rfl
       block_live := rfl
       block_writable := rfl
-      block_bytes := by
-        refine ⟨by simp [objs], fun j hj => ?_⟩
-        have hj' : j < bs.size := by simpa using hj
-        have e : (objs bs wf).block.bytes[j]? = some (.val (bs.get! j).toBitVec) := by
-          show ((bs.data.map fun b => Byte.val b.toBitVec) ++
-            Array.replicate (3 * bs.size + 136) .undef)[j]? = _
-          rw [Array.getElem?_append_left (by simpa using hj'), Array.getElem?_map,
-            Array.getElem?_eq_getElem (by omega)]
-          show some (Byte.val bs.data[j].toBitVec) = some (.val (bs.data[j]!).toBitVec)
-          rw [getElem!_pos bs.data j (by omega)]
-        rw [getElem!_pos _ j hj, Array.getElem_ofFn]
-        unfold Cell
-        apply List.ext_getElem?
-        intro k
-        rw [readBytes_getElem?]
-        rcases k with _ | k
-        · rw [ite_eq_left (by omega), show 0 + 8 / 8 * j + 0 = j by omega, e]
-          simp [encode]
-        · rw [ite_eq_right (by omega)]
-          simp [encode]
+      block_bytes := block_words bs wf
       quad_after := by show _ ≤ bs.size + 34 + bs.size % 2; omega
       quad_align := by show (bs.size + 34 + bs.size % 2) % 2 = 0; omega
       quad_size := by

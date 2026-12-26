@@ -29,7 +29,7 @@ blocked = ""
 notes = """
 Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:211-329: 62 blocks, bridge/fn/fallbackSort/Lifted.lean.
 
-fallbackSort_refines: fmap[0 .. nblock - 1] ends as Bzip2.Oracle.Compress.FallbackSort.sort w, the first nblock bytes of eclass are w again (blocksort.c:322-327), and Left (Proof.lean) holds: fmap, eclass and bhtab are the same objects with as many bytes, each fmap[k], k < nblock, is a defined value below nblock, the first 4 * nblock bytes of eclass are defined, every other object of the caller is unchanged and the live stack objects are the caller's. The theorems do not say what the other bytes of the three arrays hold.
+fallbackSort_refines: fmap[0 .. nblock - 1] ends as Bzip2.Oracle.Compress.FallbackSort.sort w, the first nblock bytes of eclass are w again (blocksort.c:322-327), and Left (Proof.lean) holds: fmap, eclass and bhtab are the same objects with as many bytes, each fmap[k], k < nblock, is a defined value below nblock, the first 4 * nblock bytes of eclass are defined, every other object of the caller is unchanged and the live stack objects are the caller's. A byte of bhtab that was not a stored pointer's is not one now (St.clean, State.lean), so that Input.bhtab holds again at the next call, as BZ2_blockSort needs. The theorems do not say what else the other bytes of the three arrays hold.
 
 fallbackSort_correct (L4): chained with Bzip2.Proofs.Compress.Fallback.Sort.fallbackSortSorts and Bzip2.Proofs.Bwt.Rotations.eq_sortedRotations: the rotation map left in fmap lists each start of a rotation once, and the rotations it names are Bzip2.Spec.Bwt.sortedRotations.
 

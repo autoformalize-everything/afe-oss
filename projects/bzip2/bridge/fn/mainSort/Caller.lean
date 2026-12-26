@@ -33,6 +33,20 @@ theorem words32_byte {B : Array Byte} {a : Array Nat} (h : Words 32 B 0 a) {x : 
     interval_cases k <;> exact ⟨_, rfl⟩
   exact ⟨b, by rw [getElem!_def, ← hr, hb]⟩
 
+/-- The bytes of an array of 8-bit cells that holds the block `w`. -/
+theorem words8_byte {B : Array Byte}
+    (h : Words 8 B 0 (Array.ofFn (n := w.size) fun i => (w.get! i.1).toNat)) :
+    ∀ k < w.size, B[k]! = .val (w.get! k).toBitVec := by
+  intro k hk
+  have c := h.2 k (by simpa using hk)
+  rw [getElem!_pos _ k (by simpa using hk), Array.getElem_ofFn] at c
+  have hr := readBytes_getElem? B (0 + 8 / 8 * k) (8 / 8) 0
+  unfold Cell at c
+  rw [c] at hr
+  have hr' : some (Byte.val (w.get! k).toBitVec) = B[k]? := by
+    simpa [encode] using hr
+  rw [getElem!_def, ← hr']
+
 /-- **The arrays are ready for `fallbackSort`** (`blocksort.c:1079`), and the block in them is the
 one that was given. `fallbackSort` uses `arr2` as `nblock` words: it has `nblockMAX + 34` or more
 (`bzlib.c:178`). -/
@@ -48,16 +62,8 @@ theorem Returned.fallback (h : Call E.glob m A O w wf) (hsize : 4 * w.size ≤ O
   have hq := h.quad_size
   have hqa := h.quad_after
   have hF := h.ftab_size
-  have hbytes : ∀ k < w.size, K[k]! = .val (w.get! k).toBitVec := by
-    intro k hk
-    have c := h.block_bytes.2 k (by simpa using hk)
-    rw [getElem!_pos _ k (by simpa using hk), Array.getElem_ofFn] at c
-    have hr := readBytes_getElem? O.block.bytes (0 + 8 / 8 * k) (8 / 8) 0
-    unfold Cell at c
-    rw [c] at hr
-    have hr' : some (Byte.val (w.get! k).toBitVec) = O.block.bytes[k]? := by
-      simpa [encode] using hr
-    rw [k3 k hk, getElem!_def, ← hr']
+  have hbytes : ∀ k < w.size, K[k]! = .val (w.get! k).toBitVec := fun k hk => by
+    rw [k3 k hk]; exact words8_byte h.block_bytes k hk
   refine ⟨_, _, _,
     { f_obj := p1
       f_live := h.ptr_live

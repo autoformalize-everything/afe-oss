@@ -78,14 +78,16 @@ theorem block_unique {oe : Obj} {N : Nat} {w w' : ByteArray} (h : Block oe N w)
 
 /-- The memory `m'` that `fallbackSort` leaves of `m`. The three arrays are the same objects with
 other bytes, as many as before. Each of `fmap[0 .. N - 1]` is a defined value below `N`, and the
-first `4 * N` bytes of `eclass` are defined, so the block written back is. Every other object of the
+first `4 * N` bytes of `eclass` are defined, so the block written back is. A byte of `bhtab` that
+was not a stored pointer's is not one now, so that `Input.bhtab` holds again at the next call. Every other object of the
 caller is as it was, and the same stack objects are live. -/
 structure Left (m : Mem) (bf be bh : Nat) (of oe oh : Obj) (N : Nat) (m' : Mem) : Prop where
   fmap : ∃ fb, m'[bf]? = some { of with bytes := fb } ∧ fb.size = of.bytes.size ∧
     ∀ j < N, Def fb N j
   eclass : ∃ eb, m'[be]? = some { oe with bytes := eb } ∧ eb.size = oe.bytes.size ∧
     Bytes eb (4 * N)
-  bhtab : ∃ hb, m'[bh]? = some { oh with bytes := hb } ∧ hb.size = oh.bytes.size
+  bhtab : ∃ hb, m'[bh]? = some { oh with bytes := hb } ∧ hb.size = oh.bytes.size ∧
+    ∀ x : Nat, (oh.bytes[x]!).bits ≠ none → (hb[x]!).bits ≠ none
   other : ∀ k < m.size, k ≠ bf → k ≠ be → k ≠ bh → m'[k]? = m[k]?
   same : Mem.Same m m'
 
@@ -114,7 +116,7 @@ theorem st_radix (A : Args m bf be bh of oe oh N) (F C : Nat → Option Nat) {fb
     St E m bf be bh of oe oh (fm (fs E m F C) bf of fb) fb oe.bytes oh.bytes F C := by
   have hbf := A.lt_f
   refine ⟨by simp [fm, fs_size], fsm_f hbf, ?_, ?_, hs, rfl, rfl, fsm_F hbf, fsm_C hbf,
-    fun k hk h1 _ _ => fsm_old k hk h1, ?_⟩
+    fun k hk h1 _ _ => fsm_old k hk h1, ?_, fun _ h => h⟩
   · rw [fsm_old be A.lt_e A.ne_ef]; exact A.e_obj
   · rw [fsm_old bh A.lt_h A.ne_hf]; exact A.h_obj
   · have h0 : (fs E m F C)[bf]? = some of := by rw [fs_old E m F C bf hbf]; exact A.f_obj
@@ -132,7 +134,7 @@ theorem left_of_st (A : Args m bf be bh of oe oh N) {M : Mem} {fb eb hb : Array 
     Left m bf be bh of oe oh N (killStack m.size M) := by
   have g := fun k hk => killStack_get? m.size M k hk
   refine ⟨⟨fb, by rw [g _ A.lt_f]; exact S.f, S.fs, hf⟩,
-    ⟨eb, by rw [g _ A.lt_e]; exact S.e, S.es, he⟩, ⟨hb, by rw [g _ A.lt_h]; exact S.h, S.hs⟩,
+    ⟨eb, by rw [g _ A.lt_e]; exact S.e, S.es, he⟩, ⟨hb, by rw [g _ A.lt_h]; exact S.h, S.hs, S.clean⟩,
     fun k hk h1 h2 h3 => by rw [g k hk]; exact S.old k hk h1 h2 h3, ?_, fun k => ?_⟩
   · have := S.size
     simp [killStack]; omega

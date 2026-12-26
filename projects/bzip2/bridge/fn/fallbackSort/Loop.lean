@@ -252,7 +252,7 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     rw [killStack_get? _ _ _ hk]
     unfold fm
     rw [get?_set! _ _ (by rw [stk_size]; omega), stk_old E M L H k hk]
-  refine ⟨_, bs', ⟨?_, ?_, ?_, ?_, q1.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_⟩, ?_, q4⟩
+  refine ⟨_, bs', ⟨?_, ?_, ?_, ?_, q1.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩, ?_, q4⟩
   · simp [killStack, fm, stk_size]; omega
   · rw [key _ (by omega), ite_pos rfl]
   · rw [key _ (by omega), ite_neg (by omega)]; exact S.e

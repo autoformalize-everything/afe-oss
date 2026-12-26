@@ -116,6 +116,7 @@ theorem loop_zeroH (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat → Opt
     have st := S.store_h A i (by omega) (Bits.ofBitVec 0)
     rw [bytes_ofBitVec] at st
     have S' := S.set_h A (hb' := writeBytes hb (4 * i) (encode 32 0)) (writeBytes_size _ _ _)
+      (fun x hx => by rw [← bytes_ofBitVec]; exact writeBytes_clean _ _ _ rfl x hx)
     have a := run_add_ofNat32 i 1
       (M.set! bh { oh with bytes := writeBytes hb (4 * i) (encode 32 0) }) (by omega)
     obtain ⟨M', hb', r1, r2, r3, r4⟩ := ih (i + 1) _ _ (by omega) (by omega) S'

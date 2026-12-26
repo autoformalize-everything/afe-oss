@@ -1,19 +1,15 @@
-import fn.BZ2_blockSort.Search
-import fn.mainSort.Proof
-import fn.fallbackSort.Setup
-import fn.fallbackSort.Loop
-import fn.BZ2_bz__AssertH__fail.Proof
+import fn.BZ2_blockSort.State
 
 /-!
-# `BZ2_blockSort` when the main sort finishes (`blocksort.c:1046-1088`)
+# `BZ2_blockSort` up to the return of `mainSort`, and its search (`blocksort.c:1033-1088`)
 
-For a block of 10000 bytes or more on which the Oracle's `sort? w wf` returns an order `p`,
-`mainSort` does not give up, `fallbackSort` is not called, and the function returns with
-`s->ptr` holding `p` and `s->origPtr` the row of rotation 0 in it (`main_path`). `mainSort.Spec` is
-the only assumption about a callee.
-
-The other two paths, a block below 10000 bytes and a spent budget, go through `fallbackSort`, whose
-`Spec` is too weak for the search (`Gap.lean`).
+* `run_entry`: the entry block, up to the branch on `nblock < 10000` (`blocksort.c:1033-1044`).
+* `run_main`: for a block of 10000 bytes or more, the budget, `quadrant` and the call of `mainSort`
+  (`blocksort.c:1052-1068`), which meets the preconditions of `mainSort.Spec` (`atCall_call`).
+* `held_main`: what the call leaves, in the terms of `Held`.
+* `run_budget`: the test of the budget (`blocksort.c:1075`), for both outcomes.
+* `run_search`: the search and the final assertion (`blocksort.c:1083-1088`), from any memory with a
+  0 in `ptr`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_blockSort
@@ -22,68 +18,6 @@ open Bzip2.Bridge
 open Bzip2.Oracle.Compress
 open mainSort (Words Cell Outside Args Objs toInt_ofNat32 slt_ofNat32)
 open private gaps from Bzip2.Oracle.Compress.MainSort
-
-/-- What the call `BZ2_blockSort (s)` finds on the path of the main sort. `s` is the start of the
-object `sb`; `s->ptr`, `s->block` and `s->ftab` are the starts of `pb`, `bb` and `fb`
-(`bzlib.c:177-179`, `:198-201`). -/
-structure MainPre (glob : String → Ptr) (m : Mem) (sb pb bb fb : Nat) (s op ob oh : Obj)
-    (w : ByteArray) (wf : Nat) (verb : BitVec 32) : Prop where
-  s_obj : m[sb]? = some s
-  s_live : s.live = true
-  s_writable : s.writable = true
-  s_size : 660 ≤ s.bytes.size
-  f_ftab : readBytes s.bytes 40 8 = encodePtr (.mem fb 0)
-  f_ptr : readBytes s.bytes 56 8 = encodePtr (.mem pb 0)
-  f_block : readBytes s.bytes 64 8 = encodePtr (.mem bb 0)
-  f_wf : decode 32 (readBytes s.bytes 88 4) = some (BitVec.ofNat 32 wf)
-  f_nblock : decode 32 (readBytes s.bytes 108 4) = some (BitVec.ofNat 32 w.size)
-  f_verb : decode 32 (readBytes s.bytes 656 4) = some verb
-  wf_lt : wf < 2 ^ 31
-  /-- The progress output of `blocksort.c:1069-1074` is skipped. -/
-  verb_lt : verb.toInt < 3
-  n_ge : 10000 ≤ w.size
-  n_le : w.size ≤ 900000
-  p_obj : m[pb]? = some op
-  p_live : op.live = true
-  p_writable : op.writable = true
-  p_size : 4 * w.size ≤ op.bytes.size
-  b_obj : m[bb]? = some ob
-  b_live : ob.live = true
-  b_writable : ob.writable = true
-  /-- `arr2` has `nblockMAX + 34` words or more (`bzlib.c:178`). -/
-  b_size : 4 * (w.size + 34) ≤ ob.bytes.size
-  b_bytes : Words 8 ob.bytes 0 (Array.ofFn (n := w.size) fun i => (w.get! i.1).toNat)
-  h_obj : m[fb]? = some oh
-  h_live : oh.live = true
-  h_writable : oh.writable = true
-  h_size : 4 * 65537 ≤ oh.bytes.size
-  sb_ne_pb : sb ≠ pb
-  sb_ne_bb : sb ≠ bb
-  sb_ne_fb : sb ≠ fb
-  pb_ne_bb : pb ≠ bb
-  pb_ne_fb : pb ≠ fb
-  bb_ne_fb : bb ≠ fb
-  /-- The table `incs` (`blocksort.c:480-482`), as `mainSort.Call` has it. -/
-  incs : ∃ (kg : Nat) (obg : Obj), glob "blocksort.c:incs" = .mem kg 0 ∧ m[kg]? = some obg ∧
-    obg.live = true ∧ 56 ≤ obg.bytes.size ∧
-    (∀ k < 14, readBytes obg.bytes (4 * k) 4 = encode 32 (BitVec.ofNat 32 gaps[k]!)) ∧
-    pb ≠ kg ∧ bb ≠ kg ∧ fb ≠ kg
-
-/-- What the call leaves of `m`, for the order `p` of the rotations. -/
-structure MainPost (m : Mem) (sb pb bb fb : Nat) (s op ob : Obj) (w : ByteArray)
-    (p : Array Nat) (m' : Mem) : Prop where
-  /-- `ptr[0 .. nblock-1]` is `p`, and no other byte of `arr1` has changed. -/
-  ptr : ∃ P, m'[pb]? = some { op with bytes := P } ∧ Outside P op.bytes 0 (4 * w.size) ∧
-    p.size = w.size ∧ Words 32 P 0 p
-  /-- `s->origPtr` is the first row that holds 0, and the rest of `s` is as it was. -/
-  origPtr : ∃ S t, m'[sb]? = some { s with bytes := S } ∧ Outside S s.bytes 48 52 ∧
-    p.findIdx? (· == 0) = some t ∧ t < w.size ∧
-    decode 32 (readBytes S 48 4) = some (BitVec.ofNat 32 t)
-  /-- The block is as it was. -/
-  block : ∃ K, m'[bb]? = some { ob with bytes := K } ∧ K.size = ob.bytes.size ∧
-    ∀ k < w.size, K[k]! = ob.bytes[k]!
-  /-- Every other object of the caller is as it was, `ftab`'s apart. -/
-  other : ∀ k < m.size, k ≠ sb → k ≠ pb → k ≠ bb → k ≠ fb → m'[k]? = m[k]?
 
 /-- Where `quadrant` starts: `i = nblock + 34`, made even (`blocksort.c:1052-1054`). -/
 def quadOff (n : Nat) : Nat := if (n + 34) % 2 = 1 then n + 34 + 1 else n + 34
@@ -178,18 +112,17 @@ theorem push_old {o : Obj} {k : Nat} {x : Obj} (h : m[k]? = some x) :
   have hk := fallbackSimpleSort.lt_size_of_get? h
   rw [Array.getElem?_push_lt hk, ← h, Array.getElem?_eq_getElem hk]
 
-theorem atCall_call (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb) :
+theorem atCall_call (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) (hn : 10000 ≤ w.size) :
     mainSort.Call E.glob (atCall E m w wf) (callA m pb bb fb w) (callO E m op ob oh w wf) w wf := by
   have hp := fallbackSimpleSort.lt_size_of_get? h.p_obj
   have hb := fallbackSimpleSort.lt_size_of_get? h.b_obj
   have hf := fallbackSimpleSort.lt_size_of_get? h.h_obj
   obtain ⟨q1, q2, q3⟩ := quadOff_facts w.size
-  have hn := h.n_ge
   have hbs := h.b_size
   obtain ⟨kg, obg, g1, g2, g3, g4, g5, g6, g7, g8⟩ := h.incs
   have hg := fallbackSimpleSort.lt_size_of_get? g2
   exact
-    { n_ge := h.n_ge
+    { n_ge := hn
       n_le := h.n_le
       ptr_obj := push_old h.p_obj
       ptr_live := h.p_live
@@ -231,15 +164,16 @@ theorem atCall_room (hs : StackRoom E m 4704) : StackRoom E (atCall E m w wf) 46
   rw [atCall, Mem.stackUse_push_stack _ _ rfl rfl, hsz, show Mem.reserve 4 = 16 from rfl]
   omega
 
-/-- The entry block, up to the test `nblock < 10000` (`blocksort.c:1033-1044`). -/
-theorem run_entry (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
+/-- The entry block, with the branch on `nblock < 10000` (`blocksort.c:1033-1044`). -/
+theorem run_entry (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb)
     (hs : StackRoom E m 4704) (fuel : Nat) :
     (Step.run (step E) (fuel + 1) (.bb (.mem sb 0))).run m =
-      (Step.run (step E) fuel (.bb21 (.mem sb 0) (.mem m.size 0) (.mem pb 0) (.mem bb 0)
-        (.mem fb 0) (BitVec.ofNat 32 w.size) verb (BitVec.ofNat 32 wf))).run
+      (Step.run (step E) fuel (if w.size < 10000 then
+          .bb16 (.mem sb 0) (.mem pb 0) (.mem fb 0) (BitVec.ofNat 32 w.size) verb
+        else .bb21 (.mem sb 0) (.mem m.size 0) (.mem pb 0) (.mem bb 0) (.mem fb 0)
+          (BitVec.ofNat 32 w.size) verb (BitVec.ofNat 32 wf))).run
         (m.push (budObj E m (Array.replicate 4 .undef))) := by
   have hz := h.s_size
-  have hn := h.n_ge
   have hn' := h.n_le
   have hroom : Mem.stackUse m + Mem.reserve 4 ≤ E.stack := by
     unfold StackRoom at hs; rw [show Mem.reserve 4 = 16 from rfl]; omega
@@ -258,10 +192,8 @@ theorem run_entry (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
       (hr : decode 32 (readBytes s.bytes o 4) = some v) :=
     run_load (w := 32) (o := (o : Int)) (align := a) hso h.s_live (by omega) (by omega) h2
       (by rw [Int.toNat_natCast]; exact hr)
-  have hlt : BitVec.slt (BitVec.ofNat 32 w.size) (10000 : BitVec 32) = false := by
-    have := slt_ofNat32 w.size 10000 (by omega) (by omega)
-    rw [show (10000 : BitVec 32) = BitVec.ofNat 32 10000 from rfl, this]
-    simp; omega
+  have hlt : BitVec.slt (BitVec.ofNat 32 w.size) (10000 : BitVec 32) = decide (w.size < 10000) :=
+    slt_ofNat32 w.size 10000 (by omega) (by omega)
   have e56 := lp 56 _ (by omega) (by omega) h.f_ptr
   have e64 := lp 64 _ (by omega) (by omega) h.f_block
   have e40 := lp 40 _ (by omega) (by omega) h.f_ftab
@@ -272,11 +204,14 @@ theorem run_entry (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
   simp only [g 56 (by omega) (by omega), g 64 (by omega) (by omega), g 40 (by omega) (by omega),
     g 108 (by omega) (by omega), g 656 (by omega) (by omega), g 88 (by omega) (by omega),
     List.sum_cons, List.sum_nil, add_zero, zero_add, e56, e64, e40, e108, e656, e88,
-    bits_simp, Bits.run_branch, hlt, Bool.false_eq_true, ↓reduceIte, run_pure]
+    bits_simp, Bits.run_branch, hlt]
+  by_cases hc : w.size < 10000
+  · simp only [hc, decide_true, ↓reduceIte, run_pure]
+  · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
 
 /-- `mainSort`'s call, with the budget and `quadrant` worked out (`blocksort.c:1052-1068`), and the
 test `verb >= 3` (`blocksort.c:1069`). -/
-theorem run_main (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
+theorem run_main (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) (hn : 10000 ≤ w.size)
     (hs : StackRoom E m 4704) (hmain : mainSort.Spec E (E.call "mainSort")) :
     ∃ m3, mainSort.Returned E (atCall E m w wf) (callA m pb bb fb w) (callO E m op ob oh w wf) w wf
         (MainSort.sort? w wf) m3 ∧
@@ -285,12 +220,11 @@ theorem run_main (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
           (m.push (budObj E m (Array.replicate 4 .undef))) =
         (Step.run (step E) fuel (.bb57 (.mem sb 0) (.mem m.size 0) (.mem pb 0) (.mem fb 0)
           (BitVec.ofNat 32 w.size) verb)).run m3 := by
-  have hn := h.n_ge
   have hn' := h.n_le
   have hbs := h.b_size
-  have hv := h.verb_lt
+  have hv := h.quiet.lt_three hn
   obtain ⟨q1, q2, q3⟩ := quadOff_facts w.size
-  have hC := atCall_call h
+  have hC := atCall_call h hn
   obtain ⟨r, m3, hrun, hpost⟩ := hmain (mainSort.callArgs (callA m pb bb fb w) w verb) _
     (atCall_room hs) ⟨_, _, w, wf, verb, rfl, by omega, hC⟩
   obtain ⟨rfl, hret⟩ := hpost _ _ w wf verb rfl (by omega) hC
@@ -300,7 +234,9 @@ theorem run_main (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
       some (budObj E m (Array.replicate 4 .undef)) := by
     rw [Array.getElem?_push_size]
   have hst := run_store (v := BitVec.ofNat 32 (budgetInit w wf)) (o := 0) (align := 4) hko rfl rfl
-    (by omega) (by show (0 : Int) + (32 / 8 : Nat) ≤ ((Array.replicate 4 Byte.undef).size : Int); simp) (by omega)
+    (by omega)
+    (by show (0 : Int) + (32 / 8 : Nat) ≤ ((Array.replicate 4 Byte.undef).size : Int); simp)
+    (by omega)
   have hset : (m.push (budObj E m (Array.replicate 4 .undef))).set! m.size
       { budObj E m (Array.replicate 4 .undef) with
         bytes := writeBytes (budObj E m (Array.replicate 4 .undef)).bytes (0 : Int).toNat
@@ -416,115 +352,64 @@ theorem run_search {M : Mem} {S o : Obj} {n t : Nat} (hso : M[sb]? = some S)
     ((fallbackSort.get?_set! _ _ hlt).trans (ite_eq_left rfl)) hsl
     (by show 52 ≤ B2.size; omega) hd hne' fuel
 
-/-- An order of the rotations holds 0 in some row. -/
-theorem zero_row {p : Array Nat} (hw : 0 < w.size)
-    (hp : Bzip2.Proofs.Compress.Exact.SortsRotations w p) :
-    ∃ t, p.findIdx? (· == 0) = some t ∧ ∃ h : t < p.size, p[t] = 0 ∧
-      ∀ j (hj : j < t), p[j]'(by omega) ≠ 0 := by
-  have h0 : 0 ∈ p := by
-    rw [← Array.mem_toList_iff, hp.1.mem_iff]; exact List.mem_range.2 hw
-  rcases hf : p.findIdx? (· == 0) with _ | t
-  · rw [Array.findIdx?_eq_none_iff] at hf
-    exact absurd (hf 0 h0) (by simp)
-  · obtain ⟨h, h1, h2⟩ := Array.findIdx?_eq_some_iff_getElem.1 hf
-    exact ⟨t, rfl, h, by simpa using h1, fun j hj => by simpa using h2 j hj⟩
-
-/-- **`BZ2_blockSort` when the main sort finishes**: for `verbosity < 3` and a block of 10000 bytes
-or more on which the Oracle's `sort? w wf` returns the order `p`, the function returns, without
-undefined behaviour or a failed assertion, and leaves what `MainPost` says: `p` in `ptr` and the
-first row of 0 in `s->origPtr`. `mainSort.Spec` is the only assumption about a callee. -/
-theorem main_path (h : MainPre E.glob m sb pb bb fb s op ob oh w wf verb)
-    (hs : StackRoom E m 4704) (hmain : mainSort.Spec E (E.call "mainSort")) {p : Array Nat}
-    (hp : MainSort.sort? w wf = some p) :
-    ∃ k m', MainPost m sb pb bb fb s op ob w p m' ∧
-      ∀ fuel, (lifted E (fuel + k) (.mem sb 0)).run m = .ok ((), m') := by
-  have hn := h.n_ge
-  have hn' := h.n_le
-  have hps := h.p_size
-  have hsz := h.s_size
+/-- What the call of `mainSort` leaves, whatever its outcome. -/
+theorem held_main (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) {r : Option (Array Nat)}
+    {m3 : Mem} (hret : mainSort.Returned E (atCall E m w wf) (callA m pb bb fb w)
+      (callO E m op ob oh w wf) w wf r m3) :
+    Held m sb pb bb fb s op ob oh w m3 ∧
+      ∀ o, m3[fb]? = some o → ∀ x < 4 * 65537, (o.bytes[x]!).bits ≠ none := by
   have hlts := fallbackSimpleSort.lt_size_of_get? h.s_obj
-  have hltp := fallbackSimpleSort.lt_size_of_get? h.p_obj
-  have hltb := fallbackSimpleSort.lt_size_of_get? h.b_obj
-  obtain ⟨m3, hret, hrun⟩ := run_main h hs hmain
-  obtain ⟨P, q, p1, p2, p3, p4, p5⟩ := hret.ptr
-  obtain rfl : q = p := p5 p hp
-  obtain ⟨B, b, b1, b2, b3, b4, b5, b6⟩ := hret.budget
-  obtain ⟨K, k1, k2, k3, -⟩ := hret.block
   have hsz' : (atCall E m w wf).size = m.size + 1 := by simp [atCall]
+  have hsize := hret.same.1
+  have old : ∀ k < m.size, (atCall E m w wf)[k]? = m[k]? := fun k hk => by
+    rw [atCall, Array.getElem?_push_lt hk, Array.getElem?_eq_getElem hk]
   have hoth : ∀ k < m.size, k ≠ pb → k ≠ bb → k ≠ fb → m3[k]? = m[k]? := by
     intro k hk e1 e2 e3
-    rw [hret.other k (by omega) e1 e2 e3 (by show k ≠ m.size; omega), atCall,
-      Array.getElem?_push_lt hk, Array.getElem?_eq_getElem hk]
-  have hso : m3[sb]? = some s := by
-    rw [hoth sb hlts h.sb_ne_pb h.sb_ne_bb h.sb_ne_fb]; exact h.s_obj
-  obtain ⟨t, t1, t2, t3, t4⟩ := zero_row (by omega) (mainSort.sort?_sorts hn hn' hp)
-  have hb0 : ¬ b < 0 := by rw [b6, hp]; simp
-  have hrd : ∀ j (hj : j < q.size), decode 32 (readBytes P (4 * j) 4) =
-      some (BitVec.ofNat 32 q[j]) := by
-    intro j hj
-    have hc := p4.2 j hj
-    unfold Cell at hc
-    rw [show 0 + 32 / 8 * j = 4 * j by omega, getElem!_pos q j hj] at hc
-    rw [show 32 / 8 = 4 from rfl] at hc
-    rw [hc]; exact fallbackSimpleSort.decode_encode32 _
-  have hlt : ∀ j (hj : j < q.size), q[j] < w.size := fun j hj => by
-    have := (mainSort.sort?_sorts hn hn' hp).1.mem_iff.1
-      (Array.mem_toList_iff.2 (Array.getElem_mem hj))
-    exact List.mem_range.1 this
-  obtain ⟨S', hS, hsearch⟩ := run_search (E := E) (sb := sb) (pb := pb) (M := m3) (S := s)
-    (o := { op with bytes := P }) (n := w.size) (t := t) hso h.s_live h.s_writable (by omega)
-    h.f_nblock p1 h.p_live (by show 4 * w.size ≤ P.size; rw [p2.1]; exact hps) h.sb_ne_pb
-    (by omega) (by omega)
-    (by have := hrd t t2; rw [t3] at this; exact this)
-    (fun j hj => ⟨_, hrd j (by omega), fun hc => by
-      have h1 := congrArg BitVec.toNat hc
-      have h2 := hlt j (by omega)
-      have h3 := t4 j hj
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h1
-      exact h3 h1⟩)
-  have h57 : ∀ fuel, (Step.run (step E) (fuel + 1) (.bb57 (.mem sb 0) (.mem m.size 0) (.mem pb 0)
-      (.mem fb 0) (BitVec.ofNat 32 w.size) verb)).run m3 =
-      (Step.run (step E) fuel (.bb71 (.mem sb 0) (.mem pb 0))).run m3 := by
-    intro fuel
-    have hBs : B.size = 4 := by
-      rw [b2.1]; show (budBytes w wf).size = 4
-      rw [budBytes, mainSort.writeBytes_size]; simp
-    have hl := run_load (w := 32) (v := BitVec.ofInt 32 b) (o := 0) (align := 4) b1 rfl (by omega)
+    rw [hret.other k (by omega) e1 e2 e3 (by show k ≠ m.size; omega), old k hk]
+  obtain ⟨P, q, p1, p2, -⟩ := hret.ptr
+  obtain ⟨K, k1, k2, k3, -⟩ := hret.block
+  obtain ⟨F, t, f1, f2, f3, f4⟩ := hret.ftab
+  have hF : ∀ x < 4 * 65537, (F[x]!).bits ≠ none := fun x hx => by
+    obtain ⟨b, hb⟩ := mainSort.words32_byte f4 (x := x) (by omega)
+    rw [hb]; exact fun e => by cases e
+  refine ⟨⟨by omega, ?_, ⟨P, p1, p2.1⟩, ⟨K, k1, k2, k3⟩, ⟨F, f1, f2.1, fun x hx => ?_⟩,
+    fun k hk _ e1 e2 e3 => hoth k hk e1 e2 e3, fun k hk => ?_⟩, fun o ho => ?_⟩
+  · rw [hoth sb hlts h.sb_ne_pb h.sb_ne_bb h.sb_ne_fb]; exact h.s_obj
+  · by_cases e : x < 4 * 65537
+    · exact hF x e
+    · rw [f2.2 x (by omega)]; exact hx
+  · rw [hret.same.2 k]
+    unfold Mem.stackSize
+    rw [old k hk]
+  · have e : o = { oh with bytes := F } := Option.some.inj (ho.symm.trans f1)
+    subst e; exact hF
+
+/-- The test `budget < 0` (`blocksort.c:1075`): the Oracle's `sort?` gave up or not. -/
+theorem run_budget {r : Option (Array Nat)} {m3 : Mem}
+    (hret : mainSort.Returned E (atCall E m w wf) (callA m pb bb fb w)
+      (callO E m op ob oh w wf) w wf r m3) (fuel : Nat) :
+    (Step.run (step E) (fuel + 1) (.bb57 (.mem sb 0) (.mem m.size 0) (.mem pb 0)
+        (.mem fb 0) (BitVec.ofNat 32 w.size) verb)).run m3 =
+      (Step.run (step E) fuel (if r = none then
+          .bb60 (.mem sb 0) (.mem pb 0) (.mem fb 0) (BitVec.ofNat 32 w.size) verb
+        else .bb71 (.mem sb 0) (.mem pb 0))).run m3 := by
+  obtain ⟨B, b, b1, b2, b3, b4, b5, b6⟩ := hret.budget
+  have hBs : B.size = 4 := by
+    rw [b2.1]; show (budBytes w wf).size = 4
+    rw [budBytes, mainSort.writeBytes_size]; simp
+  have hl : (load 32 (.mem m.size 0) 4).run m3 = .ok (Bits.ofBitVec (BitVec.ofInt 32 b), m3) :=
+    run_load (w := 32) (v := BitVec.ofInt 32 b) (o := 0) (align := 4) b1 rfl (by omega)
       (by show (0 : Int) + (32 / 8 : Nat) ≤ (B.size : Int); omega) (by omega)
       (by show decode 32 (readBytes B 0 4) = _
           rw [b3]; exact fallbackSimpleSort.decode_encode32 _)
-    have hc : BitVec.slt (BitVec.ofInt 32 b) (0 : BitVec 32) = false := by
-      rw [BitVec.slt, fallbackSimpleSort.toInt_ofInt32 b b4 b5]
-      simpa using hb0
-    have hl' : (load 32 (.mem m.size 0) 4).run m3 = .ok (Bits.ofBitVec (BitVec.ofInt 32 b), m3) :=
-      hl
-    rw [run_step_succ]
-    simp only [step, bb57, run_bind, hl', bits_simp, Bits.run_branch, hc, Bool.false_eq_true,
-      ↓reduceIte, run_pure]
-  have hg := fun k (hk : k < m.size) =>
-    (fallbackSort.killStack_get? m.size (m3.set! sb { s with bytes := S' }) k hk).trans
-      (fallbackSort.get?_set! (M := m3) (b := sb) { s with bytes := S' } k
-        (fallbackSimpleSort.lt_size_of_get? hso))
-  refine ⟨3 * t + 6 + 1 + 1 + 1, killStack m.size (m3.set! sb { s with bytes := S' }), ?_, ?_⟩
-  · refine ⟨⟨P, ?_, p2, p3, p4⟩, ⟨S', t, ?_, ⟨?_, ?_⟩, t1, by omega, ?_⟩, ⟨K, ?_, k2, k3⟩, ?_⟩
-    · rw [hg pb hltp, ite_eq_right (Ne.symm h.sb_ne_pb)]; exact p1
-    · rw [hg sb hlts, ite_eq_left rfl]
-    · rw [hS, mainSort.writeBytes_size, mainSort.writeBytes_size]
-    · intro k hk
-      rw [hS, mainSort.writeBytes_get!_outside _ _ _ _ (by simp [encode]; omega),
-        mainSort.writeBytes_get!_outside _ _ _ _ (by simp [encode]; omega)]
-    · rw [hS, show (4 : Nat) = (encode 32 (BitVec.ofNat 32 t)).length from by simp [encode],
-        mainSort.readBytes_writeBytes_same _ _ _
-          (by rw [mainSort.writeBytes_size]; simp [encode]; omega)]
-      exact fallbackSimpleSort.decode_encode32 _
-    · rw [hg bb hltb, ite_eq_right (Ne.symm h.sb_ne_bb)]; exact k1
-    · intro k hk e1 e2 e3 e4
-      rw [hg k hk, ite_eq_right e1]; exact hoth k hk e2 e3 e4
-  · intro fuel
-    apply run_frame
-    rw [show fuel + (3 * t + 6 + 1 + 1 + 1) = fuel + (3 * t + 6) + 1 + 1 + 1 by omega,
-      run_entry h hs, hrun, h57]
-    exact hsearch fuel
+  have hc : BitVec.slt (BitVec.ofInt 32 b) (0 : BitVec 32) = decide (r = none) := by
+    rw [BitVec.slt, fallbackSimpleSort.toInt_ofInt32 b b4 b5]
+    exact decide_eq_decide.2 b6
+  rw [run_step_succ]
+  simp only [step, bb57, run_bind, hl, bits_simp, Bits.run_branch, hc]
+  by_cases hr : r = none
+  · simp only [hr, decide_true, ↓reduceIte, run_pure]
+  · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte, run_pure]
 
 end
 

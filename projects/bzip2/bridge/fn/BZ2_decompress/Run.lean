@@ -348,6 +348,7 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
       (s1.small = false → FastExit L o m') ∧
       (s1.small = true → SmallExit L (block s1) s1.origPtr
         (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m') ∧
+      o = fastState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC ∧
       ∃ g', g'.currBlockNo = g.currBlockNo + bump pc .mtf1 ∧ g'.verbosity = g.verbosity ∧
         g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
         Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
@@ -382,8 +383,8 @@ theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : La
       · rintro ⟨h10, h31⟩
         exact h8 ⟨b (by omega), c h10 h31⟩
     | block o =>
-      obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', c1, c2, c3, c3', c4, c5, c6⟩ := h
-      refine ⟨s1, x', h1, h2, h3, h4, h5, h6, g'', ?_, c2.trans hv, c3.trans ht, c3'.trans hcc,
+      obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, h6', g'', c1, c2, c3, c3', c4, c5, c6⟩ := h
+      refine ⟨s1, x', h1, h2, h3, h4, h5, h6, h6', g'', ?_, c2.trans hv, c3.trans ht, c3'.trans hcc,
         c4, c5, reaches_step late c6⟩
       rw [c1, hcb, bump_step late c6]
     | dataError => exact h
@@ -601,7 +602,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             obtain ⟨rfl, rfl, hf⟩ := hmatch
             exact ⟨x2, rfl, hf⟩
           | block o =>
-            obtain ⟨hs2, rfl, hnb, hfast, hsmall⟩ := hmatch
+            obtain ⟨hs2, rfl, hnb, hfast, hsmall, hstate⟩ := hmatch
             obtain ⟨x1, -, hrep1⟩ := hat.at_
             have ar := hat.inv.arrays (by decide)
             have hll4 : s1.hasLl4 = true →
@@ -614,7 +615,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             have hsym' := hsym
             unfold SymL at hsym'
             subst hs2
-            refine ⟨s1, x2, rfl, hfb, rfl, hnb, hfast, hsmall, g', ?_, hv, ht, hcc,
+            refine ⟨s1, x2, rfl, hfb, rfl, hnb, hfast, hsmall, hstate, g', ?_, hv, ht, hcc,
               inv_nextBlock hat.inv.toInvCommon,
               rep_nextBlock x2 hrep1 hat.inv.toInvCommon F2 hll4,
               ⟨fun _ => by decide, fun _ _ => by decide, fun c => absurd c (by omega)⟩⟩

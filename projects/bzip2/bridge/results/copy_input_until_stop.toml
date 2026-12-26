@@ -1,8 +1,15 @@
 function = "copy_input_until_stop"
 level = "L0"
-theorems = []
+stack = 0
+theorems = ["Bzip2.Bridge.Fn.copy_input_until_stop.copy_input_until_stop_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "For the stack theorem only: any Env E whose call to add_pair_to_block fits a zero-byte stack budget (E.CallsFit [('add_pair_to_block', 0)]).",
+  "For the stack theorem only: StackRoom E m 0; no restriction on arguments, memory contents, or fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:288-329: 31 blocks, bridge/fn/copy_input_until_stop/Lifted.lean."
+blocked = "L1 still needs a proof of safe termination across both input loops: an invariant relating avail_in, avail_in_expect, nblock, the pending run, stream counters and valid input pointers to the number of bytes consumed; at each call it must establish add_pair_to_block.Spec's memory preconditions. Stack neutrality alone does not establish safety or termination."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:288-329: 31 blocks, bridge/fn/copy_input_until_stop/Lifted.lean.
+Stack.lean proves copy_input_until_stop_stack on every input and at every fuel, under the zero-byte CallsFit assumption. Example.lean proves a concrete three-step return with zero stack room when mode is BZ_M_RUNNING and nblock = nblockMAX = 0 (bzlib.c:293-300). These proofs are preparation for L1; neither claims general safety or termination. The running loop has two stop tests (bzlib.c:298-300), and the other loop has a third test for avail_in_expect (bzlib.c:314-318); each successful iteration consumes one input byte (bzlib.c:302-306 and bzlib.c:320-325). An L1 proof needs the loop invariant stated in blocked.
+"""

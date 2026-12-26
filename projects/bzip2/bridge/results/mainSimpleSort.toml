@@ -1,8 +1,12 @@
 function = "mainSimpleSort"
 level = "L0"
-theorems = []
+stack = 0
+theorems = ["Bzip2.Bridge.Fn.mainSimpleSort.mainSimpleSort_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "For the recorded stack theorem, E.CallsFit [(\"mainGtU\", 0)]: the sole callee preserves the live stack and needs no stack bytes (results/mainGtU.toml).",
+  "For the recorded stack theorem, StackRoom E m 0: the memory has room for zero additional stack bytes. The theorem covers every argument list and fuel, even runs that stop for another reason.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:484-555: 21 blocks, bridge/fn/mainSimpleSort/Lifted.lean."
+blocked = "L1 needs a terminating no-UB proof for the full shell sort. The three insertion loops (blocksort.c:510-552) need an invariant for ptr entries, live and aligned ptr/block/quadrant/budget objects, the gap and index arithmetic, and a budget lower bound at every mainGtU call sufficient for its signed decrement; no such loop or callee-precondition proof has been established here."
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:484-555: 21 blocks, bridge/fn/mainSimpleSort/Lifted.lean. Stack.lean proves the exact zero-byte stack bound for all inputs when the mainGtU call fits. Example.lean runs the short-return branch with zero stack bytes. The Oracle now checks the budget after groups of three insertions, matching blocksort.c:510-552. This record remains L0 because the stack theorem alone does not establish L1 safety or termination."

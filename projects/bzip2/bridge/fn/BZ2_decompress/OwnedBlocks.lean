@@ -47,4 +47,31 @@ theorem CallPost.owned_old {owns L g s m p r m' b o n}
     cases he
   exact (a.preserves hp).killStack_old old
 
+/-- With no arena bytes, a placed array must be in an object created after the
+input memory. This also covers an array left by a failed later allocation. -/
+theorem Placed.fresh_of_empty_heap {L : Layout} {m : Mem} {b o n : Nat}
+    (h : Placed L m b o n) (hn : 0 < n)
+    (empty : ∀ b k, ¬ L.heap b k) : m.size ≤ b := by
+  rcases h with h | h
+  · exact h
+  · exact False.elim (empty b o (h o (Nat.le_refl _) (by omega)))
+
+/-- On an early parser call with an allocator that uses no arena, each workspace
+present at the return is in a fresh object, including on error returns. -/
+theorem CallPost.fresh_workspaces {L g s m p r m'}
+    (h : CallPost L g s m p r m') (early : idx s.pc ≤ 3)
+    (empty : ∀ b k, ¬ L.heap b k) (positive : 0 < cap p.2) :
+    ∃ (L' : Layout), (p.2.hasTt = true → m.size ≤ L'.tb) ∧
+      (p.2.hasLl16 = true → m.size ≤ L'.tb) ∧
+      (p.2.hasLl4 = true → m.size ≤ L'.lb) := by
+  obtain ⟨_, L', _, _, _, _, _, _, work, _⟩ := h
+  obtain ⟨_, tt, ll16, ll4⟩ := work early
+  refine ⟨L', ?_, ?_, ?_⟩
+  · intro has
+    exact (tt has).fresh_of_empty_heap (by omega) empty
+  · intro has
+    exact (ll16 has).fresh_of_empty_heap (by omega) empty
+  · intro has
+    exact (ll4 has).fresh_of_empty_heap (by omega) empty
+
 end Bzip2.Bridge.Fn.BZ2_decompress

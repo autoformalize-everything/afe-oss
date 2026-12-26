@@ -141,4 +141,23 @@ theorem BZ2_decompress_preserves_owned (E : Env) (hc : Callees E) (L : Layout) (
   exact ⟨k, hk, r, m', run, fun e => post.owned_old (htt e),
     fun e => post.owned_old (hll16 e), fun e => post.owned_old (hll4 e)⟩
 
+/-- With an empty allocator arena, a workspace present after an early lifted
+parser call has a fresh object index, including on an error return. -/
+theorem BZ2_decompress_fresh_workspaces (E : Env) (hc : Callees E) (L : Layout)
+    (g : Ghost) (x : Locals) (s : PState) (m : Mem)
+    (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
+    (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
+    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
+    (early : idx s.pc ≤ 3) (empty : ∀ b k, ¬ L.heap b k)
+    (positive : 0 < cap (Parser.run s).2) :
+    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m', ∃ L' : Layout,
+      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
+      ((Parser.run s).2.hasTt = true → m.size ≤ L'.tb) ∧
+      ((Parser.run s).2.hasLl16 = true → m.size ≤ L'.tb) ∧
+      ((Parser.run s).2.hasLl4 = true → m.size ≤ L'.lb) := by
+  obtain ⟨k, hk, r, m', run, post⟩ :=
+    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
+  obtain ⟨L', tt, ll16, ll4⟩ := post.fresh_workspaces early empty positive
+  exact ⟨k, hk, r, m', L', run, tt, ll16, ll4⟩
+
 end Bzip2.Bridge.Fn.BZ2_decompress

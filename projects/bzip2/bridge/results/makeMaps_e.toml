@@ -1,8 +1,54 @@
 function = "makeMaps_e"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.makeMaps_e.makeMaps_e_refines",
+  "Bzip2.Bridge.Fn.makeMaps_e.makeMaps_e_safe",
+  "Bzip2.Bridge.Fn.makeMaps_e.entry_spec",
+  "Bzip2.Bridge.Fn.makeMaps_e.makeMaps_e_stack",
+]
+oracle = "Bzip2.Oracle.Compress.Mtf.makeMaps"
+preconditions = [
+  "Any Env E: the function calls nothing and reads no global (its lifted code has no E.call and no E.glob).",
+  "s is the pointer .mem sb so: byte so of object sb of m, where m[sb] = o (Hyps.obj).",
+  "o is live and writable (Hyps.live, Hyps.writable).",
+  "so is a multiple of 4, the alignment of the i32 field nInUse at so + 124 that the lifted code loads and stores with align 4 (Hyps.align).",
+  "o has at least so + 640 bytes, through the end of unseqToSeq (Hyps.size).",
+  "For each i < 256 the byte inUse[i] at so + 128 + i is a fully defined byte u i (Byte.val; Hyps.inUse). The function branches on it (compress.c:111), so an undefined byte is UB. prepare_new_block sets all 256 to False (bzlib.c:124) and ADD_CHAR_TO_BLOCK sets some to True (bzlib.c:223, bzlib.c:238, bzlib.c:268) before generateMTFValues calls makeMaps_e (compress.c:154).",
+  "The other bytes of o, nInUse and unseqToSeq included, are unrestricted: the C writes nInUse before reading it (compress.c:109) and never reads unseqToSeq.",
+  "Every listed theorem takes StackRoom E m 0 and nothing else about the stack. The lifted code has no alloca and no call, so makeMaps_e_stack has no CallsFit hypothesis.",
+  "makeMaps_e_refines and makeMaps_e_safe give a k <= fuelBound = 1027 blocks that suffices with any fuel on top. entry_spec needs fuel >= fuelBound.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:105-115: 6 blocks, bridge/fn/makeMaps_e/Lifted.lean."
+blocked = "L4: there is no Oracle-to-Spec theorem for Bzip2.Oracle.Compress.Mtf.makeMaps. The only theorems about it in proofs/ are makeMaps_fold and makeMaps_eq (proofs/Bzip2/Proofs/Rle/MtfEncode.lean:187, 233). Both are stated with MtfEncode.usedOf (MtfEncode.lean:184), a Bzip2.Proofs definition, and mention no Bzip2.Spec constant. The Spec's counterparts, Bzip2.Spec.MtfRle2.used and nInUse (spec/Bzip2/Spec/MtfRle2.lean:62, 66), are functions of a block (List UInt8), not of the inUse flags. No theorem in proofs/ relates them to usedOf or makeMaps. AGENTS.md (\"L4, end to end\") says the function then stops at L3; the missing theorem is project proof work, outside this task's files."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:105-115: 6 blocks, bridge/fn/makeMaps_e/Lifted.lean.
+
+Statements (fn/makeMaps_e/Proof.lean and Spec.lean). The preconditions above, but for entry_spec's fuel, are the structure Hyps m sb so o u (Spec.lean). The field offsets are the lifted code's: nInUse at 124, inUse at 128 and unseqToSeq at 384 (bzlib_private.h:236-238). In any Env E:
+- makeMaps_e_refines (L2): there is a k <= fuelBound = 1027 such that, for every fuel, (lifted E (fuel + k) (.mem sb so)).run m = .ok ((), after m sb so o u). So: no undefined behaviour, and the function returns. The memory is given exactly. after (Spec.lean) is m with object sb's bytes replaced by bytesOf o.bytes so (inUseOf u) (makeMaps (inUseOf u)) 256. That applies the Oracle function Bzip2.Oracle.Compress.Mtf.makeMaps itself to the flags inUseOf u, the Array Bool with inUse[i] = (u i != 0), as the C's test if (s->inUse[i]) reads them. Here r = makeMaps (inUseOf u):
+  - nInUse (bytes so + 124 to so + 127) holds r.2 as a little-endian i32;
+  - unseqToSeq[i] (byte so + 384 + i) holds r.1[i] for each i < 256 in use;
+  - every other byte of every object is unchanged, the unused entries of unseqToSeq included.
+  trial/oracle-map.tsv says to compare the used entries only: the C leaves the unused entries as they were, and the Oracle has 0 there. C's (UChar) truncation of nInUse at compress.c:112 is the Oracle's n.toUInt8.
+- makeMaps_e_safe (L1): the same run returns some result, as a corollary.
+- entry_spec: with fuel >= fuelBound, entry E fuel meets Spec E (Spec.lean), what a caller may assume of E.call "makeMaps_e": for every m sb so o u with StackRoom E m 0 and Hyps m sb so o u, the call on [.ptr (.mem sb so)] returns .void and leaves after m sb so o u.
+- makeMaps_e_stack (Stack.lean): every block is StackNeutral, so from StackRoom E m 0 the run never stops with Stop.stack and leaves the stack as it was, on every input and with any fuel.
+
+The proof names the loop in the Oracle's terms. ofold inUse j is the Oracle's loop after the indices i < j, a fold of its own body (ostep) over List.range' 0 j. makeMaps inUse = ofold inUse 256 (makeMaps_eq_ofold, through Bzip2.Proofs.Rle.Split.forIn_eq_foldl). The memory after j iterations is bytesOf of ofold j for the indices before j (at_). loop takes the head bb1 to the return by induction on the indices left. bytesOf_init is the first store (compress.c:109). bytesOf_skip is an index not in use. bytesOf_step is the two stores of compress.c:112-113.
+
+fn/makeMaps_e/Example.lean: an EState at byte 8 of object 1 with inUse nonzero at 3, 65, 100 (value 7) and 255, every other byte of the EState undef. hyps proves Hyps for it, so the theorems are not vacuous. Its #guards run the lifted code with no stack (Env.stack = 0, so the 0-byte bound is tight). They check:
+- the memory is after;
+- nInUse = 4, and unseqToSeq[3, 65, 100, 255] = [0, 1, 2, 3], the Oracle's makeMaps of the flags;
+- every other byte is unchanged, the unused unseqToSeq entries still undef;
+- the run needs exactly 775 blocks.
+
+How the caller meets the preconditions: generateMTFValues calls makeMaps_e(s) (compress.c:154) with its EState, which BZ2_bzCompressInit BZALLOCs (bzlib.c:168): so = 0 in a live, writable heap object of sizeof(EState) bytes, more than 640. Every inUse byte is False or True, set by prepare_new_block and ADD_CHAR_TO_BLOCK as the preconditions say.
+
+L3: the function calls nothing (its lifted code has no E.call, and targets.tsv lists no callee), so uses = [] and the theorems assume nothing of E but the room for the stack, StackRoom E m 0.
+
+Follow-ups, outside this task's files:
+* Move writeBytes_size, writeBytes_get and decode_encode32 (fn/makeMaps_e/Mem.lean, copied from fn/makeMaps_d/Mem.lean, which this function may not import) into the shared library, bridge/Bzip2/Bridge/Proofs/Ops.lean. They describe any byte write pointwise.
+* Share the BitVec helpers that Proof.lean copies from fn/makeMaps_d/Proof.lean: toInt_ofNat32, slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one, ofNat_add_one32 and setWidth_ofNat32. Proof.lean also copies the memory helpers lt_size_of_get?, mem_get, mem_set and mem_self.
+* For L4, add to proofs/ an Oracle-to-Spec theorem for makeMaps, for example that for inUse = inUseOf of a block, (makeMaps inUse).2 = Bzip2.Spec.MtfRle2.nInUse block and Spec.MtfRle2.used block is the list of used bytes that the map numbers. MtfEncode.makeMaps_eq already gives this with usedOf in place of Spec.MtfRle2.used; what is missing is usedOf (inUseOf block) = Spec.MtfRle2.used block.
+'''

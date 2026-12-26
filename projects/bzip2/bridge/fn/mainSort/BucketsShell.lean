@@ -19,7 +19,7 @@ this needs a bound on the comparisons of one insertion. This module has it:
 * `near_of_sorted`: so before the pass with the gap `h`, an entry is in order with every entry
   `27 h + 9` or more gaps before it, because each multiple of `h` from `9 h (3 h + 1)` on is a sum
   of the two gaps before, `3 h + 1` and `9 h + 4`;
-* `PInv.step`: one insertion makes at most `reach` comparisons if entries `reach` gaps apart are in
+* `PInv.steps`: one insertion makes at most `reach` comparisons if entries `reach` gaps apart are in
   order.
 -/
 

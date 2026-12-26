@@ -30,7 +30,8 @@ call's new objects are not live stack objects (`Mem.Same` from the memory with `
 the arrays survive `killStack` (`Reg.killStack_same`), and the layout is the one the call left.
 
 Not covered here: the block case, where the output stage writes `DState` bytes that `Held`
-counts as the decompressor's (the output state, `calculatedBlockCRC`).
+counts as the decompressor's (the output state, `calculatedBlockCRC`). `Between.lean` covers it
+(`Handle`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzDecompress

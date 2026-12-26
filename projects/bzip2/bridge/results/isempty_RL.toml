@@ -1,8 +1,30 @@
 function = "isempty_RL"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.isempty_RL.isempty_RL_refines",
+  "Bzip2.Bridge.Fn.isempty_RL.entry_spec",
+  "Bzip2.Bridge.Fn.isempty_RL.isempty_RL_stack",
+]
+oracle = "Bzip2.Oracle.Stream.Compress.State.rlEmpty"
+preconditions = [
+  "Any environment E and memory m with StackRoom E m 0, meaning the live stack objects already fit in E.stack. This is the only assumption of isempty_RL_stack.",
+  "For refinement and the caller specification, the single argument points to a nonnegative byte offset off, a multiple of 4, in a live object b of at least off + 96 bytes. The object may be read-only.",
+  "The four bytes at off + 92 are defined little-endian integer bytes holding state_in_ch. For Oracle state s they encode 256 if s.rl.ch is none, or the unsigned byte c if s.rl.ch is some c.",
+  "Only when s.rl.ch is some c, off is a multiple of 8, the object has at least off + 100 bytes, and the four bytes at off + 96 are defined little-endian integer bytes holding state_in_len equal to s.rl.len, a natural number below 2^31.",
+  "entry_spec takes fuel >= 4. The refinement theorem supplies four blocks plus arbitrary extra fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:138-144: 4 blocks, bridge/fn/isempty_RL/Lifted.lean."
+blocked = """
+L4 requires an existing theorem relating State.rlEmpty to Bzip2.Spec. There is none in proofs/.
+In proofs/Bzip2/Proofs/StreamInvariance/Roundtrip/Inv.lean:100, rlEmpty_eq rewrites the
+test in terms of the Oracle's current run. The decoding theorem flatten_of_fin at lines
+123-125 assumes the run is empty and does not characterize the test's result."""
+notes = """
+For isempty_RL (bzlib.c:138-144), isempty_RL_refines proves that the lifted code returns
+the fully defined byte 1 when s.rlEmpty is true and 0 otherwise, preserving all memory.
+The sentinel from bzlib.c:133 bypasses the length load. For a byte, the signed length
+test covers zero and every positive Int32 length, including the runs cut at 255
+(bzlib.c:275-282). There are no callees, so L3 needs no call hypotheses. The caller
+specification holds for every Oracle state matching the fields read."""

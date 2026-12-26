@@ -70,7 +70,8 @@ structure CallPre (E : Env) (L : Layout) (g : Ghost) (s : OState) (c : Call) (m 
 /-- **What a call leaves**, for the Oracle's answer `r` (`stepAt`): the return value `rb` and the
 memory `m'`, with the layout `L'` and the ghost `g'` for the next call. -/
 structure CallPost (L : Layout) (g : Ghost) (s : OState) (c : Call) (m : Mem)
-    (r : Bzip2.Oracle.Stream.Step × OState × Alloc) (rb : Bits 32) (L' : Layout) (g' : Ghost) (m' : Mem) : Prop where
+    (r : Bzip2.Oracle.Stream.Step × OState × Alloc) (rb : Bits 32) (L' : Layout) (g' : Ghost)
+    (m' : Mem) : Prop where
   status : rb = Bits.ofBitVec (BitVec.ofInt 32 r.1.status.code)
   /-- The memory holds the Oracle's next state. After an error (`r.2.1` halted) this is only
   `Closeable`: the `DState`'s other fields need not match the Oracle. -/

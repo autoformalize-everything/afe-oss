@@ -140,7 +140,8 @@ end
 
 /-- Passes after passes. -/
 theorem Passes.trans {s s1 s2 : OState} {a a1 a2 k k' : Nat} {p p1 p2 : ByteArray}
-    {n n1 n2 : BitVec 32} (h : Passes s a p n k s1 a1 p1 n1) (h' : Passes s1 a1 p1 n1 k' s2 a2 p2 n2) :
+    {n n1 n2 : BitVec 32} (h : Passes s a p n k s1 a1 p1 n1)
+    (h' : Passes s1 a1 p1 n1 k' s2 a2 p2 n2) :
     Passes s a p n (k + k') s2 a2 p2 n2 := by
   induction h' with
   | zero => exact h

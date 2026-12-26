@@ -1,4 +1,5 @@
 import fn.mainSort.Radix
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # The entry and exit of the main bucket loop
@@ -123,6 +124,236 @@ theorem small_bucket_non_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteArr
   simp only [bb365, Bits.ne_ofBitVec, hneq, run_bind, Bits.run_branch,
     ↓reduceIte, run_pure]
 
+/-- The shifted bucket number in the lifted `ftab` lookup (`blocksort.c:887`). -/
+theorem bucket_shift (ss : Nat) :
+    BitVec.ofNat 32 ss <<< (8 : BitVec 32).toNat = BitVec.ofNat 32 (ss * 256) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq,
+    show (8 : BitVec 32).toNat = 8 from rfl]
+  omega
+
+/-- With the block size below `SETMASK`, the marker bit in an `ftab` word is exactly
+the Oracle's small-bucket flag (`blocksort.c:886-889`). -/
+theorem bucket_mask_eq_flag (c : Nat) (hc : c < 2097152) (flag : Bool) :
+    ((BitVec.ofNat 32 (c + if flag then 2097152 else 0) &&&
+      (2097152 : BitVec 32)) != 0) = flag := by
+  have hbit : (c + if flag then 2097152 else 0).testBit 21 = flag := by
+    cases flag with
+    | false => simp [Nat.testBit_lt_two_pow (show c < 2 ^ 21 by omega)]
+    | true =>
+      change (c + 2097152).testBit 21 = true
+      rw [Nat.add_comm, show (2097152 : Nat) = 2 ^ 21 from rfl,
+        Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow (show c < 2 ^ 21 by omega)]
+      rfl
+  have hval : (BitVec.ofNat 32 (c + if flag then 2097152 else 0) &&&
+      (2097152 : BitVec 32)).toNat = if flag then 2097152 else 0 := by
+    have hbound : c + (if flag then 2097152 else 0) < 2 ^ 32 := by
+      cases flag <;> simp_all <;> omega
+    have hbit' : (c + if flag then 2 ^ 21 else 0).testBit 21 = flag := by
+      simpa only [show (2097152 : Nat) = 2 ^ 21 from rfl] using hbit
+    rw [BitVec.toNat_and, BitVec.toNat_ofNat,
+      show (2097152 : BitVec 32).toNat = 2097152 from rfl,
+      Nat.mod_eq_of_lt hbound,
+      show (2097152 : Nat) = 2 ^ 21 from rfl, Nat.and_two_pow, hbit']
+    cases flag <;> decide
+  cases flag with
+  | false =>
+    have heq : (BitVec.ofNat 32 (c + if false then 2097152 else 0) &&&
+        (2097152 : BitVec 32)) = 0 := by
+      apply BitVec.eq_of_toNat_eq
+      simpa using hval
+    simpa [heq]
+  | true =>
+    have hne : (BitVec.ofNat 32 (c + if true then 2097152 else 0) &&&
+        (2097152 : BitVec 32)) ≠ 0 := by
+      intro heq
+      have hzero := congrArg BitVec.toNat heq
+      rw [hval] at hzero
+      norm_num at hzero
+    simpa [hne]
+
+/-- The lifted step-1 test reads `ftab[ss * 256 + j]` and enters the marking block
+when its `SETMASK` bit is present (`blocksort.c:887-905`). -/
+theorem bucket_ftab_marked (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
+    (verb : BitVec 32) (i q ss j v : Nat) (hss : ss < 256) (hj : j < 256)
+    (B : Array Byte) (hB : Has mm A.fb B) (hsize : 4 * 65537 ≤ B.size)
+    (hc : Cell 32 B 0 (ss * 256 + j) v)
+    (hmask : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32)) ≠ 0) :
+    Reach E
+      (.bb367 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm
+      (.bb403 (BitVec.ofNat 32 q) (.mem A.pb 0) (.mem A.bb 0)
+        (.mem A.bb (A.qo : Int)) (.mem A.fb 0) (BitVec.ofNat 32 w.size)
+        verb (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
+        (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 (ss * 256 + j))) mm := by
+  have hg : (gep (.mem A.fb 0) [((ss * 256 + j : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hl : (load 32 (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), mm) :=
+    run_load_cell hB hc (by omega) (by omega) (by omega)
+  have hb : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32) != 0) = true :=
+    bne_iff_ne.mpr hmask
+  apply Reach.one
+  change (bb367 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  simp only [bb367, run_bind, run_shl (a := BitVec.ofNat 32 ss)
+    (b := (8 : BitVec 32)) (by decide), bucket_shift ss,
+    run_addN (ss * 256) j (by omega) true mm,
+    run_index_sext (ss * 256 + j) (by omega) mm, hg, hl,
+    Bits.and_ofBitVec, Bits.ne_ofBitVec, hb, Bits.run_branch,
+    ↓reduceIte, Bits.phi_ofBitVec, run_pure]
+
+/-- When `SETMASK` is absent, the lifted step-1 test enters the small-bucket
+range calculation (`blocksort.c:887-892`). -/
+theorem bucket_ftab_unmarked (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
+    (verb : BitVec 32) (i q ss j v : Nat) (hss : ss < 256) (hj : j < 256)
+    (B : Array Byte) (hB : Has mm A.fb B) (hsize : 4 * 65537 ≤ B.size)
+    (hc : Cell 32 B 0 (ss * 256 + j) v)
+    (hmask : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32)) = 0) :
+    Reach E
+      (.bb367 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm
+      (.bb375 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q) (BitVec.ofNat 32 (ss * 256 + j))) mm := by
+  have hg : (gep (.mem A.fb 0) [((ss * 256 + j : Nat) : Int) * 4]).run mm =
+      .ok (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int), mm) := by
+    rw [run_gep_has hB (by omega) (by omega) (by omega) (by omega)]
+    congr 3
+    omega
+  have hl : (load 32 (.mem A.fb (((ss * 256 + j : Nat) * 4 : Nat) : Int)) 4).run mm =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 v), mm) :=
+    run_load_cell hB hc (by omega) (by omega) (by omega)
+  have hb : (BitVec.ofNat 32 v &&& (2097152 : BitVec 32) != 0) = false := by
+    rw [hmask]
+    rfl
+  apply Reach.one
+  change (bb367 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  simp only [bb367, run_bind, run_shl (a := BitVec.ofNat 32 ss)
+    (b := (8 : BitVec 32)) (by decide), bucket_shift ss,
+    run_addN (ss * 256) j (by omega) true mm,
+    run_index_sext (ss * 256 + j) (by omega) mm, hg, hl,
+    Bits.and_ofBitVec, Bits.ne_ofBitVec, hb, Bits.run_branch,
+    Bool.false_eq_true, ↓reduceIte, run_pure]
+
+/-- At a loop head, the marker bit loaded by `bb367` agrees with the Oracle's
+small-bucket flag. The count is at most the block length, below `SETMASK`
+(`blocksort.c:833`, `blocksort.c:887-889`). -/
+theorem bucket_ftab_marker_from_loop (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState)
+    (h : Hyps E m A O w wf) (hat : LoopAt E m A O w wf i q s mm)
+    (ss j : Nat) (hss : ss < 256) (hj : j < 256) :
+    ∃ B, Has mm A.fb B ∧ 4 * 65537 ≤ B.size ∧
+      Cell 32 B 0 (ss * 256 + j)
+        ((Model.counts w)[ss * 256 + j]! +
+          if s.2.2.2.2.1[ss * 256 + j]! then 2097152 else 0) ∧
+      ((BitVec.ofNat 32 ((Model.counts w)[ss * 256 + j]! +
+        if s.2.2.2.2.1[ss * 256 + j]! then 2097152 else 0) &&&
+        (2097152 : BitVec 32)) != 0) = s.2.2.2.2.1[ss * 256 + j]! := by
+  let sb := ss * 256 + j
+  have hsb : sb < 65536 := by dsimp [sb]; omega
+  have hc : (Model.counts w)[sb]! < 2097152 := by
+    rw [hat.counts.2 sb (by omega)]
+    have hn := h.n_le
+    have he := List.countP_le_length (l := List.range w.size)
+      (p := fun x => decide (Basic.key2 w x < sb))
+    simp only [List.length_range] at he
+    omega
+  obtain ⟨X, dead, rfl, -, hX⟩ := hat.memory
+  have hB : Has (mem E m A X ++ dead) A.fb X.F := by
+    obtain ⟨o, ho, hl, hw, hb⟩ := (has_all h X).F
+    exact ⟨o, by rw [Array.getElem?_append_left (lt_size_of_get? ho)]; exact ho,
+      hl, hw, hb⟩
+  have hsize : 4 * 65537 ≤ X.F.size := by
+    have := hX.ftab.1
+    simpa [Words, ftabWords] using this
+  have hcell := hX.ftab.2 sb (by simp [ftabWords]; omega)
+  have hval : (ftabWords (Model.counts w) s.2.2.2.2.1)[sb]! =
+      (Model.counts w)[sb]! +
+        if s.2.2.2.2.1[sb]! then 2097152 else 0 := by
+    rw [getElem!_pos _ sb (by simp [ftabWords]; omega)]
+    simp [ftabWords]
+  rw [hval] at hcell
+  exact ⟨X.F, hB, hsize, hcell, bucket_mask_eq_flag _ hc _⟩
+
+set_option maxRecDepth 2048 in
+/-- A previously completed small bucket takes the marked branch of the lifted
+step-1 test (`blocksort.c:886-889`). -/
+theorem bucket_marked_from_loop (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState) (verb : BitVec 32)
+    (h : Hyps E m A O w wf) (hat : LoopAt E m A O w wf i q s mm)
+    (ss j : Nat) (hss : ss < 256) (hj : j < 256)
+    (hmarked : s.2.2.2.2.1[ss * 256 + j]! = true) :
+    Reach E
+      (.bb367 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm
+      (.bb403 (BitVec.ofNat 32 q) (.mem A.pb 0) (.mem A.bb 0)
+        (.mem A.bb (A.qo : Int)) (.mem A.fb 0) (BitVec.ofNat 32 w.size)
+        verb (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
+        (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 (ss * 256 + j))) mm := by
+  obtain ⟨B, hB, hsize, hcell, hmask⟩ :=
+    bucket_ftab_marker_from_loop E m mm A O w wf i q s h hat ss j hss hj
+  rw [hmarked] at hmask
+  have hn : (BitVec.ofNat 32 ((Model.counts w)[ss * 256 + j]! +
+      if s.2.2.2.2.1[ss * 256 + j]! then 2097152 else 0) &&&
+      (2097152 : BitVec 32)) ≠ 0 := by
+    rw [hmarked]
+    intro he
+    rw [he] at hmask
+    contradiction
+  exact bucket_ftab_marked E m mm A w verb i q ss j _ hss hj B hB hsize hcell hn
+
+set_option maxRecDepth 2048 in
+/-- An unfinished small bucket reaches the lifted range test in `bb375`
+(`blocksort.c:887-892`). -/
+theorem bucket_unmarked_from_loop (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState) (verb : BitVec 32)
+    (h : Hyps E m A O w wf) (hat : LoopAt E m A O w wf i q s mm)
+    (ss j : Nat) (hss : ss < 256) (hj : j < 256)
+    (hunmarked : s.2.2.2.2.1[ss * 256 + j]! = false) :
+    Reach E
+      (.bb367 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm
+      (.bb375 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q) (BitVec.ofNat 32 (ss * 256 + j))) mm := by
+  obtain ⟨B, hB, hsize, hcell, hmask⟩ :=
+    bucket_ftab_marker_from_loop E m mm A O w wf i q s h hat ss j hss hj
+  rw [hunmarked] at hmask
+  have hz : (BitVec.ofNat 32 ((Model.counts w)[ss * 256 + j]! +
+      if s.2.2.2.2.1[ss * 256 + j]! then 2097152 else 0) &&&
+      (2097152 : BitVec 32)) = 0 := by
+    rw [hunmarked]
+    by_contra he
+    have hb : (BitVec.ofNat 32 ((Model.counts w)[ss * 256 + j]! +
+        if false then 2097152 else 0) &&& (2097152 : BitVec 32) != 0) = true :=
+      bne_iff_ne.mpr he
+    rw [hb] at hmask
+    contradiction
+  exact bucket_ftab_unmarked E m mm A w verb i q ss j _ hss hj B hB hsize hcell hz
+
 /-- At `j = 256`, step 1 leaves the small-bucket loop and enters the
 `bigDone[ss]` assertion (`blocksort.c:909`). -/
 theorem small_bucket_loop_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
@@ -226,6 +457,20 @@ theorem bucket_selected_not_done (E : Env) (m mm : Mem) (A : Args) (O : Objs)
       simpa only [getElem!_pos (order w) k hk', getElem!_pos (order w) i hi'] using hki'
     omega
   cases he : s.2.2.2.1[(order w)[i]!]! <;> simp_all
+
+/-- Before big bucket `ss` is processed, `[ss, j]` is marked precisely when
+big bucket `j` has already been processed (`blocksort.c:885-889`). -/
+theorem bucket_small_flag_eq_big (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState)
+    (hat : LoopAt E m A O w wf i q s mm) (ss j : Nat)
+    (hss : ss < 256) (hj : j < 256) (hnot : s.2.2.2.1[ss]! = false) :
+    s.2.2.2.2.1[ss * 256 + j]! = s.2.2.2.1[j]! := by
+  have hdiv : (ss * 256 + j) / 256 = ss := by omega
+  have hmod : (ss * 256 + j) % 256 = j := by omega
+  have hiff := hat.inv.small (ss * 256 + j) (by omega)
+  rw [hdiv, hmod, hnot] at hiff
+  cases hb : s.2.2.2.1[j]! <;> cases hs : s.2.2.2.2.1[ss * 256 + j]! <;>
+    simp_all
 
 /-- If `bigDone[ss]` is zero, the lifted assertion 1006 enters step 2
 without calling the assertion handler (`blocksort.c:909-919`). -/

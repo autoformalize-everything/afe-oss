@@ -117,12 +117,13 @@ theorem Placed.apart {L g pc x s m b o n} (h : Placed L m b o n) (hn : 0 < n)
 
 /-- The library's allocator over `malloc` meets the contract, for any legal placement and with
 no bytes of its own: `L.heap` may be empty. Fresh undefined bytes satisfy the additional
-requirement on `ll4`. -/
+requirement on `ll4`. `L.owns` may say that an array is the base of a `heap` object (`own`). -/
 theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} {n base : Nat}
     {m : Mem} {place : Placement} {other : String → List Val → M Val}
     (hE : ∀ args, E.call "malloc" args = Libc.extAt place other "malloc" args base)
     (hL : L.allocName = "default_bzalloc") (hn : n < 2 ^ 31)
-    (ho : Placement.valid base m n (place m n) = a.take.isSome) :
+    (ho : Placement.valid base m n (place m n) = a.take.isSome)
+    (own : L.owns m.size 0 .heap n (some (place m n))) :
     ∃ r, Allocates E L a n m r ∧ IntStorage r n := by
   have hb : Fn.default_bzalloc.bytes (BitVec.ofNat 32 n) 1 = BitVec.ofNat 64 n := by
     unfold Fn.default_bzalloc.bytes
@@ -143,7 +144,7 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   | none =>
     rw [e] at ho
     refine ⟨⟨m, none, a.afterFailure⟩, ⟨?_, ?_, (Frame.refl _ m).growing,
-      fun d h => by cases h⟩, fun d h => by cases h⟩
+      (fun d h => by cases h), (fun d h => by cases h)⟩, (fun d h => by cases h)⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
       unfold Libc.mallocAt
@@ -154,7 +155,7 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   | some a' =>
     rw [e] at ho
     let obj : Obj := { bytes := Array.replicate n .undef, kind := .heap, addr := some (place m n) }
-    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ⟨?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_⟩, ?_⟩
+    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ⟨?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_, ?_⟩, ?_⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
       unfold Libc.mallocAt
@@ -176,6 +177,11 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
       cases h
       exact ⟨⟨rfl, obj, Array.getElem?_push_size, rfl, rfl, by simp [obj]⟩,
         Or.inl (le_refl _)⟩
+    · intro d h x hx
+      cases h
+      rw [Array.getElem?_push_size, Option.some.injEq] at hx
+      subst hx
+      simpa [obj] using own
     · intro d h
       cases h
       intro i hi
@@ -194,9 +200,10 @@ theorem allocates_arena {E : Env} {L : Layout} {a a' : Bzip2.Oracle.Stream.Alloc
     (run : (E.call L.allocName (allocArgs L n)).run m = .ok (.ptr (.mem b o), putBytes m cb co bs))
     (ho : a.take = some a') (free : Reg m b o n) (align : o % 8 = 0)
     (arena : ∀ k, o ≤ k → k < o + n → L.heap b k)
-    (state : ∀ k, co ≤ k → k < co + bs.length → L.heap cb k) :
+    (state : ∀ k, co ≤ k → k < co + bs.length → L.heap cb k)
+    (own : ∀ obj, m[b]? = some obj → L.owns b o obj.kind obj.bytes.size obj.addr) :
     Allocates E L a n m ⟨putBytes m cb co bs, some ⟨b, o⟩, a'⟩ := by
-  refine ⟨?_, ?_, ((frame_put m cb co bs).mono ?_).growing, ?_⟩
+  refine ⟨?_, ?_, ((frame_put m cb co bs).mono ?_).growing, ?_, ?_⟩
   · rw [ite_eq_right hL]
     exact run
   · unfold Fn.BZ2_bzDecompressInit.Allocation.Matches
@@ -206,6 +213,15 @@ theorem allocates_arena {E : Env} {L : Layout} {a a' : Bzip2.Oracle.Stream.Alloc
   · intro d h
     cases h
     exact ⟨⟨align, free.put⟩, Or.inr arena⟩
+  · intro d h obj' hb'
+    cases h
+    obtain ⟨obj, hb, _⟩ := free
+    obtain ⟨y, hy, _, _, hk, hz, ha, _⟩ := (frame_put m cb co bs).obj b obj hb
+    dsimp only at hb'
+    rw [hy, Option.some.injEq] at hb'
+    subst hb'
+    rw [hk, hz, ha]
+    exact own obj hb
 
 /-- For `ll4`, an arena may hand out any integer bytes, including partially defined
 ones, when its bookkeeping write is separate from the returned region. -/

@@ -257,7 +257,7 @@ theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : M
     ∃ L' g' s'',
       L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       (s'' = s' ∨ s'' = { s' with pc := .blkhdr1 }) ∧ ReturnedCore L' g' s'' m' := by
-  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, _, hres⟩
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, _, hres, -⟩
   have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : L'.sb = L.sb := (congrArg Layout.sb hL).trans rfl
   have hd' : L'.db < m.size := by rw [hdb]; exact hd
@@ -287,7 +287,7 @@ theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState
       (s'' = s' ∨ s'' = { s' with pc := .blkhdr1 }) ∧
       ReturnedCore L' g' s'' (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
       Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
-  rcases h with ⟨_, L', x, _, m3, hm, _, _, _, hL, _, _, saved, hres⟩
+  rcases h with ⟨_, L', x, _, m3, hm, _, _, _, hL, _, _, saved, hres, -⟩
   have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : L'.sb = L.sb := (congrArg Layout.sb hL).trans rfl
   have hd' : L'.db < m.size := by rw [hdb]; exact hd
@@ -322,7 +322,7 @@ theorem CallPost.needInput_next_core {L : Layout} {g : Ghost} {s s' : PState}
       Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
       At (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) L'.db (L'.d + 8)
         (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s'.pc)) := by
-  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   obtain ⟨g', _, _, _, hcrc, hi, hr, hstate⟩ := result
   have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
@@ -354,7 +354,7 @@ theorem CallPost.needInput_after_window {L : Layout} {g : Ghost} {s s' : PState}
       Saved L' x (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
       At (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) L'.db (L'.d + 8)
         (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s'.pc)) := by
-  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   obtain ⟨g', _, _, _, hcrc, hi, hr, hstate⟩ := result
   have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
@@ -396,7 +396,7 @@ theorem CallPost.block_after_window {L : Layout} {g : Ghost} {s s' : PState}
       ReturnedCore L' g' { s' with pc := .blkhdr1 }
         (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
       Saved L' x (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
-  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   obtain ⟨_, _, _, _, _, _, _, g', _, _, _, hcrc, hi, hr⟩ := result
   have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
   have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
@@ -432,7 +432,7 @@ and the two fields that survive the lifetime end of `pos`. -/
 theorem needInput_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
     {r : Bits 32} (h : CallPost L g s m (.needInput, s') r m') :
     ParseSuspended L g s' m m' := by
-  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨g', _, _, _, hcrc, hi, hr, hstate⟩
   refine ⟨L', x, g', m3, hm, hL, hcrc, hi, hr, saved, ?_, ?_⟩
   · rw [hm]
@@ -456,7 +456,7 @@ def StreamEndSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop
 theorem streamEnd_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
     {r : Bits 32} (h : CallPost L g s m (.streamEnd, s') r m') :
     StreamEndSuspended L g s' m m' := by
-  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨g', _, hverb, _, hcrc, hi, hr, hstate⟩
   refine ⟨L', x, g', m3, hm, hL, hverb, hcrc, hi, hr, saved, ?_, ?_⟩
   · rw [hm]
@@ -531,7 +531,7 @@ block header. A fresh `pos` object and the wrapper's CRC update remain to be sho
 theorem block_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
     {r : Bits 32} {o : Output.State} (h : CallPost L g s m (.block o, s') r m') :
     BlockSuspended L g s' o m m' := by
-  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨s1, hs, _, _, hf, hsmall, _, g', _, _, _, hcrc, hi, hr⟩
   refine ⟨L', x, g', m2, m3, s1, hm, hL, hcrc, hs, hf, hsmall, hi, hr, saved, ?_⟩
   rw [hm, ← hcrc]

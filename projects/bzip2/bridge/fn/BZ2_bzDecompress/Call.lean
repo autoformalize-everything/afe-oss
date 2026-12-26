@@ -76,7 +76,8 @@ structure CallPost (L : Layout) (g : Ghost) (s : OState) (c : Call) (m : Mem)
   /-- The memory holds the Oracle's next state. After an error (`r.2.1` halted) this is only
   `Closeable`: the `DState`'s other fields need not match the Oracle. -/
   handle : Handle L' g' r.2.1 m'
-  /-- In every case, errors included, what `BZ2_bzDecompressEnd` reads. -/
+  /-- In every case, errors included, what `BZ2_bzDecompressEnd` reads, and that the block arrays
+  can be freed (`Blocks`). -/
   close : Closeable L' r.2.1.parser m'
   verbosity : g'.verbosity = g.verbosity
   blocks : credit g'.currBlockNo r.2.1 ≤ credit g.currBlockNo s + 8 * r.1.consumed
@@ -112,7 +113,8 @@ theorem Handle.start (h : Handle L g s m) (buf : ByteArray) (start avail : Nat) 
   | parsing =>
     obtain ⟨x, r⟩ := h.resume
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state
         combined := h.combined
         inv := h.inv
@@ -120,7 +122,8 @@ theorem Handle.start (h : Handle L g s m) (buf : ByteArray) (start avail : Nat) 
   | output =>
     obtain ⟨x, r⟩ := h.resume
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state
         combined := h.combined
         inv := h.inv
@@ -128,9 +131,11 @@ theorem Handle.start (h : Handle L g s m) (buf : ByteArray) (start avail : Nat) 
         block := h.block }
   | idle =>
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state }
-  | halted status => exact { h with }
+  | halted status => exact { h with
+      blocks := h.blocks.like rfl }
 
 /-- What every stage but `halted` keeps. -/
 theorem Handle.base (h : Handle L g s m) (live : ∀ status, s.stage ≠ .halted status) :
@@ -239,10 +244,14 @@ theorem call_run (specs : Specs E) (c : Call) (h : CallPre E L g s c m) :
   · refine
       { status := rfl
         handle := after.handle.idle_parser
-        close := { after.handle.closeable with }
+        close := { after.handle.closeable with
+          blocks := after.handle.closeable.blocks.like rfl }
         verbosity := after.verbosity
         blocks := cred
-        moved := ⟨after.moved.layout, after.moved.arrays⟩
+        moved := ⟨after.moved.layout, after.moved.arrays,
+          fun h =>
+            have h' := after.moved.shape ⟨h.level, h.one⟩
+            ⟨h'.level, h'.one⟩⟩
         consumed := ?_
         input := fun nh => ?_
         output := after.delivered

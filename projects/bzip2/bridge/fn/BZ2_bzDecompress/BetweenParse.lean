@@ -48,7 +48,8 @@ theorem Handle.idle_parser {L g s m} (h : Handle L g s m) :
     simp only [hst] at h ⊢
     obtain ⟨x, r⟩ := h.resume
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state
         combined := h.combined
         inv := h.inv
@@ -57,7 +58,8 @@ theorem Handle.idle_parser {L g s m} (h : Handle L g s m) :
     simp only [hst] at h ⊢
     obtain ⟨x, r⟩ := h.resume
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state
         combined := h.combined
         inv := h.inv
@@ -66,11 +68,13 @@ theorem Handle.idle_parser {L g s m} (h : Handle L g s m) :
   | idle =>
     simp only [hst] at h ⊢
     exact
-      { base := { h.base with }
+      { base := { h.base with
+          blocks := h.base.blocks.like rfl }
         state := h.state }
   | halted status =>
     simp only [hst] at h ⊢
-    exact { h with }
+    exact { h with
+      blocks := h.blocks.like rfl }
 
 /-! ## What `Preserves` and the death of `pos` keep -/
 
@@ -214,7 +218,8 @@ theorem closeable_after {L L' : Layout} {g : Ghost} {p p2 : PState} {m m3 : Mem}
     (same : Mem.Same (m.push (BZ2_decompress.posObj addr)) m3)
     (P : Preserves W m m3) (free : ∀ k, L.s + 20 ≤ k → k < L.s + 80 → ¬ W L.sb k)
     (hl : L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l })
-    (left : Left L' p2 m3) : Closeable L' p2 (killStack m.size m3) := by
+    (left : Left L' p2 m3) (blocks : BZ2_decompress.Blocks L' p2 (killStack m.size m3)) :
+    Closeable L' p2 (killStack m.size m3) := by
   have db' : L'.db = L.db := by rw [hl]
   have d' : L'.d = L.d := by rw [hl]
   have sb' : L'.sb = L.sb := by rw [hl]
@@ -223,7 +228,7 @@ theorem closeable_after {L L' : Layout} {g : Ghost} {p p2 : PState} {m m3 : Mem}
   refine
     { dreg := ?_, sreg := ?_, dalign := d' ▸ b.dalign, salign := s' ▸ b.salign, ds := ?_,
       strm := left.strm.killStack _, slot := ?_, tt := left.tt.killStack _,
-      ll16 := left.ll16.killStack _, ll4 := left.ll4.killStack _ }
+      ll16 := left.ll16.killStack _, ll4 := left.ll4.killStack _, blocks := blocks }
   · rw [db', d']
     exact Reg.killStack_same (reg_preserves P b.dreg) same (by omega)
   · rw [sb', s']
@@ -243,7 +248,8 @@ theorem base_after {L L' : Layout} {g g' : Ghost} {p p2 : PState} {m m3 : Mem} {
     (hl : L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l })
     (core : BZ2_decompress.Core L' g' p2 m3) (inv : Inv pc p2)
     (totalLo : ∃ lo : BitVec 32, At m3 L'.sb (L'.s + 12) (encode 32 lo))
-    (totalHi : ∃ hi : BitVec 32, At m3 L'.sb (L'.s + 16) (encode 32 hi)) :
+    (totalHi : ∃ hi : BitVec 32, At m3 L'.sb (L'.s + 16) (encode 32 hi))
+    (blocks : BZ2_decompress.Blocks L' p2 (killStack m.size m3)) :
     Base L' g' p2 (killStack m.size m3) := by
   have sb' : L'.sb = L.sb := by rw [hl]
   have s' : L'.s = L.s := by rw [hl]
@@ -258,7 +264,7 @@ theorem base_after {L L' : Layout} {g g' : Ghost} {p p2 : PState} {m m3 : Mem} {
     have := Inv.cap_of_arrays inv has
     exact ⟨Reg.killStack_same r same (by omega), hd, hs⟩
   refine
-    { toCloseable := closeable_after b same P free hl (Core.left core)
+    { toCloseable := closeable_after b same P free hl (Core.left core) blocks
       talign := core.talign
       verbosity := core.verbosity.killStack _
       small := core.small.killStack _
@@ -340,7 +346,10 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
     (F23 : Frame (SaveW L') m2 m3) (saved : Saved L' x m3)
     (result : Result L' { g with totalIn := t } (renewState o.parser inp pos inEnd a).pc x
       (Parser.run (renewState o.parser inp pos inEnd a)).1
-      (Parser.run (renewState o.parser inp pos inEnd a)).2 m2 m3) :
+      (Parser.run (renewState o.parser inp pos inEnd a)).2 m2 m3)
+    (blocks : BZ2_decompress.Blocks (renewLayout L m.size ib io st nx)
+        (renewState o.parser inp pos inEnd a) m →
+      BZ2_decompress.Blocks L' (Parser.run (renewState o.parser inp pos inEnd a)).2 m') :
     ∃ g' : Ghost, g'.verbosity = g.verbosity ∧
       ((Parser.run (renewState o.parser inp pos inEnd a)).1 = .needInput →
         g'.currBlockNo = g.currBlockNo +
@@ -351,14 +360,15 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
         g'.currBlockNo = g.currBlockNo + bump o.parser.pc .mtf1) ∧
       Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
   have P0 := hh.parsing stage
-  generalize hL1 : renewLayout L m.size ib io st nx = L1 at pre late early hl P ⊢
-  generalize hp : renewState o.parser inp pos inEnd a = p at inv pre late early P result ⊢
+  generalize hL1 : renewLayout L m.size ib io st nx = L1 at pre late early hl P blocks ⊢
+  generalize hp : renewState o.parser inp pos inEnd a = p at inv pre late early P result blocks ⊢
   have b : Base L1 g p m := by
     subst hL1 hp
     have h := P0.base
     exact
       { dreg := h.dreg, sreg := h.sreg, dalign := h.dalign, salign := h.salign, ds := h.ds,
         strm := h.strm, slot := h.slot, tt := h.tt, ll16 := h.ll16, ll4 := h.ll4,
+        blocks := h.blocks.like rfl,
         talign := h.talign, verbosity := h.verbosity, small := h.small, totalIn := h.totalIn,
         totalOut := h.totalOut,
         ttArr := fun e => ⟨(h.ttArr e).reg, (h.ttArr e).d, (h.ttArr e).s⟩,
@@ -367,10 +377,11 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
         llApart := h.llApart, heapD := h.heapD, heapS := h.heapS, context := h.context }
   have pb : L1.pb = m.size := by subst hL1; rfl
   have hpc : p.pc = o.parser.pc := by subst hp; rfl
-  generalize hrun : Parser.run p = res at late early P result ⊢
+  generalize hrun : Parser.run p = res at late early P result blocks ⊢
   obtain ⟨ret, p2⟩ := res
   obtain ⟨addr, same⟩ := same
   subst hm
+  replace blocks := blocks b.blocks
   have free := call_keeps_stream b pb hl late early
   have sb' : L'.sb = L1.sb := by rw [hl]
   have ctx : Usable m L'.context := by
@@ -378,7 +389,7 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
     rw [e]
     exact b.context
   have closed : Left L' p2 m3 → Closeable L' p2 (killStack m.size m3) :=
-    closeable_after b same P free hl
+    fun left => closeable_after b same P free hl left blocks
   -- the input counters, from the reader
   have counters : ∀ {g' : Ghost} {pc : Pc} {p' : PState}, Rep L' g' pc x p' m3 →
       (∃ lo : BitVec 32, At m3 L'.sb (L'.s + 12) (encode 32 lo)) ∧
@@ -393,7 +404,7 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
       Handle.of_parsing ?_ stage⟩
     have c := counters hrep
     exact
-      { base := base_after b same P free hl hrep.core hi c.1 c.2
+      { base := base_after b same P free hl hrep.core hi c.1 c.2 blocks
         state := hstate.killStack _
         combined := hcrc.trans P0.combined
         inv := idle hi
@@ -404,7 +415,7 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
       Handle.of_idle ?_ rfl⟩
     have c := counters hrep
     exact
-      { base := base_after b same P free hl hrep.core hi c.1 c.2
+      { base := base_after b same P free hl hrep.core hi c.1 c.2 blocks
         state := hstate.killStack _ }
   | block out =>
     obtain ⟨s1, hs1, _, hx, fast, small, hout, g', hn, hv, _, hcrc, hi, hrep⟩ := result
@@ -413,6 +424,7 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
     have c := counters hrep
     have base : Base L' g' { p2 with pc := .blkhdr1 } (killStack m.size m3) :=
       base_after b same P free hl hrep.core hi c.1 c.2
+        (blocks.like rfl)
     have level : At m3 L'.db (L'.d + 40) (encode 32 (BitVec.ofNat 32 p2.blockSize100k)) :=
       hrep.body.level (by decide)
     have l9 : p2.blockSize100k ≤ 9 := (hi.level (by decide)).2
@@ -524,7 +536,8 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
       | false => exact ((fast hsm).toExitState.save F23).state
       | true => exact ((small hsm).toExitState.save F23).state
     exact
-      { base := { base with }
+      { base := { base with
+          blocks := base.blocks.like rfl }
         state := state.killStack _
         combined := hcrc.trans P0.combined
         inv := idle hi
@@ -558,9 +571,10 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
       L' = { renewLayout L m.size ib io st nx with
         tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
-  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, same⟩, late, early, hl, P, F23, saved, result⟩ := call
+  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, same⟩, late, early, hl, P, F23, saved, result, -, blocks⟩ :=
+    call
   obtain ⟨g', hv, _, _, _, h⟩ :=
-    hh.parsed_at stage inv pre L' x m2 m3 hm same late early hl P F23 saved result
+    hh.parsed_at stage inv pre L' x m2 m3 hm same late early hl P F23 saved result blocks
   exact ⟨hr, L', g', hv, hl, h⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

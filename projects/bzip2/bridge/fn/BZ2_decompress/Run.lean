@@ -242,6 +242,17 @@ theorem Workspaces.congr {L L' : Layout} {m : Mem} {s1 s' : PState} (w : Workspa
   · have := w.2.2.2 (h3 ▸ h)
     simpa only [cap, h4] using this
 
+theorem Blocks.congr {L : Layout} {m : Mem} {s s' : PState} (h : Blocks L s m)
+    (hk : kept s' = kept s) : Blocks L s' m := by
+  obtain ⟨_, h1, h2, h3, h4, _⟩ := kept_fields hk
+  have hc : cap s' = cap s := by unfold cap; rw [h4]
+  exact ⟨fun e => hc ▸ h.tt (h1 ▸ e), fun e => hc ▸ h.ll16 (h2 ▸ e), fun e => hc ▸ h.ll4 (h3 ▸ e),
+    fun e e' => hc ▸ h.apart (h2 ▸ e) (h3 ▸ e')⟩
+
+theorem Shape.congr {s s' : PState} (h : Shape s) (hk : kept s' = kept s) : Shape s' := by
+  obtain ⟨_, h1, h2, h3, h4, _⟩ := kept_fields hk
+  exact ⟨by rw [h1, h2, h3, h4]; exact h.level, by rw [h1, h2, h3]; exact h.one⟩
+
 /-- No arrays: the layout stays. -/
 theorem workspaces_none (L : Layout) (m : Mem) {s' : PState}
     (h : s'.hasTt = false ∧ s'.hasLl16 = false ∧ s'.hasLl4 = false) : Workspaces L L m s' :=
@@ -359,7 +370,8 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
 def GoPost (L : Layout) (g : Ghost) (pc : Pc) (s : PState) (m : Mem)
     (p : Except Ret Unit × PState) (l : Label) (m' : Mem) : Prop :=
   ∃ L', (4 ≤ idx pc → L' = L ∧ kept p.2 = kept s) ∧ (idx pc ≤ 3 → Workspaces L L' m p.2) ∧
-    GrowingFrame (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m' ∧ Ends L' g pc p.1 p.2 l m'
+    GrowingFrame (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m' ∧ Ends L' g pc p.1 p.2 l m' ∧
+    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m')
 
 theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : Late pc q)
     (hcb : g'.currBlockNo = if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo)
@@ -395,11 +407,12 @@ theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : La
 /-- `ArmPost`, the same way for every label. -/
 theorem ArmPost.split {pc L g s m r s1 l m1} (h : ArmPost pc L g s m r s1 l m1) :
     ∃ L1, GrowingFrame (Reach L s) m m1 ∧ (pc ≠ .magic4 → L1 = L ∧ Frame (Own L s) m m1) ∧
-      (pc = .magic4 → Workspaces L L1 m s1) ∧ Post pc L1 g r s1 l m1 := by
+      (pc = .magic4 → Workspaces L L1 m s1 ∧ Shape s1 ∧ Blocks L1 s1 m1) ∧
+      Post pc L1 g r s1 l m1 := by
   by_cases hp : pc = .magic4
   · subst hp
-    obtain ⟨F, L1, w, p⟩ := h
-    exact ⟨L1, F, fun c => absurd rfl c, fun _ => w, p⟩
+    obtain ⟨F, L1, w, b, p⟩ := h
+    exact ⟨L1, F, fun c => absurd rfl c, fun _ => ⟨w, b⟩, p⟩
   · have h' : Frame (Own L s) m m1 ∧ Post pc L g r s1 l m1 := by
       unfold ArmPost at h
       split at h
@@ -449,11 +462,11 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         rw [hgo1, harm]
       rw [hgo]
       refine ⟨k1, by unfold armMax outMax at *; nlinarith, l1, m1, run1, L1, fun h4 => ?_,
-        fun h3 => ?_, GF.mono fun _ _ c => Or.inl c, ?_⟩
+        fun h3 => ?_, GF.mono fun _ _ c => Or.inl c, ?_, ?_⟩
       · have hp : pc ≠ .magic4 := by rintro rfl; exact absurd h4 (by decide)
         exact ⟨(hnm hp).1, (kept_of_arm hp harm).1⟩
       · by_cases hp : pc = .magic4
-        · exact hm4 hp
+        · exact (hm4 hp).1
         · rw [(hnm hp).1]
           exact workspaces_none L m (noArrays_of hinv h3 (kept_of_arm hp harm).1)
       · cases e with
@@ -472,6 +485,12 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         | dataError => exact post
         | dataErrorMagic => exact post
         | memError => exact post
+      · by_cases hp : pc = .magic4
+        · exact ⟨(hm4 hp).2.1, fun _ => (hm4 hp).2.2⟩
+        · have hk := (kept_of_arm hp harm).1
+          refine ⟨hinv.toInvCommon.shape.congr hk, fun b => ?_⟩
+          rw [(hnm hp).1]
+          exact (b.preserves GF.obj).congr hk
     cases nx with
     | label q =>
       have harm : (Parser.arm pc).run.run s = (.ok q, s1) := by
@@ -486,17 +505,18 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
       have hnb := nb_pos hinv
       by_cases hp : pc = .magic4
       · subst hp
-        have w := hm4 rfl
+        obtain ⟨w, -, blk1⟩ := hm4 rfl
         have hq : 4 ≤ idx q := late.1 (by decide)
         have hcb' : g'.currBlockNo = g.currBlockNo := by rw [hcb, if_neg (by decide)]
-        obtain ⟨k2, hk2, l2, m2, run2, L', h4, -, GF2, ends⟩ := go_run E hc n q L1 g' x' s1 m1
+        obtain ⟨k2, hk2, l2, m2, run2, L', h4, -, GF2, ends, shape, blocks⟩ :=
+          go_run E hc n q L1 g' x' s1 m1
           (hroom.of_same GF.same) hinv1 hrep1 (henv.magic4 GF w hq hv)
           (fun _ => by rw [hcb']; exact hblk (by decide)) (by omega)
         obtain ⟨hL', hk'⟩ := h4 hq
         subst hL'
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
           L', fun c => absurd c (by decide), fun _ => w.congr hk', ?_,
-          ends.cont late hcb hv ht hcc⟩
+          ends.cont late hcb hv ht hcc, shape, fun _ => blocks blk1⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · refine GF.mono (fun _ _ c => Or.inl c) |>.trans (GF2.mono fun b k c => ?_)
           rcases c with (c | c) | c
@@ -521,10 +541,12 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             exact absurd hpc9 (by decide)
           rw [hcb, if_neg hne]
           exact hblk (by omega)
-        obtain ⟨k2, hk2, l2, m2, run2, L', h4, h3, GF2, ends⟩ := go_run E hc n q L1 g' x' s1 m1
+        obtain ⟨k2, hk2, l2, m2, run2, L', h4, h3, GF2, ends, shape, blocks⟩ :=
+          go_run E hc n q L1 g' x' s1 m1
           (F.stackRoom hroom) hinv1 hrep1 (henv.next F hk hpos late hv) hblk1 (by omega)
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
-          L', fun c => ?_, fun c => ?_, ?_, ends.cont late hcb hv ht hcc⟩
+          L', fun c => ?_, fun c => ?_, ?_, ends.cont late hcb hv ht hcc, shape,
+          fun b => blocks ((b.preserves F.obj).congr hk)⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · obtain ⟨e1, e2⟩ := h4 (late.1 (by omega))
           exact ⟨e1, e2.trans hk⟩
@@ -595,7 +617,8 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
           unfold SymL at hsym
           omega
         refine ⟨k1 + k2, hb, exitBlock L1 x2 ret, m2, fun fuel => ?_, L1, fun _ => ⟨rfl, hk2'.1⟩,
-          fun c => absurd c hns, FF, ?_⟩
+          fun c => absurd c hns, FF, ?_, hinv.toInvCommon.shape.congr hk2'.1,
+          fun b => (b.preserves FF.obj).congr hk2'.1⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · cases e with
           | dataError =>

@@ -190,16 +190,17 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
   obtain ⟨v, m', call, spost⟩ := spec [.ptr L.dp] m room ⟨_, _, _, _, reading⟩
   obtain ⟨rb, rfl, post⟩ := spost _ _ _ _ reading
   have post' := post
-  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, addr, same⟩, late, early, hl, Pr, F23, saved, result⟩ := post
+  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, addr, same⟩, late, early, hl, Pr, F23, saved, result, shape,
+    blocks⟩ := post
   -- the relation after the call
   obtain ⟨g', hv, hneed, hend, hblock, handle⟩ :=
-    h.parsed_at stage inv pre L' x m2 m3 hm ⟨addr, same⟩ late early hl Pr F23 saved result
+    h.parsed_at stage inv pre L' x m2 m3 hm ⟨addr, same⟩ late early hl Pr F23 saved result blocks
   rw [eta] at hneed hend hblock handle
   have hpb : L'.pb = m.size := by rw [hl]
   have layout : L' = { L with pb := L'.pb, tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } :=
     hpb ▸ hl
   have moved : Moved L L' s.parser (Parser.run s.parser).2 m := by
-    refine ⟨layout, fun b k old c => ?_⟩
+    refine ⟨layout, fun b k old c => ?_, fun _ => shape⟩
     rcases Nat.lt_or_ge (idx s.parser.pc) 4 with e3 | e4
     · have W := early (show idx s.parser.pc ≤ 3 by omega)
       have placed : ∀ b' o n, Placed { L with pb := m.size } m b' o n → Bytes b' o n b k →
@@ -231,7 +232,9 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
   have b1 : Base { L with pb := m.size } g s.parser m :=
     { dreg := base.dreg, sreg := base.sreg, dalign := base.dalign, salign := base.salign,
       ds := base.ds, strm := base.strm, slot := base.slot, tt := base.tt, ll16 := base.ll16,
-      ll4 := base.ll4, talign := base.talign, verbosity := base.verbosity, small := base.small,
+      ll4 := base.ll4,
+      blocks := base.blocks.like rfl, talign := base.talign, verbosity := base.verbosity,
+      small := base.small,
       totalIn := base.totalIn, totalOut := base.totalOut,
       ttArr := fun e => ⟨(base.ttArr e).reg, (base.ttArr e).d, (base.ttArr e).s⟩,
       llArr := fun e => ⟨(base.llArr e).reg, (base.llArr e).d, (base.llArr e).s⟩,

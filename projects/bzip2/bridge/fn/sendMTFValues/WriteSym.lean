@@ -370,7 +370,7 @@ private theorem slow_goes (g ge : Nat) (hg : g < c.nSelectors) (hge : ge < c.nMT
         idx8 (symT c i) (by omega), r2, idx32 i (by omega), g1, l1, idx16, hs, g2, l2,
         setWidth32_byte (symL c i) (by omega), r3, r4, g3, l3]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+      simp only [bits_simp, run_pure, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
         addn i 1 (by omega)]
       rfl
     have rest := ih (i + 1) (by omega) (by omega) m' _ _ o' hbound
@@ -432,7 +432,8 @@ private theorem group_goes (g : Nat) (hg : g < c.nSelectors) (m : Mem) (bits : L
             (Bits.ofBitVec nB) (w32 g) (w32 (50 * g))), m) := by
         simp only [step, bb2386, run_bind, a1, a2, g6, o.nMTF h,
           Bits.sle_ofBitVec, Bits.run_branch,
-          bsW.sle_ofNat32 c.nMTF (50 * g + 49) (by omega) (by omega), hlast, decide_true, ↓reduceIte,
+          bsW.sle_ofNat32 c.nMTF (50 * g + 49) (by omega) (by omega), hlast, decide_true,
+            ↓reduceIte,
           run_pure]
       have a3 : (sub true false (w32 c.nMTF) (Bits.ofBitVec (1 : BitVec 32))).run m =
           .ok ((w32 ge), m) := by
@@ -450,7 +451,8 @@ private theorem group_goes (g : Nat) (hg : g < c.nSelectors) (m : Mem) (bits : L
           (w32 (50 * g)))).run m = .ok (.jump (.bb2396 (w32 ge) (S c) (V c) (G c) (N c)
             (Bits.ofBitVec nB) (w32 g) (w32 (50 * g))), m) := by
         simp only [step, bb2392, run_bind, g6, o.nMTF h, a3, run_pure, bits_simp]
-      exact (Goes.block b1 (Goes.block b2 (Goes.block b3 (Goes.done (K := 0) (P := fun m' => m' = m) rfl)))).mono
+      exact (Goes.block b1 (Goes.block b2 (Goes.block b3 (Goes.done (K := 0) (P := fun m' => m' =
+        m) rfl)))).mono
         (show 0 + 1 + 1 + 1 ≤ 4 by omega)
     · have e : ge = 50 * g + 49 := by omega
       have b2 : (step E (.bb2386 (S c) (V c) (G c) (N c) (Bits.ofBitVec nB) (w32 g)
@@ -495,7 +497,7 @@ private theorem group_goes (g : Nat) (hg : g < c.nSelectors) (m : Mem) (bits : L
     · simp only [step, headS, bb2977, run_pure, bits_simp]
     have r := slow_goes E c st m1 hb h nB g ge hg hge1 hge2 (ge + 1 - 50 * g) (50 * g)
       (by omega) le_rfl m0 bits last o hbound
-    rw [if_neg hcount, hlastsym] at r
+    rw [ite_eq_right hcount, hlastsym] at r
     exact (Goes.trans r goal_end).mono (by omega)
   have rest : Goes E 115 (.bb2404 (S c) (V c) (G c) (N c) (Bits.ofBitVec nB) (w32 g)
       (w32 (50 * g)) (w32 ge)) m (headG c nB (g + 1) (ge + 1)) fun m' =>
@@ -545,7 +547,7 @@ private theorem group_goes (g : Nat) (hg : g < c.nSelectors) (m : Mem) (bits : L
           addn (ge - 50 * g) 1 (by omega), Bits.eq_ofBitVec, Bits.run_branch, eq50]
         by_cases e : ge = 50 * g + 49 <;> simp [e] <;> rfl
       by_cases hfull : ge = 50 * g + 49
-      · rw [if_pos hfull] at b6
+      · rw [ite_eq_left hfull] at b6
         -- the fast track
         have hfifty : ge + 1 - 50 * g = 50 := by omega
         have t6 : c.tables.selector[g]! < 6 := by omega
@@ -580,13 +582,13 @@ private theorem group_goes (g : Nat) (hg : g < c.nSelectors) (m : Mem) (bits : L
           simp only [run_bind, r1, s1, bits_simp, idx32 g (by omega), s2, s3,
             idx8 (c.tables.selector[g]!) (by omega), r2, r2', r3, r4, r4']
           exact run2
-        rw [show 50 * g + 0 = 50 * g by omega, if_neg (by omega),
+        rw [show 50 * g + 0 = 50 * g by omega, ite_eq_right (by omega),
           show 50 * g + 50 - 1 = ge by omega] at o2
         have o3 : Out c m1 (bits ++ symBitsAt c (50 * g) (ge + 1 - 50 * g))
             (some (symL c ge)) m2 := by
           rw [hfifty]; exact o2
         exact (Goes.block b5 (Goes.block b6 (Goes.block b7 (goal_end m2 o3)))).mono (by omega)
-      · rw [if_neg hfull] at b6
+      · rw [ite_eq_right hfull] at b6
         obtain ⟨b7, r⟩ := slow m rfl
         exact (Goes.block b5 (Goes.block b6 (Goes.block b7 r))).mono (by omega)
     · have b5 : (step E (.bb2404 (S c) (V c) (G c) (N c) (Bits.ofBitVec nB) (w32 g)

@@ -182,7 +182,7 @@ private theorem loopUp (t v : Nat) (ht : t < c.nGroups) (hv : v < c.alpha) :
         (w32 curr))).run m = .ok (.jump (headUp c nB t v (curr + 1)), m') := by
       simp only [step, bb2348, run_bind, show (2 : BitVec 32) = BitVec.ofNat 32 2 from rfl]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+      simp only [bits_simp, run_pure, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
         addn curr 1 (by omega)]
       rfl
     have rest := ih (curr + 1) (by omega) (by omega) m' _ _ o' hbound
@@ -222,7 +222,7 @@ private theorem loopDown (t v : Nat) (ht : t < c.nGroups) (hv : v < c.alpha) :
       simp only [step, bb2362, run_bind, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
         show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
+      simp only [bits_simp, run_pure,
         addn v 1 (by omega)]
       rw [e]
       rfl
@@ -251,7 +251,7 @@ private theorem loopDown (t v : Nat) (ht : t < c.nGroups) (hv : v < c.alpha) :
       simp only [step, bb2360, run_bind, show (2 : BitVec 32) = BitVec.ofNat 32 2 from rfl,
         show (3 : BitVec 32) = BitVec.ofNat 32 3 from rfl]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, dec32 curr (by omega) hc]
+      simp only [bits_simp, run_pure, dec32 curr (by omega) hc]
       rfl
     have rest := ih (curr - 1) (by omega) (by omega) (by omega) m' _ _ o' hbound
     exact (Goes.block b1 (Goes.block b2 rest)).mono (by omega)

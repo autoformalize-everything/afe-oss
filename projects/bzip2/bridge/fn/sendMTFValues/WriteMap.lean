@@ -180,7 +180,8 @@ private theorem inner16 (hs : c.sb < st) (i : Nat) (hi : i < 16) :
       have b2 : (step E (.bb2225 (S c) (I st) (V c) (A c) (G c) (N c) (w32 i) (w32 j))).run m =
           .ok (.jump (.bb2237 (S c) (I st) (V c) (A c) (G c) (N c) (w32 i) (w32 j)), m) := by
         simp only [step, bb2225, run_bind, g1, mul16 i hi, addn (i * 16) j (by omega),
-          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00, ne10, Bool.false_eq_true,
+          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00,
+            Bool.false_eq_true,
           ↓reduceIte, run_pure]
       refine (Goes.block b1 (Goes.block b2 (Goes.block (next m)
         (ih (j + 1) (by omega) m hm ?_)))).mono (by omega)
@@ -191,7 +192,8 @@ private theorem inner16 (hs : c.sb < st) (i : Nat) (hi : i < 16) :
       have b2 : (step E (.bb2225 (S c) (I st) (V c) (A c) (G c) (N c) (w32 i) (w32 j))).run m =
           .ok (.jump (.bb2233 (S c) (I st) (V c) (A c) (G c) (N c) (w32 i) (w32 j)), m) := by
         simp only [step, bb2225, run_bind, g1, mul16 i hi, addn (i * 16) j (by omega),
-          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00, ne10, ↓reduceIte, run_pure]
+          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne10, ↓reduceIte,
+            run_pure]
       obtain ⟨m1, s1, u1, v1⟩ := store_8 hm.i_obj i (1 : BitVec 8) (by omega)
       have g3 : (gep (.mem (st + 3 : Nat) 0) [(i : Int)]).run m =
           .ok (.mem (st + 3) (i : Nat), m) :=
@@ -356,7 +358,8 @@ private theorem loop1 :
           (.bb2247 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
           .ok (.jump
             (.bb2253 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i)), m) := by
-        simp only [step, bb2247, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch, ne00, ne10,
+        simp only [step, bb2247, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch,
+          ne00,
           Bool.false_eq_true, ↓reduceIte, run_pure]
       have b3 : (step E
           (.bb2253 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
@@ -375,7 +378,8 @@ private theorem loop1 :
           (.bb2247 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
           .ok (.jump
             (.bb2252 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i)), m) := by
-        simp only [step, bb2247, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch, ne00, ne10,
+        simp only [step, bb2247, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch,
+          ne10,
           ↓reduceIte, run_pure]
       have b3 : (step E
           (.bb2252 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
@@ -452,7 +456,8 @@ private theorem loop3 (i : Nat) (hi : i < 16) :
           (w32 i) (w32 j))).run m = .ok (.jump (.bb2277 (S c) (I st) (V c) (A c) (G c) (N c)
             (Bits.ofBitVec nB) (w32 i) (w32 j)), m) := by
         simp only [step, bb2268, run_bind, g1, mul16 i hi, addn (i * 16) j (by omega),
-          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00, ne10, Bool.false_eq_true,
+          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00,
+            Bool.false_eq_true,
           ↓reduceIte, run_pure]
       have b3 : (step E (.bb2277 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB)
           (w32 i) (w32 j))).run m = .ok (.jump (.bb2279 (S c) (I st) (V c) (A c) (G c) (N c)
@@ -470,7 +475,8 @@ private theorem loop3 (i : Nat) (hi : i < 16) :
           (w32 i) (w32 j))).run m = .ok (.jump (.bb2276 (S c) (I st) (V c) (A c) (G c) (N c)
             (Bits.ofBitVec nB) (w32 i) (w32 j)), m) := by
         simp only [step, bb2268, run_bind, g1, mul16 i hi, addn (i * 16) j (by omega),
-          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne00, ne10, ↓reduceIte, run_pure]
+          bits_simp, idx32 (i * 16 + j) (by omega), g2, l1, Bits.run_branch, ne10, ↓reduceIte,
+            run_pure]
       have b3 : (step E (.bb2276 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB)
           (w32 i) (w32 j))).run m = .ok (.jump (.bb2279 (S c) (I st) (V c) (A c) (G c) (N c)
             (Bits.ofBitVec nB) (w32 i) (w32 j)), m') := by
@@ -522,7 +528,8 @@ private theorem loop2 :
           (.bb2260 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
           .ok (.jump
             (.bb2283 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i)), m) := by
-        simp only [step, bb2260, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch, ne00, ne10,
+        simp only [step, bb2260, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch,
+          ne00,
           Bool.false_eq_true, ↓reduceIte, run_pure]
       have b3 : (step E
           (.bb2283 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
@@ -538,7 +545,8 @@ private theorem loop2 :
       have b2 : (step E
           (.bb2260 (S c) (I st) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
           .ok (.jump (head3 c st nB i 0), m) := by
-        simp only [step, head3, bb2260, run_bind, bits_simp, idx32 i (by omega), g, l, Bits.run_branch, ne00, ne10,
+        simp only [step, head3, bb2260, run_bind, bits_simp, idx32 i (by omega), g, l,
+          Bits.run_branch, ne10,
           ↓reduceIte, run_pure]
         rfl
       have r3 := loop3 E c st hb m1 h nB i hlt 16 0 rfl m bits last o (by omega)

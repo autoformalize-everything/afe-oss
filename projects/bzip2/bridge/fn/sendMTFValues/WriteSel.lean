@@ -47,7 +47,7 @@ private theorem flatMap_by_index (l : List Nat) (f : Nat → List Bool) :
     apply List.ext_getElem
     · simp
     · intro i h1 h2
-      simp [getElem!_pos l i h2, List.getElem?_eq_getElem h2]
+      simp [List.getElem?_eq_getElem h2]
   conv => lhs; rw [← e]
   rw [List.flatMap_map]
 
@@ -110,6 +110,7 @@ private def headI (i : Nat) : Label :=
 private def headJ (i j : Nat) : Label :=
   .bb2301 (w32 j) (S c) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i)
 
+omit hb in
 /-- `j < s->selectorMtf[i]` (`compress.c:522`). -/
 private theorem testJ {bits : List Bool} {last : Option Nat} {m : Mem}
     (o : Out c m1 bits last m) (i j : Nat) (hi : i < c.nSelectors) (hj : j ≤ selPos c i) :
@@ -148,8 +149,8 @@ private theorem loopJ (i : Nat) (hi : i < c.nSelectors) :
   induction n with
   | zero =>
     intro j hj m bits last o hbound
-    have b1 := testJ E c st m1 hb h nB o i j hi (by omega)
-    rw [if_neg (by omega)] at b1
+    have b1 := testJ E c st m1 h nB o i j hi (by omega)
+    rw [ite_eq_right (by omega)] at b1
     obtain ⟨m', hrun, o'⟩ := o.emit hb h 1 0 (by omega) (by omega) (by omega) (by omega)
     rw [written_false] at o'
     have b2 : (step E (.bb2311 (S c) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i))).run m =
@@ -158,20 +159,20 @@ private theorem loopJ (i : Nat) (hi : i < c.nSelectors) :
         show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
         show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, addn i 1 (by omega)]
+      simp only [bits_simp, run_pure, addn i 1 (by omega)]
       rfl
     exact Goes.block b1 (Goes.block b2 (Goes.done ⟨_, o'⟩))
   | succ n ih =>
     intro j hj m bits last o hbound
-    have b1 := testJ E c st m1 hb h nB o i j hi (by omega)
-    rw [if_pos (by omega)] at b1
+    have b1 := testJ E c st m1 h nB o i j hi (by omega)
+    rw [ite_eq_left (by omega)] at b1
     obtain ⟨m', hrun, o'⟩ := o.emit hb h 1 1 (by omega) (by omega) (by omega) (by omega)
     rw [written_true] at o'
     have b2 : (step E (.bb2308 (S c) (V c) (A c) (G c) (N c) (Bits.ofBitVec nB) (w32 i)
         (w32 j))).run m = .ok (.jump (headJ c nB i (j + 1)), m') := by
       simp only [step, bb2308, run_bind, show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl]
       rw [hrun]
-      simp only [bits_simp, run_bind, run_pure, addn j 1 (by omega)]
+      simp only [bits_simp, run_pure, addn j 1 (by omega)]
       rfl
     have rest := ih (j + 1) (by omega) m' _ _ o' (by simp; omega)
     rw [List.append_assoc] at rest

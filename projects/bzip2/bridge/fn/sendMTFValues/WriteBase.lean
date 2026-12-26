@@ -279,6 +279,6 @@ theorem idx8 (v : Nat) (h : v < 256) (m : Mem) :
     omega
   rw [e, Bits.run_index, BitVec.toInt_eq_toNat_cond]
   simp only [BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (by omega), if_pos (by omega)]
+  rw [Nat.mod_eq_of_lt (by omega), ite_eq_left (by omega)]
 
 end Bzip2.Bridge.Fn.sendMTFValues

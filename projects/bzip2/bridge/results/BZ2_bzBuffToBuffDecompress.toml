@@ -1,8 +1,34 @@
 function = "BZ2_bzBuffToBuffDecompress"
 level = "L0"
-theorems = []
+stack = 112
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_param_error",
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "BZ2_bzBuffToBuffDecompress_param_error: StackRoom E m 112. dest, destLen and source are usable pointers (null, a function, or into a live object), since each is compared with NULL. small and verbosity are fully defined ints. At least one of these holds: dest, destLen or source is null, small is neither 0 nor 1, or verbosity is below 0 or above 4 (bzlib.c:1313-1316). Nothing is assumed of sourceLen. At least 4 blocks of fuel.",
+  "BZ2_bzBuffToBuffDecompress_stack: StackRoom E m 112 and Env.CallsFit [(\"BZ2_bzDecompressInit\", 0), (\"BZ2_bzDecompress\", 16), (\"BZ2_bzDecompressEnd\", 0)]. Nothing is assumed of the arguments, the memory or the fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean."
+blocked = '''
+L1 and above need BZ2_bzDecompressEnd's TeardownSpec after the call of BZ2_bzDecompress (bzlib.c:1336-1350), and BZ2_decompress's Spec is too weak to give it. The missing goal, for the layout L' and the state s' that BZ2_bzDecompress leaves in m': if s'.parser.hasTt or hasLl16, then L'.t = 0 and object L'.tb of m' is a live heap object; if hasLl4, then L'.l = 0 and object L'.lb of m' is a live heap object; and if hasLl16 and hasLl4, then L'.tb is not L'.lb. Without it nothing shows that free accepts s->tt, s->ll16 and s->ll4.
+
+BZ2_decompress's CallPost (fn/BZ2_decompress/RunCall.lean:132-140) says of a new block array only Workspaces (State.lean:1142-1146): Placed, that is, the object's number is at least m.size, or the bytes are the allocator's. After an error Result is Failed (State.lean:1073-1080), which gives the pointer in the DState and nothing of the object it points to: not that it exists, is live, or is apart from the other array. Without an error Rep also gives a live and writable region, but no offset 0 and no heap kind. BZ2_bzDecompress is proved from that Spec alone, so its own Spec cannot say more. The files are fn/BZ2_decompress/, which this function's task may not change.
+'''
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean.
+
+Proved about the lifted function:
+- BZ2_bzBuffToBuffDecompress_param_error (ParamError.lean): BZ_PARAM_ERROR, no call, and the caller's memory unchanged. The memory left is the caller's with the function's own bz_stream added, dead.
+- BZ2_bzBuffToBuffDecompress_stack (Stack.lean): 112 bytes, 96 for the bz_stream and 16 for BZ2_bzDecompress.
+
+Proved for the rest of the function, not about the lifted code, so not in theorems:
+- Heap.lean: Heap E m0, one contract for malloc and free. init_allocation gives BZ2_bzDecompressInit's Allocation.Call, Room and Matches. header_call gives BZ2_bzDecompress's HeaderCall (AllocationCalls and HeapApart) with no byte of the allocator's own. heap_extAt: Libc.extAt meets the contract if its placement is valid in every memory that Later describes. Those include a pos object at any address, because HeaderCall asks for the allocations at every address of pos.
+- Teardown.lean: teardown gives BZ2_bzDecompressEnd's TeardownSpec from Heap and default_bzfree's Spec, for every combination of workspaces, given Held: each block is the base of a live heap object, no two are the same, and none is in the stream's object. free_spares gives FreesSpare. Held is where the missing goal above is needed.
+- OracleSpec.lean: readStream_of_streamEnd. If the one call of Stream.Decompress.run small source [(source.size, room)] ends with BZ_STREAM_END, the bytes it reports are what Spec.Format.readStream gives for source. So decompress_chunks and sim_decode chain, and L4 for BZ_OK needs only the L3 theorem.
+'''
+followups = [
+  "BZ2_decompress's Spec should say of each block array it leaves, errors included, what the caller's allocator says of the blocks it returns, and that ll16 and ll4 are apart. See blocked.",
+  "Example.lean, which shows that 112 bytes is tight, is not written yet.",
+]

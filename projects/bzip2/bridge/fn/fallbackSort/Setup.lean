@@ -12,7 +12,7 @@ for (i = 0; i < 32; i++) { SET_BH(nblock + 2*i); CLEAR_BH(nblock + 2*i + 1); }
 
 `run_setup`: from `bb94` to the head of the doubling loop (`bb155` with `H = 1`), where the bits
 `0 .. nblock + 63` of `bhtab` are all defined, bits 0 and `nblock` are set and bit `nblock + 1` is
-clear (`Good`).
+clear (`Good`), and a bit below `nblock` is set exactly where a bucket of the radix sort starts.
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackSort
@@ -133,14 +133,25 @@ theorem loop_zeroH (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat → Opt
     · simp only [step, bb97, run_bind, bits_simp, Bits.run_branch, c, ↓reduceIte, run_pure]
     · simp only [step, bb99, run_bind, bits_simp, Bits.run_index, ix, g, st, one32, a, run_pure]
 
-/-- `blocksort.c:245`: `SET_BH(ftab[i])`, each `ftab[i] ≤ N`. -/
+/-- Whether one of the first `i` words of `ftab` is `x`. -/
+def headBit (g : Nat → Nat) (i x : Nat) : Bool := (List.range i).any fun c => decide (g c = x)
+
+theorem headBit_iff (g : Nat → Nat) (i x : Nat) : headBit g i x = true ↔ ∃ c < i, g c = x := by
+  simp [headBit]
+
+theorem headBit_succ (g : Nat → Nat) (i x : Nat) :
+    headBit g (i + 1) x = (headBit g i x || decide (g i = x)) := by
+  simp [headBit, List.range_succ]
+
+/-- `blocksort.c:245`: `SET_BH(ftab[i])`, each `ftab[i] ≤ N`. The bits `0 .. N` are then those of the
+`ftab` words. -/
 theorem loop_heads (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat}
-    (hg : ∀ c < 256, g c ≤ N) (hg0 : g 0 = 0) {fb eb : Array Byte} :
+    (hg : ∀ c < 256, g c ≤ N) {fb eb : Array Byte} :
     ∀ (n i : Nat) (M : Mem) (hb : Array Byte) (T : Nat → Option Bool), 256 - i = n → i ≤ 256 →
       St E m bf be bh of oe oh M fb eb hb (fun c => some (g c)) C →
-      Marks hb ((N + 63) / 32 + 1) T → (∀ x < N + 1, T x ≠ none) → (1 ≤ i → T 0 = some true) →
+      Marks hb ((N + 63) / 32 + 1) T → (∀ x < N + 1, T x = some (headBit g i x)) →
       ∃ M' hb' T', St E m bf be bh of oe oh M' fb eb hb' (fun c => some (g c)) C ∧
-        Marks hb' ((N + 63) / 32 + 1) T' ∧ (∀ x < N + 1, T' x ≠ none) ∧ T' 0 = some true ∧
+        Marks hb' ((N + 63) / 32 + 1) T' ∧ (∀ x < N + 1, T' x = some (headBit g 256 x)) ∧
         Reach E (2 * n + 1)
           (.bb105 (BitVec.ofNat 32 i) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
             (.mem m.size 0) (.mem (m.size + 1) 0) i25) M
@@ -150,14 +161,14 @@ theorem loop_heads (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat
   intro n
   induction n with
   | zero =>
-    intro i M hb T hn hi S hT h1 h2
+    intro i M hb T hn hi S hT h1
     obtain rfl : i = 256 := by omega
-    refine ⟨M, hb, T, S, hT, h1, h2 (by omega), Reach.one ?_⟩
+    refine ⟨M, hb, T, S, hT, h1, Reach.one ?_⟩
     have c : BitVec.slt (BitVec.ofNat 32 256) (256 : BitVec 32) = false := by decide
     simp only [step, bb105, run_bind, bits_simp, Bits.run_branch, c, Bool.false_eq_true, ↓reduceIte,
       run_pure, zero32]
   | succ n ih =>
-    intro i M hb T hn hi S hT h1 h2
+    intro i M hb T hn hi S hT h1
     have hi' : i < 256 := by omega
     have c : BitVec.slt (BitVec.ofNat 32 i) (256 : BitVec 32) = true := by
       rw [show (256 : BitVec 32) = BitVec.ofNat 32 256 from rfl,
@@ -173,21 +184,14 @@ theorem loop_heads (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat
     have g2 := S.gep_h A (g i / 32) (by omega)
     obtain ⟨a, M1, hb1, l2, st, S1, hT1⟩ := S.setbh A hT (k := g i) (by omega)
     have ad := run_add_ofNat32 i 1 M1 (by omega)
-    obtain ⟨M', hb', T', r1, r2, r3, r4, r5⟩ := ih (i + 1) M1 hb1 _ (by omega) (by omega) S1 hT1
+    obtain ⟨M', hb', T', r1, r2, r3, r5⟩ := ih (i + 1) M1 hb1 _ (by omega) (by omega) S1 hT1
       (fun x hx => by
         unfold mark
-        split
-        · simp
-        · exact h1 x hx)
-      (fun _ => by
-        unfold mark
-        split
-        · rfl
-        · rename_i hne
-          exact h2 (by rcases Nat.eq_zero_or_pos i with h | h
-                       · subst h; exact absurd hg0.symm hne
-                       · exact h))
-    refine ⟨M', hb', T', r1, r2, r3, r4, ?_⟩
+        rw [headBit_succ]
+        by_cases e : x = g i
+        · rw [ite_eq_left e, decide_eq_true e.symm, Bool.or_true]
+        · rw [ite_eq_right e, decide_eq_false (fun h => e h.symm), Bool.or_false, h1 x hx])
+    refine ⟨M', hb', T', r1, r2, r3, ?_⟩
     rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
     refine Reach.head (M' := M) (l' := .bb107 (.mem bf 0) (.mem be 0) (.mem bh 0)
       (BitVec.ofNat 32 N) v (.mem m.size 0) (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 i)) ?_
@@ -204,7 +208,7 @@ theorem loop_sentinels (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat →
       (∀ x < N + 2 * i, T x ≠ none) → T 0 = some true →
       (1 ≤ i → T N = some true ∧ T (N + 1) = some false) →
       ∃ M' hb' T', St E m bf be bh of oe oh M' fb eb hb' F C ∧
-        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧
+        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ (∀ x < N, T' x = T x) ∧
         Reach E (2 * n + 1)
           (.bb124 (BitVec.ofNat 32 i) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
             (.mem (m.size + 1) 0) i25) M
@@ -216,7 +220,8 @@ theorem loop_sentinels (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat →
   | zero =>
     intro i M hb T hn hi S hT h1 h2 h3
     obtain rfl : i = 32 := by omega
-    refine ⟨M, hb, T, S, hT, ⟨h1, h2, (h3 (by omega)).1, (h3 (by omega)).2⟩, Reach.one ?_⟩
+    refine ⟨M, hb, T, S, hT, ⟨h1, h2, (h3 (by omega)).1, (h3 (by omega)).2⟩, fun _ _ => rfl,
+      Reach.one ?_⟩
     have c : BitVec.slt (BitVec.ofNat 32 32) (32 : BitVec 32) = false := by decide
     simp only [step, bb124, run_bind, bits_simp, Bits.run_branch, c, Bool.false_eq_true, ↓reduceIte,
       run_pure, one32]
@@ -242,7 +247,7 @@ theorem loop_sentinels (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat →
     have g2 := S1.gep_h A ((N + 2 * i + 1) / 32) (by omega)
     obtain ⟨b, M2, hb2, l2, st2, S2, hT2⟩ := S1.clearbh A hT1 (k := N + 2 * i + 1) (by omega)
     have ad2 := run_add_ofNat32 i 1 M2 (by omega)
-    obtain ⟨M', hb', T', r1, r2, r3, r5⟩ := ih (i + 1) M2 hb2 _ (by omega) (by omega) S2 hT2
+    obtain ⟨M', hb', T', r1, r2, r3, r4, r5⟩ := ih (i + 1) M2 hb2 _ (by omega) (by omega) S2 hT2
       (fun x hx => by
         unfold mark
         split
@@ -262,7 +267,11 @@ theorem loop_sentinels (A : Args m bf be bh of oe oh N) {i25 : Ptr} {F : Nat →
         · obtain ⟨p, q⟩ := h3 h
           rw [ite_neg (by omega), ite_neg (by omega), ite_neg (by omega), ite_neg (by omega)]
           exact ⟨p, q⟩)
-    refine ⟨M', hb', T', r1, r2, r3, ?_⟩
+    have low : ∀ x < N, T' x = T x := fun x hx => by
+      rw [r4 x hx]
+      unfold mark
+      rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    refine ⟨M', hb', T', r1, r2, r3, low, ?_⟩
     rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
     refine Reach.head (M' := M) (l' := .bb126 (.mem bf 0) (.mem be 0) (.mem bh 0)
       (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 i)) ?_
@@ -290,6 +299,7 @@ theorem run_setup (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat}
     (S : St E m bf be bh of oe oh M fb eb oh.bytes (fun c => some (g c)) C) :
     ∃ M' hb' T', St E m bf be bh of oe oh M' fb eb hb' (fun c => some (g c)) C ∧
       Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧
+      (∀ x < N, T' x = some (headBit g 256 x)) ∧
       Reach E (2 * N + 600)
         (.bb94 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
           (.mem m.size 0) (.mem (m.size + 1) 0) i25) M
@@ -315,18 +325,21 @@ theorem run_setup (A : Args m bf be bh of oe oh N) {i25 : Ptr} {g : Nat → Nat}
     refine ⟨a, ha, fun j hj => ?_⟩
     show _ = Option.bind _ _
     rw [show (32 * w + j) / 32 = w by omega, show (32 * w + j) % 32 = j by omega, ha]; rfl
-  have hT0 : ∀ x < N + 1, T x ≠ none := by
+  have hT0 : ∀ x < N + 1, T x = some (headBit g 0 x) := by
     intro x hx
-    show Option.bind _ _ ≠ none
+    show Option.bind _ _ = _
     rw [z1 _ (by omega), ← bytes_ofBitVec, decode_bytes _ rfl, Option.bind_some, tb_masked,
       tb_ofBitVec _ _ (by omega)]
-    simp
-  obtain ⟨M2, hb2, T2, S2, hT2, t1, t2, R2⟩ := loop_heads (E := E) (v := v) (i25 := i25) A hg hg0
-    256 0 M1 hb1 T rfl (by omega) S1 hT hT0 (fun h => absurd h (by omega))
-  obtain ⟨M3, hb3, T3, S3, hT3, G3, R3⟩ := loop_sentinels (E := E) (v := v) (i25 := i25) A
-    32 0 M2 hb2 T2 rfl (by omega) S2 hT2 (fun x hx => t1 x (by omega)) t2
+    simp [headBit]
+  obtain ⟨M2, hb2, T2, S2, hT2, t1, R2⟩ := loop_heads (E := E) (v := v) (i25 := i25) A hg
+    256 0 M1 hb1 T rfl (by omega) S1 hT hT0
+  obtain ⟨M3, hb3, T3, S3, hT3, G3, low, R3⟩ := loop_sentinels (E := E) (v := v) (i25 := i25) A
+    32 0 M2 hb2 T2 rfl (by omega) S2 hT2 (fun x hx => by rw [t1 x (by omega)]; simp)
+    (by rw [t1 0 (by omega), (headBit_iff g 256 0).2 ⟨0, by omega, hg0⟩])
     (fun h => absurd h (by omega))
-  refine ⟨M3, hb3, T3, S3, hT3, G3, (Reach.head ?_ ((R1.trans R2).trans R3)).mono (by omega)⟩
+  have heads : ∀ x < N, T3 x = some (headBit g 256 x) := fun x hx => by
+    rw [low x hx, t1 x (by omega)]
+  refine ⟨M3, hb3, T3, S3, hT3, G3, heads, (Reach.head ?_ ((R1.trans R2).trans R3)).mono (by omega)⟩
   have d := run_sdiv32 N M (by omega)
   have ad := run_add_ofNat32 2 (N / 32) M (by omega)
   have two : (2 : BitVec 32) = BitVec.ofNat 32 2 := rfl

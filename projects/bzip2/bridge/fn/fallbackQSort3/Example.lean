@@ -6,8 +6,8 @@ import fn.fallbackQSort3.Stack
 `fallbackQSort3 (fmap, eclass, 0, 10)` with `fmap = [0, 1, ..., 10]` and every `eclass` entry 0:
 object 0 is `fmap`, object 1 is `eclass`, eleven 32-bit words each. The range has `hi - lo = 10`,
 not below `FALLBACK_QSORT_SMALL_THRESH` (`blocksort.c:114`), so it is partitioned
-(`blocksort.c:131-163`). Every key equals the pivot: the first scan moves all of them into the
-equal part, `gtHi < ltLo` (`blocksort.c:167`) and nothing is pushed, so the run returns without
+(`blocksort.c:126-160`). Every key equals the pivot: the first scan moves all of them into the
+equal part, `gtHi < ltLo` (`blocksort.c:164`) and nothing is pushed, so the run returns without
 calling `fallbackSimpleSort` or `BZ2_bz__AssertH__fail`, and `fmap` is as it was.
 
 The last section is the stack. The two arrays `stackLo` and `stackHi` take `416 + 416 = 832`

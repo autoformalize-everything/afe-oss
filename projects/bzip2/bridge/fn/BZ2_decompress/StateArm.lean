@@ -307,7 +307,7 @@ theorem label_bits {Λ R : Type} {step : Λ → M (Step Λ R)} {L : Layout} {g :
 theorem post_needInput {L g pc x s f m m'} (h : Filled L g pc x s f m m') :
     Post pc L g (.error .needInput) f (exitBlock L x 0) m' := by
   have e := h.pc_eq
-  refine ⟨g, x, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+  refine ⟨g, x, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
   · rw [e]; exact h.inv
   · rw [e]; exact ⟨h.core, h.reader, h.body⟩
   · rw [e]; exact h.state

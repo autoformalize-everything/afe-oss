@@ -921,6 +921,24 @@ theorem At.lt {m b o bs} (h : At m b o bs) : b < m.size := by
   · rw [Array.getElem?_eq_none c] at hb
     cases hb
 
+/-- The combined CRC is readable in the memory between parser calls. The temporary `pos`
+object added by `Between.rep` cannot be the `DState`: it has only six bytes. -/
+theorem Between.combinedCRC {L g pc x s m} (h : Between L g pc x s m) :
+    At m L.db (L.d + 3188) (encode 32 g.combinedCRC) := by
+  have ha := (h.rep 0).core.combinedCRC
+  have hb : L.db < m.size := by
+    by_contra hn
+    have he : L.db = m.size := by
+      have hs := At.lt ha
+      simp only [Array.size_push] at hs
+      omega
+    obtain ⟨obj, ho, hf, _⟩ := ha
+    rw [he, Array.getElem?_push_size] at ho
+    have hv : obj = posObj 0 := Option.some.inj ho.symm
+    subst hv
+    simp [posObj, enc32_length] at hf
+  exact ha.of_push hb
+
 theorem Rep.frame_none {L g pc x s m m'} (h : Rep L g pc x s m) (hi : Inv pc s)
     (F : Frame (fun _ _ => False) m m') : Rep L g pc x s m' :=
   ⟨h.core.frame F fun _ _ c => c.elim, h.reader.frame h.core F fun _ _ c => c.elim,

@@ -236,10 +236,12 @@ def Layout.sp (L : Layout) : Ptr := .mem L.sb L.s
 def Layout.pp (L : Layout) : Ptr := .mem L.pb 0
 
 /-- What the memory holds that the Oracle's parsing state does not: `s->currBlockNo`,
-`s->verbosity`, and `total_in` less the bytes taken from this call's input. -/
+`s->verbosity`, `s->calculatedCombinedCRC` (`BZ2_bzDecompress`'s, `bzlib.c:832-835`, which this
+function never writes), and `total_in` less the bytes taken from this call's input. -/
 structure Ghost where
   currBlockNo : BitVec 32
   verbosity : BitVec 32
+  combinedCRC : BitVec 32
   totalIn : BitVec 64
 
 /-! ## The lifted blocks of the labels -/
@@ -549,6 +551,7 @@ structure Core (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
   strm : At m L.db L.d (encodePtr L.sp)
   currBlockNo : At m L.db (L.d + 48) (encode 32 g.currBlockNo)
   verbosity : At m L.db (L.d + 52) (encode 32 g.verbosity)
+  combinedCRC : At m L.db (L.d + 3188) (encode 32 g.combinedCRC)
   small : At m L.db (L.d + 44) [boolByte s.small]
   tt : At m L.db (L.d + 3152) (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
   ll16 : At m L.db (L.d + 3160) (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
@@ -1115,18 +1118,18 @@ def Post (pc : Pc) (L : Layout) (g : Ghost) (r : Except Ret Next) (s' : PState)
   match r with
   | .ok (.label next) => ∃ g' x',
       g'.currBlockNo = (if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo) ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       l = labelBlock L x' next ∧ Inv next s' ∧ Rep L g' next x' s' m'
   | .ok .finish => ∃ g',
       g'.currBlockNo = (if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo) ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       AtFinish L g' s' l m'
   | .error .needInput => ∃ g' x', g'.currBlockNo = g.currBlockNo ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       l = exitBlock L x' 0 ∧ Inv s'.pc s' ∧ Rep L g' s'.pc x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (pcCode s'.pc))
   | .error .streamEnd => ∃ g' x', g'.currBlockNo = g.currBlockNo ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       l = exitBlock L x' 4 ∧ Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x' s' m' ∧
       At m' L.db (L.d + 8) (encode 32 (1 : BitVec 32))
   | .error (.block _) => False
@@ -1159,14 +1162,14 @@ theorem Post.cursor {pc L g r s' l m'} (h : Post pc L g r s' l m')
   rcases ok with ⟨n, rfl⟩ | rfl | rfl
   · cases n with
     | label =>
-      obtain ⟨_, _, _, _, _, _, _, hr⟩ := h
+      obtain ⟨_, _, _, _, _, _, _, _, hr⟩ := h
       exact hr.reader.cursor
     | finish =>
-      obtain ⟨_, _, _, _, hf⟩ := h
+      obtain ⟨_, _, _, _, _, hf⟩ := h
       obtain ⟨_, _, hr⟩ := hf.at_
       exact hr.reader.cursor
   all_goals
-    obtain ⟨_, _, _, _, _, _, _, hr, _⟩ := h
+    obtain ⟨_, _, _, _, _, _, _, _, hr, _⟩ := h
     exact hr.reader.cursor
 
 /-- Even at zero availability, the caller sees the advanced pointer or the unchanged

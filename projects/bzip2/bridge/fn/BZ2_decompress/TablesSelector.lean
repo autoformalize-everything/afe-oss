@@ -123,6 +123,7 @@ theorem core_end {L g s m m'} (h : Core L g s m) (F : Frame (EndW L) m m') : Cor
     fun a => ⟨F.reg (h.ttReg a).1, (h.ttReg a).2⟩, fun a => ⟨F.reg (h.llReg a).1, (h.llReg a).2⟩,
     fun a => ⟨F.reg (h.ll4Reg a).1, (h.ll4Reg a).2⟩, ll4, strm,
     keepI _ _ h.currBlockNo (by omega), keepI _ _ h.verbosity (by omega),
+    keepI _ _ h.combinedCRC (by omega),
     keep _ _ h.small (by simp only [List.length_singleton]; omega),
     keepE _ _ h.tt (by omega), keepE _ _ h.ll16 (by omega), keepE _ _ h.ll4 (by omega)⟩
 
@@ -315,7 +316,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
     · rw [ite_eq_right d] at one ⊢
       refine ⟨k + 3, by omega, labelBlock L { x with j := n32 (u.j + 1), i := x.i } .selector3, m2,
         fun fuel => ?_, own hf'.frame, g, { x with j := n32 (u.j + 1), i := x.i },
-        rfl, rfl, rfl, rfl, ?_, ?_⟩
+        rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · rw [show fuel + (k + 3) = fuel + 1 + 1 + (k + 1) by omega, go, run_step_succ, one]
         dsimp only
         rw [run_step_succ, more_step]
@@ -508,7 +509,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
       refine ⟨k + 1 + c3 + 1 + 1, by omega,
         labelBlock L { x with j := n32 0, i := n32 (u.i + 1) } .selector3, m3,
         go2.trans (Runs.one (more_step E L x _ _ m3)), F03, g,
-        { x with j := n32 0, i := n32 (u.i + 1) }, rfl, rfl, rfl, rfl, ?_, ?_⟩
+        { x with j := n32 0, i := n32 (u.i + 1) }, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · exact
           { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
             inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),
@@ -597,7 +598,7 @@ theorem armSpec_selector3 (E : Env) : ArmSpec E .selector3 260000 := by
         keep_end F4' hcore3.pd (keep_end F3' hf'.core.pd ha (by omega) (by omega)
           (Or.inl (by omega))) (by omega) (by omega) (Or.inl (by omega))
       refine ⟨k + 1 + c3 + 1 + c4, by omega, labelBlock L x' .coding1, m4, go2.trans run4,
-        F03.trans (endOwn F4'), g, x', rfl, rfl, rfl, rfl, ?_, ?_⟩
+        F03.trans (endOwn F4'), g, x', rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
       · exact
           { pos_le := I.pos_le, inEnd_le := I.inEnd_le, avail := I.avail, bsLive := I.bsLive,
             inUse16_size := I.inUse16_size, level := fun _ => I.level (by decide),

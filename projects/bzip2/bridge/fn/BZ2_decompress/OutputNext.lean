@@ -159,6 +159,11 @@ theorem rep_nextBlock {L : Layout} {g : Ghost} {x : Locals} {s : PState} {m m' :
         strm := keepD _ _ c.strm (by omega) (by simp only [encodePtr_length]; omega),
         currBlockNo := keepD _ _ c.currBlockNo (by omega) (by simp only [enc32_length]; omega),
         verbosity := keepD _ _ c.verbosity (by omega) (by simp only [enc32_length]; omega),
+        combinedCRC := by
+          refine F.at_ c.combinedCRC fun k k1 k2 w => ?_
+          rw [enc32_length] at k2
+          have hd := OutW.dstate c hsz w rfl (by omega) (by omega)
+          omega,
         small := keepD _ _ c.small (by omega) (by simp only [List.length_singleton]; omega),
         tt := keepD _ _ c.tt (by omega) (by simp only [encodePtr_length]; omega),
         ll16 := keepD _ _ c.ll16 (by omega) (by simp only [encodePtr_length]; omega),

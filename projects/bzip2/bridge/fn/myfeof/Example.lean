@@ -1,16 +1,22 @@
 import fn.myfeof.Proof
 import fn.myfeof.Stack
+import Bzip2.Bridge.Stdio.Meets
 
 /-!
-# What `callExt` makes undefined behaviour in `myfeof`
+# `myfeof` in a C library that meets the contract, and what `callExt` makes undefined behaviour
 
-`Callees` and `Post` (`Spec.lean`) are stated with `callExt`, so the stdio calls they describe
-must meet what `callExt` checks before an environment sees an argument: the stream `f` must be one
-that may be used (null, a function, or a pointer into a live object: C11 6.2.4p2) at both calls,
-and the character `fgetc` returns must have every bit defined. The lifted code never dereferences
-`f`, so nothing else in `myfeof` would stop a run that breaks them.
+First the lifted `myfeof` runs in the environment of `Bzip2/Bridge/Stdio/Model.lean`, which meets
+the contract its specification assumes, so `myfeof_refines` holds there with no assumption about
+the C library left.
 
-Here the lifted `myfeof` runs in an environment whose `fgetc` returns a character `c` and whose
+The rest is about the checks before a call. The clauses of the contract are stated with
+`callExt`, so the stdio calls they describe must meet what `callExt` checks before an environment
+sees an argument: the stream `f` must be one that may be used (null, a function, or a pointer into
+a live object: C11 6.2.4p2) at both calls, and the character `fgetc` returns must have every bit
+defined. The lifted code never dereferences `f`, so nothing else in `myfeof` would stop a run that
+breaks them.
+
+There the lifted `myfeof` runs in an environment whose `fgetc` returns a character `c` and whose
 `ungetc` returns a chosen integer. Each `#guard` checks a run. A stream that may
 not be used, or a character with an undefined bit, is undefined behaviour; the nearest case with a
 live stream and a defined character returns.
@@ -19,6 +25,43 @@ live stream and a defined character returns.
 namespace Bzip2.Bridge.Fn.myfeof.Example
 
 open Bzip2.Bridge
+
+/-! ## In the model of the contract -/
+
+section Model
+
+open Bzip2.Bridge.Stdio
+open Bzip2.Oracle.Stdio (File Host)
+
+/-- **`myfeof` on `stdin`, with nothing assumed**: from the memory the model starts with for any
+host whose `stdin` is not closed, it does what `File.atEof` does. -/
+theorem on_stdin (H : Host) (ho : H.stdin.closed = false)
+    (hroom : StackRoom Model.env (Meets.start H) 0) :
+    ∃ m', Model.lib.Holds .read (Model.stream 0) (File.atEof { H.stdin with std := true }).2 m' ∧
+      ∀ fuel, (lifted Model.env (fuel + 3) (Model.stream 0)).run (Meets.start H) =
+        .ok (Bits.ofBitVec (if (File.atEof { H.stdin with std := true }).1 then 1 else 0), m') := by
+  have hf : Model.lib.Holds .read (Model.stream 0) { H.stdin with std := true }
+      (Meets.start H) := ⟨_, 0, Meets.at_start H, rfl, rfl, fun _ => by simp⟩
+  obtain ⟨m', hh, -, -, hrun⟩ :=
+    myfeof_refines Model.env Model.lib Meets.contract _ _ _ hroom hf ho
+  exact ⟨m', hh, hrun⟩
+
+/-- The result of `myfeof` on `stdin`, and the position and error indicator it leaves. -/
+def onStdin (F : File) : Option (BitVec 8 × Nat × Bool) :=
+  match (lifted Model.env 3 (Model.stream 0)).run (Meets.start { stdin := F }) with
+  | .ok (r, m) => (Model.find m (Model.stream 0)).map fun (_, _, _, F) => (r.val, F.pos, F.error)
+  | .error _ => none
+
+-- A byte is left, also the byte 255, which is not EOF: 0, and it is still to be read.
+#guard onStdin { data := ⟨#[65, 66]⟩, pos := 1 } == some (0, 1, false)
+#guard onStdin { data := ⟨#[255]⟩ } == some (0, 0, false)
+-- The end of the input: 1. A read that fails there: 1 too, and the error indicator is set.
+#guard onStdin { data := ⟨#[65, 66]⟩, pos := 2 } == some (1, 2, false)
+#guard onStdin { data := ⟨#[65, 66]⟩, pos := 1, failAt := some 1 } == some (1, 1, true)
+
+end Model
+
+/-! ## What `callExt` checks -/
 
 /-- An environment whose `fgetc` returns the character `c` (and ends the lifetime of object `kill`,
 as `fclose` would), and whose `ungetc` returns `u`. -/
@@ -89,10 +132,7 @@ def eof : Bits 32 := Bits.ofBitVec (BitVec.ofInt 32 (-1))
 #guard stop (env (Bits.undef 0)) stream == some (.ub "undefined bit in a branch condition")
 #guard stop (env ⟨64, 0xFFFFFFFF, .none⟩) stream == none
 
-/-- The safety theorem itself covers an undefined `ungetc` result. -/
-theorem ignores_ungetc : Callees (env charA none (Bits.undef 0)) (.mem 0 0) stream :=
-  ⟨charA, stream, rfl, rfl, fun _ => ⟨Bits.undef 0, stream, rfl⟩⟩
-
+-- The result of `ungetc` is ignored: the contract allows an undefined one (`Lib.Ungetc`).
 #guard result (env charA none (Bits.undef 0)) stream == some 0
 
 /-- The old, unchecked calls both return normally on the dead-stream input. -/

@@ -46,6 +46,7 @@ task.
 | `bridge/Bzip2/Bridge/Semantics.lean` | what the lifted code means: memory, UB, calls, fuel. Read it. |
 | `bridge/Bzip2/Bridge/Quirks.lean` | the quirks: named opt-in definitions of specific UB (`cmpDeadPtr`). Read it before you state a precondition about a pointer to a dead object. |
 | `bridge/Bzip2/Bridge/Link.lean` | globals' initial memory, `Libc` (`malloc`, `free`, `exit`; `mallocAt`, `extAt` for a placement). |
+| `bridge/Bzip2/Bridge/Stdio.lean` | `Contract`: what is assumed of C's stdio and string functions ("A function that calls stdio"). `Stdio/Meets.lean` proves that it can be met. |
 | `bridge/Bzip2/Bridge/Proofs/Layout.lean` | addresses: positional objects are laid out as the bump layout (`Env.addr_bump`); the placements `Placement.fresh`, `Placement.reuse` and `Placement.Ok`; `Placement.reuse_stackOk`: the default placement of stack objects is legal under `Placement.Room` for any heap layout. |
 | `bridge/Bzip2/Bridge/Proofs/Stack.lean` | the stack: what the lifted code does to `Mem.stackUse` (`StackNeutral`, the tactic `stack_neutral`, `StackGrows`/`StackWithin` for a function with `alloca`s), `Env.CallsFit`, `alloca_legal`. |
 | `bridge/Bzip2/Bridge/Proofs/Ops.lean` | the shared lemmas: one `run_` lemma per operation, `run_step_succ`, the byte views `enc8`/`enc32`. |
@@ -237,6 +238,29 @@ A stack object (`alloca`) takes room from `E.stack`, and an `alloca` past it sto
   `fn/BZ2_hbMakeCodeLengths/Example.lean`.
 - `check-task.sh` checks the record's `stack`, `<f>_stack`, and the `StackRoom` of each theorem
   (`tests/run-checks.sh` tests the check).
+
+## A function that calls stdio
+
+Assume `Contract E L` (`Bzip2/Bridge/Stdio.lean`; `README.md`, "C's stdio") and nothing else about
+the calls it covers. `fn/myfeof/Proof.lean` is the example.
+
+1. **State it** for every `L : Lib` with `Contract E L`: the hypotheses are `L.Holds d f F m`,
+   `F.closed = false`, and for each object `b` of the function's own `∀ i, ¬ L.Own m b i`. The
+   conclusion has `L.Holds` of the oracle's next file, and what is unchanged. In a `Spec`, ask
+   only for the clauses the function uses, spelled with `callExt` (`Callees` of `myfeof`), so that
+   `linked_spec` can carry them to the base; `Contract` gives them. `Contract.congr` carries the
+   whole contract to `Library.link base (n + 1)`, with `callExt_link_succ` for each name.
+2. **At a call**, take the clause: `obtain ⟨m', hrun, hholds, hstep, hothers⟩ := hc.fgetc f F m ..`.
+   Then `hstep.object` says that an object of yours is the same in `m'`, `hstep.apart` that it is
+   still apart from the footprint, `hstep.written` what `fread` or `strcat` made of it, and
+   `hstep.stack` that there is as much room (`StackRoom.of_same`). `hstep.trans` chains two calls.
+3. **At a store, `alloca`, `malloc` or `free` of yours**, `hc.frame` keeps the streams, from
+   `AgreeOn.write`, `AgreeOn.push` or `AgreeOn.set!`. A new object is apart by `hc.own_lt`. What
+   `fopen` will answer survives new stack objects but not new heap blocks (`frame_opens`).
+4. **`fp != stdin`**: `hc.std_load` for the two loads, from hypotheses `L.Std .read i m` and
+   `L.Std .write o m`, and `hc.std_iff` for `File.std`.
+
+`<f>_stack` still assumes `Env.CallsFit`: it is about every input, and the contract is not.
 
 ## Quirks
 

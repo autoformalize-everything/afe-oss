@@ -4,7 +4,8 @@ import Png.Spec.Quirks
 # PNG decoder: the zlib stream, abstractly
 
 The decoder's side of `Png.Spec.Zlib`, under the same names and types, so that
-`libpng/proofs/zlib` states `decoder = spec` plainly; nothing is proved here. The image data of a
+`libpng/proofs/zlib` states `decoder = spec` plainly; nothing about that is proved here. The image
+data of a
 PNG is one zlib datastream (`png-3.md §10.1`), the concatenation of the IDAT chunks' data fields,
 whose boundaries are arbitrary (`png-3.md §10.2`). DEFLATE itself is not written here
 (`docs/PLAN.md`, section 4, "zlib"): the decoder takes an abstract inflate, and the Lean
@@ -21,6 +22,7 @@ executables reach real zlib through `fuzz/ffi`, which supplies an `Inflate` buil
 * `After`, `readImage`: libpng's reading of the IDAT payloads, call by call, and what it met after
   the last row.
 * `decompress`: the filtered image data the IDAT payloads stand for, under each `Quirks`.
+* `sumTR`, `sum_eq_sumTR`: the `List.sum` that compiled code runs, in constant stack.
 
 ## `stored`
 
@@ -78,6 +80,14 @@ Choices: the rows that remain are a list with the number of bytes written of the
 is collected in an `Array`; the loop carries the length of what is left of the current payload, so
 that cutting a call's `used` to its input costs nothing, and the length of each payload is counted
 once.
+
+## `sumTR`
+
+`rows` has one number per scanline, a count the header sets (`png-3.md §7.2`), and `List.sum` of
+Lean core compiles to a `List.foldr` that takes a stack frame per number: a few hundred thousand
+rows overflow an 8 MiB stack before a byte of the stream is read. The `@[csimp]` lemma
+`sum_eq_sumTR` makes the code compiled after it run `sumTR` instead. It is declared before
+`readImage` and `decompress`, whose definitions and values are what they are without it.
 
 ## `decompress`
 
@@ -397,6 +407,15 @@ decreasing_by
     · apply Prod.Lex.right
       apply Prod.Lex.left
       omega
+
+/-- The sum of a list, by a tail-recursive loop over its reverse. -/
+def sumTR.{u} {α : Type u} [Add α] [Zero α] (l : List α) : α :=
+  l.reverse.foldl (fun n x => x + n) 0
+
+/-- `List.sum` is `sumTR`, which compiled code runs in its place. -/
+@[csimp] theorem sum_eq_sumTR : @List.sum = @sumTR := by
+  funext α _ _ l
+  simp [sumTR, List.sum]
 
 /-- libpng's progressive reading of the IDAT payloads `idat` (`png_process_IDAT_data`,
 `pngpread.c:496-606`) with the whole datastream given in one call: the bytes of the rows, in order,

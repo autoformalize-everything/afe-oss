@@ -49,6 +49,13 @@ same files; it writes no recording). Counts as of the import:
 | `seed-` | 100 | `fuzz/corpus/seed/*.png` (191 files): 107 re-encode in at most 2048 bytes, and `import_vectors.py` keeps `SEED_LIMIT` = 100: first the ones whose re-encoding no other vector has (10: the PngSuite's `interlaced/` files, `VisualPng`), then the smallest re-encodings, and by name among equals. The seeds are mostly the files of the two collections above under another name (97 of the 107 re-encode to the same bytes as a `witness-`, `pngsuite-` or `testpngs-` vector), so these vectors repeat inputs: they are here because the seeds are the fuzzer's corpus. |
 | `vm-` | 31 | `.vm` vectors. The chunking-dependent cases of `checks/oracle/idat.lean` and `checks/oracle/vm.lean`: a bad Adler-32 with the whole stream in one call (the last row is lost, with a checksum warning) and a byte at a time (the row is kept, another warning); extra data and more data than rows, both ways; the 2x2 image fed whole, a byte at a time, in the 10 bytes of the signature and header and the rest, in empty feeds; the interlaced 3x3 image with and without `png_set_interlace_handling`, whole and in pieces. Then settings: `png_set_benign_errors(0)`, the CRC actions on a critical and an ancillary chunk with a wrong CRC, user limits, and `RESUME` after an error. |
 
+One vector is not from the import: `fuzz-decoder-f211f402ab4e`, the input of a `decoder_diff`
+crash, copied byte for byte. It is a 3 by 524,293 grey image with an empty IDAT, which libpng
+rejects, and on whose list of row sizes the decoder's compiled `rows.sum` overflowed an 8 MiB
+stack (`Png.Decoder.Zlib.sum_eq_sumTR` is the fix). A plain `lake test` does not show such an
+overflow, since the Lean runtime runs `main` on a thread with a larger stack;
+`LEAN_MAIN_USE_THREAD=0 lake test` under `ulimit -s 8192` runs it on the process's own.
+
 ## Add a vector
 
 1. Copy the input to `tests/vectors/NAME.png` (a datastream) or `NAME.vm` (a harness input: the

@@ -33,6 +33,27 @@ structure HeaderCall (E : Env) (L : Layout) (p : PState) (m : Mem) : Prop where
     kept p' = kept p → AllocationCalls E { L with pb := m.size } p' m'
   apart : HeapApart { L with pb := m.size } p
 
+/-- The bytes a parser call may change: the `DState`, the stream's input fields (bytes 0 to 19,
+`bzlib.h:59-62`), the block arrays and the allocator's bytes. -/
+def ParserWrites (L : Layout) (p : PState) : Nat → Nat → Prop := fun b k =>
+  Bytes L.db L.d 64144 b k ∨ Bytes L.sb L.s 20 b k ∨ Arrays L p b k ∨ L.heap b k
+
+theorem ParserWrites.pass {L : Layout} {p : PState} {ob oo A b k : Nat}
+    (h : ParserWrites L p b k) : PassWrites L p ob oo A b k := by
+  rcases h with c | c | c | c
+  · exact Or.inl c
+  · exact Or.inr (Or.inl ⟨c.1, c.2.1, by have := c.2.2; omega⟩)
+  · exact Or.inr (Or.inr (Or.inl c))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl c)))
+
+theorem Outside.not_parser {L : Layout} {p : PState} {m : Mem} {b k : Nat}
+    (h : Outside L p m b k) : ¬ ParserWrites L p b k := by
+  rintro (c | c | c | c)
+  · exact h.d c
+  · exact h.s ⟨c.1, c.2.1, by have := c.2.2; omega⟩
+  · exact h.arrays c
+  · exact h.heap c
+
 theorem sle_pcCode (pc : Pc) : (10 : BitVec 32).sle (pcCode pc) = true := by cases pc <;> decide
 
 theorem pcCode_ne_one (pc : Pc) : pcCode pc ≠ 1 := by cases pc <;> decide
@@ -89,8 +110,8 @@ variable {E : Env} {L : Layout} {g : Ghost} {s : OState} {m : Mem}
 stage. `s'` is the state the Oracle's `loop` has after `Parser.run`, `L'`, `g'`, `m'` hold it:
 
 * in every case `Handle L' g' s' m'` (after an error, what `BZ2_bzDecompressEnd` reads);
-* the memory changes only in the decompressor's bytes (`PassWrites` with an empty buffer), and the
-  output window and the tables are kept;
+* the memory changes only in the parser's bytes (`ParserWrites`), and the output window and the
+  tables are kept;
 * without an error the input window is that of `s'`;
 * a return (`pass` gives `.inl`): the status and the state of `pass`;
 * a block (`.inr`): back at `bb15` with the state `loop` goes on with. -/
@@ -105,7 +126,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
     ∃ (L' : Layout) (g' : Ghost) (s' : OState) (m' : Mem),
       g'.verbosity = g.verbosity ∧ g'.currBlockNo = tick g.currBlockNo s ∧
       Handle L' g' s' m' ∧ Moved L L' s.parser s'.parser m ∧
-      GrowingFrame (PassWrites L s.parser ob oo 0) m m' ∧
+      GrowingFrame (ParserWrites L s.parser) m m' ∧
       Sink L' s'.parser nextOut ob oo A m' ∧ Tables32 E.glob L' s'.parser ob A m' ∧
       ((∀ status, s'.stage ≠ .halted status) → Source L' s'.parser t m') ∧
       ∀ produced : ByteArray,
@@ -217,7 +238,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       ll4Arr := fun e => ⟨(base.ll4Arr e).reg, (base.ll4Arr e).d, (base.ll4Arr e).s⟩,
       llApart := base.llApart, heapD := base.heapD, heapS := base.heapS, context := base.context }
   have keepsStream := call_keeps_stream b1 rfl hl late early
-  have frame : GrowingFrame (PassWrites L s.parser ob oo 0) m m' := by
+  have frame : GrowingFrame (ParserWrites L s.parser) m m' := by
     refine GrowingFrame.mono_old raw fun b k old c => ?_
     have db' : L'.db = L.db := moved.db
     have d' : L'.d = L.d := moved.d
@@ -230,28 +251,23 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       · have e' : b = m.size := c.1.trans e
         omega
       · exact c
-    have stream : Bytes L.sb L.s 20 b k → Bytes L.sb L.s 44 b k := fun c =>
-      ⟨c.1, c.2.1, by have := c.2.2; omega⟩
     rcases c with (c | heap) | c
     · rcases c with c | c | c
       · exact Or.inl c
-      · exact Or.inr (Or.inl (stream c))
+      · exact Or.inr (Or.inl c)
       · have a := work _ _ rfl c
         exact Or.inr (Or.inr (Or.inl a))
-    · exact Or.inr (Or.inr (Or.inr (Or.inl heap)))
+    · exact Or.inr (Or.inr (Or.inr heap))
     · rcases c with c | c | c
       · rw [db', d'] at c
         exact Or.inl c
       · rw [sb', s'] at c
-        exact Or.inr (Or.inl (stream c))
+        exact Or.inr (Or.inl c)
       · rcases moved.arrays b k old (work _ _ hpb c) with a | a
         · exact Or.inr (Or.inr (Or.inl a))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl a)))
-  have free : ∀ b k, Outside L s.parser m b k → ¬ PassWrites L s.parser ob oo 0 b k :=
-    fun b k o => o.not_writes fun c => by
-      have := c.2.1
-      have := c.2.2
-      omega
+        · exact Or.inr (Or.inr (Or.inr a))
+  have free : ∀ b k, Outside L s.parser m b k → ¬ ParserWrites L s.parser b k :=
+    fun _ _ o => o.not_parser
   have tables' : Tables32 E.glob L' (Parser.run s.parser).2 ob A m' :=
     tables.carry moved frame (fun b k o _ => free b k o) id
   have sink' : Sink L' (Parser.run s.parser).2 nextOut ob oo A m' :=
@@ -358,7 +374,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       ∃ (L' : Layout) (g' : Ghost) (s' : OState) (m'' : Mem),
         g'.verbosity = g.verbosity ∧ g'.currBlockNo = tick g.currBlockNo s ∧
         Handle L' g' s' m'' ∧ Moved L L' s.parser s'.parser m ∧
-        GrowingFrame (PassWrites L s.parser ob oo 0) m m'' ∧
+        GrowingFrame (ParserWrites L s.parser) m m'' ∧
         Sink L' s'.parser nextOut ob oo A m'' ∧ Tables32 E.glob L' s'.parser ob A m'' ∧
         ((∀ status, s'.stage ≠ .halted status) → Source L' s'.parser t m'') ∧
         ∀ produced : ByteArray,

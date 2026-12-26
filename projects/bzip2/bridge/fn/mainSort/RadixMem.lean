@@ -1,4 +1,5 @@
 import fn.mainSort.State
+import fn.mainSort.Rank
 
 /-!
 # `mainSort`: the operations on the memory of a call
@@ -639,28 +640,32 @@ theorem run_index_zext (j : Nat) (hj : j < 2 ^ 16) (mm : Mem) :
 
 /-! ## Runs of blocks -/
 
-/-- From the label `l` in `m1` the function goes on, whatever fuel is left, to `l'` in `m2`. -/
+/-- From the label `l` in `m1` the function goes on, whatever fuel is left, to `l'` in `m2`. The
+blocks it takes are at most what the rank falls by (`Rank.lean`). -/
 def Reach (E : Env) (l : Label) (m1 : Mem) (l' : Label) (m2 : Mem) : Prop :=
-  ∃ k, ∀ fuel, (Step.run (step E) (fuel + k) l).run m1 = (Step.run (step E) fuel l').run m2
+  ∃ k, rank l' + k ≤ rank l ∧
+    ∀ fuel, (Step.run (step E) (fuel + k) l).run m1 = (Step.run (step E) fuel l').run m2
 
-theorem Reach.refl (E : Env) (l : Label) (m1 : Mem) : Reach E l m1 l m1 := ⟨0, fun _ => rfl⟩
+theorem Reach.refl (E : Env) (l : Label) (m1 : Mem) : Reach E l m1 l m1 :=
+  ⟨0, Nat.le_refl _, fun _ => rfl⟩
 
 theorem Reach.trans {E : Env} {l l' l'' : Label} {m1 m2 m3 : Mem} (h : Reach E l m1 l' m2)
     (h' : Reach E l' m2 l'' m3) : Reach E l m1 l'' m3 := by
-  obtain ⟨k, hk⟩ := h
-  obtain ⟨k', hk'⟩ := h'
-  refine ⟨k' + k, fun fuel => ?_⟩
+  obtain ⟨k, hr, hk⟩ := h
+  obtain ⟨k', hr', hk'⟩ := h'
+  refine ⟨k' + k, by omega, fun fuel => ?_⟩
   rw [← Nat.add_assoc, hk, hk']
 
 /-- One block. -/
 theorem Reach.one {E : Env} {l l' : Label} {m1 m2 : Mem}
-    (h : (step E l).run m1 = .ok (.jump l', m2)) : Reach E l m1 l' m2 :=
-  ⟨1, fun fuel => by rw [run_step_succ, h]⟩
+    (h : (step E l).run m1 = .ok (.jump l', m2)) (hr : rank l' < rank l := by rank_lt) :
+    Reach E l m1 l' m2 :=
+  ⟨1, hr, fun fuel => by rw [run_step_succ, h]⟩
 
 /-- One block, then the rest. -/
 theorem Reach.head {E : Env} {l l' l'' : Label} {m1 m2 m3 : Mem}
-    (h : (step E l).run m1 = .ok (.jump l', m2)) (h' : Reach E l' m2 l'' m3) :
-    Reach E l m1 l'' m3 :=
-  (Reach.one h).trans h'
+    (h : (step E l).run m1 = .ok (.jump l', m2)) (h' : Reach E l' m2 l'' m3)
+    (hr : rank l' < rank l := by rank_lt) : Reach E l m1 l'' m3 :=
+  (Reach.one h hr).trans h'
 
 end Bzip2.Bridge.Fn.mainSort

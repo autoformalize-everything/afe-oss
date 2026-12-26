@@ -1,35 +1,52 @@
 function = "fallbackSimpleSort"
-level = "L1"
+level = "L3"
 stack = 0
 theorems = [
+  "Bzip2.Bridge.Fn.fallbackSimpleSort.fallbackSimpleSort_refines",
   "Bzip2.Bridge.Fn.fallbackSimpleSort.fallbackSimpleSort_safe",
   "Bzip2.Bridge.Fn.fallbackSimpleSort.fallbackSimpleSort_run",
   "Bzip2.Bridge.Fn.fallbackSimpleSort.entry_spec",
   "Bzip2.Bridge.Fn.fallbackSimpleSort.fallbackSimpleSort_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Compress.FallbackSort.simpleSort"
 preconditions = [
-  "Every theorem but fallbackSimpleSort_stack takes StackRoom E m 0. The function has no alloca and makes no call, so it needs no stack; fallbackSimpleSort_stack holds for every argument list, memory and fuel, undefined behaviour included.",
-  "Any Env E: the lifted code makes no E.call, reads no global and makes no alloca.",
+  "Every recorded theorem requires StackRoom E m 0, through Spec for entry_spec. This is the only precondition of fallbackSimpleSort_stack, which holds for every argument list, memory and fuel.",
+  "Any Env E. The lifted code makes no calls, reads no globals and makes no stack allocations.",
   "The call is fallbackSimpleSort(fmap, eclass, lo, hi) with lo and hi Int32s, given as BitVec.ofInt 32 lo and BitVec.ofInt 32 hi for integers lo and hi with 0 <= lo <= hi + 1 (the range may be empty, hi = lo - 1, as fallbackQSort3 pushes at blocksort.c:169-178) and hi + 4 < 2^31 (so j += 4 at blocksort.c:46 does not overflow). The library's caller has hi < nblock <= 900000.",
-  "fmap is .mem bf 0, the start of object bf of m (Hyps.f_obj), which is live and writable and has at least 4 * (hi + 1) bytes (words 0 .. hi). The library's fmap is s->arr1 (blocksort.c:1045, 1079; bzlib.c:177).",
+  "fmap is .mem bf 0, the start of object bf of m (Hyps.f_obj), which is live and writable and has at least 4 * (hi + 1) bytes (words 0 .. hi). The library's fmap is s->arr1 (blocksort.c:1045 and blocksort.c:1079, bzlib.c:177).",
   "eclass is .mem be 0, the start of another object be != bf (Hyps.e_ne), live, with at least 4 * N bytes, whose words 0 .. N - 1 are each four defined bytes (Hyps.e_words), for some N <= 2^31. The library's eclass is s->arr2 (bzlib.c:178) and N is nblock: blocksort.c:267-271 sets eclass[k] for every k < nblock.",
   "Each word fmap[lo] .. fmap[hi] is four defined bytes whose value is below N (Win of.bytes lo hi N): each is an index into eclass, as the words of fallbackSort's fmap, a permutation of 0 .. nblock - 1, are.",
-  "entry_spec only: fuel >= fuelBound = blocks (2^31), with blocks d = 2 * (d * (3 * d + 4)) + 8. fallbackSimpleSort_run and fallbackSimpleSort_safe give a k <= blocks (hi - lo + 1) that works with any fuel on top.",
+  "entry_spec only: fuel >= fuelBound = blocks (2^31), with blocks d = 2 * (d * (3 * d + 4)) + 8. fallbackSimpleSort_refines and fallbackSimpleSort_run bound k by blocks (hi - lo + 1). These and fallbackSimpleSort_safe allow any fuel on top of k.",
 ]
 uses = []
 terminates = true
-blocked = "L2 needs the refinement of the Oracle's simpleSort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:21): the loop lemmas of Loops.lean would have to carry the exact words of fmap[lo..hi], as an Array Nat updated with set!, instead of the invariant Win (every word below N), and relate each pass to the Oracle's for loop and while loop. The decomposition simpleSort_eq (proofs/Bzip2/Proofs/Compress/Fallback/Insertion.lean:58) gives the Oracle's side. No toolchain feature is missing; the proof is not written."
+blocked = """
+L3 is immediate because there are no callees. L4 would require an Oracle refinement theorem
+for simpleSort involving a Bzip2.Spec constant. The existing simpleSort_spec in
+proofs/Bzip2/Proofs/Compress/Fallback/Insertion.lean:327 gives permutation, unchanged
+entries outside the range and sorted keys using the proof-local SortedOn predicate.
+"""
 notes = """
-Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:30-59: 17 blocks, bridge/fn/fallbackSimpleSort/Lifted.lean.
+fallbackSimpleSort_refines covers all 17 lifted blocks of blocksort.c:30-59. Its postcondition
+quantifies over every pair of arrays p and eclass representing the input words, with the same
+preconditions as fallbackSimpleSort_run. Exact.lean defines Holds by the unsigned values of the
+encoded words. input_arrays proves that Hyps and Win supply such arrays. Only fmap[lo..hi] and
+eclass[0..N-1] need to be defined. The words of eclass may use all 32 bits.
 
-Words.lean models the memory during a run as fm m bf of bs (m with fmap's object given the bytes bs), and the window invariant Win bs lo hi N. It specialises gep, load and store to fmap's and eclass's words (gep_f, load_f, store_f, gep_e, load_e) and proves win_store: a store of a value below N into the window keeps Win and Out (no byte outside words lo .. hi changes).
+Pass.lean uses simpleSort_eq to relate the private Oracle function to descending insertions.
+Loops.lean tracks the exact words and stopping index of the inner loops at blocksort.c:46-47
+and blocksort.c:55-56. The stores at blocksort.c:48 and blocksort.c:57 complete each insertion.
+The outer loops preserve Win and Out while computing first the gap-4 pass if hi - lo > 3,
+then the gap-1 pass. Equal bounds return immediately at blocksort.c:40.
 
-Loops.lean proves one lemma per loop of blocksort.c:42-58, by induction on the iterations left: inner4 and inner1 (blocksort.c:46-47, 55-56) from the inner loop head to its exit, in at most 3 * n + 1 blocks; outer4 and outer1 (blocksort.c:43-49, 52-58) from the outer loop head to the return. Proof.lean puts them together in fallbackSimpleSort_run: lo = hi returns at once (blocksort.c:40); hi - lo > 3 runs both passes (blocksort.c:42); otherwise only the gap-1 pass; lo = hi + 1 passes both loop guards without touching memory. fallbackSimpleSort_safe is its L1 form. Spec.lean exports what a caller may assume (Spec), and entry_spec proves that the lifted entry meets it with fuelBound blocks of fuel.
+Spec and entry_spec give the resulting words for every nonnegative hi. Every empty range
+leaves the original bytes unchanged, including [0, -1], covered separately by empty_zero in
+Proof.lean. The memory is fm m bf of bs', so Out and the distinct object numbers ensure
+every byte outside the window, including all of eclass, is unchanged.
 
-The equal-bound and [0, -1] lemmas (equal_bounds, empty_guard, empty_zero, empty_zero_ge) stay in Proof.lean; fallbackQSort3's Proof.lean uses empty_zero_ge. They take no StackRoom, so they are no longer listed.
-
-Spec says nothing of the order or the multiset of the words it leaves in fmap[lo..hi]: that is L2.
-
-Follow-ups, outside this task's files: move toInt_ofInt32, writeBytes_size, writeBytes_get!, decode_encode32 (copies of fn/mainGtU/Mem.lean's), readBytes_writeBytes_four, readBytes_four_ne and set!_set!_same from Words.lean into bridge/Bzip2/Bridge/Proofs/.
+Follow-ups outside this task's files
+Move the general word representation and store lemmas Holds, holds_exists, Holds.get and
+Holds.store from Exact.lean into bridge/Bzip2/Bridge/Proofs/ along with toInt_ofInt32,
+writeBytes_size, writeBytes_get!, decode_encode32, readBytes_writeBytes_four, readBytes_four_ne
+and set!_set!_same from Words.lean.
 """

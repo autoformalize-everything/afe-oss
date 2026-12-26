@@ -1,5 +1,6 @@
 import fn.BZ2_decompress.Lifted
 import fn.BZ2_decompress.StateMem
+import fn.BZ2_decompress.OwnedBlocks
 import fn.BZ2_bzDecompressInit.Spec
 import fn.makeMaps_d.Spec
 import fn.BZ2_indexIntoF.Spec
@@ -206,7 +207,9 @@ byte `s` of `sb`, the input buffer (`inp[0]` of the Oracle's state is byte `io` 
 `tb`, and `s->ll4` at byte `l` of `lb`. The stream supplies
 `allocName` and `context` until the level byte has been read. `heap` holds the bytes the
 allocator may change or hand out: the free part of its arena and the state it keeps, for
-instance behind `opaque`. It may name objects that do not exist yet. For `malloc` it is empty. -/
+instance behind `opaque`. It may name objects that do not exist yet. For `malloc` it is empty.
+`owns` is what the allocator says of the objects it returns, by block, offset, kind, size and
+address (`OwnedRegion`): for `malloc`, offset 0 of a `heap` object; an arena may take `True`. -/
 structure Layout where
   db : Nat
   d : Nat
@@ -225,6 +228,7 @@ structure Layout where
   allocName : String
   context : Ptr
   heap : Nat → Nat → Prop
+  owns : Nat → Nat → Kind → Nat → Option Nat → Prop
 
 /-- The `DState` pointer. -/
 def Layout.dp (L : Layout) : Ptr := .mem L.db L.d
@@ -522,6 +526,57 @@ structure Inv (pc : Pc) (s : PState) (phase : Phase := .reading) : Prop extends 
 
 /-- The number of entries of the block arrays: `100000 * blockSize100k`. -/
 def cap (s : PState) : Nat := 100000 * s.blockSize100k
+
+/-- **The block arrays that exist can be freed**: each is a region of a live, writable object of
+`m` that meets what the allocator says of its objects, `L.owns`, and `ll16` and `ll4` share no
+byte. `BZ2_bzDecompressEnd` frees them (`bzlib.c:870-874`), after an error too. -/
+structure Blocks (L : Layout) (s : PState) (m : Mem) : Prop where
+  tt : s.hasTt = true → OwnedRegion L.owns m L.tb L.t (4 * cap s)
+  ll16 : s.hasLl16 = true → OwnedRegion L.owns m L.tb L.t (2 * cap s)
+  ll4 : s.hasLl4 = true → OwnedRegion L.owns m L.lb L.l ((1 + cap s) / 2)
+  apart : s.hasLl16 = true → s.hasLl4 = true →
+    Disj L.lb L.l ((1 + cap s) / 2) L.tb L.t (2 * cap s)
+
+/-- Writes and allocations keep them. -/
+theorem Blocks.preserves {L s m m' W} (h : Blocks L s m) (F : Preserves W m m') : Blocks L s m' :=
+  ⟨fun e => (h.tt e).preserves F, fun e => (h.ll16 e).preserves F, fun e => (h.ll4 e).preserves F,
+    h.apart⟩
+
+/-- Only the allocator's predicate, the arrays' places, which there are and the level matter. -/
+theorem Blocks.like {L L' s s' m} (h : Blocks L s m)
+    (e : (L'.owns, L'.tb, L'.t, L'.lb, L'.l, s'.hasTt, s'.hasLl16, s'.hasLl4, s'.blockSize100k) =
+      (L.owns, L.tb, L.t, L.lb, L.l, s.hasTt, s.hasLl16, s.hasLl4, s.blockSize100k)) :
+    Blocks L' s' m := by
+  simp only [Prod.mk.injEq] at e
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := e
+  have hc : cap s' = cap s := by unfold cap; rw [e9]
+  constructor
+  · rw [e1, e2, e3, e6, hc]; exact h.tt
+  · rw [e1, e2, e3, e7, hc]; exact h.ll16
+  · rw [e1, e4, e5, e8, hc]; exact h.ll4
+  · rw [e2, e3, e4, e5, e7, e8, hc]; exact h.apart
+
+/-- Without arrays there is nothing to say. -/
+theorem Blocks.none {L s m} (h : s.hasTt = false ∧ s.hasLl16 = false ∧ s.hasLl4 = false) :
+    Blocks L s m := by
+  obtain ⟨a, b, c⟩ := h
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_, fun e => ?_⟩ <;> simp_all
+
+/-- The arrays that exist are not empty, and `tt` exists only without the other two (`tt` and `ll16`
+have one place in the layout). This is of the Oracle's state alone, and holds after an error too. -/
+structure Shape (s : PState) : Prop where
+  level : s.hasTt = true ∨ s.hasLl16 = true ∨ s.hasLl4 = true → 1 ≤ s.blockSize100k
+  one : s.hasTt = true → s.hasLl16 = false ∧ s.hasLl4 = false
+
+theorem InvCommon.shape {pc s} (h : InvCommon pc s) : Shape s := by
+  by_cases c : 4 ≤ idx pc
+  · obtain ⟨a, b, d⟩ := h.arrays c
+    refine ⟨fun _ => (h.level c).1, fun e => ?_⟩
+    rw [a] at e
+    rw [b, d]
+    simpa using e
+  · obtain ⟨a, b, d⟩ := h.noArrays (by omega)
+    exact ⟨by simp [a, b, d], by simp [a]⟩
 
 /-- A byte of the `DState` that holds `b`. -/
 def boolByte (b : Bool) : Byte := .val (if b then 1 else 0)
@@ -832,7 +887,8 @@ def Placed (L : Layout) (m : Mem) (b o n : Nat) : Prop :=
 
 /-- One call, following `Allocation.Call` for a stream with its callbacks already installed.
 The logical outcome follows `Alloc.take`. A successful allocation supplies an aligned region
-at any offset, in a new object or in the allocator's arena (as `Allocation.Room` allows).
+at any offset, in a new object or in the allocator's arena (as `Allocation.Room` allows). Its
+object meets `L.owns`.
 In either outcome the allocator changes only its own bytes, `L.heap`, and the objects it
 creates: old objects stay live with the same size, and stack usage stays the same. -/
 structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : Nat)
@@ -843,6 +899,14 @@ structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : 
   matchesOracle : r.Matches a
   frame : GrowingFrame L.heap m r.memory
   region : ∀ d, r.target = some d → Region r.memory d n ∧ Placed L m d.block d.offset n
+  owned : ∀ d, r.target = some d → ∀ obj, r.memory[d.block]? = some obj →
+    L.owns d.block d.offset obj.kind obj.bytes.size obj.addr
+
+/-- The region a successful allocation gives, with what the allocator says of its object. -/
+theorem Allocates.ownedRegion {E L a n m r d} (h : Allocates E L a n m r)
+    (hd : r.target = some d) : OwnedRegion L.owns r.memory d.block d.offset n := by
+  obtain ⟨⟨_, obj, hb, hl, hw, hs⟩, _⟩ := h.region d hd
+  exact ⟨obj, hb, hl, hw, hs, h.owned d hd obj hb⟩
 
 /-- Only the second small-mode allocation needs an integer read before the first
 write. A null result supplies no bytes. -/
@@ -1146,13 +1210,14 @@ def Workspaces (L L' : Layout) (m : Mem) (s' : PState) : Prop :=
   (s'.hasLl4 = true → Placed L m L'.lb L'.l ((1 + cap s') / 2))
 
 /-- Only `magic4` may allocate. Even on `memError` an earlier successful allocation may
-remain. The frame always protects all pre-existing bytes outside `Own L s` and, at `magic4`,
+remain: the arrays there are, in either case, are `Blocks`. The frame always protects all
+pre-existing bytes outside `Own L s` and, at `magic4`,
 outside the allocator's. -/
 def ArmPost (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
     (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) : Prop :=
   match pc with
   | .magic4 => GrowingFrame (Reach L s) m m' ∧
-      ∃ L', Workspaces L L' m s' ∧ Post pc L' g r s' l m'
+      ∃ L', Workspaces L L' m s' ∧ (Shape s' ∧ Blocks L' s' m') ∧ Post pc L' g r s' l m'
   | _ => Frame (Own L s) m m' ∧ Post pc L g r s' l m'
 
 /-- All continuing arms and both normal returns retain the exact input slot. -/
@@ -1180,7 +1245,7 @@ theorem ArmPost.nextIn {pc L g x s m r s' l m'} (h : ArmPost pc L g s m r s' l m
     NextInChange L s.pos s'.pos m m' := by
   unfold ArmPost at h
   split at h
-  · obtain ⟨_, L', hw, hp⟩ := h
+  · obtain ⟨_, L', hw, _, hp⟩ := h
     have c := hp.cursor ok
     rw [hw.1] at c
     exact hr.reader.cursor.change ⟨c.start, c.len, c.slot, c.ready⟩

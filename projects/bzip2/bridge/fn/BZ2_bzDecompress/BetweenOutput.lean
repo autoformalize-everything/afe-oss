@@ -200,7 +200,8 @@ theorem Emitting.step {L g s m m' mo mo' o' W} (h : Emitting L g s m) (F : Frame
       combined := h.combined
       inv := h.inv
       resume := ⟨x, r.frame_blkhdr1 (p := { s.parser with pc := .blkhdr1 })
-        (show Base L g { s.parser with pc := .blkhdr1 } m from { h.base with }) F.growing hW⟩
+        (show Base L g { s.parser with pc := .blkhdr1 } m from { h.base with
+          blocks := h.base.blocks.like rfl }) F.growing hW⟩
       block := ⟨mo', tab' (tab.frame h.base F.growing hW h.mode walk.le), walk'⟩ }
 
 /-- The relation after an output call that wrote `OutWrites`: the output stage with the new

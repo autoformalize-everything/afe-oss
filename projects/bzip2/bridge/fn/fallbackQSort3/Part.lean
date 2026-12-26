@@ -1,4 +1,4 @@
-import fn.fallbackQSort3.State
+import fn.fallbackQSort3.Oracle
 
 /-!
 # `fallbackQSort3`: the three-way partition (`blocksort.c:132-160`)
@@ -10,6 +10,11 @@ The partition of a popped range `[lo, hi]` around the pivot value `med`, in the 
 * `scanLo`: the first inner loop (`blocksort.c:136-146`; blocks `bb77` to `bb107`);
 * `scanHi`: the second (`blocksort.c:147-157`; blocks `bb108` to `bb136`);
 * `part`: the outer loop (`blocksort.c:135-160`; `bb76` and `bb138`, `bb141`), up to `bb154`.
+
+Each also does to the words of `fmap` what the Oracle's loop does to its array (`scanLo`,
+`scanHi`, `partLoop` and `swapBlock`, `Oracle.lean`): for any arrays `p` and `eclass` that the
+memory holds (`fallbackSimpleSort.Holds`), the words after the run are held by the Oracle's
+result, and the indices at which the loops stop are the Oracle's.
 
 Each keeps `Win` and `Out` on the whole bucket `[loSt, hiSt]` (`Hyps`' `hi` is `hiSt`): every
 store is half of a swap of two words of `[lo, hi]` (`swp_win`).
@@ -25,7 +30,8 @@ the partition ends with `unHi = unLo - 1` (the `AssertD` of `blocksort.c:162`).
 namespace Bzip2.Bridge.Fn.fallbackQSort3
 
 open Bzip2.Bridge
-open fallbackSimpleSort (fm Win Out Hyps)
+open Bzip2.Proofs.Compress.Fallback
+open fallbackSimpleSort (fm Win Out Hyps Holds)
 
 /-- The partition's invariant about the pivot `med`: an equal word has been moved to an end, or
 one is still in `[unLo, unHi]`. -/
@@ -74,6 +80,9 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
         bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
         Piv oe.bytes bs' med lo hi ltLo' gtHi unLo' unHi ∧
         (unLo' ≤ unHi → ∃ c, EC oe.bytes bs' unLo' c ∧ med.toNat < c.toNat) ∧
+        (∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+          Partition.scanLo p eclass med.toNat unHi unLo.toNat ltLo.toNat =
+            (p', unLo'.toNat, ltLo'.toNat) ∧ Holds bs' loSt hiSt p') ∧
         k ≤ 4 * (unLo' - unLo).toNat + 4 ∧
         ∀ fuel, (Step.run (step E) (fuel + k)
             (.bb77 (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) fp ep pi pj a33 a36 a39 a46 med
@@ -91,7 +100,9 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
   by_cases hc : unHi < unLo
   · -- `unLo > unHi`: the loop ends (`blocksort.c:137`)
     refine ⟨2, ltLo, unLo, bs, le_refl _, hl1, le_refl _, hu1, hs, hw, ho, hp,
-      fun h' => absurd h' (by omega), by omega, fun fuel => ?_⟩
+      fun h' => absurd h' (by omega),
+      fun p eclass hq _ => ⟨p, by rw [scanLo_step, ite_eq_left (by omega)], hq⟩,
+      by omega, fun fuel => ?_⟩
     rw [show fuel + 2 = fuel + 1 + 1 by rfl]
     simp only [run_step_succ, step, bb77, bb107, run_bind, bits_simp, Bits.run_branch, c1,
       decide_eq_true hc, ↓reduceIte, run_pure]
@@ -124,10 +135,23 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
         (by omega) (by omega) (by omega) (by omega)
       have a2 := run_add_ofInt unLo 1 (fm M bf of (swp bs unLo ltLo w w2)) (by omega) (by omega)
         (by omega) (by omega) (by omega) (by omega)
-      obtain ⟨k, ltLo', unLo', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, hk, hrun⟩ :=
+      obtain ⟨k, ltLo', unLo', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, rx, hk, hrun⟩ :=
         ih (unHi + 1 - (unLo + 1)).toNat (by omega) (ltLo + 1) (unLo + 1) _ rfl (by omega)
           (by omega) (by omega) hs' hw' ho' (Or.inl (by omega))
-      refine ⟨k + 3, ltLo', unLo', bs', by omega, r2, by omega, r4, r5, r6, r7, r8, r9,
+      have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+          Partition.scanLo p eclass c.toNat unHi unLo.toNat ltLo.toNat =
+            (p', unLo'.toNat, ltLo'.toNat) ∧ Holds bs' loSt hiSt p' := by
+        intro p eclass hq hk
+        have key := hq.key hk (i := unLo) (by omega) (by omega) (by omega) hwv hwN hcv
+        obtain ⟨p', e, hq'⟩ := rx _ eclass
+          (holds_swp hq (by omega) h0 (i := unLo) (j := ltLo) (by omega) (by omega) (by omega)
+            (by omega) hwv hw2v) hk
+        refine ⟨p', ?_, hq'⟩
+        rw [scanLo_step, ite_eq_right (by omega), ite_eq_left key,
+          show unLo.toNat + 1 = (unLo + 1).toNat by omega,
+          show ltLo.toNat + 1 = (ltLo + 1).toNat by omega]
+        exact e
+      refine ⟨k + 3, ltLo', unLo', bs', by omega, r2, by omega, r4, r5, r6, r7, r8, r9, hx,
         by omega, fun fuel => ?_⟩
       rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega]
       simp only [run_step_succ, step, bb77, bb80, bb89, run_bind, bits_simp, Bits.run_branch, c1,
@@ -142,8 +166,17 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
       have c2 := slt_zero_sub c med hc31 hmed
       by_cases hgt : med.toNat < c.toNat
       · -- above the pivot: the loop ends (`blocksort.c:144`)
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            ∃ p', Partition.scanLo p eclass med.toNat unHi unLo.toNat ltLo.toNat =
+              (p', unLo.toNat, ltLo.toNat) ∧ Holds bs loSt hiSt p' := by
+          intro p eclass hq hk
+          have key := hq.key hk (i := unLo) (by omega) (by omega) (by omega) hwv hwN hcv
+          refine ⟨p, ?_, hq⟩
+          rw [scanLo_step, ite_eq_right (by omega),
+            ite_eq_right (by rw [key]; exact fun e => hcm (BitVec.eq_of_toNat_eq e)),
+            ite_eq_left (by rw [key]; exact hgt)]
         refine ⟨4, ltLo, unLo, bs, le_refl _, hl1, le_refl _, hu1, hs, hw, ho, hp,
-          fun _ => ⟨c, hEC, hgt⟩, by omega, fun fuel => ?_⟩
+          fun _ => ⟨c, hEC, hgt⟩, hx, by omega, fun fuel => ?_⟩
         rw [show fuel + 4 = fuel + 1 + 1 + 1 + 1 by rfl]
         simp only [run_step_succ, step, bb77, bb80, bb102, bb107, run_bind, bits_simp,
           Bits.run_branch, c1, decide_eq_false hc, Bool.false_eq_true, ↓reduceIte, run_pure,
@@ -159,10 +192,22 @@ theorem scanLo (h : Hyps M bf be of oe hiSt N)
             rcases (show unLo = j ∨ unLo + 1 ≤ j by omega) with e | e
             · subst e; exact absurd (EC_unique hEC hj) hcm
             · exact e
-        obtain ⟨k, ltLo', unLo', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, hk, hrun⟩ :=
+        obtain ⟨k, ltLo', unLo', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, rx, hk, hrun⟩ :=
           ih (unHi + 1 - (unLo + 1)).toNat (by omega) ltLo (unLo + 1) bs rfl hl0
             (by omega) (by omega) hs hw ho hp'
-        refine ⟨k + 4, ltLo', unLo', bs', r1, r2, by omega, r4, r5, r6, r7, r8, r9,
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            ∃ p', Partition.scanLo p eclass med.toNat unHi unLo.toNat ltLo.toNat =
+              (p', unLo'.toNat, ltLo'.toNat) ∧ Holds bs' loSt hiSt p' := by
+          intro p eclass hq hk
+          have key := hq.key hk (i := unLo) (by omega) (by omega) (by omega) hwv hwN hcv
+          obtain ⟨p', e, hq'⟩ := rx p eclass hq hk
+          refine ⟨p', ?_, hq'⟩
+          rw [scanLo_step, ite_eq_right (by omega),
+            ite_eq_right (by rw [key]; exact fun e => hcm (BitVec.eq_of_toNat_eq e)),
+            ite_eq_right (by rw [key]; exact hgt),
+            show unLo.toNat + 1 = (unLo + 1).toNat by omega]
+          exact e
+        refine ⟨k + 4, ltLo', unLo', bs', r1, r2, by omega, r4, r5, r6, r7, r8, r9, hx,
           by omega, fun fuel => ?_⟩
         rw [show fuel + (k + 4) = fuel + k + 1 + 1 + 1 + 1 by omega]
         simp only [run_step_succ, step, bb77, bb80, bb102, bb105, run_bind, bits_simp,
@@ -192,6 +237,9 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
         Piv oe.bytes bs' med lo hi ltLo gtHi' unLo unHi' ∧
         (unLo ≤ unHi' → (∃ c, EC oe.bytes bs' unLo c ∧ med.toNat < c.toNat) ∧
           ∃ c, EC oe.bytes bs' unHi' c ∧ c.toNat < med.toNat) ∧
+        (∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+          Partition.scanHi p eclass med.toNat unLo.toNat unHi gtHi = (p', unHi', gtHi') ∧
+            Holds bs' loSt hiSt p') ∧
         k ≤ 4 * (unHi - unHi').toNat + 4 ∧
         ∀ fuel, (Step.run (step E) (fuel + k)
             (.bb108 (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 unHi) fp ep pi pj a33 a36 a39 a46 med
@@ -209,7 +257,9 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
   by_cases hc : unHi < unLo
   · -- `unLo > unHi`: the loop ends (`blocksort.c:148`)
     refine ⟨1, gtHi, unHi, bs, le_refl _, le_refl _, hu1, hg, hs, hw, ho, hp,
-      fun h' => absurd h' (by omega), by omega, fun fuel => ?_⟩
+      fun h' => absurd h' (by omega),
+      fun p eclass hq _ => ⟨p, by rw [scanHi_step, ite_eq_left (by omega)], hq⟩,
+      by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb108, run_bind, bits_simp, Bits.run_branch, c1,
       decide_eq_true hc, ↓reduceIte, run_pure]
   · have hle : unLo ≤ unHi := Int.not_lt.mp hc
@@ -247,12 +297,23 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
         (by omega) (by omega) (by omega) (by omega) (by omega)
       have a2 := run_add_ofInt unHi (-1) (fm M bf of (swp bs unHi gtHi w w2)) (by omega)
         (by omega) (by omega) (by omega) (by omega) (by omega)
-      obtain ⟨k, gtHi', unHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, hk, hrun⟩ :=
+      obtain ⟨k, gtHi', unHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, rx, hk, hrun⟩ :=
         ih (unHi + -1 + 1 - unLo).toNat hdec (gtHi + -1) (unHi + -1) _ rfl (by omega)
           (by omega) (by omega) hs' hw' ho' (Or.inr (Or.inl (by omega)))
           (fun _ => ⟨cl, EC_swp w w2 (by omega) (by omega) (by omega) (by omega) (by omega)
             (by omega) (by omega) hcl, hcl'⟩)
-      refine ⟨k + 3, gtHi', unHi', bs', by omega, by omega, r3, r4, r5, r6, r7, r8, r9,
+      have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+          Partition.scanHi p eclass c.toNat unLo.toNat unHi gtHi = (p', unHi', gtHi') ∧
+            Holds bs' loSt hiSt p' := by
+        intro p eclass hq hk
+        have key := hq.key hk (i := unHi) (by omega) (by omega) (by omega) hwv hwN hcv
+        obtain ⟨p', e, hq'⟩ := rx _ eclass
+          (holds_swp hq (by omega) h0 (i := unHi) (j := gtHi) (by omega) (by omega) (by omega)
+            (by omega) hwv hw2v) hk
+        refine ⟨p', ?_, hq'⟩
+        rw [scanHi_step, ite_eq_right (by omega), ite_eq_left key]
+        exact e
+      refine ⟨k + 3, gtHi', unHi', bs', by omega, by omega, r3, r4, r5, r6, r7, r8, r9, hx,
         by omega, fun fuel => ?_⟩
       rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega]
       simp only [run_step_succ, step, bb108, bb111, bb120, run_bind, bits_simp, Bits.run_branch,
@@ -267,8 +328,17 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
       have c2 := slt_sub_zero c med hc31 hmed
       by_cases hlt : c.toNat < med.toNat
       · -- below the pivot: the loop ends (`blocksort.c:155`)
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            ∃ p', Partition.scanHi p eclass med.toNat unLo.toNat unHi gtHi = (p', unHi, gtHi) ∧
+              Holds bs loSt hiSt p' := by
+          intro p eclass hq hk
+          have key := hq.key hk (i := unHi) (by omega) (by omega) (by omega) hwv hwN hcv
+          refine ⟨p, ?_, hq⟩
+          rw [scanHi_step, ite_eq_right (by omega),
+            ite_eq_right (by rw [key]; exact fun e => hcm (BitVec.eq_of_toNat_eq e)),
+            ite_eq_left (by rw [key]; exact hlt)]
         refine ⟨3, gtHi, unHi, bs, le_refl _, le_refl _, hu1, hg, hs, hw, ho, hp,
-          fun _ => ⟨⟨cl, hcl, hcl'⟩, c, hEC, hlt⟩, by omega, fun fuel => ?_⟩
+          fun _ => ⟨⟨cl, hcl, hcl'⟩, c, hEC, hlt⟩, hx, by omega, fun fuel => ?_⟩
         rw [show fuel + 3 = fuel + 1 + 1 + 1 by rfl]
         simp only [run_step_succ, step, bb108, bb111, bb133, run_bind, bits_simp,
           Bits.run_branch, c1, decide_eq_false hc, Bool.false_eq_true, ↓reduceIte, run_pure,
@@ -284,10 +354,21 @@ theorem scanHi (h : Hyps M bf be of oe hiSt N)
             rcases (show unHi = j ∨ j ≤ unHi + -1 by omega) with e | e
             · subst e; exact absurd (EC_unique hEC hj) hcm
             · exact e
-        obtain ⟨k, gtHi', unHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, hk, hrun⟩ :=
+        obtain ⟨k, gtHi', unHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, r9, rx, hk, hrun⟩ :=
           ih (unHi + -1 + 1 - unLo).toNat hdec gtHi (unHi + -1) bs rfl (by omega)
             (by omega) hg' hs hw ho hp' (fun _ => ⟨cl, hcl, hcl'⟩)
-        refine ⟨k + 4, gtHi', unHi', bs', by omega, r2, r3, r4, r5, r6, r7, r8, r9,
+        have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+            ∃ p', Partition.scanHi p eclass med.toNat unLo.toNat unHi gtHi = (p', unHi', gtHi') ∧
+              Holds bs' loSt hiSt p' := by
+          intro p eclass hq hk
+          have key := hq.key hk (i := unHi) (by omega) (by omega) (by omega) hwv hwN hcv
+          obtain ⟨p', e, hq'⟩ := rx p eclass hq hk
+          refine ⟨p', ?_, hq'⟩
+          rw [scanHi_step, ite_eq_right (by omega),
+            ite_eq_right (by rw [key]; exact fun e => hcm (BitVec.eq_of_toNat_eq e)),
+            ite_eq_right (by rw [key]; exact hlt)]
+          exact e
+        refine ⟨k + 4, gtHi', unHi', bs', by omega, r2, r3, r4, r5, r6, r7, r8, r9, hx,
           by omega, fun fuel => ?_⟩
         rw [show fuel + (k + 4) = fuel + k + 1 + 1 + 1 + 1 by omega]
         simp only [run_step_succ, step, bb108, bb111, bb133, bb136, run_bind, bits_simp,
@@ -324,6 +405,9 @@ theorem part (h : Hyps M bf be of oe hiSt N)
       ∃ k ltLo' unLo' gtHi' bs', lo ≤ ltLo' ∧ ltLo' ≤ unLo' ∧ unLo' ≤ gtHi' + 1 ∧ gtHi' ≤ hi ∧
         (lo < ltLo' ∨ gtHi' < hi) ∧
         bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+        (∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+          partLoop p eclass med.toNat unLo.toNat ltLo.toNat unHi gtHi =
+            (p', unLo'.toNat, ltLo'.toNat, unLo' - 1, gtHi') ∧ Holds bs' loSt hiSt p') ∧
         k ≤ 6 * n + 12 ∧
         ∀ fuel, (Step.run (step E) (fuel + k)
             (.bb76 (BitVec.ofInt 32 gtHi) (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unHi)
@@ -336,10 +420,10 @@ theorem part (h : Hyps M bf be of oe hiSt N)
   | _ n ih =>
   intro ltLo unLo unHi gtHi bs hn hl0 hl1 hu1 hg hg' hs hw ho hp
   have hsz := h.f_size
-  obtain ⟨k1, ltLo1, unLo1, bs1, p1, p2, p3, p4, p5, p6, p7, p8, p9, hk1, hrun1⟩ :=
+  obtain ⟨k1, ltLo1, unLo1, bs1, p1, p2, p3, p4, p5, p6, p7, p8, p9, x1', hk1, hrun1⟩ :=
     scanLo (E := E) h he loSt lo hi gtHi unHi h0 hl hh h30 (by omega) hg hg' med hmed fp ep hfp
       hep pi pj a33 a36 a39 a46 _ ltLo unLo bs rfl hl0 hl1 hu1 hs hw ho hp
-  obtain ⟨k2, gtHi2, unHi2, bs2, q1, q2, q3, q4, q5, q6, q7, q8, q9, hk2, hrun2⟩ :=
+  obtain ⟨k2, gtHi2, unHi2, bs2, q1, q2, q3, q4, q5, q6, q7, q8, q9, x2', hk2, hrun2⟩ :=
     scanHi (E := E) h he loSt lo hi ltLo1 unLo1 h0 hl hh h30 (by omega) p2 med hmed fp ep hfp
       hep pi pj a33 a36 a39 a46 _ gtHi unHi bs1 rfl p4 hg hg' p5 p6 p7 p8 p9
   subst hfp hep
@@ -353,8 +437,16 @@ theorem part (h : Hyps M bf be of oe hiSt N)
       · exact Or.inr e
       · omega
     have hkb : 1 + k1 + k2 + 1 ≤ 6 * n + 12 := part_end_bound hn p3 q1 hk1 hk2
+    have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+        partLoop p eclass med.toNat unLo.toNat ltLo.toNat unHi gtHi =
+          (p', unLo1.toNat, ltLo1.toNat, unLo1 - 1, gtHi2) ∧ Holds bs2 loSt hiSt p' := by
+      intro p eclass hq hk
+      obtain ⟨p1', e1, hq1⟩ := x1' p eclass hq hk
+      obtain ⟨p2', e2, hq2⟩ := x2' p1' eclass hq1 hk
+      refine ⟨p2', ?_, hq2⟩
+      rw [partLoop_step _ _ _ _ _ _ _ e1 e2, ite_eq_left (by omega)]
     refine ⟨1 + k1 + k2 + 1, ltLo1, unLo1, gtHi2, bs2, by omega, p2, by omega, by omega, hend,
-      q5, q6, q7, hkb, fun fuel => ?_⟩
+      q5, q6, q7, hx, hkb, fun fuel => ?_⟩
     rw [show fuel + (1 + k1 + k2 + 1) = fuel + 1 + k2 + k1 + 1 by omega]
     simp only [run_step_succ, step, bb76, run_bind, bits_simp, run_pure]
     rw [hrun1, hrun2]
@@ -397,10 +489,23 @@ theorem part (h : Hyps M bf be of oe hiSt N)
           intro e; subst e; have := EC_unique hch hj; subst this; omega
         exact Or.inr (Or.inr ⟨j, by omega, by omega, EC_swp w1 w2 (by omega) (by omega)
           (by omega) (by omega) (by omega) e1 e2 hj⟩)
-    obtain ⟨k, ltLo', unLo', gtHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, hk, hrun⟩ :=
+    obtain ⟨k, ltLo', unLo', gtHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, rx, hk, hrun⟩ :=
       ih _ hdec ltLo1 (unLo1 + 1) (unHi2 + -1) gtHi2 _ rfl (by omega) (by omega) (by omega)
         (by omega) (by omega) hs' hw' ho' hp'
-    refine ⟨1 + k1 + k2 + 2 + k, ltLo', unLo', gtHi', bs', r1, r2, r3, r4, r5, r6, r7, r8,
+    have hx : ∀ p eclass, Holds bs loSt hiSt p → Holds oe.bytes 0 (N - 1 : Int) eclass → ∃ p',
+        partLoop p eclass med.toNat unLo.toNat ltLo.toNat unHi gtHi =
+          (p', unLo'.toNat, ltLo'.toNat, unLo' - 1, gtHi') ∧ Holds bs' loSt hiSt p' := by
+      intro p eclass hq hk
+      obtain ⟨p1', e1, hq1⟩ := x1' p eclass hq hk
+      obtain ⟨p2', e2, hq2⟩ := x2' p1' eclass hq1 hk
+      obtain ⟨p', e, hq'⟩ := rx _ eclass
+        (holds_swp hq2 (by omega) h0 (i := unLo1) (j := unHi2) (by omega) (by omega) (by omega)
+          (by omega) hw1v hw2v) hk
+      refine ⟨p', ?_, hq'⟩
+      rw [partLoop_step _ _ _ _ _ _ _ e1 e2, ite_eq_right (by omega),
+        show unLo1.toNat + 1 = (unLo1 + 1).toNat by omega]
+      exact e
+    refine ⟨1 + k1 + k2 + 2 + k, ltLo', unLo', gtHi', bs', r1, r2, r3, r4, r5, r6, r7, r8, hx,
       part_step_bound hn p3 q1 (lt_of_le_of_ne hle hne) rfl hk1 hk2 hk, fun fuel => ?_⟩
     rw [show fuel + (1 + k1 + k2 + 2 + k) = fuel + k + 1 + 1 + k2 + k1 + 1 by omega]
     simp only [run_step_succ, step, bb76, run_bind, bits_simp, run_pure]
@@ -422,6 +527,8 @@ theorem vswap1 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       p1 + cnt ≤ hiSt + 1 → loSt ≤ p2 → p2 + cnt ≤ hiSt + 1 →
       bs.size = of.bytes.size → Win bs loSt hiSt N → Out of.bytes bs loSt hiSt →
       ∃ k bs', bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+        (∀ p, Holds bs loSt hiSt p →
+          Holds bs' loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat)) ∧
         k ≤ 2 * n + 1 ∧ ∀ fuel, (Step.run (step E) (fuel + k)
             (.bb168 (BitVec.ofInt 32 p1) (BitVec.ofInt 32 p2) (BitVec.ofInt 32 cnt) fp ep pi pj a33
               a36 a39 a46 b18 b1 b110 b16)).run (fm M bf of bs) =
@@ -435,7 +542,10 @@ theorem vswap1 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     have c0 : BitVec.slt (0 : BitVec 32) (BitVec.ofInt 32 cnt) = false := by
       rw [ofInt_zero32, slt_ofInt32 0 cnt (by omega) (by omega) (by omega) (by omega)]
       simp; omega
-    refine ⟨1, bs, hs, hw, ho, by omega, fun fuel => ?_⟩
+    have hx : ∀ p, Holds bs loSt hiSt p →
+        Holds bs loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat) :=
+      fun p hq => by rw [hn, swapBlock_zero]; exact hq
+    refine ⟨1, bs, hs, hw, ho, hx, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb168, run_bind, bits_simp, Bits.run_branch, c0,
       Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ n ih =>
@@ -465,10 +575,18 @@ theorem vswap1 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       (by omega) (by omega) (by omega) (by omega) (by omega)
     have a3 := run_add_ofInt cnt (-1) (fm M bf of (swp bs p1 p2 w1 w2)) (by omega)
       (by omega) (by omega) (by omega) (by omega) (by omega)
-    obtain ⟨k, bs', r1, r2, r3, hk, hrun⟩ :=
+    obtain ⟨k, bs', r1, r2, r3, rx, hk, hrun⟩ :=
       ih (p1 + 1) (p2 + 1) (cnt + -1) _ (by omega) (by omega) (by omega) (by omega) (by omega)
         (by omega) hs' hw' ho'
-    refine ⟨k + 2, bs', r1, r2, r3, by omega, fun fuel => ?_⟩
+    have hx : ∀ p, Holds bs loSt hiSt p →
+        Holds bs' loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat) := by
+      intro p hq
+      have := rx _ (holds_swp hq (by omega) h0 (i := p1) (j := p2) (by omega) (by omega)
+        (by omega) (by omega) hw1v hw2v)
+      rw [hn, swapBlock_succ, show p1.toNat + 1 = (p1 + 1).toNat by omega,
+        show p2.toNat + 1 = (p2 + 1).toNat by omega, show n = (cnt + -1).toNat by omega]
+      exact this
+    refine ⟨k + 2, bs', r1, r2, r3, hx, by omega, fun fuel => ?_⟩
     rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
     simp only [run_step_succ, step, bb168, bb170, run_bind, bits_simp, Bits.run_branch, c0,
       ↓reduceIte, run_pure, Bits.run_index, x1, x2, g1, l1, g2, l2, st1, g3, st2]
@@ -486,6 +604,8 @@ theorem vswap2 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       p1 + cnt ≤ hiSt + 1 → loSt ≤ p2 → p2 + cnt ≤ hiSt + 1 →
       bs.size = of.bytes.size → Win bs loSt hiSt N → Out of.bytes bs loSt hiSt →
       ∃ k bs', bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+        (∀ p, Holds bs loSt hiSt p →
+          Holds bs' loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat)) ∧
         k ≤ 2 * n + 1 ∧ ∀ fuel, (Step.run (step E) (fuel + k)
             (.bb196 (BitVec.ofInt 32 p1) (BitVec.ofInt 32 p2) (BitVec.ofInt 32 cnt) fp ep pi pj a33
               a36 a39 a46 b18 b1 b110 b16)).run (fm M bf of bs) =
@@ -499,7 +619,10 @@ theorem vswap2 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     have c0 : BitVec.slt (0 : BitVec 32) (BitVec.ofInt 32 cnt) = false := by
       rw [ofInt_zero32, slt_ofInt32 0 cnt (by omega) (by omega) (by omega) (by omega)]
       simp; omega
-    refine ⟨1, bs, hs, hw, ho, by omega, fun fuel => ?_⟩
+    have hx : ∀ p, Holds bs loSt hiSt p →
+        Holds bs loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat) :=
+      fun p hq => by rw [hn, swapBlock_zero]; exact hq
+    refine ⟨1, bs, hs, hw, ho, hx, by omega, fun fuel => ?_⟩
     simp only [run_step_succ, step, bb196, run_bind, bits_simp, Bits.run_branch, c0,
       Bool.false_eq_true, ↓reduceIte, run_pure]
   | succ n ih =>
@@ -529,10 +652,18 @@ theorem vswap2 (h : Hyps M bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       (by omega) (by omega) (by omega) (by omega) (by omega)
     have a3 := run_add_ofInt cnt (-1) (fm M bf of (swp bs p1 p2 w1 w2)) (by omega)
       (by omega) (by omega) (by omega) (by omega) (by omega)
-    obtain ⟨k, bs', r1, r2, r3, hk, hrun⟩ :=
+    obtain ⟨k, bs', r1, r2, r3, rx, hk, hrun⟩ :=
       ih (p1 + 1) (p2 + 1) (cnt + -1) _ (by omega) (by omega) (by omega) (by omega) (by omega)
         (by omega) hs' hw' ho'
-    refine ⟨k + 2, bs', r1, r2, r3, by omega, fun fuel => ?_⟩
+    have hx : ∀ p, Holds bs loSt hiSt p →
+        Holds bs' loSt hiSt (Partition.swapBlock p p1.toNat p2.toNat cnt.toNat) := by
+      intro p hq
+      have := rx _ (holds_swp hq (by omega) h0 (i := p1) (j := p2) (by omega) (by omega)
+        (by omega) (by omega) hw1v hw2v)
+      rw [hn, swapBlock_succ, show p1.toNat + 1 = (p1 + 1).toNat by omega,
+        show p2.toNat + 1 = (p2 + 1).toNat by omega, show n = (cnt + -1).toNat by omega]
+      exact this
+    refine ⟨k + 2, bs', r1, r2, r3, hx, by omega, fun fuel => ?_⟩
     rw [show fuel + (k + 2) = fuel + k + 1 + 1 by omega]
     simp only [run_step_succ, step, bb196, bb198, run_bind, bits_simp, Bits.run_branch, c0,
       ↓reduceIte, run_pure, Bits.run_index, x1, x2, g1, l1, g2, l2, st1, g3, st2]

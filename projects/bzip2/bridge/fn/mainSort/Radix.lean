@@ -6,8 +6,8 @@ import fn.mainSort.StateCall
 
 From the entry to the start of the main loop (`blocksort.c:769-866`): a call that meets `Hyps`,
 with `verbosity < 4`, reaches the block `bb357`, the head of the main loop, with memory and locals
-as `LoopAt 0` says (`mainSort_radix`, and `mainSort_radix_lifted` for the function with its
-frame). No callee is called on the way, so there is no hypothesis about any.
+as `LoopAt 0` says (`mainSort_radix`). No callee is called on the way, so there is no hypothesis
+about any.
 
 The counts, the 34 bytes of the overshoot and the running sums are in `RadixCount`, the placing
 of the pointers in `RadixPlace`, the Shell sort of the running order in `RadixOrder`. `StateCall`
@@ -129,9 +129,7 @@ big buckets, `bigDone` clear, the budget `n * budgetPerByte workFactor`, `numQSo
 theorem mainSort_radix (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toInt < 4) :
     ∃ mm, LoopAt E m A O w wf 0 0 (initState w
         ((w.size : Int) * (Bzip2.Oracle.Compress.MainSort.budgetPerByte wf : Int))) mm ∧
-      ∃ k, ∀ fuel,
-        (Step.run (step E) (fuel + k) (entryLabel A w verb)).run m =
-          (Step.run (step E) fuel (headLabel m A w verb 0 0)).run mm := by
+      Reach E (entryLabel A w verb) m (headLabel m A w verb 0 0) mm := by
   have hn := h.n_ge
   obtain ⟨X1, h1, r1⟩ := reach_counted h verb hv
   obtain ⟨X2, h2, r2⟩ := reach_placed h verb X1 h1
@@ -148,26 +146,6 @@ theorem mainSort_radix (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toI
       i_le := by omega
       q_le := by omega
       budget_le := Int.le_refl _ }
-
-/-- `mainSort_radix` for the lifted function: a run of `lifted` is the run from the head of the
-main loop, in a memory where `LoopAt 0` holds, followed by the end of the frame. -/
-theorem mainSort_radix_lifted (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toInt < 4) :
-    ∃ mm, LoopAt E m A O w wf 0 0 (initState w
-        ((w.size : Int) * (Bzip2.Oracle.Compress.MainSort.budgetPerByte wf : Int))) mm ∧
-      ∃ k, ∀ fuel,
-        (lifted E (fuel + k) (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
-            (BitVec.ofNat 32 w.size) verb (.mem A.kb 0)).run m =
-          (match (Step.run (step E) fuel (headLabel m A w verb 0 0)).run mm with
-            | .ok (r, m') => .ok (r, killStack m.size m')
-            | .error e => .error e) := by
-  obtain ⟨mm, hl, k, hk⟩ := mainSort_radix h verb hv
-  refine ⟨mm, hl, k, fun fuel => ?_⟩
-  unfold lifted
-  rw [run_frame_eq]
-  have := hk fuel
-  unfold entryLabel at this
-  rw [this]
-  rcases (Step.run (step E) fuel (headLabel m A w verb 0 0)).run mm with e | ⟨r, m'⟩ <;> rfl
 
 end
 

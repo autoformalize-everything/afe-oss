@@ -19,6 +19,14 @@ says what `E.call "BZ2_bzDecompress"` must do, with 16 bytes of stack room:
   * the Oracle's allocator: the live allocations went up by the block arrays that the call made;
   * the memory for the next call (`Handle`), and in every case, errors included, what
     `BZ2_bzDecompressEnd` reads (`Closeable`; `CallPost.closePre` gives its `ClosePre`);
+  * the block arrays, in every case, errors and a failed allocation included, as something that can
+    be freed (`Closeable.blocks`, `bzlib.c:870-874`): each array present is a region of a live,
+    writable object that meets what the caller's allocator says of the objects it returns
+    (`L.owns`), and `ll16` and `ll4` share no byte. `Handle` has the same before a call, where the
+    call before it (or `handle_initialized`, without arrays) gives it. With `owns` true of
+    everything, as an arena may have it, that is no more than `Base` says (`blocks_of_arrays`);
+    with an allocator like `malloc`, the arrays are bases of heap objects, all different
+    (`HeapArrays.lean`);
   * that nothing else changed, the stream's `bzalloc`, `bzfree` and `opaque` among it.
 
 **After an error** (`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, `BZ_MEM_ERROR`, when the Oracle's next
@@ -167,6 +175,7 @@ theorem Handle.window {L : Layout} {g : Ghost} {s : OState} {m : Mem} (h : Handl
       Base (renewLayout L pb ib io st nx) g p m := fun b =>
     { dreg := b.dreg, sreg := b.sreg, dalign := b.dalign, salign := b.salign, ds := b.ds,
       strm := b.strm, slot := b.slot, tt := b.tt, ll16 := b.ll16, ll4 := b.ll4,
+      blocks := b.blocks.like rfl,
       talign := b.talign, verbosity := b.verbosity, small := b.small, totalIn := b.totalIn,
       totalOut := b.totalOut,
       ttArr := fun e => ⟨(b.ttArr e).reg, (b.ttArr e).d, (b.ttArr e).s⟩,
@@ -194,7 +203,8 @@ theorem Handle.window {L : Layout} {g : Ghost} {s : OState} {m : Mem} (h : Handl
     · rw [ite_eq_right small] at tab ⊢
       exact tab
   | idle => exact ⟨base h.base, h.state⟩
-  | halted status => exact { h with }
+  | halted status => exact { h with
+      blocks := h.blocks.like rfl }
 
 /-- `CallPre.blocks` for the first call after `BZ2_bzDecompressInit`, which sets
 `s->currBlockNo` to 0 (`bzlib.c:524`), with any `avail_in`. -/

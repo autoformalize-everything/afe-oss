@@ -65,6 +65,7 @@ theorem Base.crcFrame {L : Layout} {g g' : Ghost} {p : PState} {m m' : Mem}
       tt := keepP _ _ h.tt (by omega)
       ll16 := keepP _ _ h.ll16 (by omega)
       ll4 := keepP _ _ h.ll4 (by omega)
+      blocks := h.blocks.preserves F.obj
       talign := h.talign
       verbosity := verbosity ▸ keep4 _ _ h.verbosity (by omega)
       small := keepD _ _ h.small (by rw [List.length_singleton]; omega)
@@ -120,7 +121,8 @@ theorem Handle.nextBlock {L : Layout} {g : Ghost} {s : OState} {m m' : Mem}
     rfl keep combined ll4
   refine Handle.of_parsing ?_ rfl
   exact
-    { base := { B with }
+    { base := { B with
+        blocks := B.blocks.like rfl }
       state := state
       combined := rfl
       inv := h.inv

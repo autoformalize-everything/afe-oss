@@ -91,6 +91,8 @@ structure St (E : Env) (m : Mem) (bf be bh : Nat) (of oe oh : Obj) (M : Mem)
   copy : M[m.size + 1]? = some (arr (aC E m) 256 C)
   old : ∀ k < m.size, k ≠ bf → k ≠ be → k ≠ bh → M[k]? = m[k]?
   use : Mem.stackUse M = Mem.stackUse m + 2080
+  /-- `bhtab` has no byte of a stored pointer where it had none. -/
+  clean : ∀ x : Nat, (oh.bytes[x]!).bits ≠ none → (hb[x]!).bits ≠ none
 
 theorem get?_set! {M : Mem} {b : Nat} (o : Obj) (k : Nat) (hb : b < M.size) :
     (M.set! b o)[k]? = if k = b then some o else M[k]? := by
@@ -125,7 +127,7 @@ theorem St.set_f (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! bf { of with bytes := fb' }) fb' eb hb F C := by
   have hlt : bf < M.size := lt_size_of_get? S.f
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_ef; have := A.ne_hf
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, hs.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, hs.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
   · rw [get?_set! _ _ hlt, ite_pos rfl]
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h
@@ -141,7 +143,7 @@ theorem St.set_e (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! be { oe with bytes := eb' }) fb eb' hb F C := by
   have hlt : be < M.size := lt_size_of_get? S.e
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_ef; have := A.ne_he
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, hs.trans S.es, S.hs, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, hs.trans S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_pos rfl]
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h
@@ -151,13 +153,31 @@ theorem St.set_e (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     rw [get?_set! _ _ hlt, ite_neg h2]; exact S.old k hk h1 h2 h3
   · exact (stackUse_set! (o' := { oe with bytes := eb' }) S.e rfl rfl hs).trans S.use
 
+/-- A stored integer leaves no byte of a pointer. -/
+theorem writeBytes_clean (hb : Array Byte) (o : Nat) (a : Bits 32) (ht : a.tag = .none) (x : Nat)
+    (hx : (hb[x]!).bits ≠ none) : ((writeBytes hb o a.bytes)[x]!).bits ≠ none := by
+  by_cases h : x < hb.size
+  · rw [fallbackSimpleSort.writeBytes_get! _ _ _ _ h, bytes_length]
+    split
+    · rename_i hr
+      have hk : x - o < 4 := by omega
+      rw [bytes_none a ht]
+      generalize x - o = k at hk
+      interval_cases k <;> simp [Byte.of_bits]
+    · exact hx
+  · rw [getElem!_neg (writeBytes hb o a.bytes) x (by rw [writeBytes_size]; exact h)]
+    rw [getElem!_neg hb x h] at hx
+    exact hx
+
 /-- A store to `bhtab`. -/
 theorem St.set_h (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh M fb eb hb F C)
-    {hb' : Array Byte} (hs : hb'.size = hb.size) :
+    {hb' : Array Byte} (hs : hb'.size = hb.size)
+    (hc : ∀ x : Nat, (hb[x]!).bits ≠ none → (hb'[x]!).bits ≠ none) :
     St E m bf be bh of oe oh (M.set! bh { oh with bytes := hb' }) fb eb hb' F C := by
   have hlt : bh < M.size := lt_size_of_get? S.h
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_hf; have := A.ne_he
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, hs.trans S.hs, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, hs.trans S.hs, ?_, ?_, ?_, ?_,
+    fun x hx => hc x (S.clean x hx)⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_pos rfl]
@@ -173,7 +193,7 @@ theorem St.set_C (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! (m.size + 1) (arr (aC E m) 256 C')) fb eb hb F C' := by
   have hlt : m.size + 1 < M.size := lt_size_of_get? S.copy
   have := A.lt_f; have := A.lt_e; have := A.lt_h
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, S.hs, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h
@@ -289,7 +309,8 @@ theorem St.setbh (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
       Marks hb' ((N + 63) / 32 + 1) (mark T k true) := by
   obtain ⟨a, h1, h2⟩ := S.load_h A hT (k / 32) (by omega)
   have := A.h_size; have := S.hs
-  refine ⟨a, _, _, h1, S.store_h A _ (by omega) _, S.set_h A (writeBytes_size _ _ _),
+  refine ⟨a, _, _, h1, S.store_h A _ (by omega) _, S.set_h A (writeBytes_size _ _ _)
+    (writeBytes_clean _ _ _ rfl),
     hT.store (by omega) (by omega) _ rfl (fun j hj => ?_) (fun i hi => ?_)⟩
   · rw [tb_or a _ j hj, h2 j hj]
     unfold mark
@@ -310,7 +331,8 @@ theorem St.clearbh (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe o
       Marks hb' ((N + 63) / 32 + 1) (mark T k false) := by
   obtain ⟨a, h1, h2⟩ := S.load_h A hT (k / 32) (by omega)
   have := A.h_size; have := S.hs
-  refine ⟨a, _, _, h1, S.store_h A _ (by omega) _, S.set_h A (writeBytes_size _ _ _),
+  refine ⟨a, _, _, h1, S.store_h A _ (by omega) _, S.set_h A (writeBytes_size _ _ _)
+    (writeBytes_clean _ _ _ rfl),
     hT.store (by omega) (by omega) _ rfl (fun j hj => ?_) (fun i hi => ?_)⟩
   · rw [tb_clear a _ j hj, h2 j hj]
     unfold mark

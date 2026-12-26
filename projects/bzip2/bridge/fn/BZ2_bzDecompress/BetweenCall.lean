@@ -228,6 +228,7 @@ theorem handle_initialized (m0 : Mem) (s d : Address) (v : BitVec 32) (small : B
       tt := kd 3152 (encodePtr .null) (by simp [initWrites])
       ll16 := kd 3160 (encodePtr .null) (by simp [initWrites])
       ll4 := kd 3168 (encodePtr .null) (by simp [initWrites])
+      blocks := .none ⟨rfl, rfl, rfl⟩
       talign := by rw [t]
       verbosity := kd 52 (encode 32 v) (by simp [initWrites])
       small := by

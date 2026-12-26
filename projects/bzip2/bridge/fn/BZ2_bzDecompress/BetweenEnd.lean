@@ -139,13 +139,14 @@ theorem Handle.closePre {L : Layout} {g : Ghost} {s : OState} {a : Allocator}
 
 /-- **So does `Failed`**, what `BZ2_decompress` leaves after an error, with the two facts about
 the stream and the `DState` that the call keeps: their alignment and `strm->state`
-(`bzlib.c:813`). -/
+(`bzlib.c:813`), and the arrays as `CallPost` has them after an error too (`Blocks`). -/
 theorem Failed.closePre {L : Layout} {p : PState} {a : Allocator} {st : AllocatorState}
     (h : Failed L p st.memory) (dal : L.d % 8 = 0) (sal : L.s % 8 = 0)
     (ds : BZ2_decompress.Disj L.db L.d 64144 L.sb L.s 80)
-    (slot : At st.memory L.sb (L.s + 48) (encodePtr L.dp)) (spare : FreesSpare L p a st) :
+    (slot : At st.memory L.sb (L.s + 48) (encodePtr L.dp))
+    (blocks : BZ2_decompress.Blocks L p st.memory) (spare : FreesSpare L p a st) :
     ClosePre (endLayout L p) a st :=
   Closeable.closePre
-    ⟨h.dreg, h.sreg, dal, sal, ds, h.strm, slot, h.tt, h.ll16, h.ll4⟩ spare
+    ⟨h.dreg, h.sreg, dal, sal, ds, h.strm, slot, h.tt, h.ll16, h.ll4, blocks⟩ spare
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

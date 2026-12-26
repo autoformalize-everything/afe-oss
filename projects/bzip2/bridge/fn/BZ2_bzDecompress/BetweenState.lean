@@ -36,7 +36,7 @@ open Bzip2.Oracle.Stream.Decompress.Machine
 open Bzip2.Proofs.Bwt.Links (cum cumArr)
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv InvCommon Body Saved At Reg
   Frame GrowingFrame Bytes Disj cap idx pcCode IntBytes FirstByte Arr32 LLT Nib Related
-  smallLinks Failed enc32_length encodePtr_length bytes_length32 boolByte)
+  smallLinks Failed Blocks enc32_length encodePtr_length bytes_length32 boolByte)
 
 /-- The Oracle's decompressor between calls (`Bzip2.Oracle.Stream.Decompress.State`). -/
 abbrev OState := Bzip2.Oracle.Stream.Decompress.State
@@ -66,6 +66,17 @@ structure WorkArray (L : Layout) (m : Mem) (b o n : Nat) : Prop where
   reg : Reg m b o n
   d : Disj b o n L.db L.d 64144
   s : Disj b o n L.sb L.s 80
+
+/-- `Closeable.blocks` for an allocator that says nothing of its objects: it is what `Base` says of
+the arrays anyway (`ttArr`, `llArr`, `ll4Arr`, `llApart`), so it asks nothing new. -/
+theorem blocks_of_arrays {L : Layout} {p : PState} {m : Mem}
+    (tt : p.hasTt = true → WorkArray L m L.tb L.t (4 * cap p))
+    (ll16 : p.hasLl16 = true → WorkArray L m L.tb L.t (2 * cap p))
+    (ll4 : p.hasLl4 = true → WorkArray L m L.lb L.l ((1 + cap p) / 2))
+    (apart : p.hasLl4 = true → Disj L.lb L.l ((1 + cap p) / 2) L.tb L.t (2 * cap p))
+    (all : ∀ b o k z a, L.owns b o k z a) : Blocks L p m :=
+  ⟨fun e => .of_reg (tt e).reg all, fun e => .of_reg (ll16 e).reg all,
+    fun e => .of_reg (ll4 e).reg all, fun _ e => apart e⟩
 
 theorem stays_d {L : Layout} {p : PState} {k : Nat} (ds : Disj L.db L.d 64144 L.sb L.s 80)
     (h1 : L.d ≤ k) (h2 : k < L.d + 64144)
@@ -122,7 +133,9 @@ theorem at_enc32_inj' {m : Mem} {b o : Nat} {v w : BitVec 32} (h1 : At m b o (en
 /-! ## What every stage keeps -/
 
 /-- What `BZ2_bzDecompressEnd` reads (`bzlib.c:862-877`): the two objects, the pointers between
-them and the three array pointers. -/
+them and the three array pointers; and that the arrays can be freed (`bzlib.c:870-874`): each one
+that `p` has is a region of a live, writable object that meets what the allocator says of its
+objects (`L.owns`), and `ll16` and `ll4` share no byte (`Blocks`). -/
 structure Closeable (L : Layout) (p : PState) (m : Mem) : Prop where
   dreg : Reg m L.db L.d 64144
   sreg : Reg m L.sb L.s 80
@@ -136,6 +149,7 @@ structure Closeable (L : Layout) (p : PState) (m : Mem) : Prop where
   tt : At m L.db (L.d + 3152) (encodePtr (if p.hasTt then .mem L.tb L.t else .null))
   ll16 : At m L.db (L.d + 3160) (encodePtr (if p.hasLl16 then .mem L.tb L.t else .null))
   ll4 : At m L.db (L.d + 3168) (encodePtr (if p.hasLl4 then .mem L.lb L.l else .null))
+  blocks : Blocks L p m
 
 /-- What every stage but `halted` keeps. The allocator's bytes (`L.heap`) are apart from the
 `DState` and the stream, as `HeapApart` says for the calls that allocate. -/
@@ -307,7 +321,8 @@ theorem Closeable.frame (h : Closeable L p m) (F : GrowingFrame W m m')
         exact stays_s ds (by omega)
       tt := keep _ _ h.tt (Or.inr (by omega)) (encodePtr_length _)
       ll16 := keep _ _ h.ll16 (Or.inr (by omega)) (encodePtr_length _)
-      ll4 := keep _ _ h.ll4 (Or.inr (by omega)) (encodePtr_length _) }
+      ll4 := keep _ _ h.ll4 (Or.inr (by omega)) (encodePtr_length _)
+      blocks := h.blocks.preserves F.obj }
 
 theorem WorkArray.frame {b o n : Nat} (h : WorkArray L m b o n) (F : GrowingFrame W m m') :
     WorkArray L m' b o n :=
@@ -599,7 +614,8 @@ theorem Handle.frame {L : Layout} {g : Ghost} {s : OState} {m m' : Mem} {W : Nat
         combined := h.combined
         inv := h.inv
         resume := ⟨x, r.frame_blkhdr1 (p := { s.parser with pc := .blkhdr1 })
-          (show Base L g { s.parser with pc := .blkhdr1 } m from { h.base with }) F hs⟩
+          (show Base L g { s.parser with pc := .blkhdr1 } m from { h.base with
+            blocks := h.base.blocks.like rfl }) F hs⟩
         block := ⟨mo, tab.frame h.base F hs h.mode walk.le,
           walk.keep fun q bs ha h0 h1 =>
             F.at_ ha fun k k1 k2 w => hh _ _ w (held_d (by omega) (by omega))⟩ }

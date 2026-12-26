@@ -5,6 +5,7 @@ import Bzip2.Bridge.Proofs.Ops
 namespace Bzip2.Bridge.Fn.fallbackSimpleSort
 
 open Bzip2.Bridge
+open private simpleSort from Bzip2.Oracle.Compress.FallbackSort
 
 /-- The equal-bound case returns immediately, as at `blocksort.c:40`, without reading or
 writing either array. This is a useful base case for a full loop proof. -/
@@ -52,12 +53,16 @@ def blocks (d : Nat) : Nat := 2 * (d * (3 * d + 4)) + 8
 with `fmap` the start of a live, writable object `of` whose words `lo .. hi` hold values below `N`,
 and `eclass` the start of another live object whose words `0 .. N - 1` are defined, the run
 returns. The memory it leaves is `m` with only `of`'s bytes changed (`fm`), and only those of the
-words `lo .. hi` (`Out`), which still hold values below `N` (`Win`). -/
-theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be : Nat)
+words `lo .. hi` (`Out`), which still hold values below `N` (`Win`). For every reading of the
+two arrays, those words are exactly the Oracle result. All empty ranges leave the bytes
+unchanged, including `[0, -1]` where the Oracle's natural upper bound cannot be used. -/
+theorem fallbackSimpleSort_refines (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be : Nat)
     (of oe : Obj) (lo hi : Int) (N : Nat) (h : Hyps m bf be of oe hi N) (h0 : 0 ≤ lo)
     (hlo : lo ≤ hi + 1) (hhi : hi + 4 < 2 ^ 31) (hw : Win of.bytes lo hi N) :
     ∃ k bs', k ≤ blocks (hi - lo + 1).toNat ∧ bs'.size = of.bytes.size ∧ Win bs' lo hi N ∧
-      Out of.bytes bs' lo hi ∧
+      Out of.bytes bs' lo hi ∧ (hi < lo → bs' = of.bytes) ∧
+      (0 ≤ hi → ∀ p eclass, Holds of.bytes lo hi p → Holds oe.bytes 0 (N - 1 : Int) eclass →
+        Holds bs' lo hi (simpleSort p eclass lo.toNat hi.toNat)) ∧
       ∀ fuel, (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 lo)
         (BitVec.ofInt 32 hi)).run m = .ok ((), fm m bf of bs') := by
   have _ := hs
@@ -66,7 +71,10 @@ theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be
   have hm := fm_self h
   have c0 := beq_ofInt32 lo hi (by omega) (by omega) (by omega) (by omega)
   by_cases heq : lo = hi
-  · refine ⟨2, of.bytes, by omega, rfl, hw, ho, fun fuel => ?_⟩
+  · refine ⟨2, of.bytes, by omega, rfl, hw, ho, fun _ => rfl, ?_, fun fuel => ?_⟩
+    · intro _ p eclass hp _
+      rw [simpleSort_passes, show hi.toNat - lo.toNat = 0 by omega]
+      exact hp
     rw [hm]
     simp only [lifted, run_step_succ, step, bb, bb89, run_bind, bits_simp, Bits.run_branch, c0,
       decide_eq_true heq, ↓reduceIte, run_pure]
@@ -78,12 +86,15 @@ theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be
     by_cases h3 : 3 < hi - lo
     · have s4 := run_sub_ofInt32 hi 4 m (by omega) (by omega) (by omega) (by omega) (by omega)
         (by omega)
-      obtain ⟨k, bs', hk, hs', hw', ho', hrun⟩ :=
+      obtain ⟨k, bs', hk, hs', hw', ho', hpass, hrun⟩ :=
         outer4 (E := E) h lo h0 hhi (by omega) (hi - lo + 1).toNat (by omega) _ (hi - 4) of.bytes
           rfl (by omega) (by omega) rfl hw ho
       have hmul := Nat.mul_le_mul_right (3 * (hi - lo + 1).toNat + 4)
         (show (hi - 4 - lo + 1).toNat ≤ (hi - lo + 1).toNat by omega)
-      refine ⟨k + 3, bs', by omega, hs', hw', ho', fun fuel => ?_⟩
+      refine ⟨k + 3, bs', by omega, hs', hw', ho', by omega, ?_, fun fuel => ?_⟩
+      · intro _ p eclass hp hk
+        rw [simpleSort_passes, show hi.toNat - lo.toNat - 3 = (hi - 4 - lo + 1).toNat by omega]
+        exact hpass p eclass hp hk
       rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega]
       have hrun' := hrun fuel
       rw [hm] at hrun'
@@ -92,12 +103,16 @@ theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be
         c3, decide_eq_true h3, four32, s4]
       exact hrun'
     · by_cases hle : lo ≤ hi
-      · obtain ⟨k, bs', hk, hs', hw', ho', hrun⟩ :=
+      · obtain ⟨k, bs', hk, hs', hw', ho', hpass, hrun⟩ :=
           outer1 (E := E) h lo h0 hhi (hi - lo + 1).toNat (by omega) _ (hi - 1) of.bytes rfl
             (by omega) (by omega) rfl hw ho
         have hmul := Nat.mul_le_mul_right (3 * (hi - lo + 1).toNat + 4)
           (show (hi - 1 - lo + 1).toNat ≤ (hi - lo + 1).toNat by omega)
-        refine ⟨k + 3, bs', by omega, hs', hw', ho', fun fuel => ?_⟩
+        refine ⟨k + 3, bs', by omega, hs', hw', ho', by omega, ?_, fun fuel => ?_⟩
+        · intro _ p eclass hp hk
+          rw [simpleSort_passes, show hi.toNat - lo.toNat - 3 = 0 by omega,
+            show hi.toNat - lo.toNat = (hi - 1 - lo + 1).toNat by omega]
+          exact hpass p eclass hp hk
         rw [show fuel + (k + 3) = fuel + k + 1 + 1 + 1 by omega]
         have hrun' := hrun fuel
         rw [hm] at hrun'
@@ -107,12 +122,27 @@ theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be
         exact hrun'
       · -- the empty range `lo = hi + 1`
         have c1 := sle_ofInt32 lo (hi - 1) (by omega) (by omega) (by omega) (by omega)
-        refine ⟨5, of.bytes, by omega, rfl, hw, ho, fun fuel => ?_⟩
+        refine ⟨5, of.bytes, by omega, rfl, hw, ho, fun _ => rfl, ?_, fun fuel => ?_⟩
+        · intro _ p eclass hp _
+          rw [simpleSort_passes, show hi.toNat - lo.toNat = 0 by omega]
+          exact hp
         rw [hm, show fuel + 5 = fuel + 1 + 1 + 1 + 1 + 1 by omega]
         simp only [lifted, run_step_succ, step, bb, bb7, bb50, bb52, bb89, run_bind, bits_simp,
           Bits.run_branch, c0, decide_eq_false heq, Bool.false_eq_true, ↓reduceIte, run_pure,
           s0, c3, decide_eq_false h3, one32, s1, c1, show ¬ lo ≤ hi - 1 by omega,
           decide_false]
+
+/-- The size, index bound and frame guarantees alone. -/
+theorem fallbackSimpleSort_run (E : Env) (m : Mem) (hs : StackRoom E m 0) (bf be : Nat)
+    (of oe : Obj) (lo hi : Int) (N : Nat) (h : Hyps m bf be of oe hi N) (h0 : 0 ≤ lo)
+    (hlo : lo ≤ hi + 1) (hhi : hi + 4 < 2 ^ 31) (hw : Win of.bytes lo hi N) :
+    ∃ k bs', k ≤ blocks (hi - lo + 1).toNat ∧ bs'.size = of.bytes.size ∧ Win bs' lo hi N ∧
+      Out of.bytes bs' lo hi ∧
+      ∀ fuel, (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 lo)
+        (BitVec.ofInt 32 hi)).run m = .ok ((), fm m bf of bs') := by
+  obtain ⟨k, bs', hk, hs', hw', ho, -, -, hrun⟩ :=
+    fallbackSimpleSort_refines E m hs bf be of oe lo hi N h h0 hlo hhi hw
+  exact ⟨k, bs', hk, hs', hw', ho, hrun⟩
 
 /-- **L1: no undefined behaviour, and termination**, under the hypotheses of
 `fallbackSimpleSort_run`. -/

@@ -84,6 +84,45 @@ theorem small_bucket_skips_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteA
     show (1 : BitVec 32) = BitVec.ofNat 32 1 from rfl,
     BitVec.ofNat_add, Bits.phi_ofBitVec, run_pure, smallBucketAt]
 
+/-- A non-diagonal small bucket enters the `ftab` test of step 1
+(`blocksort.c:886-889`).  This step does not touch memory. -/
+theorem small_bucket_non_diagonal (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
+    (verb : BitVec 32) (i q ss j : Nat) (hss : ss < 256) (hj : j < 256)
+    (hne : j ≠ ss) :
+    Reach E (smallBucketAt m A w verb i q ss j) mm
+      (.bb367 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm := by
+  have hguard : BitVec.sle (BitVec.ofNat 32 j) (255 : BitVec 32) = true := by
+    rw [show (255 : BitVec 32) = BitVec.ofNat 32 255 from rfl,
+      sle_ofNat32 j 255 (by omega) (by omega)]
+    simp [show j ≤ 255 by omega]
+  have hneq : (BitVec.ofNat 32 j != BitVec.ofNat 32 ss) = true := by
+    apply bne_iff_ne.mpr
+    intro heq
+    have heq' := congrArg BitVec.toNat heq
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : j < 2 ^ 32),
+      Nat.mod_eq_of_lt (by omega : ss < 2 ^ 32)] at heq'
+    exact hne heq'
+  have henter : Reach E (smallBucketAt m A w verb i q ss j) mm
+      (.bb365 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 j)
+        (BitVec.ofNat 32 q)) mm := by
+    apply Reach.one
+    unfold smallBucketAt
+    change (bb363 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+    simp only [bb363, Bits.sle_ofBitVec, hguard, run_bind, Bits.run_branch,
+      ↓reduceIte, run_pure]
+  apply henter.trans
+  apply Reach.one
+  change (bb365 E _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  simp only [bb365, Bits.ne_ofBitVec, hneq, run_bind, Bits.run_branch,
+    ↓reduceIte, run_pure]
+
 /-- At `j = 256`, step 1 leaves the small-bucket loop and enters the
 `bigDone[ss]` assertion (`blocksort.c:909`). -/
 theorem small_bucket_loop_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)
@@ -159,6 +198,112 @@ theorem bucket_loop_selects (E : Env) (m mm : Mem) (A : Args) (O : Objs)
     hX.order.2 i (by rw [hat.orderPerm.1]; exact hi)
   exact (bucket_head_enters E m _ A w verb i q hi).trans
     (bucket_entry_reads_order E m _ A w verb i q _ hi X.I hI hX.order_size hcell)
+
+/-- The selected big bucket has not been processed on any earlier trip.
+This is the invariant used by assertion 1006 (`blocksort.c:909`). -/
+theorem bucket_selected_not_done (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState)
+    (hat : LoopAt E m A O w wf i q s mm) (hi : i < 256) :
+    s.2.2.2.1[(order w)[i]!]! = false := by
+  have hord := hat.orderPerm
+  have hnodup : (order w).toList.Nodup :=
+    hord.2.nodup_iff.mpr List.nodup_range
+  have hss : (order w)[i]! < 256 := by
+    have hm : (order w)[i]! ∈ (order w).toList := by
+      rw [getElem!_pos (order w) i (by rw [hord.1]; omega)]
+      exact Array.getElem_mem_toList (by rw [hord.1]; omega)
+    have hm' := hord.2.mem_iff.mp hm
+    simpa using hm'
+  have hfalse : s.2.2.2.1[(order w)[i]!]! ≠ true := by
+    intro hd
+    obtain ⟨k, hk, hki⟩ := (hat.inv.big _ hss).mp hd
+    have hki' : (order w)[k]! = (order w)[i]! := hki
+    have hk' : k < (order w).size := by rw [hord.1]; omega
+    have hi' : i < (order w).size := by rw [hord.1]; omega
+    have heq : k = i := by
+      apply hnodup.getElem_inj.mp
+      change (order w)[k] = (order w)[i]
+      simpa only [getElem!_pos (order w) k hk', getElem!_pos (order w) i hi'] using hki'
+    omega
+  cases he : s.2.2.2.1[(order w)[i]!]! <;> simp_all
+
+/-- If `bigDone[ss]` is zero, the lifted assertion 1006 enters step 2
+without calling the assertion handler (`blocksort.c:909-919`). -/
+theorem bucket_assert_1006_passes (E : Env) (m mm : Mem) (A : Args)
+    (w : ByteArray) (verb : BitVec 32) (i q ss : Nat) (hss : ss < 256)
+    (B : Array Byte) (hB : Has mm (m.size + 1) B) (hsize : B.size = 256)
+    (hc : Cell 8 B 0 ss 0) :
+    Reach E
+      (.bb411 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm
+      (.bb418 (0 : BitVec 32) (.mem A.pb 0) (.mem A.bb 0)
+        (.mem A.bb (A.qo : Int)) (.mem A.fb 0) (BitVec.ofNat 32 w.size)
+        verb (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
+        (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm := by
+  have hg : (gep (.mem (m.size + 1) 0) [(ss : Int)]).run mm =
+      .ok (.mem (m.size + 1) (ss : Int), mm) := by
+    simpa using run_gep_has hB (o := 0) (d := (ss : Int))
+      (by omega) (by omega) (by omega) (by omega)
+  have hl : (load 8 (.mem (m.size + 1) (ss : Int)) 1).run mm =
+      .ok (Bits.ofBitVec (0 : BitVec 8), mm) := by
+    simpa using (run_load_cell hB hc (by omega) (by omega) (by omega))
+  have hassert : Reach E
+      (.bb411 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm
+      (.bb417 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ss) (BitVec.ofNat 32 q)) mm := by
+    apply Reach.one
+    change (bb411 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+    simp only [bb411, run_bind, run_index_sext ss (by omega) mm, hg, hl,
+      Bits.ne_ofBitVec, bne_self_eq_false, Bits.run_branch, Bool.false_eq_true,
+      ↓reduceIte, run_pure]
+  apply hassert.trans
+  apply Reach.one
+  change (bb417 E _ _ _ _ _ _ _ _ _ _ _ _ _ _).run mm = _
+  rfl
+
+/-- At the start of a trip, the `LoopAt` memory and invariant discharge
+the lifted `bigDone[ss]` assertion, where `ss = runningOrder[i]`. -/
+theorem bucket_1006_from_loop (E : Env) (m mm : Mem) (A : Args) (O : Objs)
+    (w : ByteArray) (wf i q : Nat) (s : Model.MainState) (verb : BitVec 32)
+    (h : Hyps E m A O w wf) (hat : LoopAt E m A O w wf i q s mm)
+    (hi : i < 256) :
+    Reach E
+      (.bb411 (.mem A.pb 0) (.mem A.bb 0) (.mem A.bb (A.qo : Int)) (.mem A.fb 0)
+        (BitVec.ofNat 32 w.size) verb (.mem A.kb 0) (.mem m.size 0)
+        (.mem (m.size + 1) 0) (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ((order w)[i]!)) (BitVec.ofNat 32 q)) mm
+      (.bb418 (0 : BitVec 32) (.mem A.pb 0) (.mem A.bb 0)
+        (.mem A.bb (A.qo : Int)) (.mem A.fb 0) (BitVec.ofNat 32 w.size)
+        verb (.mem A.kb 0) (.mem m.size 0) (.mem (m.size + 1) 0)
+        (.mem (m.size + 2) 0) (.mem (m.size + 3) 0)
+        (BitVec.ofNat 32 i) (BitVec.ofNat 32 ((order w)[i]!)) (BitVec.ofNat 32 q)) mm := by
+  have hss : (order w)[i]! < 256 := by
+    have hord := hat.orderPerm
+    have hm : (order w)[i]! ∈ (order w).toList := by
+      rw [getElem!_pos (order w) i (by rw [hord.1]; omega)]
+      exact Array.getElem_mem_toList (by rw [hord.1]; omega)
+    simpa using (hord.2.mem_iff.mp hm)
+  obtain ⟨X, dead, rfl, -, hX⟩ := hat.memory
+  have hJ : Has (mem E m A X ++ dead) (m.size + 1) X.J :=
+    has_append (has_all h X).J
+  have he : (s.2.2.2.1.map Bool.toNat)[(order w)[i]!]! = 0 := by
+    rw [getElem!_pos _ _ (by simpa [Array.size_map, hat.inv.bigSize] using hss),
+      Array.getElem_map]
+    simp [← getElem!_pos s.2.2.2.1 ((order w)[i]!)
+      (by simpa [hat.inv.bigSize] using hss), bucket_selected_not_done E m _ A O w wf i q s hat hi]
+  have hc : Cell 8 X.J 0 ((order w)[i]!) 0 := by
+    have hc' := hX.bigDone.2 ((order w)[i]!) (by simpa [hat.inv.bigSize] using hss)
+    rw [he] at hc'
+    exact hc'
+  exact bucket_assert_1006_passes E m _ A w verb i q _ hss X.J hJ hX.bigDone_size hc
 
 /-- After trip 255, the lifted loop test enters the final return path. -/
 theorem bucket_head_exits (E : Env) (m mm : Mem) (A : Args) (w : ByteArray)

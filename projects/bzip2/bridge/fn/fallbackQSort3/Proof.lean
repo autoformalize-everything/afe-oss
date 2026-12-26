@@ -1,6 +1,7 @@
 import fn.fallbackQSort3.Lifted
 import fn.fallbackQSort3.Mem
 import fn.fallbackSimpleSort.Proof
+import fn.fallbackSimpleSort.Spec
 import Bzip2.Bridge.Proofs.Stack
 
 /-!
@@ -24,6 +25,9 @@ code (`Lifted.lean`) block by block:
 * `fallbackQSort3_small`: the three together. A call whose range has `hiSt - loSt < 10` (as an
   `Int32` subtraction that does not overflow) returns after 7 blocks, if the call of
   `fallbackSimpleSort` returns from any memory that has the caller's objects as they were.
+* `fallbackQSort3_small_spec`: the same run, with the call's only assumption the callee's
+  `fallbackSimpleSort.Spec` (`fn/fallbackSimpleSort/Spec.lean`), whose preconditions the proof
+  meets at the call (`stk_room`, `stk_hyps`).
 
 What is missing for L1 is the partition and the pushes (`blocksort.c:126-178`): see the
 record's `blocked`.
@@ -159,5 +163,76 @@ theorem fallbackQSort3_empty_zero (E calleeE : Env) (m : Mem) (fp ep : Ptr)
   simp only [fallbackSimpleSort.entry, Val.asPtr, Val.asInt, ↓reduceDIte,
     pure_bind, run_bind, fallbackSimpleSort.empty_zero_ge calleeE M fp ep calleeFuel hcalleeFuel,
     run_pure]
+
+/-- The two stack arrays take 832 bytes of the stack: what is left for the callee is what the
+caller's `StackRoom E m 832` leaves over. -/
+theorem stk_room (E : Env) (m : Mem) (L H : Nat → Option Nat) (hs : StackRoom E m 832) :
+    StackRoom E (stk E m L H) 0 := by
+  unfold StackRoom at hs ⊢
+  rw [stk, Mem.stackUse_push_stack _ _ rfl rfl, Mem.stackUse_push_stack _ _ rfl rfl, arr_size,
+    arr_size]
+  simp only [Mem.reserve] at hs ⊢
+  omega
+
+/-- The callee's `Hyps` hold in the memory of the call: the two stack arrays are pushed after
+the caller's objects, which stay as they were. -/
+theorem stk_hyps {m : Mem} {bf be : Nat} {of oe : Obj} {hi : Int} {N : Nat}
+    (h : fallbackSimpleSort.Hyps m bf be of oe hi N) (E : Env) (L H : Nat → Option Nat) :
+    fallbackSimpleSort.Hyps (stk E m L H) bf be of oe hi N where
+  f_obj := by rw [stk_old E m L H bf (fallbackSimpleSort.lt_size_of_get? h.f_obj)]; exact h.f_obj
+  f_live := h.f_live
+  f_writable := h.f_writable
+  f_size := h.f_size
+  e_obj := by rw [stk_old E m L H be (fallbackSimpleSort.lt_size_of_get? h.e_obj)]; exact h.e_obj
+  e_live := h.e_live
+  e_ne := h.e_ne
+  e_size := h.e_size
+  e_words := h.e_words
+  N_le := h.N_le
+
+/-- **A small range returns, under the callee's `Spec`.** A call
+`fallbackQSort3 (fmap, eclass, loSt, hiSt)` with `0 ≤ loSt ≤ hiSt + 1`, `hiSt - loSt < 10` and
+`hiSt + 4 < 2 ^ 31`, with `fmap`'s words `loSt .. hiSt` holding indices below `N` into
+`eclass` (`fallbackSimpleSort.Hyps`, `fallbackSimpleSort.Win`), returns after at most 7 blocks
+of its own, if `E.call "fallbackSimpleSort"` meets `fallbackSimpleSort.Spec`, which that
+function's task proves of its lifted `entry` (`fallbackSimpleSort.entry_spec`). This is the
+whole run when the first pop is small (`blocksort.c:113-117`): nothing is pushed. -/
+theorem fallbackQSort3_small_spec (E : Env) (m : Mem) (hs : StackRoom E m 832)
+    (hspec : fallbackSimpleSort.Spec E (E.call "fallbackSimpleSort"))
+    (bf be : Nat) (of oe : Obj) (lo hi : Int) (N : Nat)
+    (h : fallbackSimpleSort.Hyps m bf be of oe hi N) (h0 : 0 ≤ lo) (hlo : lo ≤ hi + 1)
+    (hhi : hi + 4 < 2 ^ 31) (hsmall : hi - lo < 10) (hw : fallbackSimpleSort.Win of.bytes lo hi N) :
+    ∃ k, ∀ fuel, ∃ m', (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 lo)
+        (BitVec.ofInt 32 hi)).run m = .ok ((), m') := by
+  have tl := fallbackSimpleSort.toInt_ofInt32 lo (by omega) (by omega)
+  have th := fallbackSimpleSort.toInt_ofInt32 hi (by omega) (by omega)
+  have hsub : BitVec.ssubOverflow (BitVec.ofInt 32 hi) (BitVec.ofInt 32 lo) = false := by
+    rw [BitVec.ssubOverflow, tl, th]
+    simp only [decide_eq_false_iff_not, Bool.or_eq_false_iff]
+    omega
+  have hlt : BitVec.slt (BitVec.ofInt 32 hi - BitVec.ofInt 32 lo) 10 = true := by
+    have e : BitVec.ofInt 32 hi - BitVec.ofInt 32 lo = BitVec.ofInt 32 (hi - lo) := by
+      apply BitVec.eq_of_toInt_eq
+      simp [BitVec.toInt_sub, BitVec.toInt_ofInt]
+    rw [e, BitVec.slt, fallbackSimpleSort.toInt_ofInt32 (hi - lo) (by omega) (by omega)]
+    simp only [decide_eq_true_eq]
+    rw [show (10 : BitVec 32).toInt = 10 from rfl]
+    omega
+  refine ⟨7, fun fuel => ?_⟩
+  let L := upd (fun _ => none) 0 (BitVec.ofInt 32 lo).toNat
+  let H := upd (fun _ => none) 0 (BitVec.ofInt 32 hi).toNat
+  obtain ⟨bs', -, -, -, hcall⟩ := hspec (stk E m L H) bf be of oe lo hi N (stk_room E m L H hs)
+    (stk_hyps h E L H) h0 hlo hhi hw
+  have hrun : (Step.run (step E) (fuel + 7)
+      (.bb (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi))).run m =
+        .ok ((), fallbackSimpleSort.fm (stk E m L H) bf of bs') := by
+    rw [show fuel + 7 = fuel + 2 + 4 + 1 by rfl, run_step_succ, step,
+      run_bb E m _ _ (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) hs]
+    dsimp only
+    rw [show (1 : BitVec 32) = BitVec.ofNat 32 (0 + 1) from rfl,
+      run_pop_small E _ _ _ _ _ _ _ _ _ (stk_lo E m _ _) (stk_hi E m _ _) 0 0 (by omega) _ _
+        (by simp [upd]) (by simp [upd]) hsub hlt, hcall]
+    exact run_empty E _ _ _ _ 0 _ fuel
+  exact ⟨_, run_frame _ m () _ hrun⟩
 
 end Bzip2.Bridge.Fn.fallbackQSort3

@@ -8,7 +8,9 @@ import Bzip2.Bridge.Proofs.Ops
 `fmap[lo..hi]` and reads the words `eclass[fmap[j]]`. Both pointers are the start of their
 objects: `BZ2_blockSort` passes `s->arr1` and `s->arr2` (`blocksort.c:1045`, `:1079`; allocated
 at `bzlib.c:177-178`) to `fallbackSort`, which passes them on to `fallbackQSort3`
-(`blocksort.c:297`), which passes them on here (`blocksort.c:115`). The memory during a run is `fm m bf of bs`: the caller's memory `m` with the
+(`blocksort.c:297`), which passes them on here (`blocksort.c:115`).
+
+The memory during a run is `fm m bf of bs`: the caller's memory `m` with the
 bytes of `fmap`'s object `of` (number `bf`) replaced by `bs`. Every store of the run goes there.
 
 `Win bs lo hi N` says that each word `lo .. hi` of `bs` holds a defined value below `N`

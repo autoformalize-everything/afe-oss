@@ -5,7 +5,8 @@ import fn.fallbackSimpleSort.Proof
 
 The library calls `fallbackSimpleSort (fmap, eclass, lo, hi)` only from `fallbackQSort3`
 (`blocksort.c:115`), on a popped range with `hi - lo < 10`, which may be empty (`hi = lo - 1`:
-`n = lo - 1` or `m = hi + 1`, `blocksort.c:169-178`). `fmap` and `eclass` are `fallbackSort`'s, the starts of
+`n = lo - 1` or `m = hi + 1`, `blocksort.c:169-178`).
+`fmap` and `eclass` are `fallbackSort`'s, the starts of
 `s->arr1` and `s->arr2`; `fmap` holds indices below `nblock`, and the loop of
 `blocksort.c:267-271` sets `eclass[k]` for each of them.
 

@@ -10,7 +10,8 @@ follow one iteration at a time:
 * `grps`, `groupsLoop_eq`: the loop over the groups of 50 symbols (`compress.c:342-435`);
 * `groupCosts_get`: the cost of a group under table `t` is the sum `gsum` (`compress.c:389-392`);
 * `bestTable_eq`: the choice of the table (`compress.c:399-401`);
-* `addCounts_get`, `addCounts_sum`: the symbol counts (`compress.c:430-431`).
+* `countRange`, `bump_get`, `CountsOK`: the symbol counts, and their bounds
+  (`compress.c:430-431`).
 
 Nothing here is about the lifted code.
 -/

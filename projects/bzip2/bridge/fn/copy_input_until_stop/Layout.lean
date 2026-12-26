@@ -479,6 +479,19 @@ theorem cur_sb (h : Wf glob m L) (V : Vals) :
   have := lt_size_of_get? h.s_obj
   simp [cur, Array.set!, h.b_ne, h.zs_ne, this]
 
+/-- A byte of input in the EState's object survives every state update if it is outside the
+fields the loop writes. This is the byte read by `input_ops` when `next_in` aliases EState. -/
+theorem cur_s_input_byte (h : Wf glob m L) (V : Vals) {p : Nat}
+    (hp : p < L.os.bytes.size)
+    (ha : p < L.so + 16 ∨ L.so + 20 ≤ p)
+    (hc : p < L.so + 92 ∨ L.so + 100 ≤ p)
+    (hn : p < L.so + 108 ∨ L.so + 112 ≤ p)
+    (hu : p < L.so + 128 ∨ L.so + 384 ≤ p)
+    (hr : p < L.so + 648 ∨ L.so + 652 ≤ p) :
+    ∃ o, (cur m L V)[L.sb]? = some o ∧ o.bytes[p]! = L.os.bytes[p]! := by
+  refine ⟨{ L.os with bytes := esBytes L.os.bytes L.so V }, cur_sb h V, ?_⟩
+  exact esBytes_get_same hp ha hc hn hu hr
+
 theorem cur_bk (h : Wf glob m L) (V : Vals) :
     (cur m L V)[L.bk]? = some { L.ob with bytes := blk L.ob.bytes L.bo L.n0 V.d } := by
   have := lt_size_of_get? h.b_obj

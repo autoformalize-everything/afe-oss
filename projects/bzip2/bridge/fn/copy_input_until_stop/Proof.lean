@@ -248,15 +248,20 @@ def modeVal : Stream.Compress.Mode → Nat
 
 /-- What the function needs of the input when there is some: `next_in` points at byte `io` of the
 live object `ib`, whose bytes from there on are those of `input` from `pos` on, all defined. The
-input is not in the `EState`'s object or the block's, and shares no byte with the stream's fields
-that the function writes (it may be in the same object, as in a struct that has both). -/
+input shares no byte with the fields written in the EState or stream. It may share either
+backing object. It does not share the block's object. -/
 structure Input (m : Mem) (L : Lay) (input : ByteArray) (pos : Nat) : Prop where
   next_ptr : readBytes L.oz.bytes L.zo 8 = encodePtr (.mem L.ib L.io)
   object : ∃ oi, m[L.ib]? = some oi ∧ oi.live = true ∧
     L.io + (input.size - pos) ≤ oi.bytes.size ∧
     ∀ j < input.size - pos, oi.bytes[L.io + j]! = .val (input[pos + j]!).toBitVec
-  ne_s : L.ib ≠ L.sb
   ne_b : L.ib ≠ L.bk
+  apart_s : L.ib = L.sb → ∀ j < input.size - pos,
+    (L.io + j < L.so + 16 ∨ L.so + 20 ≤ L.io + j) ∧
+    (L.io + j < L.so + 92 ∨ L.so + 100 ≤ L.io + j) ∧
+    (L.io + j < L.so + 108 ∨ L.so + 112 ≤ L.io + j) ∧
+    (L.io + j < L.so + 128 ∨ L.so + 384 ≤ L.io + j) ∧
+    (L.io + j < L.so + 648 ∨ L.so + 652 ≤ L.io + j)
   apart : L.ib = L.zb → L.io + (input.size - pos) ≤ L.zo ∨ L.zo + 20 ≤ L.io
 
 /-- The preconditions of `copy_input_until_stop (s)`: the memory `m`, laid out as `L`, holds the
@@ -374,6 +379,17 @@ theorem input_ops (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos)
   -- The input's object, and its bytes, are as they were.
   obtain ⟨o', g1, g2, g3, g4⟩ : ∃ o' : Obj, (cur m L V)[L.ib]? = some o' ∧ o'.live = true ∧
       o'.bytes.size = oi.bytes.size ∧ o'.bytes[L.io + j]! = oi.bytes[L.io + j]! := by
+    by_cases es : L.ib = L.sb
+    · have eo : oi = L.os := by
+        have := h.wf.s_obj
+        rw [← es, h1] at this
+        exact Option.some.inj this
+      have hap := hi.apart_s es j hj
+      exact ⟨{ L.os with bytes := esBytes L.os.bytes L.so V }, by rw [es]; exact cur_sb h.wf V,
+        h.wf.s_live, by rw [eo]; simp, by
+          rw [eo] at h3 ⊢
+          exact esBytes_get_same (by omega) hap.1 hap.2.1 hap.2.2.1 hap.2.2.2.1
+            hap.2.2.2.2⟩
     by_cases e : L.ib = L.zb
     · have eo : oi = L.oz := by
         have := h.wf.z_obj
@@ -384,7 +400,7 @@ theorem input_ops (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos)
         h.wf.z_live, by rw [eo]; simp, by
           rw [eo] at h3 ⊢
           exact get_z_same (by omega) (by omega)⟩
-    · exact ⟨oi, (cur_ne V hi.ne_s hi.ne_b e).trans h1, h2, rfl, rfl⟩
+    · exact ⟨oi, (cur_ne V es hi.ne_b e).trans h1, h2, rfl, rfl⟩
   constructor
   · apply run_load g1 g2 (by omega) (by norm_num; omega) (by omega)
     rw [Int.toNat_natCast, add_pair_to_block.readBytes_eq _ _ _ (by norm_num; omega)]

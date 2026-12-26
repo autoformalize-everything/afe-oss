@@ -106,8 +106,8 @@ theorem input_ok (mode : Stream.Compress.Mode) (e : Nat) :
   next_ptr := (by decide : readBytes oz.bytes 0 8 = encodePtr (.mem 3 80))
   object := ⟨oz, rfl, rfl, (by decide : 80 + (input.size - 0) ≤ oz.bytes.size),
     (by decide : ∀ j < input.size - 0, oz.bytes[80 + j]! = .val (input[0 + j]!).toBitVec)⟩
-  ne_s := (by decide : 3 ≠ 1)
   ne_b := (by decide : 3 ≠ 2)
+  apart_s := fun e => False.elim ((by decide : 3 ≠ 1) e)
   apart := fun _ => Or.inr (by decide : 0 + 20 ≤ 80)
 
 /-- The hypotheses that do not depend on the bytes of the `EState`. -/

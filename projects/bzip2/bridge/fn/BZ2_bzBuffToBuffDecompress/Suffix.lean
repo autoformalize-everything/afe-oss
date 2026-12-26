@@ -64,4 +64,83 @@ theorem full_suffix (E : Env)
     Val.asInt, run_pure, bb55]
   rfl
 
+/-- The output-space field read by the `BZ_OK` branch (`bzlib.c:1338-1340`). -/
+theorem avail_out_gep (d : Layout) (m : Mem) (obj : Obj)
+    (hat : m[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size) :
+    (gep d.arg [32]).run m = .ok (.mem d.stream.block (d.stream.offset + 32), m) := by
+  unfold Layout.arg BZ2_bzDecompressEnd.Address.ptr
+  rw [run_gep hat live]
+  · simp
+  · simp [inbounds]
+    omega
+
+theorem avail_out_read (d : Layout) (m : Mem) (obj : Obj) (n : BitVec 32)
+    (hat : m[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size)
+    (align : (d.stream.offset + 32) % 8 = 0)
+    (value : decode 32 (readBytes obj.bytes (d.stream.offset + 32) 4) = some n) :
+    (load 32 (.mem d.stream.block (d.stream.offset + 32)) 8).run m =
+      .ok (Bits.ofBitVec n, m) := by
+  apply run_load hat live (by omega) (by omega) (by exact_mod_cast align)
+  convert value using 1
+  congr 1
+
+/-- The first block of the `BZ_OK` path jumps according to `avail_out`. -/
+theorem avail_out_branch (E : Env) (d : Layout) (m : Mem) (obj : Obj) (n : BitVec 32)
+    (hat : m[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size)
+    (align : (d.stream.offset + 32) % 8 = 0)
+    (value : decode 32 (readBytes obj.bytes (d.stream.offset + 32) 4) = some n) :
+    (step E (.bb45 d.arg)).run m =
+      .ok (.jump (if (0 : BitVec 32).ult n then .bb49 d.arg else .bb51 d.arg), m) := by
+  have hg : (gep d.arg [32]).run m =
+      .ok (.mem d.stream.block (d.stream.offset + 32), m) :=
+    avail_out_gep d m obj hat live fits
+  have hl : (load 32 (.mem d.stream.block (d.stream.offset + 32)) 8).run m =
+      .ok (Bits.ofBitVec n, m) := avail_out_read d m obj n hat live fits align value
+  simp only [step, bb45, run_bind, hg, hl, bits_simp, Bits.run_branch]
+  split <;> rfl
+
+/-- The `BZ_OK` branch with space remaining reaches `BZ_UNEXPECTED_EOF` after teardown. -/
+theorem eof_after_ok (E : Env)
+    (hend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (d : Layout) (a : Allocator) (s : AllocatorState) (obj : Obj) (n : BitVec 32)
+    (hat : s.memory[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size)
+    (align : (d.stream.offset + 32) % 8 = 0)
+    (value : decode 32 (readBytes obj.bytes (d.stream.offset + 32) 4) = some n)
+    (positive : n ≠ 0) (room : StackRoom E s.memory 0) (pre : ClosePre d a s)
+    (teardown : TeardownSpec E d a s) (fuel : Nat) :
+    (Step.run (step E) (fuel + 3) (.bb45 d.arg)).run s.memory =
+      .ok (Bits.ofBitVec (BitVec.ofInt 32 (-7)), (d.closedState a s).memory) := by
+  rw [show fuel + 3 = fuel + 2 + 1 by omega, run_step_succ]
+  rw [avail_out_branch E d s.memory obj n hat live fits align value]
+  have hp : (0 : BitVec 32).ult n = true := by
+    have hn : n.toNat ≠ 0 := by
+      intro he
+      apply positive
+      exact BitVec.eq_of_toNat_eq (by simpa using he)
+    simp [BitVec.ult]
+    omega
+  simp only [hp, ↓reduceIte]
+  exact eof_suffix E hend d a s room pre teardown fuel
+
+/-- The `BZ_OK` branch without space reaches `BZ_OUTBUFF_FULL` after teardown. -/
+theorem full_after_ok (E : Env)
+    (hend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (d : Layout) (a : Allocator) (s : AllocatorState) (obj : Obj)
+    (hat : s.memory[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size)
+    (align : (d.stream.offset + 32) % 8 = 0)
+    (value : decode 32 (readBytes obj.bytes (d.stream.offset + 32) 4) = some (0 : BitVec 32))
+    (room : StackRoom E s.memory 0) (pre : ClosePre d a s)
+    (teardown : TeardownSpec E d a s) (fuel : Nat) :
+    (Step.run (step E) (fuel + 3) (.bb45 d.arg)).run s.memory =
+      .ok (Bits.ofBitVec (BitVec.ofInt 32 (-8)), (d.closedState a s).memory) := by
+  rw [show fuel + 3 = fuel + 2 + 1 by omega, run_step_succ]
+  rw [avail_out_branch E d s.memory obj 0 hat live fits align value]
+  simp only [show (0 : BitVec 32).ult 0 = false from rfl]
+  exact full_suffix E hend d a s room pre teardown fuel
+
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

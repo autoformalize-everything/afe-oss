@@ -248,14 +248,17 @@ def modeVal : Stream.Compress.Mode → Nat
 
 /-- What the function needs of the input when there is some: `next_in` points at byte `io` of the
 live object `ib`, whose bytes from there on are those of `input` from `pos` on, all defined. The
-input shares no byte with the fields written in the EState or stream. It may share either
-backing object. It does not share the block's object. -/
-structure Input (m : Mem) (L : Lay) (input : ByteArray) (pos : Nat) : Prop where
+input may be in any object, that of the `EState`, the stream or the block included, if it shares no
+byte with what the loop writes before its last read: the written fields, and the block from
+`block[nblock]` to `block[nblockMAX - 1]` (`lim` is `nblockMAX`; a byte is read only while the block
+holds fewer bytes than that). -/
+structure Input (m : Mem) (L : Lay) (lim : Nat) (input : ByteArray) (pos : Nat) : Prop where
   next_ptr : readBytes L.oz.bytes L.zo 8 = encodePtr (.mem L.ib L.io)
   object : ∃ oi, m[L.ib]? = some oi ∧ oi.live = true ∧
     L.io + (input.size - pos) ≤ oi.bytes.size ∧
     ∀ j < input.size - pos, oi.bytes[L.io + j]! = .val (input[pos + j]!).toBitVec
-  ne_b : L.ib ≠ L.bk
+  apart_b : L.ib = L.bk → ∀ j < input.size - pos,
+    L.io + j < L.bo + L.n0 ∨ L.bo + lim ≤ L.io + j
   apart_s : L.ib = L.sb → ∀ j < input.size - pos,
     (L.io + j < L.so + 16 ∨ L.so + 20 ≤ L.io + j) ∧
     (L.io + j < L.so + 92 ∨ L.so + 100 ≤ L.io + j) ∧
@@ -299,7 +302,7 @@ structure Hyps (glob : String → Ptr) (m : Mem) (L : Lay) (s : Stream.Compress.
   lo_bytes : readBytes L.oz.bytes (L.zo + 12) 4 = encode 32 (BitVec.ofNat 32 T)
   hi_bytes : readBytes L.oz.bytes (L.zo + 16) 4 = encode 32 (BitVec.ofNat 32 (T / 2 ^ 32))
   /-- The input, if `avail_in` is not 0. -/
-  input : pos < input.size → Input m L input pos
+  input : pos < input.size → Input m L (nblockMax s.level) input pos
 
 theorem mode_beq (a : Stream.Compress.Mode) :
     (a == .running) = decide (a = .running) := by
@@ -336,7 +339,8 @@ def at_ (L : Lay) (s : Stream.Compress.State) (input : ByteArray) (pos T : Nat) 
     (input.size - i) (T + (i - pos))
 
 /-- The memory at the start is `cur`, when there is input. -/
-theorem cur_start (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos) :
+theorem cur_start (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) :
     cur m L (at_ L s input pos T s.rl pos) = m := by
   have hs := h.wf.s_size
   have hz := h.wf.z_size
@@ -368,47 +372,56 @@ theorem cur_start (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos)
   · rw [e2]; exact h.wf.z_obj
   · intros; rfl
 
-/-- The byte at `next_in`, and `next_in++`. -/
-theorem input_ops (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos) (j : Nat)
-    (hj : j < input.size - pos) (V : Vals) :
+/-- The input's object is there, live and of the same size, whatever the call has written, and
+while the block holds at most `nblockMAX` bytes the input's bytes are as they were. -/
+theorem input_object (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) (V : Vals) :
+    ∃ o' : Obj, (cur m L V)[L.ib]? = some o' ∧ o'.live = true ∧
+      L.io + (input.size - pos) ≤ o'.bytes.size ∧
+      (V.d.length ≤ nblockMax s.level → ∀ j < input.size - pos,
+        o'.bytes[L.io + j]! = .val (input[pos + j]!).toBitVec) := by
+  obtain ⟨oi, h1, h2, h3, h4⟩ := hi.object
+  by_cases es : L.ib = L.sb
+  · obtain rfl : oi = L.os := Option.some.inj (by rw [← h1, es, h.wf.s_obj])
+    refine ⟨{ L.os with bytes := esBytes L.os.bytes L.so V }, by rw [es]; exact cur_sb h.wf V,
+      h.wf.s_live, by simpa using h3, fun _ j hj => ?_⟩
+    obtain ⟨a1, a2, a3, a4, a5⟩ := hi.apart_s es j hj
+    exact (esBytes_get_same (by omega) a1 a2 a3 a4 a5).trans (h4 j hj)
+  by_cases eb : L.ib = L.bk
+  · obtain rfl : oi = L.ob := Option.some.inj (by rw [← h1, eb, h.wf.b_obj])
+    refine ⟨{ L.ob with bytes := blk L.ob.bytes L.bo L.n0 V.d }, by rw [eb]; exact cur_bk h.wf V,
+      h.wf.b_live, by simpa using h3, fun hd j hj => ?_⟩
+    have ha := hi.apart_b eb j hj
+    exact (blk_get_same (by omega) (by omega)).trans (h4 j hj)
+  by_cases ez : L.ib = L.zb
+  · obtain rfl : oi = L.oz := Option.some.inj (by rw [← h1, ez, h.wf.z_obj])
+    refine ⟨{ L.oz with bytes := zBytes L.oz.bytes L.zo V }, by rw [ez]; exact cur_zb h.wf V,
+      h.wf.z_live, by simpa using h3, fun _ j hj => ?_⟩
+    have ha := hi.apart ez
+    exact (get_z_same (by omega) (by omega)).trans (h4 j hj)
+  · exact ⟨oi, (cur_ne V es eb ez).trans h1, h2, h3, fun _ => h4⟩
+
+/-- The byte at `next_in`, while the block holds at most `nblockMAX` bytes. -/
+theorem input_load (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) (j : Nat) (hj : j < input.size - pos) (V : Vals)
+    (hd : V.d.length ≤ nblockMax s.level) :
     (load 8 (.mem L.ib ((L.io + j : Nat) : Int)) 1).run (cur m L V) =
-      .ok (Bits.ofBitVec (input[pos + j]!).toBitVec, cur m L V) ∧
+      .ok (Bits.ofBitVec (input[pos + j]!).toBitVec, cur m L V) := by
+  obtain ⟨o', g1, g2, g3, g4⟩ := input_object h hi V
+  apply run_load g1 g2 (by omega) (by norm_num; omega) (by omega)
+  rw [Int.toNat_natCast, add_pair_to_block.readBytes_eq _ _ _ (by norm_num; omega)]
+  simp only [show 8 / 8 = 1 from rfl, List.range_one, List.map_cons, List.map_nil, Nat.add_zero,
+    g4 hd j hj, decode, decodeNat]
+  simp
+
+/-- `next_in++`. -/
+theorem input_gep (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) (j : Nat) (hj : j < input.size - pos)
+    (V : Vals) :
     (gep (.mem L.ib ((L.io + j : Nat) : Int)) [1]).run (cur m L V) =
       .ok (.mem L.ib ((L.io + (j + 1) : Nat) : Int), cur m L V) := by
-  obtain ⟨oi, h1, h2, h3, h4⟩ := hi.object
-  -- The input's object, and its bytes, are as they were.
-  obtain ⟨o', g1, g2, g3, g4⟩ : ∃ o' : Obj, (cur m L V)[L.ib]? = some o' ∧ o'.live = true ∧
-      o'.bytes.size = oi.bytes.size ∧ o'.bytes[L.io + j]! = oi.bytes[L.io + j]! := by
-    by_cases es : L.ib = L.sb
-    · have eo : oi = L.os := by
-        have := h.wf.s_obj
-        rw [← es, h1] at this
-        exact Option.some.inj this
-      have hap := hi.apart_s es j hj
-      exact ⟨{ L.os with bytes := esBytes L.os.bytes L.so V }, by rw [es]; exact cur_sb h.wf V,
-        h.wf.s_live, by rw [eo]; simp, by
-          rw [eo] at h3 ⊢
-          exact esBytes_get_same (by omega) hap.1 hap.2.1 hap.2.2.1 hap.2.2.2.1
-            hap.2.2.2.2⟩
-    by_cases e : L.ib = L.zb
-    · have eo : oi = L.oz := by
-        have := h.wf.z_obj
-        rw [← e, h1] at this
-        exact Option.some.inj this
-      have hap := hi.apart e
-      exact ⟨{ L.oz with bytes := zBytes L.oz.bytes L.zo V }, by rw [e]; exact cur_zb h.wf V,
-        h.wf.z_live, by rw [eo]; simp, by
-          rw [eo] at h3 ⊢
-          exact get_z_same (by omega) (by omega)⟩
-    · exact ⟨oi, (cur_ne V es hi.ne_b e).trans h1, h2, rfl, rfl⟩
-  constructor
-  · apply run_load g1 g2 (by omega) (by norm_num; omega) (by omega)
-    rw [Int.toNat_natCast, add_pair_to_block.readBytes_eq _ _ _ (by norm_num; omega)]
-    simp only [show 8 / 8 = 1 from rfl, List.range_one, List.map_cons, List.map_nil, Nat.add_zero,
-      g4, h4 j hj, decode, decodeNat]
-    simp
-  · have := gep_field g1 g2 (o := L.io + j) 1 (by omega)
-    exact this
+  obtain ⟨o', g1, g2, g3, -⟩ := input_object h hi V
+  exact gep_field g1 g2 (o := L.io + j) 1 (by omega)
 
 /-- What the head reads, in `cur`. -/
 theorem headR_cur (h : Hyps E.glob m L s input pos T) (r : State) (i : Nat)
@@ -468,7 +481,8 @@ variable {head : Bits 8 → Label} {l18 l112 : Label}
 
 /-- One pass, from head to head: the byte `input[i]` goes into the Oracle's state. -/
 theorem iterate (K : Machine E m L (expectOf s) head l18 l112)
-    (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos) (hs : StackRoom E m 0)
+    (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) (hs : StackRoom E m 0)
     (hc : add_pair_to_block.Spec E (E.call "add_pair_to_block")) (r : State) (i : Nat)
     (hpi : pos ≤ i) (hlt : i < stopOf s input pos) (hg : Good L r)
     (hr : r.block.size < nblockMax s.level) (x : BitVec 8) :
@@ -478,10 +492,12 @@ theorem iterate (K : Machine E m L (expectOf s) head l18 l112)
   obtain ⟨hA, hX⟩ := (lt_stop i hpi).mp hlt
   obtain ⟨k1, hk1, r1⟩ := K.go _ _ _ _ _ x (headR_cur h r i hpi (by omega)) hr hA hX
   obtain ⟨_, _, _, _, _, _, _, _, _, _, B⟩ := K.body
-  have hin := input_ops h hi (i - pos) (by omega)
+  have hin := input_load h hi (i - pos) (by omega) (at_ L s input pos T r i)
+    (by simp only [at_, vals, Bzip2.Proofs.Rle.Split.length_data]; omega)
   rw [show pos + (i - pos) = i by omega] at hin
   obtain ⟨k2, hk2, r2⟩ := pass (a := aieOf (expectOf s) (i - pos)) (T := T + (i - pos)) B h.wf
-    h.room hg hr hs hc (show 1 ≤ input.size - i by omega) input[i]! _ (hin _).1 fun V => (hin V).2
+    h.room hg hr hs hc (show 1 ≤ input.size - i by omega) input[i]! _ hin fun V =>
+      input_gep h hi (i - pos) (by omega) V
   refine ⟨k1 + k2 + 1, by omega, (r1.trans r2).trans ?_⟩
   have r3 := K.back (vals (aieOf (expectOf s) (i - pos)) (addCharToBlock r input[i]!)
     (.mem L.ib ((L.io + (i - pos + 1) : Nat) : Int)) (input.size - i - 1) (T + (i - pos) + 1))
@@ -529,7 +545,8 @@ theorem stop_cond (r : State) (i : Nat) (hpi : pos ≤ i)
 /-- **The loop**, once it has taken a byte (`progress_in` is `True`), is the loop of the Oracle's
 `copyInput`, by induction on the bytes left. -/
 theorem loop_from (K : Machine E m L (expectOf s) head l18 l112)
-    (h : Hyps E.glob m L s input pos T) (hi : Input m L input pos) (hs : StackRoom E m 0)
+    (h : Hyps E.glob m L s input pos T)
+    (hi : Input m L (nblockMax s.level) input pos) (hs : StackRoom E m 0)
     (hc : add_pair_to_block.Spec E (E.call "add_pair_to_block")) :
     ∀ d (r : State) (i : Nat), stopOf s input pos - i = d → pos ≤ i → i ≤ stopOf s input pos →
       Good L r → r.block.size < 2 ^ 31 →
@@ -598,9 +615,9 @@ theorem stop_le : stopOf s input pos ≤ input.size := by
   unfold stopOf
   split <;> omega
 
-/-- **`copy_input_until_stop` refines the Oracle's `copyInput`** (recorded L2). In any `Env` where
-the call of `add_pair_to_block` meets its `Spec`, for a memory `m` that holds the Oracle's stream state
-`s`, the input `input` from `pos` on and `total_in = T` (`Hyps`), the lifted function returns
+/-- **`copy_input_until_stop` refines the Oracle's `copyInput`** (L3). In any `Env` where the
+call of `add_pair_to_block` meets its `Spec`, for a memory `m` that holds the Oracle's stream
+state `s`, the input `input` from `pos` on and `total_in = T` (`Hyps`), the lifted function returns
 without undefined behaviour, within `12 * avail_in + 5` blocks: it returns `True` if
 `s.copyInput input pos` takes at least one byte and `False` otherwise, and leaves exactly
 `after`: the state `copyInput` returns, with the stream moved on by the bytes it takes. -/

@@ -13,7 +13,8 @@ is in the same object as the `bz_stream` (a caller's struct that holds both). `t
   be met.
 * The `#guard`s run the lifted code, with the lifted `add_pair_to_block` as its callee, and compare
   the result with the theorem's: all three bytes in the running mode; two of them in the finishing
-  mode with `avail_in_expect = 2`; none without input, `next_in` then being null.
+  mode with `avail_in_expect = 2`; none without input, `next_in` then being null; and all three
+  again with the input in the block's own object (`input_in_block`).
 
 Everything runs with `E.stack = 0`: the stack bound of 0 bytes is reached with nothing to spare.
 -/
@@ -102,11 +103,11 @@ theorem table_ok (M : Mem) (h : M[0]? = some table) :
 
 /-- The input: the three bytes from byte 80 of the stream's object. -/
 theorem input_ok (mode : Stream.Compress.Mode) (e : Nat) :
-    Input (mem mode e) (lay mode e) input 0 where
+    Input (mem mode e) (lay mode e) (nblockMax 1) input 0 where
   next_ptr := (by decide : readBytes oz.bytes 0 8 = encodePtr (.mem 3 80))
   object := ⟨oz, rfl, rfl, (by decide : 80 + (input.size - 0) ≤ oz.bytes.size),
     (by decide : ∀ j < input.size - 0, oz.bytes[80 + j]! = .val (input[0 + j]!).toBitVec)⟩
-  ne_b := (by decide : 3 ≠ 2)
+  apart_b := fun e => False.elim ((by decide : 3 ≠ 2) e)
   apart_s := fun e => False.elim ((by decide : 3 ≠ 1) e)
   apart := fun _ => Or.inr (by decide : 0 + 20 ≤ 80)
 
@@ -129,7 +130,8 @@ theorem hyps_of (mode : Stream.Compress.Mode) (e : Nat)
     { s_obj := rfl, s_live := rfl, s_writable := rfl, s_align := rfl
       s_size := by simp only [lay, h2]; decide
       strm_ptr := h0
-      z_obj := rfl, z_live := rfl, z_writable := rfl, z_align := rfl, z_size := (by decide : 0 + 20 ≤ oz.bytes.size)
+      z_obj := rfl, z_live := rfl, z_writable := rfl, z_align := rfl
+      z_size := (by decide : 0 + 20 ≤ oz.bytes.size)
       block_ptr := h1
       b_obj := rfl, b_live := rfl, b_writable := rfl
       b_ne := (by decide : 2 ≠ 1), zs_ne := (by decide : 3 ≠ 1)
@@ -207,6 +209,42 @@ def expected (mode : Stream.Compress.Mode) (e : Nat) : Bits 8 × Mem :=
 def noInput : Mem := (mem .running 0).set! 3 { oz with bytes := Array.replicate 80 (.val 0) }
 
 #guard (lifted env 5 (.mem 1 0)).run noInput == .ok (Bits.ofBitVec 0, noInput)
+
+/-! ## Input in the block's own object
+
+The block is at byte 3 of object 2, and `BCC` at bytes 0 to 2, just before it. -/
+
+/-- The block's object with the input before the block. -/
+def obIn : Obj :=
+  { bytes := #[.val 66, .val 67, .val 67] ++ Array.replicate 99985 .undef, kind := .heap }
+
+def osIn : Obj :=
+  { os .running 0 with bytes := writeBytes (os .running 0).bytes 64 (encodePtr (.mem 2 3)) }
+
+def ozIn : Obj := { oz with bytes := writeBytes oz.bytes 0 (encodePtr (.mem 2 0)) }
+
+def memIn : Mem := #[table, osIn, obIn, ozIn]
+
+def layIn : Lay :=
+  { sb := 1, so := 0, os := osIn, bk := 2, bo := 3, ob := obIn, zb := 3, zo := 0, oz := ozIn,
+    ib := 2, io := 0, n0 := 0 }
+
+/-- `Input` allows it: no byte of the input is in `block[nblock .. nblockMAX - 1]`. -/
+theorem input_in_block : Input memIn layIn (nblockMax 1) input 0 where
+  next_ptr := (by decide : readBytes ozIn.bytes 0 8 = encodePtr (.mem 2 0))
+  object := ⟨obIn, rfl, rfl, by simp [obIn, layIn, input, ByteArray.size], fun j hj => by
+    have hj' : j < 3 := hj
+    interval_cases j <;> simp [obIn, layIn, input] <;> rfl⟩
+  apart_b := fun _ j hj => Or.inl (by
+    have hj' : j < 3 := hj
+    simp only [layIn]
+    omega)
+  apart_s := fun e => False.elim ((by decide : 2 ≠ 1) e)
+  apart := fun e => False.elim ((by decide : 2 ≠ 3) e)
+
+#guard (lifted env 41 (.mem 1 0)).run memIn ==
+  let (n, s') := (S .running 0).copyInput input 0
+  .ok (Bits.ofBitVec 1, after memIn layIn 3 (2 ^ 32 - 1) s' n)
 
 /-- What `copy_input_until_stop_stack` says of any run, given that the callee fits. -/
 theorem no_stop (hc : env.CallsFit [("add_pair_to_block", 0)]) (args : List Val) (fuel : Nat) :

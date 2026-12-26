@@ -79,6 +79,15 @@ is collected in an `Array`; the loop carries the length of what is left of the c
 that cutting a call's `used` to its input costs nothing, and the length of each payload is counted
 once.
 
+## Sums
+
+`readImage` and `decompress` add up one number for each row or payload, and an image within
+libpng's default limits can have more than a million rows. Lean core's `List.sum` is a `foldr`
+that takes a stack frame for each element, which overflows the stack on such a list, so both are
+compiled with `sumTR`, which runs in constant stack, in its place (the `@[csimp]` lemma
+`sum_eq_sumTR`). What they compute, and what is proved about them, is still stated with
+`List.sum`.
+
 ## `decompress`
 
 The standard's reading is one call on the concatenated payloads with room for one byte more than
@@ -397,6 +406,18 @@ decreasing_by
     · apply Prod.Lex.right
       apply Prod.Lex.left
       omega
+
+/-- The sum of a list, its elements added from the last to the first as `List.sum` adds them, in
+constant stack. -/
+def sumTR.{u} {α : Type u} [Add α] [Zero α] (l : List α) : α :=
+  l.reverse.foldl (fun s x => x + s) 0
+
+/-- `List.sum` is `sumTR`: the definitions below are compiled with `sumTR` in its place. -/
+@[csimp]
+theorem sum_eq_sumTR.{u} : @List.sum.{u} = @sumTR.{u} := by
+  funext α _ _ l
+  rw [sumTR, List.foldl_reverse]
+  rfl
 
 /-- libpng's progressive reading of the IDAT payloads `idat` (`png_process_IDAT_data`,
 `pngpread.c:496-606`) with the whole datastream given in one call: the bytes of the rows, in order,

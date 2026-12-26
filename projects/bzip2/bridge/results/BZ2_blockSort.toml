@@ -1,11 +1,40 @@
 function = "BZ2_blockSort"
 level = "L0"
 stack = 4704
-theorems = ["Bzip2.Bridge.Fn.BZ2_blockSort.BZ2_blockSort_stack"]
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_blockSort.BZ2_blockSort_stack",
+  "Bzip2.Bridge.Fn.BZ2_blockSort.main_path",
+  "Bzip2.Bridge.Fn.BZ2_blockSort.main_path_oracle",
+]
 oracle = ""
 preconditions = [
-  "The stack theorem assumes StackRoom E m 4704 and E.CallsFit for fallbackSort (2912 bytes), mainSort (4688 bytes), fprintf (0 bytes), and BZ2_bz__AssertH__fail (0 bytes). It holds for every argument list, memory, and fuel, including runs that stop with undefined behaviour.",
+  "BZ2_blockSort_stack assumes StackRoom E m 4704 and E.CallsFit for fallbackSort (2912 bytes), mainSort (4688 bytes), fprintf (0 bytes), and BZ2_bz__AssertH__fail (0 bytes). It holds for every argument list, memory, and fuel, including runs that stop with undefined behaviour.",
+  "main_path and main_path_oracle are about one path of the function, not the whole: they assume that the Oracle's sort? w wf returns an order (MainSort.sort? w wf = some p), that is, that the main sort's budget lasts, and 10000 <= nblock. A caller cannot know the first, so these are not an L1 statement of the function.",
+  "main_path, main_path_oracle: mainSort.Spec E (E.call \"mainSort\") is the only assumption about a callee, and StackRoom E m 4704.",
+  "main_path, main_path_oracle, MainPre (fn/BZ2_blockSort/MainPath.lean): s is the start of a live, writable object of at least 660 bytes; s->ptr, s->block and s->ftab are the starts of three other live, writable objects, all four different, of at least 4 * nblock, 4 * (nblock + 34) and 4 * 65537 bytes (bzlib.c:177-179, 198-201); s->nblock = w.size with 10000 <= w.size <= 900000; the first nblock bytes of s->block are the block w; s->workFactor is a natural number below 2^31; s->verbosity < 3, so blocksort.c:1069-1074 prints nothing.",
+  "main_path, main_path_oracle, MainPre.incs: the global incs (blocksort.c:480-482) is a live object other than those of s->ptr, s->block and s->ftab and holds the 14 gaps, as mainSort.Call assumes.",
 ]
 uses = []
-blocked = "L1 is missing a proof that the final search finds ptr[i] = 0 (blocksort.c:1083-1088), along with a composed run proof for the entry loads, sort calls, and search loop. Search.lean proves the head, found and nonzero skip transitions, composes them into search_reaches_zero from the loop head to the first zero word, and shows that a non-sentinel origPtr makes the final two blocks return. mainSort's Spec supplies the Oracle's order after a successful budget, but fallbackSort's L1 Spec only says that fmap words are defined and below nblock; it does not establish that zero occurs. This affects both the short-block branch and the spent-budget branch. A strengthened fallbackSort postcondition needs a zero witness, which its current fallbackQSort3.Spec does not preserve. No missing toolchain feature is known."
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:1031-1089: 16 blocks, bridge/fn/BZ2_blockSort/Lifted.lean. Stack.lean proves the exact 16 + 4688 = 4704 byte stack bound for every input: the local i at blocksort.c:1042 reserves 16 bytes and mainSort at blocksort.c:1068 uses up to 4688. Search.lean proves search_head_step, search_found_step and search_skip_step for the lifted search at blocksort.c:1084-1086, and search_reaches_zero composes those steps through the first zero word. It also proves search_tail_returns: from bb87 with a live s whose origPtr decodes to a non-sentinel value, the next two lifted blocks return without invoking the assertion handler. These are local proofs; they do not prove safe return or termination of the whole function."
+blocked = """
+L1 needs a stronger fallbackQSort3.Spec, in a directory this task may not change. BZ2_blockSort asserts that some ptr[i] is 0 (blocksort.c:1083-1088, AssertH 1003). Below 10000 bytes (blocksort.c:1044-1045) and after a spent budget (blocksort.c:1075-1080) ptr is what fallbackSort leaves, and fallbackSort.Spec can only say that fmap still holds a 0 if fallbackQSort3.Spec (fn/fallbackQSort3/Spec.lean:31-39) says that a call keeps the words of the bucket. It says only that they stay below N (Win).
+
+The goal that fails: from fallbackQSort3.Spec E call, a call on a bucket with a word 0 leaves a word 0. zero_not_kept (fn/BZ2_blockSort/Gap.lean) proves that it does not follow: a callee can meet that Spec and turn the bucket 0, 1 into 1, 1. The #guard at the end of the file runs the lifted BZ2_blockSort and fallbackSort on a block of two equal bytes with such a callee: the run ends in BZ2_bz__AssertH__fail.
+
+What is needed: for L1, that the new words of the bucket are a permutation of the old ones; for L2, that they are the Oracle's quickSort's, because on a block with equal rotations s->origPtr depends on their order. fallbackQSort3's proof rests in turn on fallbackSimpleSort.Spec (fn/fallbackSimpleSort/Spec.lean:27-32), which is as weak and also outside this task. Then fallbackSort.Spec can be strengthened and the two fallback paths proved with run_search. No toolchain feature is missing.
+"""
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:1031-1089: 16 blocks, bridge/fn/BZ2_blockSort/Lifted.lean.
+
+- Stack.lean: BZ2_blockSort_stack, the bound 16 + 4688 = 4704 bytes for every input. The 16 bytes are the local budget (blocksort.c:1040), whose address goes to mainSort (blocksort.c:1068).
+- Search.lean: the steps of the search (blocksort.c:1084-1086), and search_reaches_zero from the loop head to the first zero word.
+- MainPath.lean: main_path. When the main sort's budget lasts, the function returns without undefined behaviour or a failed assertion; ptr[0 .. nblock-1] is the Oracle's order p, s->origPtr is the first row of 0 in p, no other byte of s changes, the block is as it was, and so is every object but s, ptr, block and ftab. run_entry, run_main and run_search are its parts. run_search (blocksort.c:1083-1088) assumes only a zero word in ptr, so the two fallback paths can use it.
+- MainOracle.lean: main_path_oracle. On that path block[(ptr[i] + nblock - 1) % nblock] is the last column of ExactBwt.bwt w wf, s->origPtr is a valid origPtr of the Spec (IsOrigPtr), and it is the Oracle's pointer when the block repeats a shorter one (rootSize w != w.size).
+- Gap.lean: zero_not_kept and the run described under blocked. It is about the callee's Spec and is not listed in theorems.
+
+Missing for L2 besides the above: on a block with rootSize w = w.size the Oracle returns Bwt.bwt's pointer, and that it is the same row needs that the rotations of such a block are distinct. No theorem of proofs/ says so (Bzip2.Proofs.Bwt.Forward.rootSize_spec says that rootSize is the length of a root, not of the shortest).
+
+Follow-ups, outside this task's files:
+(1) fallbackSimpleSort and fallbackQSort3 at L2, or at least with a permutation in their Specs, before this task and fallbackSort's L2.
+(2) proofs/Bzip2/Proofs/Bwt: rootSize block = block.size implies that the rotations of block are distinct.
+(3) Shared library: run_add_ofNat32 and sext_ofNat32 (MainPath.lean), next to fallbackSort's run_sub_ofNat32 and run_mul_ofNat32.
+"""

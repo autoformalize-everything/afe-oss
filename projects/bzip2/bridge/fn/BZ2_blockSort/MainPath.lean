@@ -5,7 +5,7 @@ import fn.fallbackSort.Loop
 import fn.BZ2_bz__AssertH__fail.Proof
 
 /-!
-# `BZ2_blockSort` when the main sort finishes (`blocksort.c:1048-1088`)
+# `BZ2_blockSort` when the main sort finishes (`blocksort.c:1046-1088`)
 
 For a block of 10000 bytes or more on which the Oracle's `sort? w wf` returns an order `p`,
 `mainSort` does not give up, `fallbackSort` is not called, and the function returns with
@@ -154,7 +154,7 @@ section
 variable {E : Env} {m : Mem} {sb pb bb fb : Nat} {s op ob oh : Obj} {w : ByteArray} {wf : Nat}
   {verb : BitVec 32}
 
-/-- The local `budget` (`blocksort.c:1041`) holding the bytes `B`. -/
+/-- The local `budget` (`blocksort.c:1040`) holding the bytes `B`. -/
 def budObj (E : Env) (m : Mem) (B : Array Byte) : Obj :=
   { bytes := B, kind := .stack, addr := some (E.stackPlace m 4) }
 

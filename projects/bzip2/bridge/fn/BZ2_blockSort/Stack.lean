@@ -2,7 +2,8 @@ import fn.BZ2_blockSort.Lifted
 import Bzip2.Bridge.Proofs.Stack
 
 /-!
-Stack bound for `BZ2_blockSort` (`blocksort.c:1031-1089`). Its local `i` uses
+Stack bound for `BZ2_blockSort` (`blocksort.c:1031-1089`). Its local `budget`
+(`blocksort.c:1040`, `%i` in the IR) uses
 `Mem.reserve 4 = 16` bytes; `mainSort` can use 4688 bytes during a call.
 -/
 

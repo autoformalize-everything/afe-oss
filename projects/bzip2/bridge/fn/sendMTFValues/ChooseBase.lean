@@ -1,4 +1,4 @@
-import fn.sendMTFValues.State
+import fn.sendMTFValues.StateFrame
 
 /-!
 # `sendMTFValues`, choosing the tables: runs, operations and the arrays of the section

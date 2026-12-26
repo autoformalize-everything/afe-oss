@@ -24,9 +24,9 @@ of their own, so that each can be specified and proved about alone, and shows wi
 
 Choices:
 
-* The oracle checks the budget after every insertion and gives up at once if it is negative,
-  where C checks it after every third insertion of a pass (`blocksort.c:552`). Either gives up
-  once the budget is negative, as the budget only goes down; the loops here are the oracle's. The
+* The oracle counts the insertions of a pass by the place `i`, where C writes the three of a group
+  out (`blocksort.c:510-550`): the insertion at `i` is the third of its group if `i - (lo + h)`
+  leaves 2 when divided by 3, and the budget is checked after those only (`blocksort.c:552`). The
   oracle's `hp` is one more than C's after `hp--` (`blocksort.c:502`), so the loop over the gaps
   ends at `hp == 0`.
 * The loops' states are tuples, laid out as the `do` notation lays them out, and a `return`
@@ -78,12 +78,13 @@ def shiftLoop (block : ByteArray) (quadrant : Array Nat) (n lo h d v : Nat) (s :
   forIn (m := Id) Lean.Loop.mk s (shiftStep block quadrant n lo h d v)
 
 /-- The insertion of the entry at `i` with the gap `h` (`blocksort.c:510-522`): the loop moves up
-the entries greater than it, it is put where the loop ends (`blocksort.c:521`), and the loop over
-the places is left with the result if the budget is negative. -/
+the entries greater than it, it is put where the loop ends (`blocksort.c:521`), and, if it is the
+third of its group and the budget is negative, the loop over the places is left with the result
+(`blocksort.c:552`). -/
 def insertStep (block : ByteArray) (quadrant : Array Nat) (n lo h d i : Nat) (s : InsertState) :
     Id (ForInStep InsertState) :=
   let r := shiftLoop block quadrant n lo h d s.2.1[i]! (s.2.1, s.2.2, i)
-  if r.2.1 < 0 then
+  if ((i - (lo + h)) % 3 == 2 && decide (r.2.1 < 0)) = true then
     pure (ForInStep.done
       (some (r.1.set! r.2.2 s.2.1[i]!, r.2.1), r.1.set! r.2.2 s.2.1[i]!, r.2.1))
   else pure (ForInStep.yield (none, r.1.set! r.2.2 s.2.1[i]!, r.2.1))

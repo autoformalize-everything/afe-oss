@@ -406,8 +406,9 @@ private theorem iterations_run :
 entry, the run reaches `compress.c:455` within a number of blocks that does not depend on the
 call, changes only `selector`, `len`, `rfreq`, `len_pack`, `cost` and `fave`, and leaves in `len`
 and `selector` the tables' lengths and the selectors of the Oracle's `choose`. -/
-theorem choose_sect : ChooseSect E := by
-  refine ⟨200000000, fun c st m h => ?_⟩
+theorem choose_sectK :
+    SectK E 200000000 (AtCut E) fillCut chosenCut chooseWrites (AtChosen E) := by
+  intro c st m h
   have H := h.hyps
   have hg := nGroups_bounds c
   have ha := alpha_bounds H.toInputs
@@ -434,6 +435,9 @@ theorem choose_sect : ChooseSect E := by
     change i < (after c numIters).2.size
     rw [← t.2, sizes.2]
     exact hi
+
+/-- `choose_sectK` as `State.lean` states the first section, `ChooseSect`. -/
+theorem choose_sect : ChooseSect E := (choose_sectK E hmk).sect
 
 end
 

@@ -80,9 +80,9 @@ theorem codes_count_asserts (E : Env) (c : Call) (st : Nat) (m : Mem)
 
 /-- **The second section** (`compress.c:455-492`): `CodeSect`, for every `E` whose
 `BZ2_hbAssignCodes` meets its `Spec`. -/
-theorem codes_sect (E : Env) (hE : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssignCodes")) :
-    CodeSect E := by
-  refine ⟨262502, fun c st m h => ?_⟩
+theorem codes_sectK (E : Env) (hE : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssignCodes")) :
+    SectK E 262502 (AtChosen E) chosenCut codedCut codeWrites (AtCoded E) := by
+  intro c st m h
   obtain ⟨hcut, hch⟩ := h
   have r0 := codes_count_asserts E c st m ⟨hcut, hch⟩
   obtain ⟨k1, hk1, m1, r1, u1, w1⟩ := codes_mtf E c st m hcut hch
@@ -103,6 +103,11 @@ theorem codes_sect (E : Env) (hE : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssig
   intro i hi
   rw [u2.byte hsb (by omega)]
   exact w1 i hi
+
+/-- `codes_sectK` as `State.lean` states the second section, `CodeSect`. -/
+theorem codes_sect (E : Env) (hE : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssignCodes")) :
+    CodeSect E :=
+  (codes_sectK E hE).sect
 
 /-- **The move-to-front against the Oracle's writer.** `Compress.Stream.writeSelectors` appends the
 two counts (`compress.c:519-520`) and then, for each selector, the unary code

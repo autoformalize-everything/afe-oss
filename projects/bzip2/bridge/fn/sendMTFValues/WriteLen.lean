@@ -25,7 +25,7 @@ theorem lenOf_bounds {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c s
     (ht : t < c.nGroups) (hv : v < c.alpha) : 1 ≤ lenOf c t v ∧ lenOf c t v ≤ 17 :=
   (assert_bounds h.1.hyps.toInputs).2.2.2.1 t ht v hv
 
-theorem alpha_bounds {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
+theorem start_alpha_bounds {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
     2 ≤ c.alpha ∧ c.alpha ≤ 258 := by
   have := h.1.hyps.nInUse_le
   unfold Call.alpha
@@ -34,7 +34,7 @@ theorem alpha_bounds {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c s
 /-- The Oracle's lists of lengths are `lensOf`, table by table. -/
 theorem tables_lens {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
     c.tables.len.toList.map Array.toList = (List.range' 0 c.nGroups).map (lensOf c) := by
-  obtain ⟨h2, h258⟩ := alpha_bounds h
+  obtain ⟨h2, h258⟩ := start_alpha_bounds h
   obtain ⟨hsz, hone⟩ := Bzip2.Proofs.Huffman.Tables.choose_lengths c.mtfv c.alpha h2 h258
   have hg : c.tables.nGroups = c.nGroups := (sizes_of_hyps h.1.hyps).1
   change c.tables.len.size = c.tables.nGroups at hsz
@@ -128,7 +128,7 @@ private theorem loadLen {bits : List Bool} {last : Option Nat} {m : Mem}
     (load 8 (.mem c.sb (c.so + 37708 + 258 * t + v : Nat)) 1).run m =
       .ok (Bits.ofBitVec (BitVec.ofNat 8 (lenOf c t v)), m) := by
   have hg := nGroups_bounds c
-  have ha := alpha_bounds h
+  have ha := start_alpha_bounds h
   refine ⟨gepn o.s_obj _ _ _ (by push_cast; rfl) (by omega) (by omega),
     gepn o.s_obj _ _ _ (by push_cast; ring) (by omega) (by omega),
     gepn o.s_obj _ _ _ (by push_cast; rfl) (by omega) (by omega),
@@ -145,7 +145,7 @@ private theorem loopUp (t v : Nat) (ht : t < c.nGroups) (hv : v < c.alpha) :
         ∃ last', Out c m1 (bits ++ ups k) last' m' := by
   have hl := lenOf_bounds h ht hv
   have hg := nGroups_bounds c
-  have ha := alpha_bounds h
+  have ha := start_alpha_bounds h
   intro k
   induction k with
   | zero =>
@@ -199,7 +199,7 @@ private theorem loopDown (t v : Nat) (ht : t < c.nGroups) (hv : v < c.alpha) :
         ∃ last', Out c m1 (bits ++ (downs k ++ [false])) last' m' := by
   have hl := lenOf_bounds h ht hv
   have hg := nGroups_bounds c
-  have ha := alpha_bounds h
+  have ha := start_alpha_bounds h
   intro k
   induction k with
   | zero =>
@@ -264,7 +264,7 @@ private theorem loopV (t : Nat) (ht : t < c.nGroups) :
       Goes E (80 * n + 2) (headV c nB t v curr) m (headT c nB (t + 1)) fun m' =>
         ∃ last', Out c m1 (bits ++ lensBits curr ((List.range' v n).map (lenOf c t))) last' m' := by
   have hg := nGroups_bounds c
-  have ha := alpha_bounds h
+  have ha := start_alpha_bounds h
   intro n
   induction n with
   | zero =>
@@ -326,7 +326,7 @@ private theorem loopT :
         (.bb2368 (S c) (V c) (G c) (N c) (Bits.ofBitVec nB)) fun m' =>
         ∃ last', Out c m1 (bits ++ tablesBits ((List.range' t n).map (lensOf c))) last' m' := by
   have hg := nGroups_bounds c
-  have ha := alpha_bounds h
+  have ha := start_alpha_bounds h
   intro n
   induction n with
   | zero =>

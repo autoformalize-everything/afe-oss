@@ -34,6 +34,11 @@ namespace Bzip2.Bridge.Fn.fallbackQSort3
 open Bzip2.Bridge
 open fallbackSimpleSort (fm Win Out Hyps)
 
+/-- Enough blocks of fuel for every bucket `fallbackQSort3_run` covers (`hiSt < 2 ^ 30`): the
+loop runs at most `8 * phi + 2` blocks (`loop`), and `phi` starts at `s * s + 1` for the
+`s = hiSt - loSt + 1 ≤ 2 ^ 30` words of the bucket. -/
+def fuelBound : Nat := 8 * (2 ^ 30 * 2 ^ 30 + 1) + 3
+
 /-- **`fallbackQSort3` returns**, and what it leaves. -/
 theorem fallbackQSort3_run (E : Env)
     (hspec : fallbackSimpleSort.Spec E (E.call "fallbackSimpleSort"))
@@ -42,7 +47,8 @@ theorem fallbackQSort3_run (E : Env)
     (he : ∀ x < N, ∀ c : BitVec 32, readBytes oe.bytes (4 * x) 4 = encode 32 c → c.toNat < 2 ^ 31)
     (h0 : 0 ≤ loSt) (hlo : loSt ≤ hiSt + 1) (h30 : hiSt < 2 ^ 30)
     (hw : Win of.bytes loSt hiSt N) :
-    ∃ k L H bs', bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+    ∃ k L H bs', k ≤ fuelBound ∧ bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧
+      Out of.bytes bs' loSt hiSt ∧
       ∀ fuel, (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 loSt)
         (BitVec.ofInt 32 hiSt)).run m = .ok ((), killStack m.size (fm (stk E m L H) bf of bs')) := by
   have hI : Inv loSt hiSt (upd (fun _ => none) 0 (BitVec.ofInt 32 loSt).toNat)
@@ -55,9 +61,16 @@ theorem fallbackQSort3_run (E : Env)
       fun i hi => by obtain rfl : i = 0 := by omega
                      simp [sz]⟩
   have hout : Out of.bytes of.bytes loSt hiSt := ⟨rfl, fun _ _ => rfl⟩
-  obtain ⟨k, L, H, bs', r1, r2, r3, hrun⟩ :=
+  obtain ⟨k, L, H, bs', r1, r2, r3, hk, hrun⟩ :=
     loop h he hspec hs loSt h0 h30 _ 1 _ _ _ of.bytes 0 rfl hI rfl hw hout
-  refine ⟨k + 1, L, H, bs', r1, r2, r3, fun fuel => ?_⟩
+  have hkb : k + 1 ≤ fuelBound := by
+    have hp : phi (fun _ => (loSt, hiSt)) 1 =
+        (sz (loSt, hiSt)).toNat * (sz (loSt, hiSt)).toNat + 1 := by simp [phi]
+    have hsz : (sz (loSt, hiSt)).toNat ≤ 2 ^ 30 := by simp only [sz]; omega
+    have := Nat.mul_le_mul hsz hsz
+    unfold fuelBound
+    omega
+  refine ⟨k + 1, L, H, bs', hkb, r1, r2, r3, fun fuel => ?_⟩
   apply run_frame
   rw [show fuel + (k + 1) = fuel + k + 1 by omega, run_step_succ, step,
     run_bb E m _ _ (BitVec.ofInt 32 loSt) (BitVec.ofInt 32 hiSt) hs]
@@ -77,7 +90,7 @@ theorem fallbackQSort3_safe (E : Env)
     (hw : Win of.bytes loSt hiSt N) :
     ∃ k, ∀ fuel, ∃ r m', (lifted E (fuel + k) (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 loSt)
         (BitVec.ofInt 32 hiSt)).run m = .ok (r, m') := by
-  obtain ⟨k, L, H, bs', -, -, -, hrun⟩ :=
+  obtain ⟨k, L, H, bs', -, -, -, -, hrun⟩ :=
     fallbackQSort3_run E hspec m hs bf be of oe loSt hiSt N h he h0 hlo h30 hw
   exact ⟨k, fun fuel => ⟨(), _, hrun fuel⟩⟩
 

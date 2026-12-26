@@ -52,6 +52,47 @@ theorem mu_push2 (S : Nat → Int × Int) (k : Nat) (x y : Int × Int) :
     rw [if_neg (by omega), if_neg (by omega)])]
   simp [push2]
 
+/-- The potential that bounds the number of blocks the outer loop runs: the sum of
+`size ^ 2 + 1` over the stack. A pop of a small range takes a term of at least `1` away; a
+partition of a range of `s ≥ 11` words, which runs at most `10 * s + 26` blocks, replaces
+`s ^ 2 + 1` by `a ^ 2 + b ^ 2 + 2` with `a + b < s`. -/
+def phi (S : Nat → Int × Int) : Nat → Nat
+  | 0 => 0
+  | n + 1 => phi S n + ((sz (S n)).toNat * (sz (S n)).toNat + 1)
+
+theorem phi_congr (S S' : Nat → Int × Int) : ∀ n, (∀ i < n, S i = S' i) → phi S n = phi S' n
+  | 0, _ => rfl
+  | n + 1, h => by
+    simp only [phi]
+    rw [phi_congr S S' n (fun i hi => h i (by omega)), h n (by omega)]
+
+theorem phi_push2 (S : Nat → Int × Int) (k : Nat) (x y : Int × Int) :
+    phi (push2 S k x y) (k + 2) = phi S k + ((sz x).toNat * (sz x).toNat + 1) +
+      ((sz y).toNat * (sz y).toNat + 1) := by
+  simp only [phi]
+  rw [phi_congr (push2 S k x y) S k (fun i hi => by
+    show (if i = k then x else if i = k + 1 then y else S i) = S i
+    rw [if_neg (by omega), if_neg (by omega)])]
+  simp [push2]
+
+/-- The block count of a partitioned range and the two pushes, against the potential. -/
+theorem push_bound (s a b k2 j3 kI P : Nat) (h11 : 11 ≤ s) (hab : a + b + 1 ≤ s)
+    (hk2 : k2 ≤ 6 * s + 12) (hj : j3 ≤ 4 * s + 8)
+    (hkI : kI ≤ 8 * (P + (a * a + 1) + (b * b + 1)) + 2) :
+    6 + k2 + j3 + kI ≤ 8 * (P + (s * s + 1)) + 2 := by
+  have h1 : (a + b) * (a + b) ≤ (s - 1) * (s - 1) := Nat.mul_le_mul (by omega) (by omega)
+  have h2 : a * a + b * b ≤ (a + b) * (a + b) := by nlinarith
+  have h3 : (s - 1) * (s - 1) + 2 * s = s * s + 1 := by
+    obtain ⟨t, rfl⟩ : ∃ t, s = t + 1 := ⟨s - 1, by omega⟩
+    simp only [Nat.add_sub_cancel]; ring
+  omega
+
+/-- The block count of a partitioned range that was all equal to the pivot (`continue`). -/
+theorem cont_bound (s k2 kI P : Nat) (h11 : 11 ≤ s) (hk2 : k2 ≤ 6 * s + 12)
+    (hkI : kI ≤ 8 * P + 2) : 6 + k2 + 1 + kI ≤ 8 * (P + (s * s + 1)) + 2 := by
+  have : 11 * s ≤ s * s := Nat.mul_le_mul_right s h11
+  omega
+
 theorem pow_add_lt (A B C : Nat) (h : A + B + 1 ≤ C) (hC : 2 ≤ C) : 2 ^ A + 2 ^ B < 2 ^ C := by
   have h1 : 1 ≤ 2 ^ A := Nat.one_le_two_pow
   have h2 : 1 ≤ 2 ^ B := Nat.one_le_two_pow
@@ -467,7 +508,7 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
       ((x = (lo, lo + unLo - ltLo - 1) ∧ y = (hi - (gtHi - (unLo - 1)) + 1, hi)) ∨
         (x = (hi - (gtHi - (unLo - 1)) + 1, hi) ∧ y = (lo, lo + unLo - ltLo - 1))) ∧
-      y.2 - y.1 ≤ x.2 - x.1 ∧
+      y.2 - y.1 ≤ x.2 - x.1 ∧ j ≤ 4 * (hi - lo + 1).toNat + 8 ∧
       ∀ fuel, (Step.run (step E) (fuel + j)
         (.bb154 (.mem bf 0) (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
           (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo)
@@ -487,7 +528,7 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     obtain ⟨n1, n0, n1a, n1b, hr1⟩ := run_157 (E := E) (fm (stk E m L H) bf of bs) (.mem bf 0)
       (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) r' lo hi ltLo unLo gtHi
       (unLo - 1) (by omega) b1 b2 (by omega)
-    obtain ⟨k1, bs1, s1, w1, o1, hv1⟩ := vswap1 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+    obtain ⟨k1, bs1, s1, w1, o1, hkv1, hv1⟩ := vswap1 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
       (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
       (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
       (BitVec.ofInt 32 (unLo - 1)) n1.toNat lo (unLo - n1) n1 bs rfl n0 hl (by omega) (by omega)
@@ -495,7 +536,7 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     obtain ⟨m1, m0, m1a, m1b, hr2⟩ := run_184 (E := E) (fm (stk E m L H) bf of bs1) (.mem bf 0)
       (.mem be 0) (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo) r'
       hi ltLo unLo gtHi (unLo - 1) (by omega) (by omega) b4 (by omega)
-    obtain ⟨k2, bs2, s2, w2, o2, hv2⟩ := vswap2 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
+    obtain ⟨k2, bs2, s2, w2, o2, hkv2, hv2⟩ := vswap2 (E := E) h' loSt h0 h30 _ rfl (.mem be 0)
       (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) (BitVec.ofInt 32 lo)
       (BitVec.ofInt 32 hi) r' (BitVec.ofInt 32 ltLo) (BitVec.ofInt 32 unLo) (BitVec.ofInt 32 gtHi)
       (BitVec.ofInt 32 (unLo - 1)) m1.toNat unLo (hi - m1 + 1) m1 bs1 rfl m0 (by omega) (by omega)
@@ -503,10 +544,12 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
     have hr3 := run_212 (E := E) (fm (stk E m L H) bf of bs2) (.mem bf 0) (.mem be 0)
       (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k) r' lo hi ltLo unLo gtHi (by omega)
       b1 b2 b3 b4 (by omega) hbig
+    have hjb : 1 + 1 + k1 + 1 + k2 + 1 + 2 ≤ 4 * (hi - lo + 1).toNat + 8 := by
+      clear hr1 hv1 hr2 hv2 hr3; omega
     by_cases hd : hi - (hi - (gtHi - (unLo - 1)) + 1) < lo + unLo - ltLo - 1 - lo
     · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (lo, lo + unLo - ltLo - 1),
         (hi - (gtHi - (unLo - 1)) + 1, hi), s2, w2, o2, Or.inl ⟨rfl, rfl⟩, by simp only; omega,
-        fun fuel => ?_⟩
+        hjb, fun fuel => ?_⟩
       rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
         run_step_succ]
       simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
@@ -515,7 +558,7 @@ theorem run_after (h : Hyps m bf be of oe hiSt N) (loSt : Int) (h0 : 0 ≤ loSt)
       exact run_222 h k hk L H bs2 _ _ r' lo hi _ _ fuel
     · refine ⟨1 + 1 + k1 + 1 + k2 + 1 + 2, bs2, (hi - (gtHi - (unLo - 1)) + 1, hi),
         (lo, lo + unLo - ltLo - 1), s2, w2, o2, Or.inr ⟨rfl, rfl⟩, by simp only; omega,
-        fun fuel => ?_⟩
+        hjb, fun fuel => ?_⟩
       rw [show fuel + (1 + 1 + k1 + 1 + k2 + 1 + 2) = fuel + 2 + 1 + k2 + 1 + k1 + 1 + 1 by omega,
         run_step_succ]
       simp only [step, bb154, run_bind, bits_simp, Bits.run_branch, c,
@@ -537,6 +580,7 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
       (r : BitVec 32), mu S n = μ → Inv loSt hiSt L H S n → bs.size = of.bytes.size →
       Win bs loSt hiSt N → Out of.bytes bs loSt hiSt →
       ∃ k L' H' bs', bs'.size = of.bytes.size ∧ Win bs' loSt hiSt N ∧ Out of.bytes bs' loSt hiSt ∧
+        k ≤ 8 * phi S n + 2 ∧
         ∀ fuel, (Step.run (step E) (fuel + k) (.bb27 r (BitVec.ofNat 32 n) (.mem bf 0) (.mem be 0)
           (.mem m.size 0) (.mem (m.size + 1) 0))).run (fm (stk E m L H) bf of bs) =
           .ok ((), fm (stk E m L' H') bf of bs') := by
@@ -548,7 +592,7 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
   intro n S L H bs r hμ hI hs hw ho
   cases n with
   | zero =>
-    refine ⟨2, L, H, bs, hs, hw, ho, fun fuel => ?_⟩
+    refine ⟨2, L, H, bs, hs, hw, ho, by omega, fun fuel => ?_⟩
     rw [show BitVec.ofNat 32 0 = (0 : BitVec 32) from rfl]
     exact run_empty E _ _ _ _ r _ fuel
   | succ k =>
@@ -564,6 +608,8 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
     simp only at hL hH hl hle hh
     have hμ' : mu S (k + 1) = mu S k + 2 ^ (sz (lo, hi)).toNat := by simp only [mu, hx]
     have hpos := Nat.one_le_two_pow (n := (sz (lo, hi)).toNat)
+    have hφ : phi S (k + 1) = phi S k + ((sz (lo, hi)).toNat * (sz (lo, hi)).toNat + 1) := by
+      simp only [phi, hx]
     by_cases hsm : hi - lo < 10
     · -- a small range: `fallbackSimpleSort (fmap, eclass, lo, hi)` (`blocksort.c:113-117`)
       have tl := toInt_ofInt lo (by omega) (by omega)
@@ -585,9 +631,9 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
         (by omega) hle (by omega) (win_sub hw hl hh)
       rw [fm_fm] at hcall
       obtain ⟨w3, o3⟩ := win_join (bs0 := of.bytes) (by rw [hs]; exact hsz) h0 hl hh hw ho w2 o2
-      obtain ⟨kI, L', H', bs', r1, r2, r3, hrun⟩ := ih (mu S k) (by omega) k S L H bs2 r rfl
+      obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs2 r rfl
         hI.pop (s2.trans hs) w3 o3
-      refine ⟨4 + kI, L', H', bs', r1, r2, r3, fun fuel => ?_⟩
+      refine ⟨4 + kI, L', H', bs', r1, r2, r3, by rw [hφ]; omega, fun fuel => ?_⟩
       rw [show fuel + (4 + kI) = fuel + kI + 4 by omega,
         run_pop_small E _ _ _ _ _ _ L H _ (fm_lo hb L H bs) (fm_hi hb L H bs) r k (by omega) _ _
           hL hH hsub hlt, hcall]
@@ -595,7 +641,7 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
     · -- a large range: the pivot, the partition, and what follows
       obtain ⟨med, hmed, ⟨j, hj0, hj1, hj⟩, hr1⟩ := run_pivot h he loSt h0 h30 r k (by omega) L H
         lo hi hL hH hl hh (by omega) bs hs hw
-      obtain ⟨k2, ltLo, unLo, gtHi, bs1, p1, p2, p3, p4, p5, p6, p7, p8, hr2⟩ :=
+      obtain ⟨k2, ltLo, unLo, gtHi, bs1, p1, p2, p3, p4, p5, p6, p7, p8, hk2, hr2⟩ :=
         part (E := E) (stk_hyps h E L H) he loSt lo hi h0 hl hh h30 med hmed (.mem bf 0)
           (.mem be 0) rfl rfl (.mem m.size 0) (.mem (m.size + 1) 0) (BitVec.ofNat 32 k)
           (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi) ((r * 7621 + 1) % 32768 : BitVec 32) _ lo lo
@@ -603,11 +649,15 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
           (Or.inr (Or.inr ⟨j, hj0, hj1, hj⟩))
       rcases run_after h loSt h0 h30 ((r * 7621 + 1) % 32768) k (by omega) L H lo hi ltLo unLo
           gtHi hl hh (by omega) p1 p2 p3 p4 bs1 p6 p7 p8 with
-        ⟨hc, hr3⟩ | ⟨hc, j3, bs2, x, y, s2, w2, o2, hxy, hsxy, hr3⟩
+        ⟨hc, hr3⟩ | ⟨hc, j3, bs2, x, y, s2, w2, o2, hxy, hsxy, hj3, hr3⟩
       · -- `gtHi < ltLo`: `continue` (`blocksort.c:164`)
-        obtain ⟨kI, L', H', bs', r1, r2, r3, hrun⟩ := ih (mu S k) (by omega) k S L H bs1 _ rfl
+        obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih (mu S k) (by omega) k S L H bs1 _ rfl
           hI.pop p6 p7 p8
-        refine ⟨6 + k2 + 1 + kI, L', H', bs', r1, r2, r3, fun fuel => ?_⟩
+        have hs11 : 11 ≤ (sz (lo, hi)).toNat := by simp only [sz]; omega
+        have hk2' : k2 ≤ 6 * (sz (lo, hi)).toNat + 12 := by
+          rw [show (sz (lo, hi)).toNat = (hi + 1 - lo).toNat by simp only [sz]; omega]; exact hk2
+        refine ⟨6 + k2 + 1 + kI, L', H', bs', r1, r2, r3,
+          by rw [hφ]; exact cont_bound _ _ _ _ hs11 hk2' hkI, fun fuel => ?_⟩
         rw [show fuel + (6 + k2 + 1 + kI) = fuel + kI + 1 + k2 + 6 by omega, hr1, hr2, hr3]
         exact hrun fuel
       · -- two pushes (`blocksort.c:172-178`)
@@ -627,16 +677,27 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
           by_contra hcon
           have h27 : (2 : Int) ^ 27 ≤ 2 ^ k := pow_le_pow_right₀ (by norm_num) (by omega)
           have hs11 : 11 ≤ sz (lo, hi) := by simp only [sz]; omega
-          nlinarith
+          have h3 : (2 : Int) ^ 27 * 11 ≤ 2 ^ k * sz (lo, hi) :=
+            Int.mul_le_mul h27 hs11 (by norm_num) (by positivity)
+          have h4 : hiSt - loSt + 1 < 2 ^ 27 * 11 := by omega
+          exact absurd (lt_of_le_of_lt (le_trans h3 hd) h4) (lt_irrefl _)
         have hμ2 : mu (push2 S k x y) (k + 2) < μ := by
           rw [mu_push2, ← hμ, hμ']
           have := pow_add_lt (sz x).toNat (sz y).toNat (sz (lo, hi)).toNat (by omega)
             (by simp only [sz]; omega)
           omega
-        obtain ⟨kI, L', H', bs', r1, r2, r3, hrun⟩ := ih _ hμ2 (k + 2) (push2 S k x y) _ _ bs2 _
-          rfl (hI.push x y hlen (by omega) hx1 (by omega) (by omega) hy1 (by omega) hdx hdy)
+        obtain ⟨kI, L', H', bs', r1, r2, r3, hkI, hrun⟩ := ih _ hμ2 (k + 2) (push2 S k x y) _ _
+          bs2 _ rfl (hI.push x y hlen (by omega) hx1 (by omega) (by omega) hy1 (by omega) hdx hdy)
           s2 w2 o2
-        refine ⟨6 + k2 + j3 + kI, L', H', bs', r1, r2, r3, fun fuel => ?_⟩
+        rw [phi_push2] at hkI
+        have hs11 : 11 ≤ (sz (lo, hi)).toNat := by simp only [sz]; omega
+        have hk2' : k2 ≤ 6 * (sz (lo, hi)).toNat + 12 := by
+          rw [show (sz (lo, hi)).toNat = (hi + 1 - lo).toNat by simp only [sz]; omega]; exact hk2
+        have hj3' : j3 ≤ 4 * (sz (lo, hi)).toNat + 8 := by
+          rw [show (sz (lo, hi)).toNat = (hi - lo + 1).toNat by simp only [sz]]; exact hj3
+        refine ⟨6 + k2 + j3 + kI, L', H', bs', r1, r2, r3,
+          by rw [hφ]; exact push_bound _ _ _ _ _ _ _ hs11 (by omega) hk2' hj3' hkI,
+          fun fuel => ?_⟩
         rw [show fuel + (6 + k2 + j3 + kI) = fuel + kI + j3 + k2 + 6 by omega, hr1, hr2, hr3]
         exact hrun fuel
 

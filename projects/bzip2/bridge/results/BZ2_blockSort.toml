@@ -1,8 +1,11 @@
 function = "BZ2_blockSort"
 level = "L0"
-theorems = []
+stack = 4704
+theorems = ["Bzip2.Bridge.Fn.BZ2_blockSort.BZ2_blockSort_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "The stack theorem assumes StackRoom E m 4704 and E.CallsFit for fallbackSort (2912 bytes), mainSort (4688 bytes), fprintf (0 bytes), and BZ2_bz__AssertH__fail (0 bytes). It holds for every argument list, memory, and fuel, including runs that stop with undefined behaviour.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:1031-1089: 16 blocks, bridge/fn/BZ2_blockSort/Lifted.lean."
+blocked = "L1 is missing a proof that the final search finds ptr[i] = 0 and therefore never calls BZ2_bz__AssertH__fail (blocksort.c:1083-1088). mainSort's Spec supplies the Oracle's order after a successful budget, but fallbackSort's L1 Spec only says that fmap words are defined and below nblock; it does not establish that zero occurs. This affects both the short-block branch and the spent-budget branch. Proving that property requires strengthening fallbackSort's postcondition with a zero witness, which its current fallbackQSort3.Spec does not establish. The entry loads, branch calls, and search loop also need a composed run proof. No missing toolchain feature is known."
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:1031-1089: 16 blocks, bridge/fn/BZ2_blockSort/Lifted.lean. Stack.lean proves the exact 16 + 4688 = 4704 byte stack bound for every input: the local i at blocksort.c:1042 reserves 16 bytes and mainSort at blocksort.c:1068 uses up to 4688. This proves the resource bound only; it does not prove safe return or termination."

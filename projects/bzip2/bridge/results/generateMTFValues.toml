@@ -46,6 +46,8 @@ uses = ["makeMaps_e"]: the only callee is used through makeMaps_e.Spec, its L3 r
 
 Stack.lean (unchanged from the earlier attempt): generateMTFValues_stack, the exact 272-byte bound of yy[256], assuming E.CallsFit [("makeMaps_e", 0)]. Control.lean (earlier attempt): two small control-flow equations (scan_exit, no_pending); the L1 proof does not use them.
 
+Example.lean: a concrete call (nblock = 4, ptr = [1, 2, 3, 0], block "abba", inUse at 'a' and 'b') with makeMaps_e the lifted one. hyps proves Hyps for it and mm the makeMaps_e Spec (makeMaps_e.entry_spec), so safe applies generateMTFValues_safe to it: the preconditions can be met. The #guards run it: mtfv = [0, 2, 0, 2, 3], nMTF = 5, mtfFreq = [2, 0, 2, 1], as the Oracle's generateMtf of the column gives. With exactly stackUse + 272 bytes of stack it returns (fits gives the CallsFit that generateMTFValues_stack needs, no_stop), with 256 it stops with Stop.stack: the bound is tight.
+
 Follow-ups, outside this task's files:
 * Arith.lean copies BitVec helpers from fn/makeMaps_e/Proof.lean (toInt_ofNat32, slt_ofNat32, toInt_signExtend_ofNat32, saddOverflow_one, ofNat_add_one32, setWidth_ofNat32) and adds more (sle_ofNat32, and1_ne, sdiv_two, sub_two, add_m1, eq8, ne8, ptrdiff): they belong in bridge/Bzip2/Bridge/Proofs/Ops.lean.
 * Mem.lean's gep1, gep0, load32, load8, loadByte1, loadPtr1 are generic specialisations of Ops.lean's run_ lemmas to a Nat offset; Search.lean's sub_addr (sub of two ptrtoint results of one object) and lt_size_of_get? are generic too. They belong in the shared library.

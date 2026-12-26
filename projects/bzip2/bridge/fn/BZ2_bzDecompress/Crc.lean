@@ -206,4 +206,40 @@ theorem blockCrc_run (E : Env) {m : Mem} {db d : Nat} (hr : Reg m db d 64144) (h
       simp only [enc32_length] at h2
       rcases c with ⟨_, c1, c2⟩ | ⟨_, c1, c2⟩ <;> omega
 
+/-- **The combined CRC check at the end of the stream** (`bzlib.c:843-849`, blocks `bb99`, `bb110`
+and `bb125`): after `BZ2_decompress` returned `BZ_STREAM_END` (4), for a `verbosity` below 3, so
+that the `fprintf` of `bzlib.c:844-846` is not called, the call returns `BZ_DATA_ERROR` (-4) if
+`s->calculatedCombinedCRC` (byte 3188) is not `s->storedCombinedCRC` (byte 3180), and
+`BZ_STREAM_END` otherwise, without writing memory. This is `Decompress.loop`'s test at the end of
+the stream (`oracle/Bzip2/Oracle/Stream/Decompress.lean:125-128`). -/
+theorem streamEnd_run (E : Env) {m : Mem} {db d : Nat} (hr : Reg m db d 64144)
+    (hal : d % 8 = 0) {cc sc : UInt32} {v : BitVec 32} (hv : v.toInt < 3)
+    (hcc : At m db (d + 3188) (encode 32 cc.toBitVec))
+    (hsc : At m db (d + 3180) (encode 32 sc.toBitVec))
+    (hvb : At m db (d + 52) (encode 32 v)) (fuel : Nat) :
+    (Step.run (step E) (fuel + 3) (.bb99 (.mem db (d : Int)) (Bits.ofBitVec (4 : BitVec 32)))).run
+        m = .ok (Bits.ofBitVec (if cc != sc then BitVec.ofInt 32 (-4) else 4), m) := by
+  have gp : ∀ (o : Int), 0 ≤ o → o ≤ 64144 →
+      (gep (.mem db (d : Int)) [o]).run m = .ok (.mem db ((d : Int) + o), m) :=
+    fun o h0 h1 => run_gep1 hr o (by omega) (by omega) (by omega) (by omega)
+  have lv : (load 32 (.mem db ((d : Int) + 52)) 4).run m = .ok (Bits.ofBitVec v, m) :=
+    run_load32 hr (k := d + 52) (by push_cast; rfl) hvb (by omega)
+  have lc : (load 32 (.mem db ((d : Int) + 3188)) 4).run m = .ok (Bits.ofBitVec cc.toBitVec, m) :=
+    run_load32 hr (k := d + 3188) (by push_cast; rfl) hcc (by omega)
+  have ls : (load 32 (.mem db ((d : Int) + 3180)) 4).run m = .ok (Bits.ofBitVec sc.toBitVec, m) :=
+    run_load32 hr (k := d + 3180) (by push_cast; rfl) hsc (by omega)
+  have v3 : (3 : BitVec 32).sle v = false := by
+    have : (3 : BitVec 32).toInt = 3 := rfl
+    simp only [BitVec.sle, decide_eq_false_iff_not]
+    omega
+  have hne : (cc.toBitVec != sc.toBitVec) = (cc != sc) := by
+    cases h : cc != sc
+    · simp only [bne_eq_false_iff_eq] at h ⊢
+      exact congrArg UInt32.toBitVec h
+    · simp only [bne_iff_ne, ne_eq] at h ⊢
+      exact fun e => h (UInt32.toBitVec_inj.mp e)
+  simp only [run_step_succ, step, bb99, bb110, bb125, run_bind, run_pure, bits_simp,
+    gp 52 (by omega) (by omega), lv, v3, Bits.run_branch, Bool.false_eq_true, ↓reduceIte,
+    gp 3188 (by omega) (by omega), lc, gp 3180 (by omega) (by omega), ls, hne, Bits.run_select]
+
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

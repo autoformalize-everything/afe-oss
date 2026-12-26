@@ -1,8 +1,43 @@
 function = "init_RL"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.init_RL.init_RL_safe",
+  "Bzip2.Bridge.Fn.init_RL.init_RL_returns",
+  "Bzip2.Bridge.Fn.init_RL.entry_spec",
+  "Bzip2.Bridge.Fn.init_RL.init_RL_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "any Env E: the function calls nothing and reads no global (its lifted code has no E.call and no E.glob)",
+  "s points at byte so of object sb of the memory, which is o (m[sb]? = some o): s = .mem sb so with so a natural number",
+  "that object is live and writable",
+  "so is a multiple of 8: the lifted store to state_in_len (offset 96) has align 8, so (so + 96) % 8 = 0, which is so % 8 = 0; the store to state_in_ch (offset 92, align 4) is then aligned too. Both callers pass the EState that BZ2_bzCompressInit allocates with BZALLOC (bzlib.c:168), a pointer to the start of its block",
+  "the object holds at least so + 100 bytes: the EState's bytes up to the end of state_in_len (sizeof(EState) is larger)",
+  "nothing about what the object holds: the function reads no memory",
+  "entry_spec only: fuel >= fuelBound = 1, for the one block (init_RL_returns and init_RL_safe give fuel + 1 for any fuel)",
+  "Stack: the memory has room for the function's stack objects, StackRoom E m 0 (the lifted code makes no alloca, so it needs no byte of stack). Every theorem takes it as a hypothesis, and init_RL_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were.",
+]
 uses = []
+terminates = true
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:130-135: 1 blocks, bridge/fn/init_RL/Lifted.lean."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:130-135: 1 block, bridge/fn/init_RL/Lifted.lean. The C is s->state_in_ch = 256 (bzlib.c:133) and s->state_in_len = 0 (bzlib.c:134); lifted, gep arg [92] and a 32-bit store of 256 with align 4, then gep arg [96] and a 32-bit store of 0 with align 8, then ret void (fields 13 and 14 of struct.EState, bzlib_private.h:225-226).
+
+Statements (fn/init_RL/State.lean, Proof.lean, Spec.lean, Stack.lean). The preconditions above, except entry_spec's fuel and the stack room, are the structure Hyps m sb so o (State.lean): m[sb]? = some o, o.live, o.writable, so % 8 = 0, so + 100 <= o.bytes.size.
+- init_RL_returns: in any Env E, from a memory m with StackRoom E m 0 and Hyps m sb so o, for every fuel, (lifted E (fuel + 1) (.mem sb so)).run m = .ok ((), after m sb so o). Here after m sb so o = m.set! sb { o with bytes := newBytes o.bytes so } and newBytes B so = writeBytes (writeBytes B (so + 92) (encode 32 256)) (so + 96) (encode 32 0): this is the exact memory after the call. So there is no undefined behaviour, the function returns after its one block, and it writes the two fields and nothing else.
+- init_RL_safe (L1): the statement bridge/AGENTS.md gives for L1, exists k, forall fuel, exists r m', (lifted E (fuel + k) (.mem sb so)).run m = .ok (r, m'), from init_RL_returns with k = 1.
+- entry_spec: with fuel >= fuelBound = 1, entry E fuel meets Spec E (Spec.lean), which is what a caller may assume of E.call "init_RL": from a memory with StackRoom E m 0, Pre args m is that args = callArgs sb so = [.ptr (.mem sb so)] with Hyps m sb so o; Post args m r m' is r = .void and m' = after m sb so o. entry_run states the same thing as an equation.
+- init_RL_stack (Stack.lean): stack bound 0, by stack_neutral on the one block (no alloca, no call).
+
+For callers (State.lean): newBytes_size (the size is unchanged), newBytes_get (bytes so + 92 to so + 95 hold the little-endian 256, bytes so + 96 to so + 99 hold 0, each a fully defined .val, and every other byte keeps its old value), after_sb (the object at sb after the call, keeping o's kind, live, writable and addr), after_ne (every other object is unchanged), after_size (no object is added). The callers: BZ2_bzCompressInit (bzlib.c:208, fn/BZ2_bzCompressInit/Lifted.lean:570) calls it on the EState it allocates with BZALLOC at bzlib.c:168, a pointer to the start of a live, writable block of sizeof(EState) bytes. flush_RL (bzlib.c:255, fn/flush_RL/Lifted.lean:68) calls it on the EState it was given, which is the same one.
+
+fn/init_RL/Example.lean: an EState at byte 8 of object 1, every byte undef. hyps proves Hyps for it, so the theorems are not vacuous. Its #guards run the lifted code with no stack (Env.stack = 0, so the 0-byte bound is tight): the memory is after; state_in_ch holds [0, 1, 0, 0] and state_in_len holds [0, 0, 0, 0]; every other byte, and the other object, is unchanged. no_fuel: fuel 0 stops with Stop.fuel, so k = 1 is the least. misaligned: at byte 12 (a multiple of 4 but not of 8) the run is undefined behaviour, so the alignment precondition is needed.
+
+Termination: shown, so terminates = true. Step.run spends one unit of fuel on the one block, which returns.
+
+Highest level: L1. trial/oracle-map.tsv:13 has no Oracle function for init_RL ("the Oracle has them only inside Stream.Compress.State.flushRL and as Blocks.State defaults"), so oracle = "" and CONTRACT.md section 8 caps it at L1. There is no next level to block, so blocked is empty. It calls nothing (trial/targets.tsv:13 lists no callee; the lifted code has no E.call), so uses = [].
+
+Follow-ups, outside this task's files:
+* Move writeBytes_size and writeBytes_get (fn/init_RL/State.lean, copied from fn/makeMaps_e/Mem.lean and fn/makeMaps_d/Mem.lean, which this function may not import) and lt_size_of_get? (also in fn/makeMaps_e/Proof.lean) into the shared library, bridge/Bzip2/Bridge/Proofs/Ops.lean.
+'''

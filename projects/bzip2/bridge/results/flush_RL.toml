@@ -1,8 +1,23 @@
 function = "flush_RL"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = ["Bzip2.Bridge.Fn.flush_RL.flush_RL_safe", "Bzip2.Bridge.Fn.flush_RL.flush_RL_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "E.call 'add_pair_to_block' and E.call 'init_RL' meet their proved Specs (Callees in Proof.lean).",
+  "s is .mem sb so in a live, writable object o, with so divisible by 8 and so + 100 <= o.bytes.size (init_RL.Hyps).",
+  "state_in_ch at offset so + 92 holds a fully defined, little endian 32-bit ch (Hyps.ch_bytes).",
+  "If ch < 256, add_pair_to_block.Pre holds: a pending byte with length 1..255, consistent nblock, blockCRC and 256 inUse flags, a separate live writable block with room and no nblock overflow, and the Oracle CRC table at E.glob BZ2_crc32Table.",
+  "StackRoom E m 0 holds initially. The exact add_pair_to_block post preserves stack room before init_RL.",
+  "Only flush_RL_stack assumes E.CallsFit [('add_pair_to_block', 0), ('init_RL', 0)] on every input.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:251-256: 3 blocks, bridge/fn/flush_RL/Lifted.lean."
+terminates = true
+blocked = "L2 needs a relation from Bzip2.Oracle.Stream.Compress.State to EState memory and a proof that the callee postconditions encode State.flushRL on both branches. The current safe theorem establishes return without UB but no Oracle postcondition."
+notes = '''
+Lifted from upstream/bzlib.c:251-256: loads state_in_ch at offset 92, conditionally calls add_pair_to_block, then calls init_RL. flush_RL_safe returns in two or three block steps. Example.lean checks the empty-run case with zero stack bytes available.
+
+The top theorem does not apply the Oracle function, hence L1. For L2, the complete stream state memory relation must show that only rl changes and connect both callee memory results to State.flushRL. The pending branch uses the callee's complete Pre; its real caller reaches this branch only with state_in_ch < 256 (bzlib.c:254).
+
+Followup: stackSize_set in Proof.lean is a generic byte-update stack lemma that belongs in the shared proof library.
+'''

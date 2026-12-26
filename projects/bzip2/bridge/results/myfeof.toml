@@ -32,6 +32,6 @@ The contract promises pushback only directly after the fgetc that returned the b
 how myfeof calls ungetc (bzlib.c:908-910). The result of ungetc is ignored and may be undefined.
 fn/myfeof/Example.lean runs the lifted function in the C library of Stdio/Model.lean, at a
 byte, at the byte 255, at the end of the input and at a read error (on_stdin is the theorem for
-every host), and shows what callExt rejects.
+every host whose stdin is not closed), and shows what callExt rejects.
 L3 is not claimed: myfeof calls no function of the library.
 '''

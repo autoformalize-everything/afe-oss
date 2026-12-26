@@ -24,7 +24,8 @@ negative.
   stops at `lo` or where the entry below `j` is not above `v`; so putting `v` at `j`
   (`blocksort.c:521`) adds the place `i` to the places `lo .. i - 1` in order.
 * `insertLoop_spec`, `passLoop_spec`, `shellSort_spec`: a pass (`blocksort.c:507-553`) inserts
-  the entries in turn and stops early once the budget is negative; the loop over the gaps
+  the entries in turn and stops early if the budget is negative after a group of three
+  insertions (`blocksort.c:552`); the loop over the gaps
   (`blocksort.c:504-554`) ends after the pass with the gap 1, which sorts. Fewer than two places
   are left alone (`blocksort.c:497-498`).
 
@@ -335,8 +336,8 @@ theorem forIn_range_from_exit {β : Type} (f : Nat → β → Id (ForInStep β))
   · exact Or.inr ⟨i, h1, by omega, h3⟩
 
 /-- The pass with the gap `h` (`blocksort.c:507-553`): it ends with the array `Good` and no more
-budget, and, for the gap 1, the places `lo .. hi` in order; or it ends early with the budget
-negative. -/
+budget, and, for the gap 1, the places `lo .. hi` in order; or it ends early, after a group of
+three insertions, with the budget negative. -/
 theorem insertLoop_spec (hC : Ctx w block quadrant d) {p : Array Nat} {lo hi h : Nat}
     {P : List Nat} (hh : 1 ≤ h) (hhi : hi < p.size) (hfit : Fits w p lo hi d P) (budget : Int) :
     let r := insertLoop block quadrant w.size lo hi h d p budget
@@ -369,10 +370,12 @@ theorem insertLoop_spec (hC : Ctx w block quadrant d) {p : Array Nat} {lo hi h :
         exact hG.frame x hx, s4⟩
     unfold insertStep
     dsimp only
-    by_cases hneg : (shiftLoop block quadrant w.size lo h d q[i]! (q, b, i)).2.1 < 0
-    · rw [ite_of_true hneg]
-      exact Or.inr ⟨_, rfl, _, _, rfl, hG', Int.le_trans s5 hb, hneg⟩
-    · rw [ite_of_false hneg]
+    by_cases hexit : ((i - (lo + h)) % 3 == 2 &&
+        decide ((shiftLoop block quadrant w.size lo h d q[i]! (q, b, i)).2.1 < 0)) = true
+    · rw [ite_of_true hexit]
+      rw [Bool.and_eq_true, decide_eq_true_eq] at hexit
+      exact Or.inr ⟨_, rfl, _, _, rfl, hG', Int.le_trans s5 hb, hexit.2⟩
+    · rw [ite_of_false hexit]
       exact Or.inl ⟨_, rfl, rfl, hG', Int.le_trans s5 hb, fun e => s6 e (hs e)⟩
 
 /-- `Good` passes on: a map that is `Good` against one that is `Good` against `p`. -/

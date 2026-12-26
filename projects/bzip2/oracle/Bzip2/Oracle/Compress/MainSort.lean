@@ -53,7 +53,10 @@ private def gt (block : ByteArray) (quadrant : Array Nat) (n a b : Nat) (budget 
     if k < 0 then break
   return (false, budget)
 
-/-- Shell sort of a small bucket (`blocksort.c:484-555`). -/
+/-- Shell sort of a small bucket (`blocksort.c:484-555`). A pass inserts in groups of three,
+"copy 1" to "copy 3", and the budget is checked after a whole group only (`blocksort.c:552`): a
+negative budget does not stop the group, and a group that `i > hi` ends early leaves the pass
+without the check (`blocksort.c:511`, `blocksort.c:525`, `blocksort.c:539`). -/
 private def simpleSort (p : Array Nat) (block : ByteArray) (quadrant : Array Nat)
     (n : Nat) (lo hi : Int) (d : Nat) (budget : Int) : Array Nat × Int := Id.run do
   if hi - lo + 1 < 2 then return (p, budget)
@@ -77,7 +80,8 @@ private def simpleSort (p : Array Nat) (block : ByteArray) (quadrant : Array Nat
         j := j - h
         if j ≤ lo.toNat + h - 1 then break
       p := p.set! j v
-      if budget < 0 then return (p, budget)
+      -- The check is made if `i` is the third insertion of its group.
+      if (i - (lo.toNat + h)) % 3 == 2 && budget < 0 then return (p, budget)
   return (p, budget)
 
 /-- Median of three byte values (`blocksort.c:581-592`). -/

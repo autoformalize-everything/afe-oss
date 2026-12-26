@@ -372,4 +372,48 @@ theorem generateMtf_eq (bwt : ByteArray) (inUse : Array Bool)
     simp only [Array.toList_push, List.map_append, List.map_cons, List.map_nil, ht, hsy]
     rw [mfinal, llsOf, ← hz, hz0, runDigits_zero, List.append_nil]
 
+/-! ### Lengths -/
+
+theorem runDigits_length_le (z : Nat) : (runDigits z).length ≤ z := by
+  induction z using Nat.strongRecOn with
+  | _ z ih =>
+    rcases z with _ | v
+    · simp [runDigits_zero]
+    · rw [digits_succ v]
+      by_cases hv : v < 2
+      · rw [ite_eq_left hv]; simp
+      · rw [ite_eq_right hv, List.length_append, List.length_singleton]
+        have := ih ((v - 2) / 2 + 1) (by omega)
+        omega
+
+theorem mstep_len (s : List Nat × Nat × List Nat) (ll : Nat) :
+    (mstep s ll).1.length + (mstep s ll).2.1 ≤ s.1.length + s.2.1 + 1 := by
+  unfold mstep
+  split
+  · simp; omega
+  · have := runDigits_length_le s.2.1
+    simp; omega
+
+theorem foldl_len (lls : List Nat) :
+    ∀ s : List Nat × Nat × List Nat, (lls.foldl mstep s).1.length + (lls.foldl mstep s).2.1 ≤
+      s.1.length + s.2.1 + lls.length := by
+  induction lls with
+  | nil => intro s; simp
+  | cons a lls ih =>
+    intro s
+    rw [List.foldl_cons]
+    have := ih (mstep s a)
+    have := mstep_len s a
+    simp only [List.length_cons]
+    omega
+
+/-- The symbols `mfinal (mfold lls N) N` number at most `|lls| + 1`. -/
+theorem mfinal_length_le (lls : List Nat) (N : Nat) :
+    (mfinal (mfold lls N) N).length ≤ lls.length + 1 := by
+  have := foldl_len lls ([], 0, List.range N)
+  have := runDigits_length_le (mfold lls N).2.1
+  simp only [mfinal, mfold, List.length_append, List.length_singleton] at *
+  simp only [List.length_nil] at *
+  omega
+
 end Bzip2.Bridge.Fn.generateMTFValues

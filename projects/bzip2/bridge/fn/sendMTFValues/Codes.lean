@@ -1,15 +1,34 @@
-import fn.sendMTFValues.StateMtf
+import fn.sendMTFValues.CodesMtf
+import fn.sendMTFValues.CodesTables
+import Bzip2.Proofs.Compress.WriteSelectors
 
 /-!
 # `sendMTFValues`: selectors and codes
 
-The first two assertions of this section (`compress.c:455-458`) pass from the
-chosen cut to the start of the selector initialization.
+The section from `Chosen` to `Coded` (`compress.c:455-492`). `codes_sect` is `CodeSect`: from the
+chosen cut the run
+
+* passes assertions 3002 and 3003 (`codes_count_asserts`, `compress.c:455-458`);
+* writes to `selectorMtf` the position of each selector in the move-to-front list of the tables
+  (`codes_mtf` in `CodesMtf.lean`, `compress.c:461-478`);
+* for each table finds the shortest and the longest length, passes assertions 3004 and 3005 and
+  calls `BZ2_hbAssignCodes` through its `Spec` (`codes_tables` in `CodesTables.lean`,
+  `compress.c:481-492`);
+
+and reaches the coded cut with `code` and `selectorMtf` as `Coded` says.
+
+`writeSelectors_positions` sets this against the Oracle's writer: what
+`Compress.Stream.writeSelectors` writes for each selector is the unary code of the position in
+`selectorPositions`, the one stored in `selectorMtf`.
 -/
 
 namespace Bzip2.Bridge.Fn.sendMTFValues
 
 open Bzip2.Bridge
+open Bzip2.Oracle
+open Bzip2.Proofs.Compress.Writer (Writes)
+open Bzip2.Proofs.Huffman.Tables (written)
+open Bzip2.Proofs.Compress.Selectors (unary selBits)
 
 /-- Assertions 3002 and 3003 take their successful branches. -/
 theorem codes_count_asserts (E : Env) (c : Call) (st : Nat) (m : Mem)
@@ -58,5 +77,52 @@ theorem codes_count_asserts (E : Env) (c : Call) (st : Nat) (m : Mem)
       simp [hs.1, hs.2, hand, Bits.run_branch]
     simp only [step, bb2113, run_bind, b, run_pure, ↓reduceIte]
   simpa using h1.trans h2
+
+/-- **The second section** (`compress.c:455-492`): `CodeSect`, for every `E` whose
+`BZ2_hbAssignCodes` meets its `Spec`. -/
+theorem codes_sect (E : Env) (hE : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssignCodes")) :
+    CodeSect E := by
+  refine ⟨262502, fun c st m h => ?_⟩
+  obtain ⟨hcut, hch⟩ := h
+  have r0 := codes_count_asserts E c st m ⟨hcut, hch⟩
+  obtain ⟨k1, hk1, m1, r1, u1, w1⟩ := codes_mtf E c st m hcut hch
+  have h1 : AtCut E c st m1 := hcut.of_codeWrites u1
+  have c1 : Chosen m1 c := hch.of_codeWrites hcut u1
+  obtain ⟨k2, hk2, m2, r2, u2, w2⟩ := codes_tables E c st hE m1 h1 c1.len_bytes
+  have hg := nGroups_bounds c
+  have u2' : Unchanged (codeWrites c st) m1 m2 :=
+    u2.mono fun b i e => Or.inr (Or.inl ⟨e.1, e.2.1, by omega⟩)
+  have hsb := h1.hyps.s_obj.lt
+  have hn : c.nSelectors ≤ 18002 := by
+    have := h1.hyps.nMTF_le
+    unfold Call.nSelectors
+    omega
+  refine ⟨2 + k1 + k2, by omega, m2, (r0.trans r1).trans r2, u1.trans u2',
+    h1.of_codeWrites u2', ?_⟩
+  refine { c1.of_codeWrites h1 u2' with code_words := w2, selectorMtf_bytes := ?_ }
+  intro i hi
+  rw [u2.byte hsb (by omega)]
+  exact w1 i hi
+
+/-- **The move-to-front against the Oracle's writer.** `Compress.Stream.writeSelectors` appends the
+two counts (`compress.c:519-520`) and then, for each selector, the unary code
+(`compress.c:521-524`) of its position in `selectorPositions`, which `Coded` says `selectorMtf`
+holds. -/
+theorem writeSelectors_positions (m : Mem) (c : Call) (h : Inputs m c) :
+    Writes (fun w => Compress.Stream.writeSelectors w c.tables)
+      (written 3 c.nGroups ++ written 15 c.nSelectors ++
+        (selectorPositions c).flatMap unary) := by
+  obtain ⟨-, hg, hn, -, hlt, hsize⟩ := assert_bounds h
+  have eg : c.tables.nGroups = c.nGroups :=
+    Bzip2.Proofs.Compress.Selectors.choose_nGroups_eq _ _
+  have W := Bzip2.Proofs.Compress.WriteSelectors.writes_writeSelectors c.tables
+    (by omega) (by omega) (fun s hs => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
+      have hi' : i < c.tables.selector.size := by simpa using hi
+      have := hlt i (by omega)
+      rw [getElem!_pos c.tables.selector i hi'] at this
+      simpa [eg] using this)
+  unfold selBits at W
+  rwa [eg, Array.length_toList, hsize] at W
 
 end Bzip2.Bridge.Fn.sendMTFValues

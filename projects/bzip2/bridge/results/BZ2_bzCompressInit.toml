@@ -1,8 +1,67 @@
 function = "BZ2_bzCompressInit"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:148-211: 20 blocks, bridge/fn/BZ2_bzCompressInit/Lifted.lean."
+level = "L2"
+stack = 0
+terminates = true
+oracle = "Bzip2.Oracle.Stream.Compress.init"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.BZ2_bzCompressInit_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.BZ2_bzCompressInit_returns",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.BZ2_bzCompressInit_param_error",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.default_opens",
+  "Bzip2.Bridge.Fn.BZ2_bzCompressInit.BZ2_bzCompressInit_stack",
+]
+preconditions = [
+  "Every theorem takes StackRoom E m 0. The lifted theorems hold for any fuel above twenty blocks, and entry_spec for at least twenty.",
+  "The environment meets bz_config_ok.Spec, default_bzalloc.Spec, init_RL.Spec and prepare_new_block.Spec. The parameter-error theorem needs only the first.",
+  "Parameter error: the stream is null, or it is usable (null, a function, or a pointer into a live object) and blockSize100k is outside 1..9 or workFactor outside 0..250 as ints. The three int arguments are fully defined. No field of the stream is assumed.",
+  "Otherwise: blockSize100k is in 1..9 and workFactor in 0..250. verbosity is any fully defined int.",
+  "The stream is an 80-byte, 8-aligned, live and writable region of an object, at any offset. Its bzalloc and bzfree slots hold null or a function pointer, and its opaque slot a usable pointer. Nothing is assumed of the other fields (StreamPre, shared with BZ2_bzDecompressInit).",
+  "Each allocator call (Outcome.Calls, Attempt), in the memory the library has made at that point, returns null or an address that is not already handed out. For the default allocator the assumption is on malloc, for a user's on the callback. On return the live stack objects are those of before the call (Mem.Same, which Env.CallsFit also asks of a callback). Any of the four calls may fail, in any combination.",
+  "What a successful state allocation returns is a live, writable, 8-aligned region of 55768 bytes that shares no byte with the stream. It may be in the same object.",
+  "Each later allocator call leaves the stream live and writable with its two callback slots and its opaque slot unchanged and the opaque pointer usable, and leaves the state live and writable with strm, arr1, arr2 and ftab unchanged. After the last call each workspace obtained is a live, writable, 4-aligned region of the size asked for.",
+  "If a workspace is missing (Outcome.Frees): each call of the free callback that the C makes, with the opaque pointer and the block, returns void with the effect `free` names. Between the frees the stream's callback and opaque slots and the workspace slots still to be read are unchanged, and the stream and state are live. This is assumed of default_bzfree too when it is the callback (see blocked).",
+  "BZ2_bzCompressInit_refines only (Outcome.Follows): the calls fail where the Oracle's allocator has its failure pending. Alloc.failIn holds at most one failure, so this leaves out a call in which two workspaces fail. BZ2_bzCompressInit_returns covers those, with the same status, exact memory and frees.",
+  "Opened, the last clause after success: the stream, the state, the three workspaces and the CRC table are in six different objects, and BZ2_crc32Table holds the Oracle's table in the memory after the last allocation. BZ2_compressBlock.Rep requires both. The status, memory and ledger do not need them.",
+  "default_opens: null callbacks and a null opaque pointer, as both library callers pass (bzlib.c:946-948, bzlib.c:1270-1272), a malloc that always returns a new block and a default_bzfree that ends a live block's lifetime (Heap), and the CRC table in an object other than the stream's.",
+  "Stack theorem only: bz_config_ok, init_RL, prepare_new_block and every indirect target meet Env.CallsFit at zero bytes. Arguments and fuel are arbitrary.",
+]
+uses = ["bz_config_ok", "default_bzalloc", "init_RL", "prepare_new_block"]
+blocked = """
+L3 needs a Spec for default_bzfree, which Init installs and calls through strm->bzfree
+(bzlib.c:166, bzlib.c:182-185). fn/default_bzfree/ has no Spec.lean, and bridge/AGENTS.md
+says to report that and not to write the spec here. The free callback is therefore assumed to have
+its effect (Outcome.Releases), whoever wrote it, default_bzfree included. The other four callees are
+used through their Spec, and nothing else is assumed of them. default_free (Default.lean) proves
+from default_bzfree_heap that the lifted default_bzfree meets the assumption for a live heap
+block when free is Libc's, so what is missing is the exported Spec, not a fact.
+L4 would then need an Oracle-to-Spec theorem for Bzip2.Oracle.Stream.Compress.init, and proofs/ has
+none. Its theorems there, such as init_eq (StreamInvariance/Roundtrip.lean), give the value when no
+allocation fails. sInv_init (Roundtrip/Inv.lean) and core_init (RunChunks/Core.lean) start the
+invariants of the later calls from that state. sInv_init's invariant mentions Spec.Format.bits, but
+only of the empty output. The Spec has no compressor state for init to refine.
+"""
+notes = """
+BZ2_bzCompressInit_returns gives the result for every combination of allocation failures: BZ_OK
+if all four succeed, else BZ_MEM_ERROR, the exact memory (Outcome.memory), and after a failure a
+ledger that holds what the caller had, so everything obtained was freed (bzlib.c:181-187).
+BZ2_bzCompressInit_refines equates the status, the state and the allocator's view with the Oracle's
+init. BZ2_bzCompressInit_param_error covers bzlib.c:159-162, with the Oracle's answer for a non-null
+stream. The Oracle takes naturals. An int is passed as its value modulo 2^32, so a negative one is
+out of range there too (badParams_iff).
+
+After success, Opened gives BZ2_compressBlock.Rep for the Oracle's first state, its invariant Inv,
+the pointer fields BZ2_bzCompressEnd reads (EndFields), and its four allocations at the head of the
+ledger, without duplicates. The allocator's own Represents predicate (BZ2_bzCompressEnd.Allocator)
+is the caller's to carry: Init's contract does not mention it.
+
+Default.lean shows that the contract is not vacuous: default_premises proves Outcome.Calls and
+Outcome.Frees for null callbacks and any malloc that returns null or a new block, whichever calls
+fail. Example.lean runs the lifted function on its lifted callees with zero stack bytes: success,
+each single failure, a double failure and the parameter errors.
+"""
+followups = [
+  "fn/default_bzfree: export a Spec.lean, for null and for a live heap block. With it this record can go to L3: Outcome.Releases would assume free for the default callback, as Allocates assumes malloc.",
+  "Move field, its read-after-write lemmas, init_RL_after (Memory.lean) and Ends (Run.lean) into the shared bridge proof library, with the field lemmas of BZ2_bzDecompressInit/Memory.lean.",
+  "The Oracle's Alloc describes one pending failure. A list of outcomes would let init answer for a call in which two workspaces fail.",
+]

@@ -10,14 +10,14 @@ bridge proof needs of an iteration, from facts about the rotation map alone (no 
 rotations, so none of the hypotheses of `quickSort_spec`):
 
 * `scanLo_eq`, `scanHi_eq`, `partFrom_eq`: the loops of the partition (`blocksort.c:664-687`);
-* `swapFrom_eq`: `mvswap` (`blocksort.c:570-579`), from its iteration `j` on;
+* `swapBlock_eq`: `mvswap` (`blocksort.c:570-579`), from its iteration `j` on;
 * `sort3`, `finish_eq`: the three ranges in the order they are pushed (`blocksort.c:706-715`);
 * `simpleSort_le`, `simpleSort_win`: the Shell sort only lowers the budget, and keeps the
   entries of any window around its range below `nblock`;
-* `RInv`: what holds of the rotation map and of the stack of ranges at the loop head, with
-  `RInv.depth`: the range at the place `j` of the stack has at most `2391484 / 3 ^ (j / 2)` places.
-  So at most 24 ranges are pending, and `AssertH ( sp < MAIN_QSORT_STACK_SIZE - 2, 1001 )`
-  (`blocksort.c:646`) holds (`RInv.size_le`);
+* `RInv`: what holds of the rotation map and of the stack of ranges at the loop head. A range of `s`
+  places at the place `j` of the stack has `s ^ 2 * 3 ^ j ≤ 2391484 ^ 2` (`RInv.depth`), so at most
+  24 ranges are pending (`RInv.len`), and `AssertH ( sp < MAIN_QSORT_STACK_SIZE - 2, 1001 )`
+  (`blocksort.c:646`) holds;
 * `next_inv`: an iteration that partitions keeps `RInv` and lowers `total`, the weight of the stack
   (`Quick.lean`), and `loopOut_le`: the loop only lowers the budget.
 -/
@@ -128,7 +128,7 @@ theorem swapBlock_eq (q : Array Nat) (a b : Int) (n : Nat) :
 /-- A pending range: its first and last place, and the depth to sort it from. -/
 abbrev Range := Int × Int × Nat
 
-/-- `mnextsize` (`blocksort.c:606`): one less than the number of places. -/
+/-- `mnextsize` (`blocksort.c:607`): one less than the number of places. -/
 def dist (R : Range) : Int := R.2.1 - R.1
 
 /-- `if (mnextsize(0) < mnextsize(1)) mnextswap(0,1);` (`blocksort.c:706`, `708`). -/
@@ -297,11 +297,13 @@ structure ROk (loSt hiSt : Nat) (R : Range) : Prop where
   d_le : R.2.2 ≤ 15
 
 /-- What holds at the loop head (`blocksort.c:644`): the entries `loSt .. hiSt` of the map `q` are
-places of the block, and the ranges on the stack `st` are `ROk`, and smaller the higher they are. -/
+places of the block, the ranges on the stack `st` are `ROk`, and smaller the higher they are, and at
+most 24. -/
 structure RInv (p : Array Nat) (n loSt hiSt : Nat) (q : Array Nat) (st : Array Range) : Prop where
   win : InWin p n loSt hiSt q
   ok : ∀ j < st.size, ROk loSt hiSt st[j]!
   depth : ∀ j < st.size, sz st[j]! ^ 2 * 3 ^ j ≤ 2391484 ^ 2
+  len : st.size ≤ 24
 
 variable {p q : Array Nat} {n loSt hiSt : Nat} {st : Array Range} {R : Range}
 
@@ -322,15 +324,16 @@ theorem RInv.top (h : RInv p n loSt hiSt q (st.push R)) :
   exact ⟨h1, h2⟩
 
 theorem RInv.pop (h : RInv p n loSt hiSt q (st.push R)) : RInv p n loSt hiSt q st := by
-  refine ⟨h.win, fun j hj => ?_, fun j hj => ?_⟩
+  refine ⟨h.win, fun j hj => ?_, fun j hj => ?_, by have := h.len; simp at this; omega⟩
   · have := h.ok j (by simp; omega)
     rwa [get!_push, ite_neg (by omega)] at this
   · have := h.depth j (by simp; omega)
     rwa [get!_push, ite_neg (by omega)] at this
 
 theorem RInv.push (h : RInv p n loSt hiSt q st) (hR : ROk loSt hiSt R)
-    (hd : sz R ^ 2 * 3 ^ st.size ≤ 2391484 ^ 2) : RInv p n loSt hiSt q (st.push R) := by
-  refine ⟨h.win, fun j hj => ?_, fun j hj => ?_⟩ <;> rw [get!_push] <;>
+    (hd : sz R ^ 2 * 3 ^ st.size ≤ 2391484 ^ 2) (hl : st.size ≤ 23) :
+    RInv p n loSt hiSt q (st.push R) := by
+  refine ⟨h.win, fun j hj => ?_, fun j hj => ?_, by simp; omega⟩ <;> rw [get!_push] <;>
     rw [Array.size_push] at hj <;> split_ifs with e
   · exact hR
   · exact h.ok j (by omega)
@@ -338,7 +341,7 @@ theorem RInv.push (h : RInv p n loSt hiSt q st) (hR : ROk loSt hiSt R)
   · exact h.depth j (by omega)
 
 theorem RInv.set (h : RInv p n loSt hiSt q st) {q' : Array Nat} (hw : InWin p n loSt hiSt q') :
-    RInv p n loSt hiSt q' st := ⟨hw, h.ok, h.depth⟩
+    RInv p n loSt hiSt q' st := ⟨hw, h.ok, h.depth, h.len⟩
 
 /-- A range has at most 2391484 places. -/
 theorem RInv.sz_le (h : RInv p n loSt hiSt q (st.push R)) : sz R ≤ 2391484 := by
@@ -347,9 +350,8 @@ theorem RInv.sz_le (h : RInv p n loSt hiSt q (st.push R)) : sz R ≤ 2391484 := 
   have h3 : sz R ^ 2 ≤ 2391484 ^ 2 := Nat.le_trans (Nat.le_mul_of_pos_right _ h2) h1
   exact (Nat.pow_le_pow_iff_left (by omega)).1 h3
 
-/-- Below a range that is partitioned, of 21 places or more, at most 21 ranges are pending: the
-stack never holds more than 24, so the assertion of `blocksort.c:646` holds, and the pushes stay
-inside the arrays. -/
+/-- Below a range that is partitioned, of 21 places or more, at most 21 ranges are pending: so the
+three pushes leave at most 24 (`RInv.len`). -/
 theorem RInv.size_le (h : RInv p n loSt hiSt q (st.push R)) (hR : 21 ≤ sz R) : st.size ≤ 21 := by
   by_contra hc
   have h1 := h.top.2
@@ -492,6 +494,7 @@ theorem next_inv (block : ByteArray) {lo hi : Int} {d : Nat}
   obtain ⟨⟨a1, a2, a3, a4⟩, hdep⟩ := h.top
   have hpop := h.pop
   dsimp only at a1 a2 a3 a4 ⊢
+  have hlen := h.size_le (by unfold sz; dsimp only; omega)
   have hps := partOf_spec block (d := d) a1 (by omega) a3 hsz h.win
   dsimp only at hps
   generalize partOf block q lo hi d = r at hps ⊢
@@ -502,7 +505,7 @@ theorem next_inv (block : ByteArray) {lo hi : Int} {d : Nat}
   dsimp only
   rw [Array.toList_push, total_append, total_single]
   split_ifs with hall
-  · refine ⟨(hpop.set hw).push ⟨a1, a2, a3, by dsimp only; omega⟩ hdep, ?_⟩
+  · refine ⟨(hpop.set hw).push ⟨a1, a2, a3, by dsimp only; omega⟩ hdep (by omega), ?_⟩
     dsimp only
     rw [Array.toList_push, total_append, total_single]
     unfold weight
@@ -558,8 +561,8 @@ theorem next_inv (block : ByteArray) {lo hi : Int} {d : Nat}
     have s2 : sz z' ≤ sz y' := by unfold sz; omega
     obtain ⟨d1, d2, d3⟩ := depth3 s1 s2 hs' hdep
     have hsw := swaps_win hw a1 a3 i1 i2 i3 i4 i5
-    refine ⟨(((hpop.set hsw).push ox d1).push oy (by simpa using d2)).push oz
-      (by simpa using d3), ?_⟩
+    refine ⟨(((hpop.set hsw).push ox d1 (by omega)).push oy (by simpa using d2)
+      (by simp; omega)).push oz (by simpa using d3) (by simp; omega), ?_⟩
     unfold push3
     dsimp only
     simp only [Array.toList_push, total_append, total_single]

@@ -15,7 +15,7 @@ arrays (`stk`: word `j` of the array `k` is `S k j`), with the rotation map `q` 
 * `run_alloca_k`: the six `alloca`s of the entry block (`blocksort.c:633-639`), given room for them;
 * `Hyps.base`: the memory part of `Hyps` as `mainSimpleSort.Hyps` of an empty range, so that the
   lemmas of `fn/mainSimpleSort/Mem.lean` about `ptr` and `budget` hold in every such memory;
-* `gep_i`, `load_i`, `store_i`: `ptr` at a signed place; `load_b`: a byte of the block;
+* `gep_i`: `ptr` at a signed place; `gep_b`, `load_b`: a byte of the block;
 * `gep_s`, `load_s`, `store_s`: the local arrays;
 * `call_simple`, `call_med`: the calls, through the callees' `Spec`s. Their preconditions are proved
   here from what the loop keeps;
@@ -236,8 +236,9 @@ theorem Hyps.rinv (h : Hyps E.glob m L p block quadrant n lo hi d budget) :
       (#[] : Array Range).push (lo, hi, d) := rfl
   rw [e]
   refine RInv.push
-    ⟨⟨rfl, h.ptr_lt⟩, fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp)⟩
-    ⟨Int.le_refl _, by dsimp only; omega, Int.le_refl _, h3⟩ ?_
+    ⟨⟨rfl, h.ptr_lt⟩, fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp),
+      by simp⟩
+    ⟨Int.le_refl _, by dsimp only; omega, Int.le_refl _, h3⟩ ?_ (by simp)
   simp only [List.size_toArray, List.length_nil, Nat.pow_zero, Nat.mul_one]
   refine Nat.pow_le_pow_left ?_ 2
   unfold sz

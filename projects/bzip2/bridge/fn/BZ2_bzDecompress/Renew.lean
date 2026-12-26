@@ -8,21 +8,28 @@ Between two calls of `BZ2_decompress` three things change that `Rep` mentions:
   (`decompress.c:310`), so the clauses of `Core` that name `pos` (`preg`, `pd`, `ps`, the
   arrays' separation from it, and `Input.work`) are shown again for the new object;
 * the caller of `BZ2_bzDecompress` sets a new input and output window (`next_in`, `avail_in`,
-  `next_out`, `avail_out`, `bzlib.h:58-67`), and may write any memory that is not the
+  `next_out`, `avail_out`, `bzlib.h:59-65`), and may write any memory that is not the
   decompressor's;
-* the Oracle's state takes the new input (`stepAt`, `Decompress.lean:150-154`): `inp`, `pos`,
+* the Oracle's state takes the new input (`stepAt`, `Decompress.lean:143-146`): `inp`, `pos`,
   `inEnd` and the allocator.
 
 `Held L s` is what stays the decompressor's: the `DState`, the stream's `bzalloc`, `bzfree` and
-`opaque` slots (`bzlib.h:69-71`), and the block arrays that exist. `Keeps L s m m'` says that
+`opaque` slots (`bzlib.h:71-73`), and the block arrays that exist. `Keeps L s m m'` says that
 every byte of it is the same in `m'`; it holds through `killStack` (`Keeps.killStack`), a push
 (`Keeps.push`) and a frame that writes none of it (`Keeps.growing`).
 
-`Rep.renew` rebuilds `Rep` for the new layout `Layout.renew` (new `pos` at the end of the memory,
+`Rep.renew` rebuilds `Rep` for the new layout `renewLayout` (new `pos` at the end of the memory,
 new input object and cursor) and the new state `renewState`, from the old `Rep`, `Keeps`, the
 regions, and the new window's reader fields. `Between.renew` adds the saved locals and
 `s->state`: it is the memory between calls at the label where the last call stopped.
-`CallPost.needInput_between` applies it to the `needInput` result of `BZ2_decompress`'s `Spec`.
+`CallPost.needInput_between` applies it to the `needInput` result of `BZ2_decompress`'s `Spec`,
+for a call past the stream header (`4 ≤ idx s.pc`), where the layout and the arrays are the ones
+the call started with.
+
+Not covered here: a header call whose `needInput` result has allocated the arrays (`CallPost`
+does not say that a new array is not a stack object, which `killStack` would end), and the
+block case, where the output stage writes `DState` bytes that `Held` counts as the
+decompressor's (the output state, `calculatedBlockCRC`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
@@ -32,7 +39,7 @@ open Bzip2.Oracle.Stream.Decompress
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv InvCommon Rep Core Reader
   Body Saved At Reg Frame GrowingFrame Bytes Disj Between posObj cap idx IntBytes
   AllocatorFields Cursor Input WorkBytes CallPost Symbols TableMem MtfMem enc32_length
-  encodePtr_length get_push pcCode)
+  encodePtr_length get_push pcCode bytes_length32 bump)
 
 /-! ## What the decompressor keeps -/
 
@@ -129,7 +136,7 @@ def renewLayout (L : Layout) (pb ib io st : Nat) (nx : List Byte) : Layout :=
   { L with pb := pb, ib := ib, io := io, inputStart := st, initialNext := nx }
 
 /-- The Oracle's parser state with the input of the next call (`stepAt`,
-`Decompress.lean:150-154`). -/
+`Decompress.lean:143-146`). -/
 def renewState (s : PState) (inp : ByteArray) (pos inEnd : Nat)
     (a : Bzip2.Oracle.Stream.Alloc) : PState :=
   { s with inp := inp, pos := pos, inEnd := inEnd, alloc := a }
@@ -394,5 +401,144 @@ theorem Rep.renew {L : Layout} {g : Ghost} {pc : Bzip2.Oracle.Stream.Decompress.
         input := fun lt => Input.push (input lt) _ }
   · exact Body.renew (Body.keeps h.body hi (K.trans (Keeps.push L s m' _))
       fun c => Bzip2.Bridge.Fn.BZ2_decompress.usable_push (hu c) _) _ _ _ _ _ t inp pos inEnd a
+
+/-! ## The saved locals and `s->state` -/
+
+theorem Saved.keeps {L x s m m'} (h : Saved L x m) (K : Keeps L s m m') : Saved L x m' where
+  i := K.d h.i (by omega) (by simp [bytes_length32])
+  j := K.d h.j (by omega) (by simp [bytes_length32])
+  t := K.d h.t (by omega) (by simp [bytes_length32])
+  alphaSize := K.d h.alphaSize (by omega) (by simp [bytes_length32])
+  nGroups := K.d h.nGroups (by omega) (by simp [bytes_length32])
+  nSelectors := K.d h.nSelectors (by omega) (by simp [bytes_length32])
+  EOB := K.d h.EOB (by omega) (by simp [bytes_length32])
+  groupNo := K.d h.groupNo (by omega) (by simp [bytes_length32])
+  groupPos := K.d h.groupPos (by omega) (by simp [bytes_length32])
+  nextSym := K.d h.nextSym (by omega) (by simp [bytes_length32])
+  nblockMAX := K.d h.nblockMAX (by omega) (by simp [bytes_length32])
+  nblock := K.d h.nblock (by omega) (by simp [bytes_length32])
+  es := K.d h.es (by omega) (by simp [bytes_length32])
+  N := K.d h.N (by omega) (by simp [bytes_length32])
+  curr := K.d h.curr (by omega) (by simp [bytes_length32])
+  zt := K.d h.zt (by omega) (by simp [bytes_length32])
+  zn := K.d h.zn (by omega) (by simp [bytes_length32])
+  zvec := K.d h.zvec (by omega) (by simp [bytes_length32])
+  zj := K.d h.zj (by omega) (by simp [bytes_length32])
+  gSel := K.d h.gSel (by omega) (by simp [bytes_length32])
+  gMinlen := K.d h.gMinlen (by omega) (by simp [bytes_length32])
+  gLimit := K.d h.gLimit (by omega) (by simp)
+  gBase := K.d h.gBase (by omega) (by simp)
+  gPerm := K.d h.gPerm (by omega) (by simp)
+
+/-- The saved locals do not depend on `pos` or the input. -/
+theorem Saved.renew {L x m} (h : Saved L x m) (pb ib io st : Nat) (nx : List Byte) :
+    Saved (renewLayout L pb ib io st nx) x m :=
+  ⟨h.i, h.j, h.t, h.alphaSize, h.nGroups, h.nSelectors, h.EOB, h.groupNo, h.groupPos, h.nextSym,
+    h.nblockMAX, h.nblock, h.es, h.N, h.curr, h.zt, h.zn, h.zvec, h.zj, h.gSel, h.gMinlen,
+    h.gLimit, h.gBase, h.gPerm⟩
+
+/-- **The memory between two calls of `BZ2_decompress`, again** (`Between`): from what the last
+call left at the label `pc` before its `pos` died (`Rep`, the saved locals, `s->state`), a
+memory `m'` that keeps the decompressor's bytes and regions, and the new window's reader fields,
+`Between` holds for the new layout (the next `pos` at the end of `m'`) and the Oracle's state with
+the new input. -/
+theorem Between.renew {L : Layout} {g : Ghost} {pc : Bzip2.Oracle.Stream.Decompress.Machine.Pc}
+    {x : Locals} {s : PState} {m m' : Mem} (h : Rep L g pc x s m) (hi : InvCommon pc s)
+    (saved : pc ≠ .magic1 → Saved L x m) (state : At m L.db (L.d + 8) (encode 32 (pcCode pc)))
+    (K : Keeps L s m m') (dreg : Reg m' L.db L.d 64144) (sreg : Reg m' L.sb L.s 80)
+    (ttReg : s.hasTt = true → Reg m' L.tb L.t (4 * cap s))
+    (llReg : s.hasLl16 = true → Reg m' L.tb L.t (2 * cap s))
+    (ll4Reg : s.hasLl4 = true → Reg m' L.lb L.l ((1 + cap s) / 2))
+    (hu : idx pc ≤ 3 → Usable m' L.context)
+    (ib io st : Nat) (nx : List Byte) (t : BitVec 64) (inp : ByteArray) (pos inEnd : Nat) (a)
+    (availIn : At m' L.sb (L.s + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
+    (totalLo : At m' L.sb (L.s + 12) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 0 32)))
+    (totalHi : At m' L.sb (L.s + 16) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 32 32)))
+    (cursor : Cursor (renewLayout L m'.size ib io st nx) pos inEnd m')
+    (input : pos < inEnd →
+      Input (renewLayout L m'.size ib io st nx) (renewState s inp pos inEnd a) m') :
+    Between (renewLayout L m'.size ib io st nx) { g with totalIn := t } pc x
+      (renewState s inp pos inEnd a) m' where
+  pb := rfl
+  rep := Rep.renew h hi K dreg sreg ttReg llReg ll4Reg hu ib io st nx t inp pos inEnd a availIn
+    totalLo totalHi cursor input
+  saved := fun e => Saved.renew (Saved.keeps (saved e) K) _ _ _ _ _
+  state := (K.d state (by omega) (by simp only [enc32_length]; omega) :)
+
+/-! ## After `needInput` -/
+
+/-- A region of more than six bytes in the memory with a new `pos` pushed is in an older
+object. -/
+theorem Reg.old_of_push {m : Mem} {b o n addr : Nat} (h : Reg (m.push (posObj addr)) b o n)
+    (big : 6 < n) : b < m.size := by
+  have hl := Reg.lt h
+  simp only [Array.size_push] at hl
+  rcases Nat.lt_or_ge b m.size with c | c
+  · exact c
+  · exfalso
+    have e : b = m.size := by omega
+    subst e
+    obtain ⟨obj, hb, _, _, hs⟩ := h
+    rw [Array.getElem?_push_size] at hb
+    cases hb
+    simp [posObj] at hs
+    omega
+
+/-- Past the header (`4 ≤ idx pc`), the block arrays of `Between` are older than the memory:
+none is the new `pos`. -/
+theorem Between.arrays_old {L g pc x s m} (h : Between L g pc x s m) (hi : Inv pc s)
+    (late : 4 ≤ idx pc) :
+    (s.hasTt = true → L.tb < m.size) ∧ (s.hasLl16 = true → L.tb < m.size) ∧
+      (s.hasLl4 = true → L.lb < m.size) := by
+  have hc := (h.rep 0).core
+  have hl := (hi.level late).1
+  have hcap : 100000 ≤ cap s := by unfold cap; omega
+  refine ⟨fun e => Reg.old_of_push (hc.ttReg e).1 (by omega),
+    fun e => Reg.old_of_push (hc.llReg e).1 (by omega),
+    fun e => Reg.old_of_push (hc.ll4Reg e).1 (by omega)⟩
+
+/-- **The next call after `needInput`**, for a call past the header (`4 ≤ idx s.pc`, where the
+layout and the arrays stay): after the last call's `pos` dies, the caller changes memory outside
+the decompressor's bytes (`GrowingFrame W`, `W` apart from `Held`) and installs the new window,
+`Between` holds at the label where the input ran out, for the new layout and the Oracle's state
+with the new input, and `Inv` holds there. The ghost keeps `verbosity` and the combined CRC, and
+`currBlockNo` is as `bump` says. -/
+theorem CallPost.needInput_between {L : Layout} {g : Ghost} {x0 : Locals} {s s1 : PState}
+    {m m' mw : Mem} {r : Bits 32} {W : Nat → Nat → Prop}
+    (h : CallPost L g s m (.needInput, s1) r m') (pre : Between L g s.pc x0 s m)
+    (hinv : Inv s.pc s) (late : 4 ≤ idx s.pc)
+    (F : GrowingFrame W m' mw) (hW : ∀ b k, W b k → ¬ Held L s1 b k)
+    (hu : idx s1.pc ≤ 3 → Usable mw L.context)
+    (ib io st : Nat) (nx : List Byte) (t : BitVec 64) (inp : ByteArray) (pos inEnd : Nat) (a)
+    (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
+    (availIn : At mw L.sb (L.s + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
+    (totalLo : At mw L.sb (L.s + 12) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 0 32)))
+    (totalHi : At mw L.sb (L.s + 16) (encode 32 ((t + BitVec.ofNat 64 pos).extractLsb' 32 32)))
+    (cursor : Cursor (renewLayout L mw.size ib io st nx) pos inEnd mw)
+    (input : pos < inEnd →
+      Input (renewLayout L mw.size ib io st nx) (renewState s1 inp pos inEnd a) mw) :
+    ∃ (g' : Ghost) (x : Locals), g'.currBlockNo = g.currBlockNo + bump s.pc s1.pc ∧
+      g'.verbosity = g.verbosity ∧ g'.combinedCRC = g.combinedCRC ∧
+      Inv s1.pc (renewState s1 inp pos inEnd a) ∧
+      Between (renewLayout L mw.size ib io st nx) { g' with totalIn := t } s1.pc x
+        (renewState s1 inp pos inEnd a) mw := by
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, hlate, _, _, _, _, saved, result⟩
+  obtain ⟨hLo, hk⟩ := hlate late
+  subst Lo
+  obtain ⟨g', hcb, hv, _, hcrc, hi, hr, hstate⟩ := result
+  subst hm
+  obtain ⟨_, ht, hl16, hl4, _⟩ := Bzip2.Bridge.Fn.BZ2_decompress.kept_fields hk
+  have old := Between.arrays_old pre hinv late
+  have hd : L.db < m.size := Reg.old_of_push (pre.rep 0).core.dreg (by omega)
+  have hs : L.sb < m.size := Reg.old_of_push (pre.rep 0).core.sreg (by omega)
+  have K : Keeps L s1 m3 mw :=
+    (Keeps.killStack L s1 m3 m.size).trans (Keeps.growing F hW)
+  refine ⟨g', x, hcb, hv, hcrc, Inv.renew hi inp pos inEnd a h1 h2 h3, ?_⟩
+  exact Between.renew hr hi.toInvCommon (fun _ => saved) hstate K
+    (F.reg (Reg.killStack hr.core.dreg m.size hd)) (F.reg (Reg.killStack hr.core.sreg m.size hs))
+    (fun e => F.reg (Reg.killStack (hr.core.ttReg e).1 m.size (old.1 (ht ▸ e))))
+    (fun e => F.reg (Reg.killStack (hr.core.llReg e).1 m.size (old.2.1 (hl16 ▸ e))))
+    (fun e => F.reg (Reg.killStack (hr.core.ll4Reg e).1 m.size (old.2.2 (hl4 ▸ e))))
+    hu ib io st nx t inp pos inEnd a availIn totalLo totalHi cursor input
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

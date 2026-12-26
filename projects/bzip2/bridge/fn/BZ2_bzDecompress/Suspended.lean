@@ -64,6 +64,29 @@ theorem ReturnedCore.of_core {L : Layout} {g : Ghost} {s : PState} {m : Mem} {cu
   ll16 := h.ll16.killStack cut
   ll4 := h.ll4.killStack cut
 
+/-- The next parser call may allocate `pos` at any address without changing any persistent
+`DState` or stream field from the preceding call. -/
+theorem ReturnedCore.with_new_pos {L : Layout} {g : Ghost} {s : PState} {m : Mem}
+    (h : ReturnedCore L g s m) (addr : Nat) :
+    ReturnedCore L g s (m.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) where
+  dreg := by
+    obtain ⟨obj, hb, hl, hw, hs⟩ := h.dreg
+    exact ⟨obj, Bzip2.Bridge.Fn.BZ2_decompress.get_push hb _, hl, hw, hs⟩
+  sreg := by
+    obtain ⟨obj, hb, hl, hw, hs⟩ := h.sreg
+    exact ⟨obj, Bzip2.Bridge.Fn.BZ2_decompress.get_push hb _, hl, hw, hs⟩
+  dalign := h.dalign
+  salign := h.salign
+  ds := h.ds
+  strm := h.strm.push _
+  currBlockNo := h.currBlockNo.push _
+  verbosity := h.verbosity.push _
+  combinedCRC := h.combinedCRC.push _
+  small := h.small.push _
+  tt := h.tt.push _
+  ll16 := h.ll16.push _
+  ll4 := h.ll4.push _
+
 /-- The parser's saved locals occupy the persistent `DState`; ending the lifetime of its
 temporary `pos` object leaves every saved byte available to the next call. -/
 theorem Saved.after_pos {L : Layout} {x : Locals} {m : Mem} (h : Saved L x m) (cut : Nat) :
@@ -166,6 +189,40 @@ theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : M
     obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
     exact ⟨L', g', { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
       hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
+
+/-- A normal parser result supplies the saved locals and the persistent fields together,
+after the old `pos` dies and under every placement of the next call's `pos`. The witness
+`L'` is shared, including any workspace changes from the parser call. -/
+theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' : Mem} {r : Bits 32} {e : Bzip2.Oracle.Stream.Decompress.Machine.Ret}
+    (h : CallPost L g s m (e, s') r m')
+    (good : e = .needInput ∨ e = .streamEnd ∨ ∃ o, e = .block o)
+    (hd : L.db < m.size) (hs : L.sb < m.size) (addr : Nat) :
+    ∃ L' g' x s'',
+      L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      (s'' = s' ∨ s'' = { s' with pc := .blkhdr1 }) ∧
+      ReturnedCore L' g' s'' (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
+  rcases h with ⟨_, L', x, _, m3, hm, _, _, _, hL, _, _, saved, hres⟩
+  have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hsb : L'.sb = L.sb := (congrArg Layout.sb hL).trans rfl
+  have hd' : L'.db < m.size := by rw [hdb]; exact hd
+  have hs' : L'.sb < m.size := by rw [hsb]; exact hs
+  have hsave : Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) :=
+    Saved.with_new_pos (hm ▸ Saved.after_pos saved m.size) addr
+  rcases good with he | he | ⟨o, he⟩
+  · subst he
+    obtain ⟨g', _, _, _, _, _, hr, _⟩ := hres
+    exact ⟨L', g', x, s', hL, Or.inl rfl,
+      (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
+  · subst he
+    obtain ⟨g', _, _, _, _, _, hr, _⟩ := hres
+    exact ⟨L', g', x, s', hL, Or.inl rfl,
+      (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
+  · subst he
+    obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
+    exact ⟨L', g', x, { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
+      (hm ▸ ReturnedCore.of_core hr.core hd' hs').with_new_pos addr, hsave⟩
 
 /-- A parser result awaiting another input window: the saved locals and parser representation
 are present before `pos` dies, while the state code and combined CRC remain readable in the

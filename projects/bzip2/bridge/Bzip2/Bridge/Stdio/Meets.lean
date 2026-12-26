@@ -349,14 +349,13 @@ theorem openNext_run {m : Mem} {src : Source} {d : Dir} {r : Option File}
   obtain ⟨S, hS, hr, hcl⟩ := h
   have hread : (m[base + 4]?.bind readState) = some S := by
     simp [hS.state, readState_stateObj]
-  have hrefl : AgreeOn (lib.Own m) m m := ⟨Nat.le_refl _, fun _ _ o ho _ => ⟨o, ho, .refl o, rfl⟩⟩
   unfold openNext
   rw [run_bind, run_get]
   simp only [hread]
   cases r with
   | none =>
     simp only [hr]
-    exact ⟨.null, m, rfl, ⟨rfl, quiet_agree hrefl⟩, ⟨S, hS⟩, Nat.le_refl _,
+    exact ⟨.null, m, rfl, ⟨rfl, fun _ _ _ h => h⟩, ⟨S, hS⟩, Nat.le_refl _,
       fun _ _ o ho _ => ⟨o, ho, .refl o, fun _ => rfl⟩, fun _ _ h => .inl h, .refl m,
       fun _ _ h => h⟩
   | some F =>
@@ -513,7 +512,9 @@ theorem contract : Contract env lib where
       omega
   frame := by
     rintro m m' ⟨S, hS⟩ h
-    exact ⟨⟨S, at_agree hS h⟩, rfl, quiet_agree h, fun d f hs => ⟨⟨S, at_agree hS h⟩, hs.2⟩⟩
+    exact ⟨⟨S, at_agree hS h⟩, rfl, (quiet_agree h).holds, fun d f hs =>
+      ⟨⟨S, at_agree hS h⟩, hs.2⟩⟩
+  frame_opens := fun _ h _ => (quiet_agree h).opens
   ferror := ferror
   fgetc := fgetc
   ungetc := ungetc

@@ -22,20 +22,22 @@ nothing is said about where a `FILE` is or what it contains:
 * `L.Own m b i`: byte `i` of object `b` belongs to the C library, its *footprint*;
 * `L.Opens src d r m`: `fopen` or `fdopen` of `src` would answer `r` (`Host.opened`);
 * `L.Std d f m`: `stdin` (for `.read`) or `stdout` (for `.write`) is the usable pointer `f`;
-* `L.Ready m`: the C library is between two calls. The others imply it or need it.
+* `L.Ready m`: the C library is between two calls. A stream that holds a file implies it, and
+  so does an answer to `fopen`.
 
 ## Choices, and why a real C library meets them
 
 * **One footprint for the library, not one for each file.** A C library links its `FILE`s to each
   other and may keep them in one table, so opening or closing one file may write to another's
   `FILE`. That a call on one file keeps every other is therefore a clause of its own (`Others`).
-  Two streams on one file of the disk influence each other, and a read depends on them; an
-  environment has such a stream hold no `File`, whose input is fixed (`Oracle/Stdio.lean`).
+  Where two streams do influence each other, as two on one file of the disk, the oracle's `File`,
+  whose input is fixed, does not describe them: an environment has such a stream hold none.
 * **The footprint is a set of bytes.** `setvbuf` can give the library part of an object of the
   caller's. Owning an object as a whole is owning `(b, i)` for every `i`, past its end too.
-* **A direction.** C11 7.21.5.3 and 7.21.5.2p2 leave output to a stream open for reading, and
-  `fflush` of one, without a result to rely on, and the oracle's `File` does not say which way it
-  is open. So input calls are for `.read` streams and output calls for `.write` streams.
+* **A direction.** C11 gives no result to rely on for output to a stream open for reading only,
+  and leaves `fflush` of an input stream undefined (7.21.5.2p2), and the oracle's `File` does not
+  say which way it is open. So input calls are for `.read` streams and output calls for `.write`
+  streams.
 * **`ungetc` only directly after `fgetc`**, of the byte that call returned: C11 7.21.7.10p3
   guarantees one byte of pushback, not two in a row.
 * **A closed file.** After `fclose` the pointer may dangle (C11 7.21.3p4), so no clause takes
@@ -235,10 +237,10 @@ def Fclose (call : List Val → M Val) : Prop :=
     ∃ (r : Bits 32) (m' : Mem), (call [.ptr f]).run m = .ok (.int 32 r, m') ∧
       L.Holds d f F.fclose m' ∧ L.Step .none m m' ∧ L.Others f m m'
 
-/-- What an open call that answers `r` leaves, `p` being the pointer it returns: null and nothing
-opened, or a stream unlike every open one, which holds the file. -/
+/-- What an open call that answers `r` leaves, `p` being the pointer it returns: null and every
+stream as it was, or a stream unlike every open one, which holds the file. -/
 def Opened (d : Dir) (p : Ptr) (m m' : Mem) : Option File → Prop
-  | none => p = .null ∧ L.Quiet m m'
+  | none => p = .null ∧ ∀ e g G, L.Holds e g G m → L.Holds e g G m'
   | some F => L.Holds d p { F with std := false } m' ∧ L.Others p m m' ∧
       ∀ e g G, L.Holds e g G m → G.closed = false → g ≠ p
 
@@ -317,7 +319,14 @@ structure Contract (E : Env) (L : Lib) : Prop where
   /-- What the state says depends on the footprint only: after any change outside it (a store to
   the library's objects, a new object, the end of one) everything still holds. -/
   frame : ∀ {m m'}, L.Ready m → AgreeOn (L.Own m) m m' →
-    L.Ready m' ∧ L.Own m' = L.Own m ∧ L.Quiet m m' ∧ ∀ d f, L.Std d f m → L.Std d f m'
+    L.Ready m' ∧ L.Own m' = L.Own m ∧ (∀ d f F, L.Holds d f F m → L.Holds d f F m') ∧
+      ∀ d f, L.Std d f m → L.Std d f m'
+  /-- So does what opening would give, unless the caller allocates: `fopen` allocates too, and may
+  then fail for want of memory. Between its entry and the call `bzopen_or_bzdopen` only makes
+  stack objects. -/
+  frame_opens : ∀ {m m'}, L.Ready m → AgreeOn (L.Own m) m m' →
+    (∀ b x, m.size ≤ b → m'[b]? = some x → x.kind = .stack) →
+    ∀ src d r, L.Opens src d r m → L.Opens src d r m'
   ferror : L.Ferror fun args => callExt E "ferror" args
   fgetc : L.Fgetc fun args => callExt E "fgetc" args
   ungetc : L.Ungetc (fun args => callExt E "fgetc" args) fun args => callExt E "ungetc" args
@@ -513,6 +522,7 @@ theorem Contract.congr {E E' : Env} {L : Lib} (h : Contract E L) (hg : E'.glob =
     own_lt := h.own_lt
     own_globals := by rw [hg]; exact h.own_globals
     frame := h.frame
+    frame_opens := h.frame_opens
     ferror := by rw [e _ (by simp)]; exact h.ferror
     fgetc := by rw [e _ (by simp)]; exact h.fgetc
     ungetc := by rw [e _ (by simp), e _ (by simp)]; exact h.ungetc

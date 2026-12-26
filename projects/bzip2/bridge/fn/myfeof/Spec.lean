@@ -1,41 +1,47 @@
-import Bzip2.Bridge.Semantics
+import Bzip2.Bridge.Stdio
 
 /-!
-# The stdio calls of `myfeof` (`bzlib.c:906-912`)
+# What `myfeof` does (`bzlib.c:905-912`)
 
-The lifted function passes the stream pointer straight to the environment. We describe
-the two calls on that pointer so callers can supply their own model of the stream and its
-buffers. Only a non-EOF read requires a call to `ungetc`, whose return value is ignored.
+`myfeof` asks whether the input is at its end: it reads a character and puts it back. It is
+specified against `Bzip2.Oracle.Stdio.File.atEof`, given what the contract for C's stdio
+(`Bzip2/Bridge/Stdio.lean`) says of `fgetc` and `ungetc`.
 -/
 
 namespace Bzip2.Bridge.Fn.myfeof
 
 open Bzip2.Bridge
+open Bzip2.Bridge.Stdio (Lib Region Contract)
+open Bzip2.Oracle.Stdio (File)
 
-/-- The external calls that must return an `int` for this stream and initial memory (`callExt`:
-the stream pointer must be one that may be used, the character a fully defined `int`).
-Only the character tested against EOF must be defined. The second call uses that
-character and the memory produced by the first. Its return mask is unconstrained. -/
-def Callees (E : Env) (f : Ptr) (m : Mem) : Prop :=
-  ∃ (c : Bits 32) (m₁ : Mem), c.mask = BitVec.allOnes 32 ∧
-    (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 c, m₁) ∧
-    (c.val ≠ BitVec.ofInt 32 (-1) → ∃ (u : Bits 32) (m₂ : Mem),
-      (callExt E "ungetc" [.int 32 c, .ptr f]).run m₁ = .ok (.int 32 u, m₂))
+/-- What `myfeof` needs of the C library: the contract's clauses for its two calls. -/
+def Callees (E : Env) (L : Lib) : Prop :=
+  L.Fgetc (fun args => callExt E "fgetc" args) ∧
+    L.Ungetc (fun args => callExt E "fgetc" args) (fun args => callExt E "ungetc" args)
 
-/-- The result byte and the memory left by the last stdio call on each path. -/
-def Post (E : Env) (f : Ptr) (m : Mem) (r : BitVec 8) (m' : Mem) : Prop :=
-  ∃ c : Bits 32, c.mask = BitVec.allOnes 32 ∧
-    ((r = 1 ∧ c.val = BitVec.ofInt 32 (-1) ∧
-      (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 c, m')) ∨
-    (r = 0 ∧ c.val ≠ BitVec.ofInt 32 (-1) ∧ ∃ (m₁ : Mem) (u : Bits 32),
-      (callExt E "fgetc" [.ptr f]).run m = .ok (.int 32 c, m₁) ∧
-      (callExt E "ungetc" [.int 32 c, .ptr f]).run m₁ = .ok (.int 32 u, m')))
+/-- The contract gives it. -/
+theorem Callees.of_contract {E : Env} {L : Lib} (h : Contract E L) : Callees E L :=
+  ⟨h.fgetc, h.ungetc⟩
 
-/-- What `BZ2_bzRead` can assume at its calls with `bzf->handle` (`bzlib.c:1192`,
-`bzlib.c:1207`), given the behaviour of the two stdio functions in `E`, from a memory with room for
-the function's stack objects (`StackRoom E m 0`: it has none). -/
+/-- The result is whether the file is at its end, the stream holds the file the oracle leaves,
+and nothing else changes: no byte outside the C library's footprint and no other stream. -/
+def Post (L : Lib) (f : Ptr) (F : File) (m : Mem) (r : BitVec 8) (m' : Mem) : Prop :=
+  r = (if F.atEof.1 then 1 else 0) ∧ L.Holds .read f F.atEof.2 m' ∧
+    L.Step Region.none m m' ∧ L.Others f m m'
+
+/-- What a caller may assume of `E.call "myfeof"`: on a stream open for reading that holds `F`,
+from a memory with room for its stack objects (`StackRoom E m 0`: it has none), it does what
+`File.atEof` does. `BZ2_bzRead`, its only caller, calls it with `bzf->handle` (`bzlib.c:1192`,
+`bzlib.c:1207`). -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
-  ∀ f m, StackRoom E m 0 → Callees E f m → ∃ (r : BitVec 8) (m' : Mem),
-    (call [.ptr f]).run m = .ok (.int 8 r, m') ∧ Post E f m r m'
+  ∀ L : Lib, Callees E L → ∀ (f : Ptr) (F : File) (m : Mem), StackRoom E m 0 →
+    L.Holds .read f F m → F.closed = false →
+    ∃ (r : BitVec 8) (m' : Mem), (call [.ptr f]).run m = .ok (.int 8 r, m') ∧ Post L f F m r m'
+
+/-- `myfeof` does not close the file, so the next call may be made on it. -/
+theorem atEof_closed (F : File) : F.atEof.2.closed = F.closed := by
+  unfold File.atEof File.fgetc File.ungetc
+  split_ifs <;> dsimp only
+  split_ifs <;> rfl
 
 end Bzip2.Bridge.Fn.myfeof

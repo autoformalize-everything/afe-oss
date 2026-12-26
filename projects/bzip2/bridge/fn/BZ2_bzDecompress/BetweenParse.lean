@@ -4,7 +4,7 @@ import fn.BZ2_bzDecompress.BetweenState
 # `BZ2_bzDecompress`: the relation after a parser call
 
 `parsed o r` is the Oracle's state after `Parser.run` has returned `r`, as `loop` takes it
-(`oracle/Bzip2/Oracle/Stream/Decompress.lean:116-134`): the output stage for a block, `idle` at
+(`oracle/Bzip2/Oracle/Stream/Decompress.lean:118-131`): the output stage for a block, `idle` at
 the end of the stream, `halted` after an error.
 
 **`Handle.parsed`**: a `BZ2_decompress` call (`CallPost`) from the memory `Between` describes,
@@ -28,7 +28,7 @@ open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv InvCommon Bo
 
 /-! ## The Oracle's state after the parser -/
 
-/-- The Oracle's state after `Parser.run` returned `r` from `o` (`Decompress.lean:116-134`). -/
+/-- The Oracle's state after `Parser.run` returned `r` from `o` (`Decompress.lean:118-131`). -/
 def parsed (o : OState) (r : Ret × PState) : OState :=
   match r.1 with
   | .needInput => { o with parser := r.2 }

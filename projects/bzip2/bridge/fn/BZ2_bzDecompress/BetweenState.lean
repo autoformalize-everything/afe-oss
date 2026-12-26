@@ -6,7 +6,7 @@ import fn.BZ2_bzDecompressEnd.Spec
 # `BZ2_bzDecompress`: the memory between two calls
 
 `Handle L g s m`: the memory `m` holds the Oracle's decompressor state `s`
-(`oracle/Bzip2/Oracle/Stream/Decompress.lean:64-75`). It has one case for each `s.stage`:
+(`oracle/Bzip2/Oracle/Stream/Decompress.lean:68-78`). It has one case for each `s.stage`:
 
 * `Parsing`: `BZ2_decompress` can go on at the label `s.parser.pc`;
 * `Emitting` (`BZ_X_OUTPUT`): the output functions can go on with `s.out`, and after the block

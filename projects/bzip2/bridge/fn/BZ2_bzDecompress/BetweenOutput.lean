@@ -54,7 +54,7 @@ theorem at_mapBytes {m : Mem} {f} {b o : Nat} {obj : Obj} {bs : List Byte}
 /-! ## The new output window -/
 
 /-- What a call of `BZ2_bzDecompress` has from its caller for the output stage, besides the
-relation: `next_out` and `avail_out` (`bzlib.h:63-64`), a live, writable buffer of `avail_out`
+relation: `next_out` and `avail_out` (`bzlib.h:64-65`), a live, writable buffer of `avail_out`
 bytes apart from the decompressor's bytes and the stream, when there is room, and the constant
 tables `BZ2_crc32Table` and, for a randomised block, `BZ2_rNums`. -/
 structure OutWindow (glob : String → Ptr) (L : Layout) (p : PState) (rnd : Bool) (A : Nat)
@@ -135,7 +135,7 @@ end emitting
 
 /-! ## The Oracle's side -/
 
-/-- The state after one output call of `Decompress.loop` (`Decompress.lean:102-107`,
+/-- The state after one output call of `Decompress.loop` (`Decompress.lean:103-107`,
 `bzlib.c:820-823`), halted if the block is found corrupt. -/
 def emitted (s : OState) (r : Output.Result) : OState :=
   if r.corrupt then ({ s with out := r.state }).halt .dataError else { s with out := r.state }

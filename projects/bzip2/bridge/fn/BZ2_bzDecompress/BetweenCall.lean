@@ -34,7 +34,7 @@ theorem lt_of_at {m : Mem} {b o : Nat} {bs : List Byte} (h : At m b o bs) : b < 
   obtain ⟨x, hx, _⟩ := h
   exact (Array.getElem?_eq_some_iff.mp hx).1
 
-/-- **A new call in the parsing stage** (`bzlib.c:849-852`): the caller's `next_in` and
+/-- **A new call in the parsing stage** (`bzlib.c:841-842`): the caller's `next_in` and
 `avail_in` give the window `inp[pos, inEnd)`. Then `Between` holds for the layout with this
 window and a new `pos`, at the label `s.parser.pc`, for the Oracle's state with the new input
 (as `stepAt` sets it, `Decompress.lean:143-146`), and `Inv` holds. `t` is what makes `total_in`

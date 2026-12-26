@@ -33,7 +33,7 @@ open Bzip2.Proofs.StreamInvariance.Resume.Read (bits)
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost At Reg Cursor Input Callees CallEnv
   retCode armMax outMax idx BZ2_decompress_refines)
 
-/-- **A `BZ2_decompress` call from the relation** (`bzlib.c:849-852`): in the parsing stage, with
+/-- **A `BZ2_decompress` call from the relation** (`bzlib.c:841-842`): in the parsing stage, with
 the caller's input window `inp[pos, inEnd)` in the stream, the lifted `BZ2_decompress` returns the
 Oracle's code, and the relation holds for the Oracle's next state. The hypotheses beyond the
 relation and the window are those of `BZ2_decompress_refines` on the environment: the callees'

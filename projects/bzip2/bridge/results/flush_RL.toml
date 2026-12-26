@@ -1,23 +1,43 @@
 function = "flush_RL"
-level = "L1"
+level = "L4"
 stack = 0
-theorems = ["Bzip2.Bridge.Fn.flush_RL.flush_RL_safe", "Bzip2.Bridge.Fn.flush_RL.flush_RL_stack"]
-oracle = ""
-preconditions = [
-  "E.call 'add_pair_to_block' and E.call 'init_RL' meet their proved Specs (Callees in Proof.lean).",
-  "s is .mem sb so in a live, writable object o, with so divisible by 8 and so + 100 <= o.bytes.size (init_RL.Hyps).",
-  "state_in_ch at offset so + 92 holds a fully defined, little endian 32-bit ch (Hyps.ch_bytes).",
-  "If ch < 256, add_pair_to_block.Pre holds: a pending byte with length 1..255, consistent nblock, blockCRC and 256 inUse flags, a separate live writable block with room and no nblock overflow, and the Oracle CRC table at E.glob BZ2_crc32Table.",
-  "StackRoom E m 0 holds initially. The exact add_pair_to_block post preserves stack room before init_RL.",
-  "Only flush_RL_stack assumes E.CallsFit [('add_pair_to_block', 0), ('init_RL', 0)] on every input.",
+theorems = [
+  "Bzip2.Bridge.Fn.flush_RL.flush_RL_spec",
+  "Bzip2.Bridge.Fn.flush_RL.flush_RL_refines",
+  "Bzip2.Bridge.Fn.flush_RL.entry_spec",
+  "Bzip2.Bridge.Fn.flush_RL.flush_RL_stack",
 ]
-uses = []
+oracle = "Bzip2.Oracle.Stream.Compress.State.flushRL"
+preconditions = [
+  "any Env E whose two library callees meet their proved specs: E.call 'add_pair_to_block' meets add_pair_to_block.Spec and E.call 'init_RL' meets init_RL.Spec (Callees in fn/flush_RL/Proof.lean); flush_RL calls nothing else and reads no global itself",
+  "s points at byte so, a multiple of 8, of a live, writable object os = m[sb] holding at least so + 100 bytes (init_RL.Hyps); on either branch below, at least so + 652 bytes (the EState's fields up to blockCRC)",
+  "S is the Oracle state (Bzip2.Oracle.Stream.Compress.State) that the EState holds; only its rl (Blocks.State: block, nblock, blockCRC, inUse, state_in_ch, state_in_len) is read or written",
+  "a run pending (S.rl.ch = some c), the case the C tests with state_in_ch < 256 (bzlib.c:254): add_pair_to_block's own precondition add_pair_to_block.Hyps E.glob m sb so bk bo os ob S.rl c, with S.rl as its state: state_in_ch holds c, state_in_len holds S.rl.len with 1 <= S.rl.len <= 255, nblock holds S.rl.block.size, blockCRC holds S.rl.crc, inUse[0 .. 255] hold S.rl.inUse's 256 flags as 1 and 0, block (offset 64) points at byte bo of a live, writable object ob = m[bk] other than os, with room for the bytes the call appends (bo + nblock + (len if len <= 3, else 5) <= its size), nblock + (len if len <= 3, else 5) < 2^31, and E.glob 'BZ2_crc32Table' points at the Oracle's CRC table in an object other than os",
+  "no run pending (S.rl.ch = none): state_in_ch holds 256 (so the C skips add_pair_to_block), and nblock, blockCRC and inUse[0 .. 255] hold S.rl.block.size, S.rl.crc and S.rl.inUse's flags, as on the other branch (Empty in fn/flush_RL/Layout.lean). flush_RL reads none of these three on this branch; they say that the EState holds S.rl, so that the memory after the call is that of S.flushRL. Nothing is assumed of the block pointer here (bk, bo and ob are arbitrary)",
+  "entry_spec only: fuel >= fuelBound = 3 blocks (flush_RL_refines and flush_RL_spec take fuel + 3 for any fuel)",
+  "Stack: StackRoom E m 0 (no alloca; both callees have bound 0). Every theorem takes it, and flush_RL_stack, under E.CallsFit [('add_pair_to_block', 0), ('init_RL', 0)] and nothing else, says it is all the run needs on every input, undefined behaviour included",
+]
+uses = ["add_pair_to_block", "init_RL"]
 terminates = true
-blocked = "L2 needs a relation from Bzip2.Oracle.Stream.Compress.State to EState memory and a proof that the callee postconditions encode State.flushRL on both branches. The current safe theorem establishes return without UB but no Oracle postcondition."
+blocked = ""
 notes = '''
-Lifted from upstream/bzlib.c:251-256: loads state_in_ch at offset 92, conditionally calls add_pair_to_block, then calls init_RL. flush_RL_safe returns in two or three block steps. Example.lean checks the empty-run case with zero stack bytes available.
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:251-256: 3 blocks, bridge/fn/flush_RL/Lifted.lean. bb loads state_in_ch (offset 92) and branches on ult 256 (bzlib.c:254); bb3 calls add_pair_to_block (Lifted.lean:63); bb4 calls init_RL (Lifted.lean:68, bzlib.c:255) and returns.
 
-The top theorem does not apply the Oracle function, hence L1. For L2, the complete stream state memory relation must show that only rl changes and connect both callee memory results to State.flushRL. The pending branch uses the callee's complete Pre; its real caller reaches this branch only with state_in_ch < 256 (bzlib.c:254).
+Statements (fn/flush_RL/Proof.lean, Spec.lean; the view and Hyps E.glob m sb so bk bo os ob S in Layout.lean). The preconditions above, but for the callees, the fuel and the stack, are the structure Hyps. In any Env E with Callees E:
+- flush_RL_refines (L3): for every fuel, (lifted E (fuel + 3) (.mem sb so)).run m = .ok ((), after m sb so bk bo S.rl.block.size S.flushRL.rl). after m sb so bk bo n0 T (Layout.lean) is m with the EState's nblock, inUse[0 .. 255], blockCRC, state_in_ch and state_in_len holding T's block size, flags, CRC, pending byte (chWord: 256 for none) and length (estBytes), and the block's bytes block[n0 ..] holding T's block from position n0 on (add_pair_to_block.blk); every other byte of every object unchanged. The statement applies the Oracle function Bzip2.Oracle.Stream.Compress.State.flushRL itself to S. So: no undefined behaviour, the function returns in at most 3 blocks, and it leaves the memory of S.flushRL: the pending run written to the block (addPairToBlock S.rl, which is S.rl when no run is pending), state_in_ch = 256 and state_in_len = 0.
+- flush_RL_spec (L4): for every fuel, the same run (lifted E (fuel + 3) (.mem sb so)).run m = .ok ((), m'), with m' given per branch in the Spec's terms. With no run pending (S.rl.ch = none), m' = init_RL.after m sb so os: state_in_ch holds 256, state_in_len 0, nothing else changed. With a run of S.rl.len bytes c pending (S.rl.ch = some c), m' is m with the EState's bytes init_RL.newBytes (add_pair_to_block.est ...) so and the block's bytes add_pair_to_block.blk ..., where: the block from block[nblock] holds Bzip2.Spec.Rle1.pair c S.rl.len (the run if len < 4, else four bytes c and the count byte len - 4); nblock holds S.rl.block.size plus its length; blockCRC holds the Spec's bitwise CRC (Bzip2.Spec.Crc.crcUpdate) of len more bytes c from S.rl.crc; the flag i is set when i = c, or i = len - 4 with len >= 4, or S.rl.inUse[i]; state_in_ch holds 256 and state_in_len 0; every other byte of every object unchanged. It chains flush_RL_refines (through mem_empty and after_eq_spec) with the Oracle-to-Spec theorems for addPairToBlock, which is what State.flushRL does to rl: Bzip2.Proofs.Rle.Split.addPairToBlock_block and Bzip2.Proofs.Rle.Split.addPairToBlock_crc_inUse (proofs/Bzip2/Proofs/Rle/Split.lean:105, :143), and Bzip2.Proofs.Crc.updateByte_eq_spec (proofs/Bzip2/Proofs/Crc.lean:183) through add_pair_to_block.foldl_updateByte, as add_pair_to_block_spec does. proofs/ has no theorem about State.flushRL itself but as a step of the stream-invariance proofs (flushRL followed by compressBlock: proofs/Bzip2/Proofs/StreamInvariance/RunChunks/Core.lean:217, Roundtrip/Ops.lean:290), which say nothing about the rl fields this function writes.
+- entry_spec: with fuel >= fuelBound = 3, entry E fuel meets Spec E (Spec.lean), what a caller may assume of E.call "flush_RL", in the form AGENTS.md gives. Pre: the arguments are callArgs sb so = [.ptr (.mem sb so)] and Hyps holds; Post: for every such reading, r = .void and the memory is after m sb so bk bo S.rl.block.size S.flushRL.rl.
+- flush_RL_stack (Stack.lean): bound 0; every block is StackNeutral under the CallsFit hypothesis.
 
-Followup: stackSize_set in Proof.lean is a generic byte-update stack lemma that belongs in the shared proof library.
+L3: the only hypotheses about the callees are their Specs (Callees). The proof meets add_pair_to_block.Pre on the pending branch from Hyps.pending, and init_RL.Pre on both: on the empty branch from Hyps.init, on the pending branch on add_pair_to_block's exact Post memory (init_after: the EState object after the first call is still live, writable and large enough), with StackRoom carried across the first call (after_room). Their Posts compose to after (mem_pending, mem_empty). add_pair_to_block is at L4; init_RL is at L1 with no Oracle function in trial/oracle-map.tsv:13, which CONTRACT.md section 8 allows in uses.
+
+How the caller meets the preconditions. flush_RL's one caller is handle_compress (bzlib.c:385), with the EState BZ2_bzCompressInit allocated (bzlib.c:168, sizeof(EState) bytes, so well past so + 652) and its block, arr2 (bzlib.c:178, 198). There state_in_ch < 256 exactly when the Oracle has a run pending: init_RL sets 256 and 0 (bzlib.c:133-134), and ADD_CHAR_TO_BLOCK sets state_in_ch to a byte only with state_in_len = 1 (the fast track keeps len 1, bzlib.c:264-271; else bzlib.c:279-280) and increments state_in_len only below 255 (bzlib.c:275-282), so a pending run has 1 <= len <= 255; nblock, blockCRC and inUse are those of the block being filled on both branches. add_pair_to_block's record argues the block room and the CRC table.
+
+Example.lean: on both branches, with E.stack = 0 (the bound of 0 bytes is tight). No run pending: an EState holding the Oracle's initial rl; hyps proves Hyps for it, so the hypotheses can be met, and a #guard shows the run (lifted code, init_RL's lifted entry as the callee) leaves after for S.flushRL. A run pending: add_pair_to_block's example (three 'A's, a 16-byte block, the library's BZ2_crc32Table) with both callees' lifted entries; #guards show the run leaves after for S.flushRL, with the block AAA, nblock 3, inUse[65] = 1, state_in_ch 256 and state_in_len 0.
+
+Termination: shown (terminates = true): flush_RL_refines gives the result for every fuel + 3.
+
+Follow-ups, outside this task's files:
+* stackSize_set (Proof.lean) is a generic lemma about Mem.stackSize under an object replacement of the same kind, liveness and size; it belongs in bridge/Bzip2/Bridge/Proofs/Stack.lean.
+* get!_of_readBytes, modify_of_get? and modify_id (Layout.lean) are generic byte and memory lemmas that belong in bridge/Bzip2/Bridge/Proofs/Ops.lean.
 '''

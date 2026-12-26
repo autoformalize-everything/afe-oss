@@ -1,0 +1,93 @@
+import fn.BZ2_decompress.RunCall
+
+/-!
+# The parser state after a call
+
+`BZ2_decompress` saves its locals on return (`decompress.c:619-646`). Its local `pos` object
+dies on return. These lemmas extract the representation on the memory just before that death,
+and the bytes that remain readable afterward. The next input window and its new `pos` object
+still have to be installed before the next call can use `Between`.
+-/
+
+namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
+
+open Bzip2.Bridge
+open Bzip2.Oracle.Stream.Decompress
+open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv Rep Saved At CallPost
+  FastExit SmallExit block smallState)
+
+/-- A parser result awaiting another input window: the saved locals and parser representation
+are present before `pos` dies, while the state code and combined CRC remain readable in the
+returned memory. -/
+def ParseSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop :=
+  ∃ L' : Layout, ∃ x : Locals, ∃ g' : Ghost, ∃ m3 : Mem,
+    m' = killStack m.size m3 ∧
+    L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+    g'.combinedCRC = g.combinedCRC ∧
+    Inv s.pc s ∧ Rep L' g' s.pc x s m3 ∧ Saved L' x m3 ∧
+    At m' L'.db (L'.d + 8) (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s.pc)) ∧
+    At m' L'.db (L'.d + 3188) (encode 32 g.combinedCRC)
+
+/-- The `needInput` branch of `BZ2_decompress`'s modular contract provides the parser state
+and the two fields that survive the lifetime end of `pos`. -/
+theorem needInput_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost L g s m (.needInput, s') r m') :
+    ParseSuspended L g s' m m' := by
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases result with ⟨g', _, _, _, hcrc, hi, hr, hstate⟩
+  refine ⟨L', x, g', m3, hm, hL, hcrc, hi, hr, saved, ?_, ?_⟩
+  · rw [hm]
+    exact hstate.killStack m.size
+  · rw [hm, ← hcrc]
+    exact hr.core.combinedCRC.killStack m.size
+
+/-- The parser has reached the end marker. The wrapper still has to compare the combined CRC
+before returning `BZ_STREAM_END` (`bzlib.c:843-849`). -/
+def StreamEndSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop :=
+  ∃ L' : Layout, ∃ x : Locals, ∃ g' : Ghost, ∃ m3 : Mem,
+    m' = killStack m.size m3 ∧
+    L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+    g'.combinedCRC = g.combinedCRC ∧
+    Inv .ccrc4 s ∧ Rep L' g' .ccrc4 x s m3 ∧ Saved L' x m3 ∧
+    At m' L'.db (L'.d + 8) (encode 32 (1 : BitVec 32)) ∧
+    At m' L'.db (L'.d + 3188) (encode 32 g.combinedCRC)
+
+/-- The `streamEnd` branch makes the idle code and combined CRC readable after `pos` dies. -/
+theorem streamEnd_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost L g s m (.streamEnd, s') r m') :
+    StreamEndSuspended L g s' m m' := by
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases result with ⟨g', _, _, _, hcrc, hi, hr, hstate⟩
+  refine ⟨L', x, g', m3, hm, hL, hcrc, hi, hr, saved, ?_, ?_⟩
+  · rw [hm]
+    exact hstate.killStack m.size
+  · rw [hm, ← hcrc]
+    exact hr.core.combinedCRC.killStack m.size
+
+/-- At the block result the output loop's hypotheses hold in the memory before the parser's
+save, and the parser state for the next block holds after it. -/
+def BlockSuspended (L : Layout) (g : Ghost) (s : PState) (o : Output.State) (m m' : Mem) : Prop :=
+  ∃ L' : Layout, ∃ x : Locals, ∃ g' : Ghost, ∃ m2 m3 : Mem, ∃ s1 : PState,
+    m' = killStack m.size m3 ∧
+    L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+    g'.combinedCRC = g.combinedCRC ∧
+    s = { s1 with tt := #[] } ∧
+    (s1.small = false → FastExit L' o m2) ∧
+    (s1.small = true → SmallExit L' (block s1) s1.origPtr
+      (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m2) ∧
+    Inv .blkhdr1 { s with pc := .blkhdr1 } ∧
+    Rep L' g' .blkhdr1 x { s with pc := .blkhdr1 } m3 ∧ Saved L' x m3 ∧
+    At m' L'.db (L'.d + 3188) (encode 32 g.combinedCRC)
+
+/-- The `block` branch provides both output modes' exit facts and the parser state at the next
+block header. A fresh `pos` object and the wrapper's CRC update remain to be shown. -/
+theorem block_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} {o : Output.State} (h : CallPost L g s m (.block o, s') r m') :
+    BlockSuspended L g s' o m m' := by
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  rcases result with ⟨s1, hs, _, _, hf, hsmall, g', _, _, _, hcrc, hi, hr⟩
+  refine ⟨L', x, g', m2, m3, s1, hm, hL, hcrc, hs, hf, hsmall, hi, hr, saved, ?_⟩
+  rw [hm, ← hcrc]
+  exact hr.core.combinedCRC.killStack m.size
+
+end Bzip2.Bridge.Fn.BZ2_bzDecompress

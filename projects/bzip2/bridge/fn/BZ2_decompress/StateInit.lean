@@ -237,7 +237,8 @@ theorem usable_push {m p} (h : Usable m p) (obj : Obj) : Usable (m.push obj) p :
   | _ => exact h
 
 /-- **The state `BZ2_bzDecompressInit` leaves** (`bzlib.c:508-525`), once the caller has set
-`next_in` and `avail_in`: `Between` at `magic1` and `Inv`. `m0` is the allocator's memory, with the
+`next_in` and `avail_in`: `Between` at `magic1`, the zeroed calculated combined CRC, and `Inv`.
+`m0` is the allocator's memory, with the
 regions of `Allocation.Room` and the installed allocator fields (`allocatorFields_installed`).
 The caller supplies its current logical allocator `a` along with the input. -/
 theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small : Bool)
@@ -255,8 +256,9 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     (allocator : AllocatorFields L m0)
     (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
     (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
-    Between L { currBlockNo := 0, verbosity := v, totalIn := 0 - BitVec.ofNat 64 pos } .magic1 x
+    (Between L { currBlockNo := 0, verbosity := v, combinedCRC := 0, totalIn := 0 - BitVec.ofNat 64 pos } .magic1 x
         (startState small inp pos inEnd a) m ∧
+      At m d.block (d.offset + 3188) (encode 32 (0 : BitVec 32))) ∧
       Inv .magic1 (startState small inp pos inEnd a) := by
   refine ⟨?_, inv_startState small inp pos inEnd h1 h2 h3 a⟩
   have rs : Reg m0 s.block s.offset 80 := by
@@ -312,6 +314,10 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
     subst hL
     exact Cursor.initial rfl rfl hsm nextIn
   subst hL
+  have hcrc : At m d.block (d.offset + 3188) (encode 32 (0 : BitVec 32)) :=
+    kd 3188 (encode 32 (0 : BitVec 32)) (by simp [initWrites])
+      (by rw [enc32_length]; omega)
+  refine ⟨?_, hcrc⟩
   refine ⟨rfl, ?_, fun c => absurd rfl c,
     kd 8 (encode 32 10) (by simp [initWrites]) (by rw [enc32_length]; omega)⟩
   intro addr
@@ -344,10 +350,12 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         ll4Reg := fun c => (Bool.false_ne_true c).elim,
         ll4Bits := fun c => (Bool.false_ne_true c).elim,
         strm := At.push ?_ _, currBlockNo := At.push ?_ _, verbosity := At.push ?_ _,
+        combinedCRC := At.push ?_ _,
         small := At.push ?_ _, tt := At.push ?_ _, ll16 := At.push ?_ _, ll4 := At.push ?_ _ }
     · exact kd 0 (encodePtr s.ptr) (by simp [initWrites]) (by rw [encodePtr_length]; omega)
     · exact kd 48 (encode 32 0) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · exact kd 52 (encode 32 v) (by simp [initWrites]) (by rw [enc32_length]; omega)
+    · exact kd 3188 (encode 32 0) (by simp [initWrites]) (by rw [enc32_length]; omega)
     · have e : encode 8 (modeBits 8 small) = [boolByte small] := by cases small <;> rfl
       rw [show [boolByte (startState small inp pos inEnd a).small] = [boolByte small] from rfl, ← e]
       exact kd 44 _ (by simp [initWrites]) (by rw [enc8_length]; omega)
@@ -387,5 +395,26 @@ theorem between_initialized (m0 m : Mem) (s d : Address) (v : BitVec 32) (small 
         selector := fun a => ?_, coding := fun a => ?_, row := fun a => ?_, symbols := fun a => ?_,
         run := fun a => ?_, zvec := fun a => ?_ }
     all_goals exact absurd a (by decide)
+
+/-- The first parser call starts with the calculated combined CRC set to zero by
+`BZ2_bzDecompressInit` (`bzlib.c:515`), even after the caller installs an input window. -/
+theorem between_initialized_combinedCRC (m0 m : Mem) (s d : Address) (v : BitVec 32)
+    (small : Bool) (hs : Region m0 s 80) (hd : Region m0 d 64144)
+    (hsd : s.block ≠ d.block ∨ s.offset + 80 ≤ d.offset ∨ d.offset + 64144 ≤ s.offset)
+    (hm : GrowingFrame (InitChanges s d) (initialized m0 s d v (initialState small)) m)
+    (inp : ByteArray) (ib io pos inEnd : Nat) (x : Locals)
+    (h1 : pos ≤ inEnd) (h2 : inEnd ≤ inp.size) (h3 : inEnd - pos < 2 ^ 32)
+    (availIn : At m s.block (s.offset + 8) (encode 32 (BitVec.ofNat 32 (inEnd - pos))))
+    (a : Alloc) (c : Callbacks) (heap : Nat → Nat → Prop) (L : Layout) (hL : L =
+      { db := d.block, d := d.offset, sb := s.block, s := s.offset, ib, io,
+        inputStart := pos, initialNext := slotBytes m s.block s.offset,
+        pb := m.size, tb := 0, t := 0, lb := 0, l := 0,
+        allocName := c.allocName, context := c.context, heap })
+    (allocator : AllocatorFields L m0)
+    (nextIn : pos < inEnd → At m s.block s.offset (encodePtr (.mem ib (io + pos : Nat))))
+    (input : pos < inEnd → Input L (startState small inp pos inEnd a) m) :
+    At m d.block (d.offset + 3188) (encode 32 (0 : BitVec 32)) := by
+  exact (between_initialized m0 m s d v small hs hd hsd hm inp ib io pos inEnd x
+    h1 h2 h3 availIn a c heap L hL allocator nextIn input).1.2
 
 end Bzip2.Bridge.Fn.BZ2_decompress

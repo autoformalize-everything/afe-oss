@@ -162,7 +162,7 @@ theorem End.error {E L g K s s' l m x'} (h : Steps E K l m (exitBlock L x' (retC
 theorem post_label {L g x s m} (next : Pc) (l : Label) (hl : l = labelBlock L x next)
     (hi : Inv next s) (hr : Rep L g next x s m) :
     Post .mtf1 L g (.ok (.label next)) s l m :=
-  ⟨g, x, rfl, rfl, rfl, hl, hi, hr⟩
+  ⟨g, x, rfl, rfl, rfl, rfl, hl, hi, hr⟩
 
 /-- The labels of the symbols are not `blkhdr6`, so they have the same `Post`. -/
 theorem post_of_sym {pc L g r s l m} (hp : IsSym pc) (h : Post .mtf1 L g r s l m) :

@@ -26,9 +26,15 @@ What `CallPost` gives, by the Oracle's result:
   mode, `currBlockNo`, `verbosity` and the arrays are what the Oracle's state says;
 * an error: `Failed`, what `BZ2_bzDecompressEnd` reads. The other fields are not related to the
   Oracle's state after an error: the caller may only clean up.
+In the first three cases the ghost's `verbosity`, `totalIn` and `combinedCRC` are the ones the call
+started with, so `s->calculatedCombinedCRC`, which only `BZ2_bzDecompress` writes
+(`bzlib.c:832-835`), is unchanged (`CallPost.combinedCRC`).
 In every case the memory differs from the one before the call only in the function's bytes (the
 `DState`, the stream's first 20 bytes, `pos`, the block arrays of the first and the last layout)
-and the allocator's, and in the objects the call created; `pos` is dead (`killStack`).
+and the allocator's, and in the objects the call created; `pos` is dead (`killStack`). None of
+the objects the call created is a live stack object (`Mem.Same` from the memory with `pos`
+pushed, from the frames' and the allocator's `Mem.Same`), so a block array the call allocated
+is still live after `pos` dies.
 -/
 
 set_option maxRecDepth 100000
@@ -100,10 +106,10 @@ def Result (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (r : Ret) (s' : PStat
     Prop :=
   match r with
   | .needInput => ∃ g', g'.currBlockNo = g.currBlockNo + bump pc s'.pc ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       Inv s'.pc s' ∧ Rep L g' s'.pc x s' m3 ∧ At m3 L.db (L.d + 8) (encode 32 (pcCode s'.pc))
   | .streamEnd => ∃ g', g'.currBlockNo = g.currBlockNo ∧
-      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧
+      g'.verbosity = g.verbosity ∧ g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
       Inv .ccrc4 s' ∧ Rep L g' .ccrc4 x s' m3 ∧ At m3 L.db (L.d + 8) (encode 32 (1 : BitVec 32))
   | .block o => ∃ s1, s' = { s1 with tt := #[] } ∧
       Parser.finishBlock.run.run s1 = (.error (.block o), s') ∧
@@ -112,17 +118,21 @@ def Result (L : Layout) (g : Ghost) (pc : Pc) (x : Locals) (r : Ret) (s' : PStat
       (s1.small = true → SmallExit L (block s1) s1.origPtr
         (smallState (block s1) s1.origPtr s1.blockRandomised s1.storedBlockCRC) m2) ∧
       ∃ g', g'.currBlockNo = g.currBlockNo + bump pc .mtf1 ∧ g'.verbosity = g.verbosity ∧
-        g'.totalIn = g.totalIn ∧ Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
+        g'.totalIn = g.totalIn ∧ g'.combinedCRC = g.combinedCRC ∧
+        Inv .blkhdr1 { s' with pc := .blkhdr1 } ∧
         Rep L g' .blkhdr1 x { s' with pc := .blkhdr1 } m3
   | _ => Failed L s' m3
 
 /-- What a call from the state `s`, on the memory `m`, leaves when the Oracle's call gives `p`:
 it returns `retCode p.1`, and the memory is `killStack m.size m3` (`pos` dead), where `m3` is the
-memory after the common exit's save (`m2` before it). -/
+memory after the common exit's save (`m2` before it). The live stack objects of `m3` are those of
+`m` with `pos` pushed (`Mem.Same`): every object the call created after `pos`, a block array
+included, is not a stack object, so `killStack` leaves it live. -/
 def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState) (r : Bits 32)
     (m' : Mem) : Prop :=
   r = Bits.ofBitVec (retCode p.1) ∧ ∃ L' x m2 m3, m' = killStack m.size m3 ∧
-    m.size ≤ m3.size ∧ (4 ≤ idx s.pc → L' = L ∧ kept p.2 = kept s) ∧
+    (m.size ≤ m3.size ∧ ∃ addr, Mem.Same (m.push (posObj addr)) m3) ∧
+    (4 ≤ idx s.pc → L' = L ∧ kept p.2 = kept s) ∧
     (idx s.pc ≤ 3 → Workspaces L L' m p.2) ∧
     L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
     Preserves (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m3 ∧
@@ -143,10 +153,10 @@ theorem Ends.exit {L g pc e s' l m'} (h : Ends L g pc (.error e) s' l m') :
     ∃ x, l = exitBlock L x (retCode e) := by
   cases e with
   | needInput =>
-    obtain ⟨_, x, _, _, _, h, _⟩ := h
+    obtain ⟨_, x, _, _, _, _, h, _⟩ := h
     exact ⟨x, h⟩
   | streamEnd =>
-    obtain ⟨_, x, _, _, _, h, _⟩ := h
+    obtain ⟨_, x, _, _, _, _, h, _⟩ := h
     exact ⟨x, h⟩
   | block o =>
     obtain ⟨_, x, _, _, h, _⟩ := h
@@ -165,29 +175,29 @@ theorem Ends.result {L g pc e s' x m2 m3} (h : Ends L g pc (.error e) s' (exitBl
     (F : Frame (SaveW L) m2 m3) : Result L g pc x e s' m2 m3 := by
   cases e with
   | needInput =>
-    obtain ⟨g', x', h1, h2, h3, h4, h5, h6, h7, -⟩ := h
+    obtain ⟨g', x', h1, h2, h3, h3', h4, h5, h6, h7, -⟩ := h
     have hx : x' = x := by
       have := h4.symm
       simp only [exitBlock, Label.g2.injEq, Label2.bb4782.injEq] at this
       cases x; cases x'; simp_all
     subst hx
-    exact ⟨g', h1, h2, h3, h5, h6.save h5 F, saveW_state F h7 (enc32_length _)⟩
+    exact ⟨g', h1, h2, h3, h3', h5, h6.save h5 F, saveW_state F h7 (enc32_length _)⟩
   | streamEnd =>
-    obtain ⟨g', x', h1, h2, h3, h4, h5, h6, h7, -⟩ := h
+    obtain ⟨g', x', h1, h2, h3, h3', h4, h5, h6, h7, -⟩ := h
     have hx : x' = x := by
       have := h4.symm
       simp only [exitBlock, Label.g2.injEq, Label2.bb4782.injEq] at this
       cases x; cases x'; simp_all
     subst hx
-    exact ⟨g', h1, h2, h3, h5, h6.save h5 F, saveW_state F h7 (enc32_length _)⟩
+    exact ⟨g', h1, h2, h3, h3', h5, h6.save h5 F, saveW_state F h7 (enc32_length _)⟩
   | block o =>
-    obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g', c1, c2, c3, c4, c5, -⟩ := h
+    obtain ⟨s1, x', h1, h2, h3, h4, h5, h6, g', c1, c2, c3, c3', c4, c5, -⟩ := h
     have hx : x' = x := by
       have := h3.symm
       simp only [exitBlock, Label.g2.injEq, Label2.bb4782.injEq] at this
       cases x; cases x'; simp_all
     subst hx
-    exact ⟨s1, h1, h2, h4, h5, h6, g', c1, c2, c3, c4, c5.save c4 F⟩
+    exact ⟨s1, h1, h2, h4, h5, h6, g', c1, c2, c3, c3', c4, c5.save c4 F⟩
   | dataError => obtain ⟨_, _, hf⟩ := h; exact hf.save F
   | dataErrorMagic => obtain ⟨_, _, hf⟩ := h; exact hf.save F
   | memError => obtain ⟨_, _, hf⟩ := h; exact hf.save F
@@ -234,12 +244,49 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
       have c := Fsave.size
       simp only [Array.size_push] at c
       omega
-    refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl, hsz, h4,
+    have hsame : Mem.Same (m.push (posObj (E.stackPlace m 6))) m3 :=
+      Mem.Same.trans Fsave.same (Mem.Same.trans GF.same F3.same)
+    refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl,
+      ⟨hsz, _, hsame⟩, h4,
       fun c => (h3 c).mono (by omega), hLe,
       ?_, F3, saved, ends.result F3⟩
     refine ((preserves_push _ m _).trans (Fsave.mono fun b k c =>
       Or.inl (Or.inl (saveW_own L s b k c))).obj).trans (GF.obj.trans (F3.mono fun b k c => ?_).obj)
     exact Or.inr (saveW_own L' s' b k c)
   · exact ends.elim
+
+/-! ## The combined CRC after a call -/
+
+/-- `killStack` changes only `live`: the bytes `At` reads stay. -/
+theorem At.killStack {m b o bs} (h : At m b o bs) (n : Nat) : At (killStack n m) b o bs := by
+  obtain ⟨x, hb, hs, he⟩ := h
+  refine ⟨if n ≤ b ∧ x.kind = .stack then { x with live := false } else x, ?_, ?_, ?_⟩
+  · simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+  · split <;> exact hs
+  · split <;> exact he
+
+/-- **`BZ2_decompress` keeps `s->calculatedCombinedCRC`** (`DState` byte 3188, which only
+`BZ2_bzDecompress` writes, `bzlib.c:832-835`): after a call that ends for want of input, at the
+end of the stream or with a block, the memory the call leaves holds the value the ghost had at
+its start. -/
+theorem CallPost.combinedCRC {L g s m p r m'} (h : CallPost L g s m p r m')
+    (hr : p.1 = .needInput ∨ p.1 = .streamEnd ∨ ∃ o, p.1 = .block o) :
+    At m' L.db (L.d + 3188) (encode 32 g.combinedCRC) := by
+  obtain ⟨_, L', x, m2, m3, rfl, -, -, -, hLe, -, -, -, hres⟩ := h
+  have hdb : L'.db = L.db := (congrArg Layout.db hLe).trans rfl
+  have hd : L'.d = L.d := (congrArg Layout.d hLe).trans rfl
+  refine At.killStack ?_ m.size
+  rw [← hdb, ← hd]
+  obtain ⟨r0, s'⟩ := p
+  rcases hr with hr | hr | ⟨o, hr⟩ <;> simp only at hr <;> subst hr
+  · obtain ⟨g', -, -, -, hcc, -, hrep, -⟩ := hres
+    rw [← hcc]
+    exact hrep.core.combinedCRC
+  · obtain ⟨g', -, -, -, hcc, -, hrep, -⟩ := hres
+    rw [← hcc]
+    exact hrep.core.combinedCRC
+  · obtain ⟨s1, -, -, -, -, -, g', -, -, -, hcc, -, hrep⟩ := hres
+    rw [← hcc]
+    exact hrep.core.combinedCRC
 
 end Bzip2.Bridge.Fn.BZ2_decompress

@@ -106,6 +106,7 @@ theorem Core.frame_field {L g s m m'} (h : Core L g s m) (F : Frame (HdrFieldW L
       strm := keepP _ _ h.strm (by omega) (by omega),
       currBlockNo := keep4 _ _ h.currBlockNo (by omega) (by omega),
       verbosity := keep4 _ _ h.verbosity (by omega) (by omega),
+      combinedCRC := keep4 _ _ h.combinedCRC (by omega) (by omega),
       small := keep _ _ h.small (by omega) (by simp only [List.length_singleton]; omega),
       tt := keepP _ _ h.tt (by omega) (by omega),
       ll16 := keepP _ _ h.ll16 (by omega) (by omega),

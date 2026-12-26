@@ -268,6 +268,7 @@ theorem core_append {L g x s m m'} (h : Mid L g x s m) (F : Frame (AppW L s) m m
       strm := keep8 h F _ _ c.strm (by omega),
       currBlockNo := keep4 h F _ _ c.currBlockNo (by omega),
       verbosity := keep4 h F _ _ c.verbosity (by omega),
+      combinedCRC := keep4 h F _ _ c.combinedCRC (by omega),
       small := keep1 h F _ _ c.small (by omega),
       tt := keep8 h F _ _ c.tt (by omega),
       ll16 := keep8 h F _ _ c.ll16 (by omega),

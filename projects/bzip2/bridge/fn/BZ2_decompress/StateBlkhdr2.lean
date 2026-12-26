@@ -112,7 +112,7 @@ theorem armSpec_blkhdr2 (E : Env) : ArmSpec E .blkhdr2 19 := by
   refine ⟨k + 1, by omega, _, m'', go, own', ?_⟩
   rw [harm, ite_eq_left h]
   cases hv : gbValue (fill { s with pc := .blkhdr2 } 8) 8 != 0x41
-  · exact ⟨g, x, rfl, rfl, rfl, rfl,
+  · exact ⟨g, x, rfl, rfl, rfl, rfl, rfl,
       hf'.inv.header .blkhdr3 (by decide) (by decide) (by decide),
       hf'.core, hf'.reader, hf'.body.header .blkhdr3 (by decide) (by decide) (by decide)⟩
   · exact ⟨x, rfl, hf'.failed⟩

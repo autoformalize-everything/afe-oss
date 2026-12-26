@@ -394,6 +394,14 @@ theorem Core.magic {L g s f s' m m'} {tb t lb l : Nat} (h : Core L g f m)
       strm := keep 0 _ h.strm (Or.inl (by rw [encodePtr_length]; omega)),
       currBlockNo := keep 48 _ h.currBlockNo (Or.inr (by rw [enc32_length]; omega)),
       verbosity := keep 52 _ h.verbosity (Or.inr (by rw [enc32_length]; omega)),
+      combinedCRC := by
+        refine F.at_ h.combinedCRC fun k k1 k2 c => ?_
+        dsimp only at k1 k2
+        rw [enc32_length] at k2
+        rcases c with c | c | c
+        · unfold Bytes at c; omega
+        · unfold Bytes at c; omega
+        · exact ha.d k c ⟨by omega, by omega⟩,
       small := by
         rw [small]
         exact keep 44 _ h.small (Or.inr (by simp only [List.length_singleton]; omega)),
@@ -768,7 +776,7 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
         have sm : s'.small = false := fsmall.trans mode
         rw [sm, has, e16, e4]
         exact ⟨rfl, rfl, rfl⟩
-      exact ⟨g, x, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel leveld⟩
+      exact ⟨g, x, rfl, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel leveld⟩
   case true =>
     obtain ⟨r₁, r₂, ha, hb, bytes, call1, call2, _, disj⟩ :=
       henv.smallAlloc hcallees hrep hstack FB mode read lvlo lvhi hat1
@@ -1011,6 +1019,6 @@ theorem armSpec_magic4 (E : Env) : ArmSpec E .magic4 13 := by
           have sm : s'.small = true := fsmall.trans mode
           rw [sm, ett, e16, e4]
           exact ⟨rfl, rfl, rfl⟩
-        exact ⟨g, x, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel level3⟩
+        exact ⟨g, x, rfl, rfl, rfl, rfl, rfl, hinv', hcore, hreader, Body.ofLevel level3⟩
 
 end Bzip2.Bridge.Fn.BZ2_decompress

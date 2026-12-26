@@ -199,7 +199,7 @@ theorem top_end {E L g x s m} (h : Mid L g x s m) (hsym : x.nextSym = n32 s.next
     have rep := h.rep .mtf1 q (fun a => absurd a (by decide)) (fun a => absurd a (by decide))
     have inv := h.inv.invCommon .mtf1 q (fun a => absurd a (by decide))
     have fin := atFinish_of_eob x rep inv eob code.min code.max code.zvec h.state
-    exact ⟨_, _, st.mono (by omega), Frame.refl _ _, g, rfl, rfl, rfl, fin⟩
+    exact ⟨_, _, st.mono (by omega), Frame.refl _ _, g, rfl, rfl, rfl, rfl, fin⟩
   by_cases lt : s.nextSym < 2
   · rw [top_digit_eq eob lt]
     have s1 := top_run (E := E) (L := L) (m := m) hsym eobv (by omega) eob lt

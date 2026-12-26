@@ -15,7 +15,81 @@ namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Decompress
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost Locals PState Inv Rep Saved At Reg CallPost
-  FastExit SmallExit block smallState)
+  Core FastExit SmallExit block smallState)
+
+/-- The persistent part of the parser's representation after its local `pos` dies. These are
+the fields the wrapper can read before the next parser call; the workspace slots are included
+because teardown may follow any return (`bzlib.c:862-874`). -/
+structure ReturnedCore (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
+  dreg : Reg m L.db L.d 64144
+  sreg : Reg m L.sb L.s 80
+  dalign : L.d % 8 = 0
+  salign : L.s % 8 = 0
+  ds : Bzip2.Bridge.Fn.BZ2_decompress.Disj L.db L.d 64144 L.sb L.s 80
+  strm : At m L.db L.d (encodePtr L.sp)
+  currBlockNo : At m L.db (L.d + 48) (encode 32 g.currBlockNo)
+  verbosity : At m L.db (L.d + 52) (encode 32 g.verbosity)
+  combinedCRC : At m L.db (L.d + 3188) (encode 32 g.combinedCRC)
+  small : At m L.db (L.d + 44) [Bzip2.Bridge.Fn.BZ2_decompress.boolByte s.small]
+  tt : At m L.db (L.d + 3152)
+    (encodePtr (if s.hasTt then .mem L.tb L.t else .null))
+  ll16 : At m L.db (L.d + 3160)
+    (encodePtr (if s.hasLl16 then .mem L.tb L.t else .null))
+  ll4 : At m L.db (L.d + 3168)
+    (encodePtr (if s.hasLl4 then .mem L.lb L.l else .null))
+
+private theorem reg_killStack {m : Mem} {b o n cut : Nat}
+    (h : Reg m b o n) (old : b < cut) : Reg (killStack cut m) b o n := by
+  obtain ⟨obj, hb, hl, hw, hs⟩ := h
+  refine ⟨obj, ?_, hl, hw, hs⟩
+  simp only [killStack, Array.getElem?_mapIdx, hb, Option.map_some]
+  simp [Nat.not_le.mpr old]
+
+/-- Ending the lifetime of `pos` preserves the previously allocated DState and stream and
+their fields. Both objects predate this call, so neither is the stack object being killed. -/
+theorem ReturnedCore.of_core {L : Layout} {g : Ghost} {s : PState} {m : Mem} {cut : Nat}
+    (h : Core L g s m) (hd : L.db < cut) (hs : L.sb < cut) :
+    ReturnedCore L g s (killStack cut m) where
+  dreg := reg_killStack h.dreg hd
+  sreg := reg_killStack h.sreg hs
+  dalign := h.dalign
+  salign := h.salign
+  ds := h.ds
+  strm := h.strm.killStack cut
+  currBlockNo := h.currBlockNo.killStack cut
+  verbosity := h.verbosity.killStack cut
+  combinedCRC := h.combinedCRC.killStack cut
+  small := h.small.killStack cut
+  tt := h.tt.killStack cut
+  ll16 := h.ll16.killStack cut
+  ll4 := h.ll4.killStack cut
+
+/-- For each successful parser return, the wrapper receives the persistent DState and stream
+fields. The next call still needs a new input window and a new `pos` representation. -/
+theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} {e : Bzip2.Oracle.Stream.Decompress.Machine.Ret}
+    (h : CallPost L g s m (e, s') r m')
+    (good : e = .needInput ∨ e = .streamEnd ∨ ∃ o, e = .block o)
+    (hd : L.db < m.size) (hs : L.sb < m.size) :
+    ∃ L' g' s'',
+      L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
+      (s'' = s' ∨ s'' = { s' with pc := .blkhdr1 }) ∧ ReturnedCore L' g' s'' m' := by
+  rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, _, hres⟩
+  have hdb : L'.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hsb : L'.sb = L.sb := (congrArg Layout.sb hL).trans rfl
+  have hd' : L'.db < m.size := by rw [hdb]; exact hd
+  have hs' : L'.sb < m.size := by rw [hsb]; exact hs
+  rcases good with he | he | ⟨o, he⟩
+  · subst he
+    obtain ⟨g', _, _, _, _, _, hr, _⟩ := hres
+    exact ⟨L', g', s', hL, Or.inl rfl, hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
+  · subst he
+    obtain ⟨g', _, _, _, _, _, hr, _⟩ := hres
+    exact ⟨L', g', s', hL, Or.inl rfl, hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
+  · subst he
+    obtain ⟨_, _, _, _, _, _, g', _, _, _, _, _, hr⟩ := hres
+    exact ⟨L', g', { s' with pc := .blkhdr1 }, hL, Or.inr rfl,
+      hm ▸ ReturnedCore.of_core hr.core hd' hs'⟩
 
 /-- A parser result awaiting another input window: the saved locals and parser representation
 are present before `pos` dies, while the state code and combined CRC remain readable in the

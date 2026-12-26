@@ -65,7 +65,8 @@ theorem lastBits_eq (c : Call) : lastBits c = blockLast c c.tables := rfl
 writer's invariant), with the whole bytes before its last `last` bits out of the buffer. -/
 def WriterAt (m : Mem) (c : Call) (w : BitWriter) (last : Nat) : Prop :=
   ∃ (Z : List UInt8) (buff : BitVec 32) (live : Nat),
-    bsW.Holds m c.sb c.so c.zb c.zo Z buff live ∧ live ≤ 32 ∧ buff.toNat % 2 ^ (32 - live) = 0 ∧
+    bsW.Holds m c.sb c.so c.zb c.zo Z buff live ∧ live ≤ 32 ∧
+    buff.toNat % 2 ^ (32 - live) = 0 ∧
     bsW.writer Z buff live = w ∧ Z.length = (w.bitLen - last) / 8
 
 /-- The struct holds the tables `T`: `nGroups` tables of `alphaSize` lengths in `len`
@@ -150,7 +151,8 @@ theorem unchanged_killStack {c : Call} {m m1 m' : Mem} {W : Nat → Nat → Prop
   old b o hb := by
     have hlt := lt_of_get? hb
     obtain ⟨bs, h1, h2, h3⟩ := u.old b o (by rw [keep b hlt]; exact hb)
-    exact ⟨bs, by rw [killStack_old hlt]; exact h1, h2, fun i hi => h3 i fun hw => hi (hW b i hlt hw)⟩
+    exact ⟨bs, by rw [killStack_old hlt]; exact h1, h2,
+      fun i hi => h3 i fun hw => hi (hW b i hlt hw)⟩
   new b o hb h := by
     rw [killStack_get] at h
     cases e : m'[b]? with
@@ -160,7 +162,7 @@ theorem unchanged_killStack {c : Call} {m m1 m' : Mem} {W : Nat → Nat → Prop
       cases Option.some.inj h
       by_cases hk : o0.kind = .stack
       · simp [hb, hk]
-      · simp only [hb, hk, and_false, if_false]
+      · simp only [hb, hk, and_false, ite_false]
         rcases Nat.lt_or_ge b m1.size with hlt | hge
         · exfalso
           have hloc : ∃ n, Local m1 b n := by
@@ -249,7 +251,8 @@ theorem sendMTFValues_refines (E : Env) (hb : bsW.Spec E (E.call "bsW"))
     (hmk : BZ2_hbMakeCodeLengths.Spec E (E.call "BZ2_hbMakeCodeLengths"))
     (hac : BZ2_hbAssignCodes.Spec E (E.call "BZ2_hbAssignCodes")) (c : Call) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps m c) (hr : Room m c) :
-    ∃ m', (∀ fuel, fuelBound ≤ fuel → (lifted E fuel (.mem c.sb c.so)).run m = .ok ((), m')) ∧
+    ∃ m', (∀ fuel, fuelBound ≤ fuel →
+        (lifted E fuel (.mem c.sb c.so)).run m = .ok ((), m')) ∧
       WriterAt m' c (blockWrite c (choose c.mtfv (c.nInUse + 2)) (bsW.writer c.Z c.buff c.live))
         (blockLast c (choose c.mtfv (c.nInUse + 2))) ∧
       TablesAt m' c (choose c.mtfv (c.nInUse + 2)) ∧

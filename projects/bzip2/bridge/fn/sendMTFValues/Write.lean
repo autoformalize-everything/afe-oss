@@ -61,13 +61,16 @@ def writeBitsOf (c : Call) : List Bool :=
     symBits (c.tables.len.toList.map Array.toList) c.tables.selector.toList
       (c.mtfv.toList.map UInt16.toNat)
 
-/-- The Oracle's four writers append `writeBitsOf`. -/
-theorem writes_oracleWrite {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
+/-- The Oracle's four writers append `writeBitsOf`, for every call that meets `Inputs`. -/
+theorem writes_oracleWrite {c : Call} {m1 : Mem} (h : Inputs m1 c) :
     Writes (oracleWrite c) (writeBitsOf c) := by
-  obtain ⟨h2, h258⟩ := start_alpha_bounds h
-  have ab := assert_bounds h.1.hyps.toInputs
-  have hg : c.tables.nGroups = c.nGroups := (sizes_of_hyps h.1.hyps).1
-  have hs : c.tables.selector.size = c.nSelectors := (sizes_of_hyps h.1.hyps).2
+  have hin := h.nInUse_le
+  have h2 : 2 ≤ c.alpha := by unfold Call.alpha; omega
+  have h258 : c.alpha ≤ 258 := by unfold Call.alpha; omega
+  have ab := assert_bounds h
+  have hg : c.tables.nGroups = c.nGroups :=
+    Bzip2.Proofs.Compress.Selectors.choose_nGroups_eq _ _
+  have hs : c.tables.selector.size = c.nSelectors := ab.2.2.2.2.2
   have hg6 := nGroups_bounds c
   have hn : c.nSelectors ≤ 18002 := ab.2.2.1.2
   have hsel : ∀ s ∈ c.tables.selector.toList, s < c.tables.nGroups := by
@@ -81,7 +84,7 @@ theorem writes_oracleWrite {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 hs'
     rw [Array.length_toList] at hj
     rw [Array.getElem_toList, ← getElem!_pos c.mtfv j hj]
-    exact h.1.hyps.sym_lt j hj
+    exact h.sym_lt j hj
   have hlen : ∀ a ∈ c.tables.len.toList, ∀ x ∈ a.toList, x < 32 := by
     obtain ⟨hsz, hone⟩ := Bzip2.Proofs.Huffman.Tables.choose_lengths c.mtfv c.alpha h2 h258
     change c.tables.len.size = c.tables.nGroups at hsz
@@ -261,7 +264,7 @@ theorem write_sectK (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
     · exact Or.inr (Or.inl x)
     · exact Or.inr (Or.inr (Or.inl x))
   · obtain ⟨-, Z, buff, live, w, hview, -, -, hlast⟩ := o5
-    have hW := writes_oracleWrite h1 (bsW.writer c.Z c.buff c.live) (bsW.wf_writer _ _ _)
+    have hW := writes_oracleWrite h1.1.hyps.toInputs (bsW.writer c.Z c.buff c.live) (bsW.wf_writer _ _ _)
     have e : bsW.writer Z buff live = oracleWrite c (bsW.writer c.Z c.buff c.live) := by
       refine bsW.view_inj _ _ (bsW.wf_writer _ _ _) hW.1 ?_
       rw [hview, hW.2, writeBitsOf, view0]

@@ -147,11 +147,13 @@ theorem Heap.default {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m)
 /-- One allocation of `BZ2_decompress` (`decompress.c:212-218`): `Allocates`, and the bytes may be
 loaded. -/
 theorem Heap.allocates {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m) {L : Layout}
-    (name : L.allocName = "default_bzalloc") {a : Bzip2.Oracle.Stream.Alloc} (nf : a.failIn = none)
+    (name : L.allocName = "default_bzalloc")
+    (owns : ∀ b n a, L.owns b 0 .heap n (some a))
+    {a : Bzip2.Oracle.Stream.Alloc} (nf : a.failIn = none)
     {n : Nat} (hn : n ≤ maxBlock) :
     ∃ x, Allocates E L a n m (allocation m n x a) ∧ IntStorage (allocation m n x a) n := by
   obtain ⟨x, run⟩ := h.default later hn
-  refine ⟨x, ⟨?_, ?_, ⟨⟨by simp [allocation], fun b => ?_⟩, ?_⟩, ?_⟩, ?_⟩
+  refine ⟨x, ⟨?_, ?_, ⟨⟨by simp [allocation], fun b => ?_⟩, ?_⟩, ?_, ?_⟩, ?_⟩
   · rw [ite_eq_left name]
     exact run
   · unfold Allocation.Matches
@@ -170,6 +172,11 @@ theorem Heap.allocates {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 
   · rintro d ⟨⟩
     exact ⟨⟨rfl, block n x, Array.getElem?_push_size, rfl, rfl, by simp [block]⟩,
       Or.inl (le_refl _)⟩
+  · rintro d ⟨⟩ obj hb
+    have : obj = block n x := by
+      exact (show block n x = obj by simpa [allocation] using hb).symm
+    subst obj
+    exact owns _ _ _
   · rintro d ⟨⟩ i hi
     refine ⟨.undef, ⟨block n x, Array.getElem?_push_size, by simp [block]; omega, ?_⟩, rfl⟩
     intro k hk
@@ -216,6 +223,7 @@ with at most two new objects (the `bz_stream` and the `DState`): the block array
 `decompress.c:211-220`, with no byte of the allocator's own. -/
 theorem header_call {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m)
     (few : m.size ≤ m0.size + 2) {L : Layout} (name : L.allocName = "default_bzalloc")
+    (owns : ∀ b n a, L.owns b 0 .heap n (some a))
     (none_ : ∀ b k, ¬ L.heap b k) {p : PState} (nf : p.alloc.failIn = none) :
     BZ2_bzDecompress.HeaderCall E L p m := by
   refine ⟨fun addr p' m' F hk m1 level F1 _ l1 l9 _ => ?_,
@@ -232,7 +240,7 @@ theorem header_call {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m)
     ((later.push (posObj addr) (by omega) (by simp [posObj, maxBlock])).frame F).frame F1
   dsimp only
   split
-  · obtain ⟨x1, al1, _⟩ := h.allocates later1 (L := { L with pb := m.size }) name nf'
+  · obtain ⟨x1, al1, _⟩ := h.allocates later1 (L := { L with pb := m.size }) name owns nf'
       (n := 2 * (100000 * level)) (by unfold maxBlock; omega)
     let m2 := putBytes (allocation m1 (2 * (100000 * level)) x1 p'.alloc).memory L.db (L.d + 3160)
       (encodePtr (allocation m1 (2 * (100000 * level)) x1 p'.alloc).ptr)
@@ -240,13 +248,13 @@ theorem header_call {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m)
     have later2 : Later m0 m2 :=
       (later1.push (block (2 * (100000 * level)) x1) (by omega)
         (by simp [block, maxBlock]; omega)).frame (frame_put ..)
-    obtain ⟨x2, al2, int⟩ := h.allocates later2 (L := { L with pb := m.size }) name
+    obtain ⟨x2, al2, int⟩ := h.allocates later2 (L := { L with pb := m.size }) name owns
       (a := { p'.alloc with live := p'.alloc.live + 1 }) nf' (n := (1 + 100000 * level) / 2)
       (by unfold maxBlock; omega)
     refine ⟨_, _, al1, al2, int, ?_⟩
     rintro d1 d2 ⟨⟩ ⟨⟩
     exact Or.inl (by dsimp only; omega)
-  · obtain ⟨x, al, _⟩ := h.allocates later1 (L := { L with pb := m.size }) name nf'
+  · obtain ⟨x, al, _⟩ := h.allocates later1 (L := { L with pb := m.size }) name owns nf'
       (n := 4 * (100000 * level)) (by unfold maxBlock; omega)
     exact ⟨_, al⟩
 

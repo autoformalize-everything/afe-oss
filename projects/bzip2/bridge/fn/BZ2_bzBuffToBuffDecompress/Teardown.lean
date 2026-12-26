@@ -1,4 +1,5 @@
 import fn.BZ2_bzBuffToBuffDecompress.Heap
+import fn.BZ2_bzDecompress.HeapArrays
 
 /-!
 # The frees of `BZ2_bzDecompressEnd`, from the contract of `malloc` and `free`
@@ -174,6 +175,38 @@ theorem Held.clear {E : Env} {d : Layout} {st : AllocatorState} (h : Held E d.st
 /-- The blocks that `BZ2_bzDecompressEnd` frees, in its order. -/
 def targets (d : Layout) : List Address :=
   d.tt.toList ++ d.ll16.toList ++ d.ll4.toList ++ [d.state]
+
+/-- The new ownership postcondition supplies the live block bases needed for teardown. -/
+theorem held_of_heapArrays (E : Env) (L : BZ2_decompress.Layout) (p : PState) (m : Mem)
+    (arrays : BZ2_bzDecompress.HeapArrays L p m)
+    (state : BZ2_bzDecompress.HeapObject m L.db L.d 64144)
+    (room : StackRoom E m 0)
+    (free : ReadsPtr m ⟨L.sb, L.s⟩ 64 (.fn "default_bzfree"))
+    (context : ReadsPtr m ⟨L.sb, L.s⟩ 72 .null) :
+    Held E ⟨L.sb, L.s⟩
+      ⟨m, targets (endLayout L p), none⟩ := by
+  have tt := arrays.tt
+  have ll16 := arrays.ll16
+  have ll4 := arrays.ll4
+  have one := arrays.one
+  have pair := arrays.pair
+  have ds := arrays.state
+  have liveObj {b o n : Nat} (h : BZ2_bzDecompress.HeapObject m b o n) :
+      ∃ obj, m[b]? = some obj ∧ obj.kind = .heap ∧ obj.live = true := by
+    obtain ⟨_, obj, hb, hl, _, hk, _⟩ := h
+    exact ⟨obj, hb, hk, hl⟩
+  have stateLive := liveObj state
+  have ttLive : p.hasTt = true → ∃ obj, m[L.tb]? = some obj ∧
+      obj.kind = .heap ∧ obj.live = true := fun e => liveObj (arrays.tt e).1
+  have ll16Live : p.hasLl16 = true → ∃ obj, m[L.tb]? = some obj ∧
+      obj.kind = .heap ∧ obj.live = true := fun e => liveObj (arrays.ll16 e).1
+  have ll4Live : p.hasLl4 = true → ∃ obj, m[L.lb]? = some obj ∧
+      obj.kind = .heap ∧ obj.live = true := fun e => liveObj (arrays.ll4 e).1
+  refine ⟨?_, ?_, ?_, ?_, room, free, context⟩
+  all_goals
+    simp only [targets, endLayout, Option.toList] at *
+    cases ht : p.hasTt <;> cases h16 : p.hasLl16 <;> cases h4 : p.hasLl4 <;>
+      simp_all [BZ2_bzDecompress.HeapObject, List.nodup_cons, List.mem_cons]
 
 /-- **`TeardownSpec`, for every combination of workspaces.** -/
 theorem teardown {E : Env} {m0 : Mem} (heap : Heap E m0)

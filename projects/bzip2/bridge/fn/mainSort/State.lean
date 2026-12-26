@@ -19,7 +19,9 @@ Trip `i`. The Oracle's state is the proofs library's `Model.MainState`,
 `(exit, quadrant, p, bigDone, smallDone, budget)`; `order` is `Model.runOrder (Model.counts w)`
 and `count` is `Model.counts w`, which the trips do not change. Memory is `mem`: the call's
 memory with the four local arrays pushed on it and the bytes of the objects the function writes
-replaced. `Words` says what integers a region of bytes holds.
+replaced. After those objects come the dead stack objects (`DeadStack`) of the calls that have
+returned: `mainQSort3` (`blocksort.c:897-900`) has local arrays, which stay in memory when it
+returns. The first half leaves none. `Words` says what integers a region of bytes holds.
 -/
 
 namespace Bzip2.Bridge.Fn.mainSort
@@ -211,6 +213,10 @@ def mem (E : Env) (m : Mem) (A : Args) (X : Bytes) : Mem :=
   upd (upd (upd (upd (upd (upd (upd (upd (allocs E m) A.pb X.P) A.bb X.K) A.fb X.F) A.kb X.B)
     m.size X.I) (m.size + 1) X.J) (m.size + 2) X.C) (m.size + 3) X.D
 
+/-- Every object of `dead` is a stack object whose lifetime has ended, as a returned call leaves
+its local arrays. -/
+def DeadStack (dead : Mem) : Prop := ∀ o ∈ dead, o.kind = .stack ∧ o.live = false
+
 /-! ## `LoopAt` -/
 
 /-- `ftab` during the main loop: the first place of each small bucket, and `SETMASK`
@@ -259,8 +265,9 @@ def headLabel (m : Mem) (A : Args) (w : ByteArray) (verb : BitVec 32) (i q : Nat
 `mm` and the locals `i` and `numQSorted = q` of `headLabel`, against the Oracle's state `s`. -/
 structure LoopAt (E : Env) (m : Mem) (A : Args) (O : Objs) (w : ByteArray) (workFactor i q : Nat)
     (s : Model.MainState) (mm : Mem) : Prop where
-  /-- the memory, from the bytes of the objects the function writes -/
-  memory : ∃ X, mm = mem E m A X ∧ Holds O w A s X
+  /-- the memory, from the bytes of the objects the function writes; after them, the dead stack
+  objects that the calls of the earlier trips have left (`killStack_call`) -/
+  memory : ∃ X dead, mm = mem E m A X ++ dead ∧ DeadStack dead ∧ Holds O w A s X
   /-- the Oracle's loop from `s` at the trip `i` is its whole loop (`sort?_eq_rest`) -/
   oracle : rest w i s = rest w 0 (initState w
     ((w.size : Int) * (Bzip2.Oracle.Compress.MainSort.budgetPerByte workFactor : Int)))

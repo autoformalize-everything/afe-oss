@@ -1,4 +1,5 @@
 import fn.mainSort.RadixOrder
+import fn.mainSort.StateCall
 
 /-!
 # `mainSort`: the radix sort and the running order
@@ -9,7 +10,8 @@ as `LoopAt 0` says (`mainSort_radix`, and `mainSort_radix_lifted` for the functi
 frame). No callee is called on the way, so there is no hypothesis about any.
 
 The counts, the 34 bytes of the overshoot and the running sums are in `RadixCount`, the placing
-of the pointers in `RadixPlace`, the Shell sort of the running order in `RadixOrder`.
+of the pointers in `RadixPlace`, the Shell sort of the running order in `RadixOrder`. `StateCall`
+proves that the form of memory in `LoopAt` survives a call of the main loop that has a frame.
 -/
 
 namespace Bzip2.Bridge.Fn.mainSort
@@ -136,7 +138,8 @@ theorem mainSort_radix (h : Hyps E m A O w wf) (verb : BitVec 32) (hv : verb.toI
   obtain ⟨X3, h3, r3⟩ := reach_ordered h verb X2 h2
   refine ⟨mem E m A X3, ?_, r1.trans (r2.trans r3)⟩
   exact
-    { memory := ⟨X3, rfl, holds_initState h X3 h3⟩
+    { memory := ⟨X3, #[], (Array.append_empty).symm, by simp [DeadStack],
+        holds_initState h X3 h3⟩
       oracle := rfl
       inv := mainInv_initState w (by omega) _ _
         (Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _))

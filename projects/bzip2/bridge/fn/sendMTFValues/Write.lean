@@ -64,7 +64,7 @@ def writeBitsOf (c : Call) : List Bool :=
 /-- The Oracle's four writers append `writeBitsOf`. -/
 theorem writes_oracleWrite {E : Env} {c : Call} {st : Nat} {m1 : Mem} (h : Start E c st m1) :
     Writes (oracleWrite c) (writeBitsOf c) := by
-  obtain ⟨h2, h258⟩ := alpha_bounds h
+  obtain ⟨h2, h258⟩ := start_alpha_bounds h
   have ab := assert_bounds h.1.hyps.toInputs
   have hg : c.tables.nGroups = c.nGroups := (sizes_of_hyps h.1.hyps).1
   have hs : c.tables.selector.size = c.nSelectors := (sizes_of_hyps h.1.hyps).2
@@ -124,7 +124,7 @@ private theorem length_tablesBits {E : Env} {c : Call} {st : Nat} {m1 : Mem}
     (h : Start E c st m1) :
     (tablesBits (c.tables.len.toList.map Array.toList)).length ≤
       c.nGroups * (5 + c.alpha * 33) := by
-  obtain ⟨h2, -⟩ := alpha_bounds h
+  obtain ⟨h2, -⟩ := start_alpha_bounds h
   have one : ∀ t < c.nGroups, (tableBits (lensOf c t)).length ≤ 5 + c.alpha * 33 := by
     intro t ht
     have hall : ∀ l ∈ lensOf c t, 1 ≤ l ∧ l ≤ 17 := by
@@ -193,7 +193,7 @@ private theorem start_after {E : Env} {c : Call} {st : Nat} {m m1 : Mem} (h : St
   have hz := h.1.locals.z_lt
   have hsb := h.1.hyps.s_obj.lt
   have hg := nGroups_bounds c
-  have ha : c.alpha ≤ 258 := (alpha_bounds h).2
+  have ha : c.alpha ≤ 258 := (start_alpha_bounds h).2
   refine ⟨h.1.unchanged u (fun _ _ => by omega) (fun _ => by omega) (fun _ _ _ => by omega),
     { h.2 with len_bytes := ?_, selector_bytes := ?_, code_words := ?_, selectorMtf_bytes := ?_ }⟩
   · intro t ht v hv'
@@ -215,9 +215,10 @@ private theorem start_after {E : Env} {c : Call} {st : Nat} {m m1 : Mem} (h : St
 `AtCoded` the run reaches the return, writes only `writeWrites`, and leaves `Written`: the bits
 of the Oracle's `writeMap`, `writeSelectors`, `writeLengths` and `writeSymbols`, in `zbits` and
 the bit buffer as the last `bsW` call leaves them. -/
-theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
-    WriteSect E (fun c _ m => Written m c) := by
-  refine ⟨3000000, fun c st m h => ?_⟩
+theorem write_sectK (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
+    SectK E 3000000 (AtCoded E) codedCut (fun _ _ => returnCut) writeWrites
+      (fun c _ m => Written m c) := by
+  intro c st m h
   have hn : c.nSelectors ≤ 18002 := (assert_bounds h.1.hyps.toInputs).2.2.1.2
   obtain ⟨k1, hk1, m1, r1, u1, h16⟩ := inUse16_goes E c st m h
   have h1 : Start E c st m1 := start_after h u1
@@ -278,5 +279,10 @@ theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
     obtain ⟨a, b⟩ := hlast _ rfl
     rw [← e, hbit, hl]
     omega
+
+/-- `write_sectK` as `State.lean` states the third section, `WriteSect`. -/
+theorem write_sect (E : Env) (hb : bsW.Spec E (E.call "bsW")) :
+    WriteSect E (fun c _ m => Written m c) :=
+  (write_sectK E hb).sect
 
 end Bzip2.Bridge.Fn.sendMTFValues

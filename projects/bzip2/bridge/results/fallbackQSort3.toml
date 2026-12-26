@@ -4,6 +4,7 @@ stack = 832
 theorems = [
   "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_stack",
   "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_small",
+  "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_empty_zero",
 ]
 oracle = ""
 preconditions = [
@@ -11,6 +12,7 @@ preconditions = [
   "fallbackQSort3_stack holds for every argument list, memory and fuel, undefined behaviour included. It assumes only E.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"fallbackSimpleSort\", 0)]: the two library callees fit in their recorded bounds of 0 bytes (assertHFail_stack, fallbackSimpleSort_stack).",
   "fallbackQSort3_small covers only a small range: hiSt - loSt, computed as an Int32 subtraction, does not overflow (BitVec.ssubOverflow hiSt loSt = false; the sub nsw of Lifted.lean, blocksort.c:114) and is below 10 (BitVec.slt (hiSt - loSt) 10, FALLBACK_QSORT_SMALL_THRESH). fmap and eclass are any pointers.",
   "fallbackQSort3_small, about the callee: the call fallbackSimpleSort(fmap, eclass, loSt, hiSt) (blocksort.c:115, Lifted.lean bb42) returns, with any value and memory, from every memory whose objects numbered below m.size are those of m (the run calls it with the two stack arrays pushed after m). This is not yet a Spec of fallbackSimpleSort: that function is at L0 (results/fallbackSimpleSort.toml) and has no Spec.lean.",
+  "fallbackQSort3_empty_zero covers loSt = 0, hiSt = -1. It assumes the fallbackSimpleSort dispatch on these arguments runs that callee's lifted entry with at least five block steps, for every memory, with a possibly different callee environment. The callee's empty_zero_ge theorem proves this entry returns without changing memory.",
 ]
 uses = []
 blocked = """
@@ -18,7 +20,7 @@ L1 needs a safety and termination theorem for every range, and two proofs are mi
 
 (1) The partition and the pushes (blocksort.c:126-178, Lifted.lean blocks bb43 to bb244). The proof has to simulate the three-way partition loops with their swaps of fmap words. It needs an invariant that keeps every fmap[i] for lo <= i <= hi below eclass's length while fmap is permuted, so that the loads eclass[fmap[i]] are in bounds. It needs the Int32 no-overflow facts for unLo, unHi, ltLo, gtHi, n and m, the two fvswap loops (blocksort.c:166-167), and the stores of fpush into stackLo and stackHi. Termination of the outer loop needs a measure that decreases with each pop. The stack can hold empty ranges (n = lo - 1 at blocksort.c:169), which the Oracle never pushes (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:94-95). The AssertH of blocksort.c:111 (sp < 99) needs a depth bound. The smaller part is pushed last (blocksort.c:172-178), so the k-th entry spans at most N / 2^(k-1) places, which should give sp <= 33 for any Int32 range. This bound is not proved. The oracle-map entry (trial/oracle-map.tsv:21) lets the Oracle take this assertion as a precondition. The C proof still has to show that BZ2_bz__AssertH__fail is never called, because that call ends the run with exit(3) and never returns.
 
-(2) A contract for fallbackSimpleSort. Every popped range ends in a call of fallbackSimpleSort, which is at L0 with no Spec.lean (results/fallbackSimpleSort.toml). L1 here needs an assumption that its own task can prove. The call must return for lo <= hi + 1 with hi - lo < 10, including the empty range hi = lo - 1. It must keep the stack arrays and the eclass object. It may change fmap only by permuting fmap[lo..hi]. A Spec of that form, proved by fallbackSimpleSort's task, is a precondition of this function's L3. fallbackQSort3_small assumes only that the call returns.
+(2) A contract for fallbackSimpleSort. Every popped range ends in a call of fallbackSimpleSort, which is at L0 with no Spec.lean (results/fallbackSimpleSort.toml). L1 here needs an assumption that its own task can prove. The call must return for lo <= hi + 1 with hi - lo < 10, including every empty range hi = lo - 1. It must keep the stack arrays and the eclass object. It may change fmap only by permuting fmap[lo..hi]. The callee's empty_zero theorem now proves the lo = 0, hi = -1 case, and fallbackQSort3_empty_zero connects it to this caller under a dispatch hypothesis; the general contract and Spec remain missing. A Spec of that form, proved by fallbackSimpleSort's task, is a precondition of this function's L3.
 
 L2 and higher need the simulation of the Oracle's quickSort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:45). Its loop decomposition is quick_eq, proofs/Bzip2/Proofs/Compress/Fallback/Quick.lean:302. The simulation also needs fallbackSimpleSort at L2.
 """
@@ -27,7 +29,7 @@ Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:92-180: 37 blocks,
 
 Stack.lean proves fallbackQSort3_stack (832 bytes). The entry block grows the stack by the two arrays, every other block is neutral under the CallsFit hypothesis, and frame gives the 832 bytes back. Example.lean shows that 832 is tight. A run on eleven equal keys, fallbackQSort3(fmap, eclass, 0, 10), partitions once, pushes nothing and returns with exactly 832 bytes of room. It stops with Stop.stack with 816, at the second alloca, and with 416 or 400, at the second or first. The run calls neither callee.
 
-Proof.lean proves the runs that the partition does not enter. run_bb is the entry block: the two allocas, fpush(loSt, hiSt), sp = 1. run_pop_small is one pop of a range with hi - lo < 10 from sp = k + 1 < 99. It loads stackLo[k] and stackHi[k], skips the AssertH and calls fallbackSimpleSort. run_empty is the loop exit at sp = 0. fallbackQSort3_small puts them together: a small initial range returns after 7 blocks. run_pop_small is stated for any sp and any memory holding the two arrays, so a full L1 proof can use it for every small pop.
+Proof.lean proves the runs that the partition does not enter. run_bb is the entry block: the two allocas, fpush(loSt, hiSt), sp = 1. run_pop_small is one pop of a range with hi - lo < 10 from sp = k + 1 < 99. It loads stackLo[k] and stackHi[k], skips the AssertH and calls fallbackSimpleSort. run_empty is the loop exit at sp = 0. fallbackQSort3_small puts them together: a small initial range returns after 7 blocks. run_pop_small is stated for any sp and any memory holding the two arrays, so a full L1 proof can use it for every small pop. fallbackQSort3_empty_zero applies the callee's proved empty_zero_ge return to the initial interval [0, -1], under an explicit dispatch hypothesis.
 
 Mem.lean models the two stack arrays as word functions Nat -> Option Nat (stk E m L H). Its lemmas are copied from fn/BZ2_hbMakeCodeLengths/Mem.lean: upd, wbyte, encW, arr, alloca_arr, run_gep_arr, run_load_arr, run_store_arr and the Int32 facts.
 

@@ -1,5 +1,6 @@
 import fn.fallbackQSort3.Lifted
 import fn.fallbackQSort3.Mem
+import fn.fallbackSimpleSort.Proof
 import Bzip2.Bridge.Proofs.Stack
 
 /-!
@@ -135,5 +136,28 @@ theorem fallbackQSort3_small (E : Env) (m : Mem) (fp ep : Ptr) (lo hi : BitVec 3
         (by simp [upd]) (by simp [upd]) hsub hlt, hM']
     exact run_empty E fp ep _ _ 0 M' fuel
   exact ⟨_, run_frame _ m () M' hrun⟩
+
+/-- The empty interval `[0, -1]` returns when the dispatch of `fallbackSimpleSort` runs
+its lifted entry with at least five block steps. Unlike `fallbackQSort3_small`, the callee's return
+and unchanged memory are supplied by its proved `empty_zero_ge` theorem. -/
+theorem fallbackQSort3_empty_zero (E calleeE : Env) (m : Mem) (fp ep : Ptr)
+    (hs : StackRoom E m 832)
+    (calleeFuel : Nat) (hcalleeFuel : 5 ≤ calleeFuel)
+    (hdispatch : ∀ M : Mem,
+      (E.call "fallbackSimpleSort" [.ptr fp, .ptr ep, .int 32 (0 : BitVec 32),
+        .int 32 (BitVec.ofInt 32 (-1))]).run M =
+        (fallbackSimpleSort.entry calleeE calleeFuel [.ptr fp, .ptr ep, .int 32 (0 : BitVec 32),
+          .int 32 (BitVec.ofInt 32 (-1))]).run M) :
+    ∃ k, ∀ fuel, ∃ m',
+      (lifted E (fuel + k) fp ep (0 : BitVec 32) (BitVec.ofInt 32 (-1))).run m =
+        .ok ((), m') := by
+  apply fallbackQSort3_small E m fp ep 0 (BitVec.ofInt 32 (-1)) hs
+    (by decide) (by decide)
+  intro M _
+  refine ⟨.void, M, ?_⟩
+  rw [hdispatch]
+  simp only [fallbackSimpleSort.entry, Val.asPtr, Val.asInt, ↓reduceDIte,
+    pure_bind, run_bind, fallbackSimpleSort.empty_zero_ge calleeE M fp ep calleeFuel hcalleeFuel,
+    run_pure]
 
 end Bzip2.Bridge.Fn.fallbackQSort3

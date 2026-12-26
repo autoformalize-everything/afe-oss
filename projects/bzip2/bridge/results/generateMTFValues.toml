@@ -1,8 +1,18 @@
 function = "generateMTFValues"
 level = "L0"
-theorems = []
+stack = 272
+theorems = ["Bzip2.Bridge.Fn.generateMTFValues.generateMTFValues_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "For the recorded stack theorem, E.CallsFit [(\"makeMaps_e\", 0)]: the callee invoked at compress.c:154 needs no stack bytes and restores the caller's live stack objects on return.",
+  "For the recorded stack theorem, StackRoom E m 272: enough room to reserve the local yy[256] array at compress.c:122; the theorem holds for every argument list and every fuel value.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean."
+blocked = "L1 is missing a full memory-safety and termination proof for the lifted function. In particular, the proof must relate the overlapping ptr/mtfv storage (compress.c:135-140, 166, 178-182, 206), establish that the move-to-front search terminates within yy (compress.c:193-205), and bound the pending-run loops and all writes (compress.c:174-186, 212-228). The stack theorem alone does not prove L1."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:119-231: 30 blocks, bridge/fn/generateMTFValues/Lifted.lean. Intended Oracle for L2: Bzip2.Oracle.Compress.Mtf.generateMtf, taking the BWT last column built from block[ptr[i]-1] (compress.c:166-167).
+
+Proved in Stack.lean: generateMTFValues_stack gives the exact 272-byte stack budget of the local yy[256] (compress.c:122), assuming E.CallsFit [("makeMaps_e", 0)] for the call at compress.c:154. For any arguments, memory and fuel with StackRoom E m 272, entry E fuel args never stops with Stop.stack; if it returns, stackUse and the live stack objects are restored. This is a resource theorem only: it does not establish termination, absence of other UB, or Oracle refinement. The supporting step_neutral, bb_grows, run_grows, lifted_within and entry_within theorems let the next proof use this bound. The function remains at L0.
+
+The eventual L2/L3 Spec must describe syms, freq and nInUse, and give mtfFreq counts of mtfv, 1 <= nMTF <= nblock + 1, and every symbol below nInUse + 2 for sendMTFValues. L3 must use makeMaps_e.Spec, not the callee's code. No functional theorem or Spec is claimed here.
+'''

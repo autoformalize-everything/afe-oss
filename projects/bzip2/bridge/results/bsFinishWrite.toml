@@ -1,22 +1,46 @@
 function = "bsFinishWrite"
-level = "L1"
+level = "L4"
 stack = 0
 theorems = [
+  "Bzip2.Bridge.Fn.bsFinishWrite.bsFinishWrite_spec",
+  "Bzip2.Bridge.Fn.bsFinishWrite.bsFinishWrite_refines",
+  "Bzip2.Bridge.Fn.bsFinishWrite.entry_spec",
   "Bzip2.Bridge.Fn.bsFinishWrite.bsFinishWrite_safe",
   "Bzip2.Bridge.Fn.bsFinishWrite.bsFinishWrite_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.BitIO.BitWriter.finish"
 preconditions = [
-  "s points at an 8-byte aligned offset so of a live, writable EState object with at least so + 648 bytes; zbits points to a distinct live, writable object at offset zo",
-  "numZ holds Z.length and zbits[0..numZ) holds Z as defined bytes; bsBuff holds buff and bsLive holds live, with 0 <= live <= 32 and all bits of buff below the top live bits zero",
-  "zbits has room through zo + Z.length + ceil(live / 8) for the final bytes, and Z.length + ceil(live / 8) < 2^31 so numZ++ does not overflow",
-  "StackRoom E m 0: the function allocates no stack objects and calls no functions",
+  "any Env E: the function calls nothing and reads no global (its lifted code has no E.call and no E.glob)",
+  "s points at byte so, a multiple of 8, of a live, writable object holding at least so + 648 bytes (the struct's fields up to bsLive)",
+  "zbits (bytes so + 80 to so + 87) holds a pointer to byte zo of a live, writable object other than s's",
+  "numZ (bytes so + 116 to so + 119) holds Z.length as a 32-bit integer, and zbits[0..numZ) (bytes zo to zo + numZ - 1 of zbits's object) hold the bytes Z, as integer bytes: Z is the list of bytes the writer has finished",
+  "bsBuff (bytes so + 640 to so + 643) holds any 32 bits buff, and bsLive (bytes so + 644 to so + 647) holds live as a 32-bit integer, with 0 <= live <= 32 and the bits of buff below its top live bits zero (buff mod 2^(32 - live) = 0): the writer's invariant, which BZ2_bsInitWrite sets up (compress.c:39-40) and every bsW keeps (Fn.bsW.hyps_after)",
+  "room: zo + numZ + emitted live <= the size of zbits's object, with emitted live = ceil(live / 8), the number of bytes the loop stores from zbits[numZ] on (compress.c:48-53)",
+  "numZ + emitted live < 2^31, as numZ++ is a signed add (compress.c:50)",
+  "Hyps's layout field is bsW.Hyps with n = 1 and v = 0, used only to share bsW's field-access lemmas; its n/v conditions (1 <= live % 8 + 1 <= 32 and 0 < 2^1) hold for every live <= 32 and restrict nothing",
+  "entry_spec only: fuel >= fuelBound = 11 blocks (bsFinishWrite_refines, bsFinishWrite_spec and bsFinishWrite_safe need no fuel hypothesis: they give k = 2 * emitted live + 3 <= 11 that suffices with any fuel on top)",
+  "Stack: StackRoom E m 0 (the lifted code makes no alloca and no call). Every theorem takes it, and bsFinishWrite_stack says it is all the run needs: on every input, undefined behaviour included, the run never stops with Stop.stack and leaves the live stack objects as they were",
 ]
 uses = []
 terminates = true
-blocked = "L2 needs an exact description of the final EState and zbits memory plus a proof that the emitted bytes equal Bzip2.Oracle.BitIO.BitWriter.finish of the abstracted writer. loop_safe currently establishes termination and safety with an existential final memory, but does not identify that memory or relate it to the Oracle."
+blocked = ""
 notes = '''
-Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:45-54: 4 blocks. The C writes the top byte of bsBuff to zbits[numZ], increments numZ, shifts bsBuff, and subtracts eight from bsLive while bsLive is positive (compress.c:48-52). loop_safe proves that each iteration is defined, including the final subtraction into -7..0, and bsFinishWrite_safe proves return with enough fuel. Example.lean witnesses a nonempty pending writer with exactly zero free stack bytes. The layout component of Hyps uses bsW.Hyps with a dummy (n = 1, v = 0) only to share the field access lemmas; those two dummy values are never arguments to bsFinishWrite. Its n/v side conditions follow from live <= 32 and are therefore no additional caller requirements.
+Lifted by bridge/tools/lift_llvm.py from upstream/compress.c:45-54: 4 blocks (bb the entry, bb1 the loop head `bsLive > 0` of compress.c:48, bb4 the loop body compress.c:49-52, bb24 the return).
 
-Followup: move the reusable EState layout and byte writer lemmas in fn/bsW/Layout.lean and fn/bsW/Writer.lean to the bridge shared library. This function's proof imports them without editing another function's directory.
+Statements (fn/bsFinishWrite/Proof.lean, Spec.lean, Finish.lean). The preconditions above, but for entry_spec's fuel, are the structure Hyps m sb so zb zo os oz Z buff live (fn/bsFinishWrite/Layout.lean): s = .mem sb so, the EState's object os = m[sb], s->zbits = .mem zb zo, its object oz = m[zb], and the C's bit writer (Z, buff, live) the EState holds. bsW.writer Z buff live (fn/bsW/Writer.lean) is the Oracle's BitWriter that state stands for, the abstraction of trial/oracle-map.tsv. In any Env E:
+- bsFinishWrite_refines (L2): there are k = 2 * emitted live + 3 <= fuelBound = 11 and m', Z', buff', live' such that, for every fuel, (lifted E (fuel + k) (.mem sb so)).run m = .ok ((), m'): no undefined behaviour, and the function returns. Z' = (bsW.writer Z buff live).finish.data.toList, the Oracle function BitWriter.finish itself applied to the Oracle's writer of the state the call starts from; also Z' = Z ++ topBytes buff (emitted live). buff' = buff <<< 8 * emitted live, and live' = live - 8 * emitted live with -7 <= live' <= 0 (bsLive <= 0 afterwards, as oracle-map.tsv says). m' is given exactly: m with the EState's bytes est os.bytes so (BitVec.ofNat 32 Z'.length) buff' (BitVec.ofInt 32 live') (numZ, bsBuff and bsLive hold those; every other byte as in os) and zbits's object's bytes zbk oz.bytes zo Z.length Z' (zbits[numZ .. numZ + emitted live) hold the emitted top bytes of buff; every other byte as in oz); every other object unchanged. And zbits[0..Z'.length) of m' hold Z' as defined bytes: zbits[0..numZ) afterwards is finish of the abstracted writer, the relation trial/oracle-map.tsv gives.
+- bsFinishWrite_spec (L4): the same run and memory, and Bzip2.Spec.Format.bits Z' = bsW.cbits Z buff live ++ List.replicate ((8 - live % 8) % 8) false: in the Spec's bit order, the bytes the call leaves in zbits[0..numZ) are the bits the state held before (the bytes Z, then the top bsLive bits of bsBuff), padded with zero bits to a whole byte. It chains bsFinishWrite_refines with the project's Oracle-to-Spec theorem for finish, Bzip2.Proofs.Compress.Writer.bits_finish (proofs/Bzip2/Proofs/Compress/Writer.lean:303), through bsW.view_writer and bsW.wf_writer.
+- entry_spec: with fuel >= fuelBound, entry E fuel meets Spec E (fn/bsFinishWrite/Spec.lean), what a caller may assume of E.call "bsFinishWrite". Pre: the arguments are callArgs sb so = [.ptr (.mem sb so)], as BZ2_compressBlock's lifted code passes them (E.call "bsFinishWrite" [.ptr arg], fn/BZ2_compressBlock/Lifted.lean:370), and Hyps holds. Post: for every such reading, r = .void and the memory is after m sb so zb zo os oz Z buff live, whose zbits[0..numZ) is finalZ Z buff live = (bsW.writer Z buff live).finish.data.toList.
+- bsFinishWrite_safe (L1): the run returns; a corollary of the exact run (run_eq).
+- bsFinishWrite_stack (Stack.lean): StackRoom E m 0 gives no Stop.stack and the same live stack objects, on every input and with any fuel.
+
+Proof. loop (Proof.lean) is an induction on the t = ceil(l / 8) bytes left to emit, from the loop head bb1 with numZ = d.length, bsBuff = b and bsLive = l to the return: 2 t + 2 blocks, leaving numZ = d.length + t, bsBuff = b <<< 8 t, bsLive = l - 8 t and zbits holding d ++ topBytes b t. It covers the signed compare of bsLive with 0 (compress.c:48), the store of the top byte (compress.c:49), the nsw numZ++ (compress.c:50), the shift (compress.c:51) and the nsw bsLive -= 8 (compress.c:52), whose last result is -7 to 0. finish_writer (Finish.lean) proves (bsW.writer Z buff live).finish.data.toList = Z ++ topBytes buff (emitted live) by comparing Spec bits (bsW.bits_inj): the emitted bytes hold the top 8 * emitted live bits of buff (bsW.topBytes_bits), which are its live bits followed by zeros, by buff_low (finish_bits); bits_finish gives the Oracle's bytes as the writer's view (bsW.view_writer: the same live bits) followed by the same zero padding.
+
+Callers. BZ2_compressBlock calls bsFinishWrite once, after the stream trailer (compress.c:665), on the state the preceding bsPutUChar and bsPutUInt32 calls leave, which meets Hyps' writer conditions by Fn.bsW.hyps_after; the room and count conditions are of the kind bsW itself requires, for ceil(live / 8) bytes instead of live / 8.
+
+fn/bsFinishWrite/Example.lean uses bsW's example memory: an EState with numZ = 2, zbits = [0xAB, 0xCD] and the 13 live bits 1010110010111 at the top of bsBuff, zbits in an object of its own with room for two more bytes. hyps proves Hyps for it, so the theorems are not vacuous. In an Env with zero bytes of stack (StackRoom holds with equality, room), run_mem gives the run through entry_run, and the #guards run the lifted code: it stores 0xAC and 0xB8 (the last five bits padded with zeros) at zbits[2] and zbits[3], and leaves numZ = 4, bsBuff = 0 and bsLive = -3; that is the memory after the theorems give, and the Oracle's finish of the writer is [0xAB, 0xCD, 0xAC, 0xB8].
 '''
+followups = [
+  "fn/bsW/Layout.lean's EState layout lemmas and fn/bsW/Writer.lean's writer, topBytes, topBytes_bits, view_writer, wf_writer, bits_inj and low_zero, which this proof imports, belong in the bridge's shared library (or next to Bzip2.Proofs.Compress.Writer), as bsW's record already proposes; fn/bsFinishWrite/Finish.lean's finish_writer and finish_bits would go with them.",
+  "Bzip2.Bridge.Linked: a linked_spec for bsFinishWrite and its entry in tests/LinkedSpecs.lean, from entry_spec (fuelBound = 11, no callees). This is setup work outside this task's files.",
+]

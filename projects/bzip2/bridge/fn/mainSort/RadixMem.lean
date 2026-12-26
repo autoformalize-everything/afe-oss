@@ -7,9 +7,10 @@ Reads and writes of integer cells (`Cell`, `Words`, `Outside`), the objects of `
 `run` lemmas of each operation the first half of `mainSort` does, specialised to `mem E m A X`:
 they carry no side conditions but the bounds. Also `Reach`, a run of blocks with any fuel.
 
-`writeBytes_size`, `writeBytes_get!`, `readBytes_writeBytes_disjoint`,
-`readBytes_writeBytes_same`, `encode_length` and the `Cell` lemmas are general and belong in the
-shared library (`Bzip2/Bridge/Proofs/`); `fn/mainGtU/Mem.lean` has some of them already.
+`writeBytes_size`, `writeBytes_getElem?`, `writeBytes_get!_outside`,
+`readBytes_writeBytes_disjoint`, `readBytes_writeBytes_same`, `encode_length` and the `Cell`
+lemmas are general and belong in the shared library (`Bzip2/Bridge/Proofs/`);
+`fn/mainGtU/Mem.lean` has some of them already.
 -/
 
 namespace Bzip2.Bridge.Fn.mainSort

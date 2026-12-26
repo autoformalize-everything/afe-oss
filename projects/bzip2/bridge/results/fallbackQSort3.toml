@@ -1,36 +1,37 @@
 function = "fallbackQSort3"
-level = "L1"
+level = "L3"
 stack = 832
 theorems = [
+  "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_refines",
   "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_stack",
   "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_safe",
   "Bzip2.Bridge.Fn.fallbackQSort3.fallbackQSort3_run",
   "Bzip2.Bridge.Fn.fallbackQSort3.entry_spec",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Compress.FallbackSort.quickSort"
 preconditions = [
-  "fallbackQSort3_safe, fallbackQSort3_run (fn/fallbackQSort3/Safe.lean) and Spec (fn/fallbackQSort3/Spec.lean, proved of entry by entry_spec) assume StackRoom E m 832: room for the two stack arrays stackLo and stackHi (blocksort.c:101-102; two alloca E 400, Mem.reserve 400 = 416 bytes each).",
-  "About the callee fallbackSimpleSort: exactly fallbackSimpleSort.Spec E (E.call \"fallbackSimpleSort\") (fn/fallbackSimpleSort/Spec.lean), which that function's task proves of its lifted entry (fallbackSimpleSort.entry_spec, results/fallbackSimpleSort.toml, L1). The proof meets the Spec's preconditions at every call (blocksort.c:115): StackRoom E M 0 (fm_room), Hyps for the popped range (fm_hyps), 0 <= lo <= hi + 1, hi + 4 < 2^31, and Win on [lo, hi] (win_sub). Nothing is assumed about BZ2_bz__AssertH__fail: the proof shows it is never called (sp <= 28 < 99 at blocksort.c:111, Inv.len).",
+  "fallbackQSort3_refines, fallbackQSort3_safe, fallbackQSort3_run (fn/fallbackQSort3/Safe.lean) and Spec (fn/fallbackQSort3/Spec.lean, proved of entry by entry_spec) assume StackRoom E m 832: room for the two stack arrays stackLo and stackHi (blocksort.c:101-102; two alloca E 400, Mem.reserve 400 = 416 bytes each).",
+  "About the callee fallbackSimpleSort: exactly fallbackSimpleSort.Spec E (E.call \"fallbackSimpleSort\") (fn/fallbackSimpleSort/Spec.lean), which that function's task proves of its lifted entry (fallbackSimpleSort.entry_spec, results/fallbackSimpleSort.toml, L3). The proof meets the Spec's preconditions at every call (blocksort.c:115): StackRoom E M 0 (fm_room), Hyps for the popped range (fm_hyps), 0 <= lo <= hi + 1, hi + 4 < 2^31, and Win on [lo, hi] (win_sub). Its exact words (the Oracle's simpleSort) and the unchanged bytes of an empty range are what fallbackQSort3_refines uses of it. Nothing is assumed about BZ2_bz__AssertH__fail: the proof shows it is never called (sp <= 28 < 99 at blocksort.c:111, Inv.len).",
   "fmap is .mem bf 0 and eclass is .mem be 0, with fallbackSimpleSort.Hyps m bf be of oe hiSt N: fmap's object of is live and writable with room for words 0 .. hiSt; eclass's object oe is a different live object whose words 0 .. N - 1 are defined, N <= 2^31. In the library these are s->arr1 and s->arr2 (blocksort.c:1045, 1079; bzlib.c:177-178), passed on by fallbackSort (blocksort.c:297) with hiSt = r < nblock.",
   "fallbackSimpleSort.Win of.bytes loSt hiSt N: fmap[loSt .. hiSt] hold defined values below N. fallbackSort's fmap holds the indices 0 .. nblock - 1 (fmap[k] = i, blocksort.c:236-241).",
   "Every eclass word eclass[x], x < N, is below 2^31. fallbackSort stores eclass[k] = j with j < nblock (blocksort.c:267-271). Without it the sub nsw of (Int32)eclass[fmap[unLo]] - (Int32)med (blocksort.c:138, 149) could overflow.",
   "loSt and hiSt are BitVec.ofInt 32 of integers with 0 <= loSt <= hiSt + 1 and hiSt < 2^30. fallbackSort calls it with 0 <= l < r < nblock, and nblock < nblockMAX = 100000 * blockSize100k - 19 with blockSize100k <= 9 (bzlib.c:160, 194). hiSt < 2^30 keeps the add nsw of lo + hi (blocksort.c:129) and lo + unLo (blocksort.c:169) from overflowing.",
-  "entry_spec assumes fuel >= fuelBound = 8 * (2^30 * 2^30 + 1) + 3 blocks (Safe.lean): the loop runs at most 8 * phi + 2 blocks, phi being the sum of size^2 + 1 over the stack of ranges (Loop.lean), and the bucket has at most 2^30 words. Spec's preconditions are those of fallbackQSort3_run.",
+  "entry_spec assumes fuel >= fuelBound = 8 * (2^30 * 2^30 + 1) + 3 blocks (Safe.lean): the loop runs at most 8 * phi + 2 blocks, phi being the sum of size^2 + 1 over the stack of ranges (Loop.lean), and the bucket has at most 2^30 words. Spec's preconditions are those of fallbackQSort3_refines.",
   "fallbackQSort3_stack holds for every argument list, memory and fuel, undefined behaviour included. It assumes only E.CallsFit [(\"BZ2_bz__AssertH__fail\", 0), (\"fallbackSimpleSort\", 0)]: the two library callees fit in their recorded bounds of 0 bytes (assertHFail_stack, fallbackSimpleSort_stack).",
+  "No precondition about the Oracle's arrays: the conclusion of fallbackQSort3_refines and of Spec quantifies over every p and eclass with fallbackSimpleSort.Holds of.bytes loSt hiSt p and Holds oe.bytes 0 (N - 1) eclass (the words that the memory holds, as unsigned values; fallbackSimpleSort.input_arrays gives such arrays from Hyps and Win). The generator r of blocksort.c:126 and the stack are internal to both and start at 0 and at the one range [loSt, hiSt].",
 ]
-uses = []
+uses = ["fallbackSimpleSort"]
 terminates = true
 blocked = """
-L2 needs the refinement of the Oracle's quickSort (oracle/Bzip2/Oracle/Compress/FallbackSort.lean:45; its loop decomposition is quick_eq, proofs/Bzip2/Proofs/Compress/Fallback/Quick.lean:302). No toolchain feature is missing; three proofs are.
-
-(1) fallbackSimpleSort at L2. Its Spec says only that the words of fmap[lo..hi] stay below N, not which words they are, so no statement about fmap's final contents can be derived from it. The Oracle runs its own simpleSort at every small pop.
-
-(2) The exact words through the partition. Part.lean and Loop.lean carry only Win (every word of [loSt, hiSt] below N), Out (no other byte changes) and the pivot facts Piv and EC. A simulation must carry fmap[loSt..hiSt] as the Oracle's Array Nat, with swp as its swap, through scanLo, scanHi, part, vswap1 and vswap2. It must also relate the stacks. C pushes empty ranges (n = lo - 1 or m = hi + 1, blocksort.c:169-177), pops them later and calls fallbackSimpleSort on them. The Oracle never pushes them (FallbackSort.lean:94-101). So C's stack is the Oracle's with empty entries interleaved, and an empty pop must be shown to leave fmap unchanged.
-
-(3) Spec.lean and entry_spec exist (with the uniform fuel bound fuelBound), but Spec only carries the L1 postcondition (Win and Out); an L2 Spec must give fmap's final words as the Oracle's.
+L4 needs a theorem that mentions a Bzip2.Spec constant, and none says what fallbackQSort3 does: it sorts one bucket of fmap by the words of eclass. Bzip2.Spec (spec/Bzip2/Spec/Bwt.lean) speaks of the sorted rotations of a whole block (sortedRotations), not of a sort of indices by a key array; that fmap ends up in rotation order is a property of fallbackSort (blocksort.c:259-312), which calls this function. The Oracle-level facts are quickSort_spec (proofs/Bzip2/Proofs/Compress/Fallback/Quick.lean:633): permutation, unchanged places outside the range, and sorted keys in the proof-local predicate SortedOn.
 """
 notes = """
 Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:92-180: 37 blocks, bridge/fn/fallbackQSort3/Lifted.lean.
+
+L2/L3 (Safe.lean): fallbackQSort3_refines proves that the words loSt .. hiSt of fmap after the call are exactly those of the Oracle's quickSort on the arrays that the memory held, a permutation of the old words. How it is carried:
+- Oracle.lean gives each of the Oracle's loops its one-iteration equation (scanLo_step, scanHi_step, partLoop_step, swapBlock_succ, qrun_step), with holds_swp (a swap of two words) and holds_join (a sorted small range inside the bucket).
+- Part.lean: scanLo, scanHi, part, vswap1 and vswap2 each also say that the words and indices are those of the Oracle's loop. Ties fall as in the Oracle: the partition does the same swaps in the same order.
+- Loop.lean: the C's stack is the Oracle's with empty entries between (ostack drops them; blocksort.c:169-178). An empty pop leaves fmap and r unchanged, by the callee's (hi < lo -> bytes unchanged). The generator r in UInt32 equals the Oracle's (rng_toNat). run_157 and run_184 give the two fvswap lengths as the minima, run_after the order of the two pushes (on a tie, the range above the pivot is pushed first, as in the Oracle).
 
 L1 (Safe.lean): fallbackQSort3_run proves that for every bucket [loSt, hiSt] as above, the lifted function returns after k blocks for any fuel on top. When it returns, the memory is killStack m.size (fm (stk E m L H) bf of bs'): the caller's objects, with the two stack arrays dead, and fmap's bytes replaced by bs'. bs' has the same size, still holds values below N in words loSt .. hiSt (Win), and equals fmap's old bytes outside them (Out). fallbackQSort3_safe is its L1 form.
 
@@ -40,14 +41,15 @@ The proof, by file:
 - Loop.lean has the pieces of one iteration. run_pivot covers the pop, the step of r and the three pivot choices (blocksort.c:111-133). run_157, run_184 and run_212 cover the min and n, m arithmetic (blocksort.c:166-172). run_222 and run_233 cover the two fpush orders (blocksort.c:173-177). run_after chains them from the partition's end, either to the continue of blocksort.c:164 or to the pushes. loop is the outer loop, by strong induction on mu S n = sum of 2^size over the stack entries. A pop takes a term away, and a partition replaces 2^s by 2^a + 2^b with a + b < s (pow_add_lt; a + b < s is part's termination fact). Inv is the stack invariant: the words of stackLo and stackHi, every entry inside [loSt, hiSt] (possibly empty), and 2^i * size(entry i) <= hiSt - loSt + 1. The larger part is pushed first, so this bound holds after every push. With a popped size of at least 11 and hiSt < 2^30, it gives sp <= 28 (hlen in loop). So the AssertH of blocksort.c:111 never fails and BZ2_bz__AssertH__fail is never called.
 - Proof.lean has run_bb (the entry block), run_pop_small (a small pop, used by loop) and run_empty (the exit). It also keeps the earlier partial results fallbackQSort3_small, fallbackQSort3_empty_zero and fallbackQSort3_small_spec, which are superseded by fallbackQSort3_run and not listed in theorems.
 - Block counts: every loop lemma also bounds its k (scanLo and scanHi by 4 * words passed + 4, part by 6 * n + 12, vswap1 and vswap2 by 2 * n + 1, run_after by 4 * size + 8), and loop bounds its k by 8 * phi S n + 2, phi being the sum of size^2 + 1 over the stack (push_bound, cont_bound). fallbackQSort3_run states k <= fuelBound.
-- Spec.lean: Spec, what a caller may assume of E.call "fallbackQSort3" (the preconditions and conclusion of fallbackQSort3_run, with the memory left given exactly), and entry_spec, that entry E fuel meets it for fuel >= fuelBound.
+- Spec.lean: Spec, what a caller may assume of E.call "fallbackQSort3" (the preconditions and conclusion of fallbackQSort3_refines, with the memory left and the words of fmap given exactly), and entry_spec, that entry E fuel meets it for fuel >= fuelBound.
 - Stack.lean proves fallbackQSort3_stack (832 bytes). The entry block grows the stack by the two arrays, every other block is neutral under the CallsFit hypothesis, and frame gives the 832 bytes back. Example.lean shows that 832 is tight on a run with eleven equal keys.
 - Mem.lean models the two stack arrays as word functions Nat -> Option Nat (stk E m L H). Its lemmas are copied from fn/BZ2_hbMakeCodeLengths/Mem.lean.
 
-The only callee hypothesis is fallbackSimpleSort.Spec. uses stays empty because that is an L3 field, and fallbackSimpleSort is at L1 with an Oracle function (trial/oracle-map.tsv:20), so it does not qualify for L3.
+The only callee hypothesis is fallbackSimpleSort.Spec, which is used as it was (nothing about fallbackSimpleSort changed).
 
 Follow-ups, outside this task's files:
 (1) Shared library: move the stack-array lemmas of Mem.lean, which duplicate fn/BZ2_hbMakeCodeLengths/Mem.lean, into bridge/Bzip2/Bridge/Proofs/.
 (2) Shared library: the word lemmas of fn/fallbackSimpleSort/Words.lean (gep_f, load_f, store_f, win_store, the byte lemmas), together with this directory's swp, swp_win, EC_swp, load_e', set!_comm and the Int32 facts of State.lean, are general word-array lemmas.
 (3) Linking: a Linked/fallbackQSort3.lean (linked_spec) can now be built from entry_spec and fallbackSimpleSort's linked_spec.
+(4) Proofs library: loop_step and the one-iteration equations of Oracle.lean (scanLo_step, scanHi_step, partLoop_step, swapBlock_succ, qrun_step) are facts about the Oracle alone and belong with proofs/Bzip2/Proofs/Compress/Fallback/Partition.lean and Quick.lean.
 """

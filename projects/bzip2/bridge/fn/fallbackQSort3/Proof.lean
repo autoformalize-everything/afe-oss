@@ -221,8 +221,9 @@ theorem fallbackQSort3_small_spec (E : Env) (m : Mem) (hs : StackRoom E m 832)
   refine ⟨7, fun fuel => ?_⟩
   let L := upd (fun _ => none) 0 (BitVec.ofInt 32 lo).toNat
   let H := upd (fun _ => none) 0 (BitVec.ofInt 32 hi).toNat
-  obtain ⟨bs', -, -, -, hcall⟩ := hspec (stk E m L H) bf be of oe lo hi N (stk_room E m L H hs)
-    (stk_hyps h E L H) h0 hlo hhi hw
+  obtain ⟨bs', -, -, -, -, -, hcall⟩ :=
+    hspec (stk E m L H) bf be of oe lo hi N (stk_room E m L H hs)
+      (stk_hyps h E L H) h0 hlo hhi hw
   have hrun : (Step.run (step E) (fuel + 7)
       (.bb (.mem bf 0) (.mem be 0) (BitVec.ofInt 32 lo) (BitVec.ofInt 32 hi))).run m =
         .ok ((), fallbackSimpleSort.fm (stk E m L H) bf of bs') := by

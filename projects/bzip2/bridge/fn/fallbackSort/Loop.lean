@@ -1,24 +1,32 @@
 import fn.fallbackSort.Scan
+import fn.fallbackSort.Oracle
 
 /-!
 # `fallbackSort`: the doubling loop (`blocksort.c:261-313`)
 
-Each round, for `H = 1, 2, 4, ..`:
+Each round, for `H = 1, 2, 4, ..`, leaves in `fmap` and in the bits of `bhtab` what a round of the
+Oracle (`Groups.round`) gives:
 * `loop_eclass` (`blocksort.c:266-271`): `eclass[(fmap[i] - H) mod nblock] = j`, a bucket start.
-  The first round defines every word of `eclass`, because `fmap` is then a permutation
-  (`fmap_perm`); later rounds store over words that are already defined (`Def`).
+  `fmap` is a permutation, so every word of `eclass` gets the Oracle's class.
 * `loop_buckets` (`blocksort.c:273-306`): `run_scan` finds a bucket `[l, r]` with
-  `0 ≤ l < r < nblock`, and `fallbackQSort3.Spec` applies to it (`call_qsort`); then
-  `loop_header` sets header bits below `nblock` (`blocksort.c:300-304`), which keeps `Good`.
-* `run_rounds`: `H` doubles and stays at most `nblock`, so the loop ends.
+  `0 ≤ l < r < nblock`, and `fallbackQSort3.Spec` applies to it (`call_qsort`), which gives the
+  words of the Oracle's `quickSort`; then `loop_header` sets the header bits that the Oracle's
+  `markGroup` sets (`blocksort.c:300-304`). The C sets them in place while it scans, the Oracle in
+  a second array: they agree because the scan only looks past the bucket it has just finished.
+* `run_rounds`: `H` doubles and stays at most `nblock`, so the loop ends, where the Oracle's does.
 -/
 
 namespace Bzip2.Bridge.Fn.fallbackSort
 
 open Bzip2.Bridge
+open Bzip2.Proofs.Compress.Fallback
+open Bzip2.Proofs.Compress.Fallback.Eclass (eclassOf)
+open Bzip2.Proofs.Compress.Fallback.Groups (round_spec groupNext)
+open Bzip2.Proofs.Compress.Fallback.Marks (markGroup markGroup_spec)
+open private quickSort from Bzip2.Oracle.Compress.FallbackSort
 open fallbackQSort3 (toInt_ofNat32 slt_ofNat32 toInt_signExtend_ofNat32 run_add_ofNat32 zero32
   one32 toNat_ofNat32 stk stk_size stk_old)
-open fallbackSimpleSort (fm Win Out Hyps writeBytes_size readBytes_writeBytes_four
+open fallbackSimpleSort (fm Win Out Hyps Holds writeBytes_size readBytes_writeBytes_four
   readBytes_four_ne decode_encode32 lt_size_of_get? run_add_ofInt32 run_sub_ofInt32 toInt_ofInt32
   toInt_setWidth_lt)
 
@@ -33,8 +41,27 @@ theorem encode_inj {a b : BitVec 32} (h : encode 32 a = encode 32 b) : a = b := 
 def Def (bs : Array Byte) (N x : Nat) : Prop :=
   ∃ u < N, readBytes bs (4 * x) 4 = encode 32 (BitVec.ofNat 32 u)
 
+/-- `bs` holds `p`, an array of `N` indices below `N`: `fmap` or `eclass`. -/
+structure Idx (bs : Array Byte) (N : Nat) (p : Array Nat) : Prop where
+  size : p.size = N
+  lt : ∀ j < N, p[j]! < N
+  words : ∀ j < N, readBytes bs (4 * j) 4 = encode 32 (BitVec.ofNat 32 p[j]!)
+
+theorem Idx.dfn {bs : Array Byte} {N : Nat} {p : Array Nat} (h : Idx bs N p) :
+    ∀ j < N, Def bs N j := fun j hj => ⟨_, h.lt j hj, h.words j hj⟩
+
+/-- Bit `x < N` of `T` is the head `heads[x]`. -/
+def Shows (T : Nat → Option Bool) (N : Nat) (heads : Array Bool) : Prop :=
+  ∀ x < N, T x = some heads[x]!
+
 /-- `(p - H) mod N`, as `blocksort.c:269` computes it. -/
 def back (N H p : Nat) : Nat := if p < H then p + N - H else p - H
+
+/-- The Oracle's `(p + N - H) % N` is `back`. -/
+theorem mod_eq_back {N H p : Nat} (hp : p < N) (hH : H ≤ N) : (p + N - H) % N = back N H p := by
+  rw [Bzip2.Proofs.Compress.Fallback.Eclass.back_eq N H p hp hH]
+  unfold back
+  split <;> split <;> omega
 
 theorem ofInt_pred (r : Nat) : BitVec.ofNat 32 r = BitVec.ofInt 32 (((r + 1 : Nat) : Int) - 1) := by
   rw [show ((r + 1 : Nat) : Int) - 1 = (r : Int) by omega, BitVec.ofInt_natCast]
@@ -61,18 +88,18 @@ variable {E : Env} {m : Mem} {bf be bh : Nat} {of oe oh : Obj} {N : Nat} {v : Bi
 
 /-! ## `blocksort.c:266-271` -/
 
-/-- The words of `eclass` that are defined after `i` steps: those of `G`, and those stored. -/
-def Got (fb : Array Byte) (N H : Nat) (G : Nat → Prop) (i x : Nat) : Prop :=
-  G x ∨ ∃ i' < i, ∃ p < N, readBytes fb (4 * i') 4 = encode 32 (BitVec.ofNat 32 p) ∧ back N H p = x
-
+/-- The loop that fills `eclass`: after `i` steps, `j` and the words stored are the Oracle's. -/
 theorem loop_eclass (A : Args m bf be bh of oe oh N) {fb hb : Array Byte}
     {T : Nat → Option Bool} (hT : Marks hb ((N + 63) / 32 + 1) T) (hG : Good T N)
-    (hf : ∀ j < N, Def fb N j) {H : Nat} (hH1 : 1 ≤ H) (hH : 0 < N → H ≤ N) (G : Nat → Prop) :
-    ∀ (n i j : Nat) (M : Mem) (eb : Array Byte), N - i = n → i ≤ N → j ≤ i →
-      St E m bf be bh of oe oh M fb eb hb F C →
-      (∀ x < N, Got fb N H G i x → Def eb N x) →
+    {p : Array Nat} {heads : Array Bool} (hf : Idx fb N p) (hh : Shows T N heads) {H : Nat}
+    (hH1 : 1 ≤ H) (hH : 0 < N → H ≤ N) :
+    ∀ (n i j : Nat) (M : Mem) (eb : Array Byte), N - i = n → i ≤ N →
+      j = (eclassRun N H heads p i).2 → St E m bf be bh of oe oh M fb eb hb F C →
+      (∀ x < N, (∃ i' < i, back N H p[i']! = x) →
+        readBytes eb (4 * x) 4 = encode 32 (BitVec.ofNat 32 (eclassRun N H heads p i).1[x]!)) →
       ∃ M' eb', St E m bf be bh of oe oh M' fb eb' hb F C ∧
-        (∀ x < N, Got fb N H G N x → Def eb' N x) ∧
+        (∀ x < N, (∃ i' < N, back N H p[i']! = x) →
+          readBytes eb' (4 * x) 4 = encode 32 (BitVec.ofNat 32 (eclassRun N H heads p N).1[x]!)) ∧
         Reach E (2 * n + 1)
           (.bb161 (BitVec.ofNat 32 i) (BitVec.ofNat 32 j) (.mem bf 0) (.mem be 0) (.mem bh 0)
             (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) (.mem be 0) (BitVec.ofNat 32 H)) M
@@ -97,66 +124,74 @@ theorem loop_eclass (A : Args m bf be bh of oe oh N) {fb hb : Array Byte}
     have hHN := hH (by omega)
     have c := slt_ofNat32 i N (by omega) (by omega)
     simp only [hi', decide_true] at c
-    obtain ⟨p, hp, hpr⟩ := hf i hi'
-    obtain ⟨b, hb1⟩ := Option.ne_none_iff_exists'.1 (hG.dfn i (by omega))
+    obtain ⟨q, hq⟩ : ∃ q, p[i]! = q := ⟨_, rfl⟩
+    have hp : q < N := hq ▸ hf.lt i hi'
+    have hpr : readBytes fb (4 * i) 4 = encode 32 (BitVec.ofNat 32 q) := hq ▸ hf.words i hi'
+    have hb1 := hh i hi'
     obtain ⟨f1, f2, f3, f4, a, f5, f6⟩ := isset_facts A S hT (by omega) hb1
     have ix := toInt_signExtend_ofNat32 i (by omega)
     have g1 := S.gep_f A i hi'
     have l1 := S.load_f A hi' hpr
     -- `k = fmap[i] - H`
-    have sb : (sub false false (Bits.ofBitVec (BitVec.ofNat 32 p))
+    have sb : (sub false false (Bits.ofBitVec (BitVec.ofNat 32 q))
         (Bits.ofBitVec (BitVec.ofNat 32 H))).run M =
-        .ok (Bits.ofBitVec (BitVec.ofInt 32 ((p : Int) - H)), M) := by
+        .ok (Bits.ofBitVec (BitVec.ofInt 32 ((q : Int) - H)), M) := by
       rw [run_sub (by simp) (by simp), ← BitVec.ofInt_natCast, ← BitVec.ofInt_natCast]
       congr 3
       apply BitVec.eq_of_toInt_eq
       rw [BitVec.toInt_sub, BitVec.toInt_ofInt, BitVec.toInt_ofInt, BitVec.toInt_ofInt]
       simp
-    have c2 : BitVec.slt (BitVec.ofInt 32 ((p : Int) - H)) (0 : BitVec 32) = decide (p < H) := by
+    have c2 : BitVec.slt (BitVec.ofInt 32 ((q : Int) - H)) (0 : BitVec 32) = decide (q < H) := by
       rw [BitVec.slt, toInt_ofInt32 _ (by omega) (by omega), show (0 : BitVec 32).toInt = 0 from
         rfl]
       simp only [decide_eq_decide]; omega
-    have ad := run_add_ofInt32 ((p : Int) - H) N M (by omega) (by omega) (by omega) (by omega)
+    have ad := run_add_ofInt32 ((q : Int) - H) N M (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
     rw [BitVec.ofInt_natCast] at ad
-    have hk : (if decide (p < H) = true then BitVec.ofInt 32 ((p : Int) - H + N)
-        else BitVec.ofInt 32 ((p : Int) - H)) = BitVec.ofNat 32 (back N H p) := by
+    have hk : (if decide (q < H) = true then BitVec.ofInt 32 ((q : Int) - H + N)
+        else BitVec.ofInt 32 ((q : Int) - H)) = BitVec.ofNat 32 (back N H q) := by
       unfold back
-      by_cases h : p < H
+      by_cases h : q < H
       · simp only [h, decide_true, ↓reduceIte]
-        rw [show (p : Int) - H + N = ((p + N - H : Nat) : Int) by omega, BitVec.ofInt_natCast]
+        rw [show (q : Int) - H + N = ((q + N - H : Nat) : Int) by omega, BitVec.ofInt_natCast]
       · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
-        rw [show (p : Int) - H = ((p - H : Nat) : Int) by omega, BitVec.ofInt_natCast]
-    have hkN : back N H p < N := by unfold back; split <;> omega
-    have ix2 := toInt_signExtend_ofNat32 (back N H p) (by omega)
+        rw [show (q : Int) - H = ((q - H : Nat) : Int) by omega, BitVec.ofInt_natCast]
+    have hkN : back N H q < N := by unfold back; split <;> omega
+    have ix2 := toInt_signExtend_ofNat32 (back N H q) (by omega)
     have g2 := S.gep_e A _ hkN
     -- `j`
-    have hj' : (if b = true then BitVec.ofNat 32 i else BitVec.ofNat 32 j) =
-        BitVec.ofNat 32 (if b = true then i else j) := by split <;> rfl
-    have hjl : (if b = true then i else j) ≤ i := by split <;> omega
-    generalize (if b = true then i else j) = j' at hj' hjl
+    have hj' : (if heads[i]! = true then BitVec.ofNat 32 i else BitVec.ofNat 32 j) =
+        BitVec.ofNat 32 (if heads[i]! = true then i else j) := by split <;> rfl
+    have hrun : eclassRun N H heads p (i + 1) =
+        ((eclassRun N H heads p i).1.set! (back N H q) (if heads[i]! = true then i else j),
+          if heads[i]! = true then i else j) := by
+      simp only [eclassRun, hq, mod_eq_back hp hHN, hj]
+    have hjl : (if heads[i]! = true then i else j) ≤ i := by
+      have := eclassRun_start N H heads p i
+      split <;> omega
+    generalize (if heads[i]! = true then i else j) = j' at hj' hrun hjl
     have st := S.store_e A hkN (BitVec.ofNat 32 j')
-    have S' := S.set_e A (eb' := writeBytes eb (4 * back N H p) (encode 32 (BitVec.ofNat 32 j')))
+    have S' := S.set_e A (eb' := writeBytes eb (4 * back N H q) (encode 32 (BitVec.ofNat 32 j')))
       (writeBytes_size _ _ _)
     have ad2 := fun M => run_add_ofNat32 i 1 M (by omega)
     have hsz := A.e_size
     have hes := S.es
-    obtain ⟨M', eb', r1, r2, r3⟩ := ih (i + 1) j' _ _ (by omega) (by omega) (by omega) S'
+    have hsize := eclassRun_size N H heads p i
+    obtain ⟨M', eb', r1, r2, r3⟩ := ih (i + 1) j' _ _ (by omega) (by omega) (by rw [hrun]) S'
       (fun x hx hgot => by
-        by_cases e : x = back N H p
+        rw [hrun, Bzip2.Proofs.Huffman.Loops.getElem!_set!]
+        by_cases e : x = back N H q
         · subst e
-          exact ⟨j', by omega, readBytes_writeBytes_four _ _ _ (by omega)⟩
-        · obtain ⟨u, hu, hur⟩ := hD x hx (by
-            rcases hgot with h | ⟨i', hi2, q, hq, hqr, hqx⟩
-            · exact .inl h
-            · rcases Nat.lt_or_ge i' i with h | h
-              · exact .inr ⟨i', h, q, hq, hqr, hqx⟩
-              · obtain rfl : i' = i := by omega
-                have h1 := encode_inj (hqr.symm.trans hpr)
-                have h2 := congrArg BitVec.toNat h1
-                rw [toNat_ofNat32 q (by omega), toNat_ofNat32 p (by omega)] at h2
-                subst h2; exact absurd hqx.symm e)
-          exact ⟨u, hu, by rw [readBytes_four_ne _ _ _ _ (by omega) (by omega)]; exact hur⟩)
+          rw [ite_eq_left ⟨rfl, by omega⟩, readBytes_writeBytes_four _ _ _ (by omega)]
+        · rw [ite_eq_right (fun h => e h.1.symm),
+            readBytes_four_ne _ _ _ _ (by omega) (by omega)]
+          refine hD x hx ?_
+          obtain ⟨i', hi2, hqx⟩ := hgot
+          rcases Nat.lt_or_ge i' i with h | h
+          · exact ⟨i', h, hqx⟩
+          · obtain rfl : i' = i := by omega
+            rw [hq] at hqx
+            exact absurd hqx.symm e)
     refine ⟨M', eb', r1, r2, ?_⟩
     rw [show 2 * (n + 1) + 1 = 2 * n + 1 + 1 + 1 by omega]
     refine Reach.head (M' := M) (l' := .bb163 (.mem bf 0) (.mem be 0) (.mem bh 0)
@@ -177,12 +212,12 @@ theorem killStack_get? (n : Nat) (M : Mem) (k : Nat) (hk : k < n) :
   | some o => simp [show ¬ n ≤ k by omega]
 
 /-- **The call `fallbackQSort3 (fmap, eclass, l, r)`** (`blocksort.c:297`) meets the callee's
-`Spec`, and leaves `fmap` with values below `N` and everything else as it was. -/
+`Spec`, and leaves in `fmap` what the Oracle's `quickSort` gives, everything else as it was. -/
 theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) {M : Mem} {fb eb hb : Array Byte}
-    (S : St E m bf be bh of oe oh M fb eb hb F C) (hf : ∀ j < N, Def fb N j)
-    (he : ∀ j < N, Def eb N j) {l r : Nat} (hlr : l < r) (hrN : r < N) :
-    ∃ M' fb', St E m bf be bh of oe oh M' fb' eb hb F C ∧ (∀ j < N, Def fb' N j) ∧
+    (S : St E m bf be bh of oe oh M fb eb hb F C) {p ec : Array Nat} (hf : Idx fb N p)
+    (he : Idx eb N ec) {l r : Nat} (hlr : l < r) (hrN : r < N) :
+    ∃ M' fb', St E m bf be bh of oe oh M' fb' eb hb F C ∧ Idx fb' N (quickSort p ec l r) ∧
       (E.call "fallbackQSort3" [.ptr (.mem bf 0), .ptr (.mem be 0),
         .int 32 (BitVec.ofNat 32 l), .int 32 (BitVec.ofNat 32 r)]).run M = .ok (.void, M') := by
   have hN := A.N_lt
@@ -194,16 +229,16 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     unfold StackRoom at hr ⊢; rw [S.use]; omega
   have hy : Hyps M bf be { of with bytes := fb } { oe with bytes := eb } (r : Int) N :=
     ⟨S.f, A.f_live, A.f_writable, by simp only; omega, S.e, A.e_live, A.ne_ef, by simp only; omega,
-      fun x hx => by obtain ⟨u, -, hu⟩ := he x hx; exact ⟨_, hu⟩, by omega⟩
-  obtain ⟨L, H, bs', q1, q2, q3, q4⟩ := hspec M bf be _ _ (l : Int) (r : Int) N hroom hy
+      fun x hx => ⟨_, he.words x hx⟩, by omega⟩
+  obtain ⟨L, H, bs', q1, q2, q3, qx, q4⟩ := hspec M bf be _ _ (l : Int) (r : Int) N hroom hy
     (fun x hx c hc => by
-      obtain ⟨u, hu, hur⟩ := he x hx
-      have := encode_inj (hc.symm.trans hur)
-      rw [this, toNat_ofNat32 u (by omega)]; omega)
+      have hu := he.lt x hx
+      have := encode_inj (hc.symm.trans (he.words x hx))
+      rw [this, toNat_ofNat32 _ (by omega)]; omega)
     (by omega) (by omega) (by omega)
     (fun k hk0 hk1 => by
-      obtain ⟨u, hu, hur⟩ := hf k.toNat (by omega)
-      exact ⟨_, hur, by rw [toNat_ofNat32 u (by omega)]; exact hu⟩)
+      have hu := hf.lt k.toNat (by omega)
+      exact ⟨_, hf.words k.toNat (by omega), by rw [toNat_ofNat32 _ (by omega)]; exact hu⟩)
   simp only [BitVec.ofInt_natCast] at q4
   have hbM : bf < M.size := lt_size_of_get? S.f
   have hsz := S.size
@@ -243,28 +278,54 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
         rw [q1]
       · rw [ite_neg e]
     · rw [ite_neg hk, Mem.stackSize_of_ge (by omega)]
-  · intro j hj
-    by_cases hin : l ≤ j ∧ j ≤ r
-    · obtain ⟨u, hu, hu'⟩ := q2 (j : Int) (by omega) (by omega)
-      refine ⟨u.toNat, hu', ?_⟩
-      rw [show ((j : Int)).toNat = j by omega] at hu
-      rw [hu]; congr 1; apply BitVec.eq_of_toNat_eq; simp
-    · obtain ⟨u, hu, hu'⟩ := hf j hj
-      refine ⟨u, hu, ?_⟩
-      have o := q3.2
-      simp only at o q1
-      rw [← hu', readBytes_four _ _ (by omega), readBytes_four _ _ (by omega),
-        o _ (by omega), o _ (by omega), o _ (by omega), o _ (by omega)]
+  · have val : ∀ (a : Nat), a < N → (BitVec.ofNat 32 a).toNat = a := fun a ha =>
+      toNat_ofNat32 a (by omega)
+    have hfp : Holds fb (l : Int) (r : Int) p := by
+      refine ⟨by have := hf.size; omega, fun k h0 h1 => ?_⟩
+      have hk : k < N := by omega
+      exact ⟨_, hf.words k hk, (val _ (hf.lt k hk)).symm⟩
+    have hep : Holds eb 0 (N - 1 : Int) ec := by
+      refine ⟨by have := he.size; omega, fun k _ h1 => ?_⟩
+      have hk : k < N := by omega
+      exact ⟨_, he.words k hk, (val _ (he.lt k hk)).symm⟩
+    obtain ⟨x1, x2, x3⟩ := qx p ec hfp hep
+    simp only [Int.toNat_natCast] at x1 x2 x3
+    have hsize : (quickSort p ec l r).size = N := x2.size_eq.trans hf.size
+    have word : ∀ j < N, (quickSort p ec l r)[j]! < N ∧
+        readBytes bs' (4 * j) 4 = encode 32 (BitVec.ofNat 32 (quickSort p ec l r)[j]!) := by
+      intro j hj
+      by_cases hin : l ≤ j ∧ j ≤ r
+      · obtain ⟨u, hu, hu'⟩ := q2 (j : Int) (by omega) (by omega)
+        rw [show ((j : Int)).toNat = j by omega] at hu
+        obtain ⟨w, hw, hwv⟩ := x1.2 j (by omega) (by omega)
+        obtain rfl := encode_inj (hu.symm.trans hw)
+        refine ⟨by omega, ?_⟩
+        rw [hw, hwv]
+        congr 1
+        apply BitVec.eq_of_toNat_eq
+        rw [val _ hu']
+      · have hout := x3 j (by omega)
+        rw [hout]
+        refine ⟨hf.lt j hj, ?_⟩
+        have o := q3.2
+        simp only at o q1
+        rw [← hf.words j hj, readBytes_four _ _ (by omega), readBytes_four _ _ (by omega),
+          o _ (by omega), o _ (by omega), o _ (by omega), o _ (by omega)]
+    exact ⟨hsize, fun j hj => (word j hj).1, fun j hj => (word j hj).2⟩
 
-/-- **The header bits** (`blocksort.c:300-304`): bits `l .. r` below `N` may be set. -/
-theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte}
-    (hf : ∀ j < N, Def fb N j) (he : ∀ j < N, Def eb N j) {r : Nat} (hrN : r < N)
-    {i25 : Ptr} {h nd : BitVec 32} :
+/-- **The header bits** (`blocksort.c:300-304`): those of the bucket `[l, r]` become the
+Oracle's `markGroup`. From place `i`, with `cc` the class of the place before. -/
+theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte} {p ec : Array Nat}
+    (hf : Idx fb N p) (he : Idx eb N ec) {l r : Nat} (hlr : l ≤ r) (hrN : r < N)
+    {nh : Array Bool} (hnh : nh.size = N) {i25 : Ptr} {h nd : BitVec 32} :
     ∀ (n i : Nat) (cc : BitVec 32) (M : Mem) (hb : Array Byte) (T : Nat → Option Bool),
-      r + 1 - i = n → i ≤ r + 1 → St E m bf be bh of oe oh M fb eb hb F C →
-      Marks hb ((N + 63) / 32 + 1) T → Good T N →
+      r + 1 - i = n → l ≤ i → i ≤ r + 1 →
+      cc = (if i = l then BitVec.ofInt 32 (-1) else BitVec.ofNat 32 ec[p[i - 1]!]!) →
+      St E m bf be bh of oe oh M fb eb hb F C → Marks hb ((N + 63) / 32 + 1) T → Good T N →
+      (∀ x < N, T x = some (if l ≤ x ∧ x < i ∧ (x = l ∨ ec[p[x - 1]!]! ≠ ec[p[x]!]!) then true
+        else nh[x]!)) →
       ∃ M' hb' T', St E m bf be bh of oe oh M' fb eb hb' F C ∧
-        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧
+        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ Shows T' N (markGroup ec p l (r + 1) nh) ∧
         Reach E (4 * n + 1)
           (.bb299 (BitVec.ofNat 32 i) cc (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
             (.mem (m.size + 1) 0) i25 h (BitVec.ofNat 32 r) nd) M
@@ -274,26 +335,31 @@ theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte}
   intro n
   induction n with
   | zero =>
-    intro i cc M hb T hn hi S hT G
+    intro i cc M hb T hn hli hi _ S hT G hsh
     obtain rfl : i = r + 1 := by omega
-    refine ⟨M, hb, T, S, hT, G, Reach.one ?_⟩
-    have c := sle_ofNat32 (r + 1) r (by omega) (by omega)
-    simp only [show ¬ r + 1 ≤ r by omega, decide_false] at c
-    simp only [step, bb299, run_bind, bits_simp, Bits.run_branch, c, Bool.false_eq_true, ↓reduceIte,
-      run_pure]
+    refine ⟨M, hb, T, S, hT, G, fun x hx => ?_, Reach.one ?_⟩
+    · rw [hsh x hx, (markGroup_spec ec p nh l (r + 1) (by omega) (by omega)).2 x]
+    · have c := sle_ofNat32 (r + 1) r (by omega) (by omega)
+      simp only [show ¬ r + 1 ≤ r by omega, decide_false] at c
+      simp only [step, bb299, run_bind, bits_simp, Bits.run_branch, c, Bool.false_eq_true,
+        ↓reduceIte, run_pure]
   | succ n ih =>
-    intro i cc M hb T hn hi S hT G
+    intro i cc M hb T hn hli hi hcc S hT G hsh
     have c := sle_ofNat32 i r (by omega) (by omega)
     simp only [show i ≤ r by omega, decide_true] at c
     have hiN : i < N := by omega
-    obtain ⟨p, hp, hpr⟩ := hf i hiN
-    obtain ⟨e, he1, her⟩ := he p hp
+    obtain ⟨q, hq⟩ : ∃ q, p[i]! = q := ⟨_, rfl⟩
+    have hp : q < N := hq ▸ hf.lt i hiN
+    have hpr : readBytes fb (4 * i) 4 = encode 32 (BitVec.ofNat 32 q) := hq ▸ hf.words i hiN
+    obtain ⟨e, heq⟩ : ∃ e, ec[q]! = e := ⟨_, rfl⟩
+    have he1 : e < N := heq ▸ he.lt q hp
+    have her : readBytes eb (4 * q) 4 = encode 32 (BitVec.ofNat 32 e) := heq ▸ he.words q hp
     have ix := toInt_signExtend_ofNat32 i (by omega)
     have g1 := S.gep_f A i hiN
     have l1 := S.load_f A hiN hpr
-    have ix2 := toInt_setWidth_lt (BitVec.ofNat 32 p)
-    rw [toNat_ofNat32 p (by omega)] at ix2
-    have g2 := S.gep_e A p hp
+    have ix2 := toInt_setWidth_lt (BitVec.ofNat 32 q)
+    rw [toNat_ofNat32 q (by omega)] at ix2
+    have g2 := S.gep_e A q hp
     have l2 := S.load_e A hp her
     have R1 : (step E (.bb299 (BitVec.ofNat 32 i) cc (.mem bf 0) (.mem be 0) (.mem bh 0)
         (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 h (BitVec.ofNat 32 r) nd)).run M =
@@ -308,22 +374,66 @@ theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte}
           (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 h (BitVec.ofNat 32 r) nd), M') := by
       intro cc' M'
       simp only [step, bb318, run_bind, bits_simp, one32, ad, run_pure]
+    -- the class differs from the one before exactly where the Oracle marks
+    have hne : (cc != BitVec.ofNat 32 e) = true ↔ (i = l ∨ ec[p[i - 1]!]! ≠ ec[p[i]!]!) := by
+      rw [bne_iff_ne, hcc, hq, heq]
+      by_cases hil : i = l
+      · simp only [hil, ↓reduceIte, true_or, iff_true]
+        intro h'
+        have := congrArg BitVec.toNat h'
+        rw [show (BitVec.ofInt 32 (-1)).toNat = 4294967295 from by decide,
+          toNat_ofNat32 e (by omega)] at this
+        omega
+      · simp only [hil, ↓reduceIte, false_or]
+        have hb' : ec[p[i - 1]!]! < N := he.lt _ (hf.lt _ (by omega))
+        constructor
+        · intro h' h''
+          exact h' (by rw [h''])
+        · intro h' h''
+          have := congrArg BitVec.toNat h''
+          rw [toNat_ofNat32 _ (by omega), toNat_ofNat32 _ (by omega)] at this
+          exact h' this
+    have next : BitVec.ofNat 32 e =
+        (if i + 1 = l then BitVec.ofInt 32 (-1) else BitVec.ofNat 32 ec[p[i + 1 - 1]!]!) := by
+      rw [ite_eq_right (show ¬ i + 1 = l by omega), Nat.add_sub_cancel, hq, heq]
     cases hc : (cc != BitVec.ofNat 32 e) with
     | false =>
-      obtain ⟨M', hb', T', r1, r2, r3, r4⟩ := ih (i + 1) cc M hb T (by omega) (by omega) S hT G
-      refine ⟨M', hb', T', r1, r2, r3, (Reach.head R1 (Reach.head ?_ (Reach.head (R3 cc M)
+      have hcc' : cc = BitVec.ofNat 32 e := by simpa using hc
+      have hno : ¬ (i = l ∨ ec[p[i - 1]!]! ≠ ec[p[i]!]!) := fun h' => by
+        rw [← hne, hc] at h'; cases h'
+      obtain ⟨M', hb', T', r1, r2, r3, r5, r4⟩ := ih (i + 1) cc M hb T (by omega) (by omega)
+        (by omega) (hcc'.trans next) S hT G (fun x hx => by
+          rw [hsh x hx]
+          congr 1
+          by_cases hxi : x = i
+          · subst hxi
+            rw [ite_eq_right (by omega), ite_eq_right (fun h' => hno h'.2.2)]
+          · have : (l ≤ x ∧ x < i + 1 ∧ (x = l ∨ ec[p[x - 1]!]! ≠ ec[p[x]!]!)) ↔
+                (l ≤ x ∧ x < i ∧ (x = l ∨ ec[p[x - 1]!]! ≠ ec[p[x]!]!)) := by omega
+            simp only [this])
+      refine ⟨M', hb', T', r1, r2, r3, r5, (Reach.head R1 (Reach.head ?_ (Reach.head (R3 cc M)
         r4))).mono (by omega)⟩
       simp only [step, bb301, run_bind, bits_simp, Bits.run_index, ix, g1, l1, ix2, g2, l2, hc,
         Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
     | true =>
+      have hyes := hne.1 hc
       obtain ⟨a, M1, hb1, l3, st, S1, hT1⟩ := S.setbh A hT (k := i) (by omega)
       have s1 := run_shl1 (i % 32) (by omega) M
       have s2 := run_ashr5 i (by omega) M
       have ix3 := toInt_signExtend_ofNat32 (i / 32) (by omega)
       have g3 := S.gep_h A (i / 32) (by omega)
-      obtain ⟨M', hb', T', r1, r2, r3, r4⟩ := ih (i + 1) (BitVec.ofNat 32 e) M1 hb1 _ (by omega)
-        (by omega) S1 hT1 (G.mark hiN)
-      refine ⟨M', hb', T', r1, r2, r3, (Reach.head R1 (Reach.head (M' := M) (l' := .bb309
+      obtain ⟨M', hb', T', r1, r2, r3, r5, r4⟩ := ih (i + 1) (BitVec.ofNat 32 e) M1 hb1 _
+        (by omega) (by omega) (by omega) next S1 hT1 (G.mark hiN) (fun x hx => by
+          unfold mark
+          by_cases hxi : x = i
+          · subst hxi
+            rw [ite_eq_left rfl, ite_eq_left ⟨hli, by omega, hyes⟩]
+          · rw [ite_eq_right hxi, hsh x hx]
+            congr 1
+            have : (l ≤ x ∧ x < i + 1 ∧ (x = l ∨ ec[p[x - 1]!]! ≠ ec[p[x]!]!)) ↔
+                (l ≤ x ∧ x < i ∧ (x = l ∨ ec[p[x - 1]!]! ≠ ec[p[x]!]!)) := by omega
+            simp only [this])
+      refine ⟨M', hb', T', r1, r2, r3, r5, (Reach.head R1 (Reach.head (M' := M) (l' := .bb309
         (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 h
         (BitVec.ofNat 32 r) nd (BitVec.ofNat 32 i) (BitVec.ofNat 32 e)) ?_ (Reach.head ?_
         (Reach.head (R3 _ M1) r4)))).mono (by omega)⟩
@@ -337,15 +447,20 @@ theorem loop_header (A : Args m bf be bh of oe oh N) {fb eb : Array Byte}
 /-- The blocks one bucket takes at most. -/
 def bucketBlocks (N : Nat) : Nat := 16 * N + 60
 
-/-- **All the buckets**: from `r = k - 1`, with `nNotDone ≤ 2 * k`, to `bb322`. -/
+/-- **All the buckets**: from `r = k - 1`, with `nNotDone ≤ 2 * k`, to `bb322`, with what the
+Oracle's loop over the groups (`gloop`) leaves from the same state. `heads` are the heads of the
+round and `nh` those of the next so far: they agree from `k` on, and the bits of `bhtab` are
+`nh`'s. -/
 theorem loop_buckets (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
-    (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) {eb : Array Byte}
-    (he : ∀ j < N, Def eb N j) {i25 : Ptr} {h : Nat} :
-    ∀ (n k nd : Nat) (M : Mem) (fb hb : Array Byte) (T : Nat → Option Bool), N - k = n → k ≤ N →
-      nd ≤ 2 * k → St E m bf be bh of oe oh M fb eb hb F C → Marks hb ((N + 63) / 32 + 1) T →
-      Good T N → (∀ j < N, Def fb N j) →
-      ∃ M' fb' hb' T' nd', St E m bf be bh of oe oh M' fb' eb hb' F C ∧
-        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ (∀ j < N, Def fb' N j) ∧
+    (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) {eb : Array Byte} {ec : Array Nat}
+    (he : Idx eb N ec) (heads : Array Bool) {i25 : Ptr} {h : Nat} :
+    ∀ (n k nd : Nat) (M : Mem) (fb hb : Array Byte) (T : Nat → Option Bool) (p : Array Nat)
+      (nh : Array Bool), N - k = n → k ≤ N → nd ≤ 2 * k → St E m bf be bh of oe oh M fb eb hb F C →
+      Marks hb ((N + 63) / 32 + 1) T → Good T N → Idx fb N p → Shows T N nh → nh.size = N →
+      (∀ x, k ≤ x → x < N → nh[x]! = heads[x]!) → (k < N → heads[k]! = true) →
+      ∃ M' fb' hb' T' p' nh' nd', gloop N heads ec (p, nh, nd, k) = (p', nh', nd', N) ∧
+        nd' ≤ 2 * N ∧ St E m bf be bh of oe oh M' fb' eb hb' F C ∧
+        Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ Idx fb' N p' ∧ Shows T' N nh' ∧
         Reach E ((n + 1) * bucketBlocks N)
           (.bb187 (BitVec.ofInt 32 ((k : Int) - 1)) (BitVec.ofNat 32 nd) (.mem bf 0) (.mem be 0)
             (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h)) M
@@ -355,7 +470,7 @@ theorem loop_buckets (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
-    intro k nd M fb hb T hn hk hnd S hT G hf
+    intro k nd M fb hb T p nh hn hk hnd S hT G hf hsh hnh hag hhk
     have ad := run_add_pred k M (by omega)
     have R1 : (step E (.bb187 (BitVec.ofInt 32 ((k : Int) - 1)) (BitVec.ofNat 32 nd) (.mem bf 0)
         (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25
@@ -364,20 +479,58 @@ theorem loop_buckets (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
           (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h)
           (BitVec.ofNat 32 nd)), M) := by
       simp only [step, bb187, run_bind, bits_simp, one32, ad, run_pure]
-    rcases run_scan (v := v) (i25 := i25) (h := h) (nd := nd) A S hT G k hk with
-      R2 | ⟨l, r, h1, h2, h3, R2⟩
-    · refine ⟨M, fb, hb, T, nd, S, hT, G, hf, (Reach.head R1 R2).mono ?_⟩
-      have := Nat.mul_le_mul_right (bucketBlocks N) (show 1 ≤ n + 1 by omega)
-      unfold bucketBlocks at this ⊢; omega
+    have hk1 : T k = some true := by
+      rcases Nat.lt_or_ge k N with h' | h'
+      · rw [hsh k h', hag k (le_refl _) h', hhk h']
+      · obtain rfl : k = N := by omega
+        exact G.atN
+    -- a set bit at `x ≥ k` is a head of the round
+    have bit : ∀ x, k ≤ x → x < N → ∀ b, T x = some b → heads[x]! = b := by
+      intro x h1 h2 b hb'
+      rw [hsh x h2, hag x h1 h2] at hb'
+      exact Option.some.inj hb'
+    rcases run_scan (v := v) (i25 := i25) (h := h) (nd := nd) A S hT G k hk hk1 with
+      ⟨hrun, R2⟩ | ⟨l, r, h1, h2, h3, run1, run0, hr1, R2⟩
+    · refine ⟨M, fb, hb, T, p, nh, nd, ?_, by omega, S, hT, G, hf, hsh,
+        (Reach.head R1 R2).mono ?_⟩
+      · rw [gloop_skip N heads ec p nh nd N (le_refl _) _ k rfl hk
+          (fun x x1 _ x3 => bit x (by omega) x3 _ (hrun x (by omega) x3)), gloop_step]
+        simp only [Nat.lt_irrefl, ↓reduceIte]
+      · have := Nat.mul_le_mul_right (bucketBlocks N) (show 1 ≤ n + 1 by omega)
+        unfold bucketBlocks at this ⊢; omega
     · obtain ⟨M1, fb1, S1, hf1, call⟩ := call_qsort A hr hspec S hf he h2 h3
       have sb := run_sub_ofNat32 r l M (by omega) (by omega)
       have a1 := run_add_ofNat32 (r - l) 1 M (by omega)
       have a2 := run_add_ofNat32 nd (r - l + 1) M (by omega)
-      obtain ⟨M2, hb2, T2, S2, hT2, G2, R3⟩ := loop_header (v := v) (i25 := i25)
-        (h := BitVec.ofNat 32 h) (nd := BitVec.ofNat 32 (nd + (r - l + 1))) A hf1 he h3 _ l
-        (BitVec.ofInt 32 (-1)) M1 hb T rfl (by omega) S1 hT G
-      obtain ⟨M3, fb3, hb3, T3, nd3, r1, r2, r3, r4, R4⟩ := ih (N - (r + 1)) (by omega) (r + 1)
-        (nd + (r - l + 1)) M2 fb1 hb2 T2 rfl (by omega) (by omega) S2 hT2 G2 hf1
+      obtain ⟨M2, hb2, T2, S2, hT2, G2, hsh2, R3⟩ := loop_header (v := v) (i25 := i25)
+        (h := BitVec.ofNat 32 h) (nd := BitVec.ofNat 32 (nd + (r - l + 1))) A hf1 he
+        (Nat.le_of_lt h2) h3 hnh _ l (BitVec.ofInt 32 (-1)) M1 hb T rfl (le_refl _) (by omega)
+        (by simp) S1 hT G (fun x hx => by
+          rw [hsh x hx, ite_eq_right (by omega)])
+      obtain ⟨msize, mspec⟩ := markGroup_spec ec (quickSort p ec l r) nh l (r + 1) (by omega)
+        (by omega)
+      have hhr : r + 1 < N → heads[r + 1]! = true := fun h' =>
+        bit (r + 1) (by omega) h' _ hr1
+      obtain ⟨M3, fb3, hb3, T3, p3, nh3, nd3, g3, hnd3, r1, r2, r3, r4, r5, R4⟩ :=
+        ih (N - (r + 1)) (by omega) (r + 1) (nd + (r - l + 1)) M2 fb1 hb2 T2 _ _ rfl (by omega)
+          (by omega) S2 hT2 G2 hf1 hsh2 (msize.trans hnh) (fun x x1 x2 => by
+            rw [mspec x, ite_eq_right (by omega)]
+            exact hag x (by omega) x2) hhr
+      -- the Oracle passes over the places before `l`, then takes the group `[l, r]`
+      have g1 : gloop N heads ec (p, nh, nd, k) = (p3, nh3, nd3, N) := by
+        rw [gloop_skip N heads ec p nh nd l (by omega) _ k rfl h1
+          (fun x x1 x2 x3 => bit x (by omega) x3 _ (run1 x (by omega) (by omega))), gloop_step]
+        have hend : Marks.groupEnd N heads l = r + 1 :=
+          groupEnd_eq (by omega) (by omega) (by omega)
+            (fun x x1 x2 => bit x (by omega) (by omega) _ (run0 x (by omega) x2)) hhr
+        have hgn : groupNext N heads ec p nh nd l = (quickSort p ec l r,
+            markGroup ec (quickSort p ec l r) l (r + 1) nh, nd + (r - l + 1), r + 1) := by
+          unfold groupNext
+          rw [hend]
+          simp only [show r + 1 - l > 1 by omega, ↓reduceIte, Nat.add_sub_cancel,
+            show nd + (r + 1) - l = nd + (r - l + 1) by omega]
+        simp only [show l < N by omega, ↓reduceIte, hgn]
+        exact g3
       have R5 : (step E (.bb321 (BitVec.ofNat 32 (nd + (r - l + 1))) (.mem bf 0) (.mem be 0)
           (.mem bh 0) (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h)
           (BitVec.ofNat 32 r))).run M2 =
@@ -386,7 +539,7 @@ theorem loop_buckets (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
             (BitVec.ofNat 32 N) v (.mem (m.size + 1) 0) i25 (BitVec.ofNat 32 h)), M2) := by
         rw [← ofInt_pred]
         simp only [step, bb321, bits_simp, run_pure]
-      refine ⟨M3, fb3, hb3, T3, nd3, r1, r2, r3, r4,
+      refine ⟨M3, fb3, hb3, T3, p3, nh3, nd3, g1, hnd3, r1, r2, r3, r4, r5,
         (Reach.head R1 (R2.trans (Reach.head ?_ (R3.trans (Reach.head R5 R4))))).mono ?_⟩
       · simp only [step, bb295, run_bind, bits_simp, sb, one32, a1, a2, call, run_pure]
       · have := Nat.mul_le_mul_right (bucketBlocks N) (show N - (r + 1) + 1 + 1 ≤ n + 1 by omega)
@@ -398,48 +551,57 @@ theorem loop_buckets (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
 /-- The blocks one round takes at most. -/
 def roundBlocks (N : Nat) : Nat := (N + 2) * bucketBlocks N
 
-/-- One round (`blocksort.c:263-311`) with `verb < 4`, to the test of `blocksort.c:312`. -/
+/-- One round (`blocksort.c:263-311`) with `verb < 4`, to the test of `blocksort.c:312`: from the
+Oracle's state for `H` it leaves what the Oracle's `round` gives. -/
 theorem run_round (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) (hv : v.toInt < 4)
     {M : Mem} {fb eb hb : Array Byte} {T : Nat → Option Bool}
     (S : St E m bf be bh of oe oh M fb eb hb F C) (hT : Marks hb ((N + 63) / 32 + 1) T)
-    (G : Good T N) (hf : ∀ j < N, Def fb N j) {H : Nat} (hH1 : 1 ≤ H) (hH : 0 < N → H ≤ N)
-    (hD : (∀ x < N, Def eb N x) ∨
-      ∀ p < N, ∃ i < N, readBytes fb (4 * i) 4 = encode 32 (BitVec.ofNat 32 p)) :
-    ∃ M' fb' eb' hb' T' nd, St E m bf be bh of oe oh M' fb' eb' hb' F C ∧
-      Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ (∀ j < N, Def fb' N j) ∧
+    (G : Good T N) {w : ByteArray} (hw : w.size = N) {H : Nat} {p : Array Nat}
+    {heads : Array Bool} (hg : Radix.Good w H p heads)
+    (hf : Idx fb N p) (hsh : Shows T N heads) (hH1 : 1 ≤ H) (hH : 0 < N → H ≤ N) :
+    ∃ M' fb' eb' hb' T', St E m bf be bh of oe oh M' fb' eb' hb' F C ∧
+      Marks hb' ((N + 63) / 32 + 1) T' ∧ Good T' N ∧ Idx fb' N (Groups.round N H heads p).1 ∧
+      Shows T' N (Groups.round N H heads p).2.1 ∧ (Groups.round N H heads p).2.2 ≤ 2 * N ∧
       (∀ j < N, Def eb' N j) ∧
       Reach E (roundBlocks N)
         (.bb155 (BitVec.ofNat 32 H) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
           (.mem (m.size + 1) 0) (.mem be 0)) M
         (.bb327 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
-          (.mem (m.size + 1) 0) (.mem be 0) (BitVec.ofNat 32 H) (BitVec.ofNat 32 nd)) M' := by
+          (.mem (m.size + 1) 0) (.mem be 0) (BitVec.ofNat 32 H)
+          (BitVec.ofNat 32 (Groups.round N H heads p).2.2)) M' := by
   have hN := A.N_lt
   have c : BitVec.sle (4 : BitVec 32) v = false := by
     rw [BitVec.sle]; simp only [decide_eq_false_iff_not]
     rw [show (4 : BitVec 32).toInt = 4 from rfl]; omega
-  obtain ⟨M1, eb1, S1, D1, R1⟩ := loop_eclass (E := E) (v := v) A hT G hf hH1 hH
-    (fun x => Def eb N x) N 0 0 M eb (by omega) (by omega) (by omega) S
-    (fun x _ hg => by
-      rcases hg with h | ⟨i, hi, _⟩
-      · exact h
-      · exact absurd hi (by omega))
-  have he : ∀ x < N, Def eb1 N x := by
-    intro x hx
-    refine D1 x hx ?_
-    rcases hD with h | h
-    · exact .inl (h x hx)
-    · have hHN := hH (by omega)
-      by_cases e : x + H < N
-      · obtain ⟨i, hi, hir⟩ := h (x + H) e
-        exact .inr ⟨i, hi, x + H, e, hir, by unfold back; rw [ite_neg (by omega)]; omega⟩
-      · obtain ⟨i, hi, hir⟩ := h (x + H - N) (by omega)
-        exact .inr ⟨i, hi, x + H - N, by omega, hir, by
-          unfold back; rw [ite_pos (by omega)]; omega⟩
-  obtain ⟨M2, fb2, hb2, T2, nd, S2, hT2, G2, hf2, R2⟩ := loop_buckets (v := v)
-    (i25 := .mem be 0) (h := H) A hr hspec he N 0 0 M1 fb hb T (by omega) (by omega) (by omega) S1
-    hT G hf
-  refine ⟨M2, fb2, eb1, hb2, T2, nd, S2, hT2, G2, hf2, he,
+  obtain ⟨M1, eb1, S1, D1, R1⟩ := loop_eclass (E := E) (v := v) A hT G hf hsh hH1 hH
+    N 0 0 M eb (by omega) (by omega) rfl S (fun x _ ⟨i, hi, _⟩ => absurd hi (by omega))
+  have he : Idx eb1 N (eclassOf N H heads p) := by
+    rw [eclassOf_eq_run]
+    refine ⟨eclassRun_size _ _ _ _ _, fun j hj => eclassRun_lt N H heads p (by omega) N
+      (le_refl _) j hj, fun x hx => D1 x hx ?_⟩
+    -- `fmap` holds every index, so every class is written
+    have hHN := hH (by omega)
+    have surj : ∀ a < N, ∃ i < N, p[i]! = a := fun a ha => by
+      obtain ⟨i, hi, h'⟩ := hg.perm.surj a (by omega)
+      exact ⟨i, by omega, h'⟩
+    by_cases e : x + H < N
+    · obtain ⟨i, hi, h'⟩ := surj (x + H) e
+      exact ⟨i, hi, by rw [h']; unfold back; rw [ite_eq_right (by omega)]; omega⟩
+    · obtain ⟨i, hi, h'⟩ := surj (x + H - N) (by omega)
+      exact ⟨i, hi, by rw [h']; unfold back; rw [ite_eq_left (by omega)]; omega⟩
+  have hsz : heads.size = N := hg.size_heads.trans hw
+  have h0 : 0 < N → heads[0]! = true := fun h' =>
+    (hg.heads_iff 0 (by omega)).2 (Or.inl rfl)
+  obtain ⟨M2, fb2, hb2, T2, p2, nh2, nd, g2, hnd, S2, hT2, G2, hf2, hsh2, R2⟩ := loop_buckets
+    (v := v) (i25 := .mem be 0) (h := H) A hr hspec he heads N 0 0 M1 fb hb T p heads (by omega)
+    (by omega) (by omega) S1 hT G hf hsh hsz (fun _ _ _ => rfl) h0
+  have hround : Groups.round N H heads p = (p2, nh2, nd) := by
+    unfold Groups.round
+    dsimp only
+    rw [groups_eq_gloop, g2]
+  rw [hround]
+  refine ⟨M2, fb2, eb1, hb2, T2, S2, hT2, G2, hf2, hsh2, hnd, he.dfn,
     (Reach.head (M' := M) (l' := .bb160 (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
       (.mem (m.size + 1) 0) (.mem be 0) (BitVec.ofNat 32 H)) ?_ (Reach.head ?_ (R1.trans
       (R2.trans (Reach.one ?_))))).mono ?_⟩
@@ -453,16 +615,17 @@ theorem run_round (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     unfold bucketBlocks; omega
 
 /-- **The doubling loop** (`blocksort.c:261-313`): `H` doubles and stays at most `N` at the head,
-so at most `N + 1` rounds lead to `bb334`. -/
+so at most `N + 1` rounds lead to `bb334`, with `fmap` as the Oracle's loop (`oloop`) leaves it. -/
 theorem run_rounds (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
-    (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) (hv : v.toInt < 4) :
-    ∀ (n H : Nat) (M : Mem) (fb eb hb : Array Byte) (T : Nat → Option Bool), N - H ≤ n →
-      St E m bf be bh of oe oh M fb eb hb F C → Marks hb ((N + 63) / 32 + 1) T → Good T N →
-      (∀ j < N, Def fb N j) → 1 ≤ H → (0 < N → H ≤ N) → H ≤ N + 1 →
-      ((∀ x < N, Def eb N x) ∨
-        ∀ p < N, ∃ i < N, readBytes fb (4 * i) 4 = encode 32 (BitVec.ofNat 32 p)) →
+    (hspec : fallbackQSort3.Spec E (E.call "fallbackQSort3")) (hv : v.toInt < 4)
+    {w : ByteArray} (hw : w.size = N) :
+    ∀ (n H : Nat) (M : Mem) (fb eb hb : Array Byte) (T : Nat → Option Bool) (p : Array Nat)
+      (heads : Array Bool), N - H ≤ n → St E m bf be bh of oe oh M fb eb hb F C →
+      Marks hb ((N + 63) / 32 + 1) T → Good T N →
+      Radix.Good w H p heads → Idx fb N p → Shows T N heads →
+      1 ≤ H → (0 < N → H ≤ N) → H ≤ N + 1 →
       ∃ M' fb' eb' hb', St E m bf be bh of oe oh M' fb' eb' hb' F C ∧
-        (∀ j < N, Def fb' N j) ∧ (∀ j < N, Def eb' N j) ∧
+        Idx fb' N (oloop N (p, heads, H)).1 ∧ (∀ j < N, Def eb' N j) ∧
         Reach E ((n + 1) * (roundBlocks N + 1))
           (.bb155 (BitVec.ofNat 32 H) (.mem bf 0) (.mem be 0) (.mem bh 0) (BitVec.ofNat 32 N) v
             (.mem (m.size + 1) 0) (.mem be 0)) M
@@ -471,41 +634,66 @@ theorem run_rounds (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
   intro n
   induction n with
   | zero =>
-    intro H M fb eb hb T hn S hT G hf hH1 hH hH2 hD
-    obtain ⟨M1, fb1, eb1, hb1, T1, nd, S1, hT1, G1, hf1, he1, R1⟩ :=
-      run_round A hr hspec hv S hT G hf hH1 hH hD
+    intro H M fb eb hb T p heads hn S hT G hg hf hsh hH1 hH hH2
+    obtain ⟨M1, fb1, eb1, hb1, T1, S1, hT1, G1, hf1, hsh1, hnd, he1, R1⟩ :=
+      run_round A hr hspec hv S hT G hw hg hf hsh hH1 hH
     have mu := run_mul_ofNat32 H 2 M1 (by omega) (by omega) (by omega)
     have c := slt_ofNat32 N (H * 2) (by omega) (by omega)
-    simp only [show N < H * 2 by omega, decide_true] at c
-    refine ⟨M1, fb1, eb1, hb1, S1, hf1, he1, (R1.trans (Reach.one ?_)).mono (by omega)⟩
-    have two : (2 : BitVec 32) = BitVec.ofNat 32 2 := rfl
-    simp only [step, bb327, run_bind, bits_simp, two, mu, c, Bits.run_select_bits, Bits.run_branch,
-      ↓reduceIte, run_pure]
+    have h1 : N < H * 2 := by omega
+    simp only [h1, decide_true] at c
+    refine ⟨M1, fb1, eb1, hb1, S1, ?_, he1, (R1.trans (Reach.one ?_)).mono (by omega)⟩
+    · rw [oloop_step]
+      simp only [h1, true_or, ↓reduceIte]
+      exact hf1
+    · have two : (2 : BitVec 32) = BitVec.ofNat 32 2 := rfl
+      simp only [step, bb327, run_bind, bits_simp, two, mu, c, Bits.run_select_bits,
+        Bits.run_branch, ↓reduceIte, run_pure]
   | succ n ih =>
-    intro H M fb eb hb T hn S hT G hf hH1 hH hH2 hD
-    obtain ⟨M1, fb1, eb1, hb1, T1, nd, S1, hT1, G1, hf1, he1, R1⟩ :=
-      run_round A hr hspec hv S hT G hf hH1 hH hD
+    intro H M fb eb hb T p heads hn S hT G hg hf hsh hH1 hH hH2
+    obtain ⟨M1, fb1, eb1, hb1, T1, S1, hT1, G1, hf1, hsh1, hnd, he1, R1⟩ :=
+      run_round A hr hspec hv S hT G hw hg hf hsh hH1 hH
     have mu := run_mul_ofNat32 H 2 M1 (by omega) (by omega) (by omega)
     have c := slt_ofNat32 N (H * 2) (by omega) (by omega)
     have two : (2 : BitVec 32) = BitVec.ofNat 32 2 := rfl
     have hB : (n + 1 + 1) * (roundBlocks N + 1) =
         (n + 1) * (roundBlocks N + 1) + (roundBlocks N + 1) := by ring
+    rw [oloop_step]
+    dsimp only
     by_cases h1 : N < H * 2
     · simp only [h1, decide_true] at c
+      simp only [h1, true_or, ↓reduceIte]
       refine ⟨M1, fb1, eb1, hb1, S1, hf1, he1, (R1.trans (Reach.one ?_)).mono
         (by rw [hB]; exact Nat.le_add_left _ _)⟩
       simp only [step, bb327, run_bind, bits_simp, two, mu, c, Bits.run_select_bits,
         Bits.run_branch, ↓reduceIte, run_pure]
     · simp only [h1, decide_false] at c
-      cases h2 : (BitVec.ofNat 32 nd == (0 : BitVec 32)) with
-      | true =>
+      simp only [h1, false_or]
+      have h2 : (BitVec.ofNat 32 (Groups.round N H heads p).2.2 == (0 : BitVec 32)) =
+          decide ((Groups.round N H heads p).2.2 = 0) := by
+        rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+        constructor
+        · intro h'
+          have := congrArg BitVec.toNat h'
+          rwa [toNat_ofNat32 _ (by omega)] at this
+        · intro h'
+          rw [h']
+          rfl
+      by_cases h3 : (Groups.round N H heads p).2.2 = 0
+      · simp only [h3, decide_true] at h2
+        simp only [h3, ↓reduceIte]
         refine ⟨M1, fb1, eb1, hb1, S1, hf1, he1, (R1.trans (Reach.one ?_)).mono
           (by rw [hB]; exact Nat.le_add_left _ _)⟩
+        rw [h3]
         simp only [step, bb327, run_bind, bits_simp, two, mu, c, h2, Bits.run_select_bits,
           Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
-      | false =>
-        obtain ⟨M2, fb2, eb2, hb2, r1, r2, r3, R2⟩ := ih (H * 2) M1 fb1 eb1 hb1 T1 (by omega) S1 hT1
-          G1 hf1 (by omega) (by omega) (by omega) (.inl he1)
+      · simp only [h3, decide_false] at h2
+        simp only [h3, ↓reduceIte]
+        have hg1 : Radix.Good w (H * 2) (Groups.round N H heads p).1
+            (Groups.round N H heads p).2.1 := by
+          have := (round_spec w H p heads hg (by have := hH (by omega); omega)).1
+          rwa [hw, show H + H = H * 2 by omega] at this
+        obtain ⟨M2, fb2, eb2, hb2, r1, r2, r3, R2⟩ := ih (H * 2) M1 fb1 eb1 hb1 T1 _ _ (by omega)
+          S1 hT1 G1 hg1 hf1 hsh1 (by omega) (by omega) (by omega)
         refine ⟨M2, fb2, eb2, hb2, r1, r2, r3, (R1.trans (Reach.head ?_ R2)).mono
           (by rw [hB]; omega)⟩
         simp only [step, bb327, run_bind, bits_simp, two, mu, c, h2, Bits.run_select_bits,

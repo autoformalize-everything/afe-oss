@@ -12,9 +12,11 @@ Object 0 is `fmap`, object 1 is `eclass` with the block in its first bytes, and 
 the lifted `fallbackQSort3` and `fallbackSimpleSort`.
 
 * The runs on blocks of 0, 6, 32, 40 and 64 bytes return with the block in place and `fmap` as the
-  Oracle's `sort` gives it. This compares single runs; it is not the L2 theorem. For 6 and 40 bytes
+  Oracle's `sort` gives it, which `fallbackSort_refines` (`Proof.lean`) proves of every block. For
+  6 and 40 bytes
   (`N % 32 ≠ 0`) the sentinels reach the undefined word `bhtab[2 + N / 32]`.
-* `pre`: the memory of the run on 6 bytes meets `Args` and `Input`.
+* `pre`: the memory of the run on 6 bytes meets `Args` and `Input`, and `pre_block`: it holds the
+  block, as `Block` asks.
 * The stack: `ftab` and `ftabCopy` take 1040 bytes each and the call of `fallbackQSort3` 832. The
   run returns with exactly 2912 bytes, and stops with `Stop.stack` with one 16-byte step less.
 -/
@@ -105,6 +107,10 @@ theorem pre : Args (mem banana) 0 1 2 (mem banana)[0]! (mem banana)[1]! (mem ban
   · interval_cases j <;> exact ⟨_, rfl⟩
   · simp only [Nat.reduceDiv, Nat.reduceAdd, Nat.reduceMul] at h1 h2
     interval_cases x <;> decide
+
+theorem pre_block : Block (mem banana)[1]! 6 ⟨(banana.map UInt8.ofNat).toArray⟩ := by
+  refine ⟨rfl, fun j hj => ?_⟩
+  interval_cases j <;> rfl
 
 /-! ## The stack bound is tight -/
 

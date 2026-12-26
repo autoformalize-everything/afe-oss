@@ -86,6 +86,37 @@ theorem avail_out_read (d : Layout) (m : Mem) (obj : Obj) (n : BitVec 32)
   convert value using 1
   congr 1
 
+/-- The successful terminal block subtracts the remaining output space from `*destLen`,
+closes the stream, and returns `BZ_OK` (`bzlib.c:1334-1337`). The two memory operations
+are stated at the reached memory so this lemma also covers a destination length in a
+different object from the stream. -/
+theorem stream_end_suffix (E : Env)
+    (hend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (d : Layout) (a : Allocator) (s : AllocatorState) (destLen : Ptr)
+    (obj : Obj) (remaining original : BitVec 32) (written : Mem)
+    (hat : s.memory[d.stream.block]? = some obj) (live : obj.live = true)
+    (fits : d.stream.offset + 36 ≤ obj.bytes.size)
+    (align : (d.stream.offset + 32) % 8 = 0)
+    (value : decode 32 (readBytes obj.bytes (d.stream.offset + 32) 4) =
+      some remaining)
+    (readLen : (load 32 destLen 4).run s.memory =
+      .ok (Bits.ofBitVec original, s.memory))
+    (writeLen : (store (Bits.ofBitVec (original - remaining)) destLen 4).run s.memory =
+      .ok ((), written))
+    (room : StackRoom E written 0)
+    (pre : ClosePre d a { s with memory := written })
+    (teardown : TeardownSpec E d a { s with memory := written }) (fuel : Nat) :
+    (Step.run (step E) (fuel + 2) (.bb39 destLen d.arg)).run s.memory =
+      .ok (Bits.ofBitVec (0 : BitVec 32),
+        (d.closedState a { s with memory := written }).memory) := by
+  have hg := avail_out_gep d s.memory obj hat live fits
+  have hl := avail_out_read d s.memory obj remaining hat live fits align value
+  have hc := close_call E hend d a { s with memory := written } room pre teardown
+  simp only [run_step_succ, step, bb39, run_bind, hg, hl, readLen,
+    run_sub (nsw := false) (nuw := false) (by simp) (by simp), writeLen, hc,
+    Val.asInt, run_pure, bb55]
+  rfl
+
 /-- The first block of the `BZ_OK` path jumps according to `avail_out`. -/
 theorem avail_out_branch (E : Env) (d : Layout) (m : Mem) (obj : Obj) (n : BitVec 32)
     (hat : m[d.stream.block]? = some obj) (live : obj.live = true)

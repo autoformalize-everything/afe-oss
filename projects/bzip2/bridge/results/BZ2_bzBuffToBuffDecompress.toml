@@ -12,10 +12,11 @@ preconditions = [
 ]
 uses = []
 blocked = '''
-The terminal blocks at bzlib.c:1340-1350 and the BZ_OK output-space branch at
-bzlib.c:1338-1346 are proved from BZ2_bzDecompressEnd's Spec. The entry and middle blocks
-still need a proof that they establish the Init, Decompress and End preconditions. The
-stream-end branch, complete result, caller-memory frame and Oracle relation remain.
+The terminal blocks at bzlib.c:1334-1350 are proved from BZ2_bzDecompressEnd's Spec,
+with the reached-memory read, write and teardown preconditions stated for stream end.
+The entry and middle blocks still need a proof that they establish the Init,
+Decompress and End preconditions. The complete result, caller-memory frame and
+Oracle relation remain.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean.
@@ -28,9 +29,9 @@ Proved for the rest of the function, not about the lifted code, so not in theore
 - Heap.lean: Heap E m0, one contract for malloc and free. init_allocation gives BZ2_bzDecompressInit's Allocation.Call, Room and Matches. header_call gives BZ2_bzDecompress's HeaderCall (AllocationCalls and HeapApart), including the new allocator ownership property: each new array is a heap object at offset zero. heap_extAt: Libc.extAt meets the contract if its placement is valid in every memory that Later describes.
 - Teardown.lean: teardown gives BZ2_bzDecompressEnd's TeardownSpec from Heap and default_bzfree's Spec, for every combination of workspaces, given Held. held_of_heapArrays turns BZ2_bzDecompress's HeapArrays and a live heap DState into Held for exactly the arrays End will free. free_spares gives FreesSpare.
 - OracleSpec.lean: readStream_of_streamEnd. If the one call of Stream.Decompress.run small source [(source.size, room)] ends with BZ_STREAM_END, the bytes it reports are what Spec.Format.readStream gives for source. So decompress_chunks and sim_decode chain, and L4 for BZ_OK needs only the L3 theorem.
-- Suffix.lean: error_suffix, eof_suffix and full_suffix execute the lifted final two blocks from their entry labels, using only BZ2_bzDecompressEnd's Spec. The new avail_out_branch, eof_after_ok and full_after_ok also execute the preceding bb45 read and branch from the actual stream bytes. They prove the error, BZ_UNEXPECTED_EOF and BZ_OUTBUFF_FULL return values and exact post-teardown memory (bzlib.c:1338-1350). They are local block lemmas, so they do not by themselves raise the function's level.
+- Suffix.lean: error_suffix, eof_suffix and full_suffix execute the lifted final two blocks from their entry labels, using only BZ2_bzDecompressEnd's Spec. avail_out_branch, eof_after_ok and full_after_ok also execute the preceding bb45 read and branch from the actual stream bytes. stream_end_suffix executes bb39 through the destLen subtraction, write and teardown, with the reached-memory read, write and End preconditions. They prove the terminal return values and exact post-teardown memory (bzlib.c:1334-1350). They are local block lemmas, so they do not by themselves raise the function's level.
 '''
 followups = [
-  "Connect the entry, Init and Decompress blocks to the terminal-block lemmas; prove the BZ_STREAM_END branch, the caller-memory frame and the Oracle relation.",
+  "Connect the entry, Init and Decompress blocks to the terminal-block lemmas, including the reached-memory hypotheses of stream_end_suffix; prove the caller-memory frame and the Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

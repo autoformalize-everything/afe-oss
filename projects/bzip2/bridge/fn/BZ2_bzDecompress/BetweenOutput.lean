@@ -5,7 +5,7 @@ import fn.BZ2_bzDecompress.BetweenState
 
 From `Emitting` and a new output window (`OutWindow`: the caller's `next_out` and `avail_out`,
 its buffer, and the two constant tables), the memory meets `Hyps` of
-`unRLE_obuf_to_output_FAST` (`Emitting.output_fast`) or of `_SMALL` (`Emitting.output_small`),
+`unRLE_obuf_to_output_FAST` (`Handle.output_fast`) or of `_SMALL` (`Handle.output_small`),
 and the memory `after` that such a call leaves (its `Spec`'s `Post`) holds the Oracle's state
 after `Output.run`, halted if the block is found corrupt (`emitted`).
 -/

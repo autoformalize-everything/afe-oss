@@ -47,6 +47,33 @@ theorem CallPost.owned_old {owns L g s m p r m' b o n}
     cases he
   exact (a.preserves hp).killStack_old old
 
+/-- A normal parser return with any block array present has a positive block capacity.
+This uses the returned parser invariant, so the error cases require a separate argument. -/
+theorem Result.positive_capacity_of_present {L g pc x r s' m2 m3}
+    (h : Result L g pc x r s' m2 m3)
+    (normal : r = .needInput ∨ r = .streamEnd ∨ ∃ o, r = .block o)
+    (present : s'.hasTt = true ∨ s'.hasLl16 = true ∨ s'.hasLl4 = true) :
+    0 < cap s' := by
+  rcases normal with rfl | rfl | ⟨o, rfl⟩
+  · obtain ⟨_, _, _, _, _, hi, _, _⟩ := h
+    have hpc : 4 ≤ idx s'.pc := by
+      by_contra hn
+      obtain ⟨ht, h16, h4⟩ := hi.noArrays (by omega)
+      rcases present with hp | hp | hp <;> simp [ht, h16, h4] at hp
+    have hl := (hi.level hpc).1
+    unfold cap
+    omega
+  · obtain ⟨_, _, _, _, _, hi, _, _⟩ := h
+    have hl := (hi.level (by decide : 4 ≤ idx .ccrc4)).1
+    unfold cap
+    omega
+  · obtain ⟨s1, hs', _, _, _, _, _, _, _, _, _, _, hi, _⟩ := h
+    have hl := (hi.level (by decide : 4 ≤ idx .blkhdr1)).1
+    subst s'
+    change 1 ≤ s1.blockSize100k at hl
+    change 0 < 100000 * s1.blockSize100k
+    omega
+
 /-- With no arena bytes, a placed array must be in an object created after the
 input memory. This also covers an array left by a failed later allocation. -/
 theorem Placed.fresh_of_empty_heap {L : Layout} {m : Mem} {b o n : Nat}

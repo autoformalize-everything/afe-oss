@@ -7,6 +7,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_preserves_owned",
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_fresh_workspaces",
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_fresh_workspaces_apart_state",
+  "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_fresh_workspaces_normal",
   "Bzip2.Bridge.Fn.BZ2_decompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_decompress.BZ2_decompress_stack",
 ]
@@ -25,6 +26,7 @@ preconditions = [
   "BZ2_decompress_preserves_owned: the refinement preconditions and one StackRoom E m 16; for each workspace already present on entry, its array lies in a live writable region whose containing object meets the caller's metadata predicate owns. The predicate depends on block, offset, kind, object size and address, and may be True for an arena allocator.",
   "BZ2_decompress_fresh_workspaces: the refinement preconditions, an early parser label, an empty allocator arena L.heap, and positive capacity in Parser.run s. Every workspace present on return has an object index at least the input memory size, including on error returns.",
   "BZ2_decompress_fresh_workspaces_apart_state: the same preconditions. The returned layout is tied to the final memory through Workspaces, Result and killStack. Each present returned array has an object index different from those of the pre-existing DState and stream, including after a failed allocation or parser error (decompress.c:211-219).",
+  "BZ2_decompress_fresh_workspaces_normal: the refinement preconditions, an early parser label, an empty allocator arena L.heap, and a normal Oracle return (needInput, streamEnd or block). Each returned array present is fresh and distinct from the pre-existing DState and stream. The returned parser invariant supplies positive capacity for each present array; the theorem does not require it as a caller premise.",
 ]
 uses = [
   "makeMaps_d",
@@ -61,9 +63,10 @@ Example.lean runs the lifted code on a DState at BZ_X_MAGIC_1 with the input "BZ
 StateInit.lean's between_initialized now gives the zeroed calculatedCombinedCRC at DState byte 3188 as part of Between and alongside it. Between.combinedCRC (StateEntry.lean) exposes g.combinedCRC directly in memory between calls; between_initialized_combinedCRC specialises it to zero for the wrapper's first call (bzlib.c:515). Core carries the field through its frame lemmas. Post (State.lean), Ends (Run.lean) and Result (RunCall.lean) give g'.combinedCRC = g.combinedCRC beside the verbosity and totalIn equalities, for needInput, streamEnd and block (and Post for an arm that goes on), so CallPost relates the returned Rep's combined CRC to the one the call started with. CallPost.combinedCRC (RunCall.lean) states it in memory: after those three results the memory the call leaves (pos dead) holds g.combinedCRC at DState byte 3188.
 
 OwnedBlocks.lean and BZ2_decompress_preserves_owned prove that each workspace present on entry remains in a live writable object meeting the same allocator metadata predicate after every lifted return, errors included. BZ2_decompress_fresh_workspaces proves that, with an empty allocator arena and positive returned capacity, every present workspace after an early lifted call occupies an object index created after the input memory, including errors. BZ2_decompress_fresh_workspaces_apart_state uses the actual Between relation to show that these fresh array objects differ from the DState and stream objects, including on errors. This is partial ownership work: newly allocated arrays are not yet shown live and writable in the final memory, and the call postcondition does not yet carry their region on failure.
+Result.positive_capacity_of_present derives positive capacity from a normal return and a present array. BZ2_decompress_fresh_workspaces_normal applies it per array, removing the separate positive-capacity premise for normal returns. Error returns still need a capacity proof from the Oracle's level-byte arm.
 '''
 followups = [
-  "Owned blocks: prove positive capacity whenever an array is present, then carry the allocator's region and metadata through Workspaces, CallPost, the streaming wrapper and Closeable, including failed second allocation.",
+  "Owned blocks: prove positive capacity for arrays present after errors, then carry the allocator's region and metadata through Workspaces, CallPost, the streaming wrapper and Closeable, including failed second allocation.",
   "Owned blocks: strengthen Allocates.region, Workspaces, Failed and CallPost so newly allocated arrays retain live writable regions and allocator metadata after errors, and carry the ll16/ll4 disjointness through every return.",
   "Shared library: the metadata predicate and preservation lemmas in OwnedBlocks.lean are generic memory facts and should move to bridge/Bzip2/Bridge/Proofs/ after this function task.",
   "Setup: a generator in bridge/tools/ for the per-block StackNeutral lemmas of Stack.lean (one lemma per block, with hc only for the blocks that call). A 470-block function needs this pattern to stay under the default heartbeats, and sendMTFValues and mainSort would need it too.",

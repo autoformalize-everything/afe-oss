@@ -185,4 +185,41 @@ theorem BZ2_decompress_fresh_workspaces_apart_state (E : Env) (hc : Callees E) (
     early empty positive hb.state.lt hb.stream_old
   exact ⟨k, hk, r, m', L', x', m2, m3, run, hm', work, result, tt, ll16, ll4⟩
 
+/-- On a normal return from an early parser call, the returned parser invariant
+supplies positive capacity whenever an array is present. Thus no separate capacity
+assumption is needed to prove that its object is fresh. -/
+theorem BZ2_decompress_fresh_workspaces_normal (E : Env) (hc : Callees E) (L : Layout)
+    (g : Ghost) (x : Locals) (s : PState) (m : Mem)
+    (hstack : StackRoom E m 16) (hinv : Inv s.pc s)
+    (hb : Between L g s.pc x s m) (henv : CallEnv E L g s m)
+    (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32)
+    (early : idx s.pc ≤ 3) (empty : ∀ b k, ¬ L.heap b k)
+    (normal : (Parser.run s).1 = .needInput ∨ (Parser.run s).1 = .streamEnd ∨
+      ∃ o, (Parser.run s).1 = .block o) :
+    ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
+      ∃ (L' : Layout) (x' : Locals) (m2 m3 : Mem),
+      (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
+      m' = killStack m.size m3 ∧ Workspaces L L' m (Parser.run s).2 ∧
+      Result L' g s.pc x' (Parser.run s).1 (Parser.run s).2 m2 m3 ∧
+      ((Parser.run s).2.hasTt = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
+      ((Parser.run s).2.hasLl16 = true → L'.tb ≠ L.db ∧ L'.tb ≠ L.sb) ∧
+      ((Parser.run s).2.hasLl4 = true → L'.lb ≠ L.db ∧ L'.lb ≠ L.sb) := by
+  obtain ⟨k, hk, r, m', run, post⟩ :=
+    BZ2_decompress_refines E hc L g x s m hstack hinv hb henv hblk
+  obtain ⟨_, L', x', m2, m3, hm', _, _, hw, _, _, _, _, result⟩ := post
+  have work := hw early
+  refine ⟨k, hk, r, m', L', x', m2, m3, run, hm', work, result, ?_, ?_, ?_⟩
+  · intro has
+    have positive := result.positive_capacity_of_present normal (Or.inl has)
+    have fresh := (work.2.1 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
+  · intro has
+    have positive := result.positive_capacity_of_present normal (Or.inr (Or.inl has))
+    have fresh := (work.2.2.1 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
+  · intro has
+    have positive := result.positive_capacity_of_present normal (Or.inr (Or.inr has))
+    have fresh := (work.2.2.2 has).fresh_of_empty_heap (by omega) empty
+    exact ⟨by have := hb.state.lt; omega, by have := hb.stream_old; omega⟩
+
 end Bzip2.Bridge.Fn.BZ2_decompress

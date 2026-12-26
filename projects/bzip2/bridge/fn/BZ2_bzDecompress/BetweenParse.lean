@@ -117,23 +117,6 @@ theorem usable_killStack {m m3 : Mem} {p : Ptr} (old : Usable m p) (h : Usable m
   | null | fn => trivial
   | noprov | invalid => exact h
 
-theorem enc32_inj {v w : BitVec 32} (h : encode 32 v = encode 32 w) : v = w := by
-  have h1 := Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.decode_encode32 v
-  rw [h, Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.decode_encode32 w] at h1
-  exact (Option.some.inj h1).symm
-
-theorem at_enc32_inj {m : Mem} {b o : Nat} {v w : BitVec 32} (h1 : At m b o (encode 32 v))
-    (h2 : At m b o (encode 32 w)) : v = w := by
-  obtain ⟨x, hx, _, e1⟩ := h1
-  obtain ⟨y, hy, _, e2⟩ := h2
-  rw [hx] at hy
-  cases hy
-  refine enc32_inj (List.ext_getElem? fun k => ?_)
-  rcases Nat.lt_or_ge k 4 with c | c
-  · rw [← e1 k (by rw [enc32_length]; omega), ← e2 k (by rw [enc32_length]; omega)]
-  · rw [List.getElem?_eq_none (by rw [enc32_length]; omega),
-      List.getElem?_eq_none (by rw [enc32_length]; omega)]
-
 /-! ## The stream bytes a parser call keeps -/
 
 /-- A parser call writes no byte of the stream from 20 on (`total_out`, `state`): the block
@@ -417,7 +400,7 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
       have E3 := E.save F23
       obtain ⟨bs, hbs, hle, hat⟩ := E3.level
       have e : bs = p2.blockSize100k := by
-        have := congrArg BitVec.toNat (at_enc32_inj hat level)
+        have := congrArg BitVec.toNat (at_enc32_inj' hat level)
         rwa [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
           Nat.mod_eq_of_lt (by omega)] at this
       have nbv : At m3 L'.db (L'.d + 64080) (encode 32 (BitVec.ofNat 32 mo.nblock)) := by

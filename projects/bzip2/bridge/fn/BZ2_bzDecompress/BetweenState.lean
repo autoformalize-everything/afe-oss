@@ -101,6 +101,23 @@ theorem WorkArray.stays {L : Layout} {p : PState} {m : Mem} {b o n k : Nat}
   unfold OutBytes Bytes
   omega
 
+/-- Two `encode 32` values at the same place are equal. -/
+theorem at_enc32_inj' {m : Mem} {b o : Nat} {v w : BitVec 32} (h1 : At m b o (encode 32 v))
+    (h2 : At m b o (encode 32 w)) : v = w := by
+  obtain ⟨x, hx, _, e1⟩ := h1
+  obtain ⟨y, hy, _, e2⟩ := h2
+  rw [hx] at hy
+  cases hy
+  have e : encode 32 v = encode 32 w := by
+    refine List.ext_getElem? fun k => ?_
+    rcases Nat.lt_or_ge k 4 with c | c
+    · rw [← e1 k (by rw [enc32_length]; omega), ← e2 k (by rw [enc32_length]; omega)]
+    · rw [List.getElem?_eq_none (by rw [enc32_length]; omega),
+        List.getElem?_eq_none (by rw [enc32_length]; omega)]
+  have d := Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.decode_encode32 v
+  rw [e, Bzip2.Bridge.Fn.unRLE_obuf_to_output_FAST.decode_encode32 w] at d
+  exact (Option.some.inj d).symm
+
 /-! ## What every stage keeps -/
 
 /-- What `BZ2_bzDecompressEnd` reads (`bzlib.c:862-877`): the two objects, the pointers between

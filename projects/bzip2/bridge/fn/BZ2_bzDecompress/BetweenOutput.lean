@@ -474,4 +474,301 @@ theorem Handle.output_fast {glob : String → Ptr} {L : Layout} {g : Ghost} {s :
 
 end fast
 
+/-! ## Small mode -/
+
+section small
+open Bzip2.Bridge.Fn.unRLE_obuf_to_output_SMALL
+
+/-- A field of the `DState` that `cur` writes. -/
+theorem small_field_s {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob m U)
+    {ds zs : List (Nat × List Byte)} {out : List UInt8}
+    (hd : unRLE_obuf_to_output_SMALL.Disj ds) {o : Nat}
+    {v : List Byte} (hm : (o, v) ∈ ds) (ho : o + v.length ≤ 64084) :
+    At (cur m U ds zs out) U.sb (U.so + o) v := by
+  have hs := h.s_size
+  refine at_mapBytes (f := curByte U ds zs out) h.s_obj (by omega) fun j hj => ?_
+  have c : U.inState U.sb (U.so + o + j) := ⟨rfl, by omega, by omega⟩
+  rw [curByte, if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+    show U.so + o + j - U.so = o + j by omega, fieldAt_of_mem ds hd o v hm j hj,
+    List.getElem?_eq_getElem hj, Option.getD_some]
+
+/-- A field of the stream that `cur` writes. -/
+theorem small_field_z {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob m U)
+    {ds zs : List (Nat × List Byte)} {out : List UInt8}
+    (hd : unRLE_obuf_to_output_SMALL.Disj zs) {o : Nat}
+    {v : List Byte} (hm : (o, v) ∈ zs) (lo : 24 ≤ o) (ho : o + v.length ≤ 44) :
+    At (cur m U ds zs out) U.zb (U.zo + o) v := by
+  have hs := h.z_size
+  refine at_mapBytes (f := curByte U ds zs out) h.z_obj (by omega) fun j hj => ?_
+  have c : U.inStream U.zb (U.zo + o + j) := ⟨rfl, by omega, by omega⟩
+  have c' : ¬ U.inState U.zb (U.zo + o + j) := fun s => h.s_z _ _ s c
+  rw [curByte, if_neg c', if_pos c, put_get! _ _ _ _ (by omega), if_pos (by omega),
+    show U.zo + o + j - U.zo = o + j by omega, fieldAt_of_mem zs hd o v hm j hj,
+    List.getElem?_eq_getElem hj, Option.getD_some]
+
+/-- What `cur` writes: the fields, and the bytes of the buffer. -/
+theorem small_frame {glob : String → Ptr} {m : Mem} {U : Lay} (h : LayOk glob m U)
+    {ds zs : List (Nat × List Byte)} {out : List UInt8} {W : Nat → Nat → Prop}
+    (hds : ∀ f ∈ ds, ∀ k, U.so + f.1 ≤ k → k < U.so + f.1 + f.2.length → W U.sb k)
+    (hz : ∀ b k, U.inStream b k → W b k) (hb : ∀ b k, U.inBuffer b k → W b k) :
+    Frame W m (cur m U ds zs out) := by
+  refine frame_mapBytes (f := curByte U ds zs out) fun b o ho k hk nw => ?_
+  unfold curByte
+  split_ifs with c1 c2 c3
+  · obtain ⟨e, c1, _⟩ := c1
+    have eo : o = U.os := by
+      rw [e, h.s_obj] at ho
+      exact (Option.some.inj ho).symm
+    subst eo e
+    rw [put_get! _ _ _ _ hk, if_pos c1, fieldAt_none, Option.getD_none, getElem!_pos U.os.bytes k hk]
+    intro f hf ⟨k1, k2⟩
+    exact nw (hds f hf k (by omega) (by omega))
+  · exact absurd (hz _ _ c2) nw
+  · exact absurd (hb _ _ c3) nw
+  · rfl
+
+/-- The fields that the output loops write, in either kind of block. -/
+theorem small_dsOf (rnd : Bool) (d : DSv) :
+    unRLE_obuf_to_output_SMALL.Disj (dsOf rnd d) ∧ (12, [Byte.val d.ch]) ∈ dsOf rnd d ∧
+      (16, encode 32 d.len) ∈ dsOf rnd d ∧ (60, encode 32 d.tpos) ∈ dsOf rnd d ∧
+      (64, encode 32 d.k0) ∈ dsOf rnd d ∧ (1092, encode 32 d.used) ∈ dsOf rnd d ∧
+      (3184, encode 32 d.crc) ∈ dsOf rnd d ∧
+      (rnd = true → (24, encode 32 d.rn) ∈ dsOf rnd d ∧ (28, encode 32 d.rt) ∈ dsOf rnd d) := by
+  cases rnd
+  · exact ⟨fastDs_disj d, by simp [dsOf, fastDs]⟩
+  · exact ⟨randDs_disj d, by simp [dsOf, randDs]⟩
+
+/-- **The output stage, small mode** (`bzlib.c:706-804`): with any new window the memory meets
+`Hyps` of `unRLE_obuf_to_output_SMALL` for a state `mo` that gives the bytes, room and verdict of
+the Oracle's `s.out` (`Related.run`), and the memory such a call leaves holds the Oracle's state
+after the call. -/
+theorem Handle.output_small {glob : String → Ptr} {L : Layout} {g : Ghost} {s : OState} {m : Mem}
+    {A : Nat} (hh : Handle L g s m) (stage : s.stage = .output) (mode : s.parser.small = true)
+    (W : OutWindow glob L s.parser s.out.randomised A m) :
+    ∃ (U : Lay) (lo hi : BitVec 32) (mo : Output.State), U.sb = L.db ∧ U.so = L.d ∧ U.zb = L.sb ∧
+      U.zo = L.s ∧ U.nextOut = W.nextOut ∧ (0 < A → U.ob = W.ob ∧ U.oo = W.oo) ∧
+      Hyps glob m U mo A lo hi ∧
+      (Output.run true s.out A).bytes = (Output.run true mo A).bytes ∧
+      (Output.run true s.out A).avail = (Output.run true mo A).avail ∧
+      (Output.run true s.out A).corrupt = (Output.run true mo A).corrupt ∧
+      s.out.finished = mo.finished ∧
+      Handle L g (emitted s (Output.run true s.out A)) (after m U mo A lo hi) := by
+  have h := hh.output stage
+  obtain ⟨mo, tab, walk⟩ := h.block
+  have tab0 := tab
+  unfold Tables at tab
+  rw [mode] at tab
+  simp only [↓reduceIte] at tab
+  obtain ⟨blk, q, rel, hq, hL, hnb, llt, cft, orig⟩ := tab
+  have has16 : s.parser.hasLl16 = true := by rw [h.mode.2.1, mode]
+  have has4 : s.parser.hasLl4 = true := by rw [h.mode.2.2, mode]
+  have la := h.base.llArr has16
+  have qa := h.base.ll4Arr has4
+  have le : mo.nblock ≤ cap s.parser := walk.le
+  have le' : blk.length ≤ cap s.parser := hnb ▸ le
+  have same := rel.run hq hL true A
+  have fields := rel.fields
+  obtain ⟨os, hos, -, -, -⟩ := h.base.dreg
+  obtain ⟨oz, hoz, -, -, -⟩ := h.base.sreg
+  obtain ⟨oll, holl, -, -, -⟩ := la.reg
+  obtain ⟨oq, hoq, -, -, -⟩ := qa.reg
+  obtain ⟨lo, hi, hlo, hhi⟩ := h.base.totalOut
+  let U : Lay := ⟨L.db, L.d, os, L.sb, L.s, oz, W.nextOut, W.ob, W.oo, W.oo + A, W.obuf,
+    L.tb, L.t, oll, L.lb, L.l, oq, W.cb, W.co, W.ocrc, W.rb, W.ro, W.orn⟩
+  have hA : W.oo < W.oo + A → 0 < A := fun c => by omega
+  have outKept : ∀ b k, U.inBuffer b k → ¬ Kept L s.parser b k := by
+    rintro b k ⟨e, h1, h2⟩
+    have e : b = W.ob := e
+    subst e
+    exact W.outKept k h1 h2
+  have c : CallerSmall glob m U A lo hi mo.randomised mo.nblock :=
+    { rnums := fun r => by
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := W.rnums (fields.1.trans r)
+        exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, fun c => h9 (hA c)⟩
+      b_ptr := fun c => (W.buffer (hA c)).1
+      b_obj := fun c => (W.buffer (hA c)).2.1
+      b_live := fun c => (W.buffer (hA c)).2.2.1
+      b_wr := fun c => (W.buffer (hA c)).2.2.2.1
+      b_size := fun c => (W.buffer (hA c)).2.2.2.2
+      c_glob := W.crc_glob
+      c_obj := W.crc_obj
+      c_live := W.crc_live
+      c_align := W.crc_align
+      c_size := W.crc_size
+      c_entries := W.crc_entries
+      s_b := fun b k ⟨e, h1, h2⟩ hb => by
+        have e : b = L.db := e
+        have h1 : L.d ≤ k := h1
+        have h2 : k < L.d + 64084 := h2
+        subst e
+        exact outKept _ _ hb (Or.inl (held_d h1 (by omega)))
+      z_b := fun b k ⟨e, h1, h2⟩ ⟨e', h3, h4⟩ => by
+        have e : b = L.sb := e
+        have h1 : L.s + 24 ≤ k := h1
+        have h2 : k < L.s + 44 := h2
+        have e' : b = W.ob := e'
+        have h3 : W.oo ≤ k := h3
+        have h4 : k < W.oo + A := h4
+        have d := W.outStream
+        unfold BZ2_decompress.Disj at d
+        omega
+      l_b := fun b k ⟨e, h1, h2⟩ hb => by
+        have e : b = L.tb := e
+        have h1 : L.t ≤ k := h1
+        have h2 : k < L.t + 2 * mo.nblock := h2
+        subst e
+        exact outKept _ _ hb (Or.inl (held_ll16 has16 h1 (by omega)))
+      q_b := fun b k ⟨e, h1, h2⟩ hb => by
+        have e : b = L.lb := e
+        have h1 : L.l ≤ k := h1
+        have h2 : k < L.l + (mo.nblock + 1) / 2 := h2
+        subst e
+        exact outKept _ _ hb (Or.inl (held_ll4 has4 h1 (by omega)))
+      c_s := W.crc_state
+      c_z := W.crc_stream
+      c_b := fun c => W.crc_out (hA c)
+      next := BZ2_decompress.at_read' W.next hoz (BZ2_decompress.encodePtr_length _)
+      avail := BZ2_decompress.at_read' W.avail hoz (enc32_length _)
+      lo := BZ2_decompress.at_read' hlo hoz (enc32_length _)
+      hi := BZ2_decompress.at_read' hhi hoz (enc32_length _)
+      A32 := W.A32
+      room := rfl }
+  have ex := h.exitState walk
+  obtain ⟨x, r⟩ := h.resume
+  have stab : SmallTab L blk q mo m :=
+    { ex with
+      tt_eq := rel.1
+      nblock_eq := hnb
+      hp := hq
+      hL := hL
+      mem := ⟨s.parser.blockSize100k,
+        { dreg := h.base.dreg
+          dalign := h.base.dalign
+          talign := h.base.talign
+          treg := la.reg.sub (Nat.le_refl _) (by omega)
+          lreg := qa.reg.sub (Nat.le_refl _) (by omega)
+          tapart := by
+            have d := la.d
+            unfold BZ2_decompress.Disj at d ⊢
+            omega
+          lapart := by
+            have d := qa.d
+            unfold BZ2_decompress.Disj at d ⊢
+            omega
+          ltapart := by
+            have d := h.base.llApart has4
+            unfold BZ2_decompress.Disj at d ⊢
+            omega
+          l16p := by
+            have t := h.base.ll16
+            rwa [has16] at t
+          l4p := by
+            have t := h.base.ll4
+            rwa [has4] at t
+          orig := orig
+          bs := r.body.level (by decide)
+          rn := walk.rnd
+          cftab := cft }⟩
+      links := llt
+      tapartS := by
+        have d := la.s
+        unfold BZ2_decompress.Disj at d ⊢
+        omega
+      lapartS := by
+        have d := qa.s
+        unfold BZ2_decompress.Disj at d ⊢
+        omega }
+  obtain ⟨x, hx, saved⟩ := h.saved walk
+  have hyps : Hyps glob m U mo A lo hi :=
+    stab.hyps hx (Frame.refl _ m) saved glob U A lo hi rfl rfl rfl rfl rfl rfl rfl rfl hos hoz
+      holl hoq c
+  refine ⟨U, lo, hi, mo, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, hyps, same.1, same.2.1,
+    same.2.2.1, fields.2.2.2.2.2.2.2.2.2, ?_⟩
+  have lay := hyps.lay
+  set rr := Output.run true s.out A with hrr
+  set rm := Output.run true mo A with hrm
+  set d := dS rm.state with hd
+  set z := zOut U lo hi rm.bytes.size rm.avail with hz
+  set out := rm.bytes.data.toList with hout
+  have em : after m U mo A lo hi = cur m U (dsOf mo.randomised d) (zsF z) out := rfl
+  rw [em]
+  set m' := cur m U (dsOf mo.randomised d) (zsF z) out with hm'
+  obtain ⟨dj, f12, f16, f60, f64, f1092, f3184, frand⟩ := small_dsOf mo.randomised d
+  have F : Frame (OutWrites L W.ob W.oo A) m m' := by
+    refine small_frame lay (fun f hf k h1 h2 => Or.inl ?_) (fun b k ⟨e, h1, h2⟩ => ?_)
+      (fun b k ⟨e, h1, h2⟩ => Or.inr (Or.inr ⟨e, h1, h2⟩))
+    · have h1 : L.d + f.1 ≤ k := h1
+      have h2 : k < L.d + f.1 + f.2.length := h2
+      show OutBytes L L.db k
+      unfold OutBytes Bytes
+      cases hrnd : mo.randomised <;> rw [hrnd] at hf <;>
+        simp only [dsOf, fastDs, randDs, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
+          List.not_mem_nil, or_false] at hf <;>
+        rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        dsimp only at h1 h2 <;> (try rw [enc32_length] at h2) <;>
+        (try rw [List.length_singleton] at h2) <;> omega
+    · have e : b = L.sb := e
+      have h1 : L.s + 24 ≤ k := h1
+      have h2 : k < L.s + 44 := h2
+      subst e
+      by_cases c : k < L.s + 36
+      · exact Or.inr (Or.inl ⟨rfl, h1, by omega⟩)
+      · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+          ⟨rfl, by omega, by omega⟩))))))
+  have hW := W.not_stays h.base.toCloseable h.base.held_stream
+  have fs : ∀ o v, (o, v) ∈ dsOf mo.randomised d → o + v.length ≤ 64084 →
+      At m' L.db (L.d + o) v := fun o v hm ho => small_field_s lay dj hm ho
+  have fz : ∀ o v, (o, v) ∈ zsF z → 24 ≤ o → o + v.length ≤ 44 → At m' L.sb (L.s + o) v :=
+    fun o v hm h1 h2 => small_field_z lay (zsF_disj z) hm h1 h2
+  have totals : ∃ lo hi : BitVec 32, At m' L.sb (L.s + 36) (encode 32 lo) ∧
+      At m' L.sb (L.s + 40) (encode 32 hi) :=
+    ⟨z.lo, z.hi, fz 36 _ (by simp [zsF]) (by omega) (by simp [enc32_length]),
+      fz 40 _ (by simp [zsF]) (by omega) (by simp [enc32_length])⟩
+  have fixed := run_fixed true mo A
+  rw [← hrm] at fixed
+  obtain ⟨ftt, frnd, fnb, fcrc⟩ := fixed
+  have links : LinksLt mo.tt mo.nblock := by
+    rw [rel.1, hnb]
+    exact BZ2_decompress.smallTT_links blk q hq hL
+  have bounds := run_bounds true mo A links walk.walk walk.usedLe walk.lenLt
+  rw [← hrm] at bounds
+  obtain ⟨bw, bu, bl⟩ := bounds
+  refine h.after stage F hW totals tab0 walk rr (mo' := rm.state) (fun _ tab => ?_) (fun _ => ?_)
+  · unfold Tables at tab ⊢
+    rw [mode] at tab ⊢
+    simp only [↓reduceIte] at tab ⊢
+    obtain ⟨blk', q', rel', hq', hL', hnb', llt', cft', orig'⟩ := tab
+    have rel2 := (rel'.run hq' hL' true A).2.2.2
+    rw [← hrr, ← hrm] at rel2
+    exact ⟨blk', q', rel2, hq', hL', fnb.trans hnb', llt', cft', orig'⟩
+  · have keep : ∀ o bs, At m L.db o bs → L.d + 20 ≤ o →
+        (o + bs.length ≤ L.d + 24 ∨ L.d + 3172 ≤ o ∧ o + bs.length ≤ L.d + 3184 ∨
+          L.d + 64080 ≤ o ∧ o + bs.length ≤ L.d + 64084) → At m' L.db o bs :=
+      fun o bs ha h0 h1 => keep_stays F.growing hW ha fun k k1 k2 =>
+        stays_d h.base.ds (by omega) (by omega) (by omega)
+    exact
+      { le := by rw [fnb]; exact walk.le
+        nbv := by
+          rw [fnb]
+          exact keep _ _ walk.nbv (by omega) (by rw [enc32_length]; omega)
+        rnd := by
+          rw [frnd]
+          exact keep _ _ walk.rnd (by omega) (Or.inl (by simp))
+        ch := fs 12 _ f12 (by simp)
+        len := fs 16 _ f16 (by rw [enc32_length]; omega)
+        first :=
+          ⟨fs 60 _ f60 (by rw [enc32_length]; omega), fs 64 _ f64 (by rw [enc32_length]; omega),
+            fs 1092 _ f1092 (by rw [enc32_length]; omega),
+            fun c => fs 24 _ (frand (frnd ▸ c)).1 (by rw [enc32_length]; omega),
+            fun c => fs 28 _ (frand (frnd ▸ c)).2 (by rw [enc32_length]; omega)⟩
+        crc := fs 3184 _ f3184 (by rw [enc32_length]; omega)
+        storedCrc := by
+          rw [fcrc]
+          exact keep _ _ walk.storedCrc (by omega) (by rw [enc32_length]; omega)
+        walk := by rw [fnb, frnd]; exact bw
+        usedLe := by rw [fnb]; exact bu
+        lenLt := bl }
+
+end small
+
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

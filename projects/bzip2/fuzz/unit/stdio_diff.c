@@ -32,13 +32,22 @@
 
    Calls outside the model
    -----------------------
-   From the oracle's header ("What C leaves undefined, outside the model"), and so not made:
-   BZ2_bzread and BZ2_bzerror without a handle; any call with a handle that was closed (NULL is
-   passed); a buffer shorter than the length passed with it; BZ2_bzRead or BZ2_bzread on a handle
-   whose decompressor has answered BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC or BZ_MEM_ERROR. There is
-   one handle at a time (two users of one FILE are not modelled), so an open call with a file and
-   the caller's own fread are made only when there is none. The mode BZ2_bzopen passes to fopen is not compared: the model
-   has no such argument.
+   The preconditions of the functions, from the oracle's header ("What C leaves undefined,
+   outside the model"). Such calls are not made:
+
+     - BZ2_bzread and BZ2_bzerror read through the handle (bzlib.c:1484, bzlib.c:1564): not
+       called without one.
+     - A closed handle is freed memory: NULL is passed instead.
+     - A buffer holds at least the length passed with it, which BZ2_bzWrite hands to the
+       compressor (bzlib.c:984-985), BZ2_bzRead to the decompressor (bzlib.c:1184-1185) and
+       BZ2_bzReadOpen copies from (bzlib.c:1127-1131).
+     - BZ2_bzRead calls BZ2_bzDecompress whatever it answered before (bzlib.c:1202). After
+       BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC or BZ_MEM_ERROR that can be undefined behaviour or a
+       leak (docs/upstream-bugs/stream-vm-call-after-error.md): no further read on such a handle.
+
+   There is one handle at a time (two users of one FILE are not modelled), so an open call with
+   a file and the caller's own fread are made only when there is none. The mode BZ2_bzopen passes
+   to fopen is not compared: the model has no such argument.
 
    Input
    -----
@@ -53,7 +62,8 @@
      u8 n          n % 4 segments of the input file, each a u8 kind % 4:
                      0, 2  content      as below
                      1     u8 level, content: the content compressed by libbz2
-                     3     u8, u16: cut the file short, or change one byte
+                     3     u8 v, u16 at: v = 0 cuts bytes off the end (at % 16 + 1 of them for
+                           at < 32768), else byte at is changed by v
                    content is u8 type % 4: 0 literal (u8 length), 1 pseudo-random (u8 seed, u16
                    length), 2 one byte repeated (u8, u16), 3 a short period (u8, bytes, u16);
                    a u16 length above 8000 counts % 301
@@ -572,8 +582,10 @@ static void input_file(input_t *in, buf_t *file)
             uint32_t at = u16(in);
             if (file->n == 0)
                 continue;
+            /* Half the cuts are short: they end a stream inside its trailer, where a block can
+               be read whole but the stream does not end (bzlib.c:1207-1208). */
             if (v == 0)
-                file->n -= at % file->n + 1;
+                file->n -= (at < 32768 ? at % 16 : at) % file->n + 1;
             else
                 file->p[at % file->n] ^= (uint8_t)v;
         } else {

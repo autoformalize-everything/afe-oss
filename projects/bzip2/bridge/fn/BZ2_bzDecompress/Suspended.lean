@@ -144,6 +144,77 @@ theorem Saved.with_new_pos {L : Layout} {x : Locals} {m : Mem} (h : Saved L x m)
   gBase := h.gBase.push _
   gPerm := h.gPerm.push _
 
+/-- A caller may replace the first 36 bytes of `bz_stream`, including its input and output
+window slots (`bzlib.h:58-67`), without changing a byte of the disjoint `DState`. This carries
+the old parser fields through a new window. -/
+private theorem at_after_window {L : Layout} {m m' : Mem} {o : Nat} {bs : List Byte}
+    (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m m')
+    (hd : Bzip2.Bridge.Fn.BZ2_decompress.Disj L.db L.d 64144 L.sb L.s 80)
+    (ha : At m L.db (L.d + o) bs) (hr : o + bs.length ≤ 64144) :
+    At m' L.db (L.d + o) bs :=
+  F.at_ ha (by
+    intro k lo hi hw
+    unfold Bzip2.Bridge.Fn.BZ2_decompress.Bytes at hw
+    unfold Bzip2.Bridge.Fn.BZ2_decompress.Disj at hd
+    omega)
+
+/-- Refilling the stream's input and output window leaves every persistent parser field
+readable in the returned memory. -/
+theorem ReturnedCore.after_window {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+    (h : ReturnedCore L g s m)
+    (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m m') :
+    ReturnedCore L g s m' where
+  dreg := F.reg h.dreg
+  sreg := F.reg h.sreg
+  dalign := h.dalign
+  salign := h.salign
+  ds := h.ds
+  strm := by
+    simpa only [Nat.add_zero] using
+      at_after_window F h.ds (o := 0) (by simpa only [Nat.add_zero] using h.strm)
+        (by simp)
+  currBlockNo := at_after_window F h.ds h.currBlockNo (by simp)
+  verbosity := at_after_window F h.ds h.verbosity (by simp)
+  combinedCRC := at_after_window F h.ds h.combinedCRC (by simp)
+  small := at_after_window F h.ds h.small (by simp)
+  tt := at_after_window F h.ds h.tt (by simp)
+  ll16 := at_after_window F h.ds h.ll16 (by simp)
+  ll4 := at_after_window F h.ds h.ll4 (by simp)
+
+/-- The same stream-window replacement leaves all 24 saved parser locals in `DState` for
+the next call to reload. -/
+theorem Saved.after_window {L : Layout} {x : Locals} {m m' : Mem}
+    (h : Saved L x m)
+    (hd : Bzip2.Bridge.Fn.BZ2_decompress.Disj L.db L.d 64144 L.sb L.s 80)
+    (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m m') : Saved L x m' where
+  i := at_after_window F hd h.i (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  j := at_after_window F hd h.j (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  t := at_after_window F hd h.t (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  alphaSize := at_after_window F hd h.alphaSize (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  nGroups := at_after_window F hd h.nGroups (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  nSelectors := at_after_window F hd h.nSelectors (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  EOB := at_after_window F hd h.EOB (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  groupNo := at_after_window F hd h.groupNo (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  groupPos := at_after_window F hd h.groupPos (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  nextSym := at_after_window F hd h.nextSym (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  nblockMAX := at_after_window F hd h.nblockMAX (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  nblock := at_after_window F hd h.nblock (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  es := at_after_window F hd h.es (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  N := at_after_window F hd h.N (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  curr := at_after_window F hd h.curr (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  zt := at_after_window F hd h.zt (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  zn := at_after_window F hd h.zn (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  zvec := at_after_window F hd h.zvec (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  zj := at_after_window F hd h.zj (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  gSel := at_after_window F hd h.gSel (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  gMinlen := at_after_window F hd h.gMinlen (by simp [Bzip2.Bridge.Fn.BZ2_decompress.bytes_length32])
+  gLimit := at_after_window F hd h.gLimit (by simp)
+  gBase := at_after_window F hd h.gBase (by simp)
+  gPerm := at_after_window F hd h.gPerm (by simp)
+
 /-- The persistent fields do not mention the temporary selector array's object index. -/
 theorem ReturnedCore.change_pb {L : Layout} {g : Ghost} {s : PState} {m : Mem}
     (h : ReturnedCore L g s m) (pb : Nat) :
@@ -264,6 +335,49 @@ theorem CallPost.needInput_next_core {L : Layout} {g : Ghost} {s s' : PState}
       (Saved.with_new_pos (hm ▸ Saved.after_pos saved m.size) addr) m'.size
   · simpa only [Ln] using
       At.push (hm ▸ hstate.killStack m.size) (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)
+
+/-- After `needInput`, replacing the four stream window slots leaves the parser's
+persistent fields, saved locals, and state code available under a new `pos` object.
+The actual input bytes and new cursor still have to be related to the Oracle. -/
+theorem CallPost.needInput_after_window {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' mw : Mem} {r : Bits 32}
+    (h : CallPost L g s m (.needInput, s') r m')
+    (hd : L.db < m.size) (hs : L.sb < m.size)
+    (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m' mw)
+    (addr : Nat) :
+    ∃ (Lo L' : Layout) (g' : Ghost) (x : Locals),
+      Lo = { L with tb := Lo.tb, t := Lo.t, lb := Lo.lb, l := Lo.l } ∧
+      L' = { Lo with pb := mw.size } ∧
+      Inv s'.pc s' ∧ g'.combinedCRC = g.combinedCRC ∧
+      ReturnedCore L' g' s' (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      Saved L' x (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) ∧
+      At (mw.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) L'.db (L'.d + 8)
+        (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s'.pc)) := by
+  rcases h with ⟨_, Lo, x, _, m3, hm, _, _, _, hL, _, _, saved, result⟩
+  obtain ⟨g', _, _, _, hcrc, hi, hr, hstate⟩ := result
+  have hdb : Lo.db = L.db := (congrArg Layout.db hL).trans rfl
+  have hsb : Lo.sb = L.sb := (congrArg Layout.sb hL).trans rfl
+  have hss : Lo.s = L.s := (congrArg Layout.s hL).trans rfl
+  have hd' : Lo.db < m.size := by rw [hdb]; exact hd
+  have hs' : Lo.sb < m.size := by rw [hsb]; exact hs
+  have F' : Bzip2.Bridge.Fn.BZ2_decompress.Frame
+      (Bzip2.Bridge.Fn.BZ2_decompress.Bytes Lo.sb Lo.s 36) m' mw := by
+    simpa only [hsb, hss] using F
+  have hc : ReturnedCore Lo g' s' m' := hm ▸ ReturnedCore.of_core hr.core hd' hs'
+  have hx : Saved Lo x m' := hm ▸ Saved.after_pos saved m.size
+  have hz : At m' Lo.db (Lo.d + 8)
+      (encode 32 (Bzip2.Bridge.Fn.BZ2_decompress.pcCode s'.pc)) :=
+    hm ▸ hstate.killStack m.size
+  let Ln : Layout := { Lo with pb := mw.size }
+  refine ⟨Lo, Ln, g', x, hL, rfl, hi, hcrc, ?_, ?_, ?_⟩
+  · exact ((hc.after_window F').with_new_pos addr).change_pb mw.size
+  · exact Bzip2.Bridge.Fn.BZ2_bzDecompress.Saved.change_pb
+      (Saved.with_new_pos (Saved.after_window hx hc.ds F') addr) mw.size
+  · have hz' := at_after_window F' hc.ds hz
+      (by simp)
+    simpa only [Ln] using
+      At.push hz' (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)
 
 /-- A parser result awaiting another input window: the saved locals and parser representation
 are present before `pos` dies, while the state code and combined CRC remain readable in the

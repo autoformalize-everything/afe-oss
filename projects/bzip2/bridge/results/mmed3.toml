@@ -1,8 +1,31 @@
 function = "mmed3"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L3"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.mmed3.mmed3_refines",
+  "Bzip2.Bridge.Fn.mmed3.entry_spec",
+  "Bzip2.Bridge.Fn.mmed3.mmed3_stack",
+]
+oracle = "Bzip2.Oracle.Compress.MainSort.med3"
+preconditions = [
+  "Any environment E and memory m with StackRoom E m 0: the function has no alloca and makes no call (its lifted code has no E.call, E.glob or alloca). This is the only assumption of mmed3_stack, which holds on every argument list, undefined bytes included, and with any fuel.",
+  "For mmed3_refines and entry_spec: the three arguments a, b, c are fully defined bytes, natural numbers below 256 passed as BitVec.ofNat 8 (the C's UChar parameters, noundef zeroext i8 in the IR, blocksort.c:583). mainQSort3, the only caller, passes the bytes it loaded from the block (blocksort.c:656-659, fn/mainQSort3/Lifted.lean:772); callArgs_ofBitVec (fn/mmed3/Spec.lean) puts three loaded BitVec 8 values in this form. Nothing is assumed about the memory.",
+  "Fuel: mmed3_refines runs with fuel + 1 for any fuel (one block); entry_spec takes fuel >= 1.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/blocksort.c:581-592: 1 blocks, bridge/fn/mmed3/Lifted.lean."
+blocked = """
+L4 needs an existing Oracle ⊑ Spec theorem for med3 that mentions a Bzip2.Spec constant. There is
+none: the only theorems about med3 in proofs/ are med3_mem and med_mem
+(proofs/Bzip2/Proofs/Compress/MainSort/Quick.lean:66 and 71), which say that the median is one of
+the three keys and stay inside the Oracle. spec/ mentions no median, pivot or quicksort: the Spec
+does not say how the sort picks its pivot, so there is no Spec constant for med3 to refine."""
+notes = """
+mmed3 (blocksort.c:581-592) is one lifted block: three signed compares of zero-extended bytes and
+four selects. mmed3_refines (fn/mmed3/Proof.lean) proves that for bytes a, b, c < 256 the lifted
+code returns the fully defined byte med3 a b c of the Oracle (max (min a b) (min (max a b) c)),
+with the memory unchanged, after one block. sgt_zext shows that icmp sgt on the zero-extended
+bytes is the Nat comparison. Spec and entry_spec (fn/mmed3/Spec.lean) export this for mainQSort3,
+the only caller. There are no callees, so L3 needs no call hypotheses. Example.lean runs the four
+select paths with E.stack = 0, the stop with no fuel, and the UB of an undefined argument (a
+select on an undefined condition), which is why Pre asks for defined bytes. No follow-ups."""

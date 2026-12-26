@@ -626,7 +626,7 @@ theorem loop (h : Hyps m bf be of oe hiSt N)
         simp only [decide_eq_true_eq]
         rw [show (10 : BitVec 32).toInt = 10 from rfl]
         omega
-      obtain ⟨bs2, s2, w2, o2, hcall⟩ := hspec (fm (stk E m L H) bf of bs) bf be
+      obtain ⟨bs2, s2, w2, o2, -, -, hcall⟩ := hspec (fm (stk E m L H) bf of bs) bf be
         { of with bytes := bs } oe lo hi N (fm_room h hsr L H bs hs) (fm_hyps h L H bs hs hi hh)
         (by omega) hle (by omega) (win_sub hw hl hh)
       rw [fm_fm] at hcall

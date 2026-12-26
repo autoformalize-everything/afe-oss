@@ -9,7 +9,7 @@ import Bzip2.Oracle.Stdio
 The stdio functions of `bzlib.c` call `fread`, `fwrite`, `fgetc`, `ungetc`, `ferror`, `fflush`,
 `fclose`, `fopen` and `fdopen` through `callExt`, and `bzopen_or_bzdopen` also calls `strcat`,
 `strcmp` and `__ctype_b_loc` (`bzlib.c:1414-1424`). `Contract E L` is all that a proof may assume
-of them, against `Bzip2.Oracle.Stdio.File`. `Stdio/Model.lean` proves that it can be met.
+of them, against `Bzip2.Oracle.Stdio.File`. `Stdio/Meets.lean` proves that it can be met.
 
 ## The state is in memory
 
@@ -44,7 +44,7 @@ nothing is said about where a `FILE` is or what it contains:
   a stream whose `File` is `closed`, and it need not be usable. `Holds` of it only records that
   the call was made. A later `fopen` may return the same pointer.
 * **Results.** `ferror` gives some nonzero `int`, not 1. The results the library ignores
-  (`ungetc`, `fflush`, `fclose`) are any `int`, not even a defined one.
+  (`ungetc`, `fflush`, `fclose`) may be any `int`, even an undefined one.
 * **New objects.** A call may allocate (a buffer, a `FILE`): memory may grow, and only the new
   objects may join the footprint.
 -/

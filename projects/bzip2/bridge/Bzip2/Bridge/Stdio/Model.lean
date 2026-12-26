@@ -3,8 +3,8 @@ import Bzip2.Bridge.Stdio.Codec
 /-!
 # A C library that meets the contract
 
-`contract : Contract env lib` for a concrete environment `env`, so the theorems that assume the
-contract are about something. `hostIs_start` gives, for every host of the oracle whose file to
+`Stdio/Meets.lean` proves `Contract env lib` for the concrete environment `env` of this module, so
+the theorems that assume the contract are about something. Its `hostIs_start` gives, for every host of the oracle whose file to
 open is not closed, a memory in which that host is there.
 
 Memory starts with the globals of libbz2, as `globalMem` lays them out, and then five objects of

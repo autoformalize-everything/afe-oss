@@ -3,7 +3,7 @@ import fn.myfeof.Lifted
 import fn.myfeof.Spec
 
 /-!
-# `myfeof` refines `File.atEof` (`bzlib.c:905-912`)
+# `myfeof` refines `File.atEof` (`bzlib.c:906-912`)
 
 The lifted comparison uses the 32-bit value -1 for EOF, which no byte `fgetc` returns is equal
 to. On that path the entry block jumps straight to the return block. The other path spends one

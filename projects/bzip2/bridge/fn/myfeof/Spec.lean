@@ -1,7 +1,7 @@
 import Bzip2.Bridge.Stdio
 
 /-!
-# What `myfeof` does (`bzlib.c:905-912`)
+# What `myfeof` does (`bzlib.c:906-912`)
 
 `myfeof` asks whether the input is at its end: it reads a character and puts it back. It is
 specified against `Bzip2.Oracle.Stdio.File.atEof`, given what the contract for C's stdio

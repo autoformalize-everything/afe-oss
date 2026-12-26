@@ -1,8 +1,21 @@
 function = "copy_output_until_stop"
 level = "L0"
-theorems = []
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.copy_output_until_stop.no_space_returns",
+  "Bzip2.Bridge.Fn.copy_output_until_stop.block_done_returns",
+  "Bzip2.Bridge.Fn.copy_output_until_stop.copy_output_until_stop_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "For no_space_returns only: the EState pointer addresses a live object at an 8-byte aligned offset with its stream pointer field readable; that pointer addresses a live bz_stream object with a readable, aligned avail_out field equal to zero.",
+  "For block_done_returns only: the EState and bz_stream fields read by bb1 and bb7 are in live, aligned objects; avail_out is defined and nonzero; state_out_pos and numZ are defined, and signed state_out_pos >= numZ. No writeability is assumed because this path returns before storing.",
+  "StackRoom E m 0; the lifted function makes no alloca or call, and copy_output_until_stop_stack proves this bound for every argument and memory, including runs that stop for other reasons.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:333-356: 7 blocks, bridge/fn/copy_output_until_stop/Lifted.lean."
+blocked = "L1 needs a terminating, UB-free proof of the copying loop for nonzero avail_out and state_out_pos < numZ. The missing invariant must track the exact output bytes, state_out_pos, avail_out, next_out and the low/high total_out carry through bb14, bb49 and bb55, while preserving the memory accesses and signed increment bound. Proof.lean covers both immediate exits (bzlib.c:340-344) but not any copying iteration. The full caller-facing Spec and entry_spec therefore remain unproved."
+notes = """
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:333-356: 7 blocks, bridge/fn/copy_output_until_stop/Lifted.lean.
+Proof.lean proves both exits before the copying path: no_space_returns takes 3 blocks when avail_out is zero (bzlib.c:340-341), and block_done_returns takes 4 when state_out_pos >= numZ (bzlib.c:343-344). Each returns False with the entire memory unchanged, matching the initial progress_out = False at bzlib.c:336. Stack.lean proves that the function requires zero stack bytes on every input and at every fuel value.
+These results are partial. No theorem establishes termination and absence of UB for the copying path, or its exact final memory, so this record remains L0 and does not set terminates = true. The function's callers need a full Spec and entry_spec that include the bytes copied and all updated fields (bzlib.c:346-353).
+"""

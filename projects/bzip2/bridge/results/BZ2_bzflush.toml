@@ -1,8 +1,33 @@
 function = "BZ2_bzflush"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+level = "L2"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzflush.BZ2_bzflush_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzflush.BZ2_bzflush_returns",
+  "Bzip2.Bridge.Fn.BZ2_bzflush.BZ2_bzflush_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzflush.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzflush.BZ2_bzflush_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.bzflush"
+preconditions = [
+  "All theorems: StackRoom E m 0, that is, the live stack objects of m already fit in E.stack. The lifted code has no alloca and makes no call, so it needs no room of its own.",
+  "BZ2_bzflush_refines: before the call, memory represents the oracle's arguments, Rep arg h (h.map Handle.file) alloc m. Rep is any relation, chosen by whoever uses the theorem, so this limits no caller: with the relation that is always true it asks for nothing.",
+  "entry_spec: the call passes one argument, a pointer (any pointer), and fuel is at least 1. The other theorems about lifted take any pointer and give the function its one block of fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1509-1513: 1 blocks, bridge/fn/BZ2_bzflush/Lifted.lean."
+blocked = """
+L3 is about using the proved specs of library callees, and BZ2_bzflush calls nothing
+(trial/targets.tsv:63), so there is nothing for it to show and it is not claimed. L4 needs a
+theorem in proofs/ that relates bzflush to a Bzip2.Spec constant. There is none: no file under
+proofs/ or spec/ mentions bzflush, and the theorems of proofs/Bzip2/Proofs/Stdio.lean are about
+sequences of reads and writes."""
+notes = """
+BZ2_bzflush (bzlib.c:1509-1513) returns 0 and does nothing else. BZ2_bzflush_returns says so of the
+lifted function for every Env, memory and pointer (null, dangling and invalid ones included): the
+result is 0 and the final memory is the initial one. BZ2_bzflush_refines states it against the
+oracle: the result is the value of bzflush h alloc, and the unchanged memory represents the handle,
+file and allocator of the oracle's reply, under any relation that held of the arguments. No layout
+of a bzFile or a FILE is fixed, because the function looks at neither. The contract for C's stdio is
+not assumed, since no stdio function is called. The function returns after one block.
+No function of the library calls BZ2_bzflush, so entry_spec has no user in the library."""

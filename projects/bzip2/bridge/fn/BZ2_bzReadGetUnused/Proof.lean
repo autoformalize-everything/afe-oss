@@ -1,322 +1,310 @@
-import fn.BZ2_bzReadGetUnused.Lifted
-import fn.BZ2_bzReadOpen.Memory
+import fn.BZ2_bzReadGetUnused.Blocks
+import fn.BZ2_bzReadGetUnused.Contract
+import fn.BZ2_bzReadGetUnused.Handle
+
+/-!
+# `BZ2_bzReadGetUnused` refines the Oracle (`bzlib.c:1224-1241`)
+
+`runs`: from `Pre`, the call returns within `fuelBound` blocks, with `Post` of the Oracle's
+`Stdio.readGetUnused`. One case for each return: `null_case` (`bzlib.c:1231-1232`) and
+`handle_case`, which takes the sequence error (`bzlib.c:1233-1234`), the parameter error
+(`bzlib.c:1235-1236`) and success (`bzlib.c:1238-1240`) from the memory each leaves.
+-/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadGetUnused
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr ErrOk setErr run_setErr setErr_frame)
-open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Disj Bytes frame_put run_gep1 run_load32
-  run_loadPtr' run_store32 run_storePtr')
+open Bzip2.Bridge.Stdio (Lib AgreeOn)
+open Bzip2.Oracle.Stdio (Code Handle Reply maxUnused readGetUnused)
+open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Disj Bytes Frame frame_put at_put)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (Alive)
+open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr errBytes ErrOk setErr setErr_frame setErr_at codeBits
+  CloseAt ReadAt Mine)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 
-private theorem mem_ne_null (b o : Nat) : (Ptr.mem b (o : Int) != Ptr.null) = true := by simp
+/-- Enough blocks for every return. -/
+def fuelBound : Nat := 9
 
-private theorem or_ofBool (a b : Bool) :
-    Bits.ofBool a ||| Bits.ofBool b = Bits.ofBool (a || b) := by
-  cases a <;> cases b <;> decide
+/-- The C's test of `lastErr` (`bzlib.c:1233`) is the Oracle's. -/
+theorem codeBits_end (c : Code) : (codeBits c != (4 : BitVec 32)) = (c != .streamEnd) := by
+  cases c with
+  | stream s => cases s <;> decide
+  | ioError => decide
+  | unexpectedEof => decide
 
-/-- A bounded sequence of lifted blocks, retaining its exact memory. -/
-def Goes (E : Env) (n : Nat) (l : Label) (m : Mem) (l' : Label) (m' : Mem) : Prop :=
-  ∃ k ≤ n, ∀ fuel, (Step.run (step E) (fuel + k) l).run m =
-    (Step.run (step E) fuel l').run m'
+/-- The Oracle's test, as a proposition. -/
+theorem bne_end (c : Code) : (c != .streamEnd) = decide (c ≠ .streamEnd) := by
+  cases c with
+  | stream s => cases s <;> decide
+  | ioError => decide
+  | unexpectedEof => decide
 
-namespace Goes
+/-- The Oracle's answers for a handle: `lastErr` is not `BZ_STREAM_END`, -/
+theorem oracle_sequence {h : Handle} (atEnd : h.lastErr ≠ .streamEnd) (p : Bool)
+    (al : Bzip2.Oracle.Stream.Alloc) : readGetUnused (some h) p al =
+      Bzip2.Oracle.Stdio.setErr (some h) .sequenceError none al := by
+  simp only [readGetUnused, bne_end, atEnd, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
 
-variable {E : Env} {n n' : Nat} {l l' l'' : Label} {m m' m'' : Mem}
+/-- it is, and a pointer is null, -/
+theorem oracle_param {h : Handle} (atEnd : h.lastErr = .streamEnd)
+    (al : Bzip2.Oracle.Stream.Alloc) : readGetUnused (some h) false al =
+      Bzip2.Oracle.Stdio.setErr (some h) .paramError none al := by
+  simp only [readGetUnused, bne_end, atEnd, ne_eq, not_true_eq_false, decide_false,
+    Bool.false_eq_true, Bool.not_false, ↓reduceIte]
 
-theorem one (h : (step E l).run m = .ok (.jump l', m')) : Goes E 1 l m l' m' :=
-  ⟨1, Nat.le_refl _, fun fuel => by rw [run_step_succ, h]⟩
+/-- or it is and neither is. -/
+theorem oracle_ok {h : Handle} (atEnd : h.lastErr = .streamEnd)
+    (al : Bzip2.Oracle.Stream.Alloc) : readGetUnused (some h) true al =
+      Bzip2.Oracle.Stdio.setErr (some h) .ok (some h.unused) al := by
+  simp only [readGetUnused, bne_end, atEnd, ne_eq, not_true_eq_false, decide_false,
+    Bool.false_eq_true, Bool.not_true, ↓reduceIte]
 
-theorem trans (h : Goes E n l m l' m') (h' : Goes E n' l' m' l'' m'') :
-    Goes E (n + n') l m l'' m'' := by
-  obtain ⟨k, hk, e⟩ := h
-  obtain ⟨k', hk', e'⟩ := h'
-  refine ⟨k' + k, by omega, fun fuel => ?_⟩
-  rw [← Nat.add_assoc, e, e']
+/-- A frame outside the C library's bytes is unnoticed by it. -/
+theorem library_frame {L : Lib} (hc : Unnoticed L) {W : Nat → Nat → Prop} {m m' : Mem}
+    (ready : L.Ready m) (G : Frame W m m') (apart : ∀ b k, W b k → ¬ L.Own m b k) :
+    L.Ready m' ∧ L.Own m' = L.Own m ∧ (∀ d f F, L.Holds d f F m → L.Holds d f F m') ∧
+      ∀ d f, L.Std d f m → L.Std d f m' :=
+  hc ready ⟨le_of_eq G.size.symm, fun b i o hb ho =>
+    let ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := G.obj b o hb
+    ⟨o', h2, ⟨s2, k2, l2, w2, a2⟩, e2 i fun w => apart b i w ho⟩⟩
 
-theorem mono (h : Goes E n l m l' m') (hn : n ≤ n') : Goes E n' l m l' m' :=
-  let ⟨k, hk, e⟩ := h
-  ⟨k, by omega, e⟩
+/-- A frame ends no object and makes none. -/
+theorem alive_frame {W : Nat → Nat → Prop} {m m' : Mem} (G : Frame W m m') (b : Nat) :
+    Alive m' b ↔ Alive m b := by
+  constructor
+  · rintro ⟨o', h', l'⟩
+    have lt := (Array.getElem?_eq_some_iff.mp h').1
+    rw [G.size] at lt
+    obtain ⟨o2, h2, l2, _⟩ := G.obj b _ (Array.getElem?_eq_getElem lt)
+    rw [h'] at h2
+    cases h2
+    exact ⟨_, Array.getElem?_eq_getElem lt, l2 ▸ l'⟩
+  · rintro ⟨o, h, l⟩
+    obtain ⟨o2, h2, l2, _⟩ := G.obj b o h
+    exact ⟨o2, h2, l2.trans l⟩
 
-theorem ret (h : Goes E n l m .bb51 m') :
-    ∃ k ≤ n + 1, ∀ fuel, (Step.run (step E) (fuel + k) l).run m = .ok ((), m') := by
-  obtain ⟨k, hk, e⟩ := h
-  refine ⟨1 + k, by omega, fun fuel => ?_⟩
-  rw [← Nat.add_assoc, e, run_step_succ]
-  simp only [step, bb51, run_pure]
+theorem Pre.errOk {L : Lib} {m : Mem} {a : Args} (pre : Pre L m a) : ErrOk a.err m.size m :=
+  fun b o e =>
+    let ⟨r, al⟩ := pre.err b o e
+    ⟨r, al, by obtain ⟨x, hx, _⟩ := r; exact (Array.getElem?_eq_some_iff.mp hx).1⟩
 
-end Goes
+/-- The first return: a null handle (`bzlib.c:1231-1232`). -/
+theorem null_case (E : Env) (L : Lib) (hc : Unnoticed L) (m : Mem) (a : Args) (pre : Pre L m a)
+    (hn : a.handle = none) :
+    ∃ m', Goes E 8 (.bb (errPtr a.err) a.ptr a.unused a.nUnused) m .bb51 m' ∧
+      Post L m a (readGetUnused a.handle a.hasPtrs a.alloc) m' := by
+  have er := pre.errOk
+  have G := setErr_frame m a.err (BitVec.ofInt 32 (-2))
+  refine ⟨setErr m a.err (BitVec.ofInt 32 (-2)), ?_, ?_⟩
+  · rw [show a.ptr = .null by simp [Args.ptr, hn]]
+    exact ((null_handle_check E m _ _ _).trans (null_handle_error E m a.err _ er)).mono (by omega)
+  · rw [hn]
+    exact
+      { code := ⟨.paramError, rfl, fun b o e => setErr_at er _ b o e⟩
+        value := by rintro _ ⟨⟩
+        handle := by rw [hn]; rintro _ ⟨⟩
+        file := by rintro _ ⟨⟩
+        frame := G.mono fun _ _ => Or.inl
+        library := library_frame hc pre.ready G fun b k w => (pre.apart b k (Or.inl w)).1
+        allocs := ⟨rfl, alive_frame G⟩ }
 
-/-- The null handle check takes the parameter error branch, for any output pointers. -/
-theorem null_handle_check (E : Env) (m : Mem) (err unused nUnused : Ptr) :
-    Goes E 1 (.bb err .null unused nUnused) m (.bb5 err .null) m :=
-  Goes.one (by
-    simp only [step, bb, run_bind, run_ptrEq (usable_null m) (usable_null m),
-      BEq.rfl, Bits.run_branch, ↓reduceIte, run_pure])
+/-- `BZ_SETERR` of a handle: `*bzerror`, then `lastErr`. -/
+def setErrs (m : Mem) (a : Args) (v : BitVec 32) : Mem :=
+  putBytes (setErr m a.err v) a.hb 5096 (encode 32 v)
 
-/-- The null handle is never written; `*bzerror` is updated when it is non-null. -/
-theorem null_handle_error (E : Env) (m : Mem) (e : Option (Nat × Nat)) (n : Nat)
-    (h : ErrOk e n m) :
-    Goes E 3 (.bb5 (errPtr e) .null) m .bb51 (setErr m e (BitVec.ofInt 32 (-2))) := by
-  rcases e with _ | ⟨b, o⟩
-  · refine ((Goes.one (l' := .bb8 .null) (m' := m) ?_).trans
-      (Goes.one (l' := .bb51) ?_)).mono (by omega)
-    · simp only [step, bb5, errPtr, run_bind, run_ptrNe (usable_null m) (usable_null m),
-        bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure, setErr]
-    · simp only [step, bb8, run_bind, run_ptrNe (usable_null m) (usable_null m),
-        bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure, setErr]
-  · refine (Goes.one (l' := .bb7 (.mem b (o : Int)) .null) (m' := m) ?_).trans
-      ((Goes.one (l' := .bb8 .null) (m' := setErr m (some (b, o))
-        (BitVec.ofInt 32 (-2))) ?_).trans (Goes.one (l' := .bb51) ?_))
-    · have hr : (ptrNe E (.mem b (o : Int)) .null).run m =
-          .ok (Bits.ofBool ((Ptr.mem b (o : Int)) != .null), m) :=
-        run_ptrNe h.usable (usable_null m)
-      simp only [step, bb5, errPtr]
-      simp only [run_bind, hr, mem_ne_null, Bits.run_branch, ↓reduceIte,
-        run_pure]
-    · have hr : (store (Bits.ofBitVec (BitVec.ofInt 32 (-2)))
-          (.mem b (o : Int)) 4).run m =
-          .ok ((), setErr m (some (b, o)) (BitVec.ofInt 32 (-2))) := by
-        simpa only [errPtr] using run_setErr h (BitVec.ofInt 32 (-2))
-      simp only [step, bb7, run_bind, hr, run_pure]
-    · simp only [step, bb8, run_bind, run_ptrNe (usable_null _ ) (usable_null _),
-        bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure]
+theorem setErrs_frame (m : Mem) (a : Args) (v : BitVec 32) :
+    Frame (fun b k => errBytes a.err b k ∨ Bytes a.hb 5096 4 b k) m (setErrs m a v) := by
+  refine ((setErr_frame m a.err v).mono fun _ _ => Or.inl).trans
+    ((frame_put _ _ _ _).mono fun b k w => Or.inr ?_)
+  rwa [BZ2_decompress.enc32_length] at w
 
-/-- The first return of `BZ2_bzReadGetUnused` (`bzlib.c:1231-1232`) for a null handle.
-It terminates, stores `BZ_PARAM_ERROR` through `bzerror` if given, and changes no other byte. -/
-theorem null_handle_refines (E : Env) (m : Mem) (e : Option (Nat × Nat)) (n : Nat)
-    (h : ErrOk e n m) (unused nUnused : Ptr) (hs : StackRoom E m 0) :
-    ∃ k ≤ 5, ∀ fuel,
-      (lifted E (fuel + k) (errPtr e) .null unused nUnused).run m =
-        .ok ((), setErr m e (BitVec.ofInt 32 (-2))) := by
-  have g := (null_handle_check E m (errPtr e) unused nUnused).trans
-    (null_handle_error E m e n h)
-  simpa only [lifted] using g.ret
+/-- What is common to the three returns with a handle: `m'` has the Oracle's code in both places,
+and differs from `m` in the bytes of `Post.frame` only. -/
+theorem handle_post (L : Lib) (hc : Unnoticed L) (m m' : Mem) (a : Args) (pre : Pre L m a)
+    (h : Handle) (hh : a.handle = some h) (c : Code) (value : Option ByteArray)
+    (stores : value.isSome = true → a.AtEnd ∧ a.hasPtrs = true)
+    (G : Frame (fun b k => errBytes a.err b k ∨ Bytes a.hb 5096 4 b k ∨
+      (value.isSome = true ∧ (Bytes a.nb a.no 4 b k ∨ Bytes a.ub a.uo 8 b k))) m m')
+    (code : ∀ b o, a.err = some (b, o) → At m' b o (encode 32 (codeBits c)))
+    (last : At m' a.hb 5096 (encode 32 (codeBits c)))
+    (val : ∀ u, value = some u → ∃ off, off + u.size ≤ maxUnused ∧
+      a.unused = .mem a.ub (a.uo : Int) ∧
+      At m' a.ub a.uo (encodePtr (.mem a.hb ((8 + off : Nat) : Int))) ∧
+      a.nUnused = .mem a.nb (a.no : Int) ∧
+      At m' a.nb a.no (encode 32 (BitVec.ofNat 32 u.size)) ∧
+      ∀ k < u.size, At m' a.hb (8 + off + k) [.val (u.get! k).toBitVec]) :
+    Post L m a (Bzip2.Oracle.Stdio.setErr (some h) c value a.alloc) m' := by
+  have some' : a.handle.isSome = true := by rw [hh]; rfl
+  have close : CloseAt L a.hb a.f a.Y a.s.parser h.file h.lastErr m :=
+    (pre.handle h hh).elim (·.close) (·.1)
+  have slot : ∀ {b k}, errBytes a.err b k ∨
+      (value.isSome = true ∧ (Bytes a.nb a.no 4 b k ∨ Bytes a.ub a.uo 8 b k)) → a.Slots b k :=
+    fun w => w.imp_right fun ⟨v, w⟩ => ⟨stores v, w⟩
+  have lib := library_frame hc pre.ready G fun b k w => by
+    rcases w with w | w | w
+    · exact (pre.apart b k (slot (Or.inl w))).1
+    · obtain ⟨rfl, _⟩ := w
+      exact close.apart _ _ (Or.inl rfl)
+    · exact (pre.apart b k (slot (Or.inr w))).1
+  have hW : ∀ b k, (errBytes a.err b k ∨ Bytes a.hb 5096 4 b k ∨
+      (value.isSome = true ∧ (Bytes a.nb a.no 4 b k ∨ Bytes a.ub a.uo 8 b k))) →
+      ¬ Mine a.hb a.Y a.s.parser b k ∨ (b = a.hb ∧ 5096 ≤ k ∧ k < 5100) := fun b k w => by
+    rcases w with w | w | w
+    · exact Or.inl ((pre.apart b k (slot (Or.inl w))).2 some')
+    · exact Or.inr w
+    · exact Or.inl ((pre.apart b k (slot (Or.inr w))).2 some')
+  have file := lib.2.2.1 _ _ _ close.file
+  exact
+    { code := ⟨c, rfl, code⟩
+      value := val
+      handle := fun h0 e => by
+        rw [hh] at e
+        cases e
+        exact ⟨{ h with lastErr := c }, rfl, closeAt_lastErr close G hW lib.2.1 file last,
+          fun r => readAt_lastErr r G hW lib.2.1 file last⟩
+      file := by rintro _ ⟨⟩; exact file
+      frame := G.mono fun b k w => w.imp_right (Or.imp_left fun w => ⟨rfl, w⟩)
+      library := lib
+      allocs := ⟨rfl, alive_frame G⟩ }
 
-/-- Read the `lastErr` field of a live handle and choose the return path. -/
-theorem handle_check (E : Env) (m : Mem) (hb : Nat) (err unused nUnused : Ptr)
-    (r : Reg m hb 0 5104) (v : BitVec 32) (field : At m hb 5096 (encode 32 v)) :
-    Goes E 2 (.bb err (.mem hb 0) unused nUnused) m
-      (if v != 4 then .bb17 err (.mem hb 0) else .bb25 err unused nUnused (.mem hb 0)) m := by
-  have usable : Usable m (.mem hb 0) := by
-    obtain ⟨obj, ho, hl, _, _⟩ := r
-    exact usable_mem ho hl
-  have first : Goes E 1 (.bb err (.mem hb 0) unused nUnused) m
-      (.bb13 err unused nUnused (.mem hb 0)) m := Goes.one (by
-    simp only [step, bb, run_bind, run_ptrEq usable (usable_null m),
-      show (Ptr.mem hb 0 == Ptr.null) = false by simp, Bits.run_branch,
-      Bool.false_eq_true, ↓reduceIte, run_pure])
-  refine first.trans (Goes.one ?_)
-  have gep := run_gep1 (z := 0) r 5096 (by omega) (by omega) (by omega) (by omega)
-  have ld := run_load32 (z := 5096) (k := 5096) (a := 8) r (v := v) rfl field (by decide)
-  cases hv : (v != (4 : BitVec 32)) <;>
-    simp only [step, bb13, run_bind, gep, zero_add, ld, bits_simp, hv, Bits.run_branch,
-      Bool.false_eq_true, ↓reduceIte, run_pure]
+/-- The three returns with a handle. -/
+theorem handle_case (E : Env) (L : Lib) (hc : Unnoticed L) (m : Mem) (a : Args) (pre : Pre L m a)
+    (h : Handle) (hh : a.handle = some h) :
+    ∃ m', Goes E 8 (.bb (errPtr a.err) a.ptr a.unused a.nUnused) m .bb51 m' ∧
+      Post L m a (readGetUnused a.handle a.hasPtrs a.alloc) m' := by
+  have some' : a.handle.isSome = true := by rw [hh]; rfl
+  have er := pre.errOk
+  have close : CloseAt L a.hb a.f a.Y a.s.parser h.file h.lastErr m :=
+    (pre.handle h hh).elim (·.close) (·.1)
+  have reg : Reg m a.hb 0 5104 := by
+    obtain ⟨o, ho, hl, hw, _, hs⟩ := close.object
+    exact ⟨o, ho, hl, hw, by omega⟩
+  have start := handle_check E m a.hb (errPtr a.err) a.unused a.nUnused reg _ close.lastErr
+  rw [codeBits_end] at start
+  rw [show a.ptr = .mem a.hb 0 by simp [Args.ptr, some'], hh]
+  -- `*bzerror` is none of the handle's bytes, so the store to `lastErr` keeps it.
+  have errFar : ∀ b k, errBytes a.err b k → ¬ Bytes a.hb 5096 4 b k := fun b k w c =>
+    (pre.apart b k (Or.inl w)).2 some' (Or.inl c.1)
+  have code1 : ∀ v b o, a.err = some (b, o) → At (setErrs m a v) b o (encode 32 v) :=
+    fun v b o e => (frame_put _ _ _ _).at_ (setErr_at er v b o e) fun k k1 k2 c => by
+      rw [BZ2_decompress.enc32_length] at k2 c
+      refine errFar b k ?_ c
+      rw [e]
+      exact ⟨rfl, k1, k2⟩
+  have last1 : ∀ v, At (setErrs m a v) a.hb 5096 (encode 32 v) := fun v => by
+    have r1 := (setErr_frame m a.err v).reg reg
+    obtain ⟨o, ho, hl, hw, hs⟩ := r1
+    exact at_put (n := 8) ⟨o, ho, hl, hw, by omega⟩ (by rw [BZ2_decompress.enc32_length]; omega)
+  have errs (c : Code) := handle_post L hc m (setErrs m a (codeBits c)) a pre h hh c none
+    (by rintro ⟨⟩) ((setErrs_frame m a _).mono fun _ _ w => w.imp_right Or.inl)
+    (code1 _) (last1 _) (by rintro _ ⟨⟩)
+  by_cases atEnd : h.lastErr = .streamEnd
+  · have ae : a.AtEnd := ⟨h, hh, atEnd⟩
+    obtain ⟨hu, hn⟩ := pre.usable ae
+    rw [ite_eq_right (by simp [bne_end, atEnd])] at start
+    have two := outputs_check E m a.hb (errPtr a.err) a.unused a.nUnused hu hn
+    by_cases ptrs : a.hasPtrs = true
+    · -- Success (`bzlib.c:1238-1240`).
+      obtain ⟨⟨eu, ru, au⟩, ⟨en, rn, an⟩, disj, errOut⟩ := pre.slots ae ptrs
+      have r : ReadAt L a.hb a.f a.v a.Y a.g a.s h m :=
+        (pre.handle h hh).elim id fun c => absurd atEnd c.2
+      obtain ⟨off, n, h1, h2, -, next, count, data⟩ := r.unread
+      have np : (a.unused == .null || a.nUnused == .null) = false := by
+        cases c : (a.unused == .null || a.nUnused == .null) with
+        | false => rfl
+        | true => rw [Args.hasPtrs, c] at ptrs; cases ptrs
+      rw [ite_eq_right (by rw [np]; decide)] at two
+      have G1 := setErrs_frame m a (0 : BitVec 32)
+      have outFar : ∀ b k, Bytes a.nb a.no 4 b k ∨ Bytes a.ub a.uo 8 b k → b ≠ a.hb :=
+        fun b k w e => (pre.apart b k (Or.inr ⟨⟨ae, ptrs⟩, w⟩)).2 some' (Or.inl e)
+      have nbhb : a.nb ≠ a.hb := outFar a.nb a.no (Or.inl ⟨rfl, by omega, by omega⟩)
+      have ubhb : a.ub ≠ a.hb := outFar a.ub a.uo (Or.inr ⟨rfl, by omega, by omega⟩)
+      have keep1 : ∀ {o bs}, At m a.hb o bs → o + bs.length ≤ 5096 →
+          At (setErrs m a 0) a.hb o bs := fun ha far => G1.at_ ha fun k k1 k2 w => by
+        rcases w with w | w
+        · exact (pre.apart _ _ (Or.inl w)).2 some' (Or.inl rfl)
+        · have := w.2.1; omega
+      have next1 := keep1 next (by simp)
+      have count1 := keep1 count (by simp)
+      have out := success_outputs E (setErrs m a 0) a.hb a.nb a.no a.ub a.uo _ _ (G1.reg reg)
+        (G1.reg rn) (G1.reg ru) count1 next1 (Or.inl nbhb) an au
+      have G2 := frame_put (setErrs m a 0) a.nb a.no (encode 32 (BitVec.ofNat 32 h.unused.size))
+      have G3 := frame_put (putBytes (setErrs m a 0) a.nb a.no
+        (encode 32 (BitVec.ofNat 32 h.unused.size))) a.ub a.uo
+        (encodePtr (.mem a.hb ((8 + off : Nat) : Int)))
+      rw [BZ2_decompress.enc32_length] at G2
+      rw [BZ2_decompress.encodePtr_length] at G3
+      have G23 := (G2.mono (W' := fun b k => Bytes a.nb a.no 4 b k ∨ Bytes a.ub a.uo 8 b k)
+        fun _ _ => Or.inl).trans (G3.mono fun _ _ => Or.inr)
+      have keep23 : ∀ {o bs}, At (setErrs m a 0) a.hb o bs → _ := fun {o bs} ha =>
+        G23.at_ (b := a.hb) (o := o) (bs := bs) ha fun k _ _ w => outFar _ _ w rfl
+      have sc := success_code E m a.hb a.err _ a.unused a.nUnused er reg
+      rw [← eu, ← en] at out
+      refine ⟨_, ((start.trans two).trans (sc.trans out)).mono (by omega), ?_⟩
+      · have post := handle_post L hc m _ a pre h hh .ok (some h.unused) (fun _ => ⟨ae, ptrs⟩)
+          ((G1.mono fun _ _ w => w.imp_right Or.inl).trans
+            (G23.mono fun _ _ w => Or.inr (Or.inr ⟨rfl, w⟩)))
+          (fun b o e => G23.at_ (code1 0 b o e) fun k k1 k2 w => by
+            rw [BZ2_decompress.enc32_length] at k2
+            have := errOut b k (by rw [e]; exact ⟨rfl, k1, k2⟩)
+            tauto)
+          (keep23 (last1 0))
+          (by
+            rintro _ ⟨⟩
+            refine ⟨off, by omega, eu, at_put (G2.reg (G1.reg ru))
+              (by rw [BZ2_decompress.encodePtr_length]), en,
+              G3.at_ (at_put (G1.reg rn) (by rw [BZ2_decompress.enc32_length])) ?_, fun k hk => ?_⟩
+            · intro k k1 k2 w
+              rw [BZ2_decompress.enc32_length] at k2
+              obtain ⟨e, w1, w2⟩ := w
+              rcases disj with d | d | d
+              · exact d e
+              · omega
+              · omega
+            · unfold maxUnused at h2
+              exact keep23 (keep1 (data k hk) (by simp only [List.length_singleton]; omega)))
+        rw [ptrs, oracle_ok atEnd]
+        exact post
+    · -- A null `unused` or `nUnused` (`bzlib.c:1235-1236`).
+      have np : (a.unused == .null || a.nUnused == .null) = true := by
+        cases c : (a.unused == .null || a.nUnused == .null) with
+        | true => rfl
+        | false => exact absurd (by rw [Args.hasPtrs, c]; rfl) ptrs
+      rw [ite_eq_left np] at two
+      refine ⟨_, ((start.trans two).trans (param_return E m a.hb a.err _ er reg)).mono (by omega),
+        ?_⟩
+      rw [Bool.eq_false_of_not_eq_true ptrs, oracle_param atEnd]
+      exact errs .paramError
+  · -- `lastErr` is not `BZ_STREAM_END` (`bzlib.c:1233-1234`).
+    rw [ite_eq_left (by simp [bne_end, atEnd])] at start
+    refine ⟨_, (start.trans (sequence_return E m a.hb a.err _ er reg)).mono (by omega), ?_⟩
+    rw [oracle_sequence atEnd]
+    exact errs .sequenceError
 
-/-- Once `lastErr` is stream end, the two output pointers select parameter error or success. -/
-theorem outputs_check (E : Env) (m : Mem) (hb : Nat) (err unused nUnused : Ptr)
-    (hu : Usable m unused) (hn : Usable m nUnused) :
-    Goes E 1 (.bb25 err unused nUnused (.mem hb 0)) m
-      (if unused == .null || nUnused == .null then .bb29 err (.mem hb 0)
-       else .bb37 err unused nUnused (.mem hb 0)) m := by
-  refine Goes.one ?_
-  cases h1 : (unused == Ptr.null) <;> cases h2 : (nUnused == Ptr.null) <;>
-    simp only [step, bb25, run_bind, run_ptrEq hu (usable_null m),
-      run_ptrEq hn (usable_null m), h1, h2, or_ofBool, Bits.run_branch,
-      Bool.false_eq_true, Bool.true_or, Bool.false_or, Bool.or_true, Bool.or_false,
-      ↓reduceIte, run_pure]
+/-- **Every return**: from `Pre`, the call ends within `fuelBound` blocks, with `Post`. -/
+theorem runs (E : Env) (L : Lib) (hc : Unnoticed L) (m : Mem) (a : Args) (pre : Pre L m a) :
+    ∃ m', (∃ k ≤ fuelBound, ∀ fuel,
+        (lifted E (fuel + k) (errPtr a.err) a.ptr a.unused a.nUnused).run m = .ok ((), m')) ∧
+      Post L m a (readGetUnused a.handle a.hasPtrs a.alloc) m' := by
+  have all : ∃ m', Goes E 8 (.bb (errPtr a.err) a.ptr a.unused a.nUnused) m .bb51 m' ∧
+      Post L m a (readGetUnused a.handle a.hasPtrs a.alloc) m' := by
+    cases hh : a.handle with
+    | none => rw [← hh]; exact null_case E L hc m a pre hh
+    | some h => rw [← hh]; exact handle_case E L hc m a pre h hh
+  obtain ⟨m', goes, post⟩ := all
+  exact ⟨m', goes.ret, post⟩
 
-/-- Write a sequence error into the non-null handle after the optional `bzerror` write. -/
-theorem sequence_tail (E : Env) (m : Mem) (hb : Nat) (r : Reg m hb 0 5104) :
-    Goes E 2 (.bb20 (.mem hb 0)) m .bb51
-      (putBytes m hb 5096 (encode 32 (BitVec.ofInt 32 (-1)))) := by
-  have usable : Usable m (.mem hb 0) := by
-    obtain ⟨obj, ho, hl, _, _⟩ := r
-    exact usable_mem ho hl
-  refine (Goes.one (l' := .bb22 (.mem hb 0)) (m' := m) ?_).trans (Goes.one ?_)
-  · simp only [step, bb20, run_bind, run_ptrNe usable (usable_null m),
-      show (Ptr.mem hb 0 != Ptr.null) = true by simp, Bits.run_branch, ↓reduceIte,
-      run_pure]
-  · have gep := run_gep1 (z := 0) r 5096 (by omega) (by omega) (by omega) (by omega)
-    have st := run_store32 (z := 5096) (k := 5096) (a := 8) r
-      (v := BitVec.ofInt 32 (-1)) rfl (by omega) (by omega) (by decide)
-    simp only [step, bb22, run_bind, gep, zero_add, st, run_pure]
-
-/-- The second return (`bzlib.c:1233-1234`) writes `BZ_SEQUENCE_ERROR` to both error slots. -/
-theorem sequence_return (E : Env) (m : Mem) (hb : Nat) (e : Option (Nat × Nat))
-    (n : Nat) (er : ErrOk e n m) (r : Reg m hb 0 5104) :
-    Goes E 4 (.bb17 (errPtr e) (.mem hb 0)) m .bb51
-      (putBytes (setErr m e (BitVec.ofInt 32 (-1))) hb 5096
-        (encode 32 (BitVec.ofInt 32 (-1)))) := by
-  let m1 := setErr m e (BitVec.ofInt 32 (-1))
-  have r1 : Reg m1 hb 0 5104 := (setErr_frame m e (BitVec.ofInt 32 (-1))).reg r
-  have tail := sequence_tail E m1 hb r1
-  rcases e with _ | ⟨b, o⟩
-  · have first : Goes E 1 (.bb17 .null (.mem hb 0)) m (.bb20 (.mem hb 0)) m :=
-      Goes.one (by
-        simp only [step, bb17, run_bind, run_ptrNe (usable_null m) (usable_null m),
-          bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure])
-    simpa only [m1, setErr, errPtr] using (first.trans tail).mono (by omega : 1 + 2 ≤ 4)
-  · have first : Goes E 1 (.bb17 (errPtr (some (b, o))) (.mem hb 0)) m
-        (.bb19 (errPtr (some (b, o))) (.mem hb 0)) m := Goes.one (by
-        have hr : (ptrNe E (.mem b (o : Int)) .null).run m =
-            .ok (Bits.ofBool ((Ptr.mem b (o : Int)) != .null), m) :=
-          run_ptrNe er.usable (usable_null m)
-        simp only [step, bb17, errPtr]
-        simp only [run_bind, hr, mem_ne_null, Bits.run_branch, ↓reduceIte, run_pure])
-    have second : Goes E 1 (.bb19 (errPtr (some (b, o))) (.mem hb 0)) m
-        (.bb20 (.mem hb 0)) m1 := Goes.one (by
-        have hr : (store (Bits.ofBitVec (BitVec.ofInt 32 (-1)))
-            (.mem b (o : Int)) 4).run m = .ok ((), m1) := by
-          simpa only [m1, errPtr] using run_setErr er (BitVec.ofInt 32 (-1))
-        simp only [step, bb19, errPtr, run_bind, hr, run_pure])
-    simpa only [m1] using (first.trans (second.trans tail))
-
-/-- Write a parameter error to a non-null handle after checking the output pointers. -/
-theorem param_tail (E : Env) (m : Mem) (hb : Nat) (r : Reg m hb 0 5104) :
-    Goes E 2 (.bb32 (.mem hb 0)) m .bb51
-      (putBytes m hb 5096 (encode 32 (BitVec.ofInt 32 (-2)))) := by
-  have usable : Usable m (.mem hb 0) := by
-    obtain ⟨obj, ho, hl, _, _⟩ := r
-    exact usable_mem ho hl
-  refine (Goes.one (l' := .bb34 (.mem hb 0)) (m' := m) ?_).trans (Goes.one ?_)
-  · simp only [step, bb32, run_bind, run_ptrNe usable (usable_null m),
-      show (Ptr.mem hb 0 != Ptr.null) = true by simp, Bits.run_branch, ↓reduceIte,
-      run_pure]
-  · have gep := run_gep1 (z := 0) r 5096 (by omega) (by omega) (by omega) (by omega)
-    have st := run_store32 (z := 5096) (k := 5096) (a := 8) r
-      (v := BitVec.ofInt 32 (-2)) rfl (by omega) (by omega) (by decide)
-    simp only [step, bb34, run_bind, gep, zero_add, st, run_pure]
-
-/-- The third return (`bzlib.c:1235-1236`) writes `BZ_PARAM_ERROR` to both error slots. -/
-theorem param_return (E : Env) (m : Mem) (hb : Nat) (e : Option (Nat × Nat))
-    (n : Nat) (er : ErrOk e n m) (r : Reg m hb 0 5104) :
-    Goes E 4 (.bb29 (errPtr e) (.mem hb 0)) m .bb51
-      (putBytes (setErr m e (BitVec.ofInt 32 (-2))) hb 5096
-        (encode 32 (BitVec.ofInt 32 (-2)))) := by
-  let m1 := setErr m e (BitVec.ofInt 32 (-2))
-  have r1 : Reg m1 hb 0 5104 := (setErr_frame m e (BitVec.ofInt 32 (-2))).reg r
-  have tail := param_tail E m1 hb r1
-  rcases e with _ | ⟨b, o⟩
-  · have first : Goes E 1 (.bb29 .null (.mem hb 0)) m (.bb32 (.mem hb 0)) m :=
-      Goes.one (by
-        simp only [step, bb29, run_bind, run_ptrNe (usable_null m) (usable_null m),
-          bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure])
-    simpa only [m1, setErr, errPtr] using (first.trans tail).mono (by omega : 1 + 2 ≤ 4)
-  · have first : Goes E 1 (.bb29 (errPtr (some (b, o))) (.mem hb 0)) m
-        (.bb31 (errPtr (some (b, o))) (.mem hb 0)) m := Goes.one (by
-        have hr : (ptrNe E (.mem b (o : Int)) .null).run m =
-            .ok (Bits.ofBool ((Ptr.mem b (o : Int)) != .null), m) :=
-          run_ptrNe er.usable (usable_null m)
-        simp only [step, bb29, errPtr]
-        simp only [run_bind, hr, mem_ne_null, Bits.run_branch, ↓reduceIte, run_pure])
-    have second : Goes E 1 (.bb31 (errPtr (some (b, o))) (.mem hb 0)) m
-        (.bb32 (.mem hb 0)) m1 := Goes.one (by
-        have hr : (store (Bits.ofBitVec (BitVec.ofInt 32 (-2)))
-            (.mem b (o : Int)) 4).run m = .ok ((), m1) := by
-          simpa only [m1, errPtr] using run_setErr er (BitVec.ofInt 32 (-2))
-        simp only [step, bb31, errPtr, run_bind, hr, run_pure])
-    simpa only [m1] using (first.trans (second.trans tail))
-
-/-- `BZ_SETERR(BZ_OK)` on the success path, before storing the unused input. -/
-theorem success_code_tail (E : Env) (m : Mem) (hb : Nat) (unused nUnused : Ptr)
-    (r : Reg m hb 0 5104) :
-    Goes E 2 (.bb40 unused nUnused (.mem hb 0)) m
-      (.bb44 unused nUnused (.mem hb 0))
-      (putBytes m hb 5096 (encode 32 (0 : BitVec 32))) := by
-  have usable : Usable m (.mem hb 0) := by
-    obtain ⟨obj, ho, hl, _, _⟩ := r
-    exact usable_mem ho hl
-  refine (Goes.one (l' := .bb42 unused nUnused (.mem hb 0)) (m' := m) ?_).trans
-    (Goes.one ?_)
-  · simp only [step, bb40, run_bind, run_ptrNe usable (usable_null m),
-      show (Ptr.mem hb 0 != Ptr.null) = true by simp, Bits.run_branch, ↓reduceIte,
-      run_pure]
-  · have gep := run_gep1 (z := 0) r 5096 (by omega) (by omega) (by omega) (by omega)
-    have st := run_store32 (z := 5096) (k := 5096) (a := 8) r
-      (v := (0 : BitVec 32)) rfl (by omega) (by omega) (by decide)
-    simp only [step, bb42, run_bind, gep, zero_add, st, run_pure]
-
-/-- `BZ_SETERR(BZ_OK)` updates the optional caller error and the handle. -/
-theorem success_code (E : Env) (m : Mem) (hb : Nat) (e : Option (Nat × Nat))
-    (n : Nat) (unused nUnused : Ptr) (er : ErrOk e n m) (r : Reg m hb 0 5104) :
-    Goes E 4 (.bb37 (errPtr e) unused nUnused (.mem hb 0)) m
-      (.bb44 unused nUnused (.mem hb 0))
-      (putBytes (setErr m e (0 : BitVec 32)) hb 5096 (encode 32 (0 : BitVec 32))) := by
-  let m1 := setErr m e (0 : BitVec 32)
-  have r1 : Reg m1 hb 0 5104 := (setErr_frame m e (0 : BitVec 32)).reg r
-  have tail := success_code_tail E m1 hb unused nUnused r1
-  rcases e with _ | ⟨b, o⟩
-  · have first : Goes E 1 (.bb37 .null unused nUnused (.mem hb 0)) m
-        (.bb40 unused nUnused (.mem hb 0)) m := Goes.one (by
-        simp only [step, bb37, run_bind, run_ptrNe (usable_null m) (usable_null m),
-          bne_self_eq_false, Bits.run_branch, Bool.false_eq_true, ↓reduceIte, run_pure])
-    simpa only [m1, setErr, errPtr] using (first.trans tail).mono (by omega : 1 + 2 ≤ 4)
-  · have first : Goes E 1 (.bb37 (errPtr (some (b, o))) unused nUnused (.mem hb 0)) m
-        (.bb39 (errPtr (some (b, o))) unused nUnused (.mem hb 0)) m := Goes.one (by
-        have hr : (ptrNe E (.mem b (o : Int)) .null).run m =
-            .ok (Bits.ofBool ((Ptr.mem b (o : Int)) != .null), m) :=
-          run_ptrNe er.usable (usable_null m)
-        simp only [step, bb37, errPtr]
-        simp only [run_bind, hr, mem_ne_null, Bits.run_branch, ↓reduceIte, run_pure])
-    have second : Goes E 1 (.bb39 (errPtr (some (b, o))) unused nUnused (.mem hb 0)) m
-        (.bb40 unused nUnused (.mem hb 0)) m1 := Goes.one (by
-        have hr : (store (Bits.ofBitVec (0 : BitVec 32))
-            (.mem b (o : Int)) 4).run m = .ok ((), m1) := by
-          simpa only [m1, errPtr] using run_setErr er (0 : BitVec 32)
-        simp only [step, bb39, errPtr, run_bind, hr, run_pure])
-    simpa only [m1] using (first.trans (second.trans tail))
-
-/-- The success path copies `avail_in` and `next_in` to the two caller slots. The count slot
-does not overlap the handle's `next_in`: the C reads `next_in` after storing the count. -/
-theorem success_outputs (E : Env) (m : Mem) (hb nb no ub uo : Nat) (v : BitVec 32)
-    (p : Ptr) (rh : Reg m hb 0 5104) (rn : Reg m nb no 4) (ru : Reg m ub uo 8)
-    (count : At m hb 5024 (encode 32 v)) (next : At m hb 5016 (encodePtr p))
-    (apart : Disj nb no 4 hb 5016 8) (alignN : no % 4 = 0) (alignU : uo % 8 = 0) :
-    Goes E 1 (.bb44 (.mem ub (uo : Int)) (.mem nb (no : Int)) (.mem hb 0)) m .bb51
-      (putBytes (putBytes m nb no (encode 32 v)) ub uo (encodePtr p)) := by
-  let m1 := putBytes m nb no (encode 32 v)
-  have f : Bzip2.Bridge.Fn.BZ2_decompress.Frame (Bytes nb no 4) m m1 := by
-    simpa only [m1, Bzip2.Bridge.Fn.BZ2_decompress.enc32_length] using
-      frame_put m nb no (encode 32 v)
-  have rh1 : Reg m1 hb 0 5104 := f.reg rh
-  have ru1 : Reg m1 ub uo 8 := f.reg ru
-  have next1 : At m1 hb 5016 (encodePtr p) := f.at_ next (by
-    intro k hk hlt w
-    rcases apart with ne | left | right
-    · exact ne w.1.symm
-    · exact (by have := w.2; omega)
-    · exact (by have := w.2; simp only [Bzip2.Bridge.Fn.BZ2_decompress.encodePtr_length] at hlt; omega))
-  refine Goes.one ?_
-  have gh := run_gep1 (z := 0) rh 5016 (by omega) (by omega) (by omega) (by omega)
-  have gi := run_gep1 (z := 5016) rh 8 (by omega) (by omega) (by omega) (by omega)
-  have ld := run_load32 (z := 5024) (k := 5024) (a := 8) rh (v := v) rfl count
-    (by decide)
-  have st := run_store32 (z := (no : Int)) (k := no) (a := 4) rn (v := v) rfl
-    (by omega) (by omega) alignN
-  have gh1 := run_gep1 (z := 0) rh1 5016 (by omega) (by omega) (by omega) (by omega)
-  have gi1 := Bzip2.Bridge.Fn.BZ2_decompress.run_gep0 (z := 5016) rh1
-    (by omega) (by omega)
-  have lp := run_loadPtr' (z := 5016) (k := 5016) rh1 rfl next1 (by decide)
-  have sp := run_storePtr' (z := (uo : Int)) (k := uo) ru1 (p := p) rfl
-    (by omega) (by omega) alignU
-  simp only [step, bb44, run_bind, gh, gi, zero_add,
-    show (5016 + 8 : Int) = 5024 by decide, ld, st, gh1, gi1, lp, sp,
-    m1, run_pure]
-
-/-- On the null-handle return, the exact C outcome agrees with every field of the Oracle's
-reply (`bzlib.c:1231-1232`). -/
-theorem null_handle_oracle (E : Env) (m : Mem) (e : Option (Nat × Nat)) (n : Nat)
-    (h : ErrOk e n m) (unused nUnused : Ptr) (hs : StackRoom E m 0)
-    (hasPtrs : Bool) (alloc : Bzip2.Oracle.Stream.Alloc) :
-    let R := Bzip2.Oracle.Stdio.readGetUnused none hasPtrs alloc
-    R.code = some .paramError ∧ R.value = none ∧ R.handle = none ∧ R.file = none ∧
-      R.alloc = alloc ∧
-      (∃ k ≤ 5, ∀ fuel,
-        (lifted E (fuel + k) (errPtr e) .null unused nUnused).run m =
-          .ok ((), setErr m e (BitVec.ofInt 32 (-2)))) := by
-  dsimp only
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
-  exact null_handle_refines E m e n h unused nUnused hs
+/-- **The sequence error on any handle**, also one opened for writing or one of which nothing is
+known but its `lastErr` (`bzlib.c:1233-1234`): the two codes are stored and nothing else. -/
+theorem sequence_error_any (E : Env) (m : Mem) (e : Option (Nat × Nat)) (n hb : Nat)
+    (er : ErrOk e n m) (r : Reg m hb 0 5104) (v : BitVec 32) (field : At m hb 5096 (encode 32 v))
+    (hv : v ≠ 4) (unused nUnused : Ptr) (_hs : StackRoom E m 0) :
+    ∃ k ≤ fuelBound, ∀ fuel,
+      (lifted E (fuel + k) (errPtr e) (.mem hb 0) unused nUnused).run m =
+        .ok ((), putBytes (setErr m e (BitVec.ofInt 32 (-1))) hb 5096
+          (encode 32 (BitVec.ofInt 32 (-1)))) := by
+  have start := handle_check E m hb (errPtr e) unused nUnused r v field
+  rw [ite_eq_left (by simpa using hv)] at start
+  exact ((start.trans (sequence_return E m hb e n er r)).mono (n' := 8) (by omega)).ret
 
 end Bzip2.Bridge.Fn.BZ2_bzReadGetUnused

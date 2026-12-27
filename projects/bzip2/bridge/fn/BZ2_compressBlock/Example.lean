@@ -217,6 +217,19 @@ def accounted (s : State) (last : Bool) : Bool :=
         bw.1.get! i ==
           e.get! ((p[i]! + n - 1) % n)))
 
+/-- The run adds objects, and all of them are dead (`Grown`). Those of `BZ2_blockSort` are among
+them, so this checks `SortDead` for the blocks here. -/
+def addsDead (s : State) (last : Bool) : Bool :=
+  match run 5312 s last with
+  | .error _ => false
+  | .ok m =>
+    let n := (mem s).size
+    n < m.size && (List.range (m.size - n)).all fun i => !m[n + i]!.live
+
+#guard addsDead first true
+#guard addsDead firstText false
+#guard addsDead laterText true
+
 #guard accounted first true
 #guard accounted firstText true
 #guard accounted firstText false

@@ -42,8 +42,8 @@ theorem BZ2_compressBlock_spec (E : Env)
         (v ≠ 0 → ∃ pad, pad < 8 ∧ Bzip2.Spec.Format.bits c.zbits.data.toList =
           view s.bits ++ appended s.workFactor s.level s.blockNo c.combinedCRC s.rl true ++
             List.replicate pad false) := by
-  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf
-    hsend hfin L s m os ob r h hi hs g v
+  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw
+    hmtf hsend hfin L s m os ob r h hi hs g v
   have sp := Bzip2.Proofs.StreamInvariance.Closing.closeBlock_spec s.level s.workFactor s.blockNo
     h.level s.combinedCRC s.bits h.wf s.rl (v != 0) hgood
   refine ⟨_, rfl, k, hk, m', cl, f, ch, gr, e, fun hv => sp.2.1 (by simp [hv]), fun hv => ?_⟩

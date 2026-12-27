@@ -11,8 +11,11 @@ says what is known of them.
   objects that were added are dead.
 * `SortCall`: a call of `BZ2_blockSort` that its `Spec` speaks of, with what the `Spec` gives.
 * `SortDead`: such a call adds only dead objects. **`BZ2_blockSort.Spec` does not say it**: its
-  `Post` describes the caller's objects, and `Mem.Same` the live stack objects.
-  `SortDead.lean` proves it of the lifted function.
+  `Post` describes the caller's objects, and `Mem.Same` the live stack objects, so a live object
+  of another kind may be new. `fallbackSort.Spec`, on which `BZ2_blockSort`'s proof rests, does not
+  say it either. `mainSort.Spec` and `fallbackQSort3.Spec` do. The lifted sorts allocate nothing but
+  their `alloca`s, and the only external function they call is `fprintf`, which needs a verbosity
+  of 2 or more. It is not proved here. `Example.lean` checks it on runs.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock

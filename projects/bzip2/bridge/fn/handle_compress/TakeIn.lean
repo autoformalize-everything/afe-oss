@@ -12,8 +12,8 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown InField modeCode
-  charCode StreamFields)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown
+  InField modeCode charCode StreamFields)
 open copy_input_until_stop (layOf afterVals esBytes zBytes)
 
 section
@@ -404,7 +404,8 @@ theorem take_in (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob 
       refine (g.kept (hc.symm.trans e)).next (K.ne _ a1.1 a1.2 (Ne.symm hd.1.1))
         (K.ne _ a2.1 a2.2 (Ne.symm hd.1.2.1)) (fun o ho => ?_)
         (Or.inr ⟨?_, ?_, fun o ho => ?_⟩)
-      · obtain rfl := Option.some.inj ((show m[L.state.block]? = some os from r.state).symm.trans ho)
+      · obtain rfl := Option.some.inj
+          ((show m[L.state.block]? = some os from r.state).symm.trans ho)
         refine ⟨_, K.sb, copy_input_until_stop.esBytes_size _ _ _, fun i hi' => ?_⟩
         unfold fieldWrites InField at hi'
         by_cases hlt : i < os.bytes.size

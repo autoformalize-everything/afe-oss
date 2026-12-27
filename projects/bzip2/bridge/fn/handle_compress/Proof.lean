@@ -222,8 +222,8 @@ theorem handle_compress_safe (E : Env)
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) :
     ∃ r, ∀ fuel, 28 * input.size + 30 ≤ fuel → (lifted E fuel L.stream.ptr).run m = .ok r := by
-  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead L B
-    s input availOut m hs h
+  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead
+    L B s input availOut m hs h
   refine ⟨(Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0), m'),
     fun fuel hf => ?_⟩
   rw [← e (fuel - k), Nat.sub_add_cancel (hk.trans hf)]

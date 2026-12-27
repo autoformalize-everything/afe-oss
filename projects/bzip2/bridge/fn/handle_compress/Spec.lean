@@ -4,7 +4,8 @@ import fn.handle_compress.Proof
 # `handle_compress` for its caller (`bzlib.c:360-403`)
 
 `Spec E (E.call "handle_compress")` is what `BZ2_bzCompress` may assume. `entry_spec` proves it of
-the lifted function, in any `Env` whose callees meet their `Spec`s.
+the lifted function, in any `Env` whose callees meet their `Spec`s and whose `BZ2_blockSort` adds
+only dead objects (`SortDead`, `fn/BZ2_compressBlock/Grown.lean`), which no `Spec` says yet.
 -/
 
 namespace Bzip2.Bridge.Fn.handle_compress
@@ -53,7 +54,8 @@ theorem entry_run (E : Env) (c : Callees E) (L : Layout) (B : Buffers) (s : Stat
   rw [Nat.sub_add_cancel (by unfold fuelBound at hf; omega)] at e
   simp only [entry, callArgs, Val.run_asPtr, run_bind, e, run_pure]
 
-/-- **`entry` meets `Spec`** in any `Env` whose callees meet theirs, given `fuelBound` fuel. -/
+/-- **`entry` meets `Spec`** in any `Env` whose callees meet theirs, under `SortDead`, given
+`fuelBound` fuel. -/
 theorem entry_spec (E : Env)
     (hout : copy_output_until_stop.Spec E (E.call "copy_output_until_stop"))
     (hempty : isempty_RL.Spec E (E.call "isempty_RL"))

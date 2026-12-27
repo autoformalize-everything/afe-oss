@@ -63,8 +63,8 @@ theorem entry_run (E : Env) (c : Callees E) (L : Layout) (s : State) (m : Mem) (
         (v != 0)).zbits.size m m' ∧
       (SortDead E (E.call "BZ2_blockSort") → Grown m m') := by
   obtain ⟨os, ob, r⟩ := h.rep
-  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar c.putUInt32
-    c.bits c.mtf c.send c.finish L s m os ob r h.inv h.input hs h.caller v
+  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar
+    c.putUInt32 c.bits c.mtf c.send c.finish L s m os ob r h.inv h.input hs h.caller v
   refine ⟨m', fun fuel hf => ?_, cl, f, ch, gr⟩
   have e' := e (fuel - k)
   rw [Nat.sub_add_cancel (hk.trans hf)] at e'

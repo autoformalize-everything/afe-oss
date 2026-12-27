@@ -15,8 +15,8 @@ more input, and room for output.
 
 `trace` makes calls one after the other, in one memory, and compares each with the Oracle's
 `State.handleCompress`: what it returns, the bytes it took and wrote, the windows and the totals it
-leaves, and the state's fields. When the finish is done it checks that the Spec decodes the output
-to the input.
+leaves, the state's fields, and what it keeps of the rest (`keeps`). When the finish is done it
+checks that the Spec decodes the output to the input.
 
 * a finish with room for all the output, and with the output in pieces of 7 bytes;
 * input in two calls, a flush, more input and a finish: two blocks, the first one not the last;
@@ -135,13 +135,26 @@ def agrees (n : Now) (i a : Nat) (r : Bool × Nat × ByteArray × State) (v : Va
       m[3]!.bytes[s.rl.block.size + s.stateOutPos + j]! ==
         .val (s.zbits.get! (s.stateOutPos + j)).toBitVec)
 
+/-- What `Left` says of the rest of the memory: the objects the call added are dead, and if it
+closed no block (`closings`), `arr1`, `ftab` and the bytes of the state that `fieldWrites` does not
+name are as they were, and so are the bytes of `arr2` behind the block. -/
+def keeps (n : Now) (r : Bool × Nat × ByteArray × State) (m : Mem) : Bool :=
+  let same (b : Nat) (p : Nat → Bool) : Bool :=
+    (List.range n.m[b]!.bytes.size).all fun i => p i || m[b]!.bytes[i]! == n.m[b]!.bytes[i]!
+  let field (i : Nat) : Bool :=
+    [(12, 8), (92, 8), (108, 4), (116, 8), (128, 256), (648, 4), (660, 4)].any fun (d, k) =>
+      d ≤ i && i < d + k
+  ((List.range (m.size - n.m.size)).all fun i => !m[n.m.size + i]!.live) &&
+    (closings r.2.2.2 != closings n.s || same 2 (fun _ => false) && same 4 (fun _ => false) &&
+      same 1 field && same 3 (· < r.2.2.2.rl.block.size))
+
 /-- One call. `none` if the run stops or is not the Oracle's. -/
 def callOnce (stack : Nat) (text : ByteArray) (n : Now) (q : Request) : Except Stop (Option Now) :=
   let n := request n q
   let r := n.s.handleCompress (text.extract n.taken (n.taken + q.2.1)) q.2.2
   match (entry (env stack) fuelBound (callArgs layout)).run n.m with
   | .error e => .error e
-  | .ok (v, m) => .ok (if agrees n q.2.1 q.2.2 r v m then
+  | .ok (v, m) => .ok (if agrees n q.2.1 q.2.2 r v m && keeps n r m then
       some { m := m, s := r.2.2.2, taken := n.taken + r.2.1, out := n.out ++ r.2.2.1 } else none)
 
 /-- The calls `qs`, one after the other. -/
@@ -215,6 +228,20 @@ theorem windows_new : Windows (env 5312).glob { layout with table := ⟨5, 0⟩ 
   out_stream := fun _ h => absurd h (by decide)
   out_table := fun _ => ⟨by decide, fun g d h => nomatch h⟩
   apart := fun _ _ h => absurd h (by decide)
+
+/-! ## The placement has room -/
+
+/-- The default placement has room for `yy` (`Setting.fits`) if the objects of the memory are
+below `2 ^ 62`. -/
+theorem fits_new (text : ByteArray) (i a : Nat)
+    (room : ∀ (b : Nat) (o : Obj), (mem text i a)[b]? = some o → o.live = true →
+      (env 5312).addr (mem text i a) b + o.bytes.size < 2 ^ 62) :
+    ∀ m', BZ2_compressBlock.Grown (mem text i a) m' →
+      (env 5312).stackPlace m' 256 + 256 < 2 ^ 64 := fits_reuse rfl (by decide) room
+
+-- They are.
+#guard (List.range 8).all fun b =>
+  (env 5312).addr (mem cat 3 400) b + (mem cat 3 400)[b]!.bytes.size < 2 ^ 62
 
 /-! ## The stack bound is tight -/
 

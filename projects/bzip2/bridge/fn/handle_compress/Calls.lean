@@ -86,7 +86,8 @@ theorem Good.pos_at (g : Good E L B input A s0 m0 s used out m) (ho : s.outputti
     field r 116 4 _ rfl (by decide) (by decide) (by decide) (r.output ho).numZ⟩
 
 /-- `s->strm->avail_in` (`bzlib.c:395`). -/
-theorem Good.avail_at (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0) :
+theorem Good.avail_at (g : Good E L B input A s0 m0 s used out m)
+    (W : Windows E.glob L B input A m0) :
     (gep L.state.ptr []).run m = .ok (L.state.ptr, m) ∧
       (loadPtr L.state.ptr 8).run m = .ok (L.stream.ptr, m) ∧
       (gep L.stream.ptr [8]).run m = .ok (.mem L.stream.block (L.stream.offset + 8 : Nat), m) ∧

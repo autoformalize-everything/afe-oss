@@ -14,8 +14,8 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax addPairToBlock)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped InField modeCode
-  charCode PairRoom)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped InField
+  modeCode charCode PairRoom)
 
 section
 variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}

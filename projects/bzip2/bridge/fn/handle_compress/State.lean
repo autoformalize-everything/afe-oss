@@ -13,11 +13,12 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown modeCode
-  charCode)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown
+  modeCode charCode)
 
 /-- The memory `m` in the loop of a call that began in the state `s0` and the memory `m0`: it
-represents the Oracle's state `s`, with `used` bytes of the input consumed and the bytes `out` handed out. -/
+represents the Oracle's state `s`, with `used` bytes of the input consumed and the bytes `out`
+handed out. -/
 structure Good (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (availOut : Nat)
     (s0 : State) (m0 : Mem) (s : State) (used : Nat) (out : ByteArray) (m : Mem) : Prop where
   rep : ∃ os ob, Rep E.glob (L.moved used out.size) s m os ob

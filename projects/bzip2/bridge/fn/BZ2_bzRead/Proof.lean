@@ -39,7 +39,7 @@ def Seterr (a : Args) : Region := fun b k => errBytes a.err b k ∨ Bytes a.hb 5
 /-! ## A null handle -/
 
 /-- **`BZ_PARAM_ERROR` for a null handle.** -/
-theorem none_ (hc : Callees E L) (pre : Pre E L m a) (h : a.handle = none) :
+theorem none_ (hc : Callees E L) (pre : Given E L m a) (h : a.handle = none) :
     let m' := setErr (setErr m a.err 0) a.err (codeBits .paramError)
     Post L m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc)
       (Bits.ofBitVec 0) m' := by
@@ -68,7 +68,7 @@ theorem none_ (hc : Callees E L) (pre : Pre E L m a) (h : a.handle = none) :
 /-! ## With a handle -/
 
 /-- What every handle has: the `bzFile`, apart from the C library's bytes, with `writing`. -/
-theorem handle_reg (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle = some h) :
+theorem handle_reg (pre : Given E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle = some h) :
     Reg m a.hb 0 5104 ∧ (∀ k, ¬ L.Own m a.hb k) ∧ (∀ k, a.mine a.hb k) ∧
       At m a.hb 5012 [.val (if h.writing then 1 else 0)] := by
   cases hs : h.strm with
@@ -86,7 +86,7 @@ theorem handle_reg (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.ha
     exact W.writing
 
 /-- **A return before the loop, with a handle**: only the code changes. -/
-theorem early (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle = some h)
+theorem early (pre : Given E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle = some h)
     (c : Code) {m' : Mem} (S : L.Step (Seterr a) m m') (Fr : Frame (Seterr a) m m')
     (H : ∀ d f F, L.Holds d f F m → L.Holds d f F m')
     (last : At m' a.hb 5096 (encode 32 (codeBits c)))
@@ -159,7 +159,7 @@ theorem early (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle 
         rfl }
 
 /-- `early`, for the memory that a first `BZ_SETERR(BZ_OK)` and one with the code leave. -/
-theorem early_twice (hc : Callees E L) (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle}
+theorem early_twice (hc : Callees E L) (pre : Given E L m a) {h : Bzip2.Oracle.Stdio.Handle}
     (e : a.handle = some h) (c : Code) :
     Post L m a (Bzip2.Oracle.Stdio.setErr (some h) c .empty a.alloc) (Bits.ofBitVec 0)
       (setBoth (setBoth m a.err a.hb 0) a.err a.hb (codeBits c)) := by
@@ -277,10 +277,11 @@ theorem refused_iff (buf : Ptr) (len : BitVec 32) :
 /-- **Every path.** -/
 theorem refines (hc : Callees E L) (feof : myfeof.Spec E (E.call "myfeof"))
     (dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress")) (hs : StackRoom E m 16)
-    (pre : Pre E L m a) :
+    (pre' : Pre E L m a) :
     ∃ r m', (∃ k ≤ fuelBound, ∀ fuel, (lifted E (fuel + k) (errPtr a.err) a.ptr a.buf
         (Bits.ofBitVec a.len)).run m = .ok (r, m')) ∧
       Post L m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc) r m' := by
+  have pre := pre'.toGiven
   have enter := goes_enter (E := E) (err_ok pre) a.ptr a.buf (Bits.ofBitVec a.len)
   have done : ∀ {n r m'}, n + 1 ≤ fuelBound →
       Goes E n (.bb (errPtr a.err) a.ptr a.buf (Bits.ofBitVec a.len)) m (.bb171 r) m' →
@@ -370,8 +371,9 @@ theorem refines (hc : Callees E L) (feof : myfeof.Spec E (E.call "myfeof"))
           rw [BitVec.toInt_eq_toNat_cond] at pos ⊢
           have := a.len.isLt
           split at * <;> omega
-        obtain ⟨r, m', g5, P⟩ := loop_run F (h.file.data.size - h.file.pos + 2) (start a h s)
-          (begun a m) (left_start (start a h s)) (begun_inv F) .begun F.reads.len_pos
+        obtain ⟨r, m', g5, P⟩ := loop_run F (pre'.heap ⟨h, s, F.reads⟩)
+          (h.file.data.size - h.file.pos + 2) (start a h s)
+          (begun a m) (left_start (start a h s)) (begun_inv F) (fun _ => .first) F.reads.len_pos
         have sz := (pre.loop h s F.reads).size
         have mx : (BitVec.intMax 32).toNat = 2147483647 := by decide
         rw [mx] at sz

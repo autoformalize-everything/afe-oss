@@ -33,7 +33,7 @@ structure Fixed (E : Env) (L : Lib) (m0 : Mem) (a : Args) (h0 : Handle) (s0 : OS
   feof : myfeof.Spec E (E.call "myfeof")
   dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress")
   room : StackRoom E m0 16
-  pre : Pre E L m0 a
+  pre : Given E L m0 a
   reads : a.Reads h0 s0
 
 /-- The handle in the state `σ`, with the last code `c`. -/
@@ -93,12 +93,12 @@ theorem Fixed.ob_ne (F : Fixed E L m0 a h0 s0) : a.ob ≠ a.hb := fun e => by
   have := F.reads.len_pos
   exact (F.out_apart (Nat.le_refl _) (by omega)).2.1 (Or.inl (e ▸ F.mine_hb _))
 
-theorem err_ok (pre : Pre E L m0 a) : ErrOk a.err m0.size m0 := fun b o e =>
+theorem err_ok (pre : Given E L m0 a) : ErrOk a.err m0.size m0 := fun b o e =>
   let ⟨r, al, _⟩ := pre.err b o e
   ⟨r, al, BZ2_bzDecompress.lt_of_reg r⟩
 
 /-- `bzerror`'s bytes are apart from the C library's and the handle's. -/
-theorem err_apart (pre : Pre E L m0 a) {b k : Nat} (h : errBytes a.err b k) :
+theorem err_apart (pre : Given E L m0 a) {b k : Nat} (h : errBytes a.err b k) :
     b < m0.size ∧ ¬ L.Own m0 b k ∧ ¬ a.mine b k := by
   rcases e : a.err with _ | ⟨b', o⟩
   · rw [e] at h; exact h.elim
@@ -108,7 +108,7 @@ theorem err_apart (pre : Pre E L m0 a) {b k : Nat} (h : errBytes a.err b k) :
     exact ⟨BZ2_bzDecompress.lt_of_reg r, i k h1 h2⟩
 
 /-- `bzerror` still points to an `int` after a step. -/
-theorem err_step (pre : Pre E L m0 a) {W : Region} {m : Mem} (S : L.Step W m0 m) :
+theorem err_step (pre : Given E L m0 a) {W : Region} {m : Mem} (S : L.Step W m0 m) :
     ErrOk a.err m0.size m := fun b o e =>
   let ⟨r, al, i⟩ := pre.err b o e
   ⟨step_reg' S r (by omega) fun k h1 h2 => (i k h1 h2).1, al, BZ2_bzDecompress.lt_of_reg r⟩

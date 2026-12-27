@@ -23,6 +23,15 @@ section
 variable {E : Env} {L : Lib} {m0 : Mem} {a : Args} {h0 : Handle} {s0 : OState}
   {σ : ReadState} {m m' : Mem}
 
+/-- What the call leaves of the objects: the C library's bytes, the metadata of every old object,
+and where the new ones come from (`Made`, `fn/BZ2_bzDecompress/PassEnv.lean`), for a parser that was
+in the state `p` and is in `p'`. The loop does not need it; `HeaderHeap.lean` does. -/
+structure Objects (E : Env) (L : Lib) (p p' : PState) (m m' : Mem) : Prop where
+  agree : Stdio.AgreeOn (L.Own m) m m'
+  old : ∃ W, BZ2_decompress.Preserves W m m'
+  made : ∃ X X' : Layout, X.allocName = "default_bzalloc" ∧
+    BZ2_bzDecompress.Made E X X' p p' m m'
+
 /-- **After the call.** -/
 theorem after_call (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     {Y : Layout} {g : BZ2_decompress.Ghost}
@@ -37,7 +46,8 @@ theorem after_call (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     (ends : StepEnds σ.state σ.unused (a.len.toNat - σ.out.size) σ.alloc
       (Stream.Decompress.step σ.state σ.unused (a.len.toNat - σ.out.size) σ.alloc)) :
     let σ' := called a.len.toNat σ σ.unused σ.file
-    Rest L m0 a h0 s0 σ' m' ∧ CloseIn L a.hb a.f (a.mine' m0) (held h0 σ' .ok) m' ∧
+    Objects E L σ.state.parser σ'.state.parser m m' ∧
+      Rest L m0 a h0 s0 σ' m' ∧ CloseIn L a.hb a.f (a.mine' m0) (held h0 σ' .ok) m' ∧
       ((∀ status, σ'.state.stage ≠ .halted status) →
         ReadIn L a.hb a.f a.verbosity (a.mine' m0) (held h0 σ' .ok) m') := by
   intro σ'
@@ -66,10 +76,12 @@ theorem after_call (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     · obtain ⟨c1, c2, c3⟩ := c
       exact Or.inr ⟨c1, c2, by omega⟩
   have G := post.frame
-  obtain ⟨S, own, holds⟩ := step_of_growing F.hc ready (fun b k _ w => by
+  have free : ∀ b k, b < m.size → PassWrites (windowed Y a.hb off) σ.state.parser a.ob
+      (a.oo + σ.out.size) (a.len.toNat - σ.out.size) b k → ¬ L.Own m b k := fun b k _ w => by
     rcases writes b k w with ⟨c, -⟩ | ⟨rfl, c1, c2⟩
     · exact r.close.apart b k c
-    · exact I.out_own F (by omega) c2) G
+    · exact I.out_own F (by omega) c2
+  obtain ⟨S, own, holds⟩ := step_of_growing F.hc ready free G
   have keep : ∀ {o : Nat} {bs : List Byte}, At m a.hb o bs → o + bs.length ≤ 5016 ∨ 5060 ≤ o →
       At m' a.hb o bs := fun ha hr => G.at_ ha fun k k1 k2 w => by
     rcases writes _ _ w with ⟨-, c⟩ | ⟨c, -⟩
@@ -151,7 +163,9 @@ theorem after_call (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
       show min (0 + σ.unused.size) σ.unused.size - 0 = _
       omega
     omega
-  refine ⟨?_, ⟨L', σ'.state, rfl, close, inside⟩, fun live => ⟨L', g', σ'.state, ?_, inside⟩⟩
+  refine ⟨⟨agree_of_growing free G, ⟨_, G.obj⟩, windowed Y a.hb off, L',
+      pl.name, post.made⟩, ?_,
+    ⟨L', σ'.state, rfl, close, inside⟩, fun live => ⟨L', g', σ'.state, ?_, inside⟩⟩
   · exact
       { nextOut := by
           have := del.next
@@ -276,12 +290,13 @@ theorem after_call (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
 
 /-- **The call of `BZ2_bzDecompress`**, from the invariant. -/
 theorem decompress_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
-    (R : Reached E a m0 m) :
+    (heap : ∀ db, InHeader a.hb db m → Mallocs E db m a.alloc) :
     let r := Stream.Decompress.step σ.state σ.unused (a.len.toNat - σ.out.size) σ.alloc
     let σ' := called a.len.toNat σ σ.unused σ.file
     ∃ m', (E.call "BZ2_bzDecompress" [.ptr (.mem a.hb ((5016 : Nat) : Int))]).run m =
         .ok (.int 32 (Bits.ofBitVec (BitVec.ofInt 32 r.1.status.code)), m') ∧
       StepEnds σ.state σ.unused (a.len.toNat - σ.out.size) σ.alloc r ∧
+      Objects E L σ.state.parser σ'.state.parser m m' ∧
       Rest L m0 a h0 s0 σ' m' ∧ CloseIn L a.hb a.f (a.mine' m0) (held h0 σ' .ok) m' ∧
       ((∀ status, σ'.state.stage ≠ .halted status) →
         ReadIn L a.hb a.f a.verbosity (a.mine' m0) (held h0 σ' .ok) m') := by
@@ -294,7 +309,7 @@ theorem decompress_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
   subst es
   have pl := r.close.place
   obtain ⟨off, n, u1, u2, u3, u4, u5, u6⟩ := r.unread
-  obtain ⟨t, pre⟩ := call_pre F I R r i u1 u2 u4 u5 u6
+  obtain ⟨t, pre⟩ := call_pre F I heap r i u1 u2 u4 u5 u6
   have args : [Val.ptr (.mem a.hb ((5016 : Nat) : Int))] =
       [.ptr (windowed Y a.hb off).sp] := by
     show _ = [Val.ptr (.mem Y.sb (Y.s : Int))]

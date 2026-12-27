@@ -40,21 +40,24 @@ theorem room_zero {len n : Nat} (h : n ≤ len) (h32 : len < 2 ^ 32) :
   omega
 
 /-- **One pass.** -/
-theorem pass_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Reached E a m0 m)
+theorem pass_run (F : Fixed E L m0 a h0 s0)
+    (heap : ∀ m1 db, Reached E a m0 m1 → InHeader a.hb db m1 → Mallocs E db m1 a.alloc)
+    (I : Inv L m0 a h0 s0 σ m) (R : ∀ m1, Refill E a.f a.hb m m1 → Reached E a m0 m1)
     (lt : σ.out.size < a.len.toNat) :
     (∃ σ' r m', (∀ fuel, readLoop a.len.toNat (fuel + 1) σ = σ') ∧
       Goes E 16 (head a) m (.bb171 r) m' ∧ Post L m0 a (answer h0 σ') r m') ∨
     ∃ σ' m', (∀ fuel, readLoop a.len.toNat (fuel + 1) σ = readLoop a.len.toNat fuel σ') ∧
-      Goes E 11 (head a) m (head a) m' ∧ Inv L m0 a h0 s0 σ' m' ∧ Reached E a m0 m' ∧
+      Goes E 11 (head a) m (head a) m' ∧ Inv L m0 a h0 s0 σ' m' ∧
+      (∀ m1, Refill E a.f a.hb m' m1 → Reached E a m0 m1) ∧
       σ'.out.size < a.len.toNat ∧ Left σ' < Left σ := by
   have len32 := a.len.isLt
-  rcases refill_run F I R (Bits.ofBitVec a.len) with ⟨σ1, m1, I1, o1, g1⟩ |
+  rcases refill_run F I (Bits.ofBitVec a.len) with ⟨σ1, m1, -, I1, o1, g1⟩ |
     ⟨u, F1, m1, err, rf, I1, R1, g1⟩
   · refine Or.inl ⟨_, _, _, fun fuel => o1 _ fuel, g1.mono (by omega), ?_⟩
     exact finish F I1.toRest I1.handle.close (fun _ => I1.handle) .ioError _
       (fun c => by rcases c with c | c <;> cases c) rfl
   -- the decompressor
-  obtain ⟨m2, c2, ends, R2, C2, L2⟩ := decompress_run F I1 R1
+  obtain ⟨m2, c2, ends, -, R2, C2, L2⟩ := decompress_run F I1 fun db => heap m1 db (R m1 R1)
   obtain ⟨r1, hf1, own1⟩ := I1.reg
   have eσ : called a.len.toNat { σ with file := F1, unused := u } u F1 =
     called a.len.toNat σ u F1 := rfl
@@ -149,14 +152,12 @@ theorem pass_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Rea
       header := fun h1 h2 => by
         obtain ⟨h3, h4, h5⟩ := ends.header h1 h2
         exact h5.trans (I1.header h3 h4) }
-  have R2' := R1.decompress c2
   obtain ⟨file2, open2⟩ := I2.file
   obtain ⟨v3, m3, c3, e3, file3, S3, O3⟩ := F.feof L F.hc.feof a.f F1
     m2 (StackRoom.of_same (by have := F.room; unfold StackRoom at this ⊢; omega) I2.step.stack)
     file2 open2
   have I3 : Inv L m0 a h0 s0 { called a.len.toNat σ u F1 with file := F1.atEof.2 } m3 :=
     I2.quiet F S3 O3 file3 (atEof_same _)
-  have R3 := R2'.myfeof c3
   obtain ⟨r3, hf3, own3⟩ := I3.reg
   obtain ⟨off, n, u1, u2, -, -, hav, -⟩ := I3.unread
   have ho := I3.availOut
@@ -231,7 +232,15 @@ theorem pass_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Rea
   · -- round again
     rw [ite_eq_right (by simpa using full)] at g4
     refine Or.inr ⟨_, _, fun fuel => (o fuel).trans (ite_eq_right full),
-      (((g1.trans g2).trans g3).trans g4).mono (by omega), I3, R3, ?_, ?_⟩
+      (((g1.trans g2).trans g3).trans g4).mono (by omega), I3, fun m4 R4 => .next (R m1 R1)
+        (.mk c2 c3 (fun r0 => ?_) ho fun z => ?_) R4, ?_, ?_⟩
+    · intro av
+      have z := BZ2_bzDecompress.at_enc32_inj' hav av
+      rw [← beq_iff_eq, uz] at z
+      rw [z, decide_eq_true (by omega), Bool.and_true, Bool.and_true, ← vz] at sh'
+      exact r0 (by simpa using sh')
+    · rw [← beq_iff_eq, oz, decide_eq_true_eq] at z
+      exact full z
     · show (called a.len.toNat σ u F1).out.size < _
       omega
     · have used : (called a.len.toNat σ u F1).unused.isEmpty = true := by
@@ -250,8 +259,11 @@ theorem pass_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Rea
 
 /-- **The loop**: within 11 blocks for each unit of the Oracle's fuel, and 16 for the pass that
 returns. -/
-theorem loop_run (F : Fixed E L m0 a h0 s0) : ∀ (fuel : Nat) (σ : ReadState) (m : Mem),
-    Left σ ≤ fuel → Inv L m0 a h0 s0 σ m → Reached E a m0 m → σ.out.size < a.len.toNat →
+theorem loop_run (F : Fixed E L m0 a h0 s0)
+    (heap : ∀ m1 db, Reached E a m0 m1 → InHeader a.hb db m1 → Mallocs E db m1 a.alloc) :
+    ∀ (fuel : Nat) (σ : ReadState) (m : Mem),
+    Left σ ≤ fuel → Inv L m0 a h0 s0 σ m →
+    (∀ m1, Refill E a.f a.hb m m1 → Reached E a m0 m1) → σ.out.size < a.len.toNat →
     ∃ r m', Goes E (11 * fuel + 16) (head a) m (.bb171 r) m' ∧
       Post L m0 a (answer h0 (readLoop a.len.toNat fuel σ)) r m' := by
   intro fuel
@@ -262,7 +274,7 @@ theorem loop_run (F : Fixed E L m0 a h0 s0) : ∀ (fuel : Nat) (σ : ReadState) 
     split at h <;> omega
   | succ fuel ih =>
     intro σ m h I R lt
-    rcases pass_run F I R lt with ⟨σ', r, m', o, g, P⟩ | ⟨σ', m1, o, g, I', R', lt', less⟩
+    rcases pass_run F heap I R lt with ⟨σ', r, m', o, g, P⟩ | ⟨σ', m1, o, g, I', R', lt', less⟩
     · exact ⟨r, m', g.mono (by omega), by rw [o]; exact P⟩
     · obtain ⟨r, m', g', P⟩ := ih σ' m1 (by omega) I' R' lt'
       exact ⟨r, m', (g.trans g').mono (by omega), by rw [o]; exact P⟩

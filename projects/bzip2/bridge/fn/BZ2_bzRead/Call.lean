@@ -105,7 +105,8 @@ abbrev windowed (Y : Layout) (hb off : Nat) : Layout :=
   renewLayout Y Y.pb hb (8 + off) 0 (encodePtr (.mem hb ((8 + off : Nat) : Int)))
 
 /-- **`BZ2_bzDecompress`'s precondition.** -/
-theorem call_pre (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Reached E a m0 m)
+theorem call_pre (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
+    (heap : ∀ db, InHeader a.hb db m → Mallocs E db m a.alloc)
     {Y : Layout} {g : BZ2_decompress.Ghost}
     (r : ReadAt L a.hb a.f a.verbosity Y g σ.state (held h0 σ .ok) m)
     (i : ∀ b k, Mine a.hb Y σ.state.parser b k → a.mine' m0 b k)
@@ -248,7 +249,7 @@ theorem call_pre (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Rea
     rw [pl.d, Nat.zero_add] at st8
     rw [pl.sb, pl.s, pl.d] at sl
     obtain ⟨c, c1, c2, c3⟩ := pcCode_header ix
-    have hp := loop.heap m Y.db R ⟨sl, c, c1, c2, c3 ▸ st8⟩
+    have hp := heap Y.db ⟨sl, c, c1, c2, c3 ▸ st8⟩
     refine header_call (L := windowed Y a.hb off) (p := ((theCall a σ _).begin σ.state).parser)
       ?_ pl.d pl.name pl.owns pl.heap
     show Mallocs E Y.db m σ.alloc

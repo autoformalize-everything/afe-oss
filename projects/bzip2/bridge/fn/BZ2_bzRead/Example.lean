@@ -1,7 +1,7 @@
 import fn.BZ2_bzRead.Spec
+import fn.BZ2_bzRead.HeaderHeap
 import fn.BZ2_bzRead.Stack
 import fn.BZ2_bzReadOpen.Example
-import fn.BZ2_bzBuffToBuffDecompress.DefaultMalloc
 import fn.BZ2_bzDecompress.Lifted
 import fn.BZ2_decompress.Lifted
 import fn.makeMaps_d.Lifted
@@ -17,8 +17,11 @@ import fn.myfeof.Lifted
 * `pre_first`: what `BZ2_bzReadOpen` leaves (`Post`, `fn/BZ2_bzReadOpen/Contract.lean`) is what
   the first `BZ2_bzRead` asks for. What is still assumed there is the caller's own part: the
   buffer, the tables, `Mallocs`, where the `bzFile` is, the size of the file, and a verbosity
-  below 2. `first_heap` supplies its allocation premise in the environment of the runs from
-  address space in the header memories, when the Oracle schedules no failure.
+  below 2.
+* `pre_first_ordinary`: the same with the bridge's own `malloc` (`Ordinary`, `HeaderHeap.lean`) and
+  nothing assumed of the block arrays' allocations. In place of `Mallocs` it asks that the memory
+  that `BZ2_bzReadOpen` leaves ends below `2 ^ 60`. `ordinary_env`: the environment of the runs
+  below is such a one, and so it is with any more fuel for the callees (`more`).
 * The `#guard`s run the lifted code on `stdin`, with the C library of
   `Bzip2/Bridge/Stdio/Model.lean` and the lifted code of every callee: `BZ2_bzReadOpen`, and then
   one call or two of `BZ2_bzRead`. The first call is compared with the Oracle's `readOpen` and
@@ -55,8 +58,8 @@ def first (m : Mem) (a : BZ2_bzReadOpen.Args) (h : Handle) (hb ob oo : Nat) (len
   alloc := al
   mine := fun b _ => m.size ≤ b
 
-/-- **`Pre` holds for the first call.** -/
-theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_bzReadOpen.Args}
+/-- **`Given` holds for the first call**: all of `Pre` but the allocator. -/
+theorem given_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_bzReadOpen.Args}
     {R : Reply Unit} {p : Ptr} (open_ : BZ2_bzReadOpen.Pre E L m a)
     (post : BZ2_bzReadOpen.Post E L m a R p m') {h : Handle} (e : R.handle = some h)
     (quiet : a.verbosity.toInt < 2) {ob oo : Nat} {len : BitVec 32} (pos : 0 < len.toNat)
@@ -70,12 +73,9 @@ theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_b
       fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!)
     (size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤
       80 * (BitVec.intMax 32).toNat)
-    -- `malloc` for the block arrays, in the memories in which the call can ask for them
-    (heap : ∀ hb, p = .mem hb 0 → ∀ m1 db, Reached E (first m a h hb ob oo len R.alloc) m' m1 →
-      InHeader hb db m1 → Mallocs E db m1 R.alloc)
     -- and the `bzFile` is where C allows
     (placed : ∀ hb, p = .mem hb 0 → Placed hb m') :
-    ∃ hb, p = .mem hb 0 ∧ Pre E L m' (first m a h hb ob oo len R.alloc) := by
+    ∃ hb, p = .mem hb 0 ∧ Given E L m' (first m a h hb ob oo len R.alloc) := by
   obtain ⟨hb, _, _, ep, r, _⟩ := post.handleIn h e
   have S := post.step
   have reg' := step_reg' S buf pos fun k k1 k2 => (apart k k1 k2).1
@@ -114,8 +114,55 @@ theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_b
           fun c => Nat.not_le.mpr lt c, (apart k k1 k2).2⟩
         crc := table crc_mem (crc hb)
         rnums := table rnums_mem (rnums hb)
-        size := size
-        heap := heap hb ep }
+        size := size }
+
+/-- **`Pre` holds for the first call.** -/
+theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_bzReadOpen.Args}
+    {R : Reply Unit} {p : Ptr} (open_ : BZ2_bzReadOpen.Pre E L m a)
+    (post : BZ2_bzReadOpen.Post E L m a R p m') {h : Handle} (e : R.handle = some h)
+    (quiet : a.verbosity.toInt < 2) {ob oo : Nat} {len : BitVec 32} (pos : 0 < len.toNat)
+    (buf : Reg m ob oo len.toNat) (apart : ∀ k, oo ≤ k → k < oo + len.toNat →
+      ¬ L.Own m ob k ∧ ¬ errBytes a.err ob k)
+    (crc : ∀ hb, Table m (first m a h hb ob oo len R.alloc) (E.glob "BZ2_crc32Table") 256
+      fun i => (Crc.table[i]!).toBitVec)
+    (rnums : ∀ hb, Table m (first m a h hb ob oo len R.alloc) (E.glob "BZ2_rNums") 512
+      fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!)
+    (size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤
+      80 * (BitVec.intMax 32).toNat)
+    (placed : ∀ hb, p = .mem hb 0 → Placed hb m')
+    -- `malloc` for the block arrays, in the memories in which the call can ask for them
+    (heap : ∀ hb, p = .mem hb 0 → ∀ m1 db, Reached E (first m a h hb ob oo len R.alloc) m' m1 →
+      InHeader hb db m1 → Mallocs E db m1 R.alloc) :
+    ∃ hb, p = .mem hb 0 ∧ Pre E L m' (first m a h hb ob oo len R.alloc) := by
+  obtain ⟨hb, ep, given⟩ :=
+    given_first hc open_ post e quiet pos buf apart crc rnums size placed
+  exact ⟨hb, ep, given, fun _ => heap hb ep⟩
+
+/-- **And with the bridge's own `malloc`**: nothing is assumed of the block arrays' allocations or
+of the memories of the loop. The address space is asked of the memory `m'` that `BZ2_bzReadOpen`
+leaves: its objects end below `2 ^ 60`. The Oracle's allocator lets no allocation fail. The
+callees are assumed as `BZ2_bzRead_refines` assumes them. -/
+theorem pre_first_ordinary {E : Env} (o : Ordinary E) (hc : Callees E Model.lib)
+    (feof : myfeof.Spec E (E.call "myfeof"))
+    (dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress")) {m m' : Mem}
+    {a : BZ2_bzReadOpen.Args} {R : Reply Unit} {p : Ptr} (room : StackRoom E m' 16)
+    (open_ : BZ2_bzReadOpen.Pre E Model.lib m a)
+    (post : BZ2_bzReadOpen.Post E Model.lib m a R p m') {h : Handle} (e : R.handle = some h)
+    (quiet : a.verbosity.toInt < 2) {ob oo : Nat} {len : BitVec 32} (pos : 0 < len.toNat)
+    (buf : Reg m ob oo len.toNat) (apart : ∀ k, oo ≤ k → k < oo + len.toNat →
+      ¬ Model.lib.Own m ob k ∧ ¬ errBytes a.err ob k)
+    (crc : ∀ hb, Table m (first m a h hb ob oo len R.alloc) (E.glob "BZ2_crc32Table") 256
+      fun i => (Crc.table[i]!).toBitVec)
+    (rnums : ∀ hb, Table m (first m a h hb ob oo len R.alloc) (E.glob "BZ2_rNums") 512
+      fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!)
+    (size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤
+      80 * (BitVec.intMax 32).toNat)
+    (placed : ∀ hb, p = .mem hb 0 → Placed hb m') (nf : R.alloc.failIn = none)
+    (top : Mem.top E.addrBase m' m'.size ≤ 2 ^ 60) :
+    ∃ hb, p = .mem hb 0 ∧ Pre E Model.lib m' (first m a h hb ob oo len R.alloc) := by
+  obtain ⟨hb, ep, given⟩ :=
+    given_first hc open_ post e quiet pos buf apart crc rnums size placed
+  exact ⟨hb, ep, pre_of_top o hc feof dec room given nf top⟩
 
 /-! ## The environment of the runs -/
 
@@ -132,59 +179,47 @@ def libc (room : Nat) (fail : Bool) : Env :=
     else Model.env.call }
 
 /-- With the functions that call none but the C library's. -/
-def leaves (E : Env) : Env :=
+def leaves (E : Env) (more : Nat) : Env :=
   { E with call := fun
-      | "bz_config_ok", args => Fn.bz_config_ok.entry E 1 args
-      | "default_bzalloc", args => Fn.default_bzalloc.entry E 1 args
-      | "makeMaps_d", args => Fn.makeMaps_d.entry E 2000 args
-      | "BZ2_hbCreateDecodeTables", args => Fn.BZ2_hbCreateDecodeTables.entry E 20000 args
-      | "BZ2_indexIntoF", args => Fn.BZ2_indexIntoF.entry E 100 args
-      | "myfeof", args => Fn.myfeof.entry E 10 args
+      | "bz_config_ok", args => Fn.bz_config_ok.entry E (more + 1) args
+      | "default_bzalloc", args => Fn.default_bzalloc.entry E (more + 1) args
+      | "makeMaps_d", args => Fn.makeMaps_d.entry E (more + 2000) args
+      | "BZ2_hbCreateDecodeTables", args =>
+        Fn.BZ2_hbCreateDecodeTables.entry E (more + 20000) args
+      | "BZ2_indexIntoF", args => Fn.BZ2_indexIntoF.entry E (more + 100) args
+      | "myfeof", args => Fn.myfeof.entry E (more + 10) args
       | f, args => E.call f args }
 
 /-- With the functions that call those. -/
-def middle (E : Env) : Env :=
+def middle (E : Env) (more : Nat) : Env :=
   { E with call := fun
-      | "BZ2_bzDecompressInit", args => Fn.BZ2_bzDecompressInit.entry E 11 args
-      | "BZ2_decompress", args => Fn.BZ2_decompress.entry E 100000 args
-      | "unRLE_obuf_to_output_FAST", args => Fn.unRLE_obuf_to_output_FAST.entry E 1000 args
-      | "unRLE_obuf_to_output_SMALL", args => Fn.unRLE_obuf_to_output_SMALL.entry E 1000 args
+      | "BZ2_bzDecompressInit", args => Fn.BZ2_bzDecompressInit.entry E (more + 11) args
+      | "BZ2_decompress", args => Fn.BZ2_decompress.entry E (more + 100000) args
+      | "unRLE_obuf_to_output_FAST", args =>
+        Fn.unRLE_obuf_to_output_FAST.entry E (more + 1000) args
+      | "unRLE_obuf_to_output_SMALL", args =>
+        Fn.unRLE_obuf_to_output_SMALL.entry E (more + 1000) args
       | f, args => E.call f args }
 
-/-- And with `BZ2_bzDecompress`: the environment that the function runs in. -/
-def env (room : Nat) (fail : Bool := false) : Env :=
-  let E := middle (leaves (libc room fail))
+/-- And with `BZ2_bzDecompress`: the environment that the function runs in. `more` is fuel for the
+callees beyond what the runs need; their `Spec`s ask for much more than that. -/
+def env (room : Nat) (fail : Bool := false) (more : Nat := 0) : Env :=
+  let E := middle (leaves (libc room fail) more) more
   { E with call := fun
-      | "BZ2_bzDecompress", args => Fn.BZ2_bzDecompress.entry E 100 args
+      | "BZ2_bzDecompress", args => Fn.BZ2_bzDecompress.entry E (more + 100) args
       | f, args => E.call f args }
 
-/-- **The bridge's own allocator supplies the block arrays.** The bound is on the memory
-before the parser call. `heap_default` proves there is still room after the parser pushes
-`pos` and, in small mode, after it allocates the first array. -/
-theorem mallocs_default {room db : Nat} {m : Mem} {al : Bzip2.Oracle.Stream.Alloc}
-    (nf : al.failIn = none) (space : Mem.top 4096 m m.size ≤ 2 ^ 61) :
-    Mallocs (env room) db m al := by
-  apply Mallocs.of_heap _ nf
-  refine BZ2_bzBuffToBuffDecompress.heap_default (place := Placement.fresh 4096)
-    (other := fun f _ => ub s!"{f}: not in this C library") (.inl rfl) ?_ rfl
-    (show 4096 < 2 ^ 61 by decide) ?_
-  · rintro f args (rfl | rfl)
+/-- **The environment of the runs is an ordinary one**, with any fuel for the callees. -/
+theorem ordinary_env (room more : Nat) : Ordinary (env room false more) where
+  heap := by
+    refine ⟨Placement.fresh 4096, fun f _ => ub s!"{f}: not in this C library", .inl rfl, ?_⟩
+    rintro f args (rfl | rfl)
     · rcases args with _ | ⟨a, _ | ⟨b, t⟩⟩ <;> rfl
     · rfl
-  · intro b o hb
-    exact lt_of_lt_of_le (Mem.past_gt _ _) ((Mem.past_le_top (base := 4096) hb).trans
-      ((Mem.top_mono 4096 m (Mem.mem_lt_size hb)).trans space))
-
-/-- The `heap` argument of `pre_first` for the ordinary read handle, using only a bound on
-the address space at calls in the header. No assumption about any call to `malloc` remains. -/
-theorem first_heap {room : Nat} {m m' : Mem} {a : BZ2_bzReadOpen.Args} {h : Handle}
-    {p : Ptr} {ob oo : Nat} {len : BitVec 32} {al : Bzip2.Oracle.Stream.Alloc}
-    (nf : al.failIn = none)
-    (space : ∀ hb, p = .mem hb 0 → ∀ m1 db, Reached (env room) (first m a h hb ob oo len al) m' m1 →
-      InHeader hb db m1 → Mem.top 4096 m1 m1.size ≤ 2 ^ 61) :
-    ∀ hb, p = .mem hb 0 → ∀ m1 db, Reached (env room) (first m a h hb ob oo len al) m' m1 →
-      InHeader hb db m1 → Mallocs (env room) db m1 al :=
-  fun hb hp m1 db r hd => mallocs_default nf (space hb hp m1 db r hd)
+  stack := rfl
+  addrBase := show 4096 < 2 ^ 60 by decide
+  stdio := ⟨fun _ => rfl, fun _ => rfl, libc room false, more + 10, fun _ => rfl, fun _ => rfl,
+    fun _ => rfl⟩
 
 /-! ## The runs -/
 
@@ -242,25 +277,9 @@ def hi : File :=
   { data := ⟨#[66, 90, 104, 49, 49, 65, 89, 38, 83, 89, 154, 137, 180, 34, 0, 0, 0, 1, 0, 0, 96,
       32, 0, 33, 0, 130, 177, 119, 36, 83, 133, 9, 9, 168, 155, 66, 32]⟩ }
 
-/-- Check the address bound of `mallocs_default` just before the first call of the
-decompressor (the jump to `bb103`, bzlib.c:1202), including the effects of the refill. -/
-def headerSpace (F : File) : Bool :=
-  let run : Except Stop Bool := do
-    let (p, m) ← opened F
-    let probe : Label → M (Step Label Bool) := fun l => do
-      match l with
-      | .bb103 .. =>
-        let m ← get
-        pure (.ret (decide (Mem.top 4096 m m.size ≤ 2 ^ 61)))
-      | _ =>
-        match ← step (env 16) l with
-        | .jump l' => pure (.jump l')
-        | .ret _ => pure (.ret false)
-    let (ok, _) ← (Step.run probe 20 (.bb (.mem eb 0) p (.mem (eb + 1) 0) 4)).run m
-    pure ok
-  run.toOption.getD false
-
-#guard headerSpace hi && headerSpace empty
+-- The bound of `pre_first_ordinary` on the memory that `BZ2_bzReadOpen` leaves.
+#guard [hi, empty].all fun F =>
+  (opened F).toOption.any fun (_, m) => decide (Mem.top 4096 m m.size ≤ 2 ^ 60)
 
 /-- `hi` with one bit of the block's CRC (byte 10 on) changed. -/
 def badCrc : File := { data := hi.data.set! 10 155 }

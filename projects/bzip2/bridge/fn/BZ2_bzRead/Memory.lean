@@ -28,17 +28,21 @@ open Bzip2.Proofs.StreamInvariance.Resume (ParserOk)
 
 /-! ## Steps -/
 
+/-- A change outside the C library's bytes leaves these as they are. -/
+theorem agree_of_growing {L : Lib} {W : Region} {m m' : Mem}
+    (apart : ∀ b k, b < m.size → W b k → ¬ L.Own m b k) (G : GrowingFrame W m m') :
+    AgreeOn (L.Own m) m m' := by
+  refine ⟨G.same.1, fun b i o hb ho => ?_⟩
+  obtain ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := G.obj b o hb
+  exact ⟨o', h2, ⟨s2, k2, l2, w2, a2⟩, e2 i fun w => apart b i (Stdio.lt_size hb) w ho⟩
+
 /-- A change outside the C library's bytes is a step, and the library's streams hold what they
 held. -/
 theorem step_of_growing {E : Env} {L : Lib} (hc : Callees E L) {W : Region} {m m' : Mem}
     (ready : L.Ready m) (apart : ∀ b k, b < m.size → W b k → ¬ L.Own m b k)
     (G : GrowingFrame W m m') :
     L.Step W m m' ∧ L.Own m' = L.Own m ∧ ∀ d f F, L.Holds d f F m → L.Holds d f F m' := by
-  have agree : AgreeOn (L.Own m) m m' := by
-    refine ⟨G.same.1, fun b i o hb ho => ?_⟩
-    obtain ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := G.obj b o hb
-    exact ⟨o', h2, ⟨s2, k2, l2, w2, a2⟩, e2 i fun w => apart b i (Stdio.lt_size hb) w ho⟩
-  obtain ⟨r, own, holds, std⟩ := hc.frame ready agree
+  obtain ⟨r, own, holds, std⟩ := hc.frame ready (agree_of_growing apart G)
   refine ⟨⟨r, G.same.1, fun b i o hb _ => ?_, fun b i ho => Or.inl (own ▸ ho), G.same, std⟩, own,
     holds⟩
   obtain ⟨o', h2, l2, w2, k2, s2, a2, e2⟩ := G.obj b o hb

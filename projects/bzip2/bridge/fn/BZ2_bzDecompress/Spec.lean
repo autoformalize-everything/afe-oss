@@ -30,7 +30,8 @@ says what `E.call "BZ2_bzDecompress"` must do, with 16 bytes of stack room:
   * the objects that the call made, in every case (`CallPost.made`, `Made` in `PassEnv.lean`): one
     that is still live is a block array of the next state, which `BZ2_bzDecompressEnd` frees, or
     something that the allocator made beside the blocks it returned. A call after the level byte
-    leaves no new one;
+    leaves no new one. If the next state has no block array, `Made` also says where the dead objects
+    are (`Made.header`);
   * that nothing else changed, the stream's `bzalloc`, `bzfree` and `opaque` among it.
 
 **After an error** (`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, `BZ_MEM_ERROR`, when the Oracle's next

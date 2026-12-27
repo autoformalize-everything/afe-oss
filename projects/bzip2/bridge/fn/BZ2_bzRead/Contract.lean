@@ -12,7 +12,8 @@ import fn.BZ2_bzDecompress.Spec
 The function calls `malloc` only through `BZ2_bzDecompress`, for the block arrays, when that reads
 the last byte of the stream's header (`decompress.c:211-220`). `Mallocs E db m a` is the contract of
 those calls, with failures: each succeeds or fails as the Oracle's allocator `a` says. `Pre.heap`
-asks for it only in the memories `Reached` in which the header is still being read (`InHeader`).
+asks for it only in the memories `Reached`, those in which this call calls `BZ2_bzDecompress`, and
+of them only where the header is still being read (`InHeader`).
 `Mallocs.of_heap` gives it from `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, when
 no allocation is to fail. The stack and heap addresses in `Later` are the ones chosen by
 `alloca` and successful calls to `malloc` in this environment.
@@ -96,22 +97,46 @@ def refilled (hb : Nat) (m : Mem) (n : BitVec 32) : Mem :=
   putBytes (putBytes (putBytes m hb 5008 (encode 32 n)) hb 5024 (encode 32 n))
     hb 5016 (encodePtr (.mem hb ((8 : Nat) : Int)))
 
-/-- **The memories that a call can reach in its loop** (`bzlib.c:1187-1217`), from the caller's
-`m`: `begun`, and what the calls of the loop, on this call's own pointers, and its stores make of
-one. -/
+/-- **One pass, from the loop's head `m` to the call of `BZ2_bzDecompress`** (`bzlib.c:1189-1200`):
+`ferror` answers 0; then there is input left (`avail_in` is not 0), or `myfeof` says that the file
+is at its end, or `fread` reads `n` bytes into `buf` and `ferror` answers 0 again. -/
+inductive Refill (E : Env) (f : Ptr) (hb : Nat) (m : Mem) : Mem → Prop
+  | input {m1 : Mem} {u : BitVec 32} :
+      (callExt E "ferror" [.ptr f]).run m = .ok (.int 32 (Bits.ofBitVec 0), m1) →
+      At m1 hb 5024 (encode 32 u) → u ≠ 0 → Refill E f hb m m1
+  | atEnd {m1 m2 : Mem} {r : BitVec 8} :
+      (callExt E "ferror" [.ptr f]).run m = .ok (.int 32 (Bits.ofBitVec 0), m1) →
+      At m1 hb 5024 (encode 32 (0 : BitVec 32)) →
+      (E.call "myfeof" [.ptr f]).run m1 = .ok (.int 8 (Bits.ofBitVec r), m2) → r ≠ 0 →
+      Refill E f hb m m2
+  | read {m1 m2 m3 m4 : Mem} {n : Nat} :
+      (callExt E "ferror" [.ptr f]).run m = .ok (.int 32 (Bits.ofBitVec 0), m1) →
+      At m1 hb 5024 (encode 32 (0 : BitVec 32)) →
+      (E.call "myfeof" [.ptr f]).run m1 = .ok (.int 8 (Bits.ofBitVec 0), m2) →
+      (callExt E "fread" [.ptr (.mem hb ((8 : Nat) : Int)), .int 64 (1 : BitVec 64),
+        .int 64 (5000 : BitVec 64), .ptr f]).run m2 =
+          .ok (.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n)), m3) → n ≤ maxUnused →
+      (callExt E "ferror" [.ptr f]).run m3 = .ok (.int 32 (Bits.ofBitVec 0), m4) →
+      Refill E f hb m (refilled hb m4 (BitVec.ofNat 32 n))
+
+/-- **From one call of `BZ2_bzDecompress`, in `m`, to the next head of the loop**
+(`bzlib.c:1202-1215`): it returns `BZ_OK`, `myfeof` is asked, the input has not ended too soon, and
+there is room left in the output. -/
+inductive Again (E : Env) (f : Ptr) (hb : Nat) (m : Mem) : Mem → Prop
+  | mk {m1 m2 : Mem} {r : BitVec 8} {v : BitVec 32} :
+      (E.call "BZ2_bzDecompress" [.ptr (.mem hb ((5016 : Nat) : Int))]).run m =
+        .ok (.int 32 (Bits.ofBitVec 0), m1) →
+      (E.call "myfeof" [.ptr f]).run m1 = .ok (.int 8 (Bits.ofBitVec r), m2) →
+      (r ≠ 0 → ¬ At m2 hb 5024 (encode 32 (0 : BitVec 32))) →
+      At m2 hb 5048 (encode 32 v) → v ≠ 0 → Again E f hb m m2
+
+/-- **The memories in which this call calls `BZ2_bzDecompress`** (`bzlib.c:1202`), from the
+caller's `m`: in the first pass, and in each later one. The callees are functions of their arguments
+and the memory, so these are the memories of one run, in its order. -/
 inductive Reached (E : Env) (a : Args) (m : Mem) : Mem → Prop
-  | begun : Reached E a m (begun a m)
-  | ferror {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
-      (callExt E "ferror" [.ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
-  | myfeof {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
-      (E.call "myfeof" [.ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
-  | fread {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
-      (callExt E "fread" [.ptr (.mem a.hb ((8 : Nat) : Int)), .int 64 (1 : BitVec 64),
-        .int 64 (5000 : BitVec 64), .ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
-  | refilled {m1 : Mem} (n : BitVec 32) : Reached E a m m1 → Reached E a m (refilled a.hb m1 n)
-  | decompress {m1 m2 : Mem} : Reached E a m m1 →
-      (E.call "BZ2_bzDecompress" [.ptr (.mem a.hb ((5016 : Nat) : Int))]).run m1 =
-        .ok (.int 32 (Bits.ofBitVec 0), m2) → Reached E a m m2
+  | first {m1 : Mem} : Refill E a.f a.hb (begun a m) m1 → Reached E a m m1
+  | next {m1 m2 m3 : Mem} : Reached E a m m1 → Again E a.f a.hb m1 m2 →
+      Refill E a.f a.hb m2 m3 → Reached E a m m3
 
 /-! ## The allocations -/
 
@@ -180,8 +205,6 @@ structure PreRead (E : Env) (L : Lib) (m : Mem) (a : Args) (h : Handle) : Prop w
   /-- `s->currBlockNo` is an `int` that is counted up for each block (`decompress.c:237`), and a
   block has at least 80 bits: with a file of more than 21 GB the count could pass its range. -/
   size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤ 80 * (BitVec.intMax 32).toNat
-  /-- `malloc` in the memories in which the call can ask for it. -/
-  heap : ∀ m1 db, Reached E a m m1 → InHeader a.hb db m1 → Mallocs E db m1 a.alloc
 
 /-- What a call needs of a handle that was opened for writing, which it refuses
 (`bzlib.c:1178-1179`): the `bzFile`, with `writing` set, on an open stream. -/
@@ -197,8 +220,8 @@ structure WriteAt (L : Lib) (a : Args) (h : Handle) (m : Mem) : Prop where
 def Placed (hb : Nat) (m : Mem) : Prop :=
   ∃ x ad, m[hb]? = some x ∧ x.addr = some ad ∧ 0 < ad ∧ ad + x.bytes.size < 2 ^ 64
 
-/-- **What a call assumes.** -/
-structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
+/-- What a call assumes of its arguments and of the caller's memory: all but the allocator. -/
+structure Given (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
   /-- The C library is between two calls. -/
   ready : L.Ready m
   /-- `bzerror`, if not null, points to an `int` of the caller's. -/
@@ -216,6 +239,14 @@ structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
   write : ∀ h w, a.handle = some h → h.strm = .compress w → WriteAt L a h m
   /-- The rest is asked only if the call comes to the loop. -/
   loop : ∀ h s, a.Reads h s → PreRead E L m a h
+
+/-- **What a call assumes.** -/
+structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop extends Given E L m a where
+  /-- `malloc` in the memories in which the call can ask for it: those in which it calls
+  `BZ2_bzDecompress` while the stream's header is being read. `heap_of_top` (`HeaderHeap.lean`)
+  proves it for the bridge's own `malloc`. -/
+  heap : (∃ h s, a.Reads h s) → ∀ m1 db, Reached E a m m1 → InHeader a.hb db m1 →
+    Mallocs E db m1 a.alloc
 
 /-! ## The postcondition -/
 

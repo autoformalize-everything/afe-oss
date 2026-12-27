@@ -16,7 +16,7 @@ open Bzip2.Oracle.Stdio (File Code Handle ReadState maxUnused refill readLoop)
 open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Bytes Frame GrowingFrame frame_put at_put enc32_length
   encodePtr_length)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
-open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState at_enc32_inj')
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr errBytes setErr Unread)
 
 section
@@ -67,18 +67,69 @@ theorem refilled_frame {hb : Nat} (r : Reg m hb 0 5104) (v : BitVec 32) :
   · exact w2.put (Or.inr (Or.inr (by rw [encodePtr_length])))
   · exact at_put (r2.sub (o' := 5016) (n' := 8) (by omega) (by omega)) (by rw [encodePtr_length])
 
+/-! ## `Refill` is one run -/
+
+theorem int_inj {n : Nat} {u v : BitVec n} {m1 m2 : Mem}
+    (h : (Except.ok (Val.int n (Bits.ofBitVec u), m1) : Except Stop (Val × Mem)) =
+      .ok (.int n (Bits.ofBitVec v), m2)) : u = v ∧ m1 = m2 := by
+  simp only [Except.ok.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and] at h
+  exact ⟨Bits.ofBitVec_inj.mp h.1, h.2⟩
+
+/-- The way to the next call of `BZ2_bzDecompress` leaves one memory. -/
+theorem Refill.unique {f : Ptr} {hb : Nat} {m1 m2 : Mem} (h : Refill E f hb m m1)
+    (k : Refill E f hb m m2) : m1 = m2 := by
+  cases h with
+  | input a b c =>
+    cases k with
+    | input a' b' c' => exact (int_inj (a.symm.trans a')).2
+    | atEnd a' b' _ _ =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (at_enc32_inj' b b') c
+    | read a' b' _ _ _ _ =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (at_enc32_inj' b b') c
+  | atEnd a b c d =>
+    cases k with
+    | input a' b' c' =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (at_enc32_inj' b' b) c'
+    | atEnd a' b' c' d' =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact (int_inj (c.symm.trans c')).2
+    | read a' b' c' _ _ _ =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (int_inj (c.symm.trans c')).1 d
+  | read a b c d e g =>
+    cases k with
+    | input a' b' c' =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (at_enc32_inj' b' b) c'
+    | atEnd a' b' c' d' =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      exact absurd (int_inj (c'.symm.trans c)).1 d'
+    | read a' b' c' d' e' g' =>
+      obtain rfl := (int_inj (a.symm.trans a')).2
+      obtain rfl := (int_inj (c.symm.trans c')).2
+      obtain ⟨n, rfl⟩ := int_inj (d.symm.trans d')
+      obtain rfl := (int_inj (g.symm.trans g')).2
+      have n' := congrArg BitVec.toNat n
+      have m5 : maxUnused = 5000 := rfl
+      rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+        Nat.mod_eq_of_lt (by omega)] at n'
+      rw [n']
+
 /-- `BZ_SETERR(BZ_IO_ERROR); return 0`. -/
 abbrev ioBits : BitVec 32 := BitVec.ofInt 32 (-6)
 
 /-- **The first half of a pass.** -/
 theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
-    (R : Reached E a m0 m) (len : Bits 32) :
-    (∃ σ' m', Inv L m0 a h0 s0 σ' m' ∧
+    (len : Bits 32) :
+    (∃ σ' m', (∀ m2, ¬ Refill E a.f a.hb m m2) ∧ Inv L m0 a h0 s0 σ' m' ∧
       (∀ n fuel, readLoop n (fuel + 1) σ = { σ' with code := .ioError }) ∧
       Goes E 9 (.bb51 (errPtr a.err) len (.mem a.hb 0)) m (.bb171 (Bits.ofBitVec (0 : BitVec 32)))
         (setBoth m' a.err a.hb ioBits)) ∨
     ∃ u F' m', σ.file.ferror = false ∧ refill σ.unused σ.file = (some u, F') ∧
-      Inv L m0 a h0 s0 { σ with file := F', unused := u } m' ∧ Reached E a m0 m' ∧
+      Inv L m0 a h0 s0 { σ with file := F', unused := u } m' ∧ Refill E a.f a.hb m m' ∧
       Goes E 5 (.bb51 (errPtr a.err) len (.mem a.hb 0)) m
         (.bb103 (errPtr a.err) len (.mem a.hb 0)) m' := by
   obtain ⟨r0, hf0, own0⟩ := I.reg
@@ -86,11 +137,15 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
   -- `ferror`
   obtain ⟨v1, m1, c1, iff1, file1, S1, O1⟩ := F.hc.ferror .read a.f σ.file m file0 open0
   have I1 : Inv L m0 a h0 s0 σ m1 := I.quiet F S1 O1 file1 ⟨rfl, rfl, rfl⟩
-  have R1 := R.ferror c1
   obtain ⟨r1, hf1, own1⟩ := I1.reg
   have g1 := goes_ferror r0 hf0 (errPtr a.err) len c1
   by_cases err : σ.file.ferror = true
-  · refine Or.inl ⟨σ, m1, I1, fun n fuel => readLoop_error err, ?_⟩
+  · refine Or.inl ⟨σ, m1, fun m2 R => ?_, I1, fun n fuel => readLoop_error err, ?_⟩
+    · have no : ∀ {m3}, (callExt E "ferror" [.ptr a.f]).run m =
+          .ok (.int 32 (Bits.ofBitVec 0), m3) → False := fun c =>
+        iff1.mpr err (int_inj (c1.symm.trans c)).1
+      cases R with
+      | input c | atEnd c | read c => exact no c
     rw [ite_eq_left (by simpa using iff1.mpr err)] at g1
     exact (g1.trans (goes_exit (err_step F.pre I1.step) r1 ioBits
       (t := .bb58 (errPtr a.err) (.mem a.hb 0)) (l1 := .bb59 (.mem a.hb 0))
@@ -100,15 +155,20 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     by_contra c
     exact err (iff1.mp c)
   rw [ite_eq_right (by simp [v10])] at g1
+  subst v10
   -- `avail_in`
   obtain ⟨off, n, u1, u2, -, -, hav, -⟩ := I1.unread
   have m5 : maxUnused = 5000 := rfl
   have g2 := goes_avail (E := E) r1 _ hav (errPtr a.err) len
   by_cases em : σ.unused.isEmpty = true
   swap
-  · refine Or.inr ⟨σ.unused, σ.file, m1, err', ?_, I1, R1, ?_⟩
+  · refine Or.inr ⟨σ.unused, σ.file, m1, err', ?_, I1, .input c1 hav fun z => ?_, ?_⟩
     · unfold refill
       rw [ite_eq_left (by simp [em])]
+    · rw [isEmpty_iff] at em
+      have := congrArg BitVec.toNat z
+      simp only [BitVec.toNat_ofNat, BitVec.ofNat_eq_ofNat, Nat.zero_mod] at this
+      omega
     · rw [ite_eq_right] at g2
       · exact (g1.trans g2).mono (by omega)
       · rw [isEmpty_iff] at em
@@ -117,25 +177,28 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
         omega
   have e0 : σ.unused.size = 0 := (isEmpty_iff _).mp em
   rw [e0, ite_eq_left (by decide)] at g2
+  rw [e0] at hav
   -- `myfeof`
   obtain ⟨v2, m2, c2, e2, file2, S2, O2⟩ := F.feof L F.hc.feof a.f σ.file
     m1 (StackRoom.of_same (by have := F.room; unfold StackRoom at this ⊢; omega) I1.step.stack)
     file1 open0
   have I2 : Inv L m0 a h0 s0 { σ with file := σ.file.atEof.2 } m2 :=
     I1.quiet F S2 O2 file2 (atEof_same _)
-  have R2 := R1.myfeof c2
   have g3 := goes_feof r1 hf1 (errPtr a.err) len c2
   by_cases more : σ.file.pos < σ.file.readLimit
   swap
-  · refine Or.inr ⟨σ.unused, σ.file.atEof.2, m2, err', ?_, I2, R2, ?_⟩
+  · refine Or.inr ⟨σ.unused, σ.file.atEof.2, m2, err', ?_, I2, .atEnd c1 hav c2 ?_, ?_⟩
     · unfold refill
       rw [ite_eq_right (by simp [em]), atEof_end more]
       rfl
+    · rw [e2, atEof_end more, ite_eq_left rfl]
+      decide
     · rw [e2, atEof_end more, ite_eq_left rfl, ite_eq_left (by decide)] at g3
       exact ((g1.trans g2).trans g3).mono (by omega)
   rw [atEof_more more] at e2 file2 I2
   replace e2 : v2 = 0 := e2
   rw [e2, ite_eq_right (by decide)] at g3
+  rw [e2] at c2
   replace I2 : Inv L m0 a h0 s0 σ m2 := I2
   obtain ⟨r2, hf2, own2⟩ := I2.reg
   -- `fread`
@@ -162,12 +225,10 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
   have I3 : Inv L m0 a h0 s0 { σ with file := F3 } m3 :=
     I2.lib F S3 in3 O3 file3 (fc.trans open0) fd fpos
       (unread_none I2.unread S3 own2 (fun k k1 _ w => by have := w.2.2; omega) e0) (by omega)
-  have R3 := R2.fread c3
   obtain ⟨r3, hf3, own3⟩ := I3.reg
   -- `ferror` again
   obtain ⟨v4, m4, c4, iff4, file4, S4, O4⟩ := F.hc.ferror .read a.f F3 m3 file3 (fc.trans open0)
   have I4 : Inv L m0 a h0 s0 { σ with file := F3 } m4 := I3.quiet F S4 O4 file4 ⟨rfl, rfl, rfl⟩
-  have R4 := R3.ferror c4
   obtain ⟨r4, hf4, own4⟩ := I4.reg
   have g4 := goes_fread r2 hf2 r3 hf3 (errPtr a.err) len c3 c4
   have rf : refill σ.unused σ.file = (if F3.ferror then none else some got, F3) := by
@@ -176,7 +237,19 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     dsimp only
     rw [ite_eq_right Bool.false_ne_true, eq]
   by_cases err4 : F3.ferror = true
-  · refine Or.inl ⟨{ σ with file := F3 }, m4, I4, fun n fuel => ?_, ?_⟩
+  · refine Or.inl ⟨{ σ with file := F3 }, m4, fun m5 R => ?_, I4, fun n fuel => ?_, ?_⟩
+    · cases R with
+      | input a' b' c' =>
+        obtain rfl := (int_inj (c1.symm.trans a')).2
+        exact c' (at_enc32_inj' b' hav)
+      | atEnd a' b' c' d' =>
+        obtain rfl := (int_inj (c1.symm.trans a')).2
+        exact d' (int_inj (c'.symm.trans c2)).1
+      | read a' b' c' d' e' g' =>
+        obtain rfl := (int_inj (c1.symm.trans a')).2
+        obtain rfl := (int_inj (c2.symm.trans c')).2
+        obtain rfl := (int_inj (c3.symm.trans d')).2
+        exact iff4.mpr err4 (int_inj (c4.symm.trans g')).1
     · rw [err4, ite_eq_left rfl] at rf
       exact readLoop_unread err' rf
     · rw [ite_eq_left (by simpa using iff4.mpr err4)] at g4
@@ -188,6 +261,7 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     by_contra c
     exact err4 (iff4.mp c)
   rw [ite_eq_right (by simp [v40])] at g4
+  subst v40
   rw [err4', ite_eq_right Bool.false_ne_true] at rf
   -- the stores
   obtain ⟨Fr, w1, w2, w3⟩ := refilled_frame r4 (BitVec.ofNat 32 got.size)
@@ -195,7 +269,7 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
     (by rintro b k - ⟨rfl, -⟩; exact own4 k) Fr.growing
   have g5 := goes_refilled (E := E) r4 (errPtr a.err) len (BitVec.ofNat 32 got.size)
   refine Or.inr ⟨got, F3, refilled a.hb m4 (BitVec.ofNat 32 got.size), err', rf, ?_,
-    R4.refilled _, (((g1.trans g2).trans g3).trans (g4.trans g5)).mono (by omega)⟩
+    .read c1 hav c2 c3 szle c4, (((g1.trans g2).trans g3).trans (g4.trans g5)).mono (by omega)⟩
   refine I2.lib F ((S3.trans S4).trans S5) ?_ ((O3.trans O4).trans fun d g G _ h =>
     holds5 d g G h) (holds5 _ _ _ file4) (fc.trans open0) fd fpos ?_ (by omega)
   · rintro b k ((w | w) | ⟨rfl, w⟩)

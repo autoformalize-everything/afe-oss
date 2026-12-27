@@ -47,7 +47,7 @@ theorem step_old {m' : Mem} (S : L.Step (a.changed m0) m0 m') : L.Step a.writes 
         omega⟩ }
 
 /-- `BZ_SETERR` is a step, and the streams hold what they held. -/
-theorem setBoth_step (hc : Callees E L) (pre : Pre E L m0 a) {W : Region} (S : L.Step W m0 m)
+theorem setBoth_step (hc : Callees E L) (pre : Given E L m0 a) {W : Region} (S : L.Step W m0 m)
     (own : ∀ k, ¬ L.Own m a.hb k) (v : BitVec 32) :
     L.Step (fun b k => errBytes a.err b k ∨ Bytes a.hb 5096 4 b k) m (setBoth m a.err a.hb v) ∧
       ∀ d f F, L.Holds d f F m → L.Holds d f F (setBoth m a.err a.hb v) := by

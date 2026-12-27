@@ -119,7 +119,8 @@ theorem readLoop_short (h : s.file.ferror = false) (r : refill s.unused s.file =
   rcases r with ⟨⟨status, consumed, produced, allocs⟩, s', a'⟩
   dsimp only at e c ⊢
   simp only [e, show (Stream.Status.ok != Stream.Status.ok) = false from rfl, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte, c, show (Stream.Status.ok == Stream.Status.ok) = true from rfl]
+    Bool.false_eq_true, ↓reduceIte, c,
+    show (Stream.Status.ok == Stream.Status.ok) = true from rfl]
 
 /-- `BZ_OK`, and the output is full (`bzlib.c:1214-1215`), or round again. -/
 theorem readLoop_ok (h : s.file.ferror = false) (r : refill s.unused s.file = (some u, F))
@@ -136,7 +137,8 @@ theorem readLoop_ok (h : s.file.ferror = false) (r : refill s.unused s.file = (s
   rcases r with ⟨⟨status, consumed, produced, allocs⟩, s', a'⟩
   dsimp only at e c ⊢
   simp only [e, show (Stream.Status.ok != Stream.Status.ok) = false from rfl, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte, c, show (Stream.Status.ok == Stream.Status.ok) = true from rfl,
+    Bool.false_eq_true, ↓reduceIte, c,
+    show (Stream.Status.ok == Stream.Status.ok) = true from rfl,
     show (Stream.Status.ok == Stream.Status.streamEnd) = false from rfl, beq_iff_eq]
 
 end

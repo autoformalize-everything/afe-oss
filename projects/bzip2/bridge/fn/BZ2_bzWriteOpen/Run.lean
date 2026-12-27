@@ -209,9 +209,6 @@ theorem run_bb61 (h : Region m ⟨n, 0⟩ 5104) (e : Ptr) :
     (by decide) (by decide), run_pure]
   rfl
 
-/-- The work factor the initializer gets (`bzlib.c:950`). -/
-def factor (wf : BitVec 32) : BitVec 32 := if wf = 0 then 30 else wf
-
 /-- The fields (`bzlib.c:942-948`) and the call (`bzlib.c:950-952`). -/
 theorem run_bb63 (h : Region m ⟨n, 0⟩ 5104) (e : Ptr) {c : BitVec 32}
     (hcall : (E.call "BZ2_bzCompressInit"

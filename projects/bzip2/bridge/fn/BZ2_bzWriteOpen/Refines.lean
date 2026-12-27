@@ -4,8 +4,9 @@ import fn.BZ2_bzWriteOpen.Run
 # `BZ2_bzWriteOpen` refines `Stdio.writeOpen`
 
 `returns` puts the blocks of `Run.lean` together, with one theorem for each way out (`param_error`,
-`io_error`, `no_handle`, `init_error`, `success`). `BZ2_bzWriteOpen_refines` is the result for the
-lifted function, and `entry_spec` gives `Spec`.
+`io_error`, `no_handle`, `init_error`, `success`). Each branch gives `FullPost`, including its
+exact memory. `BZ2_bzWriteOpen_refines` is the result for the lifted function, and `entry_spec`
+gives `Spec`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteOpen
@@ -147,7 +148,11 @@ variable {E : Env} {Lb : Lib} {ok : Mem → Nat → Bool} {place : Mem → Nat �
 /-- The memory `m₁` after the call of `ferror`, from the caller's `m` (`bzlib.c:926-934`). -/
 structure Checked (E : Env) (Lb : Lib) (m : Mem) (err : Option Address) (f : Ptr) (F : File)
     (t : Address) (m₁ : Mem) : Prop where
-  ran : ∃ r, (callExt E "ferror" [.ptr f]).run (setErr err 0 m) = .ok (r, m₁)
+  ran : ∃ r : BitVec 32, (callExt E "ferror" [.ptr f]).run (setErr err 0 m) =
+    .ok (.int 32 (Bits.ofBitVec r), m₁)
+  signal : ∀ r : BitVec 32,
+    (callExt E "ferror" [.ptr f]).run (setErr err 0 m) =
+      .ok (.int 32 (Bits.ofBitVec r), m₁) → (r ≠ 0 ↔ F.ferror = true)
   holds : Lb.Holds .write f F m₁
   isOpen : F.closed = false
   others : Lb.Others f m m₁
@@ -172,7 +177,7 @@ theorem Checked.post (hc : Contract E Lb) (C : Checked E Lb m err f F t m₁) {o
     result := ⟨own, hown, hl, fun b o _ ho hlive => by
       by_cases hb : b < m₁.size
       · obtain ⟨r, hr⟩ := C.ran
-        exact .inr ⟨r, m₁, hr, hb⟩
+        exact .inr ⟨.int 32 (Bits.ofBitVec r), m₁, hr, hb⟩
       · exact .inl ((h.grows.new b o (by omega) ho).2 hlive)⟩
     file := fun G hG => by rw [hfile G hG]; exact holds _ _ _ C.holds
     others := fun d g G hg hG => holds _ _ _ (C.others d g G hg hG)
@@ -192,19 +197,25 @@ theorem Checked.error (hc : Contract E Lb) (C : Checked E Lb m err f F t m₁)
 /-- **`BZ_IO_ERROR`** (`bzlib.c:934-935`). -/
 theorem io_error (hc : Contract E Lb) (C : Checked E Lb m err f F t m₁)
     (hb : badParams f level v wf = false) (hF : F.ferror = true) (a : Alloc) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m
+      (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 4 (.bb36 (errPtr err)) m₁ (p, m') := by
   refine ⟨.null, _, ?_, Ends.seterr (l' := .bb39) (v := BitVec.ofInt 32 (-6)) rfl rfl C.int
     (.jump run_bb39 (ends_exit E _ _))⟩
   rw [writeOpen_good hb, hF]
-  exact C.error hc (.refl err m₁) .ioError a rfl
+  refine ⟨C.error hc (.refl err m₁) .ioError a rfl, ?_⟩
+  obtain ⟨r, run⟩ := C.ran
+  have hr : r ≠ 0 := (C.signal r run).mpr hF
+  simp only [ExactMemory, hb, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨r, m₁, run, ?_⟩
+  rw [if_neg hr]
 
 /-- **`malloc` fails for the `bzFile`** (`bzlib.c:938-939`). -/
 theorem no_handle (hc : Contract E Lb) (hh : Heap E ok place)
     (C : Checked E Lb m err f F t m₁) (hb : badParams f level v wf = false)
     (hF : F.ferror = false) (hk : ok m₁ 5104 = false)
     (ha : Pending a (firstFailure ok place err f level m₁)) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 5 (.bb44 (errPtr err) f level v wf) m₁ (p, m') := by
   have hm := hh.malloc 5104 m₁
   rw [ite_neg (by simpa using hk)] at hm
@@ -214,7 +225,13 @@ theorem no_handle (hc : Contract E Lb) (hh : Heap E ok place)
   rw [hx] at ha
   obtain ⟨a', hl, e⟩ := writeOpen_fails hb hF (by omega) ha
   rw [e]
-  exact C.error hc (.refl err m₁) .memError a' hl
+  refine ⟨C.error hc (.refl err m₁) .memError a' hl, ?_⟩
+  obtain ⟨r, run⟩ := C.ran
+  have hr : r = 0 := by
+    by_contra hz
+    exact absurd ((C.signal r run).mp hz) (by simp [hF])
+  simp only [ExactMemory, hb, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨r, m₁, run, by simp [hr, hk]⟩
 
 /-! ### With the `bzFile` allocated -/
 
@@ -346,7 +363,7 @@ theorem init_error (hc : Contract E Lb) (hh : Heap E ok place)
     (hfail : ¬ ((attempts ok place err f level m₁).state.target.isSome = true ∧
       (attempts ok place err f level m₁).complete = true))
     (ha : Pending a (firstFailure ok place err f level m₁)) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 12 (.bb44 (errPtr err) f level v wf) m₁ (p, m') := by
   obtain ⟨room, stream, calls, frees⟩ :=
     init_premises (v := v) (wf := wf) (level := level) hh hd C hb
@@ -371,7 +388,7 @@ theorem init_error (hc : Contract E Lb) (hh : Heap E ok place)
   change ∀ b < _, ((attempts ok place err f level m₁).memory (strmAt m₁.size) v none)[b]? = _
     at old2
   rw [BZ2_bzCompressInit.size_installed] at old2
-  generalize (attempts ok place err f level m₁).memory (strmAt m₁.size) v none = m2 at *
+  generalize hm2 : (attempts ok place err f level m₁).memory (strmAt m₁.size) v none = m2 at *
   have hlt : m₁.size < (atInit place err f m₁).size := by
     obtain ⟨o, ho, -⟩ := hblock; exact Stdio.lt_size ho
   have C2 : Changed err [m₁.size] m₁ m2 := hch.step g2 fun b hb' => by
@@ -415,16 +432,24 @@ theorem init_error (hc : Contract E Lb) (hh : Heap E ok place)
     (write (setErr err (BitVec.ofInt 32 (-3)) m2) ⟨m₁.size, 0⟩ 5096
       (encode 32 (BitVec.ofInt 32 (-3)))), ?_, Ends.toInit (n := 6) hh C hk hrun ?_⟩
   · rw [e]
-    refine C.post hc C4 (c := .memError) rfl (fun a ha => ?_) (fun G hG => by cases hG; rfl)
-      ⟨rfl, rfl⟩ (by simpa using hl)
-    subst ha
-    have := setErr_field (hint2 a rfl) (BitVec.ofInt 32 (-3))
-    unfold field at this ⊢
-    rw [keep _ (by
-      obtain ⟨-, y, hy, -⟩ := C.int a rfl
-      have := Stdio.lt_size hy
-      omega)]
-    exact this
+    refine ⟨?_, ?_⟩
+    · refine C.post hc C4 (c := .memError) rfl (fun a ha => ?_)
+        (fun G hG => by cases hG; rfl) ⟨rfl, rfl⟩ (by simpa using hl)
+      subst ha
+      have := setErr_field (hint2 a rfl) (BitVec.ofInt 32 (-3))
+      unfold field at this ⊢
+      rw [keep _ (by
+        obtain ⟨-, y, hy, -⟩ := C.int a rfl
+        have := Stdio.lt_size hy
+        omega)]
+      exact this
+    · obtain ⟨r, run⟩ := C.ran
+      have hz : r = 0 := by
+        by_contra hne
+        exact absurd ((C.signal r run).mp hne) (by simp [hF])
+      simp only [ExactMemory, hb, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨r, m₁, run, ?_⟩
+      simp [hz, hk, hfail, hm2]
   · rw [ite_neg (by decide)]
     exact Ends.seterr (l' := .bb83 (.mem m₁.size 0) (BitVec.ofInt 32 (-3)))
       (v := BitVec.ofInt 32 (-3)) rfl rfl hint2
@@ -440,7 +465,7 @@ theorem success (hc : Contract E Lb) (hh : Heap E ok place)
     (hall : (attempts ok place err f level m₁).state.target.isSome = true ∧
       (attempts ok place err f level m₁).complete = true)
     (ha : Pending a (firstFailure ok place err f level m₁)) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 8 (.bb44 (errPtr err) f level v wf) m₁ (p, m') := by
   obtain ⟨room, stream, calls, frees⟩ :=
     init_premises (v := v) (wf := wf) (level := level) hh hd C hb
@@ -466,7 +491,7 @@ theorem success (hc : Contract E Lb) (hh : Heap E ok place)
   obtain ⟨L, I⟩ := init_ok (hh.init hd) (init_params hb) room stream hrf hblock ht' htn hall v
   change InitOk E level (factor wf) m₁.size t L (atInit place err f m₁)
     ((attempts ok place err f level m₁).memory (strmAt m₁.size) v _) at I
-  generalize (attempts ok place err f level m₁).memory (strmAt m₁.size) v
+  generalize hm2 : (attempts ok place err f level m₁).memory (strmAt m₁.size) v
     (some (firstState level (factor wf))) = m2 at *
   have hLb : L.stream.block = m₁.size := by rw [I.stream]
   have oldm (b : Nat) (hbn : b ≠ m₁.size) : (opened m₁.size m2)[b]? = m2[b]? := by
@@ -510,14 +535,23 @@ theorem success (hc : Contract E Lb) (hh : Heap E ok place)
   refine ⟨.mem m₁.size 0, opened m₁.size m2, ?_, Ends.toInit (n := 2) hh C hk hrun ?_⟩
   · rw [e]
     have hsz := C.step.size_le
-    refine C.post hc C2 (c := .ok) rfl (fun a ha => ?_) (fun G hG => by cases hG; rfl)
-      ⟨L, _, by rw [handlePtr, hLb], rfl, fun b hb => Nat.le_trans hsz (new b hb), rep⟩
-      (by simpa [blocks] using hl)
-    obtain ⟨-, y, hy, -⟩ := C.int a ha
-    have hya := Stdio.lt_size hy
-    rw [← atInit_err (place := place) C a ha]
-    unfold field
-    rw [oldm _ (by omega), I.old _ (by omega) (by omega)]
+    refine ⟨?_, ?_⟩
+    · refine C.post hc C2 (c := .ok) rfl (fun a ha => ?_)
+        (fun G hG => by cases hG; rfl)
+        ⟨L, _, by rw [handlePtr, hLb], rfl, fun b hb => Nat.le_trans hsz (new b hb), rep⟩
+        (by simpa [blocks] using hl)
+      obtain ⟨-, y, hy, -⟩ := C.int a ha
+      have hya := Stdio.lt_size hy
+      rw [← atInit_err (place := place) C a ha]
+      unfold field
+      rw [oldm _ (by omega), I.old _ (by omega) (by omega)]
+    · obtain ⟨r, run⟩ := C.ran
+      have hz : r = 0 := by
+        by_contra hne
+        exact absurd ((C.signal r run).mp hne) (by simp [hF])
+      simp only [ExactMemory, hb, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨r, m₁, run, ?_⟩
+      simp [hz, hk, hall, hm2]
   · rw [ite_pos (by decide)]
     exact .jump (run_bb89 I.region) (ends_exit E _ _)
 
@@ -526,7 +560,7 @@ theorem success (hc : Contract E Lb) (hh : Heap E ok place)
 /-- **A parameter error** (`bzlib.c:928-932`), with a null file or an open one. -/
 theorem param_error (hc : Contract E Lb) {file : Option File} (pre : Pre E Lb m err f file t)
     (hb : badParams f level v wf = true) (a : Alloc) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 4 (.bb25 (errPtr err)) (setErr err 0 m) (p, m') := by
   have hint (a) (ha : err = some a) : IntAt m a := (pre.err a ha).1
   have h0 := (Changed.refl err m).setErr 0 hint
@@ -549,21 +583,23 @@ theorem param_error (hc : Contract E Lb) {file : Option File} (pre : Pre E Lb m 
   cases file with
   | none =>
     rw [writeOpen_null]
-    exact {
+    refine ⟨{
       code := fun a ha => ⟨_, rfl, code a ha⟩
       result := ⟨[], ⟨rfl, rfl⟩, rfl, new⟩
       file := fun F hF => by cases hF
       others := fun d g G _ hG => holds _ _ _ hG
-      step }
+      step }, ?_⟩
+    simp [ExactMemory, hb]
   | some F =>
     obtain ⟨hold, hcl⟩ := pre.file
     rw [writeOpen_param hb (hc.holds_usable hold hcl).2]
-    exact {
+    refine ⟨{
       code := fun a ha => ⟨_, rfl, code a ha⟩
       result := ⟨[], ⟨rfl, rfl⟩, rfl, new⟩
       file := fun G hG => by cases hG; exact holds _ _ _ hold
       others := fun d g G _ hG => holds _ _ _ hG
-      step }
+      step }, ?_⟩
+    simp [ExactMemory, hb]
 
 /-- The call of `ferror`: its answer, and `Checked`. -/
 theorem checked (hc : Contract E Lb) (hs : StackRoom E m 0) (pre : Pre E Lb m err f (some F) t) :
@@ -593,7 +629,8 @@ theorem checked (hc : Contract E Lb) (hs : StackRoom E m 0) (pre : Pre E Lb m er
     | some a => exact (BZ2_bzCompressInit.get?_write_ne (pre.err a rfl).2.2 _ _).trans ht.obj
   have t1 : m₁[t.block]? = some ot := s1.object t0 tn fun _ h => h
   refine ⟨r, m₁, run, hr, {
-    ran := ⟨_, run⟩
+    ran := ⟨r, run⟩
+    signal := fun r' run' => by rw [run] at run'; cases run'; exact hr
     holds := hold1
     isOpen := hcl
     others := fun d g G hg hG => o1 d g G hg (holds0 _ _ _ hG)
@@ -616,7 +653,7 @@ theorem returns (hc : Contract E Lb) (hh : Heap E ok place)
     (hs : StackRoom E m 0) {file : Option File} (pre : Pre E Lb m err f file t)
     (ha : ReachesMalloc f file level v wf →
       Pending a (mallocFailure E ok place err f level m)) :
-    ∃ p m', Post E Lb err f a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' ∧
+    ∃ p m', FullPost E Lb ok place err f level v wf a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 17 (.bb (errPtr err) f level v wf) m (p, m') := by
   have hint (a) (ha : err = some a) : IntAt m a := (pre.err a ha).1
   have h0 := (Changed.refl err m).setErr 0 hint
@@ -630,7 +667,7 @@ theorem returns (hc : Contract E Lb) (hh : Heap E ok place)
     | none => rw [show f = .null from this]; exact usable_null _
     | some F => exact (hc.holds_usable (holds0 _ _ _ this.1) this.2).1
   -- `BZ_SETERR(BZ_OK)` and the parameter checks
-  suffices h : ∃ p m', Post E Lb err f a.live m
+  suffices h : ∃ p m', FullPost E Lb ok place err f level v wf a.live m
       (writeOpen file level.toInt v.toInt wf.toInt a) p m' ∧
       Ends E 13 (if badParams f level v wf = true then .bb25 (errPtr err)
         else .bb33 (errPtr err) f level v wf) (setErr err 0 m) (p, m') by
@@ -649,7 +686,7 @@ theorem returns (hc : Contract E Lb) (hh : Heap E ok place)
     simp [badParams, this] at hb
   | some F =>
     obtain ⟨r, m₁, run, hr, C⟩ := checked hc hs pre
-    suffices h : ∃ p m', Post E Lb err f a.live m
+    suffices h : ∃ p m', FullPost E Lb ok place err f level v wf a.live m
         (writeOpen (some F) level.toInt v.toInt wf.toInt a) p m' ∧
         Ends E 12 (if r = 0 then .bb44 (errPtr err) f level v wf else .bb36 (errPtr err)) m₁
           (p, m') by
@@ -684,8 +721,8 @@ theorem returns (hc : Contract E Lb) (hh : Heap E ok place)
 end
 
 /-- **`BZ2_bzWriteOpen` refines `Stdio.writeOpen`.** On every return, from a memory that meets
-`Pre`, the lifted function ends, and the pointer, `*bzerror` and the memory it leaves are what
-`Post` says of the Oracle's reply. On success the handle is in memory (`WriteRep`). -/
+`Pre`, the lifted function ends, and the pointer, `*bzerror` and the complete memory it leaves
+are what `FullPost` says of the Oracle's reply. On success the handle is in memory (`WriteRep`). -/
 theorem BZ2_bzWriteOpen_refines (E : Env) (Lb : Lib) (ok : Mem → Nat → Bool)
     (place : Mem → Nat → Option Nat) (hc : Contract E Lb) (hh : Heap E ok place)
     (hi : Fn.BZ2_bzCompressInit.Spec E (E.call "BZ2_bzCompressInit"))
@@ -695,7 +732,7 @@ theorem BZ2_bzWriteOpen_refines (E : Env) (Lb : Lib) (ok : Mem → Nat → Bool)
     (ha : ReachesMalloc f file level v wf →
       Pending a (mallocFailure E ok place err f level m)) :
     ∃ p m', (∀ fuel, (lifted E (fuel + 17) (errPtr err) f level v wf).run m = .ok (p, m')) ∧
-      Post E Lb err f a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' := by
+      FullPost E Lb ok place err f level v wf a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m' := by
   obtain ⟨p, m', post, e⟩ := returns (level := level) (v := v) (wf := wf) hc hh hi hd hs pre ha
   exact ⟨p, m', fun fuel => by rw [Nat.add_comm]; exact e fuel, post⟩
 

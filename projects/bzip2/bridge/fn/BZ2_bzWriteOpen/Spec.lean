@@ -3,8 +3,9 @@ import fn.BZ2_bzWriteOpen.Success
 /-!
 # The contract of `BZ2_bzWriteOpen` (`bzlib.c:916-959`)
 
-`Pre`: what a call assumes of memory. `Post`: what it leaves, for the `Reply` of the Oracle's
-`Stdio.writeOpen`. `Spec`: what a caller may assume of `E.call "BZ2_bzWriteOpen"`.
+`Pre`: what a call assumes of memory. `FullPost`: what it leaves, for the `Reply` of the Oracle's
+`Stdio.writeOpen`, including the exact final memory. `Spec`: what a caller may assume of
+`E.call "BZ2_bzWriteOpen"`.
 
 **The allocator.** The Oracle's `Alloc` says which allocation fails, if one is to fail; in the C
 that is for `malloc` to say. `Pending` relates the two: `a.failIn` counts to the first of the
@@ -127,6 +128,42 @@ def callArgs (err : Option Address) (f : Ptr) (level v wf : BitVec 32) : List Va
 def ReachesMalloc (f : Ptr) (file : Option File) (level v wf : BitVec 32) : Prop :=
   badParams f level v wf = false ∧ ∀ F, file = some F → F.ferror = false
 
+/-- The work factor passed to the initializer. -/
+def factor (wf : BitVec 32) : BitVec 32 := if wf = 0 then 30 else wf
+
+/-- The complete memory left by each return, relative to the memory returned by `ferror`.
+The initializer's `Outcome.memory` includes all four of its allocations and frees. -/
+def ExactMemory (E : Env) (ok : Mem → Nat → Bool) (place : Mem → Nat → Option Nat)
+    (err : Option Address) (f : Ptr) (level v wf : BitVec 32) (m m' : Mem) : Prop :=
+  if badParams f level v wf = true then
+    m' = setErr err (BitVec.ofInt 32 (-2)) (setErr err 0 m)
+  else
+    ∃ r m₁, (callExt E "ferror" [.ptr f]).run (setErr err 0 m) =
+        .ok (.int 32 (Bits.ofBitVec r), m₁) ∧
+      if r = 0 then
+        if ok m₁ 5104 = true then
+          let o := attempts ok place err f level m₁
+          let m₂ := o.memory (strmAt m₁.size) v
+            (if o.state.target.isSome = true ∧ o.complete = true then
+              some (BZ2_bzCompressInit.firstState level (factor wf)) else none)
+          if o.state.target.isSome = true ∧ o.complete = true then
+            m' = opened m₁.size m₂
+          else
+            m' = BZ2_bzCompressInit.kill ⟨m₁.size, 0⟩
+              (BZ2_bzDecompressInit.write (setErr err (BitVec.ofInt 32 (-3)) m₂)
+                ⟨m₁.size, 0⟩ 5096
+                (encode 32 (BitVec.ofInt 32 (-3))))
+        else m' = setErr err (BitVec.ofInt 32 (-3)) m₁
+      else m' = setErr err (BitVec.ofInt 32 (-6)) m₁
+
+/-- The exported postcondition includes both the file relation and exact memory. -/
+structure FullPost (E : Env) (Lb : Lib) (ok : Mem → Nat → Bool)
+    (place : Mem → Nat → Option Nat) (err : Option Address) (f : Ptr)
+    (level v wf : BitVec 32) (live : Nat) (m : Mem) (r : Reply Unit)
+    (p : Ptr) (m' : Mem) : Prop where
+  post : Post E Lb err f live m r p m'
+  memory : ExactMemory E ok place err f level v wf m m'
+
 /-- What a caller may assume of `E.call "BZ2_bzWriteOpen"`, with the C library `Lb` and an
 allocator that meets `Heap`. -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
@@ -137,7 +174,8 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
       StackRoom E m 0 → Pre E Lb m err f file t →
       (ReachesMalloc f file level v wf → Pending a (mallocFailure E ok place err f level m)) →
       ∃ p m', (call (callArgs err f level v wf)).run m = .ok (.ptr p, m') ∧
-        Post E Lb err f a.live m (writeOpen file level.toInt v.toInt wf.toInt a) p m'
+        FullPost E Lb ok place err f level v wf a.live m
+          (writeOpen file level.toInt v.toInt wf.toInt a) p m'
 
 /-- If `malloc` never fails, no failure is pending. -/
 theorem mallocFailure_none (E : Env) {ok : Mem → Nat → Bool} (place : Mem → Nat → Option Nat)

@@ -14,7 +14,7 @@ preconditions = [
   "Every theorem takes StackRoom E m 0. BZ2_bzWriteOpen_refines holds for any fuel from 17 blocks on, and entry_spec for at least 17.",
   "BZ2_bzWriteOpen_refines and entry_spec: the library callees meet their exported Specs, Fn.BZ2_bzCompressInit.Spec E (E.call \"BZ2_bzCompressInit\") (bzlib.c:951) and Fn.default_bzfree.Spec E (E.call \"default_bzfree\") (the callback that Init installs at bzlib.c:166 and calls at bzlib.c:182-185). The second is what Init's own Spec asks of its free callback.",
   "The C library meets Bridge/Stdio.lean's Contract E Lb, of which the clauses for ferror, the globals, the footprint and the frame are used.",
-  "malloc and free meet Heap E ok place (Allocator.lean), in every memory: malloc(n) returns null and changes nothing where ok says so, and else a new heap block of n undefined bytes; free of the base of a live heap block ends its lifetime and changes nothing else. This is the contract of fn/BZ2_bzBuffToBuffDecompress with failure added. heap_extAt proves that the bridge's libc meets it with every placement.",
+  "malloc and free meet Heap E ok place (Allocator.lean), in every memory: malloc(n) returns null and changes nothing where ok says so, and else a new heap block of n undefined bytes at place m n; free of the base of a live heap block ends its lifetime and changes nothing else. This is the contract of fn/BZ2_bzBuffToBuffDecompress with failure added. heap_extAt proves that the bridge's libc meets it with every placement. ExactMemory uses the same ok and place.",
   "Pre.ready, Pre.file: the C library is between two calls, and f is null or an open output stream: Lb.Holds .write f F m with F.closed = false. Its error indicator may be set.",
   "Pre.err: bzerror is null, or a 4-aligned, live, writable int, at any offset of an object, none of whose bytes is the C library's. It may be undefined. It is not in BZ2_crc32Table's object.",
   "Pre.table: BZ2_crc32Table (crctable.c) is live, aligned and has the Oracle's entries. The handle's representation needs it.",
@@ -40,6 +40,14 @@ and BZ_OK. No failure of malloc is left out. Post (Spec.lean) says of the Oracle
 success and none on an error, as many as r's allocator has more than before;
 - the stream holds r's file, and every other stream the file it held;
 - of the caller's memory only *bzerror changes, and the live stack objects are the same.
+
+The exported FullPost also proves ExactMemory (Spec.lean). Relative to the precise memory returned
+by ferror, it gives the entire final Mem on every path: the two stores for a parameter error;
+the IO-error store; the handle-malloc failure store; the initializer Outcome.memory followed by
+the error store and the two handle writes and free on failure; or Outcome.memory followed by the
+two final handle writes on success. Outcome.memory includes the exact new and freed objects,
+and the handle's untouched bytes come from heapObj's undefined bytes. Thus even dead allocations
+and their contents are fixed by the postcondition, modulo the stdio call's own result.
 
 WriteRep (Handle.lean) is for the other write functions: the bzFile's fields, BZ2_compressBlock.Rep
 and Inv for the compressor in bzf->strm, the totals, the callbacks, Holds for the open file, that the

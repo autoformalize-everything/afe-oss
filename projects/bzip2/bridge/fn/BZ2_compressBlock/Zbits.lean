@@ -387,6 +387,25 @@ theorem nonfirst_nonempty_to_payload {E : Env} {L : Layout}
     zbits_to_header r h last (fuel + 1), ite_eq_right hn,
     nonempty_payload_after_zbits r h hne last fuel]
 
+/-- For every later block, the pointer store and header selection reach the
+payload marker exactly when the represented block is nonempty. This is the
+common entry point for composing the two later-block paths with their writers. -/
+theorem nonfirst_zbits_payload_split {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s) (hn : s.blockNo ≠ 1)
+    (last : Bits 8) (fuel : Nat) :
+    (Step.run (step E) (fuel + 2) (.bb43 L.state.ptr last)).run m =
+      (Step.run (step E) fuel
+        (if s.rl.block.size = 0 then .bb69 L.state.ptr last else .bb64 L.state.ptr last)).run
+          (installZbits m L s os) := by
+  rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+    zbits_to_header r h last (fuel + 1), ite_eq_right hn]
+  by_cases he : s.rl.block.size = 0
+  · rw [empty_payload_after_zbits r he last fuel]
+    simp only [he, ↓reduceIte]
+  · rw [nonempty_payload_after_zbits r h (by omega) last fuel]
+    simp only [he, ↓reduceIte]
+
 /-- For an empty block after the first, `bb43` installs zbits, skips the
 header and payload, then returns on the nonfinal path. -/
 theorem empty_nonfirst_nonfinal_from_zbits {E : Env} {L : Layout}

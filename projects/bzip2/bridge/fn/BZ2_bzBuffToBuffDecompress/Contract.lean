@@ -5,8 +5,8 @@ import fn.BZ2_bzBuffToBuffDecompress.OracleSpec
 # `BZ2_bzBuffToBuffDecompress`: what it takes and what it leaves
 
 `Pre`: the API's preconditions (the bzip2 manual, 3.5.2, and `bzlib.c:1302-1351`). `Post`: the
-result, by the Oracle's `Stream.Decompress.run small input [(sourceLen, *destLen)]`: Init, one
-call, End.
+result, by what the one call of the Oracle's `Stream.Decompress.run small input
+[(sourceLen, *destLen)]` (Init, one call, End) answered.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress
@@ -99,9 +99,6 @@ def Writes (a : Args) (st : Answer) : Nat → Nat → Prop := fun b k =>
 
 /-- **What a call with valid parameters leaves**, for the Oracle's answer `st` to the one call. -/
 structure Post (m : Mem) (a : Args) (st : Answer) (rv : BitVec 32) (m' : Mem) : Prop where
-  /-- Init, the call, End; after End no allocation is live. -/
-  oracle : Decompress.run a.small a.input [(a.input.size, a.room.toNat)] =
-    [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }]
   value : rv = returned st a.room.toNat
   fits : st.produced.size ≤ a.room.toNat
   /-- The bytes reported are at `dest`. -/

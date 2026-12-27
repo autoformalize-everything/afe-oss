@@ -62,6 +62,8 @@ theorem sub_avail {room : BitVec 32} {n : Nat} (h : n ≤ room.toNat) :
 theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : Mem) (a : Args)
     (hs : StackRoom E m 112) (pre : Pre E m a) :
     ∃ (st : Answer) (rv : BitVec 32) (m' : Mem),
+      Decompress.run a.small a.input [(a.input.size, a.room.toNat)] =
+        [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }] ∧
       (∀ fuel, (lifted E (fuel + 8) a.dest (.mem a.lb a.lo) a.source (Bits.ofBitVec a.sourceLen)
         (Bits.ofBitVec (BZ2_bzDecompressInit.modeBits 32 a.small))
         (Bits.ofBitVec a.verbosity)).run m = .ok (Bits.ofBitVec rv, m')) ∧
@@ -204,7 +206,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
         tear (fuel + 1)
       rw [arg] at h
       exact h
-    refine ⟨res.1, 0, finalMem E m L' res.2.1.parser _, final, oracle, ?_, fits, fun ne => ?_,
+    refine ⟨res.1, 0, finalMem E m L' res.2.1.parser _, oracle, final, ?_, fits, fun ne => ?_,
       fun _ => ?_, fun c => absurd hend c, ?_, stack, ⟨_, count, nodup, freed⟩, clean⟩
     · unfold returned
       rw [hend]
@@ -228,7 +230,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
       exact fun c => hend ((status_code_streamEnd _).mp c)
     have post_ : ∀ rv, rv = returned res.1 a.room.toNat →
         Post m a res.1 rv (finalMem E m L' res.2.1.parser m1) := fun rv h =>
-      { oracle := oracle, value := h, fits := fits
+      { value := h, fits := fits
         bytes := fun ne => old_at old (hob (bs := []) (mm := m1) ne) (bytes ne)
         length := fun c => absurd c hend
         length_kept := fun _ => old_at old hlb
@@ -246,7 +248,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
       have c0 : (BitVec.ofInt 32 res.1.status.code == (0 : BitVec 32)) = true := by
         rw [hok]; decide
       by_cases lt : res.1.produced.size < a.room.toNat
-      · refine ⟨res.1, _, _, whole (BitVec.ofInt 32 (-7)) _ fun fuel => ?_, post_ _ ?_⟩
+      · refine ⟨res.1, _, _, oracle, whole (BitVec.ofInt 32 (-7)) _ fun fuel => ?_, post_ _ ?_⟩
         · rw [c0]
           simp only [↓reduceIte]
           have h := eof_after_ok E callees.close (endLayout L' res.2.1.parser)
@@ -266,7 +268,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
         · unfold returned
           rw [hok]
           exact (ite_eq_left lt).symm
-      · refine ⟨res.1, _, _, whole (BitVec.ofInt 32 (-8)) _ fun fuel => ?_, post_ _ ?_⟩
+      · refine ⟨res.1, _, _, oracle, whole (BitVec.ofInt 32 (-8)) _ fun fuel => ?_, post_ _ ?_⟩
         · rw [c0]
           simp only [↓reduceIte]
           have h := full_after_ok E callees.close (endLayout L' res.2.1.parser)
@@ -288,7 +290,8 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
       have c0 : (BitVec.ofInt 32 res.1.status.code == (0 : BitVec 32)) = false := by
         rw [beq_eq_false_iff_ne]
         exact fun c => hok ((status_code_ok _).mp c)
-      refine ⟨res.1, _, _, whole (BitVec.ofInt 32 res.1.status.code) _ fun fuel => ?_, post_ _ ?_⟩
+      refine ⟨res.1, _, _, oracle, whole (BitVec.ofInt 32 res.1.status.code) _ fun fuel => ?_,
+        post_ _ ?_⟩
       · rw [c0, c4]
         simp only [Bool.false_eq_true, ↓reduceIte]
         have h := error_suffix E callees.close (endLayout L' res.2.1.parser)
@@ -317,6 +320,8 @@ with its length in `*destLen`. `rest` is what follows the stream, which the func
 theorem BZ2_bzBuffToBuffDecompress_decodes (E : Env) (callees : Callees E) (m : Mem) (a : Args)
     (hs : StackRoom E m 112) (pre : Pre E m a) :
     ∃ (st : Answer) (rv : BitVec 32) (m' : Mem),
+      Decompress.run a.small a.input [(a.input.size, a.room.toNat)] =
+        [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }] ∧
       (∀ fuel, (lifted E (fuel + 8) a.dest (.mem a.lb a.lo) a.source (Bits.ofBitVec a.sourceLen)
         (Bits.ofBitVec (BZ2_bzDecompressInit.modeBits 32 a.small))
         (Bits.ofBitVec a.verbosity)).run m = .ok (Bits.ofBitVec rv, m')) ∧
@@ -327,10 +332,9 @@ theorem BZ2_bzBuffToBuffDecompress_decodes (E : Env) (callees : Callees E) (m : 
         out.length ≤ a.room.toNat ∧
         At m' a.lb a.lo (encode 32 (BitVec.ofNat 32 out.length)) ∧
         (out ≠ [] → At m' a.ob a.oo (out.map fun x => .val x.toBitVec))) := by
-  obtain ⟨st, rv, m', run, post⟩ := BZ2_bzBuffToBuffDecompress_refines E callees m a hs pre
-  refine ⟨st, rv, m', run, post, fun zero => ?_⟩
+  obtain ⟨st, rv, m', o, run, post⟩ := BZ2_bzBuffToBuffDecompress_refines E callees m a hs pre
+  refine ⟨st, rv, m', o, run, post, fun zero => ?_⟩
   have fin := returned_zero (post.value.symm.trans zero)
-  have o := post.oracle
   rw [run_eq] at o
   have e : (call a.small a.input a.room.toNat).1 = st := by
     simp only [List.cons.injEq] at o
@@ -358,6 +362,8 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
         m.push { stream E m with live := false })) ∧
   (∀ (m : Mem) (a : Args), StackRoom E m 112 → Pre E m a →
     ∃ (st : Answer) (rv : BitVec 32) (m' : Mem),
+      Decompress.run a.small a.input [(a.input.size, a.room.toNat)] =
+        [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }] ∧
       (call a.vals).run m = .ok (.int 32 (Bits.ofBitVec rv), m') ∧ Post m a st rv m')
 
 /-- **`entry` meets `Spec`**, with at least eight blocks of fuel, given the callees' `Spec`s. -/
@@ -369,8 +375,8 @@ theorem entry_spec (E : Env) (callees : Callees E) (fuel : Nat) (hfuel : 8 ≤ f
       verbosity hs ud ul us bad (fuel - 4)
     rw [show fuel - 4 + 4 = fuel by omega] at e
     simp only [entry, Val.asPtr, Val.asInt, ↓reduceDIte, pure_bind, run_bind, e, run_pure]
-  · obtain ⟨st, rv, m', run, post⟩ := BZ2_bzBuffToBuffDecompress_refines E callees m a hs pre
-    refine ⟨st, rv, m', ?_, post⟩
+  · obtain ⟨st, rv, m', o, run, post⟩ := BZ2_bzBuffToBuffDecompress_refines E callees m a hs pre
+    refine ⟨st, rv, m', o, ?_, post⟩
     have e := run (fuel - 8)
     rw [show fuel - 8 + 8 = fuel by omega] at e
     simp only [entry, Args.vals, Val.asPtr, Val.asInt, ↓reduceDIte, pure_bind, run_bind, e,

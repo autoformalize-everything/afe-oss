@@ -38,8 +38,7 @@ Nothing stops the theorems recorded. L4 is for BZ_OK only, as the task asks. For
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean.
 
-BZ2_bzBuffToBuffDecompress_refines (Spec.lean, L3) says this. From Pre, lifted E (fuel + 8) returns rv, for every fuel, and Post (Contract.lean) relates rv and the memory to an answer st:
-- oracle: Stream.Decompress.run small source [(sourceLen, *destLen)] is [ok with 1 live allocation, st, ok with 0 live allocations]: Init, the one call, End.
+BZ2_bzBuffToBuffDecompress_refines (Spec.lean, L3) says this. From Pre, there are an answer st, a return value rv and a memory. Stream.Decompress.run small source [(sourceLen, *destLen)] is [ok with 1 live allocation, st, ok with 0 live allocations]: Init, the one call, End. lifted E (fuel + 8) returns rv with that memory, for every fuel. Post (Contract.lean) relates rv and the memory to st:
 - value: rv is BZ_OK if st is BZ_STREAM_END. If st is BZ_OK, rv is BZ_UNEXPECTED_EOF when st reports fewer than *destLen bytes and BZ_OUTBUFF_FULL otherwise (bzlib.c:1339-1346). Any other status is returned as it is (bzlib.c:1348-1350).
 - fits, bytes: on every return the bytes st reports are at dest, and there are at most *destLen of them.
 - length, length_kept: on BZ_OK *destLen is their number; on every other return it is as it was.

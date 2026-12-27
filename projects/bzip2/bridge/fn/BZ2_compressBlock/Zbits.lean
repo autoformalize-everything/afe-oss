@@ -1,0 +1,161 @@
+import fn.BZ2_compressBlock.Entry
+import Bzip2.Bridge.Proofs.Ops
+import fn.BZ2_hbCreateDecodeTables.Mem
+
+/-! # Installing the output pointer
+
+The block at `compress.c:619-623` computes `zbits` from `arr2` and `nblock`,
+stores it in EState, then selects the optional first-block header.
+-/
+
+namespace Bzip2.Bridge.Fn.BZ2_compressBlock
+
+open Bzip2.Bridge
+open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (decode_encode32)
+
+private theorem index_block (j : Nat) (hj : j < 2 ^ 31) (m : Mem) :
+    (Bits.index ((Bits.ofBitVec (BitVec.ofNat 32 j)).signExtend 64)).run m =
+      .ok ((j : Int), m) := by
+  rw [Bits.signExtend_ofBitVec, Bits.run_index]
+  congr 2
+  rw [BitVec.toInt_signExtend_of_le (by omega), BitVec.toInt_eq_toNat_cond,
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), ite_eq_left (by omega)]
+
+/-- The exact state-object update made by the `zbits` store. -/
+def installZbits (m : Mem) (L : Layout) (s : Bzip2.Oracle.Stream.Compress.State)
+    (os : Obj) : Mem :=
+  m.set! L.state.block { os with bytes :=
+    (writeBytes os.bytes (L.state.offset + 80)
+      (encodePtr (.mem L.arr2.block (L.z s)))) }
+
+/-- `bb43` installs the output pointer and selects the header path using
+the represented block number. This holds for an empty or nonempty block. -/
+theorem zbits_to_header {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s) (last : Bits 8) (fuel : Nat) :
+    (Step.run (step E) (fuel + 1) (.bb43 L.state.ptr last)).run m =
+      (Step.run (step E) fuel
+        (if s.blockNo = 1 then .bb55 L.state.ptr last else .bb60 L.state.ptr last)).run
+          (installZbits m L s os) := by
+  have hf := r.sroom.fits
+  have ha := r.sroom.aligned
+  have gb : (gep L.state.ptr [32]).run m =
+      .ok (.mem L.state.block (L.state.offset + 32), m) := by
+    apply run_gep r.state r.sroom.live
+    simp [inbounds]; omega
+  have lb : (loadPtr (.mem L.state.block (L.state.offset + 32)) 8).run m =
+      .ok (L.arr2.ptr, m) := by
+    apply run_loadPtr r.state r.sroom.live
+    · omega
+    · omega
+    · omega
+    · rw [show ((L.state.offset : Int) + 32).toNat = L.state.offset + 32 by omega]
+      rw [r.fixed.arr2]
+      exact bsW.decodePtr_encodePtr _
+  have gn : (gep L.state.ptr [108]).run m =
+      .ok (.mem L.state.block (L.state.offset + 108), m) := by
+    apply run_gep r.state r.sroom.live
+    simp [inbounds]; omega
+  have ln : (load 32 (.mem L.state.block (L.state.offset + 108)) 4).run m =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 s.rl.block.size), m) := by
+    apply run_load r.state r.sroom.live
+    · omega
+    · omega
+    · omega
+    · rw [show ((L.state.offset : Int) + 108).toNat = L.state.offset + 108 by omega]
+      norm_num
+      rw [r.nblock]
+      exact decode_encode32 _
+  have small : s.rl.block.size < 2 ^ 31 := by
+    have hs := h.blockSize
+    have hv := h.level.2
+    omega
+  have ix := index_block s.rl.block.size small m
+  have ga : (gep L.arr2.ptr [(s.rl.block.size : Int)]).run m =
+      .ok (.mem L.arr2.block (L.z s), m) := by
+    simpa [BZ2_bzCompressEnd.Address.ptr, Layout.z] using
+      (run_gep r.block r.broom.live (by
+        simp [inbounds]
+        have hr := r.broom.fits
+        unfold capacity at hr
+        have hb := h.blockSize
+        omega : inbounds ob.bytes.size (L.arr2.offset : Int)
+          [(s.rl.block.size : Int)] = true))
+  have gz : (gep L.state.ptr [80]).run m =
+      .ok (.mem L.state.block (L.state.offset + 80), m) := by
+    apply run_gep r.state r.sroom.live
+    simp [inbounds]; omega
+  have sz : (storePtr (.mem L.arr2.block (L.z s))
+      (.mem L.state.block (L.state.offset + 80)) 8).run m =
+      .ok ((), installZbits m L s os) := by
+    have ht := run_storePtr (q := .mem L.arr2.block (L.z s)) r.state
+      r.sroom.live r.sroom.writable (by omega) (by omega) (by omega)
+      (o := ((L.state.offset : Int) + 80)) (align := 8)
+    rw [show ((L.state.offset : Int) + 80).toNat = L.state.offset + 80 by omega] at ht
+    exact ht
+  have hs : (installZbits m L s os)[L.state.block]? =
+      some { os with bytes := (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) } := by
+    have hi := bsW.lt_size_of_get? r.state
+    simp [installZbits, Array.set!, hi]
+  have hn : readBytes (writeBytes os.bytes (L.state.offset + 80)
+      (encodePtr (.mem L.arr2.block (L.z s)))) (L.state.offset + 660) 4 =
+      encode 32 (BitVec.ofNat 32 s.blockNo) := by
+    have he : readBytes (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) (L.state.offset + 660) 4 =
+        readBytes os.bytes (L.state.offset + 660) 4 := by
+      apply bsW.readBytes_congr
+      · rw [bsW.writeBytes_size]; omega
+      · omega
+      · intro i hi
+        rw [bsW.writeBytes_get! _ _ _ _ (by omega)]
+        rw [ite_eq_right (by simp [encodePtr]; omega)]
+    rw [he]
+    cases p <;> simpa using r.fixed.number
+  have gnum : (gep L.state.ptr [660]).run (installZbits m L s os) =
+      .ok (.mem L.state.block (L.state.offset + 660), installZbits m L s os) := by
+    apply run_gep hs r.sroom.live
+    simp [inbounds, bsW.writeBytes_size]; omega
+  have lnum : (load 32 (.mem L.state.block (L.state.offset + 660)) 4).run
+      (installZbits m L s os) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 s.blockNo), installZbits m L s os) := by
+    apply run_load hs r.sroom.live
+    · omega
+    · rw [bsW.writeBytes_size]; omega
+    · omega
+    · rw [show ((L.state.offset : Int) + 660).toNat = L.state.offset + 660 by omega]
+      norm_num
+      rw [hn]
+      exact decode_encode32 _
+  have hno : (BitVec.ofNat 32 s.blockNo = (1 : BitVec 32)) ↔ s.blockNo = 1 := by
+    constructor
+    · intro he
+      have he' := congrArg BitVec.toNat he
+      simp only [BitVec.toNat_ofNat] at he'
+      have hb := h.number.2
+      norm_num at he'
+      omega
+    · intro he
+      rw [he]
+      rfl
+  rw [run_step_succ]
+  simp only [step, bb43, run_bind, gb, lb, gn, ln, ix,
+    ga, gz, sz, gnum, lnum]
+  simp only [bits_simp, Bits.run_branch]
+  by_cases hc : s.blockNo = 1
+  · have hv : (BitVec.ofNat 32 s.blockNo == (1 : BitVec 32)) = true := by
+      simp [hno.mpr hc]
+    rw [hv]
+    simp [hc]
+    rfl
+  · have hv : (BitVec.ofNat 32 s.blockNo == (1 : BitVec 32)) = false := by
+      have hb : BitVec.ofNat 32 s.blockNo ≠ (1 : BitVec 32) :=
+        fun he => hc (hno.mp he)
+      apply Bool.eq_false_iff.mpr
+      intro he
+      exact hb (beq_iff_eq.mp he)
+    rw [hv]
+    simp [hc]
+    rfl
+
+end Bzip2.Bridge.Fn.BZ2_compressBlock

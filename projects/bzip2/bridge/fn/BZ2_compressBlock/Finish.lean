@@ -21,6 +21,17 @@ theorem nonfinal_return (E : Env) (p : Ptr) (m : Mem) (fuel : Nat) :
   simp [run_step_succ, step, bb69, bb83, bits_simp, Bits.run_branch]
   rfl
 
+/-- A final block enters the trailer writer after the test at `compress.c:657`.
+The decision does not access memory, so it applies after either the empty or
+nonempty payload path. -/
+theorem final_to_trailer (E : Env) (p : Ptr) (m : Mem) (fuel : Nat) :
+    (Step.run (step E) (fuel + 1)
+      (.bb69 p (Bits.ofBitVec (1 : BitVec 8)))).run m =
+      (Step.run (step E) fuel (.bb71 p)).run m := by
+  rw [run_step_succ]
+  simp only [step, bb69, bits_simp]
+  rfl
+
 /-- After `bsFinishWrite` succeeds (`compress.c:665`), the final path returns
 in two block steps and retains the callee's exact memory. -/
 theorem final_return (E : Env) (p : Ptr) (m m' : Mem) (v : Val) (fuel : Nat)

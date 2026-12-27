@@ -79,4 +79,16 @@ theorem empty_nonfinal_return {E : Env} {L : Layout}
     empty_payload_skip r he (Bits.ofBitVec (0 : BitVec 8)) (fuel + 2),
     nonfinal_return]
 
+/-- An empty final block skips the payload and starts the trailer in two
+block steps. This works before and after the optional first-block header. -/
+theorem empty_final_to_trailer {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (he : s.rl.block.size = 0) (fuel : Nat) :
+    (Step.run (step E) (fuel + 2)
+      (.bb60 L.state.ptr (Bits.ofBitVec (1 : BitVec 8)))).run m =
+      (Step.run (step E) fuel (.bb71 L.state.ptr)).run m := by
+  rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+    empty_payload_skip r he (Bits.ofBitVec (1 : BitVec 8)) (fuel + 1),
+    final_to_trailer]
+
 end Bzip2.Bridge.Fn.BZ2_compressBlock

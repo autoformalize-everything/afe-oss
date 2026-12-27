@@ -76,15 +76,15 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
     rw [Int.toNat_natCast, BZ2_decompress.at_read' pre.destLen_value hy (enc32_length _)]
     exact unRLE_obuf_to_output_FAST.decode_encode32 _
   -- Init
-  obtain ⟨x, hc, hr, hm⟩ := init_allocation pre.heap (later_at_init E m) ⟨m.size, 0⟩
-    (stack_stream_pre E m).region (a := {}) rfl
+  obtain ⟨x, hc, hr, hm, hx⟩ := init_allocation pre.heap (later_at_init E m)
+    (size_at_init E m) ⟨m.size, 0⟩ (stack_stream_pre E m).region (a := {}) rfl
   have run1 := fun fuel => init_after_prefix E m a.dest (.mem a.lb a.lo) a.source
     (Bits.ofBitVec a.sourceLen) a.small a.verbosity hs pre.dest_usable (usable_mem hy hylive)
     pre.source_usable pre.dest_nonnull (fun c => by cases c) pre.source_nonnull hverb callees.init
     {} rfl (stateAllocation E m x) hc hr hm fuel
   -- the call
-  have R := callMem_reached E m hs x a.verbosity a.small a.dest a.source a.sourceLen a.room
-  obtain ⟨t, cp⟩ := callPre pre hs x hr
+  have R := callMem_reached E m hs x hx a.verbosity a.small a.dest a.source a.sourceLen a.room
+  obtain ⟨t, cp⟩ := callPre pre hs x hr hx
   obtain ⟨r, m1, hcall, reads⟩ := callees.decompress.2 [.ptr (layout m.size a).sp] _ R.room
     ⟨_, _, _, _, rfl, cp⟩
   obtain ⟨rb, L', g', rfl, post⟩ := reads _ _ _ _ ⟨rfl, cp⟩

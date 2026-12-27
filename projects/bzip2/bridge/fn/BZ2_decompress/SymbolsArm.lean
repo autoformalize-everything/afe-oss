@@ -26,7 +26,7 @@ def Arm (E : Env) (pc : Pc) (L : Layout) (g : Ghost) (x : Locals) (s : PState) (
   ∃ k ≤ armBound, ∃ l m',
     (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
       (Step.run (step E) fuel l).run m') ∧
-    ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
+    ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
 
 /-- The input ran out. -/
 theorem arm_needInput {E L g pc x s f m m' k} (hp : IsSym pc)

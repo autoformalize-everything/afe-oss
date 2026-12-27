@@ -38,6 +38,10 @@ together. An allocator with an arena may take `owns := fun _ _ _ _ _ => True`: t
 `Allocates.owned` asks nothing (`trivial`), and `Blocks` before a call follows from `Between`
 (`Between.blocks`).
 
+**No block is lost** (`NewObjects`, in `CallPost`), on every return: beside `pos`, the call makes
+only what the allocator's calls at the level byte make (`decompress.c:211-220`), and the blocks
+these return are the arrays that the Oracle's state then has. A call from a later label makes nothing.
+
 `entry_spec`: the lifted `entry` meets `Spec` with `fuelBound` (`2 ^ 64`) blocks of fuel or more,
 given the callees' contracts (`Callees`). `fuelBound` is above `call_run`'s bound for every state
 that meets `Inv` (`call_bound`).
@@ -69,7 +73,7 @@ def Pre (E : Env) (args : List Val) (m : Mem) : Prop :=
 
 /-- What such a call does, for every reading: `CallPost` of the Oracle's call. -/
 def SpecPost (E : Env) (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
-  ∀ L g x s, Reads E args m L g x s → ∃ rb, r = .int 32 rb ∧ CallPost L g s m (Parser.run s) rb m'
+  ∀ L g x s, Reads E args m L g x s → ∃ rb, r = .int 32 rb ∧ CallPost E L g s m (Parser.run s) rb m'
 
 /-- What a caller may assume of `E.call "BZ2_decompress"`. -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
@@ -97,7 +101,7 @@ theorem entry_run_call (E : Env) (hc : Callees E) {args : List Val} {m : Mem} {L
     {g : Ghost} {x : Locals} {s : PState} (h : Reads E args m L g x s) (hroom : StackRoom E m 16)
     (fuel : Nat) (hfuel : fuelBound ≤ fuel) :
     ∃ rb m', (entry E fuel args).run m = .ok (.int 32 rb, m') ∧
-      CallPost L g s m (Parser.run s) rb m' := by
+      CallPost E L g s m (Parser.run s) rb m' := by
   obtain ⟨rfl, hinv, hb, henv, hblk⟩ := h
   obtain ⟨k, hk, rb, m', hrun, post⟩ := call_run E hc L g x s m hroom hinv hb henv hblk
   have hb' := call_bound hinv
@@ -127,7 +131,7 @@ theorem BZ2_decompress_refines (E : Env) (hc : Callees E) (L : Layout) (g : Ghos
     (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32) :
     ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
       (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      CallPost L g s m (Parser.run s) r m' :=
+      CallPost E L g s m (Parser.run s) r m' :=
   call_run E hc L g x s m hstack hinv hb henv hblk
 
 /-- For an allocator that says nothing of its objects, the memory between calls has all that

@@ -28,8 +28,12 @@ the bb27 read from the original caller word. Its public buffer premise still
 needs to be connected to the rest of the API preconditions. DecompressSpecCall.lean
 obtains the call result and its Oracle CallPost from BZ2_bzDecompress's Spec,
 then executes bb27 and selects its terminal branch; it assumes the callee's
-CallPre at the reached windows memory. Establishing that CallPre from the
-wrapper's initialized stream and public API buffers remains. The End
+CallPre at the reached windows memory. Input.windows_get_caller proves that
+successful initialization and all four window stores leave every original
+caller object unchanged. DecompressSpecCall.decompress_block_spec_caller
+discharges the bb27 read from the original caller length word and then applies
+the callee's Spec. Establishing CallPre from the wrapper's initialized stream
+and public API buffers remains. The End
 preconditions, complete result, caller-memory
 frame and Oracle relation remain.
 '''
@@ -52,8 +56,10 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - DecompressCall.lean: decompress_block runs bb27's input/output pointer and size stores, loads *destLen at the reached memory, calls BZ2_bzDecompress and branches on its fully defined return status. windows names the exact memory passed to the call, and windows_room preserves the callee's 16-byte stack budget (bzlib.c:1325-1332).
 - DecompressCall.lean: windowInput_readLen proves the three stream stores preceding the length read leave a separate caller object intact. Input.lean: initialized_get_other and resultMemory_get_other show Init's result leaves that object intact when distinct from the stream and DState; allocation_get_caller connects the successful Init allocation to the original caller memory; initialized_readLen_caller proves the actual bb27 load sees the original caller word, given its readable four-byte object (bzlib.c:1325-1328).
 - DecompressSpecCall.lean: decompress_block_spec uses BZ2_bzDecompress.Spec and CallPre at the actual windows memory, with the layout stream pointer equal to the wrapper's stream pointer, to obtain the call result and CallPost, then runs bb27 through its return-code branch (bzlib.c:1325-1332). The wrapper still must establish that CallPre from its API premises and initialized memory.
+- Input.lean: windows_get_caller proves the successful Init allocation and all four window stores preserve each original caller object at the actual Decompress call (bzlib.c:1322-1330).
+- DecompressSpecCall.lean: decompress_block_spec_caller connects the caller's original destLen word to bb27's load and BZ2_bzDecompress.Spec, yielding the Oracle CallPost at the reached memory (bzlib.c:1328-1332). CallPre remains a premise.
 '''
 followups = [
-  "Connect Input.initialized_readLen_caller to the API buffer condition and InitCall.init_after_prefix_heap, establish BZ2_bzDecompress.CallPre at the actual windows memory, then apply DecompressSpecCall.decompress_block_spec and connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
+  "Establish BZ2_bzDecompress.CallPre at the actual windows memory from the public buffer condition and initialized stream, compose InitCall.init_after_prefix_heap with decompress_block_spec_caller, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

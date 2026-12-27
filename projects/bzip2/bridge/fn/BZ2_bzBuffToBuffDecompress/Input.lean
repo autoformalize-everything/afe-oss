@@ -121,4 +121,40 @@ theorem initialized_readLen_caller (E : Env) (m : Mem) (b x : Nat) (o : Int) (ob
     exact hm
   exact initialized_readLen r s v st dest source sourceLen room b o obj hs hd hm' hl ho hn ha hv
 
+/-- The complete initialization and all four window stores leave each original
+caller object intact. This is the memory at the actual decompressor call
+(`bzlib.c:1322-1330`), including the `avail_out` store after the length read. -/
+theorem windows_get_caller (E : Env) (m : Mem) (b x : Nat)
+    (a : Bzip2.Oracle.Stream.Alloc) (v : BitVec 32)
+    (st : Option Bzip2.Oracle.Stream.Decompress.State)
+    (dest source : Ptr) (sourceLen room : BitVec 32)
+    (hb : b < m.size) :
+    let s : Address := ⟨m.size, 0⟩
+    let r := allocation (callbacks.installed (cleared (m.push (stream E m)) s) s) 64144 x a
+    (windows (BZ2_bzDecompressInit.resultMemory r s v st) s dest source sourceLen room)[b]? =
+      m[b]? := by
+  let s : Address := ⟨m.size, 0⟩
+  let r := allocation (callbacks.installed (cleared (m.push (stream E m)) s) s) 64144 x a
+  have hs : b ≠ s.block := by dsimp [s]; omega
+  have sz : (callbacks.installed (cleared (m.push (stream E m)) s) s).size =
+      m.size + 1 := by
+    simp [callbacks, BZ2_bzDecompressInit.Callbacks.installed,
+      BZ2_bzDecompressInit.Callbacks.withAlloc, BZ2_bzDecompressInit.write, cleared]
+  have hd : ∀ d, r.target = some d → b ≠ d.block := by
+    intro d h
+    have eq : d = ⟨(callbacks.installed (cleared (m.push (stream E m)) s) s).size, 0⟩ := by
+      exact Option.some.inj (by simpa [r, allocation] using h.symm)
+    rw [eq]
+    dsimp only
+    omega
+  have hinit : (BZ2_bzDecompressInit.resultMemory r s v st)[b]? = m[b]? := by
+    rw [resultMemory_get_other r s v st b hs hd]
+    exact allocation_get_caller E m b x a hb
+  change (windows (BZ2_bzDecompressInit.resultMemory r s v st) s dest source
+    sourceLen room)[b]? = m[b]?
+  unfold windows windowInput windowPointers
+  rw [get_write_other _ _ _ _ _ hs, get_write_other _ _ _ _ _ hs,
+    get_write_other _ _ _ _ _ hs, get_write_other _ _ _ _ _ hs]
+  exact hinit
+
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

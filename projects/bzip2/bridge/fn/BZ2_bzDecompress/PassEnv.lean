@@ -400,8 +400,8 @@ def Alive (m : Mem) (b : Nat) : Prop := ∃ o, m[b]? = some o ∧ o.live = true
 * `late`: a run from a label after the level byte (`decompress.c:206`) leaves no new object, and
   the arrays there were are still arrays of `p'`.
 * `header`: if `p'` has no array, the allocator returned no block (`m₁`, as in `made`), and every
-  new object, a dead one too, was in `m₁`, at the address and of the size it has in `m'`. One that is
-  live is not `pos`, and was live in `m₁`. So a run that stays in the stream's header leaves the
+  new object, a dead one too, was in `m₁`, at the address and of the size it has in `m'`. One that
+  is live is not `pos`, and was live in `m₁`. So a run that stays in the stream's header leaves the
   dead `pos` and what the allocator itself made: this says where the dead objects are. -/
 structure Made (E : Env) (L L' : Layout) (p p' : PState) (m m' : Mem) : Prop where
   made : ∃ bs m₁, Supplied E { L with pb := m.size } (m.push (posObj (E.stackPlace m 6))) bs m₁ ∧

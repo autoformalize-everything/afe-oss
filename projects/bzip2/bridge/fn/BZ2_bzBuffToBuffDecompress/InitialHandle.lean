@@ -1,4 +1,7 @@
 import fn.BZ2_bzBuffToBuffDecompress.WindowHandle
+import fn.BZ2_bzBuffToBuffDecompress.Heap
+import fn.BZ2_bzBuffToBuffDecompress.Init
+import fn.BZ2_bzBuffToBuffDecompress.InitCall
 import fn.BZ2_bzDecompress.BetweenCall
 
 /-!
@@ -43,5 +46,69 @@ theorem window_handle_from_init (r : Allocation) (s d : Address)
       (BZ2_bzDecompressInit.initialState small)) s dest source sourceLen room
     hsb hso (by omega) hinit
   simpa only [BZ2_bzDecompressInit.resultMemory, htarget] using hwin
+
+/-- The wrapper's successful `malloc` allocation retains the callback fields
+installed in its fresh stack stream (`bzlib.c:1319-1322`). -/
+theorem allocation_fields (E : Env) (m : Mem) (x : Nat)
+    (a : Bzip2.Oracle.Stream.Alloc) (L : Layout)
+    (hsb : L.sb = m.size) (hso : L.s = 0)
+    (hn : L.allocName = "default_bzalloc") (hc : L.context = .null) :
+    AllocatorFields L
+      (allocation (callbacks.installed
+        (cleared (m.push (stream E m)) ⟨m.size, 0⟩) ⟨m.size, 0⟩) 64144 x a).memory := by
+  let s : Address := ⟨m.size, 0⟩
+  let mc := cleared (m.push (stream E m)) s
+  have hs : BZ2_bzDecompressInit.StreamPre mc s callbacks := by
+    exact stack_stream_pre E m
+  have hsize : (callbacks.installed mc s).size = m.size + 1 := by
+    simp [callbacks, BZ2_bzDecompressInit.Callbacks.installed,
+      BZ2_bzDecompressInit.Callbacks.withAlloc, BZ2_bzDecompressInit.write,
+      mc, cleared]
+  have hss : (⟨L.sb, L.s⟩ : Address) = s := by
+    simp [s, hsb, hso]
+  have hs' : BZ2_bzDecompressInit.StreamPre mc ⟨L.sb, L.s⟩ callbacks := by
+    simpa only [hss] using hs
+  apply BZ2_decompress.allocatorFields_installed (c := callbacks) hs' hn hc
+  · intro k _
+    rw [hss]
+    change ((callbacks.installed mc s).push (block 64144 x))[L.sb]?.bind
+        (·.bytes[L.s + k]?) = (callbacks.installed mc s)[L.sb]?.bind
+          (·.bytes[L.s + k]?)
+    rw [Array.getElem?_push, ite_eq_right (by omega)]
+  · exact usable_null _
+
+/-- Under the common `malloc` contract, the actual Init allocation and the
+wrapper's four window stores give the first decompression call its parser
+handle (`bzlib.c:1322-1330`). -/
+theorem window_handle_heap (E : Env) (m : Mem) (hheap : Heap E m)
+    (a : Bzip2.Oracle.Stream.Alloc) (nf : a.failIn = none)
+    (v : BitVec 32) (small : Bool) (L : Layout)
+    (dest source : Ptr) (sourceLen room : BitVec 32)
+    (hdb : L.db = m.size + 1) (hdo : L.d = 0)
+    (hsb : L.sb = m.size) (hso : L.s = 0) (ht : L.t = 0)
+    (hn : L.allocName = "default_bzalloc") (hc : L.context = .null)
+    (hempty : ∀ b k, ¬ L.heap b k) :
+    ∃ x, Handle L { currBlockNo := 0, verbosity := v, combinedCRC := 0, totalIn := 0 }
+      (BZ2_bzDecompressInit.initialState small)
+      (windows (BZ2_bzDecompressInit.resultMemory
+        (allocation (callbacks.installed
+          (cleared (m.push (stream E m)) ⟨m.size, 0⟩) ⟨m.size, 0⟩) 64144 x a)
+        ⟨m.size, 0⟩ v (some (BZ2_bzDecompressInit.initialState small)))
+        ⟨m.size, 0⟩ dest source sourceLen room) := by
+  let s : Address := ⟨m.size, 0⟩
+  let mc := cleared (m.push (stream E m)) s
+  obtain ⟨x, _, hr, _⟩ := init_allocation hheap (later_at_init E m) s
+    (cleared_pre (stack_stream_region E m)).region nf
+  let r := allocation (callbacks.installed mc s) 64144 x a
+  have hsize : (callbacks.installed mc s).size = m.size + 1 := by
+    simp [callbacks, BZ2_bzDecompressInit.Callbacks.installed,
+      BZ2_bzDecompressInit.Callbacks.withAlloc, BZ2_bzDecompressInit.write,
+      mc, cleared]
+  have htarget : r.target = some ⟨m.size + 1, 0⟩ := by
+    simp [r, allocation, hsize]
+  refine ⟨x, ?_⟩
+  exact window_handle_from_init r s ⟨m.size + 1, 0⟩ v small L dest source sourceLen room
+    htarget hr (by simp [s]) hdb hdo hsb hso ht
+    (allocation_fields E m x a L hsb hso hn hc) hempty
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

@@ -252,7 +252,8 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
     rw [killStack_get? _ _ _ hk]
     unfold fm
     rw [get?_set! _ _ (by rw [stk_size]; omega), stk_old E M L H k hk]
-  refine ⟨_, bs', ⟨?_, ?_, ?_, ?_, q1.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩, ?_, q4⟩
+  refine ⟨_, bs', ⟨?_, ?_, ?_, ?_, q1.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean,
+    fun b o hb h => ?_⟩, ?_, q4⟩
   · simp [killStack, fm, stk_size]; omega
   · rw [key _ (by omega), ite_pos rfl]
   · rw [key _ (by omega), ite_neg (by omega)]; exact S.e
@@ -278,6 +279,20 @@ theorem call_qsort (A : Args m bf be bh of oe oh N) (hr : StackRoom E m 2912)
         rw [q1]
       · rw [ite_neg e]
     · rw [ite_neg hk, Mem.stackSize_of_ge (by omega)]
+  · -- what was dead stays so, and the callee's two arrays are dead
+    by_cases hk : b < M.size
+    · rw [key _ hk, ite_neg (by omega)] at h
+      exact S.dead b o hb h
+    · refine killStack_dead M.size _ (fun c o' hc e => .inl ?_) b o (by omega) h
+      unfold fm at e
+      rw [get?_set! _ _ (by rw [stk_size]; omega), ite_neg (by omega), stk, Array.getElem?_push,
+        Array.getElem?_push] at e
+      split at e
+      · obtain rfl := Option.some.inj e; rfl
+      split at e
+      · obtain rfl := Option.some.inj e; rfl
+      rw [Array.getElem?_eq_none hc] at e
+      cases e
   · have val : ∀ (a : Nat), a < N → (BitVec.ofNat 32 a).toNat = a := fun a ha =>
       toNat_ofNat32 a (by omega)
     have hfp : Holds fb (l : Int) (r : Int) p := by

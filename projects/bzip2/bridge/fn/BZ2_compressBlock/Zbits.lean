@@ -144,6 +144,30 @@ theorem installZbits_others {E : Env} {L : Layout}
   · rw [hkeep _ (r.apart.other L.table.block (by simp)).1]
     exact ht.obj
 
+/-- The pointer store keeps the state object live, writable, aligned and
+large enough for all subsequent EState field accesses. -/
+theorem installZbits_region {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
+    {os : Obj} (hr : Region L.state 8 55768 os) :
+    Region L.state 8 55768
+      { os with bytes := (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) } := by
+  exact ⟨hr.live, hr.writable, hr.aligned,
+    by simpa only [bsW.writeBytes_size] using hr.fits⟩
+
+/-- The store replaces precisely the EState object and leaves arr2 in place. -/
+theorem installZbits_objects {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) :
+    (installZbits m L s os)[L.state.block]? =
+      some { os with bytes := (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) } ∧
+    (installZbits m L s os)[L.arr2.block]? = some ob := by
+  constructor
+  · have hb := bsW.lt_size_of_get? r.state
+    simp [installZbits, Array.set!, hb]
+  · simpa only [installZbits, Array.set!,
+      Array.getElem?_setIfInBounds_ne r.apart.arrays.symm] using r.block
+
 /-- `bb43` installs the output pointer and selects the header path using
 the represented block number. This holds for an empty or nonempty block. -/
 theorem zbits_to_header {E : Env} {L : Layout}

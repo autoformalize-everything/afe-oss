@@ -75,7 +75,7 @@ variable {E : Env} {L L1 L2 : Layout} {g g1 g2 : Ghost} {s s1 s2 : OState} {t : 
 /-- What two runs of passes did, one after the other. -/
 theorem After.trans (c : Caller E L g s t nextOut ob oo A m)
     (h : After E L g s t nextOut ob oo A m L1 g1 s1 o1 m1)
-    (go : 4 ≤ idx s1.parser.pc)
+    (go : 4 ≤ idx s1.parser.pc) (has : ∃ b, BZ2_decompress.ArrayObj L1 s1.parser b)
     (k : After E L1 g1 s1 t (advance nextOut ob oo o1.size) ob (oo + o1.size) (A - o1.size) m1
       L2 g2 s2 o2 m2) :
     After E L g s t nextOut ob oo A m L2 g2 s2 (o1 ++ o2) m2 := by
@@ -89,7 +89,7 @@ theorem After.trans (c : Caller E L g s t nextOut ob oo A m)
     { handle := k.handle
       verbosity := k.verbosity.trans h.verbosity
       moved := h.moved.trans k.moved size
-      made := h.made.trans k.made k.frame go
+      made := h.made.trans k.made k.frame go has
       frame := GrowingFrame.trans_old h.frame k.frame (h.moved.writes (by omega) (by omega))
       delivered := ?_
       source := k.source }
@@ -164,6 +164,20 @@ theorem passes_late {s s' : OState} {a a' k : Nat} {p p' : ByteArray} {n n' : Bi
       have := parser_block_pc (m' := (Parser.run _).2) (Prod.ext r rfl)
       omega
 
+/-- And a block array is there. -/
+theorem passes_array {L : Layout} {g : Ghost} {m : Mem} {s s' : OState} {a a' k : Nat}
+    {p p' : ByteArray} {n n' : BitVec 32} (some : 1 ≤ k) (h : Passes s a p n k s' a' p' n')
+    (H : Handle L g s' m) : ∃ b, BZ2_decompress.ArrayObj L s'.parser b := by
+  have late := passes_late some h
+  cases h with
+  | zero => omega
+  | succ _ hp =>
+    rcases pass_next hp with ⟨_, e, _⟩ | ⟨_, e, _⟩
+    · have hb := has_array (L := L) (H.parsing e).inv.toInvCommon late
+      exact hb
+    · have hb := has_array (L := L) (H.output e).inv.toInvCommon (by decide)
+      exact hb
+
 /-! ## The loop -/
 
 /-- **The loop of `BZ2_bzDecompress`** (`bzlib.c:817-853`) from its first block `bb15`, on a memory
@@ -202,7 +216,8 @@ theorem passes_run {E : Env} (specs : Specs E) (t : BitVec 64) (ob : Nat) :
         ends, count⟩ := ih L' g' s' m' _ _ _ (produced ++ out) (by omega) after.handle live' c'
           (room_passes passes room)
       refine ⟨L2, g2, s2, out ++ out2, m2, status, k2 + k,
-        after.trans c (passes_late some passes) after2, by omega,
+        after.trans c (passes_late some passes) (passes_array some passes after.handle) after2,
+        by omega,
         fun fuel => ?_, j + j2, s1, a1, p1, n1, passes.trans passes2, ?_, count⟩
       · rw [← Nat.add_assoc, run, run2]
       · rw [ends, ByteArray.append_assoc]

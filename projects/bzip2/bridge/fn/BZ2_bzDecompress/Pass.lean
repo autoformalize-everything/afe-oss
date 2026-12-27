@@ -569,12 +569,16 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
         have o : Outside L s2.parser m1 ob k :=
           moved.outside (Nat.le_of_eq size.symm) (c.sink.outside k k1 (by omega))
         exact o.not_parser
+      have has : ∃ b, BZ2_decompress.ArrayObj L s2.parser b := by
+        have inv := (h1.parsing parsing).inv.toInvCommon
+        have hb := has_array (L := L) inv (by rw [pc]; decide)
+        exact hb
       have A' : After E L g s t nextOut ob oo A m L' g' s' r.bytes m' :=
         { handle := after2.handle
           verbosity := after2.verbosity.trans hv
           moved := moved'
           frame := GrowingFrame.trans frame frame2
-          made := made1.trans after2.made F2 (by rw [pc]; decide)
+          made := made1.trans after2.made F2 (by rw [pc]; decide) has
           delivered := delivered'
           source := after2.source }
       have run2 := run2 (produced ++ r.bytes)

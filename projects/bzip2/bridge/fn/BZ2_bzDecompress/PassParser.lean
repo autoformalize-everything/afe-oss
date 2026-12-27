@@ -243,7 +243,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       llApart := base.llApart, heapD := base.heapD, heapS := base.heapS, context := base.context }
   have made : Made E L L' s.parser (Parser.run s.parser).2 m m' := by
     rw [hm]
-    exact .of_call same new late
+    exact .of_call same new late fun c => has_array inv.toInvCommon c
   have keepsStream := call_keeps_stream b1 rfl hl late early
   have frame : GrowingFrame (ParserWrites L s.parser) m m' := by
     refine GrowingFrame.mono_old raw fun b k old c => ?_

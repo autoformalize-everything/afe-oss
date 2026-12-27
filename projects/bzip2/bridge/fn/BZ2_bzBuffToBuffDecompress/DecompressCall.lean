@@ -30,6 +30,27 @@ def windows (m : Mem) (s : Address) (dest source : Ptr) (sourceLen : BitVec 32)
     (room : BitVec 32) : Mem :=
   BZ2_bzDecompressInit.write (windowInput m s dest source sourceLen) s 32 (encode 32 room)
 
+/-- A stream-field store leaves the amount of live stack space unchanged. -/
+theorem stackRoom_writeX {E : Env} {m : Mem} {X : Nat} (h : StackRoom E m X)
+    (s : Address) (i : Nat) (bs : List Byte) :
+    StackRoom E (BZ2_bzDecompressInit.write m s i bs) X := by
+  apply h.of_same
+  refine ⟨by simp [BZ2_bzDecompressInit.write], fun b => ?_⟩
+  exact Mem.stackSize_modify m s.block
+    (fun obj => { obj with bytes := writeBytes obj.bytes (s.offset + i) bs })
+    (fun obj => ⟨rfl, rfl, Bzip2.Bridge.StackNeutral.writeBytes_size _ _ _⟩) b
+
+/-- The wrapper's window stores keep the callee's 16-byte stack budget. -/
+theorem windows_room {E : Env} {m : Mem} (h : StackRoom E m 16)
+    (s : Address) (dest source : Ptr) (sourceLen room : BitVec 32) :
+    StackRoom E (windows m s dest source sourceLen room) 16 := by
+  unfold windows windowInput windowPointers
+  exact stackRoom_writeX
+    (stackRoom_writeX
+      (stackRoom_writeX
+        (stackRoom_writeX h s 0 (encodePtr source)) s 24 (encodePtr dest))
+      s 8 (encode 32 sourceLen)) s 32 (encode 32 room)
+
 /-- Run `bb27` from a result of the decompressor call. The next proof supplies
 that result from `BZ2_bzDecompress.Spec` after establishing its `CallPre`.
 This lemma covers every return status, including errors (`bzlib.c:1330-1332`). -/

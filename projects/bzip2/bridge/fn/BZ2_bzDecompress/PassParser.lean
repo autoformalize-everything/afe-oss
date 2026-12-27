@@ -110,8 +110,8 @@ variable {E : Env} {L : Layout} {g : Ghost} {s : OState} {m : Mem}
 stage. `s'` is the state the Oracle's `loop` has after `Parser.run`, `L'`, `g'`, `m'` hold it:
 
 * in every case `Handle L' g' s' m'` (after an error, what `BZ2_bzDecompressEnd` reads);
-* the memory changes only in the parser's bytes (`ParserWrites`), and the output window and the
-  tables are kept;
+* the memory changes only in the parser's bytes (`ParserWrites`), the new objects are `Made`, and
+  the output window and the tables are kept;
 * without an error the input window is that of `s'`;
 * a return (`pass` gives `.inl`): the status and the state of `pass`;
 * a block (`.inr`): back at `bb15` with the state `loop` goes on with. -/
@@ -126,7 +126,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
     ∃ (L' : Layout) (g' : Ghost) (s' : OState) (m' : Mem),
       g'.verbosity = g.verbosity ∧ g'.currBlockNo = tick g.currBlockNo s ∧
       Handle L' g' s' m' ∧ Moved L L' s.parser s'.parser m ∧
-      GrowingFrame (ParserWrites L s.parser) m m' ∧
+      GrowingFrame (ParserWrites L s.parser) m m' ∧ Made E L L' s.parser s'.parser m m' ∧
       Sink L' s'.parser nextOut ob oo A m' ∧ Tables32 E.glob L' s'.parser ob A m' ∧
       ((∀ status, s'.stage ≠ .halted status) → Source L' s'.parser t m') ∧
       ∀ produced : ByteArray,
@@ -191,7 +191,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
   obtain ⟨rb, rfl, post⟩ := spost _ _ _ _ reading
   have post' := post
   obtain ⟨hr, L', x, m2, m3, hm, ⟨_, addr, same⟩, late, early, hl, Pr, F23, saved, result, shape,
-    blocks⟩ := post
+    blocks, _, new⟩ := post
   -- the relation after the call
   obtain ⟨g', hv, hneed, hend, hblock, handle⟩ :=
     h.parsed_at stage inv pre L' x m2 m3 hm ⟨addr, same⟩ late early hl Pr F23 saved result blocks
@@ -240,6 +240,9 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       llArr := fun e => ⟨(base.llArr e).reg, (base.llArr e).d, (base.llArr e).s⟩,
       ll4Arr := fun e => ⟨(base.ll4Arr e).reg, (base.ll4Arr e).d, (base.ll4Arr e).s⟩,
       llApart := base.llApart, heapD := base.heapD, heapS := base.heapS, context := base.context }
+  have made : Made E L L' s.parser (Parser.run s.parser).2 m m' := by
+    rw [hm]
+    exact .of_call same new late
   have keepsStream := call_keeps_stream b1 rfl hl late early
   have frame : GrowingFrame (ParserWrites L s.parser) m m' := by
     refine GrowingFrame.mono_old raw fun b k old c => ?_
@@ -364,8 +367,8 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
   have d' : L'.d = L.d := moved.d
   have pos' : ∀ q : PState, q.pos = q.pos := fun _ => rfl
   rcases hrun : Parser.run s.parser with ⟨code, p2⟩
-  rw [hrun] at hr result handle moved tables' sink' window post' hneed hend hblock
-  simp only at hr result handle moved tables' sink' window hneed hend hblock
+  rw [hrun] at hr result handle moved made tables' sink' window post' hneed hend hblock
+  simp only at hr result handle moved made tables' sink' window hneed hend hblock
   have tk : tick g.currBlockNo s = g.currBlockNo + bump s.parser.pc p2.pc := by
     rw [tick_needInput _ stage, hrun]
   -- after an error
@@ -377,7 +380,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       ∃ (L' : Layout) (g' : Ghost) (s' : OState) (m'' : Mem),
         g'.verbosity = g.verbosity ∧ g'.currBlockNo = tick g.currBlockNo s ∧
         Handle L' g' s' m'' ∧ Moved L L' s.parser s'.parser m ∧
-        GrowingFrame (ParserWrites L s.parser) m m'' ∧
+        GrowingFrame (ParserWrites L s.parser) m m'' ∧ Made E L L' s.parser s'.parser m m'' ∧
         Sink L' s'.parser nextOut ob oo A m'' ∧ Tables32 E.glob L' s'.parser ob A m'' ∧
         ((∀ status, s'.stage ≠ .halted status) → Source L' s'.parser t m'') ∧
         ∀ produced : ByteArray,
@@ -394,8 +397,8 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
     intro status es F ec c4 ep
     rw [es] at handle
     refine ⟨L', { g' with currBlockNo := tick g.currBlockNo s },
-      State.halt { s with parser := p2 } status, m', hv, rfl, handle, moved, frame, sink', tables',
-      fun c => absurd rfl (c status), fun produced => ?_⟩
+      State.halt { s with parser := p2 } status, m', hv, rfl, handle, moved, frame, made, sink',
+      tables', fun c => absurd rfl (c status), fun produced => ?_⟩
     rw [ep produced]
     refine ⟨rfl, rfl, 4, by omega, ?_⟩
     have hr' : Reg m' L.db L.d 64144 := by
@@ -413,7 +416,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
     obtain ⟨g2, _, _, ht, _, hi, rep, hstate⟩ := result
     have P' := handle.parsing stage
     refine ⟨L', g', { s with parser := p2 }, m', hv, by rw [tk]; exact hneed rfl, handle, moved,
-      frame, sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl, fun produced => ?_⟩
+      frame, made, sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl, fun produced => ?_⟩
     have ep : pass s A produced = .inl (.ok, { s with parser := p2 }, produced) := by
       simp only [pass, stage, hrun]
     rw [ep]
@@ -442,7 +445,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       rw [tk, z, hend rfl]
       exact (BitVec.add_zero _).symm
     refine ⟨L', g', { s with stage := .idle, parser := p2 }, m', hv, ecbn, handle, moved, frame,
-      sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl, fun produced => ?_⟩
+      made, sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl, fun produced => ?_⟩
     have ep : pass s A produced =
         .inl (if s.combinedCrc != p2.storedCombinedCRC then .dataError else .streamEnd,
           { s with stage := .idle, parser := p2 }, produced) := by
@@ -472,7 +475,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
       rw [tk, e]
       exact hblock out rfl
     refine ⟨L', g', { s with stage := .output, parser := p2, out := out }, m', hv, ecbn, handle,
-      moved, frame, sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl,
+      moved, frame, made, sink', tables', fun _ => window _ _ _ rep hi ht rfl rfl rfl,
       fun produced => ?_⟩
     have ep : pass s A produced =
         .inr ({ s with stage := .output, parser := p2, out := out }, A, produced) := by

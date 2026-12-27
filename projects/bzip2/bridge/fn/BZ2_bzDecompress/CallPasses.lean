@@ -74,10 +74,11 @@ variable {E : Env} {L L1 L2 : Layout} {g g1 g2 : Ghost} {s s1 s2 : OState} {t : 
 
 /-- What two runs of passes did, one after the other. -/
 theorem After.trans (c : Caller E L g s t nextOut ob oo A m)
-    (h : After L g s t nextOut ob oo A m L1 g1 s1 o1 m1)
-    (k : After L1 g1 s1 t (advance nextOut ob oo o1.size) ob (oo + o1.size) (A - o1.size) m1
+    (h : After E L g s t nextOut ob oo A m L1 g1 s1 o1 m1)
+    (go : 4 ≤ idx s1.parser.pc)
+    (k : After E L1 g1 s1 t (advance nextOut ob oo o1.size) ob (oo + o1.size) (A - o1.size) m1
       L2 g2 s2 o2 m2) :
-    After L g s t nextOut ob oo A m L2 g2 s2 (o1 ++ o2) m2 := by
+    After E L g s t nextOut ob oo A m L2 g2 s2 (o1 ++ o2) m2 := by
   have size : m.size ≤ m1.size := h.frame.same.1
   have r1 := h.delivered.room
   have r2 := k.delivered.room
@@ -88,6 +89,7 @@ theorem After.trans (c : Caller E L g s t nextOut ob oo A m)
     { handle := k.handle
       verbosity := k.verbosity.trans h.verbosity
       moved := h.moved.trans k.moved size
+      made := h.made.trans k.made k.frame go
       frame := GrowingFrame.trans_old h.frame k.frame (h.moved.writes (by omega) (by omega))
       delivered := ?_
       source := k.source }
@@ -147,6 +149,21 @@ theorem Passes.trans {s s1 s2 : OState} {a a1 a2 k k' : Nat} {p p1 p2 : ByteArra
   | zero => exact h
   | succ _ hp ih => exact .succ ih hp
 
+/-- After a pass the parser is past the level byte: at `blkhdr1` after a block is written out
+(`bzlib.c:836`), and at the end of a block after a call. -/
+theorem passes_late {s s' : OState} {a a' k : Nat} {p p' : ByteArray} {n n' : BitVec 32}
+    (some : 1 ≤ k) (h : Passes s a p n k s' a' p' n') : 4 ≤ idx s'.parser.pc := by
+  cases h with
+  | zero => omega
+  | succ _ hp =>
+    rcases pass_next hp with ⟨_, _, e⟩ | ⟨_, _, e, o, r⟩
+    · rw [e]
+      change 4 ≤ idx .blkhdr1
+      decide
+    · rw [e]
+      have := parser_block_pc (m' := (Parser.run _).2) (Prod.ext r rfl)
+      omega
+
 /-! ## The loop -/
 
 /-- **The loop of `BZ2_bzDecompress`** (`bzlib.c:817-853`) from its first block `bb15`, on a memory
@@ -162,7 +179,7 @@ theorem passes_run {E : Env} (specs : Specs E) (t : BitVec 64) (ob : Nat) :
       Caller E L g s t nextOut ob oo A m → Room g.currBlockNo s →
       ∃ (L' : Layout) (g' : Ghost) (s' : OState) (out : ByteArray) (m' : Mem) (status : Status)
         (k : Nat),
-        After L g s t nextOut ob oo A m L' g' s' out m' ∧ k ≤ 16 * (passBound s + 1) ∧
+        After E L g s t nextOut ob oo A m L' g' s' out m' ∧ k ≤ 16 * (passBound s + 1) ∧
         (∀ fuel, (Step.run (step E) (fuel + k) (.bb15 (.mem L.db (L.d : Int)))).run m =
           .ok (Bits.ofBitVec (BitVec.ofInt 32 status.code), m')) ∧
         ∃ j s1 a1 p1 n1, Passes s A produced g.currBlockNo j s1 a1 p1 n1 ∧
@@ -178,13 +195,14 @@ theorem passes_run {E : Env} (specs : Specs E) (t : BitVec 64) (ob : Nat) :
   | succ n ih =>
     intro L g s m nextOut oo A produced le h live c room
     obtain ⟨L', g', s', out, m', after, ⟨status, k, hk, run, last, -⟩ |
-      ⟨k, j, hk, -, run, passes, -, falls, live', c'⟩⟩ :=
+      ⟨k, j, hk, some, run, passes, -, falls, live', c'⟩⟩ :=
       pass_run specs h live c room.bounded produced
     · exact ⟨L', g', s', out, m', status, k, after, by omega, run, last⟩
     · obtain ⟨L2, g2, s2, out2, m2, status, k2, after2, hk2, run2, j2, s1, a1, p1, n1, passes2,
         ends, count⟩ := ih L' g' s' m' _ _ _ (produced ++ out) (by omega) after.handle live' c'
           (room_passes passes room)
-      refine ⟨L2, g2, s2, out ++ out2, m2, status, k2 + k, after.trans c after2, by omega,
+      refine ⟨L2, g2, s2, out ++ out2, m2, status, k2 + k,
+        after.trans c (passes_late some passes) after2, by omega,
         fun fuel => ?_, j + j2, s1, a1, p1, n1, passes.trans passes2, ?_, count⟩
       · rw [← Nat.add_assoc, run, run2]
       · rw [ends, ByteArray.append_assoc]

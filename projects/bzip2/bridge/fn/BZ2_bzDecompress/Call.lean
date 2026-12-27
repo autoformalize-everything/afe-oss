@@ -69,7 +69,7 @@ structure CallPre (E : Env) (L : Layout) (g : Ghost) (s : OState) (c : Call) (m 
 
 /-- **What a call leaves**, for the Oracle's answer `r` (`stepAt`): the return value `rb` and the
 memory `m'`, with the layout `L'` and the ghost `g'` for the next call. -/
-structure CallPost (L : Layout) (g : Ghost) (s : OState) (c : Call) (m : Mem)
+structure CallPost (E : Env) (L : Layout) (g : Ghost) (s : OState) (c : Call) (m : Mem)
     (r : Bzip2.Oracle.Stream.Step × OState × Alloc) (rb : Bits 32) (L' : Layout) (g' : Ghost)
     (m' : Mem) : Prop where
   status : rb = Bits.ofBitVec (BitVec.ofInt 32 r.1.status.code)
@@ -95,6 +95,10 @@ structure CallPost (L : Layout) (g : Ghost) (s : OState) (c : Call) (m : Mem)
   /-- Nothing else changes. The whole buffer of `avail_out` bytes is among the bytes that may
   change: on corrupt data the fast mode writes bytes that it does not report. -/
   frame : GrowingFrame (PassWrites L s.parser c.ob c.oo c.room) m m'
+  /-- No object is lost: a new object that is live is a block array of the next state, which
+  `BZ2_bzDecompressEnd` frees, or something that the allocator made beside its blocks. After an
+  error too. -/
+  made : Made E L L' s.parser r.2.1.parser m m'
   /-- `opaque`, `bzalloc`, `bzfree` and `state` in the stream are as they were. -/
   slots : ∀ o bs, At m L.sb o bs → L.s + 44 ≤ o → o + bs.length ≤ L.s + 80 → At m' L.sb o bs
   /-- The Oracle's allocator: the live allocations have gone up by the block arrays that the call
@@ -198,7 +202,7 @@ theorem checks_run (h : Closeable L s.parser m) (fuel : Nat) :
 theorem call_run (specs : Specs E) (c : Call) (h : CallPre E L g s c m) :
     ∃ k ≤ 32 * (c.inEnd - c.start) + 67, ∃ (rb : Bits 32) (L' : Layout) (g' : Ghost) (m' : Mem),
       (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
-      CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' := by
+      CallPost E L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' := by
   have base := h.handle.base h.live
   have handle : Handle L g (c.begin s) m := h.handle.start _ _ _ _
   have live : ∀ status, (c.begin s).stage ≠ .halted status := h.live
@@ -256,6 +260,7 @@ theorem call_run (specs : Specs E) (c : Call) (h : CallPre E L g s c m) :
         input := fun nh => ?_
         output := after.delivered
         frame := after.frame
+        made := ⟨after.made.made, after.made.late⟩
         slots := fun o bs ha h0 h1 => ?_
         allocs := later.allocs }
     · show s'.parser.pos - c.start ≤ c.inEnd - c.start

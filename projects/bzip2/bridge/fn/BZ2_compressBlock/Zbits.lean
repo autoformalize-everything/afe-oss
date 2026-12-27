@@ -28,6 +28,35 @@ def installZbits (m : Mem) (L : Layout) (s : Bzip2.Oracle.Stream.Compress.State)
     (writeBytes os.bytes (L.state.offset + 80)
       (encodePtr (.mem L.arr2.block (L.z s)))) }
 
+/-- The zbits pointer store leaves every state field outside bytes 80–87 intact.
+This is the frame fact needed to resume the payload and trailer proofs after `bb43`. -/
+theorem installZbits_read {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
+    {os : Obj} (hsize : L.state.offset + 55768 ≤ os.bytes.size)
+    (d n : Nat) (hbound : d + n ≤ 55768)
+    (hdisj : d + n ≤ 80 ∨ 88 ≤ d) :
+    readBytes (writeBytes os.bytes (L.state.offset + 80)
+      (encodePtr (.mem L.arr2.block (L.z s)))) (L.state.offset + d) n =
+      readBytes os.bytes (L.state.offset + d) n := by
+  apply bsW.readBytes_congr
+  · rw [bsW.writeBytes_size]
+    omega
+  · omega
+  · intro i hi
+    rw [bsW.writeBytes_get! os.bytes _ _ _ (by omega)]
+    rw [ite_neg]
+    simp [encodePtr] at *
+    omega
+
+/-- The block length used by `bb60` survives installation of `zbits`. -/
+theorem installZbits_nblock {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) :
+    readBytes (writeBytes os.bytes (L.state.offset + 80)
+      (encodePtr (.mem L.arr2.block (L.z s)))) (L.state.offset + 108) 4 =
+      encode 32 (BitVec.ofNat 32 s.rl.block.size) := by
+  rw [installZbits_read r.sroom.fits 108 4 (by decide) (by decide)]
+  exact r.nblock
+
 /-- `bb43` installs the output pointer and selects the header path using
 the represented block number. This holds for an empty or nonempty block. -/
 theorem zbits_to_header {E : Env} {L : Layout}
@@ -157,5 +186,69 @@ theorem zbits_to_header {E : Env} {L : Layout}
     rw [hv]
     simp [hc]
     rfl
+
+/-- An empty block still takes the skip edge at `bb60` after the zbits store.
+The store cannot change the represented `nblock` word at offset 108. -/
+theorem empty_payload_after_zbits {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (he : s.rl.block.size = 0)
+    (last : Bits 8) (fuel : Nat) :
+    (Step.run (step E) (fuel + 1) (.bb60 L.state.ptr last)).run
+        (installZbits m L s os) =
+      (Step.run (step E) fuel (.bb69 L.state.ptr last)).run
+        (installZbits m L s os) := by
+  have hs : (installZbits m L s os)[L.state.block]? =
+      some { os with bytes := (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) } := by
+    have hi := bsW.lt_size_of_get? r.state
+    simp [installZbits, Array.set!, hi]
+  have hg : (gep L.state.ptr [108]).run (installZbits m L s os) =
+      .ok (.mem L.state.block (L.state.offset + 108), installZbits m L s os) := by
+    apply run_gep hs r.sroom.live
+    simp [inbounds, bsW.writeBytes_size]
+    have := r.sroom.fits
+    omega
+  have hl : (load 32 (.mem L.state.block (L.state.offset + 108)) 4).run
+      (installZbits m L s os) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 0), installZbits m L s os) := by
+    apply run_load hs r.sroom.live
+    · omega
+    · rw [bsW.writeBytes_size]; have := r.sroom.fits; omega
+    · have := r.sroom.aligned; omega
+    · rw [show ((L.state.offset : Int) + 108).toNat = L.state.offset + 108 by omega]
+      norm_num
+      rw [installZbits_nblock r, he]
+      exact decode_encode32 _
+  rw [run_step_succ]
+  simp only [step, bb60, run_bind, hg, hl, bits_simp, Bits.run_branch]
+  rfl
+
+/-- For an empty block after the first, `bb43` installs zbits, skips the
+header and payload, then returns on the nonfinal path. -/
+theorem empty_nonfirst_nonfinal_from_zbits {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (he : s.rl.block.size = 0) (hn : s.blockNo ≠ 1) (fuel : Nat) :
+    (Step.run (step E) (fuel + 4)
+      (.bb43 L.state.ptr (Bits.ofBitVec (0 : BitVec 8)))).run m =
+      .ok ((), installZbits m L s os) := by
+  rw [show fuel + 4 = (fuel + 3) + 1 by omega,
+    zbits_to_header r h (Bits.ofBitVec (0 : BitVec 8)) (fuel + 3),
+    ite_eq_right hn]
+  rw [show fuel + 3 = (fuel + 2) + 1 by omega,
+    empty_payload_after_zbits r he (Bits.ofBitVec (0 : BitVec 8)) (fuel + 2),
+    nonfinal_return]
+
+/-- The whole lifted function returns for an empty, nonfirst, nonfinal
+block, after only the zbits pointer store. -/
+theorem empty_nonfirst_nonfinal_run {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (he : s.rl.block.size = 0) (hn : s.blockNo ≠ 1) (fuel : Nat) :
+    (lifted E (fuel + 5) L.state.ptr (Bits.ofBitVec (0 : BitVec 8))).run m =
+      .ok ((), installZbits m L s os) := by
+  rw [show fuel + 5 = (fuel + 4) + 1 by omega,
+    empty_entry_skip r he (Bits.ofBitVec (0 : BitVec 8)) (fuel + 4),
+    empty_nonfirst_nonfinal_from_zbits r h he hn fuel]
 
 end Bzip2.Bridge.Fn.BZ2_compressBlock

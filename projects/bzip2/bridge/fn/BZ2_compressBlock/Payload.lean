@@ -272,6 +272,28 @@ theorem sent_pre {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.blo
     · show Z.length + (live + sendMTFValues.writeBound (sent L s Z buff live)) / 8 < _
       omega
 
+/-- What the call of `sendMTFValues` changes in the state and `arr2`, and the tables it leaves. -/
+structure Sent (L : Layout) (s : State) (m m' : Mem) : Prop where
+  state : ∀ o, m[L.state.block]? = some o → ∃ a : Array Byte,
+    m'[L.state.block]? = some { o with bytes := a } ∧ a.size = o.bytes.size ∧
+    (∀ i, ¬ InField L 116 4 i → ¬ InField L 640 8 i → ¬ InField L 1704 54064 i →
+      a[i]! = o.bytes[i]!) ∧
+    (∀ t < (blockTables s).nGroups, ∀ v < (blockSyms s).nInUse + 2,
+      a[L.state.offset + 37708 + 258 * t + v]! =
+        .val (BitVec.ofNat 8 (((blockTables s).len[t]!)[v]!))) ∧
+    (∀ t < (blockTables s).nGroups, ∀ v < (blockSyms s).nInUse + 2,
+      readBytes a (L.state.offset + 39256 + 1032 * t + 4 * v) 4 =
+        encode 32 (BitVec.ofNat 32 (((blockTables s).code[t]!)[v]!))) ∧
+    (∀ i < (blockTables s).selector.size,
+      a[L.state.offset + 1704 + i]! = .val (BitVec.ofNat 8 ((blockTables s).selector[i]!))) ∧
+    ∀ i < (blockTables s).selector.size,
+      a[L.state.offset + 19706 + i]! = .val (BitVec.ofNat 8
+        ((Bzip2.Proofs.Compress.Selectors.positions (List.range (blockTables s).nGroups)
+          (blockTables s).selector.toList)[i]!))
+  block : ∀ o, m[L.arr2.block]? = some o → ∃ a : Array Byte,
+    m'[L.arr2.block]? = some { o with bytes := a } ∧ a.size = o.bytes.size ∧
+    ∀ i < L.z s, a[i]! = o.bytes[i]!
+
 /-- **The call of `sendMTFValues`** (`compress.c:652`): the memory then holds the Oracle's writer
 after the block. -/
 theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.block.size)
@@ -281,13 +303,13 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
       At E L s m2 (writePayload s w) (sendMTFValues.blockLast (sent L s [] 0 0)
         (Huffman.choose (blockSyms s).syms ((blockSyms s).nInUse + 2))) ∧
       (∀ b < m'.size, b ≠ L.state.block → b ≠ L.arr2.block → m2[b]? = m'[b]?) ∧
-      Mem.Same m' m2 := by
+      Mem.Same m' m2 ∧ Sent L s m' m2 := by
   have ap := a.apart
   obtain ⟨hroom, os, ob, Z, buff, live, r, -⟩ := a.coded hc
   obtain ⟨hy, hr⟩ := sent_pre a h hn hs hc hq hw r
   obtain ⟨y, m2, hrun, hv, post⟩ := hsend _ m' hroom ⟨sent L s Z buff live, rfl, hy, hr⟩
   subst hv
-  obtain ⟨hwr, -, hu⟩ := post _ rfl hy hr
+  obtain ⟨hwr, htab, hu⟩ := post _ rfl hy hr
   have x : Writing L s os.bytes ob.bytes w Z buff live := r.contents
   have hhi := (sendMTFValues.assert_bounds hy.toInputs).2.2.2.1
   have hsel := (sendMTFValues.assert_bounds hy.toInputs).2.2.2.2.1
@@ -334,6 +356,44 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
     have := ap.arrays.symm
     simp only [this, false_and, or_false]
     omega
+  have sent' : Sent L s m' m2 := by
+    refine ⟨fun o ho => ?_, fun o ho => ?_⟩
+    · rw [r.state] at ho
+      cases ho
+      have eA : sendMTFValues.bytesOf m2 L.state.block = A := sendMTFValues.bytesOf_eq a1
+      obtain ⟨t1, t2, t3, t4, t5, t6⟩ := htab
+      change (blockTables s).nGroups = _ at t1
+      change (blockTables s).selector.size = _ at t2
+      refine ⟨A, a1, a2, fun i h1 h2 h3 => a3 i ?_, ?_, ?_, ?_, ?_⟩
+      · unfold InField at h1 h2 h3
+        unfold sendMTFValues.callWrites sendMTFValues.InField
+        show ¬ ((_ ∧ L.state.offset + 116 ≤ i ∧ i < L.state.offset + 116 + 4) ∨
+          (_ ∧ L.state.offset + 640 ≤ i ∧ i < L.state.offset + 640 + 8) ∨
+          (_ ∧ L.state.offset + 1704 ≤ i ∧ i < L.state.offset + 1704 + 18002) ∨
+          (_ ∧ L.state.offset + 19706 ≤ i ∧ i < L.state.offset + 19706 + 18002) ∨
+          (_ ∧ L.state.offset + 37708 ≤ i ∧ i < L.state.offset + 37708 + 1548) ∨
+          (_ ∧ L.state.offset + 39256 ≤ i ∧ i < L.state.offset + 39256 + 6192) ∨
+          (_ ∧ L.state.offset + 45448 ≤ i ∧ i < L.state.offset + 45448 + 6192) ∨
+          (_ ∧ L.state.offset + 51640 ≤ i ∧ i < L.state.offset + 51640 + 4128) ∨
+          (L.state.block = L.arr2.block ∧ _))
+        have := ap.arrays.symm
+        simp only [this, false_and, or_false]
+        omega
+      · rw [t1, ← eA]; exact t3
+      · rw [t1, ← eA]; exact t4
+      · rw [t2, ← eA]; exact t5
+      · rw [t2, t1, ← eA]; exact t6
+    · rw [r.block] at ho
+      cases ho
+      refine ⟨B, b1, b2, fun i hi => b3 i ?_⟩
+      unfold sendMTFValues.callWrites sendMTFValues.InField
+      show ¬ ((L.arr2.block = L.state.block ∧ _) ∨ (L.arr2.block = L.state.block ∧ _) ∨
+        (L.arr2.block = L.state.block ∧ _) ∨ (L.arr2.block = L.state.block ∧ _) ∨
+        (L.arr2.block = L.state.block ∧ _) ∨ (L.arr2.block = L.state.block ∧ _) ∨
+        (L.arr2.block = L.state.block ∧ _) ∨ (L.arr2.block = L.state.block ∧ _) ∨
+        (L.arr2.block = L.arr2.block ∧ L.z s + Z.length ≤ i))
+      simp only [ap.arrays, false_and, false_or, true_and]
+      omega
   obtain ⟨Z', buff', live', ⟨⟨o1, c1, -, -, c4, c5, c6⟩, ⟨o2, d1, -, d3⟩⟩, hl, hlow, hwri,
     hlen⟩ := hwr
   rw [show (sent L s Z buff live).sb = L.state.block from rfl, a1] at c1
@@ -369,7 +429,7 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
     have h3 := (hhi _ h1 _ h2).1
     exact Nat.ne_of_gt h3
   refine ⟨m2, hrun, ⟨hroom.of_same same, _, _, Z', buff', live',
-    r.moved hoth a1 a2 b1 b2 (fun i i1 i2 _ i4 => keep i i1 i2 (by omega)) ?_, ?_⟩, other, same⟩
+    r.moved hoth a1 a2 b1 b2 (fun i i1 i2 _ i4 => keep i i1 i2 (by omega)) ?_, ?_⟩, other, same, sent'⟩
   · exact {
       ptr := (bsW.readBytes_congr A os.bytes (L.state.offset + 80) 8 (by omega) (by omega)
         fun i hi => keep _ (by omega) (by omega) (by omega)).trans x.ptr
@@ -379,6 +439,92 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
       writer := hwri }
   · rw [ite_neg hlast]
     exact hlen
+
+/-- The calls of `compress.c:632-652` leave `Scratch`. -/
+theorem scratch_payload {m1 m2 m3 : Mem} (ap : Apart L)
+    (hz : ∀ o, m[L.state.block]? = some o → L.state.offset + 55768 ≤ o.bytes.size)
+    (hf : ∀ o, m[L.ftab.block]? = some o → m3[L.ftab.block]? = some o)
+    (h31 : m3[L.arr1.block]? = m2[L.arr1.block]?) (h22 : m2[L.arr2.block]? = m1[L.arr2.block]?)
+    (ha1 : L.arr1.offset = 0) (hn : (blockSyms s).nInUse ≤ 256)
+    (w : Wrote L s m m1) (hs : Sorted L s m1) (c : Coded L s m1 m2) (d : Sent L s m2 m3) :
+    Scratch L s m m3 := by
+  obtain ⟨os, ob, op, e1, e2, e3, hcrc, -, horig, -, -, p, p1, p2, p3⟩ := hs
+  obtain ⟨B, b1, b2, b3, b4, b5, b6⟩ := c.state os e1
+  obtain ⟨c1, c2⟩ := c.rest os _ e1 b1
+  dsimp only at c1 c2
+  obtain ⟨A, a1, a2, a3, a4, a5, a6, a7⟩ := d.state _ b1
+  dsimp only at a2 a3
+  obtain ⟨P, q1, q2, q3⟩ := c.arr1 op e3
+  have q4 := c.order op _ e3 q1
+  dsimp only at q4
+  have es : L.state.offset + 55768 ≤ os.bytes.size := by
+    have h := w.state
+    have lt : L.state.block < m.size := by rw [← w.size]; exact bsW.lt_size_of_get? e1
+    obtain ⟨a, g1, g2, -⟩ := h _ (Array.getElem?_eq_getElem lt)
+    rw [e1] at g1
+    cases g1
+    have := hz _ (Array.getElem?_eq_getElem lt)
+    dsimp only
+    omega
+  have rd (o n : Nat) (hr : o + n ≤ 1704)
+      (hd : o + n ≤ 116 ∨ (120 ≤ o ∧ o + n ≤ 640) ∨ 648 ≤ o) :
+      readBytes A (L.state.offset + o) n = readBytes B (L.state.offset + o) n :=
+    bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi =>
+      a3 _ (by unfold InField; omega) (by unfold InField; omega) (by unfold InField; omega)
+  have rb (o n : Nat) (hr : o + n ≤ 668) (hd : o + n ≤ 124 ∨ 640 ≤ o) :
+      readBytes B (L.state.offset + o) n = readBytes os.bytes (L.state.offset + o) n :=
+    bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi =>
+      b3 _ (by omega) (by omega) (by omega)
+  refine ⟨(w.kept.edited ap).trans ⟨fun o ho => ?_, fun o ho => ?_, fun o ho => ?_,
+    fun o ho => ?_⟩, fun o ho => ?_, fun o ho => ?_⟩
+  · rw [e1] at ho
+    cases ho
+    refine ⟨A, a1, a2.trans b2, fun i hi => ?_⟩
+    have hi' := hi
+    simp only [stateWrites, InField, not_or] at hi'
+    obtain ⟨-, -, h1, -, -, h2, -, h3⟩ := hi'
+    exact (a3 i (by unfold InField; omega) (by unfold InField; omega)
+      (by unfold InField; omega)).trans (c1 i hi)
+  · rw [e3] at ho
+    cases ho
+    exact ⟨P, h31.trans q1, q2⟩
+  · rw [← h22] at ho
+    exact d.block o ho
+  · have lt : L.ftab.block < m.size := by rw [← w.size]; exact bsW.lt_size_of_get? ho
+    have g := Array.getElem?_eq_getElem lt
+    have ho' := (w.other _ (ap.other L.ftab.block (by simp)).1
+      (ap.other L.ftab.block (by simp)).2).symm.trans ho
+    exact ⟨o.bytes, hf o ho', rfl⟩
+  · rw [a1] at ho
+    cases ho
+    exact {
+      crc := ((rd 648 4 (by omega) (by omega)).trans (rb 648 4 (by omega) (by omega))).trans hcrc
+      origPtr := (congrArg (decode 32) ((rd 48 4 (by omega) (by omega)).trans
+        (rb 48 4 (by omega) (by omega)))).trans horig
+      nInUse := (rd 124 4 (by omega) (by omega)).trans b5
+      unseq := fun x hx hu => (a3 _ (by unfold InField; omega) (by unfold InField; omega)
+        (by unfold InField; omega)).trans (c2 x hx hu)
+      nMTF := (rd 668 4 (by omega) (by omega)).trans b4
+      freq := fun x hx => by
+        have := rd (672 + 4 * x) 4 (by omega) (by omega)
+        rw [← Nat.add_assoc] at this
+        exact this.trans (b6 x hx)
+      len := a4
+      code := a5
+      selector := a6
+      selectorMtf := a7 }
+  · rw [h31, q1] at ho
+    cases ho
+    have hp : p.size = s.rl.block.size := by simpa using p2.length_eq
+    refine ⟨q3, p, p2, p3, fun i hi hi' => ?_⟩
+    have c := p1.2 i (by omega)
+    have h1 := p1.1
+    unfold mainSort.Cell at c
+    rw [show 0 + 32 / 8 * i = 0 + 4 * i by omega] at c
+    dsimp only
+    rw [bsW.readBytes_congr P op.bytes (L.arr1.offset + 4 * i) 4 (by omega) (by omega)
+      fun j hj => q4 _ (by omega), ha1]
+    exact c
 
 /-- **From `compress.c:631` to `compress.c:656`** with a block. -/
 theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < s.rl.block.size)
@@ -391,7 +537,7 @@ theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < 
     ∃ m', (bb64 E L.state.ptr v).run m = .ok (.jump (.bb69 L.state.ptr v), m') ∧
       At E L s m' (body s).1 (body s).2 ∧
       (∀ b < m.size, b ≠ L.state.block → b ≠ L.arr1.block → b ≠ L.arr2.block →
-        m'[b]? = m[b]?) ∧ Mem.Same m m' := by
+        m'[b]? = m[b]?) ∧ Mem.Same m m' ∧ Scratch L s m m' := by
   have wf := a.wf
   have wi := intro_bitLen s wf
   have hp : view (writeIntro s (head s)) <+: view (closingWriter s false) := by
@@ -403,13 +549,25 @@ theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < 
   obtain ⟨m1, a1, s1, k1, hrun⟩ := run_intro a h hs hp hc hu hb v
   obtain ⟨m2, r2, c2⟩ := mtf_call a1 h hn s1 ha1 (hpl _ k1) hg
   have hh := head_bitLen h
-  obtain ⟨m3, r3, a3, o3, q3⟩ := send_call a1 h hn s1 c2 hq (by have := wi.2; omega) hsend
-  refine ⟨m3, hrun _ _ r2 r3, ?_, fun b hlt n1 n2 n3 => ?_, (k1.same.trans c2.same).trans q3⟩
+  obtain ⟨m3, r3, a3, o3, q3, d3⟩ := send_call a1 h hn s1 c2 hq (by have := wi.2; omega) hsend
+  have ap := a.apart
+  have e1 := k1.size
+  have e2 := c2.same.1
+  have hother : ∀ b < m.size, b ≠ L.state.block → b ≠ L.arr1.block → b ≠ L.arr2.block →
+      m3[b]? = m[b]? := fun b hlt n1 n2 n3 => by
+    rw [o3 b (by omega) n1 n3, c2.other b (by omega) n1 n2, k1.other b n1 n3]
+  obtain ⟨-, os1, ob1, Z1, buff1, live1, rep1, -⟩ := id a1
+  obtain ⟨op1, w1, -⟩ := rep1.others.arr1
+  have l1 := bsW.lt_size_of_get? w1
+  have l2 := bsW.lt_size_of_get? rep1.block
+  obtain ⟨-, x2, x3, x4, x5, -⟩ := ap.all
+  refine ⟨m3, hrun _ _ r2 r3, ?_, hother, (k1.same.trans c2.same).trans q3,
+    scratch_payload ap a.size (fun o ho =>
+        (hother _ (bsW.lt_size_of_get? ho) x2.symm x5.symm x4.symm).trans ho)
+      (o3 _ (by omega) (ap.other L.arr1.block (by simp)).1 x3) (c2.other _ l2 ap.arrays x3.symm)
+      ha1 (nInUse_le s) k1 s1 c2 d3⟩
   · rw [body_full hn]
     exact a3
-  · have e1 := k1.size
-    have e2 := c2.same.1
-    rw [o3 b (by omega) n1 n3, c2.other b (by omega) n1 n2, k1.other b n1 n3]
 
 end
 

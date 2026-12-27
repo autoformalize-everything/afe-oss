@@ -22,8 +22,37 @@ open Bzip2.Oracle.Stream.Compress (State)
 open Bzip2.Oracle.BitIO (BitWriter)
 open Bzip2.Proofs.Compress.Writer (WF view Writes)
 
+/-- `s->numZ` is `n`, a non-negative `Int32`. -/
+def Count (L : Layout) (a : Array Byte) (n : Nat) : Prop :=
+  n < 2 ^ 31 ∧ readBytes a (L.state.offset + 116) 4 = encode 32 (BitVec.ofNat 32 n)
+
+theorem Count.unique {L : Layout} {a : Array Byte} {n n' : Nat} (h : Count L a n)
+    (h' : Count L a n') : n = n' := by
+  have e := congrArg (decode 32) (h.2.symm.trans h'.2)
+  rw [bsW.decode_encode32, bsW.decode_encode32] at e
+  have := congrArg BitVec.toNat (Option.some.inj e)
+  have h1 := h.1
+  have h2 := h'.1
+  simp only [BitVec.toNat_ofNat] at this
+  omega
+
+/-- `numZ` only grows, and the bytes of `arr2` from the new `zbits[numZ]` on are as they were. -/
+def Tail (L : Layout) (s : State) (m m' : Mem) : Prop :=
+  ∀ os ob n, m[L.state.block]? = some os → m[L.arr2.block]? = some ob → Count L os.bytes n →
+    ∃ os' ob' n', m'[L.state.block]? = some os' ∧ m'[L.arr2.block]? = some ob' ∧
+      Count L os'.bytes n' ∧ n ≤ n' ∧ ∀ i, L.z s + n' ≤ i → ob'.bytes[i]! = ob.bytes[i]!
+
+theorem Tail.trans {L : Layout} {s : State} {m m1 m2 : Mem} (h : Tail L s m m1)
+    (h' : Tail L s m1 m2) : Tail L s m m2 := by
+  intro os ob n e1 e2 c
+  obtain ⟨os1, ob1, n1, f1, f2, c1, l1, k1⟩ := h os ob n e1 e2 c
+  obtain ⟨os2, ob2, n2, g1, g2, c2, l2, k2⟩ := h' os1 ob1 n1 f1 f2 c1
+  exact ⟨os2, ob2, n2, g1, g2, c2, l1.trans l2,
+    fun i hi => (k2 i hi).trans (k1 i (by omega))⟩
+
 /-- What writing bits leaves alone: every object but the state and `arr2`, in the state every
-byte but those of `numZ`, `bsBuff` and `bsLive`, and in `arr2` every byte before `zbits`. -/
+byte but those of `numZ`, `bsBuff` and `bsLive`, and in `arr2` every byte before `zbits` and from
+the new `zbits[numZ]` on. -/
 structure Wrote (L : Layout) (s : State) (m m' : Mem) : Prop where
   size : m'.size = m.size
   other : ∀ b, b ≠ L.state.block → b ≠ L.arr2.block → m'[b]? = m[b]?
@@ -34,6 +63,7 @@ structure Wrote (L : Layout) (s : State) (m m' : Mem) : Prop where
   block : ∀ o, m[L.arr2.block]? = some o → ∃ a : Array Byte,
     m'[L.arr2.block]? = some { o with bytes := a } ∧ a.size = o.bytes.size ∧
     ∀ i < L.z s, a[i]! = o.bytes[i]!
+  tail : Tail L s m m'
 
 theorem Wrote.trans {L : Layout} {s : State} {m m1 m2 : Mem} (h : Wrote L s m m1)
     (h' : Wrote L s m1 m2) : Wrote L s m m2 where
@@ -47,12 +77,14 @@ theorem Wrote.trans {L : Layout} {s : State} {m m1 m2 : Mem} (h : Wrote L s m m1
     obtain ⟨a, ha, hs, hk⟩ := h.block o ho
     obtain ⟨a', ha', hs', hk'⟩ := h'.block _ ha
     exact ⟨a', ha', hs'.trans hs, fun i hi => (hk' i hi).trans (hk i hi)⟩
+  tail := h.tail.trans h'.tail
 
 theorem Wrote.refl (L : Layout) (s : State) (m : Mem) : Wrote L s m m where
   size := rfl
   other _ _ _ := rfl
   state o ho := ⟨o.bytes, ho, rfl, fun _ _ _ => rfl⟩
   block o ho := ⟨o.bytes, ho, rfl, fun _ _ => rfl⟩
+  tail os ob n e1 e2 c := ⟨os, ob, n, e1, e2, c, le_rfl, fun _ _ => rfl⟩
 
 /-- An update of the bytes of one object keeps the live stack objects. -/
 theorem same_of_bytes {m m' : Mem} (hsz : m.size ≤ m'.size)
@@ -124,6 +156,20 @@ theorem wrote_after (hyp : bsW.Hyps m L.state.block L.state.offset L.arr2.block 
     rw [hyp.z_obj] at ho
     cases ho
     refine ⟨_, bsW.after_zb hyp, by simp, fun i h1 => ?_⟩
+    by_cases hi : i < ob.bytes.size
+    · rw [bsW.zbk_get! hi, bsW.zbkByte, ite_neg (by omega)]
+    · rw [getElem!_neg _ i (by simpa using hi), getElem!_neg _ i hi]
+  tail o1 o2 n' e1 e2 c := by
+    rw [hyp.s_obj] at e1
+    rw [hyp.z_obj] at e2
+    cases e1
+    cases e2
+    have hlen : (bsW.newZ Z buff live).length = Z.length + live / 8 := by
+      simp [bsW.newZ, bsW.length_topBytes]
+    have hlt := hyp.numZ_lt
+    have hn : n' = Z.length := c.unique ⟨by omega, hyp.numZ_bytes⟩
+    refine ⟨_, _, (bsW.newZ Z buff live).length, bsW.after_sb hyp, bsW.after_zb hyp,
+      ⟨by omega, bsW.readBytes_est_nz hyp.s_size⟩, by omega, fun i h1 => ?_⟩
     by_cases hi : i < ob.bytes.size
     · rw [bsW.zbk_get! hi, bsW.zbkByte, ite_neg (by omega)]
     · rw [getElem!_neg _ i (by simpa using hi), getElem!_neg _ i hi]

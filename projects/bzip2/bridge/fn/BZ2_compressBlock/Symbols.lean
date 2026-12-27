@@ -134,11 +134,20 @@ structure Coded (L : Layout) (s : State) (m m' : Mem) : Prop where
     readBytes B (L.state.offset + 124) 4 = encode 32 (BitVec.ofNat 32 (blockSyms s).nInUse) ∧
     ∀ x < (blockSyms s).nInUse + 2, readBytes B (L.state.offset + 672 + 4 * x) 4 =
       encode 32 (BitVec.ofNat 32 (((blockSyms s).syms.toList.map UInt16.toNat).count x))
+  /-- Every byte of the state outside `nInUse`, the entries of `unseqToSeq` in use, `nMTF` and the
+  used entries of `mtfFreq` is as it was, and those entries are the Oracle's map. -/
+  rest : ∀ o o', m[L.state.block]? = some o → m'[L.state.block]? = some o' →
+    (∀ i, ¬ stateWrites L s i → o'.bytes[i]! = o.bytes[i]!) ∧
+    ∀ x < 256, s.rl.inUse[x]! = true →
+      o'.bytes[L.state.offset + 384 + x]! = .val ((Mtf.makeMaps s.rl.inUse).1[x]!).toBitVec
   /-- `arr1` holds the symbols. -/
   arr1 : ∀ o, m[L.arr1.block]? = some o → ∃ P : Array Byte,
     m'[L.arr1.block]? = some { o with bytes := P } ∧ P.size = o.bytes.size ∧
     ∀ i < (blockSyms s).syms.size, readBytes P (L.arr1.offset + 2 * i) 2 =
       encode 16 ((blockSyms s).syms[i]!).toBitVec
+  /-- Behind the symbols, `arr1` is as it was. -/
+  order : ∀ o o', m[L.arr1.block]? = some o → m'[L.arr1.block]? = some o' →
+    ∀ i, L.arr1.offset + 2 * (blockSyms s).syms.size ≤ i → o'.bytes[i]! = o.bytes[i]!
   other : ∀ b < m.size, b ≠ L.state.block → b ≠ L.arr1.block → m'[b]? = m[b]?
   same : Mem.Same m m'
   /-- The facts about the symbols. -/
@@ -325,6 +334,43 @@ theorem mtf_call {k : Nat} (a : At E L s m w k) (h : Inv s) (hn : 0 < s.rl.block
       · intro x hx
         rw [← hsyms]
         exact r4 (by omega) (hB.2.2.2 x (by rw [hN]; exact hx))
+    rest := fun o o' ho ho' => by
+      rw [r.state] at ho; cases ho
+      rw [get _ ltS, ite_neg n1, ite_pos rfl] at ho'; cases ho'
+      dsimp only
+      have get' (i : Nat) (hi : i < os.bytes.size) := generateMTFValues.bytesOf_get os.bytes
+        L.state.offset (makeMaps_e.inUseOf (ctx E L s m os op ob p).u)
+        (generateMTFValues.R (ctx E L s m os op ob p)) 256 i hi
+      refine ⟨fun i hi => ?_, fun x hx hu => ?_⟩
+      · simp only [stateWrites, InField, not_or] at hi
+        obtain ⟨-, -, -, h4, h5, -, h7, -⟩ := hi
+        by_cases hb : i < os.bytes.size
+        · rw [hB.2.1 i (by omega) (by
+            rw [hN]
+            show i < L.state.offset + 668 ∨ L.state.offset + 672 + 4 * _ ≤ i
+            omega)]
+          refine (get' i hb).trans ?_
+          rw [ite_neg (by omega), ite_neg]
+          rintro ⟨g1, g2, g3⟩
+          rw [hfl] at g3
+          exact h5 ⟨i - (L.state.offset + 384), by omega, g3, by omega⟩
+        · rw [getElem!_neg _ i (by omega), getElem!_neg _ i hb]
+      · rw [hB.2.1 _ (by omega) (Or.inl (by
+          show L.state.offset + 384 + x < L.state.offset + 668
+          omega))]
+        rw [show (Mtf.makeMaps s.rl.inUse).1 = (generateMTFValues.R (ctx E L s m os op ob p)).1 by
+          show _ = (Mtf.makeMaps (makeMaps_e.inUseOf (ctx E L s m os op ob p).u)).1
+          rw [hfl]]
+        exact generateMTFValues.Bm_unseq _ (by
+          show L.state.offset + 1704 ≤ os.bytes.size
+          omega) x hx (by rw [hfl]; exact hu)
+    order := fun o o' ho ho' i hi => by
+      rw [e3] at ho; cases ho
+      rw [get _ ltP, ite_pos rfl] at ho'; cases ho'
+      dsimp only
+      by_cases hb : i < P.size
+      · exact hP.2.1 i hb (Or.inr (by rw [hlen]; exact hi))
+      · rw [getElem!_neg _ i hb, getElem!_neg _ i (by rw [← hPs]; exact hb)]
     arr1 := fun o ho => by
       rw [e3] at ho; cases ho
       refine ⟨P, by rw [get _ ltP, ite_pos rfl], hPs, fun i hi => ?_⟩

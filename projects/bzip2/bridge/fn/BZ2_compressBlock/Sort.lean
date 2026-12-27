@@ -1,4 +1,4 @@
-import fn.BZ2_compressBlock.Header
+import fn.BZ2_compressBlock.Scratch
 
 /-! # The call of `BZ2_blockSort` (`compress.c:616`)
 
@@ -124,7 +124,7 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
     ∃ m2, (E.call "BZ2_blockSort" [.ptr L.state.ptr]).run m1 = .ok (.void, m2) ∧
       Reach E 1 (.bb42 L.state.ptr v) m1 (.bb43 L.state.ptr v) m2 ∧
       (∃ os2 ob2, Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc)) m2 os2 ob2) ∧
-      Sorted L s m2 ∧ Frame L m1 m2 := by
+      Sorted L s m2 ∧ Frame L m1 m2 ∧ Edited L s m1 m2 := by
   obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13⟩ := r.apart.all
   obtain ⟨op, p1, p2⟩ := r.others.arr1
   obtain ⟨oh, h1, h2⟩ := r.others.ftab
@@ -195,7 +195,7 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
     bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi' => s3 _ (by omega)
   have lt {b : Nat} {o : Obj} (ho : m1[b]? = some o) := bsW.lt_size_of_get? ho
   refine ⟨m2, hrun, Reach.step ?_, ⟨{ os with bytes := S }, { ob with bytes := K }, ?_⟩,
-    ⟨_, _, _, s1, k1, q1, ?_, ?_, ?_, s4, ?_, p, q3, q4, q5⟩, ?_⟩
+    ⟨_, _, _, s1, k1, q1, ?_, ?_, ?_, s4, ?_, p, q3, q4, q5⟩, ?_, ?_⟩
   · show (bb42 E L.state.ptr v).run m1 = _
     simp only [bb42, run_bind, hrun, run_pure]
   · exact {
@@ -263,6 +263,26 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
         rw [f1] at ho
         cases ho
         exact f3 y (g.clean oh ((hm _ n2.symm).symm.trans h1) y) }
+  · exact {
+      state := fun o ho => by
+        rw [r.state] at ho
+        cases ho
+        exact ⟨S, s1, s2, fun i hi' => s3 i (by
+          simp only [stateWrites, InField, not_or] at hi'
+          have := hi'.1
+          omega)⟩
+      arr1 := fun o ho => by
+        rw [p1] at ho
+        cases ho
+        exact ⟨P, q1, q2⟩
+      arr2 := fun o ho => by
+        rw [r.block] at ho
+        cases ho
+        exact ⟨K, k1, k2, fun i hi' => k3 i (by unfold Layout.z at hi'; omega)⟩
+      ftab := fun o ho => by
+        rw [h1] at ho
+        cases ho
+        exact ⟨F, f1, f2⟩ }
 
 end
 

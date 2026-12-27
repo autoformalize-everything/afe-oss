@@ -50,13 +50,36 @@ end
 section
 variable {E : Env} {L : Layout} {s : State} {m : Mem}
 
+/-- A shift by at least the live bits leaves no bit of the buffer. -/
+theorem shifted_out {buff : BitVec 32} {live n : Nat} (h : buff.toNat % 2 ^ (32 - live) = 0)
+    (hn : live ≤ n) : buff <<< n = 0 := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+  obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero h
+  obtain ⟨d, hd⟩ : ∃ d, 32 - live + n = 32 + d := ⟨32 - live + n - 32, by omega⟩
+  rw [hq, show 2 ^ (32 - live) * q * 2 ^ n = 2 ^ 32 * (2 ^ d * q) by
+    rw [Nat.mul_right_comm, ← Nat.pow_add, hd, Nat.pow_add, Nat.mul_assoc]]
+  simp
+
+/-- The trailer is 80 bits (`compress.c:659-662`). -/
+theorem trailer_bits {s : State} (hw : WF (body s).1) :
+    (closingWriter s true).bitLen = (body s).1.bitLen + 80 := by
+  have w1 := Bzip2.Proofs.Compress.Writer.writes_writeBytes
+    #[0x17, 0x72, 0x45, 0x38, 0x50, 0x90] _ hw
+  have w2 := (Bzip2.Proofs.Compress.Writer.writes_writeUInt32 (combined s) _ w1.1).2
+  have l1 := congrArg List.length w1.2
+  have l2 := congrArg List.length w2
+  rw [List.length_append, view_length, view_length] at l1 l2
+  simp only [List.flatMap_cons, List.flatMap_nil, List.length_append, bsW.length_written,
+    List.length_nil] at l1 l2
+  simp only [closingWriter, ↓reduceIte]
+  omega
+
 /-- `bsFinishWrite (s)` (`compress.c:665`). -/
 theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Nat}
-    (h : Inv s) (a : At E L s m (closingWriter s true) k) :
+    (h : Inv s) (hwf : WF (body s).1) (a : At E L s m (closingWriter s true) k) :
     ∃ m', (E.call "bsFinishWrite" [.ptr L.state.ptr]).run m = .ok (.void, m') ∧
-      Wrote L s m m' ∧ (∃ os ob, Closed E.glob L s true m' os ob) ∧
-      ∃ os ob Z buff live, m' = bsFinishWrite.after m L.state.block L.state.offset
-        L.arr2.block (L.z s) os ob Z buff live := by
+      Wrote L s m m' ∧ (∃ os ob, Closed E.glob L s true m' os ob) := by
   obtain ⟨hs, os, ob, Z, buff, live, r, -⟩ := a
   have x : Writing L s os.bytes ob.bytes (closingWriter s true) Z buff live := r.contents
   have hyp1 := r.bsW_hyps h (last := true) List.prefix_rfl (n := 1) (v := 0) (by omega)
@@ -113,6 +136,18 @@ theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Na
       refine ⟨_, gB, by simp, fun i h1 => ?_⟩
       by_cases hi : i < ob.bytes.size
       · rw [bsW.zbk_get! hi, bsW.zbkByte, ite_neg (by omega)]
+      · rw [getElem!_neg _ i (by simpa using hi), getElem!_neg _ i hi]
+    tail := fun o1 o2 n e1 e2 c => by
+      rw [r.state] at e1
+      rw [r.block] at e2
+      cases e1
+      cases e2
+      have hct := hyp.count
+      have hn : n = Z.length := c.unique ⟨by omega, x.numZ⟩
+      refine ⟨_, _, _, gS, gB, ⟨by omega, bsW.readBytes_est_nz (by omega)⟩, by omega,
+        fun i h1 => ?_⟩
+      by_cases hi : i < ob.bytes.size
+      · rw [bsW.zbk_get! hi, bsW.zbkByte, ite_neg (by omega)]
       · rw [getElem!_neg _ i (by simpa using hi), getElem!_neg _ i hi] }
   have keep (d n : Nat) (hn : d + n ≤ 668)
       (hd : d + n ≤ 116 ∨ (120 ≤ d ∧ d + n ≤ 640) ∨ 648 ≤ d) (nz bb bl : BitVec 32) :
@@ -150,19 +185,19 @@ theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Na
       · have hi' : i < Z.length := by omega
         rw [x.data i hi', fin, getElem!_pos Z i hi',
           getElem!_pos (Z ++ _) i (by rw [List.length_append]; omega), List.getElem_append_left hi']
-    bits := fun h => absurd h (by decide) } : Closed _ _ _ _ _ _ _)⟩,
-    os, ob, Z, buff, live, rfl⟩
-
-/-- The final writer call leaves its exact `bsFinishWrite.after` memory. In particular,
-`after` specifies the stored `bsBuff` and signed `bsLive` after padding. -/
-theorem finish_call_exact (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Nat}
-    (h : Inv s) (a : At E L s m (closingWriter s true) k) :
-    ∃ os ob Z buff live,
-      (E.call "bsFinishWrite" [.ptr L.state.ptr]).run m =
-        .ok (.void, bsFinishWrite.after m L.state.block L.state.offset
-          L.arr2.block (L.z s) os ob Z buff live) := by
-  obtain ⟨m', hrun, _, _, os, ob, Z, buff, live, rfl⟩ := finish_call hc h a
-  exact ⟨os, ob, Z, buff, live, hrun⟩
+    bits := fun h => absurd h (by decide)
+    drained := fun _ => by
+      refine ⟨(8 - live % 8) % 8, by omega, ?_, ?_, ?_⟩
+      · rw [← shifted_out x.buffer.low (show live ≤ 8 * bsFinishWrite.emitted live by omega)]
+        exact bsW.readBytes_est_bb (by omega)
+      · rw [show -(((8 - live % 8) % 8 : Nat) : Int) =
+          (live : Int) - ((8 * bsFinishWrite.emitted live : Nat) : Int) by omega]
+        exact bsW.readBytes_est_bl (by omega)
+      · rw [hsz, hfl, plain_bits hwf]
+        have e1 := congrArg BitWriter.bitLen x.writer
+        rw [writer_length] at e1
+        have e2 := trailer_bits hwf
+        omega } : Closed _ _ _ _ _ _ _)⟩⟩
 
 /-- **From `compress.c:657` to the return**, for either value of `is_last_block`: with the body
 written, the function returns within four blocks and leaves `Closed`. -/
@@ -191,7 +226,7 @@ theorem run_end (hq : L.verbosity.toInt < 2) (h : Inv s)
     obtain ⟨m7, r7, a7, k7⟩ := putUInt32_call hu a6 h (last := true) (combined s)
       (by rw [hcl])
     rw [← hcl] at a7
-    obtain ⟨m8, r8, k8, c8, -⟩ := finish_call hf h a7
+    obtain ⟨m8, r8, k8, c8⟩ := finish_call hf h a.wf a7
     obtain ⟨-, os6, ob6, Z6, b6, l6, rep6, -⟩ := a6
     obtain ⟨-, os7, ob7, Z7, b7, l7, rep7, -⟩ := a7
     have g6 := field_gep rep6.state rep6.sroom 652 (by decide)

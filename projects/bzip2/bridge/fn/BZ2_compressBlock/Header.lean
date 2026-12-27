@@ -28,6 +28,7 @@ structure Kept (L : Layout) (s : State) (m m' : Mem) : Prop where
   block : ∀ o, m[L.arr2.block]? = some o → ∃ a : Array Byte,
     m'[L.arr2.block]? = some { o with bytes := a } ∧ a.size = o.bytes.size ∧
     ∀ i < L.z s, a[i]! = o.bytes[i]!
+  tail : Tail L s m m'
 
 theorem Wrote.kept {L : Layout} {s : State} {m m' : Mem} (h : Wrote L s m m') : Kept L s m m' where
   size := h.size
@@ -36,6 +37,7 @@ theorem Wrote.kept {L : Layout} {s : State} {m m' : Mem} (h : Wrote L s m m') : 
     obtain ⟨a, ha, hs, hk⟩ := h.state o ho
     exact ⟨a, ha, hs, fun i _ h2 h3 => hk i h2 h3⟩
   block := h.block
+  tail := h.tail
 
 theorem Kept.trans {L : Layout} {s : State} {m m1 m2 : Mem} (h : Kept L s m m1)
     (h' : Kept L s m1 m2) : Kept L s m m2 where
@@ -49,6 +51,7 @@ theorem Kept.trans {L : Layout} {s : State} {m m1 m2 : Mem} (h : Kept L s m m1)
     obtain ⟨a, ha, hs, hk⟩ := h.block o ho
     obtain ⟨a', ha', hs', hk'⟩ := h'.block _ ha
     exact ⟨a', ha', hs'.trans hs, fun i hi => (hk' i hi).trans (hk i hi)⟩
+  tail := h.tail.trans h'.tail
 
 theorem Kept.old {L : Layout} {s : State} {m m' : Mem} (h : Kept L s m m') (b : Nat) (o : Obj)
     (ho : m[b]? = some o) :
@@ -88,7 +91,8 @@ theorem kept_withState (r : m[L.state.block]? = some os) (hne : L.arr2.block ≠
     {a : Array Byte} (hs : a.size = os.bytes.size)
     (hk : ∀ i, ¬ (L.state.offset + 80 ≤ i ∧ i < L.state.offset + 88) →
       ¬ (L.state.offset + 116 ≤ i ∧ i < L.state.offset + 120) →
-      ¬ (L.state.offset + 640 ≤ i ∧ i < L.state.offset + 648) → a[i]! = os.bytes[i]!) :
+      ¬ (L.state.offset + 640 ≤ i ∧ i < L.state.offset + 648) → a[i]! = os.bytes[i]!)
+    (hz : readBytes a (L.state.offset + 116) 4 = readBytes os.bytes (L.state.offset + 116) 4) :
     Kept L s m (withState m L os a) where
   size := by simp [withState]
   other b h1 _ := by simp only [withState, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm h1)]
@@ -99,6 +103,13 @@ theorem kept_withState (r : m[L.state.block]? = some os) (hne : L.arr2.block ≠
   block o ho := ⟨o.bytes, by
     simp only [withState, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm hne)]; exact ho,
     rfl, fun _ _ => rfl⟩
+  tail o1 o2 n e1 e2 c := by
+    rw [r] at e1
+    cases e1
+    have hb := bsW.lt_size_of_get? r
+    exact ⟨{ os with bytes := a }, o2, n, by simp [withState, Array.set!, hb], by
+      simp only [withState, Array.set!, Array.getElem?_setIfInBounds_ne (Ne.symm hne)]; exact e2,
+      ⟨c.1, hz.trans c.2⟩, le_rfl, fun _ _ => rfl⟩
 
 /-- The relation with new bytes in the state that change only `zbits` and the bit buffer. -/
 theorem rep_buffers {c : UInt32} (r : Rep E.glob L (crcs s c) m os ob)
@@ -176,6 +187,7 @@ theorem run_head {c : UInt32} (r : Rep E.glob L (crcs s c) m os ob) (h : Inv s)
   have r1 := rep_buffers r hi sa (fun i h1 _ => ka i h1)
   have k1 : Kept L s m (withState m L os a) :=
     kept_withState r.state hne sa (fun i h1 _ _ => ka i h1)
+      (bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi => ka _ (by omega))
   by_cases hb : s.blockNo = 1
   · -- the first closing: the bit buffer is initialised, then `BZh` and the level
     have w : BZ2_bsInitWrite.Writable (withState m L os a) L.state.block L.state.offset
@@ -201,6 +213,8 @@ theorem run_head {c : UInt32} (r : Rep E.glob L (crcs s c) m os ob) (h : Inv s)
       rw [ka' i (fun hh => h2 ⟨hb, hh⟩), ka i h1])
     have k2 : Kept L s m (withState m L os a') :=
       kept_withState r.state hne sa' (fun i h1 _ h2 => by rw [ka' i h2, ka i h1])
+        (bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi => by
+          rw [ka' _ (by omega), ka _ (by omega)])
     obtain ⟨buf, l, r3⟩ := Rep.startWriting (s := s) (crc := c) r2 h hi
       (by
         rw [← za]

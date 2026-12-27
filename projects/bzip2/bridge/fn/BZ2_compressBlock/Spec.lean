@@ -7,7 +7,7 @@ import fn.BZ2_compressBlock.After
 compressor's state with its block open: `Rep` and `Inv` (`StateMem.lean`, `StateInv.lean`), with
 `outputting = false` (`s->state = BZ_S_INPUT`), and `Caller` (`Sort.lean`). It leaves what the
 Oracle's `closeBlock` returns (`Leaves`, `Closed.lean`) and the caller's other objects as they were
-(`Frame`). `After.lean` turns that into `Rep` and `Inv` of the Oracle's `State.compressBlock` once
+(`Frame`). `Changed` (`Scratch.lean`) accounts for the other bytes of the state and the workspaces. `After.lean` turns that into `Rep` and `Inv` of the Oracle's `State.compressBlock` once
 the caller has set `s->state`.
 -/
 
@@ -37,7 +37,9 @@ the Oracle's closing of it. -/
 def Post (E : Env) (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
   r = .void ∧ ∀ L s v, args = callArgs L v → Hyps E L s m →
     (∃ os ob, Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
-      s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m'
+      s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' ∧
+      Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
+        (v != 0)).zbits.size m m'
 
 /-- What a caller may assume of `E.call "BZ2_compressBlock"`, from a memory with room for the
 5312 bytes of its deepest callee (`Stack.lean`). -/
@@ -48,16 +50,18 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
 /-- Blocks of fuel that are enough. -/
 def fuelBound : Nat := 13
 
-/-- `entry` on `callArgs`: `BZ2_compressBlock_partial_close`. -/
+/-- `entry` on `callArgs`: `BZ2_compressBlock_refines`. -/
 theorem entry_run (E : Env) (c : Callees E) (L : Layout) (s : State) (m : Mem) (v : BitVec 8)
     (hs : StackRoom E m 5312) (h : Hyps E L s m) :
     ∃ m', (∀ fuel, fuelBound ≤ fuel → (entry E fuel (callArgs L v)).run m = .ok (.void, m')) ∧
       (∃ os ob, Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
-        s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' := by
+        s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' ∧
+      Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
+        (v != 0)).zbits.size m m' := by
   obtain ⟨os, ob, r⟩ := h.rep
-  obtain ⟨k, hk, m', cl, f, e⟩ := BZ2_compressBlock_partial_close E c.sort c.init c.putUChar c.putUInt32
+  obtain ⟨k, hk, m', cl, f, ch, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar c.putUInt32
     c.bits c.mtf c.send c.finish L s m os ob r h.inv h.input hs h.caller v
-  refine ⟨m', fun fuel hf => ?_, cl, f⟩
+  refine ⟨m', fun fuel hf => ?_, cl, f, ch⟩
   have e' := e (fuel - k)
   rw [Nat.sub_add_cancel (hk.trans hf)] at e'
   simp only [entry, callArgs, Val.asPtr, Val.asInt, dite_true, pure_bind, run_bind, e', run_pure]

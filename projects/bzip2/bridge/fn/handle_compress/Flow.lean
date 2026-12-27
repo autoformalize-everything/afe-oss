@@ -520,7 +520,7 @@ theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stack
 /-- Blocks of one pass, at most. -/
 def passBlocks : Nat := 14
 
-/-- **One pass** (`bzlib.c:367-398`). -/
+/-- **One pass** (`bzlib.c:369-398`). -/
 theorem goes_pass (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312)
     {x : LS} (t : Tame input x) {a b : BitVec 8} (h : At E L B input A m0 x a b m)
     (hN : (val (hcBody input A () x)).1.blockNo < 2 ^ 31) :

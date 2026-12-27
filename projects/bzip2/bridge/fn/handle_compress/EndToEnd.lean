@@ -9,7 +9,7 @@ import Bzip2.Proofs.StreamInvariance.Roundtrip.Handle
 stream across calls: what has been handed out, what waits in `zbits` and in the bit buffer are, as
 the Spec reads bytes, the bits of the blocks closed so far, and those blocks and the open one hold
 the input taken. A call keeps it. When a finish is done, as `BZ2_bzCompress` tests it
-(`bzlib.c:457-458`), the bytes handed out since `BZ2_bzCompressInit` are a valid compression, by the
+(`bzlib.c:458-459`), the bytes handed out since `BZ2_bzCompressInit` are a valid compression, by the
 Spec, of all the input since then.
 -/
 
@@ -86,7 +86,7 @@ theorem written_step {s : State} {P O : List UInt8} (hw : Written s P O) (hm : s
 
 /-- **`handle_compress` against the Spec** (L4). `P` and `O` are the bytes the stream has taken and
 handed out before the call. After it, they have grown by the bytes consumed and the output. If the
-stream is finishing and the finish is done (`bzlib.c:457-458`), then the bytes handed out are
+stream is finishing and the finish is done (`bzlib.c:458-459`), then the bytes handed out are
 one complete stream that decodes, by the Spec, to all the input. -/
 theorem handle_compress_spec (E : Env)
     (hout : copy_output_until_stop.Spec E (E.call "copy_output_until_stop"))

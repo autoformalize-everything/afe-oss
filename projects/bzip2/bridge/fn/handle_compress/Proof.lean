@@ -31,7 +31,7 @@ structure Hyps (E : Env) (L : Layout) (B : Buffers) (s : State) (input : ByteArr
   /-- `BZ2_bzCompress` returns first in `BZ_M_IDLE` (`bzlib.c:419-420`). -/
   mode : s.mode ≠ .idle
   /-- A block that takes input is not full. (The call leaves this too: a full block is closed
-  before it returns, `bzlib.c:390-394`.) -/
+  before it returns, `bzlib.c:390-393`.) -/
   room : s.outputting = false → s.rl.block.size < nblockMax s.level
   windows : Windows E.glob L B input availOut m
   setting : Setting E L m

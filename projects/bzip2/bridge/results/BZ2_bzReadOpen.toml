@@ -1,8 +1,14 @@
 function = "BZ2_bzReadOpen"
 level = "L0"
-theorems = []
+theorems = ["Bzip2.Bridge.Fn.BZ2_bzReadOpen.BZ2_bzReadOpen_stack"]
 oracle = ""
-preconditions = []
+preconditions = [
+  "The stack theorem assumes StackRoom E m 0 and Env.CallsFit with zero-byte bounds for ferror, malloc, BZ2_bzDecompressInit and free; it covers arbitrary arguments and fuel.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks, bridge/fn/BZ2_bzReadOpen/Lifted.lean."
+stack = 0
+blocked = "L1 still needs a terminating, no-UB proof for all ordinary calls, including argument errors, ferror, malloc failure, the 0-to-5000-byte copy, initializer success and failure, and free. The stack theorem alone does not establish L1."
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks. Stack.lean proves the zero-byte stack bound for every input. Example.lean checks a null-file parameter error at exactly zero stack bytes. The function has no alloca, and its four calls occur at bzlib.c:1110, bzlib.c:1113, bzlib.c:1133 and bzlib.c:1135."
+followups = [
+  "Prove L1 through every return path, then define ReadRep in Handle.lean and prove refinement against Bzip2.Oracle.Stdio.readOpen using the initializer spec and stdio contract.",
+]

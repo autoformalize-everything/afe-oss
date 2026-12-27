@@ -184,7 +184,7 @@ theorem on_stdin (init : BZ2_bzDecompressInit.Spec ample (ample.call "BZ2_bzDeco
       simp only [BZ2_bzReadOpen.Rejects, h1, h2, Option.isNone_some, Option.isSome_some,
         Bool.false_and, Bool.or_false, Bool.and_false]
       decide) he rfl rfl
-  obtain ⟨hb, -, -, Y, g, s, r⟩ := post.handle _ (by rw [ok])
+  obtain ⟨hb, -, -, -, ⟨Y, g, s, r⟩, -⟩ := post.handle _ (by rw [ok])
   rw [n2, Int.toNat_natCast] at r
   have all : u.extract 0 u.size = u := ByteArray.extract_zero_size
   simp only [Option.getD_some, all] at r

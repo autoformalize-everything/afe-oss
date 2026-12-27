@@ -50,7 +50,7 @@ theorem post_failed {E : Env} {L : Lib} {m m' : Mem} {a : Args} {R : Reply Unit}
     Post E L m a R .null m' where
   code := ⟨c, h1, code⟩
   null := fun _ => rfl
-  handle := fun h e => by rw [h2] at e; cases e
+  handleIn := fun h e => by rw [h2] at e; cases e
   file := fun F e => file F (h3.symm.trans e)
   others := O
   step := S
@@ -112,10 +112,15 @@ theorem Built.rep {L : Lib} {hb db n : Nat} {f : Ptr} {v : BitVec 32} {small : B
     (hn : n ≤ 5000) (size : u'.size = n) (same : ∀ k < n, u'.get! k = u.get! k)
     (file : L.Holds .read f F m) (opened : F.closed = false)
     (own : ∀ k, ¬ L.Own m hb k ∧ ¬ L.Own m db k) :
-    ReadRep L hb f v
+    ReadIn L hb f v (fun b _ => b = hb ∨ b = db)
       { file := F, strm := .decompress (initialState small), unused := u', lastErr := .ok } m := by
   have pl := layout_place hb db
-  refine ⟨layout hb db, ghost v, initialState small, ?_⟩
+  refine ⟨layout hb db, ghost v, initialState small, ?_, fun b k h => ?_⟩
+  case refine_2 =>
+    rcases h with h | h | h
+    · exact Or.inl h
+    · exact Or.inr h
+    · rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> cases h
   exact
     { strm := rfl
       live := fun status c => by cases c
@@ -139,6 +144,7 @@ theorem Built.rep {L : Lib} {hb db n : Nat} {f : Ptr} {v : BitVec 32} {small : B
             · exact (own k).2
             · rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> cases h }
       stream := b.stream
+      parser := Bzip2.Proofs.StreamInvariance.Resume.parserOk_init small
       verbosity := rfl
       unread := ⟨0, n, by dsimp only; omega, hn, b.bufN, b.nextIn, by
           dsimp only
@@ -459,15 +465,17 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
           have := (eok4 b o e).2.2
           omega⟩
         null := fun h => by cases h
-        handle := fun h e => by
+        handleIn := fun h e => by
           cases e
           rw [tn]
           have own5 : ∀ k, ¬ L.Own m5 m1.size k ∧ ¬ L.Own m5 m4.size k := fun k =>
             ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩
-          refine ⟨m1.size, le1, first _ _ hrun le1, rfl, built.rep (by omega) hn5 ext.1 ext.2
-            (holds _ _ _ hh) opened own5, m4.size, by omega, ?_, ?_, own5,
-            fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
-              ext.1 ext.2 hf opened own6⟩
+          refine ⟨m1.size, le1, first _ _ hrun le1, rfl, ?_, m4.size, by omega, ?_, ?_, own5,
+            fun m6 eh ed hf own6 => ((built.congr wrote (by omega) eh ed).rep (by omega) hn5
+              ext.1 ext.2 hf opened own6).rep⟩
+          · obtain ⟨Y, g, s, at_, mine⟩ := built.rep (by omega) hn5 ext.1 ext.2
+              (holds _ _ _ hh) opened own5
+            exact ⟨Y, g, s, at_, fun b k c => by rcases mine b k c with rfl | rfl <;> omega⟩
           · obtain ⟨o, ho, hl, -⟩ := built.object
             exact ⟨o, ho, hl⟩
           · obtain ⟨-, o, ho, hl, -⟩ := built.state

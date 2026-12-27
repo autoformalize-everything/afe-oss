@@ -454,18 +454,17 @@ theorem Resume.input {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (inp : Byt
   ⟨h.currBlockNo, h.combinedCRC, h.buff, h.live, h.ll4Bits,
     Body.renew h.body L.pb L.ib L.io L.inputStart L.initialNext g.totalIn inp pos inEnd a, h.saved⟩
 
-/-- A frame that writes none of `Held` keeps the parser's fields, at any label. -/
-theorem Resume.keeps {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (hi : InvCommon pc p)
-    (F : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Held L p b k)
+/-- The parser's fields, at any label, in a memory that keeps the bytes of `Held`. -/
+theorem Resume.keep {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (hi : InvCommon pc p)
+    (K : Keeps L p m m') (ctx : idx pc ≤ 3 → Usable m' L.context)
     (ll4 : p.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap p) / 2)) :
     Resume L g pc p x m' := by
-  have K : Keeps L p m m' := Keeps.growing F hW
   have keep : ∀ o (v : BitVec 32), At m L.db o (encode 32 v) → L.d ≤ o → o + 4 ≤ L.d + 64144 →
       At m' L.db o (encode 32 v) := fun o v ha h0 h1 => K.d ha h0 (by rw [enc32_length]; omega)
   refine ⟨keep _ _ h.currBlockNo (by omega) (by omega),
     keep _ _ h.combinedCRC (by omega) (by omega), keep _ _ h.buff (by omega) (by omega),
     keep _ _ h.live (by omega) (by omega), ll4,
-    Body.keeps h.body hi K (fun c => F.usable (h.body.allocator c).usable), fun c => ?_⟩
+    Body.keeps h.body hi K ctx, fun c => ?_⟩
   have s := h.saved c
   exact
     { i := K.d s.i (by omega) (by simp [bytes_length32])
@@ -492,6 +491,13 @@ theorem Resume.keeps {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (hi : InvC
       gLimit := K.d s.gLimit (by omega) (by simp)
       gBase := K.d s.gBase (by omega) (by simp)
       gPerm := K.d s.gPerm (by omega) (by simp) }
+
+/-- A frame that writes none of `Held` keeps the parser's fields, at any label. -/
+theorem Resume.keeps {pc : Pc} {x : Locals} (h : Resume L g pc p x m) (hi : InvCommon pc p)
+    (F : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Held L p b k)
+    (ll4 : p.hasLl4 = true → IntBytes m' L.lb L.l ((1 + cap p) / 2)) :
+    Resume L g pc p x m' :=
+  h.keep hi (Keeps.growing F hW) (fun c => F.usable (h.body.allocator c).usable) ll4
 
 /-- The block's table survives a frame that keeps what stays. -/
 theorem Tables.frame {small : Bool} {mo o : Output.State} (h : Tables L small mo o m)

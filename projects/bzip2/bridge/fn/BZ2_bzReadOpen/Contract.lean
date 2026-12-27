@@ -193,8 +193,9 @@ structure Post (E : Env) (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (p : Pt
   /-- Null, if the Oracle answers no handle. -/
   null : R.handle = none → p = .null
   /-- Or a new `bzFile` that holds the Oracle's handle, one of the function's own allocations. -/
-  handle : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ (∀ n, Begins E m a n → n ≤ hb) ∧
-    p = .mem hb 0 ∧ ReadRep L hb a.file a.verbosity h m' ∧ Rests L hb a.file a.verbosity h m m'
+  handleIn : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ (∀ n, Begins E m a n → n ≤ hb) ∧
+    p = .mem hb 0 ∧ ReadIn L hb a.file a.verbosity (fun b _ => m.size ≤ b) h m' ∧
+    Rests L hb a.file a.verbosity h m m'
   /-- `f` holds the Oracle's file, and every other stream what it held. -/
   file : ∀ F, R.file = some F → L.Holds .read a.file F m'
   others : L.Others a.file m m'
@@ -206,5 +207,13 @@ structure Post (E : Env) (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (p : Pt
   allocs : ∃ (n : Nat) (blocks : List Nat), Begins E m a n ∧ blocks.Nodup ∧
     a.alloc.live + blocks.length = R.alloc.live ∧ (∀ b ∈ blocks, n ≤ b) ∧
     ∀ b, n ≤ b → (Alive m' b ↔ b ∈ blocks)
+
+/-- The handle guarantee for callers that do not need the bound on its bytes. -/
+theorem Post.handle {E : Env} {L : Lib} {m m' : Mem} {a : Args} {R : Reply Unit} {p : Ptr}
+    (post : Post E L m a R p m') (h : Oracle.Stdio.Handle) (e : R.handle = some h) :
+    ∃ hb, m.size ≤ hb ∧ (∀ n, Begins E m a n → n ≤ hb) ∧ p = .mem hb 0 ∧
+      ReadRep L hb a.file a.verbosity h m' ∧ Rests L hb a.file a.verbosity h m m' := by
+  obtain ⟨hb, le, first, hp, r, rests⟩ := post.handleIn h e
+  exact ⟨hb, le, first, hp, r.rep, rests⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzReadOpen

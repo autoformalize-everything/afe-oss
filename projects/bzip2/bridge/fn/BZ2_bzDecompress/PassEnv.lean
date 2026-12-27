@@ -398,30 +398,51 @@ def Alive (m : Mem) (b : Nat) : Prop := ∃ o, m[b]? = some o ∧ o.live = true
   of `p'`, which `BZ2_bzDecompressEnd` frees. So a new object that stays is an array of `p'` or
   is something that the allocator itself made beside the blocks that it returned.
 * `late`: a run from a label after the level byte (`decompress.c:206`) leaves no new object, and
-  the arrays there were are still arrays of `p'`. -/
+  the arrays there were are still arrays of `p'`.
+* `header`: if `p'` has no array, the allocator returned no block (`m₁`, as in `made`), and every
+  new object, a dead one too, was in `m₁`, at the address and of the size it has in `m'`. One that
+  is live is not `pos`, and was live in `m₁`. So a run that stays in the stream's header leaves the
+  dead `pos` and what the allocator itself made: this says where the dead objects are. -/
 structure Made (E : Env) (L L' : Layout) (p p' : PState) (m m' : Mem) : Prop where
   made : ∃ bs m₁, Supplied E { L with pb := m.size } (m.push (posObj (E.stackPlace m 6))) bs m₁ ∧
     bs.length ≤ 2 ∧ (∀ b ∈ bs, ArrayObj L' p' b) ∧
     ∀ b, m.size ≤ b → Alive m' b → m.size < b ∧ Alive m₁ b
   late : 4 ≤ idx p.pc → (∀ b, m.size ≤ b → ¬ Alive m' b) ∧
     ∀ b, ArrayObj L p b → ArrayObj L' p' b
+  header : (∀ b, ¬ ArrayObj L' p' b) → ∃ m₁,
+    Supplied E { L with pb := m.size } (m.push (posObj (E.stackPlace m 6))) [] m₁ ∧
+    ∀ b o, m.size ≤ b → m'[b]? = some o → (o.live = true → m.size < b) ∧
+      ∃ o₁, m₁[b]? = some o₁ ∧ o₁.addr = o.addr ∧ o₁.bytes.size = o.bytes.size ∧
+        (o.live = true → o₁.live = true)
 
 namespace Made
 
 variable {E : Env} {L L' L1 L2 : Layout} {p p' p1 p2 : PState} {m m' m1 m2 : Mem}
 
-/-- A run that leaves no new object. -/
+/-- With the level read there is a block array (`decompress.c:211-220`). -/
+theorem _root_.Bzip2.Bridge.Fn.BZ2_bzDecompress.has_array
+    {pc : Bzip2.Oracle.Stream.Decompress.Machine.Pc}
+    (h : BZ2_decompress.InvCommon pc p) (late : 4 ≤ idx pc) : ∃ b, ArrayObj L p b := by
+  obtain ⟨tt, ll16, -⟩ := h.arrays late
+  refine ⟨L.tb, Or.inl ⟨rfl, ?_⟩⟩
+  rw [tt, ll16]
+  cases p.small <;> simp
+
+/-- A run that leaves no new live object, and none at all if it ends without an array. -/
 theorem none (new : ∀ b, m.size ≤ b → ¬ Alive m' b)
-    (keep : 4 ≤ idx p.pc → ∀ b, ArrayObj L p b → ArrayObj L' p' b) : Made E L L' p p' m m' :=
+    (keep : 4 ≤ idx p.pc → ∀ b, ArrayObj L p b → ArrayObj L' p' b)
+    (same : (∀ b, ¬ ArrayObj L' p' b) → m'.size = m.size) : Made E L L' p p' m m' :=
   ⟨⟨[], _, .start, by simp, by simp, fun b h a => absurd a (new b h)⟩,
-    fun c => ⟨new, keep c⟩⟩
+    fun c => ⟨new, keep c⟩, fun c => ⟨_, .start, fun b o h ho => by
+      rw [Array.getElem?_eq_none (by have := same c; omega)] at ho
+      cases ho⟩⟩
 
 /-- A run that only stores. -/
 theorem of_size (size : m'.size = m.size)
     (keep : ∀ b, ArrayObj L p b → ArrayObj L' p' b) : Made E L L' p p' m m' :=
   none (fun b h ⟨o, ho, _⟩ => by
     rw [Array.getElem?_eq_none (by omega)] at ho
-    cases ho) fun _ => keep
+    cases ho) (fun _ => keep) fun _ => size
 
 /-- What is live after a frame and old was live before it. -/
 theorem old_alive {W : Nat → Nat → Prop} (F : Preserves W m m') {b : Nat} (old : b < m.size)
@@ -432,9 +453,10 @@ theorem old_alive {W : Nat → Nat → Prop} (F : Preserves W m m') {b : Nat} (o
   subst hy
   exact ⟨m[b], Array.getElem?_eq_getElem old, l.symm.trans hl⟩
 
-/-- A run, and then one from a later label. -/
+/-- A run, and then one from a later label, where there is an array. -/
 theorem trans {W : Nat → Nat → Prop} (h : Made E L L1 p p1 m m1) (k : Made E L1 L2 p1 p2 m1 m2)
-    (F : GrowingFrame W m1 m2) (go : 4 ≤ idx p1.pc) : Made E L L2 p p2 m m2 := by
+    (F : GrowingFrame W m1 m2) (go : 4 ≤ idx p1.pc) (has : ∃ b, ArrayObj L1 p1 b) :
+    Made E L L2 p p2 m m2 := by
   obtain ⟨new, keep⟩ := k.late go
   have back : ∀ b, Alive m2 b → Alive m1 b := fun b a => by
     rcases Nat.lt_or_ge b m1.size with c | c
@@ -442,12 +464,14 @@ theorem trans {W : Nat → Nat → Prop} (h : Made E L L1 p p1 m m1) (k : Made E
     · exact absurd a (new b c)
   obtain ⟨bs, m₁, sup, two, arr, sub⟩ := h.made
   exact ⟨⟨bs, m₁, sup, two, fun b hb => keep b (arr b hb), fun b hb a => sub b hb (back b a)⟩,
-    fun c => ⟨fun b hb a => (h.late c).1 b hb (back b a), fun b x => keep b ((h.late c).2 b x)⟩⟩
+    fun c => ⟨fun b hb a => (h.late c).1 b hb (back b a), fun b x => keep b ((h.late c).2 b x)⟩,
+    fun c => absurd (keep _ has.choose_spec) (c _)⟩
 
 /-- The parser's call: `m3` is its memory before its `pos` dies. -/
 theorem of_call {addr : Nat} {m3 : Mem} (same : Mem.Same (m.push (posObj addr)) m3)
     (new : NewObjects E p.pc { L with pb := m.size } L' (m.push (posObj (E.stackPlace m 6))) p' m3)
-    (keep : 4 ≤ idx p.pc → L' = { L with pb := m.size } ∧ kept p' = kept p) :
+    (keep : 4 ≤ idx p.pc → L' = { L with pb := m.size } ∧ kept p' = kept p)
+    (has : 4 ≤ idx p.pc → ∃ b, ArrayObj L p b) :
     Made E L L' p p' m (killStack m.size m3) := by
   have sub : ∀ b, m.size ≤ b → Alive (killStack m.size m3) b → m.size < b ∧ Alive m3 b := by
     rintro b hb ⟨o, ho, hl⟩
@@ -468,19 +492,30 @@ theorem of_call {addr : Nat} {m3 : Mem} (same : Mem.Same (m.push (posObj addr)) 
       · cases s
   rcases Nat.lt_or_ge (idx p.pc) 4 with c | c
   · obtain ⟨bs, sup, two, arr⟩ := new.early (by omega)
-    exact ⟨⟨bs, m3, sup, two, arr, sub⟩, fun c' => absurd c' (by omega)⟩
+    refine ⟨⟨bs, m3, sup, two, arr, sub⟩, fun c' => absurd c' (by omega), fun c' => ?_⟩
+    obtain rfl : bs = [] := List.eq_nil_iff_forall_not_mem.mpr fun b hb => c' b (arr b hb)
+    refine ⟨m3, sup, fun b o hb ho => ⟨fun hl => (sub b hb ⟨o, ho, hl⟩).1, ?_⟩⟩
+    have alive : o.live = true → Alive m3 b := fun hl => (sub b hb ⟨o, ho, hl⟩).2
+    simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, Option.map_eq_some_iff] at ho
+    obtain ⟨x, hx, rfl⟩ := ho
+    refine ⟨x, hx, by split <;> rfl, by split <;> rfl, fun hl => ?_⟩
+    obtain ⟨y, hy, l⟩ := alive hl
+    rw [hx, Option.some.injEq] at hy
+    exact hy ▸ l
   · have F := new.late c
     obtain ⟨e, hk⟩ := keep c
     obtain ⟨_, e1, e2, e3, _⟩ := kept_fields hk
-    refine none (fun b hb a => ?_) fun _ b h => ?_
-    · obtain ⟨lt, o, ho, _⟩ := sub b hb a
-      have s := F.size
-      rw [Array.size_push] at s
-      rw [Array.getElem?_eq_none (by omega)] at ho
-      cases ho
-    · unfold ArrayObj at h ⊢
+    have arrays : ∀ b, ArrayObj L p b → ArrayObj L' p' b := fun b h => by
+      unfold ArrayObj at h ⊢
       rw [e1, e2, e3, e]
       exact h
+    refine none (fun b hb a => ?_) (fun _ => arrays) fun c' =>
+      absurd (arrays _ (has c).choose_spec) (c' _)
+    obtain ⟨lt, o, ho, _⟩ := sub b hb a
+    have s := F.size
+    rw [Array.size_push] at s
+    rw [Array.getElem?_eq_none (by omega)] at ho
+    cases ho
 
 end Made
 

@@ -91,6 +91,7 @@ theorem readAt_lastErr {v : BitVec 32} {Y : Layout} {g : Ghost} {s : OState}
         rcases hW _ _ w with n | ⟨rfl, n, _⟩
         · exact n (BZ2_bzReadOpen.mine_of_kept r.close.place c)
         · exact lastErr_not_kept r.close n c
+      parser := r.parser
       verbosity := r.verbosity
       unread := ⟨off, n, h1, h2, keep h3 (by simp),
         keep h4 (by simp), keep h5 (by simp),

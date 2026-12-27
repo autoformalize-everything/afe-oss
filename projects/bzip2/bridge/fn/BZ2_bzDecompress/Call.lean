@@ -260,7 +260,7 @@ theorem call_run (specs : Specs E) (c : Call) (h : CallPre E L g s c m) :
         input := fun nh => ?_
         output := after.delivered
         frame := after.frame
-        made := ⟨after.made.made, after.made.late⟩
+        made := ⟨after.made.made, after.made.late, after.made.header⟩
         slots := fun o bs ha h0 h1 => ?_
         allocs := later.allocs }
     · show s'.parser.pos - c.start ≤ c.inEnd - c.start

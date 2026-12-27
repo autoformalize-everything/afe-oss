@@ -5,16 +5,18 @@ import fn.BZ2_bzDecompress.CallOracle
 /-!
 # `BZ2_bzRead`: what one call of the decompressor does, on any data
 
-No memory and no lifted code: facts about the Oracle's `Decompress.stepAt` that the loop of
+No memory and no lifted code: facts about the Oracle's `Decompress.step` that the loop of
 `BZ2_bzRead` (`bzlib.c:1187-1217`) needs, on corrupt data too.
 
-* `stepAt_progress`: a call that ends with `BZ_OK` has used all its input or filled its room. So
+* `StepEnds.progress`: a call that ends with `BZ_OK` has used all its input or filled its room. So
   a pass of the loop that goes on has emptied `buf`, and the next one reads from the file. It is
   what makes the loop end.
-* `stepAt_live`: a call that ends with `BZ_OK` or `BZ_STREAM_END` has not halted the decompressor.
-* `stepAt_parserOk`: `ParserOk` (`proofs/Bzip2/Proofs/StreamInvariance/Resume.lean`), under which
+* `StepEnds.live`: a call that ends with `BZ_OK` or `BZ_STREAM_END` has not halted the decompressor.
+* `StepEnds.parserOk`: `ParserOk` (`proofs/Bzip2/Proofs/StreamInvariance/Resume.lean`), under which
   the parser's fuel is enough to reach the end of the input, holds again after a call.
-* `stepAt_header`: a call that ends inside the stream header has made no allocation.
+* `StepEnds.header`: a call that ends inside the stream header has made no allocation.
+
+`step_ends` proves the four for every call, from `loop_ends` and `loop_header`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzRead

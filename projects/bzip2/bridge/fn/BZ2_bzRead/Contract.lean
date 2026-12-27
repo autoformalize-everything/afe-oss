@@ -6,7 +6,7 @@ import fn.BZ2_bzDecompress.Spec
 # `BZ2_bzRead`: what it takes and what it leaves (`bzlib.c:1164-1220`)
 
 `Pre` is what a call assumes, for every argument the API allows and every one that it rejects
-(`bzlib.c:1177-1185`), `bzerror` null or not. `Post` is what it leaves, by what the Oracle's
+(`bzlib.c:1175-1182`), `bzerror` null or not. `Post` is what it leaves, by what the Oracle's
 `Stdio.read` answers.
 
 The function calls `malloc` only through `BZ2_bzDecompress`, for the block arrays, when that reads
@@ -79,7 +79,7 @@ def Args.writes (a : Args) : Region := fun b k =>
 
 /-! ## The memories of the loop -/
 
-/-- The memory when the loop begins (`bzlib.c:1176`, `bzlib.c:1184-1185`): `*bzerror` and `lastErr`
+/-- The memory when the loop begins (`bzlib.c:1173`, `bzlib.c:1184-1185`): `*bzerror` and `lastErr`
 are 0, `avail_out` is `len` and `next_out` is `buf`. -/
 def begun (a : Args) (m : Mem) : Mem :=
   putBytes (putBytes (putBytes (setErr m a.err 0) a.hb 5096 (encode 32 (0 : BitVec 32)))
@@ -178,13 +178,18 @@ structure PreRead (E : Env) (L : Lib) (m : Mem) (a : Args) (h : Handle) : Prop w
   heap : ∀ m1 db, Reached E a m m1 → InHeader a.hb db m1 → Mallocs E db m1 a.alloc
 
 /-- What a call needs of a handle that was opened for writing, which it refuses
-(`bzlib.c:1180-1181`): the `bzFile`, with `writing` set, on an open stream. -/
+(`bzlib.c:1178-1179`): the `bzFile`, with `writing` set, on an open stream. -/
 structure WriteAt (L : Lib) (a : Args) (h : Handle) (m : Mem) : Prop where
   reg : Reg m a.hb 0 5104
   writing : At m a.hb 5012 [.val 1]
   mine : ∀ k, a.mine a.hb k
   apart : ∀ k, ¬ L.Own m a.hb k
   file : L.Holds .write a.f h.file m
+
+/-- The address of the `bzFile` is one that `malloc` gives: not 0, and the object ends below
+`2 ^ 64` (`Placement.valid`). The compiled `bzf == NULL` (`bzlib.c:1175`) compares the address. -/
+def Placed (hb : Nat) (m : Mem) : Prop :=
+  ∃ x ad, m[hb]? = some x ∧ x.addr = some ad ∧ 0 < ad ∧ ad + x.bytes.size < 2 ^ 64
 
 /-- **What a call assumes.** -/
 structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
@@ -193,8 +198,10 @@ structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
   /-- `bzerror`, if not null, points to an `int` of the caller's. -/
   err : ∀ b o, a.err = some (b, o) → Reg m b o 4 ∧ o % 4 = 0 ∧
     ∀ k, o ≤ k → k < o + 4 → ¬ L.Own m b k ∧ ¬ a.mine b k
-  /-- `buf` is null or a pointer that may be used (`bzlib.c:1178` compares it). -/
+  /-- `buf` is null or a pointer that may be used (`bzlib.c:1175` compares it). -/
   usable : Usable m a.buf
+  /-- `b` is null, or where `malloc` put the `bzFile`. -/
+  placed : a.handle ≠ none → Placed a.hb m
   /-- `b` is null, or a handle opened for reading on which no call has ended with a decoding error,
   with a verbosity below 2, which `BZ2_bzDecompress`'s `Spec` asks for. -/
   read : ∀ h s, a.handle = some h → h.strm = .decompress s →

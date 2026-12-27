@@ -1,8 +1,26 @@
 function = "BZ2_bzReadGetUnused"
 level = "L0"
-theorems = []
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzReadGetUnused.null_handle_oracle",
+  "Bzip2.Bridge.Fn.BZ2_bzReadGetUnused.null_handle_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzReadGetUnused.entry_null_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzReadGetUnused.BZ2_bzReadGetUnused_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "For the proved null-handle return (bzlib.c:1231-1232), the handle pointer is null; the unused and nUnused pointers may have any value because this return does not inspect them.",
+  "bzerror is null or points to four bytes of a live, writable object at a multiple-of-four offset (BZ2_bzReadOpen.ErrOk). Its object number is less than n.",
+  "StackRoom E m 0. For entry_null_spec, the entry fuel is at least five blocks.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1224-1241: 21 blocks, bridge/fn/BZ2_bzReadGetUnused/Lifted.lean."
+blocked = "L1 is pending an all-returns theorem with caller-level memory preconditions. The block lemmas prove the sequence-error and null-output-pointer returns and the success stores, but they have not yet been composed into one safe terminating call theorem. L2 additionally needs the Oracle handle and unused bytes relation."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1224-1241: 21 blocks.
+null_handle_oracle proves the exact null-handle return and every field of the Oracle reply, with optional bzerror (Proof.lean).
+The auxiliary Goes lemmas prove the handle's lastErr check, both output-pointer checks, the sequence-error return (bzlib.c:1233-1234), the null-output-pointer parameter error (bzlib.c:1235-1236), the BZ_OK stores and both output stores (bzlib.c:1238-1240). These are not yet a function-level all-returns result.
+Stack.lean proves zero stack use on every input. Example.lean exhibits a null-handle return with exactly zero stack bytes. Spec.lean exports the proved NullSpec for calls with a null handle; a full Spec remains to be proved.
+'''
+followups = [
+  "Move the generic Goes.one/trans/ret and or_ofBool lemmas from this function's Proof.lean to the bridge shared proof library during setup work.",
+]

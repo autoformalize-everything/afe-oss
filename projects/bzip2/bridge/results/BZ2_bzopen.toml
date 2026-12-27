@@ -1,8 +1,21 @@
 function = "BZ2_bzopen"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1463-1468: 1 blocks, bridge/fn/BZ2_bzopen/Lifted.lean."
+level = "L3"
+stack = 5040
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzopen.BZ2_bzopen_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzopen.BZ2_bzopen_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzopen.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzopen.BZ2_bzopen_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.bzopen"
+preconditions = [
+  "For any Stdio.Lib L, the C library behind E satisfies Stdio.Contract E L. The wrapper itself makes no C library calls; its sole callee uses the contract's clauses for stdio.",
+  "malloc and free satisfy BZ2_bzWriteOpen.Heap E ok (fun m n => some (place m n)), as in the callee's Spec.",
+  "The one library callee satisfies bzopen_or_bzdopen.Spec for mode strings of this length; entry_spec uses Spec n for mode strings of at most n bytes.",
+  "StackRoom E m 5040. BZ2_bzopen_stack alone assumes Env.CallsFit [(\"bzopen_or_bzdopen\", 5040)] on all arguments and fuel.",
+  "The callee's Pre E L ok place m a.inner holds: a.inner has the caller's path and mode, a defined descriptor -1, and open_mode 0. In words: L is ready; mode is null or a C string; when mode is nonnull path is null or a C string, the four string literals and CRC table have their initial values, stdin and stdout are usable, the chosen standard stream is open or a path open has the host's reply, and the Oracle allocator's pending failure matches malloc. These conditions apply for every path and mode.",
+]
+uses = ["bzopen_or_bzdopen"]
+blocked = "L4 needs an Oracle-to-Spec theorem about the single bzopen call; proofs/Bzip2/Proofs/Stdio.lean covers whole sequences of calls instead."
+notes = "bzlib.c:1463-1468 forwards path and mode to bzopen_or_bzdopen with fd -1 and open_mode 0. The proof reuses that callee's Pre, Post and L3 Spec, and the Oracle's bzopen is openMode with fromFd false. Example.lean exhibits a reading call with the exact 5040-byte stack bound and a stack stop with 5024 bytes. Lifted by bridge/tools/lift_llvm.py: one block."

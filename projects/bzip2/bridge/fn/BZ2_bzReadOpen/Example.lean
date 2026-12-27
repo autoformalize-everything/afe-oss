@@ -153,7 +153,7 @@ theorem pre_stdin (H : Host) (ho : H.stdin.closed = false) (u : ByteArray)
     · have := h.1
       simp only [args] at this
       omega
-  heap := fun _ m1 _ => Mallocs.of_heap (ample_heap m1) rfl
+  heap := fun _ _ m1 _ => Mallocs.of_heap (ample_heap m1) rfl
 
 /-- **`BZ2_bzReadOpen` on `stdin`**, with nothing assumed of the C library: only the `Spec` of the
 initializer, and the room. -/

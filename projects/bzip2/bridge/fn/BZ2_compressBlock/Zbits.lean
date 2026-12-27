@@ -251,4 +251,32 @@ theorem empty_nonfirst_nonfinal_run {E : Env} {L : Layout}
     empty_entry_skip r he (Bits.ofBitVec (0 : BitVec 8)) (fuel + 4),
     empty_nonfirst_nonfinal_from_zbits r h he hn fuel]
 
+/-- An empty block after the first reaches the trailer writer after the
+`zbits` store, without running the header or payload writers. -/
+theorem empty_nonfirst_final_from_zbits {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (he : s.rl.block.size = 0) (hn : s.blockNo ≠ 1) (fuel : Nat) :
+    (Step.run (step E) (fuel + 3)
+      (.bb43 L.state.ptr (Bits.ofBitVec (1 : BitVec 8)))).run m =
+      (Step.run (step E) fuel (.bb71 L.state.ptr)).run (installZbits m L s os) := by
+  rw [show fuel + 3 = (fuel + 2) + 1 by omega,
+    zbits_to_header r h (Bits.ofBitVec (1 : BitVec 8)) (fuel + 2),
+    ite_eq_right hn]
+  rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+    empty_payload_after_zbits r he (Bits.ofBitVec (1 : BitVec 8)) (fuel + 1),
+    final_to_trailer]
+
+/-- The full lifted function reaches the trailer writer for an empty,
+nonfirst final block, with exactly the `zbits` pointer store in memory. -/
+theorem empty_nonfirst_final_to_trailer {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (he : s.rl.block.size = 0) (hn : s.blockNo ≠ 1) (fuel : Nat) :
+    (lifted E (fuel + 4) L.state.ptr (Bits.ofBitVec (1 : BitVec 8))).run m =
+      (Step.run (step E) fuel (.bb71 L.state.ptr)).run (installZbits m L s os) := by
+  rw [show fuel + 4 = (fuel + 3) + 1 by omega,
+    empty_entry_skip r he (Bits.ofBitVec (1 : BitVec 8)) (fuel + 3),
+    empty_nonfirst_final_from_zbits r h he hn fuel]
+
 end Bzip2.Bridge.Fn.BZ2_compressBlock

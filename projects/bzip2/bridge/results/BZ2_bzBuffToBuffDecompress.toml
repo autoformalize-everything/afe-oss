@@ -25,9 +25,12 @@ budget across those assignments. Input.lean proves that Init's successful
 result memory, its actual allocation, and the wrapper's window stores leave a
 separate caller destLen object unchanged; initialized_readLen_caller establishes
 the bb27 read from the original caller word. Its public buffer premise still
-needs to be connected to the rest of the API preconditions. The call-result
-hypothesis still needs the callee's Spec. The
-Decompress and End preconditions, complete result, caller-memory
+needs to be connected to the rest of the API preconditions. DecompressSpecCall.lean
+obtains the call result and its Oracle CallPost from BZ2_bzDecompress's Spec,
+then executes bb27 and selects its terminal branch; it assumes the callee's
+CallPre at the reached windows memory. Establishing that CallPre from the
+wrapper's initialized stream and public API buffers remains. The End
+preconditions, complete result, caller-memory
 frame and Oracle relation remain.
 '''
 notes = '''
@@ -46,10 +49,11 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - Init.lean: stack_stream_region and stack_stream_pre show that the wrapper's three null callback stores establish BZ2_bzDecompressInit.StreamPre for that fresh stream (bzlib.c:1319-1321).
 - InitCall.lean: init_block executes the stores and Init call through BZ2_bzDecompressInit.Spec and reaches bb27 on successful allocation. init_after_prefix composes that block with the valid-parameter prefix, using the actual fresh stack stream and 112-byte stack precondition (bzlib.c:1310-1327).
 - InitCall.lean: later_at_init proves the fresh stream and three callback stores preserve Heap.Later. init_after_prefix_heap uses Heap.init_allocation to discharge the Init call's allocation premises at the reached memory (bzlib.c:1319-1322).
-- DecompressCall.lean: decompress_block runs bb27's input/output pointer and size stores, loads *destLen at the reached memory, calls BZ2_bzDecompress and branches on its fully defined return status. windows names the exact memory passed to the call, and windows_room preserves the callee's 16-byte stack budget (bzlib.c:1325-1332). The block lemma is local; its call-result hypothesis remains to be obtained from the callee's Spec.
+- DecompressCall.lean: decompress_block runs bb27's input/output pointer and size stores, loads *destLen at the reached memory, calls BZ2_bzDecompress and branches on its fully defined return status. windows names the exact memory passed to the call, and windows_room preserves the callee's 16-byte stack budget (bzlib.c:1325-1332).
 - DecompressCall.lean: windowInput_readLen proves the three stream stores preceding the length read leave a separate caller object intact. Input.lean: initialized_get_other and resultMemory_get_other show Init's result leaves that object intact when distinct from the stream and DState; allocation_get_caller connects the successful Init allocation to the original caller memory; initialized_readLen_caller proves the actual bb27 load sees the original caller word, given its readable four-byte object (bzlib.c:1325-1328).
+- DecompressSpecCall.lean: decompress_block_spec uses BZ2_bzDecompress.Spec and CallPre at the actual windows memory, with the layout stream pointer equal to the wrapper's stream pointer, to obtain the call result and CallPost, then runs bb27 through its return-code branch (bzlib.c:1325-1332). The wrapper still must establish that CallPre from its API premises and initialized memory.
 '''
 followups = [
-  "Connect Input.initialized_readLen_caller to the API buffer condition and InitCall.init_after_prefix_heap, establish BZ2_bzDecompress.CallPre, obtain its result from the callee's Spec, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
+  "Connect Input.initialized_readLen_caller to the API buffer condition and InitCall.init_after_prefix_heap, establish BZ2_bzDecompress.CallPre at the actual windows memory, then apply DecompressSpecCall.decompress_block_spec and connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

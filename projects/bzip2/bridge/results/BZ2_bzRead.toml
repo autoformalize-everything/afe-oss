@@ -1,16 +1,60 @@
 function = "BZ2_bzRead"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
+level = "L3"
+stack = 16
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzRead.BZ2_bzRead_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzRead.BZ2_bzRead_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzRead.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzRead.BZ2_bzRead_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.read"
+preconditions = [
+  "The C library behind E meets the contract for stdio (Stdio.Contract E L, Bzip2/Bridge/Stdio.lean), for any L. The contract can be met: Stdio.Meets.contract. BZ2_bzRead_stack does not assume it.",
+  "The two library callees meet their own Specs: Fn.myfeof.Spec E (E.call \"myfeof\") (bzlib.c:1192, 1207) and Fn.BZ2_bzDecompress.Spec E (E.call \"BZ2_bzDecompress\") (bzlib.c:1202). Nothing else is assumed of them. BZ2_bzRead_stack does not assume it.",
+  "StackRoom E m 16: the function has no stack object, and BZ2_bzDecompress needs 16 bytes. BZ2_bzRead_stack alone also assumes Env.CallsFit with 0 bytes for ferror, myfeof and fread and 16 for BZ2_bzDecompress; it covers all arguments and any fuel.",
+  "The items from here on are the fields of Pre E L m a (Contract.lean), for a reading a of the arguments and the caller's memory m. len is a defined 32-bit integer, with any value: 0 and a negative one are covered.",
+  "The C library is between two calls (L.Ready m).",
+  "bzerror is null, or points to an int: 4 bytes of a live, writable object, at an offset that is a multiple of 4, none of them the C library's or the handle's. They need not be defined.",
+  "buf is null, or a pointer into a live object, or to a function: it is compared with NULL (bzlib.c:1175).",
+  "b is null or points to the start of a bzFile, at an address that malloc can give: not 0, and the object ends below 2^64 (Placed). The IR compares b's address with 0 (bzlib.c:1175).",
+  "If b is not null and was opened for reading: it is a handle that BZ2_bzReadOpen or an earlier BZ2_bzRead left (ReadIn, fn/BZ2_bzReadOpen/Handle.lean, which is ReadRep with a bound a.mine on where the handle's bytes are), and no call on it has ended with a decoding error. After BZ_STREAM_END and after BZ_IO_ERROR it still is one. The file is not closed; its error indicator may be set.",
+  "If b is not null and was opened for reading: verbosity is less than 2, as BZ2_bzDecompress's Spec asks.",
+  "If b is not null and was opened for writing: its 5104 bytes are live and writable and none is the C library's, the writing byte is 1, and handle is a stream that the C library holds open for writing (WriteAt). The call is refused (bzlib.c:1178-1179), and nothing is asked of the compressor.",
+  "The items from here on (PreRead) are asked only if the call comes to the loop: b is a read handle, buf is not null and len > 0. buf points to len bytes of a live, writable object, none of them the C library's, the handle's or *bzerror's. They need not be defined.",
+  "BZ2_crc32Table and BZ2_rNums hold the 256 and the 512 words of crctable.c and randtable.c, 4-aligned, each in a live object that is not buf's and has no byte of the handle or of *bzerror.",
+  "The file, or the read position if that is larger, is at most about 21.4 GB: 32 + 8 * (5000 + size) <= 80 * (2^31 - 1). The C counts the blocks in an int, s->currBlockNo (decompress.c:237), and a block has at least 80 bits, so on a longer file the count could overflow, which is undefined behaviour in the C.",
+  "malloc (Mallocs), only in the memories that the loop can reach (Reached) while the DState is still in the header, BZ_X_MAGIC_1 to BZ_X_MAGIC_4: for the block arrays of the level that the DState holds (decompress.c:211-220), each malloc returns null and changes nothing, or returns the base of a new heap object of that size with no byte defined, as the Oracle's allocator says (failIn names the allocation that fails, if one does). Mallocs.of_heap derives this from the Heap of BZ2_bzBuffToBuffDecompress when no allocation is to fail.",
+  "For entry_spec, fuel is at least 2^38 (fuelBound). BZ2_bzRead_refines gives a number of blocks up to that which is enough for any more fuel, and BZ2_bzRead_safe some number.",
+]
+uses = ["BZ2_bzDecompress", "myfeof"]
+blocked = "L4 needs a theorem in proofs/ that relates the Oracle's read alone to a Bzip2.Spec constant. There is none: the theorems with a Bzip2.Spec constant (proofs/Bzip2/Proofs/Stdio.lean) are about whole sequences of calls. The task does not expect L4."
 notes = '''
-Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1164-1220: 56 blocks,
-bridge/fn/BZ2_bzRead/Lifted.lean. Proof.lean establishes the public null-handle,
-null-bzerror path for the lifted function and its entry point: both return zero and
-leave memory unchanged, for any buffer, length, environment and memory with 16 bytes
-of stack room (bzlib.c:1175-1176). The full L1 proof still needs the read loop,
-stdio calls, and the decompressor call. No whole-function safety or refinement is
-claimed by this record.
+What is proved, for every return of bzlib.c:1164-1220 (Post, Contract.lean), with R what the Oracle's read answers:
+- code: *bzerror, if bzerror is not null, is the Oracle's code. It is BZ_PARAM_ERROR (bzlib.c:1175-1176), BZ_SEQUENCE_ERROR for a handle opened for writing (bzlib.c:1178-1179), BZ_OK for len 0 (bzlib.c:1181-1182), BZ_IO_ERROR before and after fread (bzlib.c:1189-1190, 1195-1196), the code of the decompressor (bzlib.c:1204-1205), BZ_UNEXPECTED_EOF (bzlib.c:1207-1209), BZ_STREAM_END (bzlib.c:1211-1213) or BZ_OK with a full buffer (bzlib.c:1214-1215). A null bzerror is covered in each.
+- value, bytes: the result is the number of bytes that the Oracle delivers, and these bytes are at buf. After any code but BZ_OK and BZ_STREAM_END it is 0.
+- ok, live: after BZ_OK and BZ_STREAM_END the handle holds the Oracle's for the next call (ReadIn; Post.next gives ReadRep). So it does after an error that did not end the decompressor, such as BZ_IO_ERROR.
+- close: in every case, a decoding error included, what BZ2_bzReadClose needs still holds (CloseIn; Post.closes gives CloseRep): the bzFile, the DState and the block arrays can be freed, and the file is the Oracle's.
+- write: a handle opened for writing is as it was, but for lastErr.
+- others, quiet, step: every other stream holds what it held, and of the caller's bytes only *bzerror, the len bytes at buf and the handle's change. The whole buffer is there because the decompressor may write more bytes than it reports on corrupt data.
+- allocs: the live allocations go up by the block arrays that the handle has now and had not before.
+
+The loop ends. The measure is Left (OracleLoop.lean), on the Oracle's own state: the bytes of the file not yet read, plus 2 if the handle has unread input and 1 if not. left_next: a pass that goes on lowers it. Such a pass has used all its input, and a decompressor that returns BZ_OK has used all its input or filled the output (step_ends, OracleRead.lean, from ParserOk of proofs/Bzip2/Proofs/StreamInvariance/Resume.lean); and it was not at the end of the file, so the next pass reads a byte. loop_run (Loop.lean) is the induction, on the Oracle's own fuel. A pass is 11 blocks of this function at most.
+
+The files: Contract (Pre, Post), Memory (the handle over what the C library does), Heap (malloc for the block arrays), OracleRead and OracleLoop (the Oracle alone), Blocks (the lifted blocks), State (the invariant), Refill (bzlib.c:1192-1200), Call and After (bzlib.c:1202), Finish (the returns), Loop, Proof, Spec, Stack, Example.
+
+Example.lean: pre_first shows that what BZ2_bzReadOpen leaves (its Post) is what the first call asks for, given the caller's own part (the buffer, the tables, malloc, the size of the file, verbosity below 2). The runs are the lifted code of this function and of every callee, after the lifted BZ2_bzReadOpen, on the model of C's stdio: two bytes read at once and one at a time, the empty stream, a read after the end, and one for each error but that of a handle opened for writing. They have exactly 16 bytes of stack, and with none the call stops with Stop.stack.
+
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1164-1220: 56 blocks.
+
+Callers in the library: BZ2_bzread (bzlib.c:1485). In the program: bzip2.c:464 and bzip2.c:582. All pass the address of an int. The program passes its verbosity on, so with -vv or more it is outside this theorem.
+
+For this function two records were strengthened: BZ2_bzReadOpen (ReadAt.parser, ReadIn, ReadAt.carry) and BZ2_bzDecompress (Carry.lean).
 '''
+followups = [
+  "BZ2_bzDecompress for verbosity 2 to 4 (its Spec asks for less than 2). BZ2_bzRead asks for it only because of that.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzRead.lean, a linked_spec that discharges the Specs of myfeof and BZ2_bzDecompress in Library.link, once BZ2_bzDecompress has its own (myfeof has one).",
+  "BZ2_bzReadOpen's Post does not say that the bzFile's address is valid (Placed): its Mallocs says that the object is a new heap object, not where. A caller of both gets it from malloc's own contract (Placement.valid), or a clause there and in Post would give it.",
+  "Shared library: step_of_growing, step_at', step_object and step_reg' (Memory.lean) are about Stdio.Lib.Step alone and belong with Bzip2/Bridge/Stdio.lean; Carried and graft_frame (fn/BZ2_bzDecompress/Carry.lean) belong in bridge/Bzip2/Bridge/Proofs/.",
+  "proofs/: OracleRead.lean and OracleLoop.lean are about the Oracle alone (a decompressor call that returns BZ_OK has used all its input or filled the output; the measure of read's loop) and belong in proofs/Bzip2/Proofs/Stdio/.",
+]

@@ -53,7 +53,7 @@ The block arrays can be freed (bzlib.c:870-874). Closeable has blocks (Blocks, f
 
 BZ2_bzDecompress_refines_step is the case start = 0, avail = the size of the input, stated with step. entry_spec gives Spec, what a caller may assume of E.call "BZ2_bzDecompress", for every reading of the arguments, and the three BZ_PARAM_ERROR returns.
 
-The proof: pass_run (Pass.lean) is one pass of the loop (bzlib.c:817-853). passes_run (CallPasses.lean) is the induction over the passes, on passBound (Count.lean), and After.trans composes the effects of two runs of passes. loop_later (CallOracle.lean) is the accounting of the allocator. The relation between calls is in Between.lean and the Between*.lean files. Handle.frame and Handle.window (Spec.lean) carry it over the caller's writes and to its next input window. These use Crc.lean, Suspended.lean and Renew.lean.
+The proof: pass_run (Pass.lean) is one pass of the loop (bzlib.c:817-853). passes_run (CallPasses.lean) is the induction over the passes, on passBound (Count.lean), and After.trans composes the effects of two runs of passes. loop_later (CallOracle.lean) is the accounting of the allocator. The relation between calls is in Between.lean and the Between*.lean files. Handle.frame and Handle.window (Spec.lean) carry it over the caller's writes and to its next input window. Handle.carry and Closeable.carry (Carry.lean) carry it over a change in which only the decompressor's own objects are known to keep their size, kind, address and liveness, such as a call of C's fread by BZ2_bzRead. These use Crc.lean, Suspended.lean and Renew.lean.
 
 Example.lean: a first call with "BZ" as input, on the lifted BZ2_decompress, returns BZ_OK with exactly 16 bytes of stack and stops with Stop.stack with none.
 '''

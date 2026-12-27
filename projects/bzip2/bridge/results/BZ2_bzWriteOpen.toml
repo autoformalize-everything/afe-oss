@@ -2,16 +2,22 @@ function = "BZ2_bzWriteOpen"
 level = "L0"
 stack = 0
 theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.bad_params_null_error",
   "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.null_file_null_error",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.zero_block_null_error",
   "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.null_file_error_slot",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.bad_params_error_slot",
   "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.BZ2_bzWriteOpen_stack",
 ]
 oracle = ""
 preconditions = [
+  "For the general null-bzerror parameter-error path, the FILE pointer is usable (null or live), the integer arguments are fully defined, the compiled parameter check is true, and StackRoom E m 0 holds. It returns NULL with memory unchanged before any external call.",
   "The proved null-file path has a null bzerror pointer, a null FILE pointer, fully defined integer arguments, and StackRoom E m 0. It returns without calling stdio or an allocator.",
+  "The zero-block-size null-bzerror path has a live FILE object and StackRoom E m 0; the remaining integer arguments are fully defined. It returns NULL with memory unchanged.",
   "The writable-bzerror null-file path has a live writable error object with four bytes in bounds at a four-byte-aligned offset, fully defined integer arguments, and StackRoom E m 0. It writes BZ_OK, then BZ_PARAM_ERROR, and returns without external calls.",
+  "For the general writable-bzerror parameter-error path, the error slot is live, writable, in bounds and four-byte aligned; the FILE pointer remains usable after the initial BZ_OK store; the integer arguments are fully defined; the compiled parameter check is true; and StackRoom E m 0 holds. It writes BZ_OK, then BZ_PARAM_ERROR, and returns NULL.",
   "The stack theorem applies to arbitrary arguments and fuel when ferror, malloc, BZ2_bzCompressInit and free meet Env.CallsFit at zero bytes.",
 ]
 uses = []
-blocked = "L1 still needs a termination and no-UB proof for non-null FILE cases: parameter errors, ferror, malloc failure, compressor initialization failure and success (bzlib.c:926-958)."
-notes = "Both null-file paths are proved (bzlib.c:923-932). The stack theorem covers every block and all four call targets; Example.lean exhibits the null-file return with zero stack bytes."
+blocked = "L1 still needs a termination and no-UB proof for the valid-parameter paths through ferror, malloc, compressor initialization failure and success (bzlib.c:934-958), and a general proof that the FILE remains usable after the initial bzerror store."
+notes = "The parameter-error return is proved for null and writable bzerror slots (bzlib.c:923-932); zero block size is a concrete corollary. The stack theorem covers every block and all four call targets; Example.lean exhibits the null-file return with zero stack bytes."

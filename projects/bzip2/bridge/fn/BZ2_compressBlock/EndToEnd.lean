@@ -3,11 +3,11 @@ import Bzip2.Proofs.StreamInvariance.Closing
 
 /-! # `BZ2_compressBlock` and the bits of the stream
 
-`BZ2_compressBlock_spec` chains `BZ2_compressBlock_refines` with the Oracle's
+`BZ2_compressBlock_spec` chains the partial closing relation with the Oracle's
 `Bzip2.Proofs.StreamInvariance.Closing.closeBlock_spec`: what the call leaves in `zbits` and in the
 bit buffer is, as the Spec reads bytes (`Bzip2.Spec.Format.bits`), the bits pending at the call
 followed by those the closing appends: the stream header at the first block, the block, and the
-trailer and the padding at the last.
+trailer and the padding at the last. This theorem inherits the partial memory description.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock
@@ -41,7 +41,7 @@ theorem BZ2_compressBlock_spec (E : Env)
         (v ≠ 0 → ∃ pad, pad < 8 ∧ Bzip2.Spec.Format.bits c.zbits.data.toList =
           view s.bits ++ appended s.workFactor s.level s.blockNo c.combinedCRC s.rl true ++
             List.replicate pad false) := by
-  obtain ⟨k, hk, m', cl, f, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf
+  obtain ⟨k, hk, m', cl, f, e⟩ := BZ2_compressBlock_partial_close E hsort hinit hputc hputu hbsw hmtf
     hsend hfin L s m os ob r h hi hs g v
   have sp := Bzip2.Proofs.StreamInvariance.Closing.closeBlock_spec s.level s.workFactor s.blockNo
     h.level s.combinedCRC s.bits h.wf s.rl (v != 0) hgood

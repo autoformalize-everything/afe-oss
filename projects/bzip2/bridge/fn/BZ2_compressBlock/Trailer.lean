@@ -54,7 +54,9 @@ variable {E : Env} {L : Layout} {s : State} {m : Mem}
 theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Nat}
     (h : Inv s) (a : At E L s m (closingWriter s true) k) :
     ∃ m', (E.call "bsFinishWrite" [.ptr L.state.ptr]).run m = .ok (.void, m') ∧
-      Wrote L s m m' ∧ ∃ os ob, Closed E.glob L s true m' os ob := by
+      Wrote L s m m' ∧ (∃ os ob, Closed E.glob L s true m' os ob) ∧
+      ∃ os ob Z buff live, m' = bsFinishWrite.after m L.state.block L.state.offset
+        L.arr2.block (L.z s) os ob Z buff live := by
   obtain ⟨hs, os, ob, Z, buff, live, r, -⟩ := a
   have x : Writing L s os.bytes ob.bytes (closingWriter s true) Z buff live := r.contents
   have hyp1 := r.bsW_hyps h (last := true) List.prefix_rfl (n := 1) (v := 0) (by omega)
@@ -124,7 +126,7 @@ theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Na
   have hsz : (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
       true).zbits.size = (bsFinishWrite.finalZ Z buff live).length := by
     rw [← hz]; simp
-  refine ⟨_, hrun, hw, _, _, ({
+  refine ⟨_, hrun, hw, ⟨_, _, ({
     others := r.others.frame r.apart gO
     state := gS
     block := gB
@@ -148,7 +150,19 @@ theorem finish_call (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Na
       · have hi' : i < Z.length := by omega
         rw [x.data i hi', fin, getElem!_pos Z i hi',
           getElem!_pos (Z ++ _) i (by rw [List.length_append]; omega), List.getElem_append_left hi']
-    bits := fun h => absurd h (by decide) } : Closed _ _ _ _ _ _ _)⟩
+    bits := fun h => absurd h (by decide) } : Closed _ _ _ _ _ _ _)⟩,
+    os, ob, Z, buff, live, rfl⟩
+
+/-- The final writer call leaves its exact `bsFinishWrite.after` memory. In particular,
+`after` specifies the stored `bsBuff` and signed `bsLive` after padding. -/
+theorem finish_call_exact (hc : bsFinishWrite.Spec E (E.call "bsFinishWrite")) {k : Nat}
+    (h : Inv s) (a : At E L s m (closingWriter s true) k) :
+    ∃ os ob Z buff live,
+      (E.call "bsFinishWrite" [.ptr L.state.ptr]).run m =
+        .ok (.void, bsFinishWrite.after m L.state.block L.state.offset
+          L.arr2.block (L.z s) os ob Z buff live) := by
+  obtain ⟨m', hrun, _, _, os, ob, Z, buff, live, rfl⟩ := finish_call hc h a
+  exact ⟨os, ob, Z, buff, live, hrun⟩
 
 /-- **From `compress.c:657` to the return**, for either value of `is_last_block`: with the body
 written, the function returns within four blocks and leaves `Closed`. -/
@@ -177,7 +191,7 @@ theorem run_end (hq : L.verbosity.toInt < 2) (h : Inv s)
     obtain ⟨m7, r7, a7, k7⟩ := putUInt32_call hu a6 h (last := true) (combined s)
       (by rw [hcl])
     rw [← hcl] at a7
-    obtain ⟨m8, r8, k8, c8⟩ := finish_call hf h a7
+    obtain ⟨m8, r8, k8, c8, -⟩ := finish_call hf h a7
     obtain ⟨-, os6, ob6, Z6, b6, l6, rep6, -⟩ := a6
     obtain ⟨-, os7, ob7, Z7, b7, l7, rep7, -⟩ := a7
     have g6 := field_gep rep6.state rep6.sroom 652 (by decide)

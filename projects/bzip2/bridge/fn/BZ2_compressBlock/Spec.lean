@@ -48,14 +48,14 @@ def Spec (E : Env) (call : List Val → M Val) : Prop :=
 /-- Blocks of fuel that are enough. -/
 def fuelBound : Nat := 13
 
-/-- `entry` on `callArgs`: `BZ2_compressBlock_refines`. -/
+/-- `entry` on `callArgs`: `BZ2_compressBlock_partial_close`. -/
 theorem entry_run (E : Env) (c : Callees E) (L : Layout) (s : State) (m : Mem) (v : BitVec 8)
     (hs : StackRoom E m 5312) (h : Hyps E L s m) :
     ∃ m', (∀ fuel, fuelBound ≤ fuel → (entry E fuel (callArgs L v)).run m = .ok (.void, m')) ∧
       (∃ os ob, Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
         s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' := by
   obtain ⟨os, ob, r⟩ := h.rep
-  obtain ⟨k, hk, m', cl, f, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar c.putUInt32
+  obtain ⟨k, hk, m', cl, f, e⟩ := BZ2_compressBlock_partial_close E c.sort c.init c.putUChar c.putUInt32
     c.bits c.mtf c.send c.finish L s m os ob r h.inv h.input hs h.caller v
   refine ⟨m', fun fuel hf => ?_, cl, f⟩
   have e' := e (fuel - k)

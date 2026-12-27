@@ -2,8 +2,9 @@ import fn.BZ2_compressBlock.Writes
 
 /-! # What a closing leaves
 
-`Closed` is the memory after `BZ2_compressBlock (s, is_last_block)` in terms of the Oracle's
-`closeBlock`, and `Frame` what it leaves of the caller's memory. `closed_plain` reads `Closed` off
+`Closed` records selected fields after `BZ2_compressBlock (s, is_last_block)` in terms of the
+Oracle's `closeBlock`, and `Frame` records a partial frame property. They do not describe all
+scratch writes, so they are not an L2 postcondition. `closed_plain` reads `Closed` off
 the writer the memory holds when no trailer is written (`compress.c:657`); `Trailer.lean` does it
 for the other path. `After.lean` gives the caller its state relation back once it has set
 `s->state` to `BZ_S_OUTPUT` (`bzlib.c:387`, `392`).
@@ -16,7 +17,7 @@ open Bzip2.Oracle.Stream.Compress (State)
 open Bzip2.Oracle.Stream.Compress.Block (closeBlock)
 open Bzip2.Oracle.BitIO (BitWriter)
 
-/-- The memory `m'` holds the result `c` of the Oracle's `closeBlock` for the state `s`:
+/-- Selected fields of `m'` hold the result `c` of the Oracle's `closeBlock` for the state `s`:
 `zbits[0..numZ)` is its `zbits`, right after the block in `arr2`, `combinedCRC` its combined CRC
 and, unless the block was the last, `bsBuff` and `bsLive` its bit buffer. After the last block the
 Oracle's buffer is empty and the C's is not used again. `s->state` still says `BZ_S_INPUT`: the

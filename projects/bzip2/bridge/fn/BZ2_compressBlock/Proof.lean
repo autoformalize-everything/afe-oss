@@ -3,9 +3,9 @@ import fn.BZ2_compressBlock.Trailer
 
 /-! # `BZ2_compressBlock` against the Oracle's `closeBlock`
 
-`BZ2_compressBlock_refines` (L2): from a memory that represents the compressor's state `s` with its
-block open (`Rep`, `Inv`), the function returns and leaves what the Oracle's
-`Stream.Compress.Block.closeBlock` returns for `s` (`Leaves`), for both values of `is_last_block`,
+`BZ2_compressBlock_partial_close`: from a memory that represents the compressor's state `s` with its
+block open (`Rep`, `Inv`), the function returns and selected fields agree with the Oracle's
+`Stream.Compress.Block.closeBlock` for `s` (`Leaves`), for both values of `is_last_block`,
 an empty block and the first block included. The callees are assumed to meet their `Spec`s, and
 `bsPutUInt32`, which has none, `PutUInt32` (`Writes.lean`; proved of the lifted function in
 `putUInt32_entry`).
@@ -121,8 +121,9 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
       rw [o4 _ (by omega) n2.symm n5.symm n4.symm, k3.other _ n2.symm n4.symm] at ho
       exact f2.clean o ho }
 
-/-- **`BZ2_compressBlock` leaves what the Oracle's `closeBlock` returns** (L2). -/
-theorem BZ2_compressBlock_refines (E : Env)
+/-- **Selected fields of `BZ2_compressBlock` agree with `closeBlock`.** This partial
+postcondition does not describe all scratch writes or the final block's buffer fields. -/
+theorem BZ2_compressBlock_partial_close (E : Env)
     (hsort : BZ2_blockSort.Spec E (E.call "BZ2_blockSort"))
     (hinit : BZ2_bsInitWrite.Spec E (E.call "BZ2_bsInitWrite"))
     (hputc : bsPutUChar.Spec E (E.call "bsPutUChar"))
@@ -176,7 +177,7 @@ theorem BZ2_compressBlock_safe (E : Env)
     (hs : StackRoom E m 5312) (g : Caller E L m) (v : BitVec 8) :
     ∃ k, ∀ fuel, ∃ m', (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m =
       .ok ((), m') := by
-  obtain ⟨k, -, m', -, -, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf hsend
+  obtain ⟨k, -, m', -, -, e⟩ := BZ2_compressBlock_partial_close E hsort hinit hputc hputu hbsw hmtf hsend
     hfin L s m os ob r h hi hs g v
   exact ⟨k, fun fuel => ⟨m', e fuel⟩⟩
 

@@ -10,11 +10,20 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stdio.bzopen"
 preconditions = [
-  "For any Stdio.Lib L, the C library behind E satisfies Stdio.Contract E L. The wrapper itself makes no C library calls; its sole callee uses the contract's clauses for stdio.",
-  "malloc and free satisfy BZ2_bzWriteOpen.Heap E ok (fun m n => some (place m n)), as in the callee's Spec.",
-  "The one library callee satisfies bzopen_or_bzdopen.Spec for mode strings of this length; entry_spec uses Spec n for mode strings of at most n bytes.",
-  "StackRoom E m 5040. BZ2_bzopen_stack alone assumes Env.CallsFit [(\"bzopen_or_bzdopen\", 5040)] on all arguments and fuel.",
-  "The callee's Pre E L ok place m a.inner holds: a.inner has the caller's path and mode, a defined descriptor -1, and open_mode 0. In words: L is ready; mode is null or a C string; when mode is nonnull path is null or a C string, the four string literals and CRC table have their initial values, stdin and stdout are usable, the chosen standard stream is open or a path open has the host's reply, and the Oracle allocator's pending failure matches malloc. These conditions apply for every path and mode.",
+  "The C library behind E meets the contract for stdio (Stdio.Contract E L, Bzip2/Bridge/Stdio.lean), for any L. entry_spec and Spec need only the clauses in bzopen_or_bzdopen.Callees (fn/bzopen_or_bzdopen/Contract.lean). The wrapper itself makes no C library call: the contract is what its callee's Spec asks for.",
+  "malloc and free meet BZ2_bzWriteOpen.Heap E ok (fun m n => some (place m n)) (fn/BZ2_bzWriteOpen/Allocator.lean), in every memory: malloc(n) returns null and changes nothing where ok says so, and else a new heap block of n undefined bytes at the address place m n; free of the base of a live heap block ends its lifetime and changes nothing else.",
+  "The one library callee meets its own Spec: Fn.bzopen_or_bzdopen.Spec n E (E.call \"bzopen_or_bzdopen\") (bzlib.c:1467), with n the length of the caller's mode string (0 for a null mode). entry_spec takes it for any n, and gives Spec n, which covers mode strings of at most n bytes. Nothing else is assumed of the callee.",
+  "StackRoom E m 5040. BZ2_bzopen_stack alone also assumes Env.CallsFit [(\"bzopen_or_bzdopen\", 5040)]; it covers all arguments and any fuel.",
+  "The items from here to the allocator's are the fields of the callee's Pre E L ok place m a.inner (fn/bzopen_or_bzdopen/Contract.lean), for a reading a of the two arguments and the caller's memory m; a.inner adds fd -1 and open_mode 0, the constants of bzlib.c:1467. If mode is null, only the next two say anything.",
+  "The C library is between two calls (L.Ready m).",
+  "mode is null, or points to a zero-terminated string of any length and any bytes, none of them (the 0 included) the C library's (L.Own).",
+  "The same of path: null, or such a string, which may be empty.",
+  "The literals \"w\", \"r\", \"b\" and \"\" (bzlib.c:1420-1424) and BZ2_crc32Table (crctable.c, which a writing handle's representation needs) hold what the library's initializers put there.",
+  "The variables stdin and stdout hold usable pointers (L.Std), also for a call that opens another file: the C compares with both when the inner open fails (bzlib.c:1450).",
+  "If path is null or empty, the standard stream of the direction the mode string asks for (stdout for writing, else stdin) holds the host's file for it (L.Holds), open in that direction, and that file is not closed. Its error indicator may be set.",
+  "If path is neither null nor empty, opening it in that direction gives what the host says (L.Opens), a file or a failure.",
+  "Only if there is a stream and its error indicator is clear: the Oracle's allocator a.alloc has its failure where malloc first fails (Pending). mallocFailure is how many of the inner open's calls of malloc succeed before it; a.alloc.failIn is that number, and if none fails it is none or at least the number of calls (5 for writing, 2 for reading). For every behaviour of malloc there is such an allocator (bzopen_or_bzdopen.alloc_exists).",
+  "For entry_spec, fuel is at least 1. BZ2_bzopen_refines and BZ2_bzopen_safe have no such bound: they say that some number of blocks is enough, with any more fuel.",
 ]
 uses = ["bzopen_or_bzdopen"]
 blocked = "L4 needs an Oracle-to-Spec theorem about the single bzopen call; proofs/Bzip2/Proofs/Stdio.lean covers whole sequences of calls instead."

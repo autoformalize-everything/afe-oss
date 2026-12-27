@@ -11,7 +11,7 @@ stores it in EState, then selects the optional first-block header.
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (decode_encode32)
+open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (decode_encode32 slt_ofNat32)
 
 private theorem index_block (j : Nat) (hj : j < 2 ^ 31) (m : Mem) :
     (Bits.index ((Bits.ofBitVec (BitVec.ofNat 32 j)).signExtend 64)).run m =
@@ -333,6 +333,59 @@ theorem empty_payload_after_zbits {E : Env} {L : Layout}
   rw [run_step_succ]
   simp only [step, bb60, run_bind, hg, hl, bits_simp, Bits.run_branch]
   rfl
+
+/-- A nonempty block reaches its payload writer after installing `zbits`.
+This uses the unchanged nblock word rather than rebuilding all of `Rep`. -/
+theorem nonempty_payload_after_zbits {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (hne : 0 < s.rl.block.size) (last : Bits 8) (fuel : Nat) :
+    (Step.run (step E) (fuel + 1) (.bb60 L.state.ptr last)).run
+        (installZbits m L s os) =
+      (Step.run (step E) fuel (.bb64 L.state.ptr last)).run
+        (installZbits m L s os) := by
+  have hs := (installZbits_objects r).1
+  have hg : (gep L.state.ptr [108]).run (installZbits m L s os) =
+      .ok (.mem L.state.block (L.state.offset + 108), installZbits m L s os) := by
+    apply run_gep hs r.sroom.live
+    simp [inbounds, bsW.writeBytes_size]
+    have := r.sroom.fits
+    omega
+  have hl : (load 32 (.mem L.state.block (L.state.offset + 108)) 4).run
+      (installZbits m L s os) =
+      .ok (Bits.ofBitVec (BitVec.ofNat 32 s.rl.block.size), installZbits m L s os) := by
+    apply run_load hs r.sroom.live
+    · omega
+    · rw [bsW.writeBytes_size]; have := r.sroom.fits; omega
+    · have := r.sroom.aligned; omega
+    · rw [show ((L.state.offset : Int) + 108).toNat = L.state.offset + 108 by omega]
+      norm_num
+      rw [installZbits_nblock r]
+      exact decode_encode32 _
+  have hsmall : s.rl.block.size < 2 ^ 31 := by
+    have hs := h.blockSize
+    have hv := h.level.2
+    omega
+  rw [run_step_succ]
+  simp only [step, bb60, run_bind, hg, hl, bits_simp, Bits.run_branch]
+  rw [show (0 : BitVec 32) = BitVec.ofNat 32 0 from rfl,
+    slt_ofNat32 0 s.rl.block.size (by omega) hsmall]
+  simp [hne]
+  rfl
+
+/-- For a later nonempty block, the zbits store and header decision lead
+directly to the first payload marker call. -/
+theorem nonfirst_nonempty_to_payload {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) (h : Inv s)
+    (hne : 0 < s.rl.block.size) (hn : s.blockNo ≠ 1)
+    (last : Bits 8) (fuel : Nat) :
+    (Step.run (step E) (fuel + 2) (.bb43 L.state.ptr last)).run m =
+      (Step.run (step E) fuel (.bb64 L.state.ptr last)).run
+        (installZbits m L s os) := by
+  rw [show fuel + 2 = (fuel + 1) + 1 by omega,
+    zbits_to_header r h last (fuel + 1), ite_eq_right hn,
+    nonempty_payload_after_zbits r h hne last fuel]
 
 /-- For an empty block after the first, `bb43` installs zbits, skips the
 header and payload, then returns on the nonfinal path. -/

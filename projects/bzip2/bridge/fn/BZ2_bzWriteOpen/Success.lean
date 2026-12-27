@@ -11,7 +11,7 @@ handle.
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteOpen
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Contract)
+open Bzip2.Bridge.Stdio (Lib)
 open Bzip2.Oracle.Stdio (Handle Writer Code File)
 open BZ2_bzCompressInit
 open BZ2_bzDecompressInit (Address Region write Callbacks StreamPre readPtr callbackPtr
@@ -146,7 +146,7 @@ theorem stream_store {L : Layout} {m : Mem} {n : Nat} (hL : L.stream = ⟨n, 501
 
 /-- What `BZ2_bzCompressInit` leaves when it returns `BZ_OK`, from the memory `m` with the
 `bzFile` in object `n`. -/
-structure InitOk (E : Env) (level wf : BitVec 32) (n : Nat) (t : Address) (L : Layout)
+structure InitOk (E : Env) (level v wf : BitVec 32) (n : Nat) (t : Address) (L : Layout)
     (m m' : Mem) : Prop where
   stream : L.stream = ⟨n, 5016⟩
   table : L.table = owner t
@@ -154,6 +154,7 @@ structure InitOk (E : Env) (level wf : BitVec 32) (n : Nat) (t : Address) (L : L
   inv : Inv (firstState level wf)
   free : L.free = "default_bzfree"
   opaquePtr : L.opaquePtr = .null
+  verbosity : L.verbosity = v
   totals : L.totalInLo = 0 ∧ L.totalInHi = 0 ∧ L.totalOutLo = 0 ∧ L.totalOutHi = 0
   bases : ∀ a ∈ [L.state, L.arr1, L.arr2, L.ftab], a.offset = 0
   fresh : ∀ a ∈ [L.state, L.arr1, L.arr2, L.ftab], m.size ≤ a.block
@@ -266,7 +267,7 @@ theorem init_ok (hh : BZ2_bzCompressInit.Heap E ok place)
     (hall : let o := fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)
       o.state.target.isSome = true ∧ o.complete = true)
     (v : BitVec 32) :
-    ∃ L, InitOk E level wf n t L m
+    ∃ L, InitOk E level v wf n t L m
       ((fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)).memory (strmAt n) v
         (some (firstState level wf))) := by
   have hbl : Below ⟨[], none⟩ m := fun q hq => absurd hq List.not_mem_nil
@@ -328,6 +329,7 @@ theorem init_ok (hh : BZ2_bzCompressInit.Heap E ok place)
       inv := O.inv
       free := rfl
       opaquePtr := rfl
+      verbosity := rfl
       totals := ⟨rfl, rfl, rfl, rfl⟩
       bases := ?_
       fresh := ?_
@@ -393,9 +395,9 @@ end success
 
 /-- After the last two stores the memory holds the Oracle's new handle, if the C library still
 holds the file and has no byte of the handle's objects. -/
-theorem opened_rep {E : Env} {Lb : Lib} {L : Layout} {level wf : BitVec 32} {n : Nat}
+theorem opened_rep {E : Env} {Lb : Lib} {L : Layout} {level v wf : BitVec 32} {n : Nat}
     {t : Address} {f : Ptr} {F : File} {m0 m' : Mem}
-    (I : InitOk E level wf n t L (filled n f m0) m')
+    (I : InitOk E level v wf n t L (filled n f m0) m')
     (hf : field (filled n f m0) ⟨n, 0⟩ 0 8 = some (encodePtr f) ∧
       field (filled n f m0) ⟨n, 0⟩ 5008 4 = some (encode 32 (0 : BitVec 32)) ∧
       field (filled n f m0) ⟨n, 0⟩ 5012 1 = some (encode 8 (1 : BitVec 8)) ∧

@@ -48,7 +48,7 @@ theorem bad_params_error_slot (E : Env) (m : Mem) (b : Nat) (o : Int) (obj : Obj
       by_contra hn
       have hge : m.size ≤ b := by omega
       simp [Array.getElem?_eq_none hge] at hobj
-    simp [m0, Array.set!, hb]
+    simp [m0, hb]
   have hsize0 : o + 4 ≤ obj0.bytes.size := by
     simpa [obj0, errorObj, StackNeutral.writeBytes_size] using hsize
   have hrun0 := run_store hobj hlive hwrite h0 hsize halign

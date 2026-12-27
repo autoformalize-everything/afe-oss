@@ -12,7 +12,7 @@ library that `Stdio.Lib.Step` makes of a call.
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteOpen
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Contract AgreeOn Shape)
+open Bzip2.Bridge.Stdio (Lib AgreeOn Shape)
 open BZ2_bzCompressInit (field)
 open BZ2_bzDecompressInit (Address write)
 
@@ -124,7 +124,7 @@ theorem Changed.same (h : Changed err own m m') : Mem.Same m m' := by
       simp [(h.grows.new b o' hge hb').1]
 
 /-- **What the C library's state is after it**: as before. -/
-theorem Changed.lib {E : Env} {Lb : Lib} (hc : Contract E Lb) (h : Changed err own m m')
+theorem Changed.lib {Lb : Lib} (hc : Framed Lb) (h : Changed err own m m')
     (hr : Lb.Ready m) (ha : ∀ b i, errRegion err b i → ¬ Lb.Own m b i) :
     Lb.Step (errRegion err) m m' ∧ Lb.Own m' = Lb.Own m ∧
       ∀ d f F, Lb.Holds d f F m → Lb.Holds d f F m' := by

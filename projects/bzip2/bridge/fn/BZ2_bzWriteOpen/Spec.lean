@@ -16,7 +16,7 @@ there is none.
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteOpen
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Contract)
+open Bzip2.Bridge.Stdio (Lib Contract AgreeOn)
 open Bzip2.Oracle.Stdio (Handle Writer Code File Reply writeOpen)
 open Bzip2.Oracle.Stream (Alloc)
 open BZ2_bzCompressInit (field fresh heapObj Outcome)
@@ -28,6 +28,25 @@ def badParams (file : Ptr) (level verbosity workFactor : BitVec 32) : Bool :=
   (file == .null) || level.slt 1 || (9 : BitVec 32).slt level ||
     workFactor.slt 0 || (250 : BitVec 32).slt workFactor ||
     verbosity.slt 0 || (4 : BitVec 32).slt verbosity
+
+/-! ## The C library -/
+
+/-- What the function needs of the C library's stdio: the contract's clause for `ferror`, its only
+call of it, and what the footprint is good for (`Framed` has `holds_ready` and `frame`). -/
+structure Callees (E : Env) (Lb : Lib) : Prop extends Framed Lb where
+  ferror : Lb.Ferror fun args => callExt E "ferror" args
+  holds_usable : ∀ {d f F m}, Lb.Holds d f F m → F.closed = false → Usable m f ∧ f ≠ .null
+  own_lt : ∀ {m b i}, Lb.Ready m → Lb.Own m b i → b < m.size
+  own_globals : ∀ {m b o}, Lb.Ready m → ∀ g ∈ Globals.all, E.glob g.name = .mem b o →
+    ∀ i, ¬ Lb.Own m b i
+
+/-- The contract gives it. -/
+theorem Callees.of_contract {E : Env} {Lb : Lib} (h : Contract E Lb) : Callees E Lb where
+  toFramed := .of_contract h
+  ferror := h.ferror
+  holds_usable := h.holds_usable
+  own_lt := h.own_lt
+  own_globals := h.own_globals
 
 /-! ## Before the call -/
 
@@ -89,12 +108,13 @@ def Pending (a : Alloc) (x : Option Nat) : Prop :=
 /-! ## After the call -/
 
 /-- The pointer returned, and the blocks `own` that it owns: null and none, or the handle in
-memory with five blocks that are new since the call began. -/
-def Result (E : Env) (Lb : Lib) (f : Ptr) (m m' : Mem) (p : Ptr) (own : List Nat) :
+memory with five blocks that are new since the call began, and the compressor's `s->verbosity` is
+the `v` of the call. -/
+def Result (E : Env) (Lb : Lib) (f : Ptr) (v : BitVec 32) (m m' : Mem) (p : Ptr) (own : List Nat) :
     Option Handle → Prop
   | none => p = .null ∧ own = []
   | some h => ∃ L w, p = handlePtr L ∧ own = blocks L ∧ (∀ b ∈ own, m.size ≤ b) ∧
-      WriteRep E Lb L f h w m'
+      WriteRep E Lb L f h w m' ∧ L.verbosity = v
 
 /-- Object `b` was there when the call of `ferror` returned (`bzlib.c:934`). -/
 def BeforeMalloc (E : Env) (err : Option Address) (f : Ptr) (m : Mem) (b : Nat) : Prop :=
@@ -102,15 +122,15 @@ def BeforeMalloc (E : Env) (err : Option Address) (f : Ptr) (m : Mem) (b : Nat) 
 
 /-- **What a call leaves**, for the Oracle's reply `r`: the pointer `p` and the memory `m'`, from
 `live` allocations and the memory `m`. -/
-structure Post (E : Env) (Lb : Lib) (err : Option Address) (f : Ptr) (live : Nat) (m : Mem)
-    (r : Reply Unit) (p : Ptr) (m' : Mem) : Prop where
+structure Post (E : Env) (Lb : Lib) (err : Option Address) (f : Ptr) (v : BitVec 32) (live : Nat)
+    (m : Mem) (r : Reply Unit) (p : Ptr) (m' : Mem) : Prop where
   /-- `*bzerror` is the reply's code. -/
   code : ∀ a, err = some a →
     ∃ c, r.code = some c ∧ field m' a 0 4 = some (encode 32 (BitVec.ofInt 32 c.value))
   /-- The pointer is the reply's handle. What the function allocated and has not freed is the
   handle's blocks, as many as the Oracle has allocations: on an error, none. (An object that is
   older than the first call of `malloc` is the caller's or the C library's.) -/
-  result : ∃ own, Result E Lb f m m' p own r.handle ∧ r.alloc.live = live + own.length ∧
+  result : ∃ own, Result E Lb f v m m' p own r.handle ∧ r.alloc.live = live + own.length ∧
     ∀ b o, m.size ≤ b → m'[b]? = some o → o.live = true → b ∈ own ∨ BeforeMalloc E err f m b
   /-- The stream holds the reply's file, and every other stream the file it held. -/
   file : ∀ F, r.file = some F → Lb.Holds .write f F m'
@@ -161,14 +181,14 @@ structure FullPost (E : Env) (Lb : Lib) (ok : Mem → Nat → Bool)
     (place : Mem → Nat → Option Nat) (err : Option Address) (f : Ptr)
     (level v wf : BitVec 32) (live : Nat) (m : Mem) (r : Reply Unit)
     (p : Ptr) (m' : Mem) : Prop where
-  post : Post E Lb err f live m r p m'
+  post : Post E Lb err f v live m r p m'
   memory : ExactMemory E ok place err f level v wf m m'
 
-/-- What a caller may assume of `E.call "BZ2_bzWriteOpen"`, with the C library `Lb` and an
-allocator that meets `Heap`. -/
+/-- What a caller may assume of `E.call "BZ2_bzWriteOpen"`, with a C library `Lb`
+that meets `Callees` and an allocator that meets `Heap`. -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
   ∀ (Lb : Lib) (ok : Mem → Nat → Bool) (place : Mem → Nat → Option Nat),
-    Contract E Lb → Heap E ok place →
+    Callees E Lb → Heap E ok place →
     ∀ (m : Mem) (err : Option Address) (f : Ptr) (file : Option File) (t : Address)
       (level v wf : BitVec 32) (a : Alloc),
       StackRoom E m 0 → Pre E Lb m err f file t →

@@ -13,7 +13,7 @@ theorems = [
 preconditions = [
   "Every theorem takes StackRoom E m 0. BZ2_bzWriteOpen_refines holds for any fuel from 17 blocks on, and entry_spec for at least 17.",
   "BZ2_bzWriteOpen_refines and entry_spec: the library callees meet their exported Specs, Fn.BZ2_bzCompressInit.Spec E (E.call \"BZ2_bzCompressInit\") (bzlib.c:951) and Fn.default_bzfree.Spec E (E.call \"default_bzfree\") (the callback that Init installs at bzlib.c:166 and calls at bzlib.c:182-185). The second is what Init's own Spec asks of its free callback.",
-  "The C library meets Bridge/Stdio.lean's Contract E Lb, of which the clauses for ferror, the globals, the footprint and the frame are used.",
+  "BZ2_bzWriteOpen_refines and entry_spec: the C library meets Callees E Lb (Spec.lean), six clauses of Bridge/Stdio.lean's Contract E Lb: ferror (its only stdio call, bzlib.c:934), holds_ready, holds_usable, own_lt, own_globals and frame. Callees.of_contract: Contract gives them. Nothing is assumed of the other stdio or string functions.",
   "malloc and free meet Heap E ok place (Allocator.lean), in every memory: malloc(n) returns null and changes nothing where ok says so, and else a new heap block of n undefined bytes at place m n; free of the base of a live heap block ends its lifetime and changes nothing else. This is the contract of fn/BZ2_bzBuffToBuffDecompress with failure added. heap_extAt proves that the bridge's libc meets it with every placement. ExactMemory uses the same ok and place.",
   "Pre.ready, Pre.file: the C library is between two calls, and f is null or an open output stream: Lb.Holds .write f F m with F.closed = false. Its error indicator may be set.",
   "Pre.err: bzerror is null, or a 4-aligned, live, writable int, at any offset of an object, none of whose bytes is the C library's. It may be undefined. It is not in BZ2_crc32Table's object.",
@@ -35,7 +35,8 @@ BZ2_bzWriteOpen_refines (Refines.lean) covers every return, with bzerror null or
 for the bzFile (bzlib.c:938-939) or in BZ2_bzCompressInit, after which bzf is freed (bzlib.c:953-954),
 and BZ_OK. No failure of malloc is left out. Post (Spec.lean) says of the Oracle's reply r:
 - *bzerror holds r's code;
-- the pointer is null if r has no handle, and else the handle is in memory at it (WriteRep);
+- the pointer is null if r has no handle, and else the handle is in memory at it (WriteRep), with the
+call's verbosity in the compressor's state;
 - of the objects made since the first call of malloc, the live ones are the handle's five blocks on
 success and none on an error, as many as r's allocator has more than before;
 - the stream holds r's file, and every other stream the file it held;
@@ -54,11 +55,14 @@ and Inv for the compressor in bzf->strm, the totals, the callbacks, Holds for th
 five blocks are bases of live heap blocks (for free), and that they, the CRC table and the C
 library's footprint are apart. WriteRep.frame: it survives every change outside its six objects and
 the footprint, so any call that changes only the caller's memory. WriteRep.store is the case of one
-store. It gives avail_in but says nothing of the bytes at next_in, which are the caller's.
+store. Both assume only Framed Lb (Contract's holds_ready and frame), which any write function's own
+Callees can give. WriteRep gives avail_in but says nothing of the bytes at next_in, which are the
+caller's.
 
 Example.lean runs the lifted function on its lifted callees, with the C library of Stdio/Model.lean and
 zero stack bytes: success, each of the five allocations failing, a file in error and the parameter
-errors. contract_and_heap proves that the assumptions on stdio and on malloc and free hold together.
+errors. contract_and_heap proves that Contract, and so Callees, holds together with Heap, the
+assumption on malloc and free.
 """
 followups = [
   "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzWriteOpen.lean, once BZ2_bzCompressInit and default_bzfree have a linked_spec.",

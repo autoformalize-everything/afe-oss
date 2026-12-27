@@ -95,6 +95,18 @@ def region (Lb : Lib) (L : Layout) (m : Mem) : Stdio.Region :=
 
 /-! ## It survives what it does not speak of -/
 
+/-- What a change outside the footprint needs of the C library: two clauses of `Contract`, about
+no call. A function whose `Spec` assumes only some clauses can give it from its own. -/
+structure Framed (Lb : Lib) : Prop where
+  holds_ready : ∀ {d f F m}, Lb.Holds d f F m → Lb.Ready m
+  frame : ∀ {m m'}, Lb.Ready m → AgreeOn (Lb.Own m) m m' →
+    Lb.Ready m' ∧ Lb.Own m' = Lb.Own m ∧ (∀ d f F, Lb.Holds d f F m → Lb.Holds d f F m') ∧
+      ∀ d f, Lb.Std d f m → Lb.Std d f m'
+
+/-- The contract gives it. -/
+theorem Framed.of_contract {E : Env} {Lb : Lib} (h : Contract E Lb) : Framed Lb :=
+  ⟨h.holds_ready, h.frame⟩
+
 /-- An object that lies in the region as a whole is as it was. -/
 theorem agree_object {R : Stdio.Region} {m m' : Mem} (h : AgreeOn R m m') {b : Nat} {o : Obj}
     (ho : m[b]? = some o) (hr : ∀ i, R b i) : m'[b]? = some o := by
@@ -134,7 +146,7 @@ theorem WriteRep.present (r : WriteRep E Lb L f h w m) : ∀ b ∈ objects L, �
 
 /-- **A writing handle survives every change outside `region`**: a call that changes only the
 caller's memory, or makes new objects, leaves it. -/
-theorem WriteRep.frame (hc : Contract E Lb) (r : WriteRep E Lb L f h w m)
+theorem WriteRep.frame (hc : Framed Lb) (r : WriteRep E Lb L f h w m)
     (ha : AgreeOn (region Lb L m) m m') : WriteRep E Lb L f h w m' := by
   have same : ∀ b ∈ objects L, m'[b]? = m[b]? := fun b hb => by
     obtain ⟨o, ho⟩ := r.present b hb
@@ -166,7 +178,7 @@ theorem WriteRep.frame (hc : Contract E Lb) (r : WriteRep E Lb L f h w m)
     apart := fun b hb i => by rw [own]; exact r.apart b hb i }
 
 /-- A store to an object that is not the handle's, of bytes that are not the C library's. -/
-theorem WriteRep.store (hc : Contract E Lb) (r : WriteRep E Lb L f h w m) {b o : Nat} {x : Obj}
+theorem WriteRep.store (hc : Framed Lb) (r : WriteRep E Lb L f h w m) {b o : Nat} {x : Obj}
     {bs : List Byte} (hx : m[b]? = some x) (hfit : o + bs.length ≤ x.bytes.size)
     (hb : b ∉ objects L) (ha : ∀ i, o ≤ i → i < o + bs.length → ¬ Lb.Own m b i) :
     WriteRep E Lb L f h w (m.set! b { x with bytes := writeBytes x.bytes o bs }) :=

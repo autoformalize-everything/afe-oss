@@ -334,7 +334,8 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
     have := ap.arrays.symm
     simp only [this, false_and, or_false]
     omega
-  obtain ⟨Z', buff', live', ⟨⟨o1, c1, -, -, c4, c5, c6⟩, ⟨o2, d1, -, d3⟩⟩, hl, hlow, hwri, hlen⟩ := hwr
+  obtain ⟨Z', buff', live', ⟨⟨o1, c1, -, -, c4, c5, c6⟩, ⟨o2, d1, -, d3⟩⟩, hl, hlow, hwri,
+    hlen⟩ := hwr
   rw [show (sent L s Z buff live).sb = L.state.block from rfl, a1] at c1
   rw [show (sent L s Z buff live).zb = L.arr2.block from rfl, b1] at d1
   cases c1

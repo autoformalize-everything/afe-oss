@@ -154,9 +154,10 @@ structure Post (E : Env) (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (p : Pt
     ∀ b o, a.err = some (b, o) → At m' b o (encode 32 (codeBits c))
   /-- Null, if the Oracle answers no handle. -/
   null : R.handle = none → p = .null
-  /-- Or a new `bzFile` that holds the Oracle's handle. -/
+  /-- Or a new `bzFile` that holds the Oracle's handle (`ReadRep`, by `ReadIn.rep`). All its bytes
+  are in objects that the caller did not have. -/
   handle : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ p = .mem hb 0 ∧
-    ReadRep L hb a.file a.verbosity h m'
+    ReadIn L hb a.file a.verbosity (fun b _ => m.size ≤ b) h m'
   /-- `f` holds the Oracle's file, and every other stream what it held. -/
   file : ∀ F, R.file = some F → L.Holds .read a.file F m'
   others : L.Others a.file m m'

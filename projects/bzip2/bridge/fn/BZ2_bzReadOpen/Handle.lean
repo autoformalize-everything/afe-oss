@@ -1,6 +1,8 @@
+import fn.BZ2_bzDecompress.Carry
 import fn.BZ2_bzDecompress.HeapArrays
 import fn.BZ2_bzBuffToBuffDecompress.Heap
 import Bzip2.Bridge.Stdio
+import Bzip2.Proofs.StreamInvariance.Resume
 
 /-!
 # A read handle in memory
@@ -31,7 +33,12 @@ In `strm`, `next_in` is at 5016, `avail_in` at 5024, `bzalloc` at 5072, `bzfree`
   (`Closeable`), and that each block can be given to `free`. `ReadRep.close` gives it.
 
 `ReadAt` and `CloseAt` are the two with the layout and the decompressor's state named.
-`ReadAt.frame` carries a handle over what the caller does elsewhere.
+`ReadAt.frame` carries a handle over what the caller does elsewhere, and `ReadAt.carry` over what
+the C library does to its own objects too (`Carried`, `fn/BZ2_bzDecompress/Carry.lean`).
+
+`ReadIn` is `ReadRep` with a bound on where the handle's bytes are (`Mine`), so that a caller can
+tell that its own buffers are apart from the `DState` and the block arrays, which it has no pointer
+to. `CloseIn` is the same for `CloseRep`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadOpen
@@ -41,7 +48,9 @@ open Bzip2.Bridge.Stdio (Lib)
 open Bzip2.Oracle.Stdio (File Code maxUnused)
 open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Bytes Layout Ghost PState Frame GrowingFrame
   Preserves enc32_length encodePtr_length)
-open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState Closeable HeapObject HeapBase Distinct Arrays credit)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState Closeable HeapObject HeapBase Distinct Arrays credit
+  Object Carried object_s object_d)
+open Bzip2.Proofs.StreamInvariance.Resume (ParserOk)
 
 /-- The code as the C stores it in `*bzerror` and `lastErr`. -/
 def codeBits (c : Code) : BitVec 32 := BitVec.ofInt 32 c.value
@@ -115,6 +124,9 @@ structure ReadAt (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (Y : Layout) (g 
   close : CloseAt L hb f Y s.parser h.file h.lastErr m
   /-- The memory between two calls of `BZ2_bzDecompress` holds `s`. -/
   stream : BZ2_bzDecompress.Handle Y g s m
+  /-- The parser goes on in a state from which it uses all the input it is given, on any data
+  (`proofs/Bzip2/Proofs/StreamInvariance/Resume.lean`): it is what makes `BZ2_bzRead` end. -/
+  parser : ParserOk s.parser s.parser.pc
   /-- `s->verbosity` is what `BZ2_bzReadOpen` was given. -/
   verbosity : g.verbosity = v
   unread : Unread hb h.unused m
@@ -134,6 +146,32 @@ def ReadRep (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (h : Oracle.Stdio.Han
 is said of the unread input or of the decompressor's other fields. -/
 def CloseRep (L : Lib) (hb : Nat) (f : Ptr) (h : Oracle.Stdio.Handle) (m : Mem) : Prop :=
   ∃ Y s, h.strm = .decompress s ∧ CloseAt L hb f Y s.parser h.file h.lastErr m
+
+/-- **`ReadRep`, with the handle's bytes among those of `P`.** -/
+def ReadIn (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (P : Nat → Nat → Prop)
+    (h : Oracle.Stdio.Handle) (m : Mem) : Prop :=
+  ∃ Y g s, ReadAt L hb f v Y g s h m ∧ ∀ b k, Mine hb Y s.parser b k → P b k
+
+/-- **`CloseRep`, with the handle's bytes among those of `P`.** -/
+def CloseIn (L : Lib) (hb : Nat) (f : Ptr) (P : Nat → Nat → Prop) (h : Oracle.Stdio.Handle)
+    (m : Mem) : Prop :=
+  ∃ Y s, h.strm = .decompress s ∧ CloseAt L hb f Y s.parser h.file h.lastErr m ∧
+    ∀ b k, Mine hb Y s.parser b k → P b k
+
+theorem ReadIn.rep {L : Lib} {hb : Nat} {f : Ptr} {v : BitVec 32} {P : Nat → Nat → Prop}
+    {h : Oracle.Stdio.Handle} {m : Mem} (r : ReadIn L hb f v P h m) : ReadRep L hb f v h m :=
+  let ⟨Y, g, s, a, _⟩ := r
+  ⟨Y, g, s, a⟩
+
+theorem CloseIn.rep {L : Lib} {hb : Nat} {f : Ptr} {P : Nat → Nat → Prop}
+    {h : Oracle.Stdio.Handle} {m : Mem} (r : CloseIn L hb f P h m) : CloseRep L hb f h m :=
+  let ⟨Y, s, e, a, _⟩ := r
+  ⟨Y, s, e, a⟩
+
+theorem ReadIn.close {L : Lib} {hb : Nat} {f : Ptr} {v : BitVec 32} {P : Nat → Nat → Prop}
+    {h : Oracle.Stdio.Handle} {m : Mem} (r : ReadIn L hb f v P h m) : CloseIn L hb f P h m :=
+  let ⟨Y, _, s, a, i⟩ := r
+  ⟨Y, s, a.strm, a.close, i⟩
 
 /-- Every read handle can be closed. -/
 theorem ReadRep.close {L : Lib} {hb : Nat} {f : Ptr} {v : BitVec 32} {h : Oracle.Stdio.Handle}
@@ -155,6 +193,16 @@ theorem mine_of_kept {hb : Nat} {Y : Layout} {p : PState} (pl : Place hb Y) {b k
   rw [pl.sb] at h
   tauto
 
+/-- An object of the handle: the `bzFile` holds the stream. -/
+theorem object_hb {hb : Nat} {Y : Layout} {p : PState} (pl : Place hb Y) : Object Y p hb :=
+  pl.sb ▸ object_s
+
+theorem HeapObject.carry {O : Nat → Prop} {W : Nat → Nat → Prop} {m m' : Mem} {b o n : Nat}
+    (h : HeapObject m b o n) (C : Carried O W m m') (hb : O b) : HeapObject m' b o n := by
+  obtain ⟨z, obj, hx, hl, hw, hk, hs⟩ := h
+  obtain ⟨o', h2, l2, w2, k2, s2, _⟩ := C b obj hb hx
+  exact ⟨z, o', h2, l2.trans hl, w2.trans hw, k2.trans hk, by omega⟩
+
 theorem HeapObject.frame {W : Nat → Nat → Prop} {m m' : Mem} {b o n : Nat}
     (h : HeapObject m b o n) (F : GrowingFrame W m m') : HeapObject m' b o n := by
   obtain ⟨z, obj, hb, hl, hw, hk, hs⟩ := h
@@ -167,18 +215,18 @@ variable {L : Lib} {hb : Nat} {f : Ptr} {W : Nat → Nat → Prop} {m m' : Mem}
 
 /-- **A handle that can be closed, over what is done elsewhere**: stores and allocations apart
 from its bytes, and calls of the C library that leave the file `F'` in the stream. -/
-theorem CloseAt.frame {Y : Layout} {p : PState} {F F' : File} {c : Code}
-    (h : CloseAt L hb f Y p F c m) (G : GrowingFrame W m m')
+theorem CloseAt.carry {Y : Layout} {p : PState} {F F' : File} {c : Code}
+    (h : CloseAt L hb f Y p F c m) (G : Carried (Object Y p) W m m')
     (hW : ∀ b k, W b k → ¬ Mine hb Y p b k)
     (own : ∀ b k, L.Own m' b k → L.Own m b k ∨ m.size ≤ b)
     (file : L.Holds .read f F' m') (opened : F'.closed = false) :
     CloseAt L hb f Y p F' c m' := by
   have keep : ∀ {o bs}, At m hb o bs → At m' hb o bs := fun ha =>
-    G.at_ ha fun k _ _ w => hW _ _ w (Or.inl rfl)
+    G.at_ (object_hb h.place) ha fun k _ _ w => hW _ _ w (Or.inl rfl)
   have hbl : hb < m.size := BZ2_bzDecompress.lt_of_at h.handle
   have dbl : Y.db < m.size := BZ2_bzDecompress.lt_of_reg h.stream.dreg
   obtain ⟨o, ho, hl, hw, hk, hs⟩ := h.object
-  obtain ⟨o', h2, l2, w2, k2, s2, _⟩ := G.obj hb o ho
+  obtain ⟨o', h2, l2, w2, k2, s2, _⟩ := G hb o (object_hb h.place) ho
   exact
     { place := h.place
       object := ⟨o', h2, l2.trans hl, w2.trans hw, k2.trans hk, s2.trans hs⟩
@@ -188,10 +236,10 @@ theorem CloseAt.frame {Y : Layout} {p : PState} {F F' : File} {c : Code}
       writing := keep h.writing
       lastErr := keep h.lastErr
       initialised := keep h.initialised
-      stream := h.stream.frame G fun b k w c => hW b k w (mine_of_kept h.place c.1)
+      stream := h.stream.carry G fun b k w c => hW b k w (mine_of_kept h.place c)
       bzfree := keep h.bzfree
       opaque_ := keep h.opaque_
-      state := HeapObject.frame h.state G
+      state := HeapObject.carry h.state G object_d
       distinct := h.distinct
       apart := fun b k c ho => (own b k ho).elim (h.apart b k c) fun ge => by
         rcases c with rfl | rfl | c
@@ -207,25 +255,46 @@ theorem CloseAt.frame {Y : Layout} {p : PState} {F F' : File} {c : Code}
               exact (Array.getElem?_eq_some_iff.mp hx).1
           omega }
 
-/-- **A read handle, over what is done elsewhere.** The file may have moved forward. -/
-theorem ReadAt.frame {v : BitVec 32} {Y : Layout} {g : Ghost} {s : OState}
+/-- `CloseAt.carry` for a frame of the whole memory. -/
+theorem CloseAt.frame {Y : Layout} {p : PState} {F F' : File} {c : Code}
+    (h : CloseAt L hb f Y p F c m) (G : GrowingFrame W m m')
+    (hW : ∀ b k, W b k → ¬ Mine hb Y p b k)
+    (own : ∀ b k, L.Own m' b k → L.Own m b k ∨ m.size ≤ b)
+    (file : L.Holds .read f F' m') (opened : F'.closed = false) :
+    CloseAt L hb f Y p F' c m' :=
+  h.carry (.of_frame G) hW own file opened
+
+/-- **A read handle, over what is done elsewhere.** The file may have moved forward. Only the
+handle's own objects are known to keep their size and kind. -/
+theorem ReadAt.carry {v : BitVec 32} {Y : Layout} {g : Ghost} {s : OState}
     {h : Oracle.Stdio.Handle} {F' : File} (r : ReadAt L hb f v Y g s h m)
-    (G : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Mine hb Y s.parser b k)
+    (G : Carried (Object Y s.parser) W m m') (hW : ∀ b k, W b k → ¬ Mine hb Y s.parser b k)
     (own : ∀ b k, L.Own m' b k → L.Own m b k ∨ m.size ≤ b)
     (file : L.Holds .read f F' m') (opened : F'.closed = false) (pos : h.file.pos ≤ F'.pos) :
     ReadAt L hb f v Y g s { h with file := F' } m' := by
   have keep : ∀ {o bs}, At m hb o bs → At m' hb o bs := fun ha =>
-    G.at_ ha fun k _ _ w => hW _ _ w (Or.inl rfl)
+    G.at_ (object_hb r.close.place) ha fun k _ _ w => hW _ _ w (Or.inl rfl)
   obtain ⟨off, n, h1, h2, h3, h4, h5, h6⟩ := r.unread
   have := r.credit
   exact
     { strm := r.strm
       live := r.live
-      close := r.close.frame G hW own file opened
-      stream := r.stream.frame G fun b k w c => hW b k w (mine_of_kept r.close.place c)
+      close := r.close.carry G hW own file opened
+      stream := r.stream.carry G (fun b k w c => hW b k w (mine_of_kept r.close.place c))
+        (r.close.place.context ▸ usable_null m')
+      parser := r.parser
       verbosity := r.verbosity
       unread := ⟨off, n, h1, h2, keep h3, keep h4, keep h5, fun k hk => keep (h6 k hk)⟩
       credit := by dsimp only; omega }
+
+/-- `ReadAt.carry` for a frame of the whole memory. -/
+theorem ReadAt.frame {v : BitVec 32} {Y : Layout} {g : Ghost} {s : OState}
+    {h : Oracle.Stdio.Handle} {F' : File} (r : ReadAt L hb f v Y g s h m)
+    (G : GrowingFrame W m m') (hW : ∀ b k, W b k → ¬ Mine hb Y s.parser b k)
+    (own : ∀ b k, L.Own m' b k → L.Own m b k ∨ m.size ≤ b)
+    (file : L.Holds .read f F' m') (opened : F'.closed = false) (pos : h.file.pos ≤ F'.pos) :
+    ReadAt L hb f v Y g s { h with file := F' } m' :=
+  r.carry (.of_frame G) hW own file opened pos
 
 end frame
 

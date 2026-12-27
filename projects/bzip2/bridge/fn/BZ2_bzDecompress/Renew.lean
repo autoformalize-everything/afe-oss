@@ -53,27 +53,34 @@ def Held (L : Layout) (s : PState) : Nat → Nat → Prop := fun b k =>
     (s.hasLl16 = true ∧ Bytes L.tb L.t (2 * cap s) b k) ∨
     (s.hasLl4 = true ∧ Bytes L.lb L.l ((1 + cap s) / 2) b k)
 
+/-- The objects that the decompressor's bytes are in: the stream's, the `DState`'s, and those of the
+block arrays that exist. -/
+def Object (L : Layout) (s : PState) (b : Nat) : Prop :=
+  b = L.sb ∨ b = L.db ∨ ((s.hasTt = true ∨ s.hasLl16 = true) ∧ b = L.tb) ∨
+    (s.hasLl4 = true ∧ b = L.lb)
+
 /-- Every byte of `Held L s` in `m` is the same in `m'`. -/
 def Keeps (L : Layout) (s : PState) (m m' : Mem) : Prop :=
-  ∀ b o bs, At m b o bs → (∀ k, o ≤ k → k < o + bs.length → Held L s b k) → At m' b o bs
+  ∀ b o bs, Object L s b → At m b o bs →
+    (∀ k, o ≤ k → k < o + bs.length → Held L s b k) → At m' b o bs
 
-theorem Keeps.refl (L : Layout) (s : PState) (m : Mem) : Keeps L s m m := fun _ _ _ h _ => h
+theorem Keeps.refl (L : Layout) (s : PState) (m : Mem) : Keeps L s m m := fun _ _ _ _ h _ => h
 
 theorem Keeps.trans {L s m₁ m₂ m₃} (h : Keeps L s m₁ m₂) (h' : Keeps L s m₂ m₃) :
-    Keeps L s m₁ m₃ := fun b o bs ha hk => h' b o bs (h b o bs ha hk) hk
+    Keeps L s m₁ m₃ := fun b o bs ho ha hk => h' b o bs ho (h b o bs ho ha hk) hk
 
 /-- The death of the stack objects from `n` on changes no byte. -/
 theorem Keeps.killStack (L : Layout) (s : PState) (m : Mem) (n : Nat) :
-    Keeps L s m (killStack n m) := fun _ _ _ h _ => h.killStack n
+    Keeps L s m (killStack n m) := fun _ _ _ _ h _ => h.killStack n
 
 /-- A new object changes no old byte. -/
 theorem Keeps.push (L : Layout) (s : PState) (m : Mem) (obj : Obj) :
-    Keeps L s m (m.push obj) := fun _ _ _ h _ => h.push obj
+    Keeps L s m (m.push obj) := fun _ _ _ _ h _ => h.push obj
 
 /-- A frame (with allocations) that writes none of the decompressor's bytes. -/
 theorem Keeps.growing {L s m m' W} (F : GrowingFrame W m m')
     (hW : ∀ b k, W b k → ¬ Held L s b k) : Keeps L s m m' :=
-  fun _ _ _ ha hk => F.at_ ha fun k k1 k2 hw => hW _ _ hw (hk k k1 k2)
+  fun _ _ _ _ ha hk => F.at_ ha fun k k1 k2 hw => hW _ _ hw (hk k k1 k2)
 
 theorem held_d {L : Layout} {s : PState} {k : Nat} (h1 : L.d ≤ k) (h2 : k < L.d + 64144) :
     Held L s L.db k := by
@@ -103,7 +110,7 @@ theorem held_ll4 {L : Layout} {s : PState} {k : Nat} (e : s.hasLl4 = true) (h1 :
 /-- A `DState` field is kept. -/
 theorem Keeps.d {L s m m'} (K : Keeps L s m m') {o : Nat} {bs : List Byte} (ha : At m L.db o bs)
     (h0 : L.d ≤ o) (h1 : o + bs.length ≤ L.d + 64144) : At m' L.db o bs :=
-  K _ _ _ ha fun _ k1 k2 => held_d (by omega) (by omega)
+  K _ _ _ (Or.inr (Or.inl rfl)) ha fun _ k1 k2 => held_d (by omega) (by omega)
 
 /-! ## Regions -/
 
@@ -202,7 +209,8 @@ theorem Core.renew {L : Layout} {g : Ghost} {s : PState} {m m' : Mem} (h : Core 
         have e' : s.hasLl4 = true := e
         have hi' : i < (1 + cap s) / 2 := hi
         obtain ⟨v, hv, hs⟩ := h.ll4Bits e' i hi'
-        refine ⟨v, (K _ _ _ hv fun k k1 k2 => held_ll4 e' (by omega) ?_).push _, hs⟩
+        refine ⟨v, (K _ _ _ (Or.inr (Or.inr (Or.inr ⟨e', rfl⟩))) hv
+          fun k k1 k2 => held_ll4 e' (by omega) ?_).push _, hs⟩
         simp only [List.length_singleton] at k2
         omega,
       strm := keep L.d _ h.strm (by omega) (by simp only [encodePtr_length]; omega),
@@ -237,8 +245,8 @@ theorem Body.keeps {L g pc x s m m'} (h : Body L g pc x s m)
   have allocator : idx pc ≤ 3 → AllocatorFields L m' := by
     intro a
     have f := h.allocator a
-    refine ⟨K _ _ _ f.alloc fun k k1 k2 => held_alloc (by omega) ?_,
-      K _ _ _ f.context fun k k1 k2 => held_alloc (by omega) ?_, hu a⟩
+    refine ⟨K _ _ _ (Or.inl rfl) f.alloc fun k k1 k2 => held_alloc (by omega) ?_,
+      K _ _ _ (Or.inl rfl) f.context fun k k1 k2 => held_alloc (by omega) ?_, hu a⟩
     · rw [encodePtr_length] at k2; omega
     · rw [encodePtr_length] at k2; omega
   refine
@@ -325,12 +333,14 @@ theorem Body.keeps {L g pc x s m m'} (h : Body L g pc x s m)
       have := mm.le
       exact keep1 _ _ (mm.entries k hk) (by omega) (by omega) (by omega)
     · have htt : s.hasTt = true := by rw [harr.1, e]; rfl
-      refine K _ _ _ (y.tt e k hk) fun j j1 j2 => held_tt htt (by omega) ?_
+      refine K _ _ _ (Or.inr (Or.inr (Or.inl ⟨Or.inl htt, rfl⟩))) (y.tt e k hk)
+        fun j j1 j2 => held_tt htt (by omega) ?_
       rw [enc32_length] at j2
       omega
     · have hll : s.hasLl16 = true := by rw [harr.2.1, e]
       have len : (encode 16 (s.tt[k]!.toBitVec.setWidth 16)).length = 2 := by simp [encode]
-      refine K _ _ _ (y.ll16 e k hk) fun j j1 j2 => held_ll16 hll (by omega) ?_
+      refine K _ _ _ (Or.inr (Or.inr (Or.inl ⟨Or.inr hll, rfl⟩))) (y.ll16 e k hk)
+        fun j j1 j2 => held_ll16 hll (by omega) ?_
       rw [len] at j2
       omega
 

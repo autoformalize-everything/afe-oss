@@ -111,10 +111,15 @@ theorem Built.rep {L : Lib} {hb db n : Nat} {f : Ptr} {v : BitVec 32} {small : B
     (hn : n ≤ 5000) (size : u'.size = n) (same : ∀ k < n, u'.get! k = u.get! k)
     (file : L.Holds .read f F m) (opened : F.closed = false)
     (own : ∀ k, ¬ L.Own m hb k ∧ ¬ L.Own m db k) :
-    ReadRep L hb f v
+    ReadIn L hb f v (fun b _ => b = hb ∨ b = db)
       { file := F, strm := .decompress (initialState small), unused := u', lastErr := .ok } m := by
   have pl := layout_place hb db
-  refine ⟨layout hb db, ghost v, initialState small, ?_⟩
+  refine ⟨layout hb db, ghost v, initialState small, ?_, fun b k h => ?_⟩
+  case refine_2 =>
+    rcases h with h | h | h
+    · exact Or.inl h
+    · exact Or.inr h
+    · rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> cases h
   exact
     { strm := rfl
       live := fun status c => by cases c
@@ -138,6 +143,7 @@ theorem Built.rep {L : Lib} {hb db n : Nat} {f : Ptr} {v : BitVec 32} {small : B
             · exact (own k).2
             · rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> cases h }
       stream := b.stream
+      parser := Bzip2.Proofs.StreamInvariance.Resume.parserOk_init small
       verbosity := rfl
       unread := ⟨0, n, by dsimp only; omega, hn, b.bufN, b.nextIn, by
           dsimp only
@@ -448,8 +454,9 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
           cases e
           refine ⟨m1.size, le1, rfl, ?_⟩
           rw [tn]
-          exact built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened fun k =>
-            ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩
+          obtain ⟨Y, g, s, at_, mine⟩ := built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh)
+            opened fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩
+          exact ⟨Y, g, s, at_, fun b k c => by rcases mine b k c with rfl | rfl <;> omega⟩
         file := fun F' e => by cases e; exact holds _ _ _ hh
         others := O
         step := S

@@ -1,7 +1,7 @@
 import fn.BZ2_bzWriteOpen.Lifted
 import Bzip2.Bridge.Proofs.Stack
 
-/-! The lifted write opener has no local stack objects. Its three calls use no
+/-! The lifted write opener has no local stack objects. Its four call targets use no
 bridge stack space when the environment meets their call bounds. -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteOpen

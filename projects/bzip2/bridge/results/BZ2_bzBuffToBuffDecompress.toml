@@ -17,9 +17,9 @@ with the reached-memory read, write and teardown preconditions stated for stream
 The valid entry path reaches callback initialization after three blocks, and
 the three null callback stores establish Init's StreamPre on the fresh stack
 stream. InitCall.lean proves that bb20 calls Init through its Spec and reaches
-bb27 when Allocation.Call, Room and Matches hold, including from the valid
-entry path. Deriving these premises from Heap.init_allocation on the reached
-memory remains. The Decompress and End
+bb27 from the valid entry path. Heap.init_allocation now supplies
+Allocation.Call, Room and Matches at that reached memory under Heap E m.
+The Decompress and End
 preconditions, complete result, caller-memory frame and Oracle relation remain.
 '''
 notes = '''
@@ -36,9 +36,10 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - Suffix.lean: error_suffix, eof_suffix and full_suffix execute the lifted final two blocks from their entry labels, using only BZ2_bzDecompressEnd's Spec. avail_out_branch, eof_after_ok and full_after_ok also execute the preceding bb45 read and branch from the actual stream bytes. stream_end_suffix executes bb39 through the destLen subtraction, write and teardown, with the reached-memory read, write and End preconditions. They prove the terminal return values and exact post-teardown memory (bzlib.c:1334-1350). They are local block lemmas, so they do not by themselves raise the function's level.
 - Prelude.lean: valid_prefix runs the first three lifted blocks for usable, nonnull pointers, valid small mode and verbosity, reaching bb20 with only the newly allocated stack stream added to memory (bzlib.c:1310-1319).
 - Init.lean: stack_stream_region and stack_stream_pre show that the wrapper's three null callback stores establish BZ2_bzDecompressInit.StreamPre for that fresh stream (bzlib.c:1319-1321).
-- InitCall.lean: init_block executes the stores and Init call through BZ2_bzDecompressInit.Spec and reaches bb27 on successful allocation. init_after_prefix composes that block with the valid-parameter prefix, using the actual fresh stack stream and 112-byte stack precondition (bzlib.c:1310-1327). The allocation effect is still a premise.
+- InitCall.lean: init_block executes the stores and Init call through BZ2_bzDecompressInit.Spec and reaches bb27 on successful allocation. init_after_prefix composes that block with the valid-parameter prefix, using the actual fresh stack stream and 112-byte stack precondition (bzlib.c:1310-1327).
+- InitCall.lean: later_at_init proves the fresh stream and three callback stores preserve Heap.Later. init_after_prefix_heap uses Heap.init_allocation to discharge the Init call's allocation premises at the reached memory (bzlib.c:1319-1322).
 '''
 followups = [
-  "Derive InitCall.init_after_prefix's Allocation.Call, Room and Matches premises from Heap.init_allocation at the cleared stream; connect its result through bb27 and the terminal-block lemmas, including the reached-memory hypotheses of stream_end_suffix; prove the caller-memory frame and Oracle relation.",
+  "Connect InitCall.init_after_prefix_heap's result through bb27 and the terminal-block lemmas, including the reached-memory hypotheses of stream_end_suffix; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

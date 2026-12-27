@@ -1,4 +1,5 @@
 import fn.BZ2_bzBuffToBuffDecompress.Init
+import fn.BZ2_bzBuffToBuffDecompress.Heap
 import Bzip2.Bridge.Proofs.Ops
 
 /-!
@@ -105,5 +106,52 @@ theorem init_after_prefix (E : Env) (m : Mem) (dest destLen source : Ptr)
   rw [show fuel + 4 = fuel + 1 + 3 by omega, hp]
   exact init_block E ms s dest destLen source sourceLen small verbosity hreg hspec hroom
     hverb a nf r hcall hr hm fuel
+
+/-- The wrapper's own stream allocation and callback stores leave the malloc
+contract applicable at the actual Init call (`bzlib.c:1319-1322`). -/
+theorem later_at_init (E : Env) (m : Mem) :
+    Later m (cleared (m.push (stream E m)) ⟨m.size, 0⟩) := by
+  let s : Address := ⟨m.size, 0⟩
+  have hp : Later m (m.push (stream E m)) :=
+    (Later.refl m).push (stream E m) (by omega) (by simp [stream, maxBlock])
+  change Later m (BZ2_bzDecompressInit.write
+    (BZ2_bzDecompressInit.write
+      (BZ2_bzDecompressInit.write (m.push (stream E m)) s 56 (encodePtr .null))
+      s 64 (encodePtr .null)) s 72 (encodePtr .null))
+  exact (((hp.frame (write_frame _ s 56 _)).frame (write_frame _ s 64 _)).frame
+    (write_frame _ s 72 _))
+
+/-- On valid public parameters, the common malloc contract supplies all Init
+premises. The returned memory is the callee's exact initialized memory. -/
+theorem init_after_prefix_heap (E : Env) (m : Mem) (dest destLen source : Ptr)
+    (sourceLen : Bits 32) (small : Bool) (verbosity : BitVec 32)
+    (hs : StackRoom E m 112)
+    (ud : Usable m dest) (ul : Usable m destLen) (us : Usable m source)
+    (dn : dest ≠ .null) (ln : destLen ≠ .null) (sn : source ≠ .null)
+    (hverb : BZ2_bzDecompressInit.badVerbosity verbosity = false)
+    (hspec : BZ2_bzDecompressInit.Spec E (E.call "BZ2_bzDecompressInit"))
+    (hheap : Heap E m)
+    (a : Bzip2.Oracle.Stream.Alloc) (nf : a.failIn = none)
+    (fuel : Nat) :
+    ∃ x,
+      (Step.run (step E) (fuel + 4)
+        (.bb dest destLen source sourceLen
+          (BZ2_bzDecompressInit.modeBits 32 small) verbosity)).run m =
+        (Step.run (step E) fuel
+          (.bb27 dest destLen source sourceLen (.mem m.size 0))).run
+            (BZ2_bzDecompressInit.resultMemory
+              (allocation (callbacks.installed
+                (cleared (m.push (stream E m)) ⟨m.size, 0⟩) ⟨m.size, 0⟩) 64144 x a)
+              ⟨m.size, 0⟩ verbosity
+              (some (BZ2_bzDecompressInit.initialState small))) := by
+  let s : Address := ⟨m.size, 0⟩
+  let ms := m.push (stream E m)
+  have hp := init_allocation hheap (later_at_init E m) s
+    (cleared_pre (stack_stream_region E m)).region nf
+  obtain ⟨x, hc, hr, hm⟩ := hp
+  refine ⟨x, ?_⟩
+  exact init_after_prefix E m dest destLen source sourceLen small verbosity hs ud ul us dn ln sn
+    hverb hspec a nf (allocation (callbacks.installed (cleared ms s) s) 64144 x a)
+    hc hr hm fuel
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

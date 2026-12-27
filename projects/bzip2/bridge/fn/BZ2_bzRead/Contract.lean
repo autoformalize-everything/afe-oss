@@ -1,0 +1,251 @@
+import fn.BZ2_bzRead.Memory
+import fn.BZ2_bzReadOpen.Contract
+import fn.BZ2_bzDecompress.Spec
+
+/-!
+# `BZ2_bzRead`: what it takes and what it leaves (`bzlib.c:1164-1220`)
+
+`Pre` is what a call assumes, for every argument the API allows and every one that it rejects
+(`bzlib.c:1177-1185`), `bzerror` null or not. `Post` is what it leaves, by what the Oracle's
+`Stdio.read` answers.
+
+The function calls `malloc` only through `BZ2_bzDecompress`, for the block arrays, when that reads
+the last byte of the stream's header (`decompress.c:211-220`). `Mallocs E db m a` is the contract of
+those calls, with failures: each succeeds or fails as the Oracle's allocator `a` says. `Pre.heap`
+asks for it only in the memories `Reached` in which the header is still being read (`InHeader`).
+`Mallocs.of_heap` gives it from `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, when
+no allocation is to fail.
+-/
+
+namespace Bzip2.Bridge.Fn.BZ2_bzRead
+
+open Bzip2.Bridge
+open Bzip2.Bridge.Stdio (Lib Region Contract)
+open Bzip2.Oracle.Stdio (File Code Reply Handle Writer maxUnused)
+open Bzip2.Oracle.Stream (Alloc)
+open Bzip2.Oracle (Crc.table)
+open Bzip2.Bridge.Fn.BZ2_decompress (At Reg)
+open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
+open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Heap Later)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState allocated bytesOf)
+open Bzip2.Bridge.Fn.BZ2_bzReadOpen (Attempt errPtr errBytes setErr codeBits ReadIn CloseIn)
+
+/-- The arguments of a call, and what the Oracle's call takes for them. -/
+structure Args where
+  /-- `bzerror`: null (`none`), or byte `o` of object `b`. -/
+  err : Option (Nat × Nat)
+  /-- The Oracle's handle: `none` for a null `b`. -/
+  handle : Option Handle
+  /-- The `bzFile` is object `hb`, on the stream pointer `f`, opened with `verbosity`. -/
+  hb : Nat
+  f : Ptr
+  verbosity : BitVec 32
+  /-- `buf`; if the call reads, it is byte `oo` of object `ob`. -/
+  buf : Ptr
+  ob : Nat
+  oo : Nat
+  len : BitVec 32
+  /-- The Oracle's allocator: it says which allocation fails, if one does. -/
+  alloc : Alloc
+  /-- A bound on where the handle's bytes are (`ReadIn`). The caller has no pointer to the `DState`
+  and the block arrays, and says here what it knows of them, that its own objects are not among
+  them. -/
+  mine : Nat → Nat → Prop
+
+/-- `b`. -/
+def Args.ptr (a : Args) : Ptr :=
+  match a.handle with
+  | none => .null
+  | some _ => .mem a.hb 0
+
+/-- The arguments, as the C function takes them. -/
+def Args.vals (a : Args) : List Val :=
+  [.ptr (errPtr a.err), .ptr a.ptr, .ptr a.buf, .int 32 (Bits.ofBitVec a.len)]
+
+/-- The call comes to the loop (`bzlib.c:1187`), with the handle `h` and the decompressor `s`. -/
+structure Args.Reads (a : Args) (h : Handle) (s : OState) : Prop where
+  handle : a.handle = some h
+  strm : h.strm = .decompress s
+  buf : a.buf ≠ .null
+  len : 0 < a.len.toInt
+
+/-- The `len` bytes at `buf`, if the call comes to the loop. -/
+def Args.out (a : Args) : Region := fun b k =>
+  (∃ h s, a.Reads h s) ∧ Region.range a.ob a.oo a.len.toNat b k
+
+/-- The bytes of the caller's that the call may change. -/
+def Args.writes (a : Args) : Region := fun b k =>
+  errBytes a.err b k ∨ a.out b k ∨ a.mine b k
+
+/-! ## The memories of the loop -/
+
+/-- The memory when the loop begins (`bzlib.c:1176`, `bzlib.c:1184-1185`): `*bzerror` and `lastErr`
+are 0, `avail_out` is `len` and `next_out` is `buf`. -/
+def begun (a : Args) (m : Mem) : Mem :=
+  putBytes (putBytes (putBytes (setErr m a.err 0) a.hb 5096 (encode 32 (0 : BitVec 32)))
+    a.hb 5048 (encode 32 a.len)) a.hb 5040 (encodePtr a.buf)
+
+/-- `n` bytes were read into `buf` (`bzlib.c:1197-1199`). -/
+def refilled (hb : Nat) (m : Mem) (n : BitVec 32) : Mem :=
+  putBytes (putBytes (putBytes m hb 5008 (encode 32 n)) hb 5024 (encode 32 n))
+    hb 5016 (encodePtr (.mem hb ((8 : Nat) : Int)))
+
+/-- **The memories that a call can reach in its loop** (`bzlib.c:1187-1217`), from the caller's
+`m`: `begun`, and what the calls of the loop, on this call's own pointers, and its stores make of
+one. -/
+inductive Reached (E : Env) (a : Args) (m : Mem) : Mem → Prop
+  | begun : Reached E a m (begun a m)
+  | ferror {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
+      (callExt E "ferror" [.ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
+  | myfeof {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
+      (E.call "myfeof" [.ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
+  | fread {m1 m2 : Mem} {r : Val} : Reached E a m m1 →
+      (callExt E "fread" [.ptr (.mem a.hb ((8 : Nat) : Int)), .int 64 (1 : BitVec 64),
+        .int 64 (5000 : BitVec 64), .ptr a.f]).run m1 = .ok (r, m2) → Reached E a m m2
+  | refilled {m1 : Mem} (n : BitVec 32) : Reached E a m m1 → Reached E a m (refilled a.hb m1 n)
+  | decompress {m1 m2 : Mem} : Reached E a m m1 →
+      (E.call "BZ2_bzDecompress" [.ptr (.mem a.hb ((5016 : Nat) : Int))]).run m1 =
+        .ok (.int 32 (Bits.ofBitVec 0), m2) → Reached E a m m2
+
+/-! ## The allocations -/
+
+/-- The allocator after an attempt, whatever came of it (`decompress.c:212-213`: the second
+allocation is made after the first has failed too). -/
+def next (a : Alloc) : Alloc :=
+  match a.take with
+  | some a' => a'
+  | none => a.afterFailure
+
+/-- **`malloc`, for the block arrays**, from the memory `m` in which `BZ2_bzDecompress` is called on
+the `DState` `db`. The level is in `blockSize100k`, at byte 40 of the `DState`. -/
+def Mallocs (E : Env) (db : Nat) (m : Mem) (a : Alloc) : Prop :=
+  ∀ (m1 : Mem) (level : Nat), Later m m1 → 1 ≤ level → level ≤ 9 →
+    At m1 db 40 (encode 32 (BitVec.ofNat 32 level)) →
+    -- `tt` (`decompress.c:218`), or `ll16` and then `ll4` (`decompress.c:212-215`)
+    Attempt E m1 (4 * (100000 * level)) a ∧ Attempt E m1 (2 * (100000 * level)) a ∧
+      Attempt E m1 ((1 + 100000 * level) / 2) (next a)
+
+/-- The `DState` `db` of the handle is in the stream's header: `s->state` is `BZ_X_MAGIC_1` to
+`BZ_X_MAGIC_4`, 10 to 13 (`bzlib_private.h:294-297`). -/
+def InHeader (hb db : Nat) (m : Mem) : Prop :=
+  At m hb 5064 (encodePtr (.mem db ((0 : Nat) : Int))) ∧
+    ∃ c : Nat, 10 ≤ c ∧ c ≤ 13 ∧ At m db 8 (encode 32 (BitVec.ofNat 32 c))
+
+/-- `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, is `Mallocs` where no allocation
+is to fail. -/
+theorem Mallocs.of_heap {E : Env} {db : Nat} {m : Mem} {a : Alloc} (h : Heap E m)
+    (nf : a.failIn = none) : Mallocs E db m a := by
+  intro m1 level later l1 l9 _
+  have t : ∀ a : Alloc, a.failIn = none → a.take = some { a with live := a.live + 1 } :=
+    fun _ h => BZ2_bzBuffToBuffDecompress.take_some h
+  have big : BZ2_bzBuffToBuffDecompress.maxBlock = 3600000 := rfl
+  have hn : next a = { a with live := a.live + 1 } := by unfold next; rw [t a nf]
+  refine ⟨?_, ?_, ?_⟩
+  · unfold Attempt
+    rw [t a nf]
+    exact h.malloc m1 _ later (by omega)
+  · unfold Attempt
+    rw [t a nf]
+    exact h.malloc m1 _ later (by omega)
+  · unfold Attempt
+    rw [hn, t { a with live := a.live + 1 } nf]
+    exact h.malloc m1 _ later (by omega)
+
+/-! ## The precondition -/
+
+/-- A constant table of `n` words at `ptr`, in an object of its own: not the handle's, not `buf`'s
+and not `bzerror`'s. -/
+def Table (m : Mem) (a : Args) (ptr : Ptr) (n : Nat) (entry : Nat → BitVec 32) : Prop :=
+  ∃ b o : Nat, ptr = .mem b (o : Nat) ∧ o % 4 = 0 ∧
+    (∃ x, m[b]? = some x ∧ x.live = true ∧ o + 4 * n ≤ x.bytes.size ∧
+      ∀ i < n, readBytes x.bytes (o + 4 * i) 4 = encode 32 (entry i)) ∧
+    b ≠ a.ob ∧ (∀ k, ¬ a.mine b k) ∧ ∀ k, ¬ errBytes a.err b k
+
+/-- What a call that comes to the loop needs beside the handle. -/
+structure PreRead (E : Env) (L : Lib) (m : Mem) (a : Args) (h : Handle) : Prop where
+  /-- `buf` points to `len` bytes of the caller's, which need not be defined. -/
+  buf : a.buf = .mem a.ob (a.oo : Int) ∧ Reg m a.ob a.oo a.len.toNat
+  buf_apart : ∀ k, a.oo ≤ k → k < a.oo + a.len.toNat →
+    ¬ L.Own m a.ob k ∧ ¬ a.mine a.ob k ∧ ¬ errBytes a.err a.ob k
+  /-- The constant tables (`crctable.c`, `randtable.c`). -/
+  crc : Table m a (E.glob "BZ2_crc32Table") 256 fun i => (Crc.table[i]!).toBitVec
+  rnums : Table m a (E.glob "BZ2_rNums") 512 fun i =>
+    BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!
+  /-- `s->currBlockNo` is an `int` that is counted up for each block (`decompress.c:237`), and a
+  block has at least 80 bits: with a file of more than 21 GB the count could pass its range. -/
+  size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤ 80 * (BitVec.intMax 32).toNat
+  /-- `malloc` in the memories in which the call can ask for it. -/
+  heap : ∀ m1 db, Reached E a m m1 → InHeader a.hb db m1 → Mallocs E db m1 a.alloc
+
+/-- What a call needs of a handle that was opened for writing, which it refuses
+(`bzlib.c:1180-1181`): the `bzFile`, with `writing` set, on an open stream. -/
+structure WriteAt (L : Lib) (a : Args) (h : Handle) (m : Mem) : Prop where
+  reg : Reg m a.hb 0 5104
+  writing : At m a.hb 5012 [.val 1]
+  mine : ∀ k, a.mine a.hb k
+  apart : ∀ k, ¬ L.Own m a.hb k
+  file : L.Holds .write a.f h.file m
+
+/-- **What a call assumes.** -/
+structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
+  /-- The C library is between two calls. -/
+  ready : L.Ready m
+  /-- `bzerror`, if not null, points to an `int` of the caller's. -/
+  err : ∀ b o, a.err = some (b, o) → Reg m b o 4 ∧ o % 4 = 0 ∧
+    ∀ k, o ≤ k → k < o + 4 → ¬ L.Own m b k ∧ ¬ a.mine b k
+  /-- `buf` is null or a pointer that may be used (`bzlib.c:1178` compares it). -/
+  usable : Usable m a.buf
+  /-- `b` is null, or a handle opened for reading on which no call has ended with a decoding error,
+  with a verbosity below 2, which `BZ2_bzDecompress`'s `Spec` asks for. -/
+  read : ∀ h s, a.handle = some h → h.strm = .decompress s →
+    ReadIn L a.hb a.f a.verbosity a.mine h m ∧ a.verbosity.toInt < 2
+  /-- Or one opened for writing. -/
+  write : ∀ h w, a.handle = some h → h.strm = .compress w → WriteAt L a h m
+  /-- The rest is asked only if the call comes to the loop. -/
+  loop : ∀ h s, a.Reads h s → PreRead E L m a h
+
+/-! ## The postcondition -/
+
+/-- Where the handle's bytes are after the call: where they were, or in new objects. -/
+def Args.mine' (a : Args) (m : Mem) : Nat → Nat → Prop := fun b k => a.mine b k ∨ m.size ≤ b
+
+/-- **What a call leaves**, for the Oracle's answer `R`: the value `r` it returns and the memory
+`m'`. -/
+structure Post (L : Lib) (m : Mem) (a : Args) (R : Reply ByteArray) (r : Bits 32) (m' : Mem) :
+    Prop where
+  /-- `*bzerror`, if `bzerror` is not null, is the Oracle's code. -/
+  code : ∃ c, R.code = some c ∧
+    ∀ b o, a.err = some (b, o) → At m' b o (encode 32 (codeBits c))
+  /-- The return value is the number of bytes read, 0 if the code is neither `BZ_OK` nor
+  `BZ_STREAM_END`. -/
+  value : r = Bits.ofBitVec (BitVec.ofNat 32 R.value.size)
+  value_le : R.value.size ≤ a.len.toNat
+  value_error : R.code ≠ some .ok → R.code ≠ some .streamEnd → R.value = .empty
+  /-- These bytes are at `buf`. -/
+  bytes : 0 < R.value.size →
+    a.buf = .mem a.ob (a.oo : Int) ∧ At m' a.ob a.oo (bytesOf R.value)
+  /-- **After `BZ_OK` and `BZ_STREAM_END` the read handle is ready for the next call.** -/
+  ok : ∀ h, R.handle = some h → h.writing = false →
+    R.code = some .ok ∨ R.code = some .streamEnd →
+    ReadIn L a.hb a.f a.verbosity (a.mine' m) h m'
+  /-- So it is after an error that is not the decompressor's end, `BZ_IO_ERROR` for one. -/
+  live : ∀ h s, R.handle = some h → h.strm = .decompress s →
+    (∀ status, s.stage ≠ .halted status) → ReadIn L a.hb a.f a.verbosity (a.mine' m) h m'
+  /-- **In every case, a decoding error included, `BZ2_bzReadClose` may be called.** -/
+  close : ∀ h, R.handle = some h → h.writing = false → CloseIn L a.hb a.f (a.mine' m) h m'
+  /-- A handle opened for writing is as it was, but for `lastErr`. -/
+  write : ∀ h w, a.handle = some h → h.strm = .compress w →
+    ∃ c, R.handle = some { h with lastErr := c } ∧ WriteAt L a h m' ∧
+      At m' a.hb 5096 (encode 32 (codeBits c))
+  /-- Every stream but the handle's holds what it held, and every one if `b` is null. -/
+  others : L.Others a.f m m'
+  quiet : a.handle = none → ∀ d f F, L.Holds d f F m → L.Holds d f F m'
+  /-- Of the caller's bytes only `*bzerror`, the `len` bytes at `buf` and the handle's change. -/
+  step : L.Step a.writes m m'
+  /-- The live allocations have gone up by the block arrays that the handle has now and had not
+  before, so none is lost. -/
+  allocs : ∀ h s h' s', a.handle = some h → h.strm = .decompress s → R.handle = some h' →
+    h'.strm = .decompress s' →
+    R.alloc.live + allocated s.parser = a.alloc.live + allocated s'.parser
+
+end Bzip2.Bridge.Fn.BZ2_bzRead

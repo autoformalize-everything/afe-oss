@@ -263,8 +263,8 @@ theorem init_ok (hh : BZ2_bzCompressInit.Heap E ok place)
     (h : StreamPre m (strmAt n) noCallbacks) (hr : Region m ⟨n, 0⟩ 5104) (hb : HeapBlock m n)
     {t : Address} {ot : Obj} (ht : add_pair_to_block.Table E.glob m m.size t.block t.offset ot)
     (htn : t.block ≠ n)
-    (hall : (fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)).state.target.isSome
-      = true ∧ (fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)).complete = true)
+    (hall : let o := fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)
+      o.state.target.isSome = true ∧ o.complete = true)
     (v : BitVec 32) :
     ∃ L, InitOk E level wf n t L m
       ((fresh ok place level (noCallbacks.installed m (strmAt n)) (strmAt n)).memory (strmAt n) v
@@ -359,8 +359,8 @@ theorem init_ok (hh : BZ2_bzCompressInit.Heap E ok place)
         filled_ne (by simp only [strmAt]; omega) (by simp only [hz]; omega), old hb,
         installed_ne hbn]
     · rw [hm]
-      have := BZ2_bzCompressInit.region_filled (m := o.ftab.linked ⟨(noCallbacks.installed m (strmAt n)).size, 0⟩ 40)
-        (s := strmAt n) (d := ⟨(noCallbacks.installed m (strmAt n)).size, 0⟩) (a1 := o.arr1.ptr)
+      have := BZ2_bzCompressInit.region_filled (s := strmAt n)
+        (d := ⟨(noCallbacks.installed m (strmAt n)).size, 0⟩) (a1 := o.arr1.ptr)
         (a2 := o.arr2.ptr) (v := v) (st := firstState level wf) rL
       exact ⟨rfl, by simp only [initialized_ne dne]; exact this.2⟩
     · rw [hm, initialized_field rL dne hi hk]
@@ -388,5 +388,84 @@ theorem init_ok (hh : BZ2_bzCompressInit.Heap E ok place)
     exact table_same ht tm
 
 end success
+
+/-! ## The new handle -/
+
+/-- After the last two stores the memory holds the Oracle's new handle, if the C library still
+holds the file and has no byte of the handle's objects. -/
+theorem opened_rep {E : Env} {Lb : Lib} {L : Layout} {level wf : BitVec 32} {n : Nat}
+    {t : Address} {f : Ptr} {F : File} {m0 m' : Mem}
+    (I : InitOk E level wf n t L (filled n f m0) m')
+    (hf : field (filled n f m0) ⟨n, 0⟩ 0 8 = some (encodePtr f) ∧
+      field (filled n f m0) ⟨n, 0⟩ 5008 4 = some (encode 32 (0 : BitVec 32)) ∧
+      field (filled n f m0) ⟨n, 0⟩ 5012 1 = some (encode 8 (1 : BitVec 8)) ∧
+      field (filled n f m0) ⟨n, 0⟩ 5096 4 = some (encode 32 (0 : BitVec 32)))
+    (holds : Lb.Holds .write f F (opened n m')) (isOpen : F.closed = false)
+    (apart : ∀ b ∈ objects L, ∀ i, ¬ Lb.Own (opened n m') b i) :
+    WriteRep E Lb L f { file := F, strm := .compress { state := firstState level wf } }
+      { state := firstState level wf } (opened n m') := by
+  obtain ⟨f1, f2, f3, f4⟩ := hf
+  have hb : L.stream.block = n := by rw [I.stream]
+  have r1 := I.region.after_write ⟨n, 0⟩ 5024 (encode 32 (0 : BitVec 32))
+  have r2 := r1.after_write ⟨n, 0⟩ 5100 (encode 8 (1 : BitVec 8))
+  have keep (i k : Nat) (hi : i + k ≤ 5016 ∨ 5096 ≤ i ∧ i + k ≤ 5100) :
+      field (opened n m') ⟨n, 0⟩ i k = field (filled n f m0) ⟨n, 0⟩ i k := by
+    unfold opened
+    rw [field_write_other r1 (by omega) (by rw [encode8_length]; simp only; omega),
+      field_write_other I.region (by omega) (by rw [bsW.encode32_length]; simp only; omega)]
+    exact I.fields i k (by omega) (by omega)
+  obtain ⟨os, ob, rep⟩ := I.rep
+  obtain ⟨o1, h1, s1⟩ := rep.others.stream
+  rw [hb] at h1
+  have dist := I.distinct
+  simp only [objects, blocks, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false,
+    List.nodup_nil, not_or, and_true, not_false_eq_true, hb] at dist
+  have old (b : Nat) (hbn : b ≠ n) : (opened n m')[b]? = m'[b]? := by
+    unfold opened
+    rw [get?_write_ne (a := ⟨n, 0⟩) (Ne.symm hbn), get?_write_ne (a := ⟨n, 0⟩) (Ne.symm hbn)]
+  obtain ⟨t1, t2, t3, t4⟩ := I.totals
+  exact {
+    strm := rfl
+    fields := by
+      rw [hb]
+      exact {
+        region := r2
+        handle := (keep 0 8 (by decide)).trans f1
+        bufN := (keep 5008 4 (by decide)).trans f2
+        writing := (keep 5012 1 (by decide)).trans f3
+        availIn := by
+          unfold opened
+          rw [field_write_other r1 (by decide) (by rw [encode8_length]; simp)]
+          exact field_write_int I.region (by decide) 0
+        lastErr := (keep 5096 4 (by decide)).trans f4
+        initialisedOk := field_write_byte r1 (by decide) 1 }
+    offset := by rw [I.stream]; rfl
+    rep := ⟨os, ob, rep_transfer rep (by
+        rw [hb]
+        exact stream_store I.stream r1 (stream_store I.stream I.region ⟨o1, h1, s1⟩
+          (by rw [bsW.encode32_length]; decide)) (by rw [encode8_length]; decide))
+      fun b hb' => old b (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hb'
+        rcases hb' with rfl | rfl | rfl | rfl | rfl
+        · exact Ne.symm dist.2.1.1
+        · exact Ne.symm dist.2.1.2.1
+        · exact Ne.symm dist.2.1.2.2.1
+        · exact Ne.symm dist.2.1.2.2.2
+        · exact dist.1.1)⟩
+    inv := I.inv
+    inLo := t1
+    inHi := by simp [t2]
+    outLo := t3
+    outHi := by simp [t4]
+    free := I.free
+    opaquePtr := I.opaquePtr
+    file := holds
+    isOpen
+    heap := fun b hb' => by
+      unfold opened
+      exact heapBlock_write (heapBlock_write (I.heap b hb') _ _ _) _ _ _
+    bases := I.bases
+    distinct := I.distinct
+    apart }
 
 end Bzip2.Bridge.Fn.BZ2_bzWriteOpen

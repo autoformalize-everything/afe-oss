@@ -87,8 +87,8 @@ def OrderHolds (L : Layout) (s : State) (P : Array Byte) : Prop :=
   ∃ p : Array Nat, p.toList.Perm (List.range s.rl.block.size) ∧
     (∀ i < s.rl.block.size, (ExactBwt.bwt s.rl.block s.workFactor).1.data[i]? =
       some (s.rl.block.get! ((p[i]! + s.rl.block.size - 1) % s.rl.block.size))) ∧
-    ∀ i < s.rl.block.size, (blockSyms s).syms.size ≤ 2 * i →
-      readBytes P (L.arr1.offset + 4 * i) 4 = encode 32 (BitVec.ofNat 32 p[i]!)
+    ∀ i < s.rl.block.size, ∀ k < 4, 2 * (blockSyms s).syms.size ≤ 4 * i + k →
+      P[L.arr1.offset + 4 * i + k]! = .val ((BitVec.ofNat 32 p[i]!).extractLsb' (8 * k) 8)
 
 /-- `m'` is `m` with other bytes in the state and the workspaces: in the state at `stateWrites`
 only, and in `arr2` from the end of the block on. -/

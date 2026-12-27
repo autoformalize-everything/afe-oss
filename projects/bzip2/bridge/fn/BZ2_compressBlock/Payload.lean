@@ -429,7 +429,8 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
     have h3 := (hhi _ h1 _ h2).1
     exact Nat.ne_of_gt h3
   refine ⟨m2, hrun, ⟨hroom.of_same same, _, _, Z', buff', live',
-    r.moved hoth a1 a2 b1 b2 (fun i i1 i2 _ i4 => keep i i1 i2 (by omega)) ?_, ?_⟩, other, same, sent'⟩
+    r.moved hoth a1 a2 b1 b2 (fun i i1 i2 _ i4 => keep i i1 i2 (by omega)) ?_, ?_⟩, other,
+    same, sent'⟩
   · exact {
       ptr := (bsW.readBytes_congr A os.bytes (L.state.offset + 80) 8 (by omega) (by omega)
         fun i hi => keep _ (by omega) (by omega) (by omega)).trans x.ptr
@@ -516,15 +517,14 @@ theorem scratch_payload {m1 m2 m3 : Mem} (ap : Apart L)
   · rw [h31, q1] at ho
     cases ho
     have hp : p.size = s.rl.block.size := by simpa using p2.length_eq
-    refine ⟨q3, p, p2, p3, fun i hi hi' => ?_⟩
+    refine ⟨q3, p, p2, p3, fun i hi k hk hi' => ?_⟩
     have c := p1.2 i (by omega)
     have h1 := p1.1
     unfold mainSort.Cell at c
     rw [show 0 + 32 / 8 * i = 0 + 4 * i by omega] at c
     dsimp only
-    rw [bsW.readBytes_congr P op.bytes (L.arr1.offset + 4 * i) 4 (by omega) (by omega)
-      fun j hj => q4 _ (by omega), ha1]
-    exact c
+    rw [q4 _ (by omega), ha1]
+    exact (bsW.readBytes_four_eq _ _ _ (by omega)).mp c k hk
 
 /-- **From `compress.c:631` to `compress.c:656`** with a block. -/
 theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < s.rl.block.size)

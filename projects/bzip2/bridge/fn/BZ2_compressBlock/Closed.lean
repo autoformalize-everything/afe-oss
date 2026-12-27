@@ -24,11 +24,10 @@ the number of zero bits the padding adds. The third equation fixes `pad`: the bi
 trailer are those the Oracle has written when the block is not the last, and the trailer is 80
 bits (`compress.c:659-662`). -/
 def Drained (L : Layout) (s : State) (a : Array Byte) (n : Nat) : Prop :=
+  let c := closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl false
   ∃ pad : Nat, pad < 8 ∧ readBytes a (L.state.offset + 640) 4 = encode 32 (0 : BitVec 32) ∧
     readBytes a (L.state.offset + 644) 4 = encode 32 (BitVec.ofInt 32 (-(pad : Int))) ∧
-    8 * n = 8 * (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl false).zbits.size
-      + (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl false).bits.bitLen
-      + 80 + pad
+    8 * n = 8 * c.zbits.size + c.bits.bitLen + 80 + pad
 
 /-- `m'` holds the result `c` of the Oracle's `closeBlock` for the state `s`:
 `zbits[0..numZ)` is its `zbits`, right after the block in `arr2`, `combinedCRC` its combined CRC,

@@ -12,8 +12,9 @@ that is empty, a later one, and a later one that is empty. `mem` lays each out a
 them (`bzlib.c:177-179`), and nothing defined that the state does not define. The `Env` runs the
 lifted callees.
 
-`good` checks a run against `closeBlock`: `numZ` and `zbits`, `combinedCRC`, and, unless the block
-was the last, `bsBuff` and `bsLive`.
+`good` checks a run against `closeBlock`: `numZ` and `zbits`, `combinedCRC`, and `bsBuff` and
+`bsLive`, which after the last block are 0 and minus the padding (`Drained`). `accounted` checks
+what `Changed` says of the other bytes of the state, `arr1` and `arr2`.
 
 The function has no stack object of its own. With exactly the 5312 bytes of `sendMTFValues` it
 returns, and with one 16-byte step less it stops with `Stop.stack`.
@@ -153,12 +154,78 @@ def good (s : State) (last : Bool) : Bool :=
     num m 116 == some c.zbits.size && num m 652 == some c.combinedCRC.toNat &&
     ((List.range c.zbits.size).all fun i =>
       m[3]!.bytes[s.rl.block.size + i]! == .val (c.zbits.get! i).toBitVec) &&
-    (last || match num m 640, num m 644 with
+    (if last then
+      let d := closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl false
+      let pad := 8 * c.zbits.size - (8 * d.zbits.size + d.bits.bitLen + 80)
+      pad < 8 && num m 640 == some 0 && num m 644 == some ((2 ^ 32 - pad) % 2 ^ 32)
+    else match num m 640, num m 644 with
       | some buff, some live =>
         let w := bsW.writer [] (BitVec.ofNat 32 buff) live
         w.buf.data.toList == c.bits.buf.data.toList && w.acc == c.bits.acc &&
           w.nbits == c.bits.nbits
       | _, _ => false)
+
+/-- `stateWrites`, or for an empty block what `Untouched` lets change, as a test for the `EState`
+at offset 0, with `nInUse` that of `blockSyms s`. -/
+def written (s : State) (nInUse i : Nat) : Bool :=
+  let within (d n : Nat) : Bool := d ≤ i && i < d + n
+  if s.rl.block.size == 0 then within 80 8 || within 116 4 || within 640 8 else
+    within 48 4 || within 80 8 || within 116 4 || within 124 4 ||
+      (within 384 256 && s.rl.inUse[i - 384]!) || within 640 16 ||
+      within 668 (4 + 4 * (nInUse + 2)) || within 1704 54064
+
+/-- The run changes the state only where `Changed` says, and leaves there, in `arr1` and in
+`arr2` before `zbits`, what it says. -/
+def accounted (s : State) (last : Bool) : Bool :=
+  match run 5312 s last with
+  | .error _ => false
+  | .ok m =>
+    let m0 := mem s
+    let a := m[1]!.bytes
+    let a0 := m0[1]!.bytes
+    let bw := Bzip2.Oracle.Compress.ExactBwt.bwt s.rl.block s.workFactor
+    let map := (Bzip2.Oracle.Compress.Mtf.makeMaps s.rl.inUse).1
+    let g := blockSyms s
+    let syms := g.syms.toList.map UInt16.toNat
+    let t := blockTables s
+    let n := s.rl.block.size
+    let e := s.rl.block
+    let c := closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl last
+    ((List.range 55768).all fun i => written s g.nInUse i || a[i]! == a0[i]!) &&
+    ((List.range n).all fun i => m[3]!.bytes[i]! == .val (e.get! i).toBitVec) &&
+    (if n == 0 then
+      m[2]!.bytes == m0[2]!.bytes && m[4]!.bytes == m0[4]!.bytes &&
+        ((List.range (capacity s.level - c.zbits.size)).all fun i =>
+          m[3]!.bytes[c.zbits.size + i]! == .undef)
+    else
+      let p := (List.range n).map fun i => (decodeNat (readBytes m[2]!.bytes (4 * i) 4)).getD n
+      num m 648 == some (Bzip2.Oracle.Crc.finalise s.rl.crc).toNat &&
+      num m 48 == some bw.2 &&
+      num m 124 == some g.nInUse && num m 668 == some g.syms.size &&
+      ((List.range 256).all fun x => !s.rl.inUse[x]! ||
+        a[384 + x]! == .val (map[x]!).toBitVec) &&
+      ((List.range (g.nInUse + 2)).all fun x =>
+        num m (672 + 4 * x) == some (syms.count x)) &&
+      ((List.range t.nGroups).all fun k => (List.range (g.nInUse + 2)).all fun v =>
+        a[37708 + 258 * k + v]! == .val (BitVec.ofNat 8 ((t.len[k]!)[v]!)) &&
+          num m (39256 + 1032 * k + 4 * v) == some ((t.code[k]!)[v]!)) &&
+      ((List.range t.selector.size).all fun i =>
+        a[1704 + i]! == .val (BitVec.ofNat 8 t.selector[i]!)) &&
+      ((List.range g.syms.size).all fun i =>
+        decodeNat (readBytes m[2]!.bytes (2 * i) 2) == some (g.syms[i]!).toNat) &&
+      ((List.range n).all fun i => 2 * i < g.syms.size ||
+        bw.1.get! i ==
+          e.get! ((p[i]! + n - 1) % n)))
+
+#guard accounted first true
+#guard accounted firstText true
+#guard accounted firstText false
+#guard accounted start true
+#guard accounted start false
+#guard accounted laterText true
+#guard accounted laterText false
+#guard accounted later true
+#guard accounted later false
 
 -- The first block, the last of the stream or not.
 #guard good first true

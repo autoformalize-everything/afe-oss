@@ -7,8 +7,9 @@ import fn.BZ2_compressBlock.After
 compressor's state with its block open: `Rep` and `Inv` (`StateMem.lean`, `StateInv.lean`), with
 `outputting = false` (`s->state = BZ_S_INPUT`), and `Caller` (`Sort.lean`). It leaves what the
 Oracle's `closeBlock` returns (`Leaves`, `Closed.lean`) and the caller's other objects as they were
-(`Frame`). `Changed` (`Scratch.lean`) accounts for the other bytes of the state and the workspaces. `After.lean` turns that into `Rep` and `Inv` of the Oracle's `State.compressBlock` once
-the caller has set `s->state`.
+(`Frame`). `Changed` (`Scratch.lean`) accounts for the other bytes of the state and the workspaces.
+`After.lean` turns that into `Rep` and `Inv` of the Oracle's `State.compressBlock` once the caller
+has set `s->state`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock

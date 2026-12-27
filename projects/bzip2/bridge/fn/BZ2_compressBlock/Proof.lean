@@ -108,9 +108,9 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
     obtain ⟨-, o3, b3, Z, buff, live, r3, -⟩ := a3
     exact ⟨1, le_rfl, fun fuel => by
       rw [payload_split r3 h v fuel, ite_neg (show ¬ s.rl.block.size = 0 by omega)]⟩
-  refine ⟨m4, (((e1.trans e2).trans e3).trans e34).trans (Reach.step e4), a4, ?_, ?_⟩
   have z2 := f2.same.1
   have z3 := k3.size
+  refine ⟨m4, (((e1.trans e2).trans e3).trans e34).trans (Reach.step e4), a4, ?_, ?_⟩
   · exact {
     other := fun b hb h1 h2 h3 h4 => by
       rw [o4 b (by omega) h1 h2 h3, k3.other b h1 h3, f2.other b (by omega) h1 h2 h3 h4, o1 b h1]

@@ -160,9 +160,10 @@ structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
     (∃ x, m[a.ub]? = some x ∧ x.live = true) ∧
     ∀ k < a.nUnused.toNat, At m a.ub (a.uo + k) [.val (u.get! k).toBitVec] ∧
       ¬ L.Own m a.ub (a.uo + k) ∧ ¬ errBytes a.err a.ub (a.uo + k)
-  /-- `malloc` and `free`, from the memory that `ferror` leaves (`bzlib.c:1110`). -/
-  heap : ∀ r m1, (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) →
-    Mallocs E m1 a
+  /-- `malloc` and `free`, from the memory that `ferror` leaves (`bzlib.c:1110`), unless the error
+  indicator is set: then the function returns before it calls either. -/
+  heap : (∀ F, a.oracleFile = some F → F.ferror = false) → ∀ r m1,
+    (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) → Mallocs E m1 a
 
 /-- `n` is the number of objects when the function's own allocations begin: the caller's, or those
 there are after `ferror` (which may make objects of the C library's). -/
@@ -171,12 +172,14 @@ def Begins (E : Env) (m : Mem) (a : Args) (n : Nat) : Prop :=
     (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) ∧ n = m1.size
 
 /-- **The new handle rests on two objects**, the `bzFile` `hb` and the `DState` `db`, both new since
-the call began: it is a `ReadRep` in every memory that has these two as they are, in which the
-stream `f` holds the file and none of their bytes is the C library's. So it survives the end of any
-other object, a stack object of the caller's included, which `ReadAt.frame` does not cover. -/
+the call began, with no byte of the C library's: it is a `ReadRep` in every memory that has these two
+as they are, in which the stream `f` holds the file and they have no byte of the C library's. So it
+survives the end of any other object, a stack object of the caller's included, which `ReadAt.frame`
+does not cover. -/
 def Rests (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (h : Oracle.Stdio.Handle) (m m' : Mem) :
     Prop :=
-  ∃ db, m.size ≤ db ∧ Alive m' hb ∧ Alive m' db ∧ ∀ m'' : Mem, m''[hb]? = m'[hb]? →
+  ∃ db, m.size ≤ db ∧ Alive m' hb ∧ Alive m' db ∧
+    (∀ k, ¬ L.Own m' hb k ∧ ¬ L.Own m' db k) ∧ ∀ m'' : Mem, m''[hb]? = m'[hb]? →
     m''[db]? = m'[db]? → L.Holds .read f h.file m'' → (∀ k, ¬ L.Own m'' hb k ∧ ¬ L.Own m'' db k) →
     ReadRep L hb f v h m''
 
@@ -189,9 +192,9 @@ structure Post (E : Env) (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (p : Pt
     ∀ b o, a.err = some (b, o) → At m' b o (encode 32 (codeBits c))
   /-- Null, if the Oracle answers no handle. -/
   null : R.handle = none → p = .null
-  /-- Or a new `bzFile` that holds the Oracle's handle. -/
-  handle : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ p = .mem hb 0 ∧
-    ReadRep L hb a.file a.verbosity h m' ∧ Rests L hb a.file a.verbosity h m m'
+  /-- Or a new `bzFile` that holds the Oracle's handle, one of the function's own allocations. -/
+  handle : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ (∀ n, Begins E m a n → n ≤ hb) ∧
+    p = .mem hb 0 ∧ ReadRep L hb a.file a.verbosity h m' ∧ Rests L hb a.file a.verbosity h m m'
   /-- `f` holds the Oracle's file, and every other stream what it held. -/
   file : ∀ F, R.file = some F → L.Holds .read a.file F m'
   others : L.Others a.file m m'

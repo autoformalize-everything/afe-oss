@@ -191,6 +191,7 @@ structure Left (L : Lib) (m m3 m' : Mem) : Prop where
   step : L.Step .none m m'
   holds : ∀ d f F, L.Holds d f F m3 → L.Holds d f F m'
   own : L.Own m' = L.Own m3
+  size : m3.size ≤ m'.size
   /-- Only the three stack objects are not what they were. -/
   same : ∀ b, ¬ Ours m b → m'[b]? = m3[b]?
   dead : ∀ b, Ours m b → ¬ Alive m' b
@@ -247,7 +248,8 @@ theorem left {E : Env} {L : Lib} (hc : Callees E L) {m m1 m3 : Mem} (ready : L.R
   obtain ⟨ready', own', holds', std'⟩ := hc.frame S.ready agree
   refine ⟨⟨ready', by rw [size_kill]; omega, fun b i o ho ha => ?_,
     fun b i ho => ?_, ⟨by rw [size_kill]; omega, fun b => ?_⟩,
-    fun d f hf => std' d f (S.std d f (std1 d f hf))⟩, holds', own', same, fun b hb => ?_, ours⟩
+    fun d f hf => std' d f (S.std d f (std1 d f hf))⟩, holds', own',
+    Nat.le_of_eq (size_kill _ _).symm, same, fun b hb => ?_, ours⟩
   · have lt := Stdio.lt_size ho
     obtain ⟨o', h', sh, e⟩ := S.keeps b i o ((h.old b lt).trans ho) (by rw [own1]; exact ha)
     refine ⟨o', (same b fun c => ?_).trans h', sh, fun _ => e fun w => ?_⟩

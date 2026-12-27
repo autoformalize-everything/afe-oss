@@ -208,6 +208,12 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
   have size0 := F0.size
   have begins : ∀ r m1, (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) →
       Begins E m a m1.size := fun r m1 h => Or.inr ⟨r, m1, h, rfl⟩
+  have first : ∀ r m1, (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) →
+      m.size ≤ m1.size → ∀ n, Begins E m a n → n ≤ m1.size := by
+    rintro r m1 h le n (rfl | ⟨r', m', hr, rfl⟩)
+    · exact le
+    · cases h.symm.trans hr
+      exact Nat.le_refl _
   generalize setErr m a.err 0 = m0 at *
   -- the parameter error
   have param : bad a.file a.verbosity a.small a.unused a.nUnused = true →
@@ -252,7 +258,6 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
     exact ⟨step_reg hstep r0 (by omega) (by rw [own0]; exact (pre.err b o e).2.2), al, lt⟩
   have room1 := hs.of_same S1.stack
   have begins1 := begins _ _ hrun
-  have mallocs := ferr _ _ hrun
   have g1 := (start.trans checks).trans (goes_ferror hrun)
   have le1 : m.size ≤ m1.size := S1.size_le
   -- an error indicator
@@ -277,6 +282,7 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
   subst r0
   rw [show ((0 : BitVec 32) != 0) = false from rfl, ite_eq_right Bool.false_ne_true] at g1
   -- `malloc(sizeof(bzFile))`
+  have mallocs := ferr (fun F' e => by rw [hF] at e; cases e; exact fe) _ _ hrun
   have at1 := mallocs.file
   unfold Attempt at at1
   cases t : a.alloc.take with
@@ -456,9 +462,9 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
         handle := fun h e => by
           cases e
           rw [tn]
-          refine ⟨m1.size, le1, rfl, built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened
+          refine ⟨m1.size, le1, first _ _ hrun le1, rfl, built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened
             fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩, m4.size, by omega, ?_, ?_,
-            fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
+            fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩, fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
               ext.1 ext.2 hf opened own6⟩
           · obtain ⟨o, ho, hl, -⟩ := built.object
             exact ⟨o, ho, hl⟩

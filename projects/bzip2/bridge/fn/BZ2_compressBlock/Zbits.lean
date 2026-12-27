@@ -91,6 +91,39 @@ theorem installZbits_nblock {E : Env} {L : Layout}
   rw [installZbits_read r.sroom.fits 108 4 (by decide) (by decide)]
   exact r.nblock
 
+/-- The pointer store leaves the input representation available for the
+first-block header and the subsequent block writers. -/
+theorem installZbits_input {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj}
+    (r : Rep E.glob L s m os ob) (hi : s.outputting = false) :
+    Input L s
+      (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) ob.bytes := by
+  let a := writeBytes os.bytes (L.state.offset + 80)
+    (encodePtr (.mem L.arr2.block (L.z s)))
+  have x := r.input hi
+  have hf := r.sroom.fits
+  have keep (d n : Nat) (hn : d + n ≤ 55768) (hd : d + n ≤ 80 ∨ 88 ≤ d) :
+      readBytes a (L.state.offset + d) n = readBytes os.bytes (L.state.offset + d) n :=
+    installZbits_read hf d n hn hd
+  refine {
+    numZ := (keep 116 4 (by decide) (by decide)).trans x.numZ
+    crc := (keep 648 4 (by decide) (by decide)).trans x.crc
+    flags := ?_
+    data := x.data
+    bits := ?_ }
+  · intro i hi'
+    change a[L.state.offset + 128 + i]! = _
+    rw [bsW.writeBytes_get! _ _ _ _ (by omega)]
+    rw [ite_eq_right (by simp [encodePtr]; omega)]
+    exact x.flags i hi'
+  · intro hn
+    obtain ⟨buff, live, hb, hw⟩ := x.bits hn
+    exact ⟨buff, live,
+      ⟨(keep 640 4 (by decide) (by decide)).trans hb.buff_bytes,
+       (keep 644 4 (by decide) (by decide)).trans hb.live_bytes,
+       hb.bound, hb.low⟩, hw⟩
+
 /-- `bb43` installs the output pointer and selects the header path using
 the represented block number. This holds for an empty or nonempty block. -/
 theorem zbits_to_header {E : Env} {L : Layout}

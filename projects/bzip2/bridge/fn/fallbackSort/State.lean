@@ -9,7 +9,7 @@ From `bb94` on (`blocksort.c:243-328`) the run writes the caller's three arrays 
 and each call of `fallbackQSort3` leaves two dead stack objects behind. So the memory is described
 by what it holds: `St` says that `M` is the caller's `m` with the bytes of `fmap`, `eclass` and
 `bhtab` replaced by `fb`, `eb` and `hb`, with `ftab = F` and `ftabCopy = C` live on the stack, no
-other object of `m` changed, and no more of the stack in use.
+other object of `m` changed, every object after those two dead, and no more of the stack in use.
 
 `Reach E B l M l' M'`: at most `B` blocks lead from `l` in `M` to `l'` in `M'`.
 -/
@@ -93,6 +93,9 @@ structure St (E : Env) (m : Mem) (bf be bh : Nat) (of oe oh : Obj) (M : Mem)
   use : Mem.stackUse M = Mem.stackUse m + 2080
   /-- `bhtab` has no byte of a stored pointer where it had none. -/
   clean : ∀ x : Nat, (oh.bytes[x]!).bits ≠ none → (hb[x]!).bits ≠ none
+  /-- What is after `ftab` and `ftabCopy`, the stack arrays of the calls that have returned, is
+  dead. -/
+  dead : ∀ (b : Nat) (o : Obj), m.size + 2 ≤ b → M[b]? = some o → o.live = false
 
 theorem get?_set! {M : Mem} {b : Nat} (o : Obj) (k : Nat) (hb : b < M.size) :
     (M.set! b o)[k]? = if k = b then some o else M[k]? := by
@@ -100,6 +103,28 @@ theorem get?_set! {M : Mem} {b : Nat} (o : Obj) (k : Nat) (hb : b < M.size) :
   by_cases e : b = k
   · subst e; simp [hb]
   · simp [e, Ne.symm e]
+
+/-- A store to an object below `n` leaves dead what was dead from `n` on. -/
+theorem dead_set! {M : Mem} {n i : Nat} {o' : Obj}
+    (h : ∀ (b : Nat) (o : Obj), n ≤ b → M[b]? = some o → o.live = false) (hi : i < n) :
+    ∀ (b : Nat) (o : Obj), n ≤ b → (M.set! i o')[b]? = some o → o.live = false := by
+  intro b o hb e
+  rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne (by omega)] at e
+  exact h b o hb e
+
+/-- If every object from `n` on is a stack object or dead already, `killStack n` leaves all of them
+dead. -/
+theorem killStack_dead (n : Nat) (M : Mem)
+    (h : ∀ (b : Nat) (o : Obj), n ≤ b → M[b]? = some o → o.kind = .stack ∨ o.live = false) :
+    ∀ (b : Nat) (o : Obj), n ≤ b → (killStack n M)[b]? = some o → o.live = false := by
+  intro b o hb e
+  unfold killStack at e
+  rw [Array.getElem?_mapIdx, Option.map_eq_some_iff] at e
+  obtain ⟨o0, h0, rfl⟩ := e
+  split
+  · rfl
+  · rename_i hc
+    exact (h b o0 hb h0).resolve_left fun hk => hc ⟨hb, hk⟩
 
 /-- New bytes for an object leave the stack as it was. -/
 theorem stackUse_set! {M : Mem} {b : Nat} {o o' : Obj} (h : M[b]? = some o)
@@ -127,7 +152,8 @@ theorem St.set_f (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! bf { of with bytes := fb' }) fb' eb hb F C := by
   have hlt : bf < M.size := lt_size_of_get? S.f
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_ef; have := A.ne_hf
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, hs.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, hs.trans S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean,
+    dead_set! S.dead (by omega)⟩
   · rw [get?_set! _ _ hlt, ite_pos rfl]
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h
@@ -143,7 +169,8 @@ theorem St.set_e (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! be { oe with bytes := eb' }) fb eb' hb F C := by
   have hlt : be < M.size := lt_size_of_get? S.e
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_ef; have := A.ne_he
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, hs.trans S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, hs.trans S.es, S.hs, ?_, ?_, ?_, ?_, S.clean,
+    dead_set! S.dead (by omega)⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_pos rfl]
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h
@@ -177,7 +204,7 @@ theorem St.set_h (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
   have hlt : bh < M.size := lt_size_of_get? S.h
   have := A.lt_f; have := A.lt_e; have := A.lt_h; have := A.ne_hf; have := A.ne_he
   refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, hs.trans S.hs, ?_, ?_, ?_, ?_,
-    fun x hx => hc x (S.clean x hx)⟩
+    fun x hx => hc x (S.clean x hx), dead_set! S.dead (by omega)⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_pos rfl]
@@ -193,7 +220,8 @@ theorem St.set_C (A : Args m bf be bh of oe oh N) (S : St E m bf be bh of oe oh 
     St E m bf be bh of oe oh (M.set! (m.size + 1) (arr (aC E m) 256 C')) fb eb hb F C' := by
   have hlt : m.size + 1 < M.size := lt_size_of_get? S.copy
   have := A.lt_f; have := A.lt_e; have := A.lt_h
-  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean⟩
+  refine ⟨by simpa using S.size, ?_, ?_, ?_, S.fs, S.es, S.hs, ?_, ?_, ?_, ?_, S.clean,
+    dead_set! S.dead (by omega)⟩
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.f
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.e
   · rw [get?_set! _ _ hlt, ite_neg (by omega)]; exact S.h

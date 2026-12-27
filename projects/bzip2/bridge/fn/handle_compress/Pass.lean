@@ -8,6 +8,7 @@ measure is `turns`: twice the input left, plus 1 unless the pass before closed a
 of a flush or a finish. A pass that goes on closes a block. Either the block was full, and then the
 pass consumed input, or it was closed at the end of a flush or a finish, and then the next pass
 stops.
+
 `pass` proves it for any state with `Tame`. `loop_tame` is the same for the whole loop, whose block
 number only grows.
 -/

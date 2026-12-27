@@ -4,9 +4,9 @@ import fn.handle_compress.State
 # The calls that work on the compressor's memory alone
 
 `isempty_RL` (`bzlib.c:374`, `379`), `prepare_new_block` with the store of `s->state` after it
-(`bzlib.c:375-376`), `flush_RL` (`bzlib.c:385`), and `BZ2_compressBlock` with the store after it
-(`bzlib.c:386-387`, `391-392`). For each, the state meets the callee's precondition, and the memory
-it leaves is `Good` for the Oracle's step.
+(`bzlib.c:375-376`), and `flush_RL` (`bzlib.c:385`). For each, the state meets the callee's
+precondition. The memory it leaves is `Good` for the Oracle's step (`isempty_RL` changes none).
+`BZ2_compressBlock` is in `Close.lean`.
 -/
 
 namespace Bzip2.Bridge.Fn.handle_compress

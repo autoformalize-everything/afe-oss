@@ -19,8 +19,11 @@ the three null callback stores establish Init's StreamPre on the fresh stack
 stream. InitCall.lean proves that bb20 calls Init through its Spec and reaches
 bb27 from the valid entry path. Heap.init_allocation now supplies
 Allocation.Call, Room and Matches at that reached memory under Heap E m.
-The Decompress and End
-preconditions, complete result, caller-memory frame and Oracle relation remain.
+DecompressCall.lean executes bb27's four window assignments and branches from
+any defined BZ2_bzDecompress result. Its readLen and call-result hypotheses
+still need to be derived from the public buffer conditions and the callee's
+Spec. The Decompress and End preconditions, complete result, caller-memory
+frame and Oracle relation remain.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean.
@@ -38,8 +41,9 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - Init.lean: stack_stream_region and stack_stream_pre show that the wrapper's three null callback stores establish BZ2_bzDecompressInit.StreamPre for that fresh stream (bzlib.c:1319-1321).
 - InitCall.lean: init_block executes the stores and Init call through BZ2_bzDecompressInit.Spec and reaches bb27 on successful allocation. init_after_prefix composes that block with the valid-parameter prefix, using the actual fresh stack stream and 112-byte stack precondition (bzlib.c:1310-1327).
 - InitCall.lean: later_at_init proves the fresh stream and three callback stores preserve Heap.Later. init_after_prefix_heap uses Heap.init_allocation to discharge the Init call's allocation premises at the reached memory (bzlib.c:1319-1322).
+- DecompressCall.lean: decompress_block runs bb27's input/output pointer and size stores, loads *destLen at the reached memory, calls BZ2_bzDecompress and branches on its fully defined return status. windows names the exact memory passed to the call (bzlib.c:1325-1332). The lemma is local; its call-result hypothesis remains to be obtained from the callee's Spec.
 '''
 followups = [
-  "Connect InitCall.init_after_prefix_heap's result through bb27 and the terminal-block lemmas, including the reached-memory hypotheses of stream_end_suffix; prove the caller-memory frame and Oracle relation.",
+  "Establish DecompressCall.decompress_block's readLen and BZ2_bzDecompress.CallPre from the API buffer conditions and InitCall.init_after_prefix_heap, obtain its call result from the callee's Spec, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

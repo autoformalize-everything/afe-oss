@@ -48,6 +48,11 @@ the range is empty. CallerApart.first_call_windows_outside establishes the
 source and sink Outside clauses when their objects are original caller objects,
 the parser has no workspace arrays and the default allocator heap footprint
 is empty. The other Caller fields from the public API buffers remain.
+FirstCall.lean now proves that this actual first call starts at byte zero,
+ends within the source array, fits in the unsigned input count and has no
+workspace arrays. It applies the fresh-object result to both actual first-call
+windows, including an empty source or destination window. The source and sink
+contents, tables, header allocator, stack room and verbosity fields remain.
 The End preconditions, complete result, caller-memory
 frame and Oracle relation remain.
 The pure Oracle run is now identified for an arbitrary requested sourceLen,
@@ -77,6 +82,7 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - DecompressSpecCall.lean: decompress_block_spec_caller connects the caller's original destLen word to bb27's load and BZ2_bzDecompress.Spec, yielding the Oracle CallPost at the reached memory (bzlib.c:1328-1332). CallPre remains a premise.
 - CallPre.lean: initial_call_pre proves the first-call live-state and block-credit parts of BZ2_bzDecompress.CallPre for every unsigned 32-bit sourceLen. Handle and Caller remain premises (bzlib.c:1325-1330).
 - CallerApart.lean: first_call_apart derives the first call's Caller.apart field from the API's nonoverlapping source and destination ranges, for zero-length ranges too (bzlib.c:1325-1330). first_call_fresh_disj proves that every original caller range is disjoint from both the fresh stack stream and the allocated DState (bzlib.c:1310,1322). first_call_windows_outside proves the `Outside` clauses of the initial source and output windows when their objects are among the caller's original objects and the parser has no workspace arrays (bzlib.c:1322-1330).
+- FirstCall.lean: first_call_source_shape proves the actual first parser window's start, end, unsigned bound and absent workspace arrays. first_call_windows_outside_init specializes the source and sink Outside clauses to that parser with no extra array hypotheses (bzlib.c:1322-1330).
 - WindowHandle.lean: windows_frame proves that the four stores to the local stream change only bytes 0-11 and 24-35, preserving the intervening total_in word and every object other than the local stream. windowWrites_initial_free proves those stores avoid every Kept byte in the initial parser, and windows_handle_initial carries Handle across the stores (bzlib.c:1325-1328).
 - InitialHandle.lean: window_handle_from_init composes BZ2_bzDecompress.handle_initialized with windows_handle_initial, giving the initialized Handle at the decompression call from Init's Room, its installed allocator fields, a distinct stream and DState, and an empty allocator heap footprint (bzlib.c:1322-1330).
 - InitialHandle.lean: allocation_fields proves that the successful malloc allocation retains the installed callback slots. window_handle_heap uses Heap.init_allocation, allocation_fields and window_handle_from_init to establish the first-call Handle for the actual fresh stream and DState, given a layout with an empty allocator footprint (bzlib.c:1322-1330).

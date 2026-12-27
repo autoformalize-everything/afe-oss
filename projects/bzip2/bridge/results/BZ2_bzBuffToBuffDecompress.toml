@@ -32,8 +32,9 @@ CallPre at the reached windows memory. Input.windows_get_caller proves that
 successful initialization and all four window stores leave every original
 caller object unchanged. DecompressSpecCall.decompress_block_spec_caller
 discharges the bb27 read from the original caller length word and then applies
-the callee's Spec. Establishing CallPre from the wrapper's initialized stream
-and public API buffers remains. The End
+the callee's Spec. CallPre.lean proves the initial live state and block-count
+bound for every sourceLen, including zero. Establishing its Handle and Caller
+premises from the initialized stream and public API buffers remains. The End
 preconditions, complete result, caller-memory
 frame and Oracle relation remain.
 '''
@@ -58,8 +59,9 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - DecompressSpecCall.lean: decompress_block_spec uses BZ2_bzDecompress.Spec and CallPre at the actual windows memory, with the layout stream pointer equal to the wrapper's stream pointer, to obtain the call result and CallPost, then runs bb27 through its return-code branch (bzlib.c:1325-1332). The wrapper still must establish that CallPre from its API premises and initialized memory.
 - Input.lean: windows_get_caller proves the successful Init allocation and all four window stores preserve each original caller object at the actual Decompress call (bzlib.c:1322-1330).
 - DecompressSpecCall.lean: decompress_block_spec_caller connects the caller's original destLen word to bb27's load and BZ2_bzDecompress.Spec, yielding the Oracle CallPost at the reached memory (bzlib.c:1328-1332). CallPre remains a premise.
+- CallPre.lean: initial_call_pre proves the first-call live-state and block-credit parts of BZ2_bzDecompress.CallPre for every unsigned 32-bit sourceLen. Handle and Caller remain premises (bzlib.c:1325-1330).
 '''
 followups = [
-  "Establish BZ2_bzDecompress.CallPre at the actual windows memory from the public buffer condition and initialized stream, compose InitCall.init_after_prefix_heap with decompress_block_spec_caller, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
+  "Establish the initialized Handle and Caller window premises of initial_call_pre at the actual windows memory from the public buffer condition, compose InitCall.init_after_prefix_heap with decompress_block_spec_caller, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

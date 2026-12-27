@@ -148,7 +148,8 @@ theorem blockSort_run (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb)
   refine ⟨3 * t + 6 + k0, by unfold fuelBound; omega,
     killStack m.size (M.set! sb { s with bytes := S' }), ?_, ⟨P, hptr, p4⟩, ?_⟩
   · refine ⟨⟨P, q, hptr, v2, p4, hsort.1, fun i hi => ?_, ?_⟩,
-      ⟨S', ?_, ⟨hSs, ?_⟩, by omega, ?_⟩, ⟨K, ?_, k2, k3⟩, ⟨F, ?_, f2, f3⟩, ?_, ?_, fun k => ?_⟩
+      ⟨S', ?_, ⟨hSs, ?_⟩, by omega, ?_⟩, ⟨K, ?_, k2, k3⟩, ⟨F, ?_, f2, f3⟩, ?_, ⟨?_, fun k => ?_⟩,
+      fallbackSort.killStack_dead _ _ fun b o hb e => ?_⟩
     · obtain ⟨hp, hc⟩ := hcol i hi
       rw [Array.getElem?_toList] at hc
       rw [hc, getElem!_pos q i hp, Bzip2.Proofs.Bwt.Forward.get!_eq_getElem_toList]
@@ -175,6 +176,9 @@ theorem blockSort_run (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb)
         · subst e; simp [H.st, hSs]
         · rw [ite_eq_right e]
       · rw [ite_eq_right hk, Mem.stackSize_of_ge (by omega)]
+    · -- only `s` was stored to, and what the calls made is on the stack or dead
+      rw [fallbackSort.get?_set! _ _ hltM, ite_eq_right (by omega)] at e
+      exact H.dead b o hb e
   · intro fuel
     apply run_frame
     rw [show fuel + (3 * t + 6 + k0) = fuel + (3 * t + 6) + k0 by omega, hrun]

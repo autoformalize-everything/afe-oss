@@ -125,9 +125,12 @@ structure Post (m : Mem) (sb pb bb fb : Nat) (s op ob oh : Obj) (w : ByteArray) 
   other : ∀ k < m.size, k ≠ sb → k ≠ pb → k ≠ bb → k ≠ fb → m'[k]? = m[k]?
   /-- The live stack objects are the caller's. -/
   same : Mem.Same m m'
+  /-- Every object that was not in `m` is dead: the call leaves no new live object of any kind. -/
+  dead : ∀ (b : Nat) (o : Obj), m.size ≤ b → m'[b]? = some o → o.live = false
 
 /-- The memory `M` during the run, from the entry block to the search: the caller's memory `m`
-with other bytes in the three arrays, the block as it was, and more objects after it. -/
+with other bytes in the three arrays, the block as it was, and more objects after it, each a stack
+object or dead. -/
 structure Held (m : Mem) (sb pb bb fb : Nat) (s op ob oh : Obj) (w : ByteArray) (M : Mem) :
     Prop where
   size : m.size < M.size
@@ -139,6 +142,8 @@ structure Held (m : Mem) (sb pb bb fb : Nat) (s op ob oh : Obj) (w : ByteArray) 
     ∀ x : Nat, (oh.bytes[x]!).bits ≠ none → (F[x]!).bits ≠ none
   other : ∀ k < m.size, k ≠ sb → k ≠ pb → k ≠ bb → k ≠ fb → M[k]? = m[k]?
   stack : ∀ k < m.size, Mem.stackSize M k = Mem.stackSize m k
+  /-- So the return, which kills the stack objects of the frame, leaves nothing new live. -/
+  dead : ∀ (b : Nat) (o : Obj), m.size ≤ b → M[b]? = some o → o.kind = .stack ∨ o.live = false
 
 /-- `ptr[0 .. nblock-1]` holds the order `p` in the memory `M`. -/
 def Holds (pb : Nat) (op : Obj) (p : Array Nat) (M : Mem) : Prop :=

@@ -26,9 +26,14 @@ theorem held_push (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) (B : Array
     rw [Array.getElem?_push_lt hk, Array.getElem?_eq_getElem hk]
   refine ⟨by simp, push_old h.s_obj, ⟨_, push_old h.p_obj, rfl⟩,
     ⟨_, push_old h.b_obj, rfl, fun _ _ => rfl⟩, ⟨_, push_old h.h_obj, rfl, fun _ hx => hx⟩,
-    fun k hk _ _ _ _ => old k hk, fun k hk => ?_⟩
-  unfold Mem.stackSize
-  rw [old k hk]
+    fun k hk _ _ _ _ => old k hk, fun k hk => ?_, fun b o hb e => .inl ?_⟩
+  · unfold Mem.stackSize
+    rw [old k hk]
+  · rw [Array.getElem?_push] at e
+    split at e
+    · obtain rfl := Option.some.inj e; rfl
+    · rw [Array.getElem?_eq_none (by omega)] at e
+      cases e
 
 /-- **The call of `fallbackSort`**, from either of its two blocks. -/
 theorem run_fallback (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb)
@@ -92,11 +97,19 @@ theorem run_fallback (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb)
   have u2' : K'.size = K.size := u2
   refine ⟨M', ⟨by have := L.same.1; omega, ?_, ⟨P', w1, by omega⟩,
     ⟨K', e1, by omega, fun k hk => (e2 k hk).trans (hbytes k hk).symm⟩,
-    ⟨F', g1, by omega, fun x hx => g3 x (f3 x hx)⟩, fun k hk e1 e2 e3 e4 => ?_, fun k hk => ?_⟩,
-    ⟨P', w1, by omega, fun j hj => ?_⟩, ?_⟩
+    ⟨F', g1, by omega, fun x hx => g3 x (f3 x hx)⟩, fun k hk e1 e2 e3 e4 => ?_, fun k hk => ?_,
+    fun b o hb e => ?_⟩, ⟨P', w1, by omega, fun j hj => ?_⟩, ?_⟩
   · rw [L.other sb (by omega) h.sb_ne_pb h.sb_ne_bb h.sb_ne_fb]; exact H.st
   · rw [L.other k (by omega) e2 e3 e4]; exact H.other k hk e1 e2 e3 e4
   · rw [L.same.2 k]; exact H.stack k hk
+  · -- an object `fallbackSort` found is as it was, and one it made is dead
+    by_cases hbM : b < M.size
+    · have := fallbackSimpleSort.lt_size_of_get? h.p_obj
+      have := fallbackSimpleSort.lt_size_of_get? h.b_obj
+      have := fallbackSimpleSort.lt_size_of_get? h.h_obj
+      rw [L.other b hbM (by omega) (by omega) (by omega)] at e
+      exact H.dead b o hb e
+    · exact .inr (L.dead b o (by omega) e)
   · unfold Cell
     rw [show 0 + 32 / 8 * j = 4 * j by omega]
     exact w2 j (by omega)

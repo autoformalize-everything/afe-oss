@@ -255,6 +255,10 @@ theorem intro_bitLen (s : State) {w : BitWriter} (hw : WF w) :
     WF (writeIntro s w) ∧ (writeIntro s w).bitLen ≤ w.bitLen + 105 :=
   ⟨(introGrowth s w hw).1, (introGrowth s w hw).2.1⟩
 
+/-- The block's first fields come after the bits before them. -/
+theorem intro_prefix (s : State) {w : BitWriter} (hw : WF w) :
+    view w <+: view (writeIntro s w) := (introGrowth s w hw).2.2
+
 theorem writeBlock_eq (s : State) (w : BitWriter) :
     (writeBlock s.workFactor w s.rl.toBlock).1 = writePayload s (writeIntro s w) := rfl
 

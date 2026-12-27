@@ -37,7 +37,7 @@ theorem Others.frame {m' : Mem} {level : Nat}
 /-- Neither callee writes any fixed field. -/
 theorem Fixed.frame {a a' : Array Byte} (h : Fixed L s a)
     (keep : ∀ d n : Nat, d + n ≤ 668 →
-      (d + n ≤ 108 ∨ (112 ≤ d ∧ d + n ≤ 116) ∨ (120 ≤ d ∧ d + n ≤ 128) ∨ 652 ≤ d) →
+      (d + n ≤ 108 ∨ (112 ≤ d ∧ d + n ≤ 116) ∨ (120 ≤ d ∧ d + n ≤ 124) ∨ 652 ≤ d) →
       readBytes a' (L.state.offset + d) n = readBytes a (L.state.offset + d) n) :
     Fixed L s a' := by
   constructor <;> simp (disch := decide) only [keep]

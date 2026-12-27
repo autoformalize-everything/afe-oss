@@ -8,10 +8,9 @@ return: the parameter errors, a handle opened for writing, `len` 0, `BZ_IO_ERROR
 `fread`, `BZ_UNEXPECTED_EOF`, every code of the decompressor, `BZ_STREAM_END` and a full buffer.
 `bzerror` may be null.
 
-* `BZ2_bzRead_refines` (L2): from `Pre`, in an environment that meets the contract of C's stdio and
+* `BZ2_bzRead_refines` (L3): from `Pre`, in an environment that meets the contract of C's stdio and
   in which `myfeof` and `BZ2_bzDecompress` meet their own `Spec`, the lifted function returns within
-  `fuelBound` of its own blocks, with what `Post` says of the Oracle's answer. It has the form of an
-  L3 theorem, but what `Pre` asks of `malloc` no usual allocator meets (`DefaultMalloc.lean`).
+  `fuelBound` of its own blocks, with what `Post` says of the Oracle's answer.
 * `BZ2_bzRead_safe` (L1): it has no undefined behaviour and it returns.
 * `Spec`, `entry_spec`: the same for `E.call`, from the clauses of the contract that the function
   uses (`Callees`).

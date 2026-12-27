@@ -27,6 +27,10 @@ says what `E.call "BZ2_bzDecompress"` must do, with 16 bytes of stack room:
     everything, as an arena may have it, that is no more than `Base` says (`blocks_of_arrays`);
     with an allocator like `malloc`, the arrays are bases of heap objects, all different
     (`HeapArrays.lean`);
+  * the objects that the call made, in every case (`CallPost.made`, `Made` in `PassEnv.lean`): one
+    that is still live is a block array of the next state, which `BZ2_bzDecompressEnd` frees, or
+    something that the allocator made beside the blocks it returned. A call after the level byte
+    leaves no new one;
   * that nothing else changed, the stream's `bzalloc`, `bzfree` and `opaque` among it.
 
 **After an error** (`BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, `BZ_MEM_ERROR`, when the Oracle's next
@@ -70,7 +74,7 @@ def Pre (E : Env) (args : List Val) (m : Mem) : Prop := ∃ L g s c, Reads E arg
 /-- What such a call does, for every reading: `CallPost` of the Oracle's call. -/
 def SpecPost (E : Env) (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
   ∀ L g s c, Reads E args m L g s c → ∃ rb L' g', r = .int 32 rb ∧
-    CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m'
+    CallPost E L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m'
 
 /-- What a caller may assume of `E.call "BZ2_bzDecompress"`. -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
@@ -95,7 +99,7 @@ theorem entry_run_call (E : Env) (specs : Specs E) {args : List Val} {m : Mem} {
     {g : Ghost} {s : OState} {c : Call} (h : Reads E args m L g s c) (fuel : Nat)
     (hfuel : fuelBound ≤ fuel) :
     ∃ rb L' g' m', (entry E fuel args).run m = .ok (.int 32 rb, m') ∧
-      CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' := by
+      CallPost E L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' := by
   obtain ⟨rfl, pre⟩ := h
   obtain ⟨k, hk, rb, L', g', m', run, post⟩ := call_run specs c pre
   have := call_bound pre
@@ -130,7 +134,7 @@ theorem BZ2_bzDecompress_refines (E : Env) (specs : Specs E) (L : Layout) (g : G
     (c : Call) (m : Mem) (_hstack : StackRoom E m 16) (h : CallPre E L g s c m) :
     ∃ k ≤ 32 * (c.inEnd - c.start) + 67, ∃ (rb : Bits 32) (L' : Layout) (g' : Ghost) (m' : Mem),
       (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
-      CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' :=
+      CallPost E L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' :=
   call_run specs c h
 
 /-- **The same for `step`**, the Oracle's call with the whole of `inp` as the `avail_in` bytes at
@@ -141,7 +145,7 @@ theorem BZ2_bzDecompress_refines_step (E : Env) (specs : Specs E) (L : Layout) (
     (h : CallPre E L g s ⟨inp, 0, inp.size, availOut, a, totalIn, nextOut, ob, oo⟩ m) :
     ∃ k ≤ 32 * inp.size + 67, ∃ (rb : Bits 32) (L' : Layout) (g' : Ghost) (m' : Mem),
       (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
-      CallPost L g s ⟨inp, 0, inp.size, availOut, a, totalIn, nextOut, ob, oo⟩ m
+      CallPost E L g s ⟨inp, 0, inp.size, availOut, a, totalIn, nextOut, ob, oo⟩ m
         (Bzip2.Oracle.Stream.Decompress.step s inp availOut a) rb L' g' m' := by
   obtain ⟨k, hk, rest⟩ := BZ2_bzDecompress_refines E specs L g s _ m hstack h
   refine ⟨k, Nat.le_trans hk ?_, rest⟩
@@ -154,9 +158,9 @@ theorem BZ2_bzDecompress_refines_step (E : Env) (specs : Specs E) (L : Layout) (
 
 /-- **`BZ2_bzDecompressEnd` can be called after every call**, errors included: its `ClosePre`,
 for a caller's allocator whose frees leave the `DState` and the stream alone (`FreesSpare`). -/
-theorem CallPost.closePre {L : Layout} {g : Ghost} {s : OState} {c : Call} {m : Mem}
+theorem CallPost.closePre {E : Env} {L : Layout} {g : Ghost} {s : OState} {c : Call} {m : Mem}
     {r : Bzip2.Oracle.Stream.Step × OState × Alloc} {rb : Bits 32} {L' : Layout} {g' : Ghost}
-    {a : Allocator} {st : AllocatorState} (h : CallPost L g s c m r rb L' g' st.memory)
+    {a : Allocator} {st : AllocatorState} (h : CallPost E L g s c m r rb L' g' st.memory)
     (spare : FreesSpare L' r.2.1.parser a st) :
     ClosePre (endLayout L' r.2.1.parser) a st ∧
       WorkspaceMatches (endLayout L' r.2.1.parser) r.2.1 :=

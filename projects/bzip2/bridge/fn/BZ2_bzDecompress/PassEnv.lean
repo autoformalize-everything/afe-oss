@@ -17,6 +17,8 @@ the stream's 80 bytes, the block arrays that exist and the allocator's bytes. Al
 `Outside`. `PassWrites` are the bytes a pass may change, and each of the three predicates is
 carried over a `GrowingFrame` of them (`Source.carry`, `Sink.carry`, `Tables32.carry`), so that
 the next pass can be run.
+
+`Made`: the objects that a pass leaves are the caller's and the block arrays of the new state.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzDecompress
@@ -379,5 +381,106 @@ theorem Sink.carry {L L' : Layout} {p p' : PState} {nextOut : Ptr} {ob oo A : Na
   · obtain ⟨e, x, hx, live, wr, size⟩ := h.buffer hA
     obtain ⟨y, hy, l, w, sz⟩ := Preserves.object F.obj hx
     exact ⟨e, y, hy, l.trans live, w.trans wr, by rw [sz]; exact size⟩
+
+/-! ## The objects a run makes -/
+
+open Bzip2.Bridge.Fn.BZ2_decompress (Supplied NewObjects ArrayObj posObj idx kept kept_fields)
+
+/-- The object `b` of `m` is live. -/
+def Alive (m : Mem) (b : Nat) : Prop := ∃ o, m[b]? = some o ∧ o.live = true
+
+/-- **The objects made between `m` and `m'`**, by a run from the parser state `p` to `p'`.
+
+* `made`: a new object that is live in `m'` was live in `m₁`, which comes from `m`, with one stack
+  object more (the parser's `pos`, dead since), by stores and by calls of the caller's allocator
+  (`Supplied`). These returned at most two blocks, and the object of each is that of a block array
+  of `p'`, which `BZ2_bzDecompressEnd` frees. So a new object that stays is an array of `p'` or
+  is something that the allocator itself made beside the blocks that it returned.
+* `late`: a run from a label after the level byte (`decompress.c:206`) leaves no new object, and
+  the arrays there were are still arrays of `p'`. -/
+structure Made (E : Env) (L L' : Layout) (p p' : PState) (m m' : Mem) : Prop where
+  made : ∃ addr bs m₁, Supplied E { L with pb := m.size } (m.push (posObj addr)) bs m₁ ∧
+    bs.length ≤ 2 ∧ (∀ b ∈ bs, ArrayObj L' p' b) ∧
+    ∀ b, m.size ≤ b → Alive m' b → m.size < b ∧ Alive m₁ b
+  late : 4 ≤ idx p.pc → (∀ b, m.size ≤ b → ¬ Alive m' b) ∧
+    ∀ b, ArrayObj L p b → ArrayObj L' p' b
+
+namespace Made
+
+variable {E : Env} {L L' L1 L2 : Layout} {p p' p1 p2 : PState} {m m' m1 m2 : Mem}
+
+/-- A run that leaves no new object. -/
+theorem none (new : ∀ b, m.size ≤ b → ¬ Alive m' b)
+    (keep : 4 ≤ idx p.pc → ∀ b, ArrayObj L p b → ArrayObj L' p' b) : Made E L L' p p' m m' :=
+  ⟨⟨0, [], _, .start, by simp, by simp, fun b h a => absurd a (new b h)⟩,
+    fun c => ⟨new, keep c⟩⟩
+
+/-- A run that only stores. -/
+theorem of_size (size : m'.size = m.size)
+    (keep : ∀ b, ArrayObj L p b → ArrayObj L' p' b) : Made E L L' p p' m m' :=
+  none (fun b h ⟨o, ho, _⟩ => by
+    rw [Array.getElem?_eq_none (by omega)] at ho
+    cases ho) fun _ => keep
+
+/-- What is live after a frame and old was live before it. -/
+theorem old_alive {W : Nat → Nat → Prop} (F : Preserves W m m') {b : Nat} (old : b < m.size)
+    (a : Alive m' b) : Alive m b := by
+  obtain ⟨o, ho, hl⟩ := a
+  obtain ⟨y, hy, l, _⟩ := F b m[b] (Array.getElem?_eq_getElem old)
+  rw [ho, Option.some.injEq] at hy
+  subst hy
+  exact ⟨m[b], Array.getElem?_eq_getElem old, l.symm.trans hl⟩
+
+/-- A run, and then one from a later label. -/
+theorem trans {W : Nat → Nat → Prop} (h : Made E L L1 p p1 m m1) (k : Made E L1 L2 p1 p2 m1 m2)
+    (F : GrowingFrame W m1 m2) (go : 4 ≤ idx p1.pc) : Made E L L2 p p2 m m2 := by
+  obtain ⟨new, keep⟩ := k.late go
+  have back : ∀ b, Alive m2 b → Alive m1 b := fun b a => by
+    rcases Nat.lt_or_ge b m1.size with c | c
+    · exact old_alive F.obj c a
+    · exact absurd a (new b c)
+  obtain ⟨addr, bs, m₁, sup, two, arr, sub⟩ := h.made
+  exact ⟨⟨addr, bs, m₁, sup, two, fun b hb => keep b (arr b hb), fun b hb a => sub b hb (back b a)⟩,
+    fun c => ⟨fun b hb a => (h.late c).1 b hb (back b a), fun b x => keep b ((h.late c).2 b x)⟩⟩
+
+/-- The parser's call: `m3` is its memory before its `pos` dies. -/
+theorem of_call {addr addr' : Nat} {m3 : Mem} (same : Mem.Same (m.push (posObj addr)) m3)
+    (new : NewObjects E p.pc { L with pb := m.size } L' (m.push (posObj addr')) p' m3)
+    (keep : 4 ≤ idx p.pc → L' = { L with pb := m.size } ∧ kept p' = kept p) :
+    Made E L L' p p' m (killStack m.size m3) := by
+  have sub : ∀ b, m.size ≤ b → Alive (killStack m.size m3) b → m.size < b ∧ Alive m3 b := by
+    rintro b hb ⟨o, ho, hl⟩
+    simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, Option.map_eq_some_iff] at ho
+    obtain ⟨x, hx, rfl⟩ := ho
+    split at hl
+    · cases hl
+    · rename_i c
+      refine ⟨Nat.lt_of_le_of_ne hb fun e => c ?_, x, hx, hl⟩
+      subst e
+      have s := same.2 m.size
+      unfold Mem.stackSize at s
+      rw [hx, Array.getElem?_push_size] at s
+      simp only [posObj, and_self, ↓reduceIte] at s
+      split at s
+      · rename_i k
+        exact ⟨le_refl _, k.2⟩
+      · cases s
+  rcases Nat.lt_or_ge (idx p.pc) 4 with c | c
+  · obtain ⟨bs, sup, two, arr⟩ := new.early (by omega)
+    exact ⟨⟨addr', bs, m3, sup, two, arr, sub⟩, fun c' => absurd c' (by omega)⟩
+  · have F := new.late c
+    obtain ⟨e, hk⟩ := keep c
+    obtain ⟨_, e1, e2, e3, _⟩ := kept_fields hk
+    refine none (fun b hb a => ?_) fun _ b h => ?_
+    · obtain ⟨lt, o, ho, _⟩ := sub b hb a
+      have s := F.size
+      rw [Array.size_push] at s
+      rw [Array.getElem?_eq_none (by omega)] at ho
+      cases ho
+    · unfold ArrayObj at h ⊢
+      rw [e1, e2, e3, e]
+      exact h
+
+end Made
 
 end Bzip2.Bridge.Fn.BZ2_bzDecompress

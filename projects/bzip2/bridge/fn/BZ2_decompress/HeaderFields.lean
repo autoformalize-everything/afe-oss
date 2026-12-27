@@ -147,7 +147,7 @@ theorem arm_bcrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     ∃ k ≤ 9, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
+      ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
   let f := fill { s with pc := pc } 8
   refine arm_take (nn := 8) (K := 8) (N := 1)
     (R := (.ok (.label q), { gbDrop f 8 with
@@ -339,7 +339,7 @@ theorem arm_orig {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     ∃ k ≤ 9, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
+      ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
   let f := fill { s with pc := pc } 8
   refine arm_take (nn := 8) (K := 8) (N := 1)
     (R := (.ok (.label q), { gbDrop f 8 with
@@ -466,7 +466,7 @@ theorem arm_ccrc {E : Env} {pc q : Pc} {T : Label} (L : Layout) (g : Ghost) (x :
     ∃ k ≤ 9, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
+      ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
   let f := fill { s with pc := pc } 8
   refine arm_take (nn := 8) (K := 8) (N := 1)
     (R := (.ok (.label q), { gbDrop f 8 with

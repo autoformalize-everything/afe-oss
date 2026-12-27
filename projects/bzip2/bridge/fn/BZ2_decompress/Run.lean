@@ -367,11 +367,11 @@ def Ends (L : Layout) (g : Ghost) (pc : Pc) (r : Except Ret Unit) (s' : PState) 
   | .error e => ∃ x', l = exitBlock L x' (retCode e) ∧ Failed L s' m'
 
 /-- What a call from `pc` leaves: see the module doc. -/
-def GoPost (L : Layout) (g : Ghost) (pc : Pc) (s : PState) (m : Mem)
+def GoPost (E : Env) (L : Layout) (g : Ghost) (pc : Pc) (s : PState) (m : Mem)
     (p : Except Ret Unit × PState) (l : Label) (m' : Mem) : Prop :=
   ∃ L', (4 ≤ idx pc → L' = L ∧ kept p.2 = kept s) ∧ (idx pc ≤ 3 → Workspaces L L' m p.2) ∧
     GrowingFrame (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m' ∧ Ends L' g pc p.1 p.2 l m' ∧
-    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m')
+    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m') ∧ NewObjects E pc L L' m p.2 m'
 
 theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : Late pc q)
     (hcb : g'.currBlockNo = if pc = .blkhdr6 then g.currBlockNo + 1 else g.currBlockNo)
@@ -405,21 +405,22 @@ theorem Ends.cont {L g g' pc q r s' l m'} (h : Ends L g' q r s' l m') (late : La
   · exact h.elim
 
 /-- `ArmPost`, the same way for every label. -/
-theorem ArmPost.split {pc L g s m r s1 l m1} (h : ArmPost pc L g s m r s1 l m1) :
+theorem ArmPost.split {E pc L g s m r s1 l m1} (h : ArmPost E pc L g s m r s1 l m1) :
     ∃ L1, GrowingFrame (Reach L s) m m1 ∧ (pc ≠ .magic4 → L1 = L ∧ Frame (Own L s) m m1) ∧
       (pc = .magic4 → Workspaces L L1 m s1 ∧ Shape s1 ∧ Blocks L1 s1 m1) ∧
+      NewObjects E pc L L1 m s1 m1 ∧
       Post pc L1 g r s1 l m1 := by
   by_cases hp : pc = .magic4
   · subst hp
-    obtain ⟨F, L1, w, b, p⟩ := h
-    exact ⟨L1, F, fun c => absurd rfl c, fun _ => ⟨w, b⟩, p⟩
+    obtain ⟨F, L1, w, b, o, p⟩ := h
+    exact ⟨L1, F, fun c => absurd rfl c, fun _ => ⟨w, b⟩, o, p⟩
   · have h' : Frame (Own L s) m m1 ∧ Post pc L g r s1 l m1 := by
       unfold ArmPost at h
       split at h
       · exact absurd rfl hp
       · exact h
     exact ⟨L, h'.1.growing.mono fun _ _ c => Or.inl c, fun _ => ⟨rfl, h'.1⟩,
-      fun c => absurd c hp, h'.2⟩
+      fun c => absurd c hp, .of_frame h'.1, h'.2⟩
 
 /-- At a label before `magic4` there are no arrays. -/
 theorem noArrays_of {pc : Pc} {s s1 : PState} (hinv : Inv pc s) (hpc : idx pc ≤ 3)
@@ -438,17 +439,17 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
     ∃ k ≤ n * armMax + outMax, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      GoPost L g pc s m ((Parser.go n pc).run.run s) l m'
+      GoPost E L g pc s m ((Parser.go n pc).run.run s) l m'
   | 0, _, _, _, _, _, _, _, _, _, _, _, hn => absurd hn (by omega)
   | n + 1, pc, L, g, x, s, m, hroom, hinv, hrep, henv, hblk, hn => by
     have h9 : idx Pc.blkhdr6 = 9 := rfl
     obtain ⟨k1, hk1, l1, m1, run1, post1⟩ := armSpec_all E pc hc L g x s m hroom hinv hrep
       henv.armEnv (fun e => hblk (by subst e; decide))
     rcases hF : (armF pc).run.run s with ⟨r1, s1⟩
-    have post1' : ArmPost pc L g s m r1 s1 l1 m1 := by
+    have post1' : ArmPost E pc L g s m r1 s1 l1 m1 := by
       rw [hF] at post1
       exact post1
-    obtain ⟨L1, GF, hnm, hm4, post⟩ := post1'.split
+    obtain ⟨L1, GF, hnm, hm4, new1, post⟩ := post1'.split
     have hgo1 : (Parser.go (n + 1) pc).run.run s =
         match (Parser.arm pc).run.run s with
         | (.ok next, m₁) => (Parser.go n next).run.run m₁
@@ -486,9 +487,9 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         | dataErrorMagic => exact post
         | memError => exact post
       · by_cases hp : pc = .magic4
-        · exact ⟨(hm4 hp).2.1, fun _ => (hm4 hp).2.2⟩
+        · exact ⟨(hm4 hp).2.1, fun _ => (hm4 hp).2.2, new1⟩
         · have hk := (kept_of_arm hp harm).1
-          refine ⟨hinv.toInvCommon.shape.congr hk, fun b => ?_⟩
+          refine ⟨hinv.toInvCommon.shape.congr hk, fun b => ?_, new1⟩
           rw [(hnm hp).1]
           exact (b.preserves GF.obj).congr hk
     cases nx with
@@ -508,7 +509,7 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         obtain ⟨w, -, blk1⟩ := hm4 rfl
         have hq : 4 ≤ idx q := late.1 (by decide)
         have hcb' : g'.currBlockNo = g.currBlockNo := by rw [hcb, if_neg (by decide)]
-        obtain ⟨k2, hk2, l2, m2, run2, L', h4, -, GF2, ends, shape, blocks⟩ :=
+        obtain ⟨k2, hk2, l2, m2, run2, L', h4, -, GF2, ends, shape, blocks, new2⟩ :=
           go_run E hc n q L1 g' x' s1 m1
           (hroom.of_same GF.same) hinv1 hrep1 (henv.magic4 GF w hq hv)
           (fun _ => by rw [hcb']; exact hblk (by decide)) (by omega)
@@ -516,7 +517,8 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         subst hL'
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
           L', fun c => absurd c (by decide), fun _ => w.congr hk', ?_,
-          ends.cont late hcb hv ht hcc, shape, fun _ => blocks blk1⟩
+          ends.cont late hcb hv ht hcc, shape, fun _ => blocks blk1,
+          ⟨fun c => absurd c (by decide), fun _ => ?_⟩⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · refine GF.mono (fun _ _ c => Or.inl c) |>.trans (GF2.mono fun b k c => ?_)
           rcases c with (c | c) | c
@@ -526,6 +528,12 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             rw [this] at c
             exact c
           · exact Or.inr c
+        · obtain ⟨bs, sup, two, arr⟩ := new1.early (by decide)
+          refine ⟨bs, .store sup (new2.late hq), two, fun b hb => ?_⟩
+          obtain ⟨_, e1, e2, e3, _⟩ := kept_fields hk'
+          unfold ArrayObj
+          rw [e1, e2, e3]
+          exact arr b hb
       · have hL1 := (hnm hp).1
         subst hL1
         have F := (hnm hp).2
@@ -541,12 +549,12 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
             exact absurd hpc9 (by decide)
           rw [hcb, if_neg hne]
           exact hblk (by omega)
-        obtain ⟨k2, hk2, l2, m2, run2, L', h4, h3, GF2, ends, shape, blocks⟩ :=
+        obtain ⟨k2, hk2, l2, m2, run2, L', h4, h3, GF2, ends, shape, blocks, new2⟩ :=
           go_run E hc n q L1 g' x' s1 m1
           (F.stackRoom hroom) hinv1 hrep1 (henv.next F hk hpos late hv) hblk1 (by omega)
         refine ⟨k1 + k2, by unfold armMax outMax at *; nlinarith, l2, m2, fun fuel => ?_,
           L', fun c => ?_, fun c => ?_, ?_, ends.cont late hcb hv ht hcc, shape,
-          fun b => blocks ((b.preserves F.obj).congr hk)⟩
+          fun b => blocks ((b.preserves F.obj).congr hk), ⟨fun c => ?_, fun c => ?_⟩⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · obtain ⟨e1, e2⟩ := h4 (late.1 (by omega))
           exact ⟨e1, e2.trans hk⟩
@@ -559,6 +567,11 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
           rcases c with c | c
           · exact Or.inl (by rw [reach_congr L1 hk] at c; exact c)
           · exact Or.inr c
+        · exact (F.mono fun _ _ _ => trivial).trans (new2.late (late.1 (by omega)))
+        · by_cases hq : idx q ≤ 3
+          · obtain ⟨bs, sup, two, arr⟩ := new2.early hq
+            exact ⟨bs, sup.after F, two, arr⟩
+          · exact ⟨[], .store (.store .start F) (new2.late (by omega)), by simp, by simp⟩
     | finish =>
       have hsym := armF_finish hF
       have hp : pc ≠ .magic4 := by
@@ -608,17 +621,18 @@ theorem go_run (E : Env) (hc : Callees E) : ∀ (n : Nat) (pc : Pc) (L : Layout)
         have hb : k1 + k2 ≤ (n + 1) * armMax + outMax := by
           unfold armMax outMax at *
           nlinarith
+        have F12 : Frame (Own L1 s) m m2 := F.trans (F2.mono fun b k c => by
+          have := OutW_Own L1 s1 hcap b k c
+          rw [own_congr L1 hk] at this
+          exact this)
         have FF : GrowingFrame (fun b k => Reach L1 s b k ∨ Own L1 s2 b k) m m2 :=
-          (F.trans (F2.mono fun b k c => by
-            have := OutW_Own L1 s1 hcap b k c
-            rw [own_congr L1 hk] at this
-            exact this)).growing.mono fun _ _ c => Or.inl (Or.inl c)
+          F12.growing.mono fun _ _ c => Or.inl (Or.inl c)
         have hns : ¬ idx pc ≤ 3 := by
           unfold SymL at hsym
           omega
         refine ⟨k1 + k2, hb, exitBlock L1 x2 ret, m2, fun fuel => ?_, L1, fun _ => ⟨rfl, hk2'.1⟩,
           fun c => absurd c hns, FF, ?_, hinv.toInvCommon.shape.congr hk2'.1,
-          fun b => (b.preserves FF.obj).congr hk2'.1⟩
+          fun b => (b.preserves FF.obj).congr hk2'.1, .of_frame F12⟩
         · rw [show fuel + (k1 + k2) = fuel + k2 + k1 by omega, run1, run2]
         · cases e with
           | dataError =>

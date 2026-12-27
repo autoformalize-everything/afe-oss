@@ -42,6 +42,10 @@ writable object of the memory the call leaves, that object meets what the alloca
 objects (`L.owns`), and `ll16` and `ll4` share no byte (`Blocks`). For arrays there were before the
 call this is given that it held then; a call that starts before the level byte has none (`CallPost.blocks`, `blocks_early`).
 `Shape`: the arrays are not empty, and `tt` exists only without the other two.
+
+**No other object** (`NewObjects`): after `pos`, the call makes only what the allocator's calls at
+the level byte make (`decompress.c:211-220`), and the blocks they return are the arrays that the
+Oracle's state has, after an error too. So what `BZ2_bzDecompressEnd` frees is all of them.
 -/
 
 set_option maxRecDepth 100000
@@ -177,9 +181,10 @@ it returns `retCode p.1`, and the memory is `killStack m.size m3` (`pos` dead), 
 memory after the common exit's save (`m2` before it). The live stack objects of `m3` are those of
 `m` with `pos` pushed (`Mem.Same`): every object the call created after `pos`, a block array
 included, is not a stack object, so `killStack` leaves it live. The last line is of every result,
-errors included: see "The block arrays" in the module doc. -/
-def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState) (r : Bits 32)
-    (m' : Mem) : Prop :=
+errors included: see "The block arrays" in the module doc. After it, `NewObjects`: no other
+object is made. -/
+def CallPost (E : Env) (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState)
+    (r : Bits 32) (m' : Mem) : Prop :=
   r = Bits.ofBitVec (retCode p.1) ∧ ∃ L' x m2 m3, m' = killStack m.size m3 ∧
     (m.size ≤ m3.size ∧ ∃ addr, Mem.Same (m.push (posObj addr)) m3) ∧
     (4 ≤ idx s.pc → L' = L ∧ kept p.2 = kept s) ∧
@@ -187,7 +192,8 @@ def CallPost (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState)
     L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
     Preserves (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m3 ∧
     Frame (SaveW L') m2 m3 ∧ Saved L' x m3 ∧ Result L' g s.pc x p.1 p.2 m2 m3 ∧
-    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m')
+    Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m') ∧
+    ∃ addr, NewObjects E s.pc L L' (m.push (posObj addr)) p.2 m3
 
 /-- `Parser.run` is `Parser.go` with `bits s + 2` arms. -/
 theorem parser_run_eq (s : PState) : Parser.run s =
@@ -261,14 +267,14 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
     (henv : CallEnv E L g s m) (hblk : idx s.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32) :
     ∃ k ≤ (bits s + 2) * armMax + outMax + 5, ∃ r m',
       (∀ fuel, (lifted E (fuel + k) L.dp).run m = .ok (r, m')) ∧
-      CallPost L g s m (Parser.run s) r m' := by
+      CallPost E L g s m (Parser.run s) r m' := by
   obtain ⟨k0, hk0, x0, ml, rep, room, hsz0, Fsave, _, run0⟩ :=
     entry_run E L g s.pc x s m hstack hinv hb
-  obtain ⟨k1, hk1, l, m2, run1, L', h4, h3, GF, ends, shape, blocks⟩ :=
+  obtain ⟨k1, hk1, l, m2, run1, L', h4, h3, GF, ends, shape, blocks, new⟩ :=
     go_run E hc (bits s + 2) s.pc L g x0 s ml
     room hinv rep (henv.goEnv _ Fsave) hblk (by omega)
   rcases hg : (Parser.go (bits s + 2) s.pc).run.run s with ⟨r0, s'⟩
-  rw [hg] at h4 h3 GF ends shape blocks
+  rw [hg] at h4 h3 GF ends shape blocks new
   rcases r0 with e | u
   · have hpr : Parser.run s = (e, s') := by simp only [parser_run_eq, hg]
     rw [hpr]
@@ -301,7 +307,8 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
     refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl,
       ⟨hsz, _, hsame⟩, h4,
       fun c => (h3 c).mono (by omega), hLe,
-      ?_, F3, saved, ends.result F3, shape, fun b => ?_⟩
+      ?_, F3, saved, ends.result F3, shape, fun b => ?_, _,
+      new.stores Fsave F3⟩
     swap
     · exact ((blocks ((b.preserves (preserves_push (fun _ _ => False) m _)).preserves
         Fsave.obj)).preserves F3.obj).killStack shape hsame
@@ -324,7 +331,7 @@ theorem At.killStack {m b o bs} (h : At m b o bs) (n : Nat) : At (killStack n m)
 `BZ2_bzDecompress` writes, `bzlib.c:832-835`): after a call that ends for want of input, at the
 end of the stream or with a block, the memory the call leaves holds the value the ghost had at
 its start. -/
-theorem CallPost.combinedCRC {L g s m p r m'} (h : CallPost L g s m p r m')
+theorem CallPost.combinedCRC {E L g s m p r m'} (h : CallPost E L g s m p r m')
     (hr : p.1 = .needInput ∨ p.1 = .streamEnd ∨ ∃ o, p.1 = .block o) :
     At m' L.db (L.d + 3188) (encode 32 g.combinedCRC) := by
   obtain ⟨_, L', x, m2, m3, rfl, -, -, -, hLe, -, -, -, hres, -⟩ := h
@@ -378,11 +385,11 @@ theorem blocks_early {pc L s m} (h : InvCommon pc s) (early : idx pc ≤ 3) : Bl
 
 /-- **The block arrays after a call**, however it ended: the `DState` points to them, and they can
 be freed. -/
-theorem CallPost.blocks {L g s m p r m'} (h : CallPost L g s m p r m') (b : Blocks L s m) :
+theorem CallPost.blocks {E L g s m p r m'} (h : CallPost E L g s m p r m') (b : Blocks L s m) :
     ∃ L', L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       (idx s.pc ≤ 3 → Workspaces L L' m p.2) ∧ ArrayPointers L' p.2 m' ∧ Shape p.2 ∧
       Blocks L' p.2 m' := by
-  obtain ⟨_, L', x, m2, m3, rfl, -, -, early, hLe, -, -, -, hres, shape, blocks⟩ := h
+  obtain ⟨_, L', x, m2, m3, rfl, -, -, early, hLe, -, -, -, hres, shape, blocks, -⟩ := h
   have a := hres.arrayPointers
   exact ⟨L', hLe, early, ⟨a.tt.killStack _, a.ll16.killStack _, a.ll4.killStack _⟩, shape,
     blocks b⟩

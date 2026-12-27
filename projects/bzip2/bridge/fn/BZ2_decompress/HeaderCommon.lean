@@ -40,9 +40,9 @@ theorem arm_take {E : Env} {pc : Pc} {L : Layout} {g : Ghost} {x : Locals} {s : 
     ∃ k ≤ K + N, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
+      ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m' := by
   have post : ∀ (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem),
-      Frame (Own L s) m m' → Post pc L g r s' l m' → ArmPost pc L g s m r s' l m' := by
+      Frame (Own L s) m m' → Post pc L g r s' l m' → ArmPost E pc L g s m r s' l m' := by
     intro r s' l m' F P
     unfold ArmPost
     split

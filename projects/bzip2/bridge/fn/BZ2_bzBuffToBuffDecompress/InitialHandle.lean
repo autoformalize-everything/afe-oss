@@ -97,7 +97,7 @@ theorem window_handle_heap (E : Env) (m : Mem) (hheap : Heap E m)
         ⟨m.size, 0⟩ dest source sourceLen room) := by
   let s : Address := ⟨m.size, 0⟩
   let mc := cleared (m.push (stream E m)) s
-  obtain ⟨x, _, hr, _⟩ := init_allocation hheap (later_at_init E m) s
+  obtain ⟨x, _, hr, _⟩ := init_allocation hheap (later_at_init E m) (size_at_init E m) s
     (cleared_pre (stack_stream_region E m)).region nf
   let r := allocation (callbacks.installed mc s) 64144 x a
   have hsize : (callbacks.installed mc s).size = m.size + 1 := by

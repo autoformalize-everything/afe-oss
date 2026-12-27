@@ -80,10 +80,11 @@ theorem theCall_step {a : Args} (h : a.input.size < 2 ^ 32) (t : BitVec 64) :
 
 /-- **`BZ2_bzDecompress`'s precondition at the call** (`bzlib.c:1330`). -/
 theorem callPre {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) (hs : StackRoom E m 112)
-    (x : Nat) (hr : (stateAllocation E m x).Room ⟨m.size, 0⟩) :
+    (x : Nat) (hr : (stateAllocation E m x).Room ⟨m.size, 0⟩)
+    (hx : Later E m (stateAllocation E m x).memory) :
     ∃ t, CallPre E (layout m.size a) (ghost a) (initialState a.small) (theCall a t)
       (callMem E m x a.verbosity a.small a.dest a.source a.sourceLen a.room) := by
-  have R := callMem_reached E m hs x a.verbosity a.small a.dest a.source a.sourceLen a.room
+  have R := callMem_reached E m hs x hx a.verbosity a.small a.dest a.source a.sourceLen a.room
   have W : let mc := callMem E m x a.verbosity a.small a.dest a.source a.sourceLen a.room
       At mc m.size 0 (encodePtr a.source) ∧ At mc m.size (0 + 24) (encodePtr a.dest) ∧
         At mc m.size (0 + 8) (encode 32 a.sourceLen) ∧ At mc m.size (0 + 32) (encode 32 a.room) :=
@@ -459,10 +460,10 @@ theorem after_call {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) {mc : Mem}
       refine mem (o := L'.d) ?_
       unfold targets endLayout
       simp [e]
-    · obtain ⟨addr, bs, m₁, sup, two, arr, sub⟩ := post.made.made
+    · obtain ⟨bs, m₁, sup, two, arr, sub⟩ := post.made.made
       obtain ⟨lt, alive1⟩ := sub b c alive
       obtain ⟨-, -, blocks⟩ := supplied_blocks pre.heap
-        (R.later.push (posObj addr) (by omega) (by simp [posObj, maxBlock]))
+        (R.later.stack (n := 6) (by omega) (by unfold maxBlock; omega))
         (by rw [Array.size_push]; omega) rfl sup two
       rcases arr b (blocks b (by rw [Array.size_push]; omega) alive1) with ⟨e, f | f⟩ | ⟨e, f⟩
       · refine mem (o := L'.t) ?_

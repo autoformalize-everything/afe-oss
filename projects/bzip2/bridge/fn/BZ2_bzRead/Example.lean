@@ -74,7 +74,7 @@ theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_b
     -- and the `bzFile` is where C allows
     (placed : ∀ hb, p = .mem hb 0 → Placed hb m') :
     ∃ hb, p = .mem hb 0 ∧ Pre E L m' (first m a h hb ob oo len R.alloc) := by
-  obtain ⟨hb, new, ep, r⟩ := post.handle h e
+  obtain ⟨hb, _, _, ep, r, _⟩ := post.handleIn h e
   have S := post.step
   have reg' := step_reg' S buf pos fun k k1 k2 => (apart k k1 k2).1
   have table : ∀ {g : Global}, g ∈ Globals.all → ∀ {n entry},

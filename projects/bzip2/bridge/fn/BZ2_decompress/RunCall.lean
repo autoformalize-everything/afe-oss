@@ -11,7 +11,7 @@ and leaves what `CallPost` says. The pieces: `entry_run` (the entry and the `swi
 `Parser.run`'s own fuel (`bits s + 2`), and `lifted_run` (the common exit and the death of `pos`).
 
 `CallEnv` is `GoEnv` on the memory between calls: the allocations are given for the memories the
-call can leave before `magic4`, with `pos` at any address.
+call can leave before `magic4`, with `pos` where `alloca` puts it (`E.stackPlace m 6`).
 
 What `CallPost` gives, by the Oracle's result:
 * `needInput`: `Rep` and `Inv` at the label where the input ran out, the locals in `save_*`,
@@ -135,18 +135,18 @@ theorem Blocks.killStack {L s} {m m3 : Mem} {addr : Nat} (h : Blocks L s m3) (sh
 /-! ## What a call needs -/
 
 /-- What the environment must give a call from the memory `m` between calls: `GoEnv`, with the
-allocations at `magic4` given for every memory that differs from `m` with `pos` (at any address)
-in the function's bytes only. -/
+allocations at `magic4` given for every memory that differs, in the function's bytes only, from
+`m` with `pos` (`decompress.c:310`) at the address `alloca` gives it, `E.stackPlace m 6`. -/
 structure CallEnv (E : Env) (L : Layout) (g : Ghost) (s : PState) (m : Mem) : Prop where
-  alloc : idx s.pc ≤ 3 → ∀ addr s' m', Frame (Own L s) (m.push (posObj addr)) m' →
+  alloc : idx s.pc ≤ 3 → ∀ s' m', Frame (Own L s) (m.push (posObj (E.stackPlace m 6))) m' →
     kept s' = kept s → AllocationCalls E L s' m'
   apart : idx s.pc ≤ 3 → HeapApart L s
   printing : 2 ≤ g.verbosity.toInt → PrintGlobals E (Reach L s) m
   rand : RandHead E (Reach L s) m
 
-theorem CallEnv.goEnv {E L g s m m'} (h : CallEnv E L g s m) (addr : Nat)
-    (F : Frame (SaveW L) (m.push (posObj addr)) m') : GoEnv E s.pc L g s m' where
-  alloc hpc s' m'' F' hk := h.alloc hpc addr s' m'' ((F.mono (saveW_own L s)).trans F') hk
+theorem CallEnv.goEnv {E L g s m m'} (h : CallEnv E L g s m)
+    (F : Frame (SaveW L) (m.push (posObj (E.stackPlace m 6))) m') : GoEnv E s.pc L g s m' where
+  alloc hpc s' m'' F' hk := h.alloc hpc s' m'' ((F.mono (saveW_own L s)).trans F') hk
   apart := h.apart
   printing hv := ((h.printing hv).push _).frame (F.mono fun b k c => Or.inl (saveW_own L s b k c))
   rand := (h.rand.push _).frame F fun b k c => Or.inl (saveW_own L s b k c)
@@ -181,8 +181,8 @@ it returns `retCode p.1`, and the memory is `killStack m.size m3` (`pos` dead), 
 memory after the common exit's save (`m2` before it). The live stack objects of `m3` are those of
 `m` with `pos` pushed (`Mem.Same`): every object the call created after `pos`, a block array
 included, is not a stack object, so `killStack` leaves it live. The last line is of every result,
-errors included: see "The block arrays" in the module doc. After it, `NewObjects`: no other
-object is made. -/
+errors included: see "The block arrays" in the module doc. After it, `NewObjects`, from `m` with
+`pos` at the address `alloca` gave it (`E.stackPlace m 6`): no other object is made. -/
 def CallPost (E : Env) (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret × PState)
     (r : Bits 32) (m' : Mem) : Prop :=
   r = Bits.ofBitVec (retCode p.1) ∧ ∃ L' x m2 m3, m' = killStack m.size m3 ∧
@@ -193,7 +193,7 @@ def CallPost (E : Env) (L : Layout) (g : Ghost) (s : PState) (m : Mem) (p : Ret 
     Preserves (fun b k => Reach L s b k ∨ Own L' p.2 b k) m m3 ∧
     Frame (SaveW L') m2 m3 ∧ Saved L' x m3 ∧ Result L' g s.pc x p.1 p.2 m2 m3 ∧
     Shape p.2 ∧ (Blocks L s m → Blocks L' p.2 m') ∧
-    ∃ addr, NewObjects E s.pc L L' (m.push (posObj addr)) p.2 m3
+    NewObjects E s.pc L L' (m.push (posObj (E.stackPlace m 6))) p.2 m3
 
 /-- `Parser.run` is `Parser.go` with `bits s + 2` arms. -/
 theorem parser_run_eq (s : PState) : Parser.run s =
@@ -272,7 +272,7 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
     entry_run E L g s.pc x s m hstack hinv hb
   obtain ⟨k1, hk1, l, m2, run1, L', h4, h3, GF, ends, shape, blocks, new⟩ :=
     go_run E hc (bits s + 2) s.pc L g x0 s ml
-    room hinv rep (henv.goEnv _ Fsave) hblk (by omega)
+    room hinv rep (henv.goEnv Fsave) hblk (by omega)
   rcases hg : (Parser.go (bits s + 2) s.pc).run.run s with ⟨r0, s'⟩
   rw [hg] at h4 h3 GF ends shape blocks new
   rcases r0 with e | u
@@ -307,7 +307,7 @@ theorem call_run (E : Env) (hc : Callees E) (L : Layout) (g : Ghost) (x : Locals
     refine ⟨2 + 0 + (k1 + k0), by omega, _, _, hrun, rfl, L', x', m2, m3, rfl,
       ⟨hsz, _, hsame⟩, h4,
       fun c => (h3 c).mono (by omega), hLe,
-      ?_, F3, saved, ends.result F3, shape, fun b => ?_, _,
+      ?_, F3, saved, ends.result F3, shape, fun b => ?_,
       new.stores Fsave F3⟩
     swap
     · exact ((blocks ((b.preserves (preserves_push (fun _ _ => False) m _)).preserves

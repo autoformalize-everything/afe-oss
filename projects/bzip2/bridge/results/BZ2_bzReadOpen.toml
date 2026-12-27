@@ -19,7 +19,7 @@ preconditions = [
   "f is null, or a stream that holds the Oracle's file F, open for reading (L.Holds .read f F m), and F is not closed. Its error indicator may be set.",
   "unused is null, or a usable pointer (into a live object, or a function) that is not null: it is compared with NULL (bzlib.c:1106-1107).",
   "Only if unused is not null and nUnused is 1 to 5000: unused points to nUnused bytes of a live object, all defined, none of them the C library's or a byte of *bzerror (which is written before they are read, bzlib.c:1101). With nUnused 0, and with an nUnused that is rejected, nothing is asked of the bytes there.",
-  "malloc and free (Mallocs, Contract.lean), from the memory that ferror leaves: malloc(5104) (bzlib.c:1113) and then malloc(64144) (bzlib.c:508, in any memory this function reaches) each return null and change nothing, or return the base of a new heap object of that size with no byte defined, as the Oracle's allocator says (Alloc.take: failIn names the allocation that fails, if one does). free of the base of a live heap object ends its lifetime and changes nothing else. Mallocs.of_heap derives this from the Heap of BZ2_bzBuffToBuffDecompress when no allocation is to fail.",
+  "malloc and free (Mallocs, Contract.lean), from the memory that ferror leaves, and only if the error indicator of f is clear (otherwise neither is called): malloc(5104) (bzlib.c:1113) and then malloc(64144) (bzlib.c:508, in any memory of Later E m1, where m1 is the memory of the first call: what stores, stack objects where alloca puts them and blocks that malloc returned make of m1, Heap.lean of BZ2_bzBuffToBuffDecompress; if nUnused is 0, in the one memory in which it is called, StateCall) each return null and change nothing, or return the base of a new heap object of that size with no byte defined, as the Oracle's allocator says (Alloc.take: failIn names the allocation that fails, if one does). free of the base of a live heap object ends its lifetime and changes nothing else. Mallocs.of_heap derives this from the Heap of BZ2_bzBuffToBuffDecompress when no allocation is to fail.",
   "For entry_spec, fuel is at least 10040 (fuelBound). BZ2_bzReadOpen_refines and BZ2_bzReadOpen_safe give a number of blocks that is enough for any more fuel.",
 ]
 uses = ["BZ2_bzDecompressInit"]
@@ -27,7 +27,7 @@ blocked = "L4 needs a theorem in proofs/ that relates the Oracle's readOpen alon
 notes = '''
 What is proved, for every return of bzlib.c:1090-1142 (Post, Contract.lean):
 - *bzerror, if bzerror is not null, is the Oracle's code: BZ_PARAM_ERROR (bzlib.c:1108), BZ_IO_ERROR (bzlib.c:1111), BZ_MEM_ERROR for the bzFile (bzlib.c:1115) or for the DState (bzlib.c:1135), or BZ_OK.
-- The result is null if the Oracle answers no handle, and otherwise a new bzFile that holds the Oracle's handle (ReadIn, and so ReadRep), with all its bytes in objects that the caller did not have. Its unread input is the nUnused bytes copied from unused (bzlib.c:1127-1131).
+- The result is null if the Oracle answers no handle, and otherwise a new bzFile that holds the Oracle's handle (ReadIn, hence ReadRep), one of the function's own allocations. All its bytes are in new objects. It rests on two objects, the bzFile and the DState (Rests): it is a ReadRep in every later memory that has these as they are, in which f holds the file and they have no byte of the C library's, whatever else has ended. bzopen_or_bzdopen needs that, because its *bzerror is a stack object that dies when it returns. Its unread input is the nUnused bytes copied from unused (bzlib.c:1127-1131).
 - f holds the Oracle's file and every other stream what it held. Of the caller's bytes only *bzerror changes, and every object of the caller keeps its size, kind, liveness and address.
 - Nothing is lost: the live objects that the function's own allocations made are the bzFile and the DState on success and none otherwise. The count starts after ferror, whose contract lets the C library make objects of its own.
 
@@ -35,7 +35,7 @@ ReadRep (Handle.lean) is the relation that the other read functions take: the bz
 
 Verbosity 2 to 4 is covered, since this function prints nothing. BZ2_bzDecompress's Spec asks for less than 2, so BZ2_bzRead needs that; ReadRep names the verbosity.
 
-Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks. Proof: Blocks (the checks), Copy (the fields and the loop), Init (the call and the last block), Answers (the Oracle's answer in each case), Proof (the whole).
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks. Proof: Blocks (the checks), Copy (the fields and the loop), Init (the call and the last block), Rests (what the handle rests on), Answers (the Oracle's answer in each case), Proof (the whole).
 
 Example.lean shows that Pre can be met (pre_stdin: stdin of any host, not closed; bzerror and unused not null; any verbosity and small), so on_stdin assumes only the initializer's Spec and the room. It runs the lifted code once for each kind of return, with the lifted BZ2_bzDecompressInit, bz_config_ok and default_bzalloc as callees and a stack of 0 bytes.
 

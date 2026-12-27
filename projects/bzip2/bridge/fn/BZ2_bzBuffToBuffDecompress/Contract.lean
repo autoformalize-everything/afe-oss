@@ -55,8 +55,9 @@ def Table (m : Mem) (a : Args) (ptr : Ptr) (n : Nat) (entry : Nat → BitVec 32)
     ∃ x, m[b]? = some x ∧ x.live = true ∧ o + 4 * n ≤ x.bytes.size ∧
       ∀ i < n, readBytes x.bytes (o + 4 * i) 4 = encode 32 (entry i)
 
-/-- **What a call with valid parameters assumes.** -/
-structure Pre (E : Env) (m : Mem) (a : Args) : Prop where
+/-- **What a call with valid parameters assumes of the arguments and the caller's memory**:
+`Pre` without the contract of `malloc` and `free`. -/
+structure ApiPre (E : Env) (m : Mem) (a : Args) : Prop where
   /-- `dest` and `source` are compared with `NULL` (`bzlib.c:1313-1314`). -/
   dest_usable : Usable m a.dest
   dest_nonnull : a.dest ≠ .null
@@ -82,6 +83,9 @@ structure Pre (E : Env) (m : Mem) (a : Args) : Prop where
     BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!
   /-- `BZ2_bzDecompress`'s `Spec` asks for `verbosity < 2`, and the API for `0 ≤ verbosity`. -/
   verbosity : a.verbosity = 0 ∨ a.verbosity = 1
+
+/-- **What a call with valid parameters assumes.** -/
+structure Pre (E : Env) (m : Mem) (a : Args) : Prop extends ApiPre E m a where
   /-- `malloc` and `free`, from this memory. -/
   heap : Heap E m
 

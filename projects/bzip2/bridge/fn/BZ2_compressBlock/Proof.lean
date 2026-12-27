@@ -122,13 +122,22 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
       exact f2.clean o ho }
 
 /-- **`BZ2_compressBlock` leaves what the Oracle's `closeBlock` returns** (L2). -/
-theorem BZ2_compressBlock_refines (E : Env) (c : Callees E) (L : Layout) (s : State) (m : Mem)
+theorem BZ2_compressBlock_refines (E : Env)
+    (hsort : BZ2_blockSort.Spec E (E.call "BZ2_blockSort"))
+    (hinit : BZ2_bsInitWrite.Spec E (E.call "BZ2_bsInitWrite"))
+    (hputc : bsPutUChar.Spec E (E.call "bsPutUChar"))
+    (hputu : PutUInt32 E (E.call "bsPutUInt32"))
+    (hbsw : bsW.Spec E (E.call "bsW"))
+    (hmtf : generateMTFValues.Spec E (E.call "generateMTFValues"))
+    (hsend : sendMTFValues.Spec E (E.call "sendMTFValues"))
+    (hfin : bsFinishWrite.Spec E (E.call "bsFinishWrite")) (L : Layout) (s : State) (m : Mem)
     (os ob : Obj) (r : Rep E.glob L s m os ob) (h : Inv s) (hi : s.outputting = false)
     (hs : StackRoom E m 5312) (g : Caller E L m) (v : BitVec 8) :
     ∃ k ≤ 13, ∃ m',
       (∃ os' ob', Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
         s.combinedCRC s.bits s.rl (v != 0)) m' os' ob') ∧ Frame L m m' ∧
       ∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m = .ok ((), m') := by
+  have c : Callees E := ⟨hsort, hinit, hputc, hputu, hbsw, hmtf, hsend, hfin⟩
   have key : ∃ m1, (∃ k ≤ 9, ∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m =
         (Step.run (step E) fuel (.bb69 L.state.ptr (Bits.ofBitVec v))).run m1) ∧
       At E L s m1 (body s).1 (body s).2 ∧ Frame L m m1 := by
@@ -152,6 +161,24 @@ theorem BZ2_compressBlock_refines (E : Env) (c : Callees E) (L : Layout) (s : St
   · rw [w.other _ n2.symm n4.symm] at ho
     exact f.clean o ho
   · rw [← Nat.add_assoc, e, e2]
+
+/-- **No UB, and termination** (L1). -/
+theorem BZ2_compressBlock_safe (E : Env)
+    (hsort : BZ2_blockSort.Spec E (E.call "BZ2_blockSort"))
+    (hinit : BZ2_bsInitWrite.Spec E (E.call "BZ2_bsInitWrite"))
+    (hputc : bsPutUChar.Spec E (E.call "bsPutUChar"))
+    (hputu : PutUInt32 E (E.call "bsPutUInt32"))
+    (hbsw : bsW.Spec E (E.call "bsW"))
+    (hmtf : generateMTFValues.Spec E (E.call "generateMTFValues"))
+    (hsend : sendMTFValues.Spec E (E.call "sendMTFValues"))
+    (hfin : bsFinishWrite.Spec E (E.call "bsFinishWrite")) (L : Layout) (s : State) (m : Mem)
+    (os ob : Obj) (r : Rep E.glob L s m os ob) (h : Inv s) (hi : s.outputting = false)
+    (hs : StackRoom E m 5312) (g : Caller E L m) (v : BitVec 8) :
+    ∃ k, ∀ fuel, ∃ m', (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m =
+      .ok ((), m') := by
+  obtain ⟨k, -, m', -, -, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf hsend
+    hfin L s m os ob r h hi hs g v
+  exact ⟨k, fun fuel => ⟨m', e fuel⟩⟩
 
 end
 

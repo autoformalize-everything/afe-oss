@@ -34,7 +34,8 @@ theorem cstr_step {L : Lib} {W : Region} {m m' : Mem} {b o : Nat} {x : Obj}
 
 theorem cstr_tail {L : Lib} {m : Mem} {b o : Nat} {x : Obj} {c : BitVec 8} {s : List (BitVec 8)}
     (h : L.CStr m b o x (c :: s)) : L.CStr m b (o + 1) x s where
-  buf := ⟨h.buf.object_at, h.buf.live, by have := h.buf.fits; simp only [List.length_cons] at this; omega,
+  buf := ⟨h.buf.object_at, h.buf.live,
+    by have := h.buf.fits; simp only [List.length_cons] at this; omega,
     fun i h1 h2 => h.buf.apart i (by omega) (by simp only [List.length_cons]; omega)⟩
   bytes i hi := by
     have := h.bytes (i + 1) (by simpa using hi)
@@ -206,8 +207,8 @@ theorem goes_pass (hc : L.CtypeB fun args => callExt E "__ctype_b_loc" args) (a 
         foot, ms, flag, Bool.false_eq_true]
     · rw [scan, ite_eq_left (.inl h1)]
   by_cases h2 : c = 119
-  · refine ⟨m, x, (((g1.trans (n' := 1) (Goes.one (m' := m) (l' := .bb26 a.pathPtr (Bits.ofBitVec a.fd)
-      (Bits.ofBitVec a.openMode) (.mem n 0) (.mem (n + 1) 0) (.mem (n + 2) 0)
+  · refine ⟨m, x, (((g1.trans (n' := 1) (Goes.one (m' := m) (l' := .bb26 a.pathPtr
+      (Bits.ofBitVec a.fd) (Bits.ofBitVec a.openMode) (.mem n 0) (.mem (n + 1) 0) (.mem (n + 2) 0)
       (Bits.ofBitVec (BitVec.ofNat 32 M.blockSize100k)) (.mem b (o : Int))
       (Bits.ofBitVec (flag M.small))) ?_)).trans (n' := 1) (Goes.one
       (l' := foot a n (modeStep M c) (.mem b (o : Int))) ?_)).trans (last _ h)).mono (by omega),
@@ -221,8 +222,8 @@ theorem goes_pass (hc : L.CtypeB fun args => callExt E "__ctype_b_loc" args) (a 
       simp only [step, bb26, bits_simp, run_pure, foot, ms, flag, ↓reduceIte]
     · rw [scan, ite_eq_left (.inr (.inl h2))]
   by_cases h3 : c = 115
-  · refine ⟨m, x, (((g1.trans (n' := 1) (Goes.one (m' := m) (l' := .bb27 a.pathPtr (Bits.ofBitVec a.fd)
-      (Bits.ofBitVec a.openMode) (.mem n 0) (.mem (n + 1) 0) (.mem (n + 2) 0)
+  · refine ⟨m, x, (((g1.trans (n' := 1) (Goes.one (m' := m) (l' := .bb27 a.pathPtr
+      (Bits.ofBitVec a.fd) (Bits.ofBitVec a.openMode) (.mem n 0) (.mem (n + 1) 0) (.mem (n + 2) 0)
       (Bits.ofBitVec (flag M.writing)) (Bits.ofBitVec (BitVec.ofNat 32 M.blockSize100k))
       (.mem b (o : Int))) ?_)).trans (n' := 1) (Goes.one
       (l' := foot a n (modeStep M c) (.mem b (o : Int))) ?_)).trans (last _ h)).mono (by omega),

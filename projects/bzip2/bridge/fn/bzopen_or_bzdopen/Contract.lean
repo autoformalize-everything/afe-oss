@@ -138,7 +138,7 @@ def scan (E : Env) : List (BitVec 8) → M Unit
 def letter (E : Env) (writing : Bool) : Ptr :=
   if writing then E.glob "bzlib.c:.str.6" else E.glob "bzlib.c:.str.7"
 
-/-- `bzlib.c:1393-1421`: the stack objects, with `mode2` zeroed, the loop over the mode string, and
+/-- `bzlib.c:1392-1421`: the stack objects, with `mode2` zeroed, the loop over the mode string, and
 the two calls of `strcat`. The result is `mode2`. -/
 def building (E : Env) (a : Args) : M Ptr := do
   let _ ← alloca E 4
@@ -284,7 +284,7 @@ theorem streams_of_hostIs {L : Lib} {m : Mem} {a : Args} (h : L.HostIs a.host a.
 
 /-- The pointer `p` that is returned, and the blocks `own` that belong to it: null and none, or the
 Oracle's handle in memory, on the stream `f`. The two relations are the ones that the other write
-functions and read functions take. The verbosity is 0 (`bzlib.c:1396`). -/
+functions and read functions take. The verbosity is 0 (`bzlib.c:1399`). -/
 def HandleAt (E : Env) (L : Lib) (f p : Ptr) (own : List Nat) (m' : Mem) : Option Handle → Prop
   | none => p = .null ∧ own = []
   | some h => (∃ Y w, p = BZ2_bzWriteOpen.handlePtr Y ∧ own = BZ2_bzWriteOpen.blocks Y ∧

@@ -504,8 +504,8 @@ theorem goes_init_ok {E : Env}
         dsimp only at i1 i2 hb0
         simp only [encodePtr_length, encode_length] at i2
         omega
-  refine ⟨m', g.trans g', built, wrote, ?_, (G.mono fun b k w => ?_).trans (F3.growing.mono fun b k w =>
-    ?_)⟩
+  refine ⟨m', g.trans g', built, wrote, ?_, (G.mono fun b k w => ?_).trans
+    (F3.growing.mono fun b k w => ?_)⟩
   · rw [F3.size, F2.size, memory, Array.size_push, sz]
   · rcases w with w | w
     · exact Or.inr (by omega)

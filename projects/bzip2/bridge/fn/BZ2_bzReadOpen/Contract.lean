@@ -172,10 +172,10 @@ def Begins (E : Env) (m : Mem) (a : Args) (n : Nat) : Prop :=
     (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) ∧ n = m1.size
 
 /-- **The new handle rests on two objects**, the `bzFile` `hb` and the `DState` `db`, both new since
-the call began, with no byte of the C library's: it is a `ReadRep` in every memory that has these two
-as they are, in which the stream `f` holds the file and they have no byte of the C library's. So it
-survives the end of any other object, a stack object of the caller's included, which `ReadAt.frame`
-does not cover. -/
+the call began, with no byte of the C library's: it is a `ReadRep` in every memory that has these
+two as they are, in which the stream `f` holds the file and they have no byte of the C library's. So
+it survives the end of any other object, a stack object of the caller's included, which
+`ReadAt.frame` does not cover. -/
 def Rests (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (h : Oracle.Stdio.Handle) (m m' : Mem) :
     Prop :=
   ∃ db, m.size ≤ db ∧ Alive m' hb ∧ Alive m' db ∧

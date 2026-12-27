@@ -5,7 +5,7 @@ import Bzip2.Bridge.Proofs.Stack
 # `bzopen_or_bzdopen` needs 5040 bytes of stack
 
 `bzopen_or_bzdopen_stack` is the stack bound (`bridge/README.md`, "The stack"). The function has
-three stack objects of its own, allocated in its entry block (`bzlib.c:1393-1398`): `bzerr` (4
+three stack objects of its own, allocated in its entry block (`bzlib.c:1392-1396`): `bzerr` (4
 bytes), `unused` (5000) and `mode2` (10), for which the layout reserves 16 + 5008 + 16 = 5040 bytes
 (`Mem.reserve`). From a memory with room for them, on every input, undefined behaviour included, the
 run never stops with `Stop.stack`, and when it returns the live stack objects are those it started

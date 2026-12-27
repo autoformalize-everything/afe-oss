@@ -3,8 +3,8 @@ import fn.bzopen_or_bzdopen.Inner
 /-!
 # `bzopen_or_bzdopen` refines the Oracle's `openMode`
 
-* `goes_inner`: from the test of `fp` to the inner open (`bzlib.c:1437-1448`), with the level brought
-  into 1 to 9.
+* `goes_inner`: from the test of `fp` to the inner open (`bzlib.c:1437-1448`), with the level
+  brought into 1 to 9.
 * `goes_failed`: after a null from the inner open the stream is closed, unless it is `stdin` or
   `stdout` (`bzlib.c:1449-1452`).
 * `post_some`: what the return leaves, for the memory the calls left.

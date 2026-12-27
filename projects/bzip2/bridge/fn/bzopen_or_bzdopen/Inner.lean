@@ -351,7 +351,8 @@ theorem inner_read (hc : Callees E L) {ok : Mem → Nat → Bool} {place : Mem �
   have rsize := rd.size
   have pre2 : BZ2_bzReadOpen.Pre E L m2 (readArgs a m.size f) := by
     refine ⟨fun b o e => ?_, rd.ready, fun e => ?_, fun F' e => ?_, fun e => (by cases e),
-      fun u e => ⟨?_, Ptr.noConfusion⟩, fun u _ h => absurd h (Int.lt_irrefl 0), fun fe r m' hr => ?_⟩
+      fun u e => ⟨?_, Ptr.noConfusion⟩, fun u _ h => absurd h (Int.lt_irrefl 0),
+      fun fe r m' hr => ?_⟩
     · cases e
       obtain ⟨⟨x, hx, hl, hw, -, hs⟩, ap⟩ := rd.err
       exact ⟨⟨x, hx, hl, hw, by rw [hs]⟩, rfl, fun k _ _ => ap k⟩

@@ -4,7 +4,7 @@ import fn.bzopen_or_bzdopen.Strings
 # `bzopen_or_bzdopen`: its stack objects, and their end
 
 * `Entered m m1`: `m1` is `m` with the three new stack objects `bzerr`, `unused` and `mode2`
-  (`bzlib.c:1393-1398`), `mode2` zeroed. `run_entry`: the entry block makes it.
+  (`bzlib.c:1392-1396`), `mode2` zeroed. `run_entry`: the entry block makes it.
 * `Left`: what the function's return leaves (`killStack`). `left`: from any memory that the calls
   made of `m1`, so that the caller sees no change.
 -/
@@ -68,7 +68,7 @@ theorem zeroed (x : Obj)
   generalize writeBytes x.bytes 0 (List.replicate 10 (.val 0)) = bs at z len run
   exact ⟨{ x with bytes := bs }, ⟨hl, hw, hk, len⟩, z, run⟩
 
-/-- `bzlib.c:1393-1398`, with room for 5040 bytes: 16 for `bzerr`, 5008 for `unused` and 16 for
+/-- `bzlib.c:1392-1396`, with room for 5040 bytes: 16 for `bzerr`, 5008 for `unused` and 16 for
 `mode2`. -/
 theorem run_entry (E : Env) (m : Mem) (hs : StackRoom E m 5040) :
     ∃ m1, Entered m m1 ∧ StackRoom E m1 0 ∧ ∀ {α : Type} (k : Ptr → Ptr → Ptr → M α),
@@ -124,7 +124,7 @@ theorem run_entry (E : Env) (m : Mem) (hs : StackRoom E m 5040) :
     rw [Stdio.getElem?_set! _ _ (by omega), Array.getElem?_push, Array.getElem?_push,
       Array.getElem?_push]
     simp only [Array.size_push]
-    split_ifs <;> first | rfl | omega
+    split_ifs <;> rfl
   have use : Mem.stackUse ((((m.push x1).push x2).push x3).set! (m.size + 2) y) =
       Mem.stackUse (((m.push x1).push x2).push x3) := by
     refine Mem.stackUse_congr fun b => ?_

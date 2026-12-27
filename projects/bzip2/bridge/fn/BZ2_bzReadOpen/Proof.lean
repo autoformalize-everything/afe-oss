@@ -462,9 +462,11 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
         handle := fun h e => by
           cases e
           rw [tn]
-          refine ⟨m1.size, le1, first _ _ hrun le1, rfl, built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened
-            fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩, m4.size, by omega, ?_, ?_,
-            fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩, fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
+          have own5 : ∀ k, ¬ L.Own m5 m1.size k ∧ ¬ L.Own m5 m4.size k := fun k =>
+            ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩
+          refine ⟨m1.size, le1, first _ _ hrun le1, rfl, built.rep (by omega) hn5 ext.1 ext.2
+            (holds _ _ _ hh) opened own5, m4.size, by omega, ?_, ?_, own5,
+            fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
               ext.1 ext.2 hf opened own6⟩
           · obtain ⟨o, ho, hl, -⟩ := built.object
             exact ⟨o, ho, hl⟩

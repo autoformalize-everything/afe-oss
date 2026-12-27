@@ -8,8 +8,8 @@ import fn.BZ2_bzDecompressInit.Lifted
 /-!
 # `bzopen_or_bzdopen`: the precondition can be met, a run for each return, and the stack
 
-The C library is the one of `Bzip2/Bridge/Stdio/Model.lean`, with `Libc`'s `malloc` and `free`, which
-fail for chosen sizes (`fn/BZ2_bzWriteOpen/Example.lean`). The caller has two objects after the
+The C library is the one of `Bzip2/Bridge/Stdio/Model.lean`, with `Libc`'s `malloc` and `free`; for
+chosen sizes `malloc` fails (`fn/BZ2_bzWriteOpen/Example.lean`). The caller has two objects after the
 library's: the mode string and the path.
 
 * `pre_model`: `Pre` holds there for every host whose files are not closed, every mode string and
@@ -45,7 +45,8 @@ theorem contracts (stack : Nat) (bad : List Nat) : Contract (libc stack bad) Mod
 /-! ## The caller's memory -/
 
 /-- The object that holds the C string `s`. -/
-def strObj (s : List (BitVec 8)) : Obj := { bytes := ((s ++ [0]).map Byte.val).toArray, kind := .heap }
+def strObj (s : List (BitVec 8)) : Obj :=
+  { bytes := ((s ++ [0]).map Byte.val).toArray, kind := .heap }
 
 /-- The C library's memory for the host `H`, then the mode string and the path. -/
 def mem (H : Host) (mode path : Option (List (BitVec 8))) : Mem :=
@@ -148,7 +149,8 @@ theorem pre_model (stack : Nat) (bad : List Nat) (H : Host) (hi : H.stdin.closed
     ⟨Model.stream 0, Model.stream 1, by simp [Model.stream], ⟨⟨_, hat⟩, rfl⟩, ⟨⟨_, hat⟩, rfl⟩,
       ⟨_, 0, hat, rfl, rfl, fun _ => by simp⟩, ⟨_, 1, hat, rfl, rfl, fun _ => by simp⟩,
       ⟨_, hat, rfl, hn⟩⟩ hi ho
-  refine ⟨al, live, ⟨⟨_, hat⟩, ?_, fun _ _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_,
+  refine ⟨al, live, ⟨⟨_, hat⟩, ?_,
+    fun _ _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_,
     fun _ => ?_, fun _ => std, fun _ => stream, fun _ => opens, fun _ _ _ => pend⟩⟩
   · cases mode with
     | none => exact rfl
@@ -258,7 +260,7 @@ def host : Host := { opened := some {} }
 -- `stdin` and `stdout`, for a null and an empty path (`bzlib.c:1424-1425`).
 #guard run host (some (bytes "r")) none == some ⟨false, reads, [false, false]⟩
 #guard run host (some (bytes "w1")) (some []) == some ⟨false, writes 1, [false, false]⟩
--- `fopen` (`bzlib.c:1427`) and `fdopen` (`bzlib.c:1431`): a third stream.
+-- `fopen` (`bzlib.c:1428`) and `fdopen` (`bzlib.c:1434`): a third stream.
 #guard run host (some (bytes "rs")) (some (bytes "f")) == some ⟨false, reads, [false, false, false]⟩
 #guard run host (some (bytes "w1")) (some (bytes "f")) ==
   some ⟨false, writes 1, [false, false, false]⟩
@@ -273,8 +275,8 @@ def host : Host := { opened := some {} }
 #guard run host (some (bytes "w0")) none == some ⟨false, writes 1, [false, false]⟩
 #guard run host (some (0xE9 :: bytes "wb2+")) none == some ⟨false, writes 2, [false, false]⟩
 #guard run host (some (bytes "w1r")) none == some ⟨false, reads, [false, false]⟩
--- The inner open fails, on a file in error or for want of memory: null, nothing new is live, and the
--- file is closed (`bzlib.c:1449-1451`), but not `stdin` or `stdout`.
+-- The inner open fails, on a file in error or for want of memory: null, nothing new is live, and
+-- the file is closed (`bzlib.c:1449-1451`), but not `stdin` or `stdout`.
 #guard run { opened := some { error := true } } (some (bytes "r")) (some (bytes "f")) ==
   some ⟨true, [], [false, false, true]⟩
 #guard run host (some (bytes "r")) (some (bytes "f")) (bad := [64144]) ==

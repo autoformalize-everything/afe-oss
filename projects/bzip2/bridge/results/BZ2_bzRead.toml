@@ -5,4 +5,12 @@ oracle = ""
 preconditions = []
 uses = []
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1164-1220: 56 blocks, bridge/fn/BZ2_bzRead/Lifted.lean."
+notes = '''
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1164-1220: 56 blocks,
+bridge/fn/BZ2_bzRead/Lifted.lean. Proof.lean establishes the public null-handle,
+null-bzerror path for the lifted function and its entry point: both return zero and
+leave memory unchanged, for any buffer, length, environment and memory with 16 bytes
+of stack room (bzlib.c:1175-1176). The full L1 proof still needs the read loop,
+stdio calls, and the decompressor call. No whole-function safety or refinement is
+claimed by this record.
+'''

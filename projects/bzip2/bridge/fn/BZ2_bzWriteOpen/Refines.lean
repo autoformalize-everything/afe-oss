@@ -3,7 +3,7 @@ import fn.BZ2_bzWriteOpen.Run
 /-!
 # `BZ2_bzWriteOpen` refines `Stdio.writeOpen`
 
-`returns` puts the blocks of `Run.lean` together, one theorem for each way out (`param_error`,
+`returns` puts the blocks of `Run.lean` together, with one theorem for each way out (`param_error`,
 `io_error`, `no_handle`, `init_error`, `success`). `BZ2_bzWriteOpen_refines` is the result for the
 lifted function, and `entry_spec` gives `Spec`.
 -/

@@ -1,7 +1,7 @@
 import fn.BZ2_bzWriteOpen.Success
 
 /-!
-# The contract of `BZ2_bzWriteOpen` (`bzlib.c:915-959`)
+# The contract of `BZ2_bzWriteOpen` (`bzlib.c:916-959`)
 
 `Pre`: what a call assumes of memory. `Post`: what it leaves, for the `Reply` of the Oracle's
 `Stdio.writeOpen`. `Spec`: what a caller may assume of `E.call "BZ2_bzWriteOpen"`.

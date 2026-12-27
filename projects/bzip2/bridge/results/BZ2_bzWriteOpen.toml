@@ -1,8 +1,15 @@
 function = "BZ2_bzWriteOpen"
 level = "L0"
-theorems = []
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.null_file_null_error",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteOpen.BZ2_bzWriteOpen_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "The proved null-file path has a null bzerror pointer, a null FILE pointer, fully defined integer arguments, and StackRoom E m 0. It returns without calling stdio or an allocator.",
+  "The stack theorem applies to arbitrary arguments and fuel when ferror, malloc, BZ2_bzCompressInit and free meet Env.CallsFit at zero bytes.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:916-959: 31 blocks, bridge/fn/BZ2_bzWriteOpen/Lifted.lean."
+blocked = "L1 still needs a termination and no-UB proof for all returns: parameter errors with bzerror non-null, ferror, malloc failure, compressor initialization failure and success (bzlib.c:926-958)."
+notes = "The proved null-file path is at bzlib.c:926-932. The stack theorem covers every block and all four call targets; Example.lean exhibits the null-file return with zero stack bytes."

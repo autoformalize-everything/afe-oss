@@ -1,4 +1,4 @@
-import fn.BZ2_compressBlock.Scratch
+import fn.BZ2_compressBlock.Grown
 
 /-! # The call of `BZ2_blockSort` (`compress.c:616`)
 
@@ -16,11 +16,6 @@ open Bzip2.Oracle.Stream.Compress (State)
 open Bzip2.Oracle.Compress
 open mainSort (Words Cell Outside)
 open private gaps from Bzip2.Oracle.Compress.MainSort
-
-/-- The objects of `m` are those of `m'`, with the same sizes, kinds, flags and addresses. -/
-def Reshaped (m m' : Mem) : Prop :=
-  m'.size = m.size ∧ ∀ (b : Nat) (o : Obj), m[b]? = some o →
-    ∃ a : Array Byte, m'[b]? = some { o with bytes := a } ∧ a.size = o.bytes.size
 
 /-- What a closing needs besides `Rep` and `Inv`. -/
 structure Caller (E : Env) (L : Layout) (m : Mem) : Prop where
@@ -40,11 +35,11 @@ structure Caller (E : Env) (L : Layout) (m : Mem) : Prop where
     obg.live = true ∧ 56 ≤ obg.bytes.size ∧
     (∀ k < 14, readBytes obg.bytes (4 * k) 4 = encode 32 (BitVec.ofNat 32 gaps[k]!)) ∧
     L.state.block ≠ kg ∧ L.arr1.block ≠ kg ∧ L.arr2.block ≠ kg ∧ L.ftab.block ≠ kg
-  /-- In the memory `BZ2_blockSort` leaves, whatever the bytes of its objects, the placement puts
-  the 256-byte array `yy` of `generateMTFValues` (`compress.c:122`) inside the 64-bit address
-  space. -/
+  /-- In the memory that a call of `BZ2_blockSort` leaves, whatever the bytes of its objects, the
+  placement puts the 256-byte array `yy` of `generateMTFValues` (`compress.c:122`) inside the 64-bit
+  address space. Only calls that `BZ2_blockSort.Spec` speaks of count (`SortCall`). -/
   place : ∀ m1 m2 m3 : Mem, Reshaped m m1 →
-    (E.call "BZ2_blockSort" [.ptr L.state.ptr]).run m1 = .ok (.void, m2) → Reshaped m2 m3 →
+    SortCall E (E.call "BZ2_blockSort") L.state.block m1 m2 → Reshaped m2 m3 →
     E.stackPlace m3 256 + 256 < 2 ^ 64
 
 /-- What the sort and the CRC update leave for the block's writers: the final CRC, the byte map,
@@ -121,7 +116,7 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
     (h : Inv s) (hi : s.outputting = false) (hn : 0 < s.rl.block.size) (hs : StackRoom E m1 5312)
     (g : Caller E L m) (hm : ∀ b, b ≠ L.state.block → m1[b]? = m[b]?)
     (hb : BZ2_blockSort.Spec E (E.call "BZ2_blockSort")) (v : Bits 8) :
-    ∃ m2, (E.call "BZ2_blockSort" [.ptr L.state.ptr]).run m1 = .ok (.void, m2) ∧
+    ∃ m2, SortCall E (E.call "BZ2_blockSort") L.state.block m1 m2 ∧
       Reach E 1 (.bb42 L.state.ptr v) m1 (.bb43 L.state.ptr v) m2 ∧
       (∃ os2 ob2, Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc)) m2 os2 ob2) ∧
       Sorted L s m2 ∧ Frame L m1 m2 ∧ Edited L s m1 m2 := by
@@ -182,7 +177,10 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
     sb_ne_pb := n1, sb_ne_bb := r.apart.arrays.symm, sb_ne_fb := n2, pb_ne_bb := n3
     pb_ne_fb := n5, bb_ne_fb := n4
     incs := ⟨kg, obg, i1, (hm _ i6.symm).trans i2, i3, i4, i5, i7, i8, i9⟩ }
-  obtain ⟨m2, post, hrun⟩ := hb m1 _ _ _ _ _ _ _ _ _ _ _ (by unfold StackRoom at *; omega) pre
+  have room : StackRoom E m1 4704 := by unfold StackRoom at *; omega
+  obtain ⟨m2, post, hrun⟩ := hb m1 _ _ _ _ _ _ _ _ _ _ _ room pre
+  have sc : SortCall E (E.call "BZ2_blockSort") L.state.block m1 m2 :=
+    ⟨room, ⟨_, _, _, _, _, _, _, _, _, _, pre, post⟩, hrun⟩
   have eptr : L.state.ptr = .mem L.state.block 0 := by
     simp [BZ2_bzCompressEnd.Address.ptr, z0]
   rw [← eptr] at hrun
@@ -194,7 +192,7 @@ theorem run_sort (r : Rep E.glob L (crcs s (Bzip2.Oracle.Crc.finalise s.rl.crc))
       readBytes S (L.state.offset + d) n = readBytes os.bytes (L.state.offset + d) n :=
     bsW.readBytes_congr _ _ _ _ (by omega) (by omega) fun i hi' => s3 _ (by omega)
   have lt {b : Nat} {o : Obj} (ho : m1[b]? = some o) := bsW.lt_size_of_get? ho
-  refine ⟨m2, hrun, Reach.step ?_, ⟨{ os with bytes := S }, { ob with bytes := K }, ?_⟩,
+  refine ⟨m2, sc, Reach.step ?_, ⟨{ os with bytes := S }, { ob with bytes := K }, ?_⟩,
     ⟨_, _, _, s1, k1, q1, ?_, ?_, ?_, s4, ?_, p, q3, q4, q5⟩, ?_, ?_⟩
   · show (bb42 E L.state.ptr v).run m1 = _
     simp only [bb42, run_bind, hrun, run_pure]

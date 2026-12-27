@@ -303,7 +303,7 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
       At E L s m2 (writePayload s w) (sendMTFValues.blockLast (sent L s [] 0 0)
         (Huffman.choose (blockSyms s).syms ((blockSyms s).nInUse + 2))) ∧
       (∀ b < m'.size, b ≠ L.state.block → b ≠ L.arr2.block → m2[b]? = m'[b]?) ∧
-      Mem.Same m' m2 ∧ Sent L s m' m2 := by
+      Mem.Same m' m2 ∧ Grown m' m2 ∧ Sent L s m' m2 := by
   have ap := a.apart
   obtain ⟨hroom, os, ob, Z, buff, live, r, -⟩ := a.coded hc
   obtain ⟨hy, hr⟩ := sent_pre a h hn hs hc hq hw r
@@ -430,7 +430,9 @@ theorem send_call {m' : Mem} (a : At E L s m w 24) (h : Inv s) (hn : 0 < s.rl.bl
     exact Nat.ne_of_gt h3
   refine ⟨m2, hrun, ⟨hroom.of_same same, _, _, Z', buff', live',
     r.moved hoth a1 a2 b1 b2 (fun i i1 i2 _ i4 => keep i i1 i2 (by omega)) ?_, ?_⟩, other,
-    same, sent'⟩
+    same, ⟨fun b o ho => by
+      obtain ⟨X, x1, x2, -⟩ := hu.old b o ho
+      exact ⟨X, x1, x2⟩, hu.new⟩, sent'⟩
   · exact {
       ptr := (bsW.readBytes_congr A os.bytes (L.state.offset + 80) 8 (by omega) (by omega)
         fun i hi => keep _ (by omega) (by omega) (by omega)).trans x.ptr
@@ -537,7 +539,7 @@ theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < 
     ∃ m', (bb64 E L.state.ptr v).run m = .ok (.jump (.bb69 L.state.ptr v), m') ∧
       At E L s m' (body s).1 (body s).2 ∧
       (∀ b < m.size, b ≠ L.state.block → b ≠ L.arr1.block → b ≠ L.arr2.block →
-        m'[b]? = m[b]?) ∧ Mem.Same m m' ∧ Scratch L s m m' := by
+        m'[b]? = m[b]?) ∧ Mem.Same m m' ∧ Grown m m' ∧ Scratch L s m m' := by
   have wf := a.wf
   have wi := intro_bitLen s wf
   have hp : view (writeIntro s (head s)) <+: view (closingWriter s false) := by
@@ -549,7 +551,7 @@ theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < 
   obtain ⟨m1, a1, s1, k1, hrun⟩ := run_intro a h hs hp hc hu hb v
   obtain ⟨m2, r2, c2⟩ := mtf_call a1 h hn s1 ha1 (hpl _ k1) hg
   have hh := head_bitLen h
-  obtain ⟨m3, r3, a3, o3, q3, d3⟩ := send_call a1 h hn s1 c2 hq (by have := wi.2; omega) hsend
+  obtain ⟨m3, r3, a3, o3, q3, g3, d3⟩ := send_call a1 h hn s1 c2 hq (by have := wi.2; omega) hsend
   have ap := a.apart
   have e1 := k1.size
   have e2 := c2.same.1
@@ -562,6 +564,7 @@ theorem run_payload {k : Nat} (a : At E L s m (head s) k) (h : Inv s) (hn : 0 < 
   have l2 := bsW.lt_size_of_get? rep1.block
   obtain ⟨-, x2, x3, x4, x5, -⟩ := ap.all
   refine ⟨m3, hrun _ _ r2 r3, ?_, hother, (k1.same.trans c2.same).trans q3,
+    ((Reshaped.grown ⟨k1.size, k1.old⟩).trans c2.grown).trans g3,
     scratch_payload ap a.size (fun o ho =>
         (hother _ (bsW.lt_size_of_get? ho) x2.symm x5.symm x4.symm).trans ho)
       (o3 _ (by omega) (ap.other L.arr1.block (by simp)).1 x3) (c2.other _ l2 ap.arrays x3.symm)

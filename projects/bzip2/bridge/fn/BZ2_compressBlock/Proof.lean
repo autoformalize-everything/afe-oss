@@ -22,6 +22,9 @@ open Bzip2.Proofs.Compress.Writer (view)
 theorem Kept.reshaped {L : Layout} {s : State} {m m' : Mem} (h : Kept L s m m') : Reshaped m m' :=
   ⟨h.size, h.old⟩
 
+theorem Wrote.reshaped {L : Layout} {s : State} {m m' : Mem} (h : Wrote L s m m') :
+    Reshaped m m' := ⟨h.size, h.old⟩
+
 /-- The specifications of the eight callees. -/
 structure Callees (E : Env) : Prop where
   sort : BZ2_blockSort.Spec E (E.call "BZ2_blockSort")
@@ -68,7 +71,7 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
     (hi : s.outputting = false) (hs : StackRoom E m 5312) (g : Caller E L m)
     (hn : 0 < s.rl.block.size) (v : Bits 8) :
     ∃ m', Reach E 8 (.bb4 L.state.ptr v) m (.bb69 L.state.ptr v) m' ∧
-      At E L s m' (body s).1 (body s).2 ∧ Frame L m m' ∧ Scratch L s m m' := by
+      At E L s m' (body s).1 (body s).2 ∧ Frame L m m' ∧ Scratch L s m m' ∧ Grown m m' := by
   have ap := r.apart.all
   obtain ⟨n1, n2, n3, n4, n5, -⟩ := ap
   have e1 := run_crcs r h hi hn g.quiet v
@@ -101,7 +104,7 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
     cases ho
     have := r2.sroom.fits
     omega)
-  obtain ⟨m4, e4, a4, o4, q4, d4⟩ := run_payload a3 h hn t3 g.arr1_0 g.quiet
+  obtain ⟨m4, e4, a4, o4, q4, g4, d4⟩ := run_payload a3 h hn t3 g.arr1_0 g.quiet
     (fun m' k => g.place m1 m2 m' old1 c2 (k3.trans k.kept).reshaped)
     c.putUChar c.putUInt32 c.bits c.mtf c.send v
   have e34 : Reach E 1 (.bb60 L.state.ptr v) m3 (.bb64 L.state.ptr v) m3 := by
@@ -110,7 +113,8 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
       rw [payload_split r3 h v fuel, ite_neg (show ¬ s.rl.block.size = 0 by omega)]⟩
   have z2 := f2.same.1
   have z3 := k3.size
-  refine ⟨m4, (((e1.trans e2).trans e3).trans e34).trans (Reach.step e4), a4, ?_, ?_⟩
+  refine ⟨m4, (((e1.trans e2).trans e3).trans e34).trans (Reach.step e4), a4, ?_, ?_,
+    ((old1.grown.trans c2.grown).trans k3.reshaped.grown).trans g4⟩
   · exact {
     other := fun b hb h1 h2 h3 h4 => by
       rw [o4 b (by omega) h1 h2 h3, k3.other b h1 h3, f2.other b (by omega) h1 h2 h3 h4, o1 b h1]
@@ -140,7 +144,8 @@ theorem run_full (c : Callees E) (r : Rep E.glob L s m os ob) (h : Inv s)
 
 /-- **`BZ2_compressBlock` refines `closeBlock`** (L2). It returns, and leaves the Oracle's `zbits`,
 combined CRC and bit buffer (`Leaves`). `Frame` says which of the caller's objects are as they
-were, and `Changed` which bytes of the others are, and what the call leaves in the rest. -/
+were, and `Changed` which bytes of the others are, and what the call leaves in the rest. The
+objects it adds are dead (`Grown`). -/
 theorem BZ2_compressBlock_refines (E : Env)
     (hsort : BZ2_blockSort.Spec E (E.call "BZ2_blockSort"))
     (hinit : BZ2_bsInitWrite.Spec E (E.call "BZ2_bsInitWrite"))
@@ -157,25 +162,28 @@ theorem BZ2_compressBlock_refines (E : Env)
         s.combinedCRC s.bits s.rl (v != 0)) m' os' ob') ∧ Frame L m m' ∧
       Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
         (v != 0)).zbits.size m m' ∧
+      Grown m m' ∧
       ∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m = .ok ((), m') := by
   have c : Callees E := ⟨hsort, hinit, hputc, hputu, hbsw, hmtf, hsend, hfin⟩
   have key : ∃ m1, (∃ k ≤ 9, ∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m =
         (Step.run (step E) fuel (.bb69 L.state.ptr (Bits.ofBitVec v))).run m1) ∧
       At E L s m1 (body s).1 (body s).2 ∧ Frame L m m1 ∧
-      (0 < s.rl.block.size → Scratch L s m m1) ∧ (s.rl.block.size = 0 → Kept L s m m1) := by
+      (0 < s.rl.block.size → Scratch L s m m1) ∧ (s.rl.block.size = 0 → Kept L s m m1) ∧
+      Grown m m1 := by
     by_cases hn : s.rl.block.size = 0
     · obtain ⟨m1, ⟨k, hk, e⟩, a, kp⟩ := run_empty c r h hi hs hn (Bits.ofBitVec v)
       refine ⟨m1, ⟨k + 1, by omega, fun fuel => ?_⟩, a, ?_,
-        fun hn' => absurd hn' (by omega), fun _ => kp⟩
+        fun hn' => absurd hn' (by omega), fun _ => kp, kp.reshaped.grown⟩
       · rw [← Nat.add_assoc, entry_split r h, ite_pos hn, e]
       · obtain ⟨-, n2, -, n4, -⟩ := r.apart.all
         exact ⟨fun b _ h1 _ h3 _ => kp.other b h1 h3, kp.same, fun o ho => by
           rw [kp.other _ n2.symm n4.symm] at ho
           exact g.clean o ho⟩
-    · obtain ⟨m1, ⟨k, hk, e⟩, a, f, d⟩ := run_full c r h hi hs g (by omega) (Bits.ofBitVec v)
-      refine ⟨m1, ⟨k + 1, by omega, fun fuel => ?_⟩, a, f, fun _ => d, fun hn' => absurd hn' hn⟩
+    · obtain ⟨m1, ⟨k, hk, e⟩, a, f, d, gr⟩ := run_full c r h hi hs g (by omega) (Bits.ofBitVec v)
+      refine ⟨m1, ⟨k + 1, by omega, fun fuel => ?_⟩, a, f, fun _ => d,
+        fun hn' => absurd hn' hn, gr⟩
       rw [← Nat.add_assoc, entry_split r h, ite_neg hn, e]
-  obtain ⟨m1, ⟨k, hk, e⟩, a, f, d, kp⟩ := key
+  obtain ⟨m1, ⟨k, hk, e⟩, a, f, d, kp, gr⟩ := key
   obtain ⟨m2, w, cl, e2⟩ := run_end g.quiet h c.putUChar c.putUInt32 c.finish a v
   obtain ⟨-, n2, -, n4, -⟩ := r.apart.all
   have ch : Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
@@ -187,7 +195,7 @@ theorem BZ2_compressBlock_refines (E : Env)
       exact ((kp hn).trans w.kept).untouched r.state r.block (r.input hi).numZ l2.state
         ⟨(h.output_room (v != 0)).2, l2.numZ⟩
   refine ⟨4 + k, by omega, m2, cl, ⟨fun b hb h1 h2 h3 h4 => ?_, f.same.trans w.same,
-    fun o ho => ?_⟩, ch, fun fuel => ?_⟩
+    fun o ho => ?_⟩, ch, gr.trans w.reshaped.grown, fun fuel => ?_⟩
   · rw [w.other b h1 h3, f.other b hb h1 h2 h3 h4]
   · rw [w.other _ n2.symm n4.symm] at ho
     exact f.clean o ho
@@ -207,7 +215,7 @@ theorem BZ2_compressBlock_safe (E : Env)
     (hs : StackRoom E m 5312) (g : Caller E L m) (v : BitVec 8) :
     ∃ k, ∀ fuel, ∃ m', (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m =
       .ok ((), m') := by
-  obtain ⟨k, -, m', -, -, -, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw
+  obtain ⟨k, -, m', -, -, -, -, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw
     hmtf hsend hfin L s m os ob r h hi hs g v
   exact ⟨k, fun fuel => ⟨m', e fuel⟩⟩
 

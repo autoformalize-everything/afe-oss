@@ -1,8 +1,25 @@
 function = "BZ2_bzerror"
-level = "L0"
-theorems = []
+level = "L1"
+stack = 0
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzerror.bzerror_returns",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.bzerror_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_stack",
+]
 oracle = ""
-preconditions = []
+preconditions = [
+  "Every recorded theorem takes StackRoom E m 0. The lifted function allocates no stack object and calls no function.",
+  "For bzerror_returns and bzerror_safe, b is .mem hb ho. Its object is live, has bytes through ho+5099, is aligned for the 8-byte load at ho+5096, and those four bytes decode to BitVec.ofInt 32 c.value for a library Code c. These are the lastErr bytes at bzlib.c:1564.",
+  "errnum is .mem eb eo. Its object is live and writable, has four bytes from eo and is 4-byte aligned. It may share an object with b or the table; the table condition refers to memory after this store, as C reads it after writing *errnum (bzlib.c:1567-1568).",
+  "E.glob gives bzlib.c:bzerrorstrings a table pointer .mem tableBlock tableOffset. In memory after the errnum store, that object is live, contains 128 bytes starting there, is 8-byte aligned and its selected pointer slot decodes to p.",
+  "entry_spec additionally assumes the call has two pointer arguments meeting Inputs and fuel at least 1.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1562-1569: 1 blocks, bridge/fn/BZ2_bzerror/Lifted.lean."
+terminates = true
+blocked = "L2 remains: relate the decoded pointer in the mutable global bzerrorstrings table to the Oracle's errorStrings entry and the pointed-to NUL-terminated bytes, and derive the lastErr and table premises from ReadRep or WriteRep. The current exact-run theorem does not apply Bzip2.Oracle.Stdio.bzerror."
+notes = '''
+The lifted block corresponds to bzlib.c:1562-1569. bzerror_returns proves an exact pointer result and exact final memory after one block for every represented library Code (subject to the explicit memory access conditions). bzerror_safe derives L1 termination and freedom from UB. entry_spec exports the same exact run as a call contract. BZ2_bzerror_stack proves zero stack use on every input, including UB inputs. Example.lean executes the zero-stack case with lastErr = 0, *errnum = 0 and the "OK" pointer.
+
+This task's target Oracle is Bzip2.Oracle.Stdio.bzerror (trial/oracle-map.tsv:65); oracle is empty in this L1 record because no theorem applies the Oracle function. The current Inputs record does not yet prove that an arbitrary ReadRep or WriteRep meets the table fields. subscript_bounds and selected_mul_safe prove the finite Code arithmetic facts without input assumptions. A follow-up should instantiate Inputs from the handle representations and the library globals. The table mapping and string bytes lemmas could later move into the shared library; keep them in this function directory until then.
+'''

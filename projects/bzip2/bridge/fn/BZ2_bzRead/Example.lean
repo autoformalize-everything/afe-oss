@@ -15,10 +15,12 @@ import fn.myfeof.Lifted
 
 * `pre_first`: what `BZ2_bzReadOpen` leaves (`Post`, `fn/BZ2_bzReadOpen/Contract.lean`) is what
   the first `BZ2_bzRead` asks for. What is still assumed there is the caller's own part: the
-  buffer, the tables, `Mallocs`, where the `bzFile` is, the size of the file, and a verbosity below 2.
+  buffer, the tables, `Mallocs`, where the `bzFile` is, the size of the file, and a verbosity
+  below 2.
 * The `#guard`s run the lifted code on `stdin`, with the C library of
   `Bzip2/Bridge/Stdio/Model.lean` and the lifted code of every callee: `BZ2_bzReadOpen`, and then
-  one call or two of `BZ2_bzRead`. Each run is compared with the Oracle's `readOpen` and `read`.
+  one call or two of `BZ2_bzRead`. The first call is compared with the Oracle's `readOpen` and
+  `read` (`agrees`), but for the run in which `malloc` fails.
 * `BZ2_bzRead_stack` has the bound 16. The runs have exactly that room (`roomFor`), and with 16
   bytes less the call stops with `Stop.stack`, in `BZ2_decompress`.
 -/

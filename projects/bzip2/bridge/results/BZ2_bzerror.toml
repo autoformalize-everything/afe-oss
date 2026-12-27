@@ -1,25 +1,53 @@
 function = "BZ2_bzerror"
-level = "L1"
+level = "L2"
 stack = 0
+terminates = true
 theorems = [
-  "Bzip2.Bridge.Fn.BZ2_bzerror.bzerror_returns",
-  "Bzip2.Bridge.Fn.BZ2_bzerror.bzerror_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_reading",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_writing",
+  "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_safe",
   "Bzip2.Bridge.Fn.BZ2_bzerror.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzerror.BZ2_bzerror_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Stdio.bzerror"
 preconditions = [
-  "Every recorded theorem takes StackRoom E m 0. The lifted function allocates no stack object and calls no function.",
-  "For bzerror_returns and bzerror_safe, b is .mem hb ho. Its object is live, has bytes through ho+5099, is aligned for the 8-byte load at ho+5096, and those four bytes decode to BitVec.ofInt 32 c.value for a library Code c. These are the lastErr bytes at bzlib.c:1564.",
-  "errnum is .mem eb eo. Its object is live and writable, has four bytes from eo and is 4-byte aligned. It may share an object with b or the table; the table condition refers to memory after this store, as C reads it after writing *errnum (bzlib.c:1567-1568).",
-  "E.glob gives bzlib.c:bzerrorstrings a table pointer .mem tableBlock tableOffset. In memory after the errnum store, that object is live, contains 128 bytes starting there, is 8-byte aligned and its selected pointer slot decodes to p.",
-  "entry_spec additionally assumes the call has two pointer arguments meeting Inputs and fuel at least 1.",
+  "All theorems: StackRoom E m 0, that is, the live stack objects of m already fit in E.stack. The function has no alloca and makes no call, so it needs no room of its own.",
+  "The next four items are the fields of Pre (Contract.lean), which BZ2_bzerror_refines, BZ2_bzerror_safe and entry_spec take.",
+  "b is an open handle, and memory holds the Oracle's handle h there, in one of three states (Open.Rep): a read handle (ReadAt, which is ReadRep of fn/BZ2_bzReadOpen with its parts named), a read handle whose decompressor ended with an error (CloseRep with its parts named), or a write handle (WriteRep of fn/BZ2_bzWriteOpen). That lastErr is one of the library's codes comes from these. A null b is undefined in C (bzlib.c:1564).",
+  "errnum points to a live, writable, 4-byte aligned int. It may be undefined. A null errnum is undefined in C (bzlib.c:1567).",
+  "The table is in place (NameTable): bzerrorstrings is a live, 8-byte aligned array of 16 pointers, to live read-only C strings that read as the Oracle's errorStrings, in order. NameTable.of_globals proves this from the initializers in Lifted/Globals.lean, for globals that are each at the base of their own object. Post gives it again after the call.",
+  "errnum is not in the object of bzerrorstrings. The array is static in bzlib.c (bzlib.c:1542), so no caller has its address.",
+  "BZ2_bzerror_refines, BZ2_bzerror_reading, BZ2_bzerror_writing and entry_spec: what the C library's state says depends only on its own bytes (Framed: the clauses holds_ready and frame of Stdio.Contract, Bzip2/Bridge/Stdio.lean). It is used only for the handle after the store to *errnum: that the stream still holds its file and that the C library has no byte of the handle. BZ2_bzerror_safe does not assume it.",
+  "Post says that b still represents the handle after the call on one condition, Apart: *errnum shares no byte with the handle's objects or the C library's (for a write handle, nor with the CRC table's object). The pointer, *errnum and the final memory are given without that condition.",
+  "BZ2_bzerror_reading and BZ2_bzerror_writing take ReadRep and WriteRep as they are, NameTable, and for errnum Local: a live, writable, aligned int that is in no heap object, not in the object of bzerrorstrings or BZ2_crc32Table, and has no byte of the C library's. The address of a local variable is one. Apart follows from it (Open.apart_of_local).",
+  "entry_spec: the call passes the two pointers, and fuel is at least 1. The other theorems about lifted give the function its one block of fuel.",
 ]
 uses = []
-terminates = true
-blocked = "L2 remains: relate the decoded pointer in the mutable global bzerrorstrings table to the Oracle's errorStrings entry and the pointed-to NUL-terminated bytes, and derive the lastErr and table premises from ReadRep or WriteRep. The current exact-run theorem does not apply Bzip2.Oracle.Stdio.bzerror."
+blocked = """
+L3 is about using the proved specs of library callees, and BZ2_bzerror calls nothing
+(trial/targets.tsv:65), so there is nothing for it to show and it is not claimed. L4 needs a theorem
+in proofs/ that relates the Oracle's bzerror to a Bzip2.Spec constant. There is none: no file under
+proofs/ or spec/ mentions bzerror, and the theorems of proofs/Bzip2/Proofs/Stdio.lean are about
+whole sequences of calls. The task does not expect L4."""
 notes = '''
-The lifted block corresponds to bzlib.c:1562-1569. bzerror_returns proves an exact pointer result and exact final memory after one block for every represented library Code (subject to the explicit memory access conditions). bzerror_safe derives L1 termination and freedom from UB. entry_spec exports the same exact run as a call contract. BZ2_bzerror_stack proves zero stack use on every input, including UB inputs. Example.lean executes the zero-stack case with lastErr = 0, *errnum = 0 and the "OK" pointer.
+BZ2_bzerror (bzlib.c:1562-1569) is one block: it loads lastErr, stores it to *errnum with a positive code replaced by 0, and returns entry -err of bzerrorstrings.
 
-This task's target Oracle is Bzip2.Oracle.Stdio.bzerror (trial/oracle-map.tsv:65); oracle is empty in this L1 record because no theorem applies the Oracle function. The current Inputs record does not yet prove that an arbitrary ReadRep or WriteRep meets the table fields. subscript_bounds and selected_mul_safe prove the finite Code arithmetic facts without input assumptions. A follow-up should instantiate Inputs from the handle representations and the library globals. The table mapping and string bytes lemmas could later move into the shared library; keep them in this function directory until then.
+BZ2_bzerror_refines says, of the Oracle's reply bzerror h alloc:
+- *errnum is the reply's code, and the memory after the call is the memory before it with those four bytes stored, exactly.
+- The pointer returned is to a live, read-only, NUL-terminated string in that memory, whose characters are the reply's string (NameAt).
+- The reply's handle and file are represented at b as before the call, if *errnum is apart from them. The reply's allocations are those before the call, and no object is made.
+
+The subscript is in the table because lastErr is a Code (Open.lastErr), so -err is between 0 and 7 (subscript_eq). The multiplication by -1 does not overflow (selected_mul_safe).
+
+The state after a decoding error (CloseRep) is covered as well as ReadRep and WriteRep, since that is when a caller asks for the error's name.
+
+Example.lean: after_open shows that a call of BZ2_bzReadOpen on stdin, in the model of the C library that meets the stdio contract, leaves a memory in which Pre and the premises of BZ2_bzerror_reading hold, assuming the Spec of BZ2_bzDecompressInit; opens shows that the Oracle does answer a handle there. A #guard runs the lifted function with a stack of 0 bytes on a handle opened by the lifted BZ2_bzReadOpen, for each of the 12 codes in lastErr, and compares *errnum and the string with the Oracle's.
+
+Modules: Run (the block), Contract (Open, NameTable, Pre, Post), Memory (lastErr from the representations, what the store keeps, the table from the initializers), Proof, Spec, Stack, Example.
+
+No function of the library calls BZ2_bzerror, so entry_spec has no user in the library.
 '''
+followups = [
+  "Shared library: putBytes_eq_set, slot (an entry of an array of pointers) and the reading of a string literal's global as a C string (Memory.lean, literal) are not about this function and belong in bridge/Bzip2/Bridge/Proofs/. text repeats the definition in fn/bzopen_or_bzdopen/Contract.lean.",
+]

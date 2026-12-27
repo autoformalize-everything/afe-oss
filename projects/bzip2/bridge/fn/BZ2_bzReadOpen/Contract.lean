@@ -128,7 +128,7 @@ structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
   /-- `unused` is null, or a pointer that may be used (`bzlib.c:1106-1107` compare it). -/
   null_unused : a.bytes = none → a.unused = .null
   unused : ∀ u, a.bytes = some u → Usable m a.unused ∧ a.unused ≠ .null
-  /-- If the call reads bytes there (`bzlib.c:1126-1130`), they are defined bytes of the caller's
+  /-- If the call reads bytes there (`bzlib.c:1127-1131`), they are defined bytes of the caller's
   and not `*bzerror`. With `nUnused` 0 nothing is asked of them. -/
   copied : ∀ u, a.bytes = some u → 0 < a.nUnused.toInt → a.nUnused.toInt ≤ 5000 →
     a.unused = .mem a.ub (a.uo : Int) ∧ a.nUnused.toNat ≤ u.size ∧

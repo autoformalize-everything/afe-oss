@@ -2,10 +2,10 @@ import fn.BZ2_bzReadOpen.Copy
 import fn.BZ2_bzBuffToBuffDecompress.InitialHandle
 
 /-!
-# `BZ2_bzReadOpen`: the call of `BZ2_bzDecompressInit`, and what follows (`bzlib.c:1132-1141`)
+# `BZ2_bzReadOpen`: the call of `BZ2_bzDecompressInit`, and what follows (`bzlib.c:1133-1141`)
 
 The initializer is used through its `Spec` alone. Its precondition is met by the new `bzFile`
-(`Opened.streamPre`: the three null pointers of `bzlib.c:1122-1124`) and by `malloc`
+(`Opened.streamPre`: the three null pointers of `bzlib.c:1123-1125`) and by `malloc`
 (`init_alloc`, from `Attempt`).
 
 * `goes_init_fails`: the allocation of the `DState` fails. `*bzerror` is `BZ_MEM_ERROR`, the
@@ -35,7 +35,8 @@ theorem Opened.streamPre {hb k : Nat} {f : Ptr} {u : ByteArray} {m : Mem}
     (h : Opened hb f k u m) : StreamPre m (strm hb) callbacks := by
   obtain ⟨o, ho, hl, hw, _, hs⟩ := h.object
   exact
-    { region := ⟨show 5016 % 8 = 0 by decide, o, ho, hl, hw, by rw [hs]; exact Nat.le_of_ble_eq_true rfl⟩
+    { region := ⟨show 5016 % 8 = 0 by decide, o, ho, hl, hw, by
+        rw [hs]; exact Nat.le_of_ble_eq_true rfl⟩
       alloc := readPtr_of_at h.bzalloc
       free := readPtr_of_at h.bzfree
       context := readPtr_of_at h.opaque_

@@ -52,7 +52,7 @@ def Mine (hb : Nat) (Y : Layout) (p : PState) : Nat → Nat → Prop := fun b k 
 
 /-- Where the parts of a read handle are, and its allocator: the stream is `bzf->strm`, the
 `DState` is the base of an object, and `bzalloc`, `bzfree` and `opaque` were null when
-`BZ2_bzDecompressInit` was called (`bzlib.c:1122-1124`), so the blocks are `malloc`'s
+`BZ2_bzDecompressInit` was called (`bzlib.c:1123-1125`), so the blocks are `malloc`'s
 (`bzlib.c:505-506`). -/
 structure Place (hb : Nat) (Y : Layout) : Prop where
   sb : Y.sb = hb
@@ -142,7 +142,7 @@ theorem ReadRep.close {L : Lib} {hb : Nat} {f : Ptr} {v : BitVec 32} {h : Oracle
   ⟨Y, s, a.strm, a.close⟩
 
 /-- A `CloseAt` handle's block arrays can be given to `free` (`BZ2_bzDecompressEnd`,
-`bzlib.c:870-874`). -/
+`bzlib.c:870-872`). -/
 theorem CloseAt.arrays {L : Lib} {hb : Nat} {f : Ptr} {Y : Layout} {p : PState} {F : File}
     {c : Code} {m : Mem} (h : CloseAt L hb f Y p F c m) : BZ2_bzDecompress.HeapArrays Y p m :=
   h.stream.heapArrays h.distinct h.place.base

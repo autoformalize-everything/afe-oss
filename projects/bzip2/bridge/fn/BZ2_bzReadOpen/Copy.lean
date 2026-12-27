@@ -1,9 +1,9 @@
 import fn.BZ2_bzReadOpen.Blocks
 
 /-!
-# `BZ2_bzReadOpen`: the new `bzFile`, and the copy of `unused` (`bzlib.c:1117-1130`)
+# `BZ2_bzReadOpen`: the new `bzFile`, and the copy of `unused` (`bzlib.c:1117-1131`)
 
-`Opened hb f k u m`: object `hb` is the new `bzFile` with the fields of `bzlib.c:1117-1124` stored
+`Opened hb f k u m`: object `hb` is the new `bzFile` with the fields of `bzlib.c:1117-1125` stored
 and the first `k` bytes of `u` in `buf`. `goes_fields` stores the fields and `goes_copy` is the
 loop.
 -/
@@ -48,7 +48,7 @@ structure Opened (hb : Nat) (f : Ptr) (k : Nat) (u : ByteArray) (m : Mem) : Prop
   lastErr : At m hb 5096 (encode 32 (0 : BitVec 32))
   bytes : ∀ j < k, At m hb (8 + j) [.val (u.get! j).toBitVec]
 
-/-- The stores of `bzlib.c:1117-1124` into the `bzFile`, in order. -/
+/-- The stores of `bzlib.c:1117-1125` into the `bzFile`, in order. -/
 def fieldWrites (hb : Nat) (f : Ptr) : List (Nat × Nat × List Byte) :=
   [(hb, 5096, encode 32 (0 : BitVec 32)), (hb, 5100, encode 8 (0 : BitVec 8)),
     (hb, 0, encodePtr f), (hb, 5008, encode 32 (0 : BitVec 32)),
@@ -102,7 +102,7 @@ theorem run_field2 {m : Mem} {hb : Nat} (h : Reg m hb 0 5104) (d d' : Nat) (hd :
   have := run_gep1 h (z := (d : Int)) (d' : Int) (by omega) (by omega) (by omega) (by omega)
   rwa [← Int.natCast_add] at this
 
-/-- **The fields of the new `bzFile`** (`bzlib.c:1117-1124`), after `BZ_SETERR(BZ_OK)`. -/
+/-- **The fields of the new `bzFile`** (`bzlib.c:1117-1125`), after `BZ_SETERR(BZ_OK)`. -/
 theorem goes_fields {E : Env} {e : Option (Nat × Nat)} {n hb : Nat} {m : Mem} (h : ErrOk e n m)
     (ho : FileObject hb m) (file : Ptr) (v s : Bits 32) (u : Ptr) (nu : Bits 32) :
     Goes E 5 (.bb64 (errPtr e) file v s u nu (.mem hb 0)) m
@@ -256,7 +256,7 @@ theorem run_next {m : Mem} {ub o : Nat} {c : Byte} (live : ∃ x, m[ub]? = some 
     omega), List.sum_cons, List.sum_nil, Int.add_zero, Int.natCast_add]
   rfl
 
-/-- One byte (`bzlib.c:1127-1129`). -/
+/-- One byte (`bzlib.c:1128-1130`). -/
 theorem goes_byte {E : Env} {m : Mem} {hb ub uo k j : Nat} {f : Ptr} {u : ByteArray}
     (arg : Ptr) (v s : Bits 32) (ne : ub ≠ hb) (h : Opened hb f k u m)
     (hk : k + (j + 1) ≤ 5000)
@@ -355,7 +355,7 @@ theorem goes_byte {E : Env} {m : Mem} {hb ub uo k j : Nat} {f : Ptr} {u : ByteAr
               simp only [List.length_singleton]
               omega) }
 
-/-- **The loop** (`bzlib.c:1126-1130`): `j` bytes are left, from byte `k`. -/
+/-- **The loop** (`bzlib.c:1127-1131`): `j` bytes are left, from byte `k`. -/
 theorem goes_copy {E : Env} {hb ub uo : Nat} {f : Ptr} {u : ByteArray} (arg : Ptr) (v s : Bits 32)
     (ne : ub ≠ hb) : ∀ (j k : Nat) (m : Mem), k + j ≤ 5000 → Opened hb f k u m →
     (∃ x, m[ub]? = some x ∧ x.live = true) →

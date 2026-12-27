@@ -1,14 +1,49 @@
 function = "BZ2_bzReadOpen"
-level = "L0"
-theorems = ["Bzip2.Bridge.Fn.BZ2_bzReadOpen.BZ2_bzReadOpen_stack"]
-oracle = ""
-preconditions = [
-  "The stack theorem assumes StackRoom E m 0 and Env.CallsFit with zero-byte bounds for ferror, malloc, BZ2_bzDecompressInit and free; it covers arbitrary arguments and fuel.",
-]
-uses = []
+level = "L3"
 stack = 0
-blocked = "L1 still needs a terminating, no-UB proof for all ordinary calls, including argument errors, ferror, malloc failure, the 0-to-5000-byte copy, initializer success and failure, and free. The stack theorem alone does not establish L1."
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks. Stack.lean proves the zero-byte stack bound for every input. Example.lean checks a null-file parameter error at exactly zero stack bytes. The function has no alloca, and its four calls occur at bzlib.c:1110, bzlib.c:1113, bzlib.c:1133 and bzlib.c:1135."
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzReadOpen.BZ2_bzReadOpen_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzReadOpen.BZ2_bzReadOpen_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzReadOpen.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzReadOpen.BZ2_bzReadOpen_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.readOpen"
+preconditions = [
+  "The C library behind E meets the contract for stdio (Stdio.Contract E L, Bzip2/Bridge/Stdio.lean), for any L. entry_spec and Spec need only four of its clauses (Callees, Contract.lean): the one for ferror, that an open stream is a usable pointer that is not null, that the footprint is in objects that exist, and that it does not notice changes elsewhere. The contract can be met: Stdio.Meets.contract.",
+  "BZ2_bzDecompressInit meets its own Spec: Fn.BZ2_bzDecompressInit.Spec E (E.call \"BZ2_bzDecompressInit\") (bzlib.c:1133). Nothing else is assumed of it.",
+  "StackRoom E m 0. BZ2_bzReadOpen_stack alone also assumes Env.CallsFit with zero-byte bounds for ferror, malloc, BZ2_bzDecompressInit and free; it covers all arguments and any fuel.",
+  "The items from here on are the fields of Pre E L m a (Contract.lean), for a reading a of the arguments and the caller's memory m. verbosity, small and nUnused are defined 32-bit integers, with any value: those out of range give BZ_PARAM_ERROR.",
+  "bzerror is null, or points to an int: 4 bytes of a live, writable object, at an offset that is a multiple of 4, none of them the C library's. They need not be defined.",
+  "The C library is between two calls (L.Ready m).",
+  "f is null, or a stream that holds the Oracle's file F, open for reading (L.Holds .read f F m), and F is not closed. Its error indicator may be set.",
+  "unused is null, or a usable pointer (into a live object, or a function) that is not null: it is compared with NULL (bzlib.c:1106-1107).",
+  "Only if unused is not null and nUnused is 1 to 5000: unused points to nUnused bytes of a live object, all defined, none of them the C library's or a byte of *bzerror (which is written before they are read, bzlib.c:1101). With nUnused 0, and with an nUnused that is rejected, nothing is asked of the bytes there.",
+  "malloc and free (Mallocs, Contract.lean), from the memory that ferror leaves: malloc(5104) (bzlib.c:1113) and then malloc(64144) (bzlib.c:508, in any memory this function reaches) each return null and change nothing, or return the base of a new heap object of that size with no byte defined, as the Oracle's allocator says (Alloc.take: failIn names the allocation that fails, if one does). free of the base of a live heap object ends its lifetime and changes nothing else. Mallocs.of_heap derives this from the Heap of BZ2_bzBuffToBuffDecompress when no allocation is to fail.",
+  "For entry_spec, fuel is at least 10040 (fuelBound). BZ2_bzReadOpen_refines and BZ2_bzReadOpen_safe give a number of blocks that is enough for any more fuel.",
+]
+uses = ["BZ2_bzDecompressInit"]
+blocked = "L4 needs a theorem in proofs/ that relates the Oracle's readOpen alone to a Bzip2.Spec constant. There is none: readOpen_reading and readOpen_succeeds (proofs/Bzip2/Proofs/Stdio/Read.lean:316, :349) are about the handle and the code, and the theorems with a Bzip2.Spec constant (proofs/Bzip2/Proofs/Stdio.lean) are about whole sequences of calls. The task does not expect L4."
+notes = '''
+What is proved, for every return of bzlib.c:1090-1142 (Post, Contract.lean):
+- *bzerror, if bzerror is not null, is the Oracle's code: BZ_PARAM_ERROR (bzlib.c:1108), BZ_IO_ERROR (bzlib.c:1111), BZ_MEM_ERROR for the bzFile (bzlib.c:1115) or for the DState (bzlib.c:1135), or BZ_OK.
+- The result is null if the Oracle answers no handle, and otherwise a new bzFile that holds the Oracle's handle (ReadRep). Its unread input is the nUnused bytes copied from unused (bzlib.c:1127-1131).
+- f holds the Oracle's file and every other stream what it held. Of the caller's bytes only *bzerror changes, and every object of the caller keeps its size, kind, liveness and address.
+- Nothing is lost: the live objects that the function's own allocations made are the bzFile and the DState on success and none otherwise. The count starts after ferror, whose contract lets the C library make objects of its own.
+
+ReadRep (Handle.lean) is the relation that the other read functions take: the bzFile's fields, BZ2_bzDecompress.Handle (what BZ2_bzDecompress's Spec keeps between two calls), the unread input in buf at next_in and avail_in, L.Holds for the file, that every block can be freed, and a bound on the block number, which CallPre.blocks of BZ2_bzDecompress asks for. CloseRep is what is left after a decoding error, enough for BZ2_bzReadClose only; ReadRep.close gives it. ReadAt.frame and CloseAt.frame carry them over changes elsewhere.
+
+Verbosity 2 to 4 is covered, since this function prints nothing. BZ2_bzDecompress's Spec asks for less than 2, so BZ2_bzRead will need that; ReadRep names the verbosity.
+
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1090-1142: 39 blocks. Proof: Blocks (the checks), Copy (the fields and the loop), Init (the call and the last block), Answers (the Oracle's answer in each case), Proof (the whole).
+
+Example.lean shows that Pre can be met (pre_stdin: stdin of any host, not closed; bzerror and unused not null; any verbosity and small), so on_stdin assumes only the initializer's Spec and the room. It runs the lifted code once for each kind of return, with the lifted BZ2_bzDecompressInit, bz_config_ok and default_bzalloc as callees and a stack of 0 bytes.
+
+Callers in the library: bzopen_or_bzdopen (bzlib.c:1446). In the program: bzip2.c:456 and bzip2.c:574. All pass the address of an int, and an array of 5000 bytes for unused.
+'''
 followups = [
-  "Prove L1 through every return path, then define ReadRep in Handle.lean and prove refinement against Bzip2.Oracle.Stdio.readOpen using the initializer spec and stdio contract.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzReadOpen.lean, a linked_spec that discharges the Spec of BZ2_bzDecompressInit in Library.link, once that function has its own.",
+  "Bzip2/Bridge/Stdio.lean: Lib.Step says nothing of an object whose bytes are all in the footprint, so it does not give the GrowingFrame that ReadAt.frame takes. BZ2_bzRead calls fgetc, ungetc and fread with a handle open, and will need a frame lemma for BZ2_bzDecompress.Handle over changes to other objects, or a clause in Step that every object keeps its shape.",
+  "Shared library: Goes (Blocks.lean), run_store', growing_push, growing_free, stream_step and putList_frame (Memory.lean) are not about this function and belong in bridge/Bzip2/Bridge/Proofs/. Mallocs (Contract.lean), Heap with failures, is of use to BZ2_bzWriteOpen and the other functions that call malloc.",
+  "BZ2_bzDecompress for verbosity 2 to 4 (its Spec asks for less than 2), so that a handle opened with these can be read.",
 ]

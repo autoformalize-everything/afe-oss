@@ -62,7 +62,7 @@ theorem mem_ne (b : Nat) (o : Int) : (Ptr.mem b o != Ptr.null) = true := by simp
 
 theorem mem_eq (b : Nat) (o : Int) : (Ptr.mem b o == Ptr.null) = false := by simp
 
-/-- **`BZ_SETERR` for `bzerror`**: a block that tests `bzerror` (`bzlib.c:887`), and one that
+/-- **`BZ_SETERR` for `bzerror`**: a block that tests `bzerror` (`bzlib.c:888`), and one that
 stores. -/
 theorem goes_setErr {E : Env} {e : Option (Nat × Nat)} {n : Nat} {m : Mem} (h : ErrOk e n m)
     (v : BitVec 32) {l t l' : Label}
@@ -157,7 +157,8 @@ theorem goes_checks {E : Env} {m : Mem} (arg file : Ptr) (v s : BitVec 32) (u : 
   · have : s = 0 ∨ s = 1 := by
       by_cases c : s = 0
       · exact Or.inl c
-      · exact Or.inr (by simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq] at h2; exact h2.resolve_left c)
+      · simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq] at h2
+        exact Or.inr (h2.resolve_left c)
     rcases this with rfl | rfl
     · simp only [step, bb15, run_bind, Bits.run_switch, BEq.rfl, ↓reduceIte, run_pure]
     · simp only [step, bb15, run_bind, Bits.run_switch, BEq.rfl, ↓reduceIte, run_pure,

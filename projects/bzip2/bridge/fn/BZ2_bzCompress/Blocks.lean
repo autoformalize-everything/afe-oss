@@ -1,12 +1,13 @@
 import fn.BZ2_bzCompress.Checks
 import fn.BZ2_bzCompress.Edit
 
-/-! Dispatch and stores of the two switches at bzlib.c:417-440. -/
+/-! Mode and action dispatch (bzlib.c:417-440) and stores on completion
+(bzlib.c:449 and bzlib.c:460). -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
+open Bzip2.Oracle.Stream (Action Status)
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open BZ2_compressBlock (Layout Rep modeCode)
 open BZ2_compressBlock (field_gep field_store field_load Region)

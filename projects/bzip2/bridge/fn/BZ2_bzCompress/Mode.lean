@@ -4,10 +4,9 @@ import fn.handle_compress.State
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open BZ2_compressBlock (Layout Rep Inv)
+open handle_compress (Buffers Windows Setting)
 open BZ2_compressBlock (Reshaped)
 
 /-- The part of the precondition that persists between calls. -/

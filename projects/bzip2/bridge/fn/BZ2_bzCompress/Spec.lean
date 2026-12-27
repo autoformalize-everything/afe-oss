@@ -9,10 +9,7 @@ supplies the windows and the signed block number bound for the next call. -/
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
-open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open BZ2_compressBlock (Layout)
 
 def callArgs (ptr : Ptr) (v : Bits 32) : List Val := [.ptr ptr, .int 32 v]
 
@@ -41,5 +38,46 @@ theorem entry_spec (E : Env)
     have eq := run (fuel - fuelBound)
     rw [Nat.sub_add_cancel hf] at eq
     simp only [entry, callArgs, Val.run_asPtr, Val.run_asInt, run_bind, eq, run_pure]
+
+private theorem replace_bytes {m : Mem} {b : Nat} {o : Obj}
+    (ho : m[b]? = some o) (a : Array Byte) (sz : a.size = o.bytes.size) :
+    BZ2_compressBlock.Reshaped m (m.set! b { o with bytes := a }) := by
+  refine ⟨by simp, fun i o' e => ?_⟩
+  by_cases eq : i = b
+  · subst i
+    obtain rfl := Option.some.inj (ho.symm.trans e)
+    exact ⟨a, copy_input_until_stop.get?_set!_eq ho, sz⟩
+  exact ⟨o'.bytes, (copy_input_until_stop.get?_set!_ne eq).trans e, rfl⟩
+
+private theorem replace_setting {E : Env} {L : Layout} {m : Mem} {o : Obj}
+    (ap : BZ2_compressBlock.Apart L) (h : handle_compress.Setting E L m)
+    (ho : m[L.stream.block]? = some o) (a : Array Byte) (sz : a.size = o.bytes.size) :
+    handle_compress.Setting E L (m.set! L.stream.block { o with bytes := a }) := by
+  apply h.later (replace_bytes ho a sz).grown
+  · have ne : L.ftab.block ≠ L.stream.block :=
+      fun eq => handle_compress.stream_not_own ap (.inr (.inr (.inr eq.symm)))
+    exact fun o' e => h.clean o' ((copy_input_until_stop.get?_set!_ne ne).symm.trans e)
+  · exact fun _ _ _ _ ne _ => copy_input_until_stop.get?_set!_ne ne.symm
+
+/-- A caller may replace both pointers and counts between calls. Only
+Windows for those buffers and the next number bound remain to be checked. -/
+theorem Ready.windows {E : Env} {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
+    {m : Mem} {o : Obj} (h : Ready E L s m) (ho : m[L.stream.block]? = some o)
+    (ni : Ptr) (ai : BitVec 32) (no : Ptr) (ao : BitVec 32) :
+    Ready E L s (m.set! L.stream.block (BZ2_compressBlock.windows L o ni ai no ao)) := by
+  obtain ⟨os, ob, r⟩ := h.rep
+  refine ⟨⟨os, ob, r.windows ho ni ai no ao⟩, h.inv, h.room, ?_⟩
+  unfold BZ2_compressBlock.windows
+  apply replace_setting r.apart h.setting ho
+  rw [bsW.writeBytes_size, bsW.writeBytes_size]
+
+/-- Refusal before handle_compress leaves every byte unchanged. -/
+theorem Post.unchanged {E L B input A a s m r m'} (h : Post E L B input A a s m r m')
+    (no : ¬ accepts s a input) : m' = m := by
+  cases h.effect with
+  | refused => rfl
+  | work ok => exact absurd ok no
+  | start running request =>
+    rcases request with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp [accepts, running] at no
 
 end Bzip2.Bridge.Fn.BZ2_bzCompress

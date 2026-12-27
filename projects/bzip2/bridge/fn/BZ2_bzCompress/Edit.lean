@@ -2,7 +2,7 @@ import fn.copy_input_until_stop.Layout
 import fn.BZ2_compressBlock.After
 
 /-! The two assignments before the jump back to the switch (bzlib.c:429-431,
-435-437) and the single assignment on completion (bzlib.c:449, 460).
+bzlib.c:435-437) and the single assignment on completion (bzlib.c:449, bzlib.c:460).
 The expected count need not even be initialized in running mode. -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress

@@ -1,8 +1,41 @@
 function = "BZ2_bzCompress"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
+level = "L4"
+stack = 5312
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.BZ2_bzCompress_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.BZ2_bzCompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.BZ2_bzCompress_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.BZ2_bzCompress_param_error",
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzCompress.BZ2_bzCompress_stack",
+]
+oracle = "Bzip2.Oracle.Stream.Compress.step"
+uses = ["handle_compress", "isempty_RL"]
+preconditions = [
+  "StackRoom E m 5312. There are no local stack objects. The maximum callee budget is 5312 bytes.",
+  "For the initialized-stream theorems and entry_spec, handle_compress.Spec E (E.call \"handle_compress\") and isempty_RL.Spec E (E.call \"isempty_RL\"). No further assumptions on either callee.",
+  "The initialized-stream arguments are L.stream.ptr and any fully defined 32-bit action. Values 0, 1 and 2 mean run, flush and finish. Every other bit pattern means invalid. All four Oracle modes are included. The logical Alloc is arbitrary.",
+  "Hyps.ready.rep requires BZ2_compressBlock.Rep E.glob L s m os ob between calls. The writable, aligned stream, EState, arr1, arr2 and ftab and the linked live CRC table occupy six distinct objects. The stream may be interior. The state and workspaces have room for the Init layout (bzlib.c:168-179). The stream holds the state pointer, totals, free callback and opaque pointer. The EState holds its owner, aliases, mode, phase and compressor fields, including the expected input count when flushing or finishing. Input blocks have their bytes, CRC and inUse flags, output blocks their zbits pointer, bounded count and unread suffix. The pending bit buffer is represented when needed, as specified in fn/BZ2_compressBlock/StateMem.lean.",
+  "Hyps.ready.inv is BZ2_compressBlock.Inv. Level is 1 to 9, work factor 1 to 250, block number positive and below 2^31, expected input below 2^32. Block length is at most nblockMax + 5. The run has length at most 255 with no character exactly at length zero. The 256 flags mark precisely the bytes in the block. The bit writer is well formed with at most 32 pending bits and is empty while filling block one. Output position is at most the output size, with empty zbits in input phase. Hyps.ready.room requires a block still taking input to be below nblockMax.",
+  "Hyps.ready.setting is handle_compress.Setting. EState and the three workspaces start at offset zero, signed verbosity is below 2, ftab has no pointer fragments, and the linked incs table holds the 14 gaps at the start of a live object separate from those four objects and the stream.",
+  "Setting.fits in Hyps and Spec is the permitted placement premise. For every m' with Grown m m' (same old object sizes, flags, kinds and addresses, only dead objects added), E.stackPlace m' 256 + 256 < 2^64 for yy (compress.c:122, compress.c:205). handle_compress.fits_reuse in fn/handle_compress/Window.lean derives this for Placement.reuse when E.addrBase and the ends of live objects are below 2^62. The postcondition carries Setting forward.",
+  "Hyps.windows is handle_compress.Windows. avail_in equals input.size and avail_out equals A, both below 2^32. Each nonempty window has a live in-bounds pointer, with defined input bytes equal to input and writable output space. Empty windows need no pointer contents. Windows are outside the state and workspace objects and disjoint from each other and from the stream's 80 bytes. They may share the stream object (bzlib.c:892-902, bzlib.c:984-990). Output is outside the CRC and incs objects.",
+  "Hyps.number bounds the block number after this Oracle call below 2^31 for the signed increment at bzlib.c:125. Roundtrip.Step.step_eq identifies callOf with the projections of step. Neither agreement of the action with the mode nor equality of avail_in with the promised count is assumed.",
+  "Only BZ2_bzCompress_spec adds handle_compress.Written s P O. The Oracle's SInv relates the state to the input P already consumed and output O already delivered for some block history and finalization flag. written_new gives the empty history and the theorem preserves Written for every status.",
+  "BZ2_bzCompress_param_error and the first clause of Spec use BZ2_bzCompressEnd.BadParameter instead of an initialized stream. The stream is null, or its readable state slot is null, or that slot points to a readable owner slot containing a usable pointer different from the stream (bzlib.c:411-414). Readable slots are aligned, live and in bounds. The action is unused. No dead-owner quirk is assumed.",
+  "The lifted initialized-stream results hold with 15 blocks of fuel plus any extra, the pointer errors with 4 plus any extra. entry_spec assumes at least 15. Callee execution is covered by its Spec.",
+  "BZ2_bzCompress_stack alone assumes E.CallsFit with 5312 bytes for handle_compress and 0 for isempty_RL. It applies to every memory, argument list and fuel given StackRoom.",
+]
 blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:407-464: 23 blocks, bridge/fn/BZ2_bzCompress/Lifted.lean."
+notes = """
+The lifted function (bzlib.c:407-464) returns the signed code of the Oracle's status. Leaves.post.moved accounts for input consumption, output bytes, pointers, counts, the frame outside the compressor and the live stack. Layout.moved advances both 64-bit totals. Leaves.post.ready gives Rep and the invariant for the next state even after errors. Ready.windows preserves them across replacement of the caller's windows. Leaves.teardown supplies EndFields for bzlib.c:471-481 in the returned memory. The caller still supplies its allocator contract for frees.
+
+Effect records refusal or the callee's Left, including its trace, with the exact stores for entering and completing a flush or finish. Post.unchanged covers refusals before handle_compress. A finish without progress can return a sequence error after work (bzlib.c:456-457). The allocator view and live count stay unchanged and the same object indices are live. The pointer checks outside the domain of step have a separate unchanged-memory theorem and a clause of Spec.
+
+The L4 theorem uses Roundtrip.Step.step_spec and handle_compress.valid_of_fin to prove Bzip2.Spec.Format.ValidCompression at BZ_STREAM_END for all accumulated consumed and produced bytes. The executable checks in Example.lean exercise the lifted callees, interrupted flush and finish, errors, decoding, and return with 5312 stack bytes versus Stop.stack with 5296. The examples are small and do not fill a block. The proof uses only the two callee Specs for calls.
+"""
+followups = [
+  "Move same_live and replace_bytes into the shared proof library with Grown and Reshaped.",
+  "Link entry_spec once linked specs for the two callees are available.",
+]

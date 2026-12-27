@@ -8,10 +8,10 @@ the format specification, via the Oracle's step_spec. -/
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
-open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open Bzip2.Oracle.Stream (Alloc)
+open Bzip2.Oracle.Stream.Compress (State)
+open BZ2_compressBlock (Layout Grown)
+open handle_compress (Buffers Windows)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Step (callOf step_eq step_spec)
 open handle_compress (Written valid_of_fin)
 

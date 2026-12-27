@@ -52,7 +52,7 @@ theorem step_within (E : Env) (hc : E.CallsFit callBudgets) :
   | .bb103 => by unfold step bb103; apply StackNeutral.within 5312; stack_neutral
   | .bb104 .. => by unfold step bb104; apply StackNeutral.within 5312; stack_neutral
 
-theorem lifted_within (E : Env) (hc : E.CallsFit callBudgets) (fuel : Nat) (arg : Ptr) 
+theorem lifted_within (E : Env) (hc : E.CallsFit callBudgets) (fuel : Nat) (arg : Ptr)
     (act : Bits 32) :
     StackWithin E 5312 (fun _ => True) (lifted E fuel arg act) :=
   StackWithin.stepRun (step E) (fun _ => True) (by

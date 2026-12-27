@@ -1,16 +1,16 @@
 import fn.BZ2_bzCompress.After
 
 /-! Resume a flush or finish. Wrong action and changed avail_in are checked
-before any call (bzlib.c:443-446, 453-456). Starting either operation records
-the current count and goes through the same checks a second time. -/
+before any call (bzlib.c:443-446, bzlib.c:453-456). Starting either operation records
+the current count and jumps back to the mode switch. -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
-open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open Bzip2.Oracle.Stream (Action)
+open Bzip2.Oracle.Stream.Compress (State)
+open BZ2_compressBlock (Layout)
+open handle_compress (Buffers Windows)
 open BZ2_compressBlock (field_gep field_load)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Step (action_bne callOf)
 

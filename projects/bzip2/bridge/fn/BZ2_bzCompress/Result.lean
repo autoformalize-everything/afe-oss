@@ -10,10 +10,10 @@ A sequence error at bzlib.c:457 belongs to the second case. -/
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
+open Bzip2.Oracle.Stream (Action Status)
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open BZ2_compressBlock (Layout Grown)
+open handle_compress (Buffers Windows Moved)
 open handle_compress (Left Stage Trace fill_core)
 
 abbrev Result := Status × Nat × ByteArray × State

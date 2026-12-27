@@ -1,15 +1,15 @@
 import fn.BZ2_bzCompress.Result
 
 /-! The shared tests for pending input, a pending run and undelivered bytes
-(bzlib.c:447-450 and bzlib.c:458-461). Only finishing checks progress. -/
+(bzlib.c:447-450 and bzlib.c:458-461). Finishing also checks progress. -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzCompress
 
 open Bzip2.Bridge
-open Bzip2.Oracle.Stream (Action Status Alloc)
-open Bzip2.Oracle.Stream.Compress (State Mode)
-open BZ2_compressBlock (Layout Rep Inv Grown modeCode)
-open handle_compress (Buffers Windows Setting Moved Own)
+open Bzip2.Oracle.Stream (Action Status)
+open Bzip2.Oracle.Stream.Compress (State)
+open BZ2_compressBlock (Layout)
+open handle_compress (Buffers Windows)
 open BZ2_compressBlock (field_gep field_load)
 
 structure Callees (E : Env) : Prop where

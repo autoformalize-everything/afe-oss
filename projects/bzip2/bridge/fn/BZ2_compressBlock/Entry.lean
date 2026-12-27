@@ -10,6 +10,38 @@ namespace Bzip2.Bridge.Fn.BZ2_compressBlock
 open Bzip2.Bridge
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (decode_encode32 slt_ofNat32)
 
+/-- The CRC load at the start of `bb4` (`compress.c:606`) reads the
+unfinalised CRC represented by the input state. -/
+theorem load_input_crc {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj}
+    (r : Rep E.glob L s m os ob) (hi : s.outputting = false) :
+    (load 32 (.mem L.state.block (L.state.offset + 648)) 8).run m =
+      .ok (Bits.ofBitVec s.rl.crc.toBitVec, m) := by
+  apply run_load r.state r.sroom.live
+  · omega
+  · have := r.sroom.fits; omega
+  · have := r.sroom.aligned; omega
+  · rw [show ((L.state.offset : Int) + 648).toNat = L.state.offset + 648 by omega]
+    norm_num
+    rw [(r.input hi).crc]
+    exact decode_encode32 _
+
+/-- The combined CRC load in `bb4` (`compress.c:606-608`) reads the
+pre-block value. -/
+theorem load_input_combined_crc {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj}
+    (r : Rep E.glob L s m os ob) :
+    (load 32 (.mem L.state.block (L.state.offset + 652)) 4).run m =
+      .ok (Bits.ofBitVec s.combinedCRC.toBitVec, m) := by
+  apply run_load r.state r.sroom.live
+  · omega
+  · have := r.sroom.fits; omega
+  · have := r.sroom.aligned; omega
+  · rw [show ((L.state.offset : Int) + 652).toNat = L.state.offset + 652 by omega]
+    norm_num
+    rw [r.fixed.combined]
+    exact decode_encode32 _
+
 /-- A nonempty block enters the CRC finalisation block (`compress.c:604`).
 `Inv` bounds the block count below the signed 32-bit limit tested by the C. -/
 theorem nonempty_entry_to_crc {E : Env} {L : Layout}

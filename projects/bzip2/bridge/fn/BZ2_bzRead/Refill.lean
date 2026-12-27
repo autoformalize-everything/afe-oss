@@ -118,7 +118,7 @@ theorem refill_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m)
   have e0 : σ.unused.size = 0 := (isEmpty_iff _).mp em
   rw [e0, ite_eq_left (by decide)] at g2
   -- `myfeof`
-  obtain ⟨v2, m2, c2, e2, file2, S2, O2⟩ := F.feof L (myfeof.Callees.of_contract F.hc) a.f σ.file
+  obtain ⟨v2, m2, c2, e2, file2, S2, O2⟩ := F.feof L F.hc.feof a.f σ.file
     m1 (StackRoom.of_same (by have := F.room; unfold StackRoom at this ⊢; omega) I1.step.stack)
     file1 open0
   have I2 : Inv L m0 a h0 s0 { σ with file := σ.file.atEof.2 } m2 :=

@@ -20,11 +20,11 @@ no allocation is to fail.
 namespace Bzip2.Bridge.Fn.BZ2_bzRead
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Region Contract)
+open Bzip2.Bridge.Stdio (Lib Region)
 open Bzip2.Oracle.Stdio (File Code Reply Handle Writer maxUnused)
 open Bzip2.Oracle.Stream (Alloc)
 open Bzip2.Oracle (Crc.table)
-open Bzip2.Bridge.Fn.BZ2_decompress (At Reg)
+open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Bytes Frame)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Heap Later)
 open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState allocated bytesOf)
@@ -76,6 +76,11 @@ def Args.out (a : Args) : Region := fun b k =>
 /-- The bytes of the caller's that the call may change. -/
 def Args.writes (a : Args) : Region := fun b k =>
   errBytes a.err b k ∨ a.out b k ∨ a.mine b k
+
+/-- What `BZ_SETERR` writes (`bzlib.c:886-890`): `*bzerror`, and `lastErr` if `b` is not null. A
+return before the loop writes nothing else. -/
+def Args.slots (a : Args) : Region := fun b k =>
+  errBytes a.err b k ∨ a.handle ≠ none ∧ Bytes a.hb 5096 4 b k
 
 /-! ## The memories of the loop -/
 
@@ -240,13 +245,19 @@ structure Post (L : Lib) (m : Mem) (a : Args) (R : Reply ByteArray) (r : Bits 32
     (∀ status, s.stage ≠ .halted status) → ReadIn L a.hb a.f a.verbosity (a.mine' m) h m'
   /-- **In every case, a decoding error included, `BZ2_bzReadClose` may be called.** -/
   close : ∀ h, R.handle = some h → h.writing = false → CloseIn L a.hb a.f (a.mine' m) h m'
-  /-- A handle opened for writing is as it was, but for `lastErr`. -/
+  /-- A handle opened for writing gets the code in `lastErr` and is otherwise the one it was;
+  `frame` says that no other byte of it has changed. -/
   write : ∀ h w, a.handle = some h → h.strm = .compress w →
     ∃ c, R.handle = some { h with lastErr := c } ∧ WriteAt L a h m' ∧
       At m' a.hb 5096 (encode 32 (codeBits c))
-  /-- Every stream but the handle's holds what it held, and every one if `b` is null. -/
+  /-- **A return before the loop writes `*bzerror` and `lastErr` and nothing else**: for a null
+  `b`, a parameter error, a handle opened for writing and `len` 0. No object is new, and every
+  other byte of memory is the same: the caller's, the compressor's and the C library's. -/
+  frame : (∀ h s, ¬ a.Reads h s) → Frame a.slots m m'
+  /-- And every stream holds what it held. -/
+  quiet : (∀ h s, ¬ a.Reads h s) → ∀ d f F, L.Holds d f F m → L.Holds d f F m'
+  /-- In every case each stream but the handle's does. -/
   others : L.Others a.f m m'
-  quiet : a.handle = none → ∀ d f F, L.Holds d f F m → L.Holds d f F m'
   /-- Of the caller's bytes only `*bzerror`, the `len` bytes at `buf` and the handle's change. -/
   step : L.Step a.writes m m'
   /-- The live allocations have gone up by the block arrays that the handle has now and had not

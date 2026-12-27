@@ -151,7 +151,7 @@ theorem pass_run (F : Fixed E L m0 a h0 s0) (I : Inv L m0 a h0 s0 σ m) (R : Rea
         exact h5.trans (I1.header h3 h4) }
   have R2' := R1.decompress c2
   obtain ⟨file2, open2⟩ := I2.file
-  obtain ⟨v3, m3, c3, e3, file3, S3, O3⟩ := F.feof L (myfeof.Callees.of_contract F.hc) a.f F1
+  obtain ⟨v3, m3, c3, e3, file3, S3, O3⟩ := F.feof L F.hc.feof a.f F1
     m2 (StackRoom.of_same (by have := F.room; unfold StackRoom at this ⊢; omega) I2.step.stack)
     file2 open2
   have I3 : Inv L m0 a h0 s0 { called a.len.toNat σ u F1 with file := F1.atEof.2 } m3 :=

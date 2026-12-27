@@ -15,7 +15,7 @@ import fn.myfeof.Lifted
 
 * `pre_first`: what `BZ2_bzReadOpen` leaves (`Post`, `fn/BZ2_bzReadOpen/Contract.lean`) is what
   the first `BZ2_bzRead` asks for. What is still assumed there is the caller's own part: the
-  buffer, the tables, `malloc`, the size of the file, and a verbosity below 2.
+  buffer, the tables, `Mallocs`, where the `bzFile` is, the size of the file, and a verbosity below 2.
 * The `#guard`s run the lifted code on `stdin`, with the C library of
   `Bzip2/Bridge/Stdio/Model.lean` and the lifted code of every callee: `BZ2_bzReadOpen`, and then
   one call or two of `BZ2_bzRead`. Each run is compared with the Oracle's `readOpen` and `read`.
@@ -32,7 +32,6 @@ open Bzip2.Oracle (Crc.table)
 open Bzip2.Bridge.Fn.BZ2_decompress (At Reg)
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errBytes)
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen.Example (eb)
-open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Heap)
 
 /-! ## The first call after `BZ2_bzReadOpen` -/
 
@@ -53,7 +52,7 @@ def first (m : Mem) (a : BZ2_bzReadOpen.Args) (h : Handle) (hb ob oo : Nat) (len
   mine := fun b _ => m.size ≤ b
 
 /-- **`Pre` holds for the first call.** -/
-theorem pre_first {E : Env} {L : Lib} (hc : Contract E L) {m m' : Mem} {a : BZ2_bzReadOpen.Args}
+theorem pre_first {E : Env} {L : Lib} (hc : Callees E L) {m m' : Mem} {a : BZ2_bzReadOpen.Args}
     {R : Reply Unit} {p : Ptr} (open_ : BZ2_bzReadOpen.Pre E L m a)
     (post : BZ2_bzReadOpen.Post E L m a R p m') {h : Handle} (e : R.handle = some h)
     (quiet : a.verbosity.toInt < 2) {ob oo : Nat} {len : BitVec 32} (pos : 0 < len.toNat)
@@ -67,8 +66,10 @@ theorem pre_first {E : Env} {L : Lib} (hc : Contract E L) {m m' : Mem} {a : BZ2_
       fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!)
     (size : 32 + 8 * (maxUnused + max h.file.pos h.file.data.size) ≤
       80 * (BitVec.intMax 32).toNat)
-    -- `malloc` succeeds, at addresses that C allows
-    (heap : ∀ m1, Heap E m1) (nf : R.alloc.failIn = none)
+    -- `malloc` for the block arrays, in the memories in which the call can ask for them
+    (heap : ∀ hb m1 db, Reached E (first m a h hb ob oo len R.alloc) m' m1 → InHeader hb db m1 →
+      Mallocs E db m1 R.alloc)
+    -- and the `bzFile` is where C allows
     (placed : ∀ hb, p = .mem hb 0 → Placed hb m') :
     ∃ hb, p = .mem hb 0 ∧ Pre E L m' (first m a h hb ob oo len R.alloc) := by
   obtain ⟨hb, new, ep, r⟩ := post.handle h e
@@ -110,7 +111,7 @@ theorem pre_first {E : Env} {L : Lib} (hc : Contract E L) {m m' : Mem} {a : BZ2_
         crc := table crc_mem (crc hb)
         rnums := table rnums_mem (rnums hb)
         size := size
-        heap := fun m1 db _ _ => Mallocs.of_heap (heap m1) nf }
+        heap := heap hb }
 
 /-! ## The environment of the runs -/
 
@@ -208,6 +209,9 @@ def hi : File :=
   { data := ⟨#[66, 90, 104, 49, 49, 65, 89, 38, 83, 89, 154, 137, 180, 34, 0, 0, 0, 1, 0, 0, 96,
       32, 0, 33, 0, 130, 177, 119, 36, 83, 133, 9, 9, 168, 155, 66, 32]⟩ }
 
+/-- `hi` with one bit of the block's CRC (byte 10 on) changed. -/
+def badCrc : File := { data := hi.data.set! 10 155 }
+
 /-- A buffer with these bytes. -/
 def bytes (l : List Nat) : List Byte := l.map fun b => .val (BitVec.ofNat 8 b)
 
@@ -223,6 +227,8 @@ def bytes (l : List Nat) : List Byte := l.map fun b => .val (BitVec.ofNat 8 b)
 -- (`bzlib.c:1204-1205`).
 #guard seen { data := ⟨#[0x42, 0x5a]⟩ } [4] == some [(0, some (-7), bytes [7, 7, 7, 7])]
 #guard seen { data := ⟨#[0x42, 0x42]⟩ } [4] == some [(0, some (-5), bytes [7, 7, 7, 7])]
+-- `BZ_DATA_ERROR`: a wrong block CRC, after the two bytes were written to the buffer.
+#guard seen badCrc [4] == some [(0, some (-4), bytes [0x68, 0x69, 7, 7])]
 #guard seen empty [4] true == some [(0, some (-3), bytes [7, 7, 7, 7])]
 -- `BZ_IO_ERROR`: `fread` fails after a byte (`bzlib.c:1195-1196`); and at the head of the next
 -- call (`bzlib.c:1189-1190`).
@@ -234,7 +240,7 @@ def bytes (l : List Nat) : List Byte := l.map fun b => .val (BitVec.ofNat 8 b)
 -- The Oracle's `readOpen` and `read` give the same.
 #guard [4, 2, 1, 0, -1].all (agrees hi) && agrees empty 4
 #guard agrees { data := ⟨#[0x42, 0x5a]⟩ } 4 && agrees { data := ⟨#[0x42, 0x42]⟩ } 4
-#guard agrees { data := ⟨#[0x42, 0x5a]⟩, failAt := some 1 } 4
+#guard agrees { data := ⟨#[0x42, 0x5a]⟩, failAt := some 1 } 4 && agrees badCrc 4
 -- A null `bzerror` and a null handle: five blocks, and memory is not touched.
 #guard ((lifted (libc 0 false) 5 .null .null .null 0).run (#[] : Mem)).toOption ==
   some (Bits.ofBitVec 0, (#[] : Mem))

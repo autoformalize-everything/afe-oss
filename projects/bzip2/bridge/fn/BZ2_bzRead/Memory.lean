@@ -1,3 +1,4 @@
+import fn.BZ2_bzRead.Callees
 import fn.BZ2_bzReadOpen.Memory
 
 /-!
@@ -16,7 +17,7 @@ one of a store or a call of `BZ2_bzDecompress`.
 namespace Bzip2.Bridge.Fn.BZ2_bzRead
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Region Contract AgreeOn)
+open Bzip2.Bridge.Stdio (Lib Region AgreeOn)
 open Bzip2.Oracle.Stdio (File Code maxUnused)
 open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Bytes Layout Ghost PState Frame GrowingFrame
   enc32_length encodePtr_length cap)
@@ -29,7 +30,7 @@ open Bzip2.Proofs.StreamInvariance.Resume (ParserOk)
 
 /-- A change outside the C library's bytes is a step, and the library's streams hold what they
 held. -/
-theorem step_of_growing {E : Env} {L : Lib} (hc : Contract E L) {W : Region} {m m' : Mem}
+theorem step_of_growing {E : Env} {L : Lib} (hc : Callees E L) {W : Region} {m m' : Mem}
     (ready : L.Ready m) (apart : ∀ b k, b < m.size → W b k → ¬ L.Own m b k)
     (G : GrowingFrame W m m') :
     L.Step W m m' ∧ L.Own m' = L.Own m ∧ ∀ d f F, L.Holds d f F m → L.Holds d f F m' := by

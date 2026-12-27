@@ -29,7 +29,7 @@ open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr errBytes setErr codeBits ErrOk ReadI
 /-- What holds for the whole call: the contracts of the callees, room for them on the stack, and
 the precondition, for a call that comes to the loop with the handle `h0` on `s0`. -/
 structure Fixed (E : Env) (L : Lib) (m0 : Mem) (a : Args) (h0 : Handle) (s0 : OState) : Prop where
-  hc : Contract E L
+  hc : Callees E L
   feof : myfeof.Spec E (E.call "myfeof")
   dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress")
   room : StackRoom E m0 16

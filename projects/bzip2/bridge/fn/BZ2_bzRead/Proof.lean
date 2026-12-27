@@ -39,7 +39,7 @@ def Seterr (a : Args) : Region := fun b k => errBytes a.err b k ∨ Bytes a.hb 5
 /-! ## A null handle -/
 
 /-- **`BZ_PARAM_ERROR` for a null handle.** -/
-theorem none_ (hc : Contract E L) (pre : Pre E L m a) (h : a.handle = none) :
+theorem none_ (hc : Callees E L) (pre : Pre E L m a) (h : a.handle = none) :
     let m' := setErr (setErr m a.err 0) a.err (codeBits .paramError)
     Post L m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc)
       (Bits.ofBitVec 0) m' := by
@@ -60,6 +60,7 @@ theorem none_ (hc : Contract E L) (pre : Pre E L m a) (h : a.handle = none) :
       close := fun _ c => nomatch c
       write := fun _ _ c => by rw [h] at c; cases c
       others := fun d g G _ c => H d g G c
+      frame := fun _ => Fr.mono fun _ _ => Or.inl
       quiet := fun _ => H
       step := S.mono fun _ _ => Or.inl
       allocs := fun _ _ _ _ c => by rw [h] at c; cases c }
@@ -86,7 +87,7 @@ theorem handle_reg (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.ha
 
 /-- **A return before the loop, with a handle**: only the code changes. -/
 theorem early (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle = some h)
-    (c : Code) {m' : Mem} (S : L.Step (Seterr a) m m')
+    (c : Code) {m' : Mem} (S : L.Step (Seterr a) m m') (Fr : Frame (Seterr a) m m')
     (H : ∀ d f F, L.Holds d f F m → L.Holds d f F m')
     (last : At m' a.hb 5096 (encode 32 (codeBits c)))
     (code : ∀ b o, a.err = some (b, o) → At m' b o (encode 32 (codeBits c))) :
@@ -142,7 +143,8 @@ theorem early (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle 
             apart := fun k => S.apart (BZ2_bzDecompress.lt_of_reg W.reg) (own0 k)
             file := H _ _ _ W.file }, last⟩
       others := fun d g G _ c => H d g G c
-      quiet := fun c => by rw [e] at c; cases c
+      frame := fun _ => Fr.mono fun _ _ => Or.imp_right fun w => ⟨by rw [e]; nofun, w⟩
+      quiet := fun _ => H
       step := S.mono fun b k w => by
         rcases w with w | ⟨rfl, -⟩
         · exact Or.inl w
@@ -157,7 +159,7 @@ theorem early (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle} (e : a.handle 
         rfl }
 
 /-- `early`, for the memory that a first `BZ_SETERR(BZ_OK)` and one with the code leave. -/
-theorem early_twice (hc : Contract E L) (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle}
+theorem early_twice (hc : Callees E L) (pre : Pre E L m a) {h : Bzip2.Oracle.Stdio.Handle}
     (e : a.handle = some h) (c : Code) :
     Post L m a (Bzip2.Oracle.Stdio.setErr (some h) c .empty a.alloc) (Bits.ofBitVec 0)
       (setBoth (setBoth m a.err a.hb 0) a.err a.hb (codeBits c)) := by
@@ -168,6 +170,7 @@ theorem early_twice (hc : Contract E L) (pre : Pre E L m a) {h : Bzip2.Oracle.St
     S1.apart (BZ2_bzDecompress.lt_of_reg r0) (own0 k)
   obtain ⟨S2, H2⟩ := setBoth_step hc pre S1 own1 (codeBits c)
   exact early pre e c ((S1.trans S2).mono fun _ _ w => w.elim id id)
+    ((setBoth_frame m a.err a.hb 0).trans (setBoth_frame ..))
     (fun d f F x => H2 d f F (H1 d f F x)) (setBoth_last r1 _)
     (setBoth_code (err_step pre S1) _ fun k w => (err_apart pre w).2.2 (mine k))
 
@@ -259,7 +262,8 @@ theorem begun_inv {h : Bzip2.Oracle.Stdio.Handle} {s : OState} (F : Fixed E L m 
 
 /-! ## The whole call -/
 
-/-- Enough fuel for any call: `2 ^ 38`. A pass is at most 11 blocks, the last one 16, and every
+/-- Enough fuel for any call: `2 ^ 38`. A pass that goes on is at most 11 blocks, the one
+that returns at most 16, and every
 pass but the first reads a byte or more of the file, of which `PreRead.size` allows fewer than
 `2 ^ 35`. -/
 def fuelBound : Nat := 274877906944
@@ -271,7 +275,7 @@ theorem refused_iff (buf : Ptr) (len : BitVec 32) :
   congr 1
 
 /-- **Every path.** -/
-theorem refines (hc : Contract E L) (feof : myfeof.Spec E (E.call "myfeof"))
+theorem refines (hc : Callees E L) (feof : myfeof.Spec E (E.call "myfeof"))
     (dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress")) (hs : StackRoom E m 16)
     (pre : Pre E L m a) :
     ∃ r m', (∃ k ≤ fuelBound, ∀ fuel, (lifted E (fuel + k) (errPtr a.err) a.ptr a.buf

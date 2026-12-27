@@ -42,6 +42,38 @@ theorem load_input_combined_crc {E : Env} {L : Layout}
     rw [r.fixed.combined]
     exact decode_encode32 _
 
+/-- The first write in `bb4` finalises the input block CRC
+(`compress.c:606`). Its result is the exact state-object update used by
+the remaining combined-CRC computation. -/
+theorem finalise_input_crc_store {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj}
+    (r : Rep E.glob L s m os ob) (hi : s.outputting = false) :
+    (do
+      let p ← gep L.state.ptr [648]
+      let old ← load 32 p 8
+      let crc := old ^^^ Bits.ofBitVec (BitVec.ofInt 32 (-1))
+      let q ← gep L.state.ptr [648]
+      store crc q 8).run m =
+      .ok ((), m.set! L.state.block { os with bytes :=
+        (writeBytes os.bytes (L.state.offset + 648)
+          (encode 32 (s.rl.crc.toBitVec ^^^ BitVec.ofInt 32 (-1)))) }) := by
+  have hg : (gep L.state.ptr [648]).run m =
+      .ok (.mem L.state.block (L.state.offset + 648), m) := by
+    apply run_gep r.state r.sroom.live
+    simp [inbounds]
+    have := r.sroom.fits
+    omega
+  have hs : (store (Bits.ofBitVec (s.rl.crc.toBitVec ^^^ BitVec.ofInt 32 (-1)))
+      (.mem L.state.block (L.state.offset + 648)) 8).run m =
+      .ok ((), m.set! L.state.block { os with bytes :=
+        (writeBytes os.bytes (L.state.offset + 648)
+          (encode 32 (s.rl.crc.toBitVec ^^^ BitVec.ofInt 32 (-1)))) }) := by
+    rw [run_store r.state r.sroom.live r.sroom.writable
+      (by omega) (by have := r.sroom.fits; omega)
+      (by have := r.sroom.aligned; omega)]
+    rw [show ((L.state.offset : Int) + 648).toNat = L.state.offset + 648 by omega]
+  simp only [run_bind, hg, load_input_crc r hi, bits_simp, hs]
+
 /-- A nonempty block enters the CRC finalisation block (`compress.c:604`).
 `Inv` bounds the block count below the signed 32-bit limit tested by the C. -/
 theorem nonempty_entry_to_crc {E : Env} {L : Layout}

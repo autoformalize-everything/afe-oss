@@ -27,9 +27,6 @@ open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (Address Region StreamPre Allocation C
 open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (callbacks write_frame Later block maxBlock)
 open Bzip2.Bridge.Fn.BZ2_bzDecompress (HeapObject)
 
-/-- `bzf->strm`. -/
-def strm (hb : Nat) : Address := ⟨hb, 5016⟩
-
 /-- The stream meets `BZ2_bzDecompressInit`'s precondition. -/
 theorem Opened.streamPre {hb k : Nat} {f : Ptr} {u : ByteArray} {m : Mem}
     (h : Opened hb f k u m) : StreamPre m (strm hb) callbacks := by
@@ -200,6 +197,12 @@ structure Built (hb db : Nat) (f : Ptr) (v : BitVec 32) (small : Bool) (n : Nat)
   state : HeapObject m db 0 64144
   stream : BZ2_bzDecompress.Handle (layout hb db) (ghost v) (initialState small) m
 
+/-- What the initializer stored for a new stream is still there: `bzalloc`, and each of its other
+stores into the stream and the `DState` (`initWrites`). -/
+def Wrote (hb db : Nat) (v : BitVec 32) (small : Bool) (m : Mem) : Prop :=
+  At m hb 5072 (encodePtr (.fn "default_bzalloc")) ∧
+    ∀ p ∈ BZ2_decompress.initWrites (strm hb) ⟨db, 0⟩ v small, At m p.1 p.2.1 p.2.2
+
 /-- What the last block writes (`bzlib.c:1137-1140`). -/
 def Last (hb : Nat) : Nat → Nat → Prop := fun b k => Bytes hb 5016 12 b k ∨ Bytes hb 5100 1 b k
 
@@ -323,6 +326,30 @@ theorem goes_last {E : Env} {hb db n : Nat} {f : Ptr} {u : ByteArray} {v : BitVe
         state := HeapObject.frame state F.growing
         stream := stream.frame F.growing (last_free ne) }
 
+/-- Each of the initializer's stores is there after all of them. -/
+theorem init_written {m : Mem} {s d : Address} (hs : Region m s 80) (hd : Region m d 64144)
+    (hsd : s.block ≠ d.block ∨ s.offset + 80 ≤ d.offset ∨ d.offset + 64144 ≤ s.offset)
+    (v : BitVec 32) (small : Bool) :
+    ∀ p ∈ BZ2_decompress.initWrites s d v small,
+      At (BZ2_decompress.putList (BZ2_decompress.initWrites s d v small) m) p.1 p.2.1 p.2.2 := by
+  have rs : Reg m s.block s.offset 80 := hs.2
+  have rd : Reg m d.block d.offset 64144 := hd.2
+  refine BZ2_decompress.putList_at _ ?_ ?_
+  · intro p hp
+    simp only [BZ2_decompress.initWrites, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl
+    all_goals
+      first
+        | exact ⟨_, _, rd, by dsimp only; omega,
+            by dsimp only; simp only [encodePtr_length, encode_length]; omega⟩
+        | exact ⟨_, _, rs, by dsimp only; omega,
+            by dsimp only; simp only [encodePtr_length, encode_length]; omega⟩
+  · simp only [BZ2_decompress.initWrites, List.pairwise_cons, List.mem_cons, List.not_mem_nil,
+      or_false, forall_eq_or_imp, forall_eq, BZ2_decompress.Apart, Disj, encodePtr_length,
+      encode_length, List.Pairwise.nil, and_true, false_implies, implies_true]
+    omega
+
 /-! ## The call -/
 
 /-- The block of the call (`bzlib.c:1133-1134`), for whatever the initializer returns. -/
@@ -383,7 +410,7 @@ theorem goes_init_ok {E : Env}
     (small : Bool) {a a' : Alloc} (some_ : a.take = some a')
     (one : Attempt E (callbacks.installed m (strm hb)) 64144 a) :
     ∃ m', Goes E 2 (.bb96 arg v (modeBits 32 small) (.mem hb 0)) m (.bb120 (.mem hb 0)) m' ∧
-      Built hb m.size f v small k u m' ∧ m'.size = m.size + 1 ∧
+      Built hb m.size f v small k u m' ∧ Wrote hb m.size v small m' ∧ m'.size = m.size + 1 ∧
       GrowingFrame (fun b _ => b = hb ∨ m.size ≤ b) m m' := by
   obtain ⟨r, hc, hr, hm, c⟩ := init_alloc h one
   obtain ⟨x, _, -, target, memory⟩ := c.resolve_left (by rintro ⟨t, _⟩; rw [some_] at t; cases t)
@@ -451,8 +478,34 @@ theorem goes_init_ok {E : Env}
     (keep h.writing (by rw [List.length_singleton]; omega)) free (keep h.opaque_ (by omega))
     (keep h.lastErr (by omega))
     (fun j hj => keep (h.bytes j hj) (by rw [List.length_singleton]; omega)) state stream
-  refine ⟨m', g.trans g', built, ?_, (G.mono fun b k w => ?_).trans (F3.growing.mono fun b k w =>
-    ?_)⟩
+  have wrote : Wrote hb m.size v small m' := by
+    refine ⟨F3.at_ (F2.at_ fields.alloc fun i i1 i2 w => ?_) fun i i1 i2 w => ?_,
+      fun p hp => ?_⟩
+    · have i1 : 5016 + 56 ≤ i := i1
+      rcases w with ⟨c0, -⟩ | ⟨-, c1, c2⟩
+      · exact (Nat.ne_of_lt lt) c0
+      · have c2 : i < 5016 + 56 := c2
+        omega
+    · have i1 : 5016 + 56 ≤ i := i1
+      rw [l8] at i2
+      have i2 : i < 5016 + 56 + 8 := i2
+      rcases w with ⟨-, c1, c2⟩ | ⟨-, c1, c2⟩ <;> omega
+    · have a := init_written regS regD (Or.inl (Nat.ne_of_lt lt)) v small p hp
+      rw [← BZ2_decompress.initialized_eq] at a
+      refine F3.at_ a fun i i1 i2 w => ?_
+      have hb0 : p.1 = hb := by rcases w with w | w <;> exact w.1
+      have r : (5016 ≤ i ∧ i < 5028) ∨ i = 5100 := by
+        rcases w with ⟨-, w1, w2⟩ | ⟨-, w1, w2⟩ <;> omega
+      simp only [BZ2_decompress.initWrites, List.mem_cons, List.not_mem_nil, or_false, strm,
+        d] at hp
+      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl | rfl
+      all_goals
+        dsimp only at i1 i2 hb0
+        simp only [encodePtr_length, encode_length] at i2
+        omega
+  refine ⟨m', g.trans g', built, wrote, ?_, (G.mono fun b k w => ?_).trans
+    (F3.growing.mono fun b k w => ?_)⟩
   · rw [F3.size, F2.size, memory, Array.size_push, sz]
   · rcases w with w | w
     · exact Or.inr (by omega)

@@ -48,13 +48,6 @@ structure Opened (hb : Nat) (f : Ptr) (k : Nat) (u : ByteArray) (m : Mem) : Prop
   lastErr : At m hb 5096 (encode 32 (0 : BitVec 32))
   bytes : ∀ j < k, At m hb (8 + j) [.val (u.get! j).toBitVec]
 
-/-- The stores of `bzlib.c:1117-1125` into the `bzFile`, in order. -/
-def fieldWrites (hb : Nat) (f : Ptr) : List (Nat × Nat × List Byte) :=
-  [(hb, 5096, encode 32 (0 : BitVec 32)), (hb, 5100, encode 8 (0 : BitVec 8)),
-    (hb, 0, encodePtr f), (hb, 5008, encode 32 (0 : BitVec 32)),
-    (hb, 5012, encode 8 (0 : BitVec 8)), (hb, 5072, encodePtr .null), (hb, 5080, encodePtr .null),
-    (hb, 5088, encodePtr .null)]
-
 theorem fieldWrites_frame (m : Mem) (hb : Nat) (f : Ptr) :
     Frame (fun b _ => b = hb) m (putList (fieldWrites hb f) m) := by
   refine putList_frame _ m fun p hp k _ _ => ?_

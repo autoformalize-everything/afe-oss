@@ -1,8 +1,56 @@
 function = "bzopen_or_bzdopen"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1385-1454: 22 blocks, bridge/fn/bzopen_or_bzdopen/Lifted.lean."
+level = "L3"
+stack = 5040
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.bzopen_or_bzdopen.bzopen_or_bzdopen_refines",
+  "Bzip2.Bridge.Fn.bzopen_or_bzdopen.bzopen_or_bzdopen_safe",
+  "Bzip2.Bridge.Fn.bzopen_or_bzdopen.entry_spec",
+  "Bzip2.Bridge.Fn.bzopen_or_bzdopen.bzopen_or_bzdopen_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.openMode"
+preconditions = [
+  "The C library behind E meets the contract for stdio (Stdio.Contract E L, Bzip2/Bridge/Stdio.lean), for any L. entry_spec and Spec need only the clauses in Callees (Contract.lean): those for ferror, fclose, fopen, fdopen, strcat, strcmp and __ctype_b_loc, and holds_ready, holds_usable, opens_open, std_iff, std_load, own_lt, own_globals, frame and frame_opens. The contract can be met: Stdio.Meets.contract.",
+  "malloc and free meet Heap E ok place of fn/BZ2_bzWriteOpen (Allocator.lean), in every memory: malloc(n) returns null and changes nothing where ok says so, and else a new heap block of n undefined bytes at the address place m n; free of the base of a live heap block ends its lifetime and changes nothing else. It is the contract of fn/BZ2_bzBuffToBuffDecompress with failure added.",
+  "The two inner opens meet their own Specs: Fn.BZ2_bzReadOpen.Spec E (E.call \"BZ2_bzReadOpen\") (bzlib.c:1446) and Fn.BZ2_bzWriteOpen.Spec E (E.call \"BZ2_bzWriteOpen\") (bzlib.c:1443). Nothing else is assumed of them.",
+  "StackRoom E m 5040. bzopen_or_bzdopen_stack alone also assumes Env.CallsFit with zero-byte bounds for the eight callees; it covers all arguments and any fuel.",
+  "The items from here on are the fields of Pre E L ok place m a (Contract.lean), for a reading a of the arguments and the caller's memory m. If mode is null, only the next two say anything. fd and open_mode are defined 32-bit integers, with any value: an open_mode other than 0 is BZ2_bzdopen's (bzlib.c:1423).",
+  "The C library is between two calls (L.Ready m).",
+  "mode is null, or points to a zero-terminated string of any length and any bytes, none of them the C library's.",
+  "If open_mode is 0, the same of path. With another open_mode nothing is asked of path, which is not looked at.",
+  "The literals \"w\", \"r\", \"b\" and \"\" (bzlib.c:1420-1424) and BZ2_crc32Table (crctable.c, which a writing handle's representation needs) hold what the library's initializers put there.",
+  "The variables stdin and stdout hold usable pointers (L.Std), also for a call that opens another file: the C compares with both when the inner open fails (bzlib.c:1450).",
+  "If the call is for stdin or stdout (open_mode 0, path null or empty), that stream holds the host's file, open in the direction the mode string asks for, and it is not closed. Its error indicator may be set.",
+  "If not, opening the path or the descriptor in that direction gives what the host says (L.Opens), a file or a failure.",
+  "Only if there is a stream and its error indicator is clear: the Oracle's allocator a.alloc has its failure where malloc first fails (Pending). mallocFailure is how many of the inner open's calls of malloc succeed before it; a.alloc.failIn is that number, and if none fails it is none or at least the number of calls (5 for writing, 2 for reading). For every behaviour of malloc there is such an allocator (alloc_exists).",
+  "For entry_spec, fuel is at least 5 * n + 13, for mode strings of at most n bytes. bzopen_or_bzdopen_refines has no bound on the length: it gives a number of blocks, at most 5 for each byte and 13 more, that is enough for any more fuel.",
+]
+uses = ["BZ2_bzReadOpen", "BZ2_bzWriteOpen"]
+blocked = "L4 needs a theorem in proofs/ that relates the Oracle's openMode to a Bzip2.Spec constant. There is none: no file under proofs/ mentions openMode, and the theorems with a Bzip2.Spec constant (proofs/Bzip2/Proofs/Stdio.lean) are about whole sequences of calls that begin with readOpen or writeOpen. The task does not expect L4."
+notes = '''
+What is proved, for every return of bzlib.c:1386-1454 (Post, Contract.lean), of the Oracle's reply:
+- The pointer is null if the reply has no handle, and else the handle is in memory at it, on the stream that was opened, with verbosity 0 (bzlib.c:1399): BZ2_bzWriteOpen's WriteRep or BZ2_bzReadOpen's ReadRep, the relations that the other write and read functions take.
+- The stream: stdin or stdout for a null or empty path, or else a stream unlike every one that was open. It holds the reply's file, so it is closed exactly if the inner open failed and it is not stdin or stdout (bzlib.c:1449-1452). Every other stream holds what it held. If nothing was opened, all do.
+- Nothing is lost: the live objects that the inner open's calls of malloc made are the handle's blocks, as many as the reply's allocator has more than before. Post says which other new objects there can be (Foreign): those that were there before the inner open began to allocate, that fclose made, or that are the C library's.
+- No byte of the caller's changes, every object of the caller keeps its size, kind, liveness and address, and the live stack objects are the caller's.
+
+The parse: goes_loop (Strings.lean) and parseMode_text (Parse.lean) prove that the registers after the loop are the Oracle's Mode, for a string of any length. The level goes through bzlib.c:1441-1442 to the Oracle's, 0 to 1 (clamp and goes_inner in Proof.lean).
+
+The mode that fopen or fdopen gets: mode_string (Spec.lean) proves that when either is called, mode2, an object of 10 bytes, holds "wb" or "rb", as the Oracle's mode says. Lib.Fopen and Lib.Fdopen ask for exactly that string, and Lib.Strcat for the room, so without it the run would have no outcome to prove.
+
+Strings are lists of bytes, and the Oracle's String has a character for each byte (text, Contract.lean), so strings that are not UTF-8 are covered.
+
+BZ2_bzReadOpen's Spec was strengthened for this function (its record says how): the bzerror it is given is a stack object that dies on the return, so the handle has to outlive it (Rests).
+
+Example.lean: pre_model proves Pre in a memory of the model C library, for every host whose files are not closed, every mode string, path, descriptor and open_mode, and whichever sizes malloc fails for, so on_model assumes only the two inner opens' Specs and the room. The runs, on the lifted inner opens and their lifted callees, cover each kind of return and agree with the Oracle's openMode. With 5040 bytes of stack they return; with 5024 they stop with Stop.stack.
+
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1385-1454: 22 blocks. Proof: Parse, Strings (the loop), Memory (the stack objects and their end), Open (up to the stream), Inner (the inner opens), Proof (the whole).
+
+Callers: BZ2_bzopen (bzlib.c:1467) and BZ2_bzdopen (bzlib.c:1476).
+'''
+followups = [
+  "Linking: bridge/Bzip2/Bridge/Linked/bzopen_or_bzdopen.lean, once BZ2_bzReadOpen and BZ2_bzWriteOpen have a linked_spec. A linked run has a fixed fuel, so it covers mode strings up to a length (Spec n).",
+  "BZ2_bzopen and BZ2_bzdopen: one block each, that calls this function with open_mode 0 and 1. Their Oracle functions bzopen and bzdopen are openMode by definition.",
+  "Shared library: Goes, cstr_step, cstr_tail and load_byte (Strings.lean), step_refl, quiet_refl, gep_start and Literal.points (Open.lean), and run_entry's pattern for a function with stack objects and Left for its return (Memory.lean) are for any function that calls stdio, and belong in bridge/Bzip2/Bridge/Proofs/.",
+  "Shared library: a clause or lemma for Contract.frame that lets stack objects end (Left, Memory.lean).",
+]

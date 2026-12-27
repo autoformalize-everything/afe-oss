@@ -106,9 +106,10 @@ theorem Distinct.window {L : Layout} {p : PState} (h : Distinct L p) (pb ib io s
   ⟨h.state, h.arrays, h.shape⟩
 
 /-- **Every call passes `Distinct` on**, errors included. -/
-theorem CallPost.distinct {L L' : Layout} {g g' : Ghost} {s : OState} {c : Call} {m m' : Mem}
+theorem CallPost.distinct {E : Env}
+    {L L' : Layout} {g g' : Ghost} {s : OState} {c : Call} {m m' : Mem}
     {r : Bzip2.Oracle.Stream.Step × OState × Alloc} {rb : Bits 32}
-    (post : CallPost L g s c m r rb L' g' m')
+    (post : CallPost E L g s c m r rb L' g' m')
     (h : Handle L g s m) (d : Distinct L s.parser) (empty : ∀ b k, ¬ L.heap b k) :
     Distinct L' r.2.1.parser :=
   post.moved.distinct d empty (lt_of_reg h.closeable.dreg) (lt_of_reg h.closeable.sreg)
@@ -152,7 +153,7 @@ theorem BZ2_bzDecompress_heapArrays (E : Env) (specs : Specs E) (L : Layout) (g 
     (base : HeapBase L.owns) (empty : ∀ b k, ¬ L.heap b k) (d : Distinct L s.parser) :
     ∃ k ≤ 32 * (c.inEnd - c.start) + 67, ∃ (rb : Bits 32) (L' : Layout) (g' : Ghost) (m' : Mem),
       (∀ fuel, (lifted E (fuel + k) L.sp).run m = .ok (rb, m')) ∧
-      CallPost L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' ∧
+      CallPost E L g s c m (stepAt s c.buf c.start c.avail c.room c.alloc) rb L' g' m' ∧
       HeapArrays L' (stepAt s c.buf c.start c.avail c.room c.alloc).2.1.parser m' ∧
       Distinct L' (stepAt s c.buf c.start c.avail c.room c.alloc).2.1.parser ∧
       HeapBase L'.owns ∧ ∀ b k, ¬ L'.heap b k := by

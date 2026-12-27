@@ -45,6 +45,7 @@ The top theorem, BZ2_bzDecompress_refines (Spec.lean; it is call_run, Call.lean)
 - input: the input consumed is inside the window, and unless the call ended with an error, next_in, avail_in and total_in have moved over it. After an error the theorem says nothing of these three fields, since BZ2_decompress's Spec does not.
 - output: the bytes reported are in the buffer, and next_out, avail_out and total_out have moved over them, errors included.
 - frame: only the DState, the stream's first 44 bytes, the block arrays, the allocator's bytes and the avail_out bytes of the buffer may differ. The whole buffer is there because the fast mode may write more bytes than it reports on corrupt data. slots says that state, bzalloc, bzfree and opaque are as they were.
+- made (Made, PassEnv.lean): in every case, errors included, a new object that is still live is a block array of the next state, which BZ2_bzDecompressEnd frees, or something that the caller's allocator made beside the blocks it returned. A call that starts after the level byte leaves no new live object. It comes from NewObjects in BZ2_decompress's CallPost, and is a conclusion only: no hypothesis was added for it.
 - allocs: the Oracle's live allocations go up by the block arrays that the call made.
 - blocks: what the next call needs of currBlockNo.
 

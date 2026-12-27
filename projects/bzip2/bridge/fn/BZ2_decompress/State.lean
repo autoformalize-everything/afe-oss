@@ -19,7 +19,7 @@ includes the Oracle correspondence `arm_eq_armF`. The companion files prove the 
 
 `ArmSpec E pc bound`, for your label `pc`: from `labelBlock L x pc`, on a memory `m` with
 `Rep L g pc x s m` for a state with `Inv pc s`, after at most `bound` blocks the run is at a
-block `l` with memory `m'` satisfying `ArmPost pc L g s m r s' l m'`. This protects old bytes
+block `l` with memory `m'` satisfying `ArmPost E pc L g s m r s' l m'`. This protects old bytes
 outside `Own L s` and gives `Post` in the same layout except that `magic4` can allocate the
 block arrays, record their locations in a new layout (`Workspaces`) and let the allocator
 change its own bytes, `L.heap`. Here
@@ -945,6 +945,51 @@ def AllocationCalls (E : Env) (L : Layout) (s : PState) (m : Mem) : Prop :=
           Disj d₂.block d₂.offset ((1 + n) / 2) d₁.block d₁.offset (2 * n)
     else ∃ r, Allocates E L s.alloc (4 * n) m₁ r
 
+/-! ## Where the new objects come from -/
+
+/-- `m'` comes from `m` by stores and by calls of the caller's allocator, each for at most
+3,600,000 bytes (`4 * 900000`, `tt` at level 9, `decompress.c:218`). `bs` are the objects of the
+blocks it returned, the last one first. Nothing else makes an object. -/
+inductive Supplied (E : Env) (L : Layout) (m : Mem) : List Nat → Mem → Prop
+  | start : Supplied E L m [] m
+  | store {bs : List Nat} {m₁ m₂ : Mem} {W : Nat → Nat → Prop} :
+      Supplied E L m bs m₁ → Frame W m₁ m₂ → Supplied E L m bs m₂
+  | alloc {bs : List Nat} {m₁ : Mem} {a : Bzip2.Oracle.Stream.Alloc} {n : Nat} {r : Allocation} :
+      Supplied E L m bs m₁ → n ≤ 3600000 → Allocates E L a n m₁ r →
+      Supplied E L m (r.target.elim bs fun d => d.block :: bs) r.memory
+
+/-- The object `b` holds a block array of `s`. -/
+def ArrayObj (L : Layout) (s : PState) (b : Nat) : Prop :=
+  (b = L.tb ∧ (s.hasTt = true ∨ s.hasLl16 = true)) ∨ (b = L.lb ∧ s.hasLl4 = true)
+
+/-- **The objects made between `m` and `m'`** by a run from the label `pc` to the state `s'`: from
+a label after `magic4` none; from the others at most two blocks, by the allocator, and each one is
+the object of an array that `s'` has, an error included. So no block is lost. -/
+structure NewObjects (E : Env) (pc : Pc) (L L' : Layout) (m : Mem) (s' : PState) (m' : Mem) :
+    Prop where
+  late : 4 ≤ idx pc → Frame (fun _ _ => True) m m'
+  early : idx pc ≤ 3 → ∃ bs, Supplied E L m bs m' ∧ bs.length ≤ 2 ∧ ∀ b ∈ bs, ArrayObj L' s' b
+
+/-- A run that only stores makes none. -/
+theorem NewObjects.of_frame {E pc L L' m s' m'} {W : Nat → Nat → Prop} (F : Frame W m m') :
+    NewObjects E pc L L' m s' m' :=
+  ⟨fun _ => F.mono fun _ _ _ => trivial, fun _ => ⟨[], .store .start F, by simp, by simp⟩⟩
+
+theorem Supplied.after {E L m m₁ bs m'} {W : Nat → Nat → Prop} (F : Frame W m m₁)
+    (h : Supplied E L m₁ bs m') : Supplied E L m bs m' := by
+  induction h with
+  | start => exact .store .start F
+  | store _ G ih => exact .store ih G
+  | alloc _ hn ha ih => exact .alloc ih hn ha
+
+/-- Stores before and after. -/
+theorem NewObjects.stores {E pc L L' m m₁ m₂ s' m'} {W W' : Nat → Nat → Prop} (F : Frame W m m₁)
+    (h : NewObjects E pc L L' m₁ s' m₂) (G : Frame W' m₂ m') : NewObjects E pc L L' m s' m' :=
+  ⟨fun c => ((F.mono fun _ _ _ => trivial).trans (h.late c)).trans (G.mono fun _ _ _ => trivial),
+    fun c =>
+      have ⟨bs, sup, two, arr⟩ := h.early c
+      ⟨bs, .store (sup.after F) G, two, arr⟩⟩
+
 /-! ## The arms -/
 
 /-- What an arm goes on with: a label, or the end of the block's symbols
@@ -1210,14 +1255,16 @@ def Workspaces (L L' : Layout) (m : Mem) (s' : PState) : Prop :=
   (s'.hasLl4 = true → Placed L m L'.lb L'.l ((1 + cap s') / 2))
 
 /-- Only `magic4` may allocate. Even on `memError` an earlier successful allocation may
-remain: the arrays there are, in either case, are `Blocks`. The frame always protects all
+remain: the arrays there are, in either case, are `Blocks`, and there is no other new object
+(`NewObjects`). The frame always protects all
 pre-existing bytes outside `Own L s` and, at `magic4`,
 outside the allocator's. -/
-def ArmPost (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
+def ArmPost (E : Env) (pc : Pc) (L : Layout) (g : Ghost) (s : PState) (m : Mem)
     (r : Except Ret Next) (s' : PState) (l : Label) (m' : Mem) : Prop :=
   match pc with
   | .magic4 => GrowingFrame (Reach L s) m m' ∧
-      ∃ L', Workspaces L L' m s' ∧ (Shape s' ∧ Blocks L' s' m') ∧ Post pc L' g r s' l m'
+      ∃ L', Workspaces L L' m s' ∧ (Shape s' ∧ Blocks L' s' m') ∧
+        NewObjects E .magic4 L L' m s' m' ∧ Post pc L' g r s' l m'
   | _ => Frame (Own L s) m m' ∧ Post pc L g r s' l m'
 
 /-- All continuing arms and both normal returns retain the exact input slot. -/
@@ -1239,13 +1286,13 @@ theorem Post.cursor {pc L g r s' l m'} (h : Post pc L g r s' l m')
 
 /-- Even at zero availability, the caller sees the advanced pointer or the unchanged
 slot if no byte was taken (bzlib.c:1239-1240). Workspace allocation preserves the input layout. -/
-theorem ArmPost.nextIn {pc L g x s m r s' l m'} (h : ArmPost pc L g s m r s' l m')
+theorem ArmPost.nextIn {E pc L g x s m r s' l m'} (h : ArmPost E pc L g s m r s' l m')
     (hr : Rep L g pc x s m)
     (ok : (∃ n, r = .ok n) ∨ r = .error .needInput ∨ r = .error .streamEnd) :
     NextInChange L s.pos s'.pos m m' := by
   unfold ArmPost at h
   split at h
-  · obtain ⟨_, L', hw, _, hp⟩ := h
+  · obtain ⟨_, L', hw, _, _, hp⟩ := h
     have c := hp.cursor ok
     rw [hw.1] at c
     exact hr.reader.cursor.change ⟨c.start, c.len, c.slot, c.ready⟩
@@ -1265,6 +1312,6 @@ def ArmSpec (E : Env) (pc : Pc) (bound : Nat) : Prop :=
     ∃ k ≤ bound, ∃ l m',
       (∀ fuel, (Step.run (step E) (fuel + k) (labelBlock L x pc)).run m =
         (Step.run (step E) fuel l).run m') ∧
-      ArmPost pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
+      ArmPost E pc L g s m ((armF pc).run.run s).1 ((armF pc).run.run s).2 l m'
 
 end Bzip2.Bridge.Fn.BZ2_decompress

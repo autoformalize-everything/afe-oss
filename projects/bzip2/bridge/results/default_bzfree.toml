@@ -6,6 +6,8 @@ theorems = [
   "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_safe",
   "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_null",
   "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_heap",
+  "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_frees",
+  "Bzip2.Bridge.Fn.default_bzfree.entry_spec",
   "Bzip2.Bridge.Fn.default_bzfree.default_bzfree_stack",
 ]
 oracle = ""
@@ -16,6 +18,11 @@ preconditions = [
   """For the heap path, the address is at offset zero of an existing live heap object. The
   external free call on that address must return void and change only that object's live flag
   to false. libc_free_live proves this contract for the bridge's Libc.ext.""",
+  """default_bzfree_frees, and the second conjunct of Spec in entry_spec (Spec.lean): the address
+  is not null and may be used (Usable: a live object or a function), and the external free call on
+  it returns void and leaves some memory m' (Free E p m m'). The function then returns with m'.
+  Nothing is assumed of opaque. The first conjunct, the null address, assumes only stack room.""",
+  "entry_spec only: at least 3 blocks of fuel.",
   """Only the stack theorem assumes E.CallsFit for free at bound zero. Whenever the current
   stack fits, free must avoid Stop.stack and preserve the live stack objects on return for
   all inputs.""",
@@ -27,6 +34,9 @@ The null check and conditional free are at bzlib.c:111. Null returns in two bloc
 and a live heap allocation base returns in three. Both paths run with zero bytes of
 stack room in Example.lean. The default allocator calls malloc at bzlib.c:104.
 Compression and decompression install default_bzfree at bzlib.c:166 and bzlib.c:506.
+Spec.lean says what a caller may assume of E.call "default_bzfree": a null address changes
+nothing, and any other address that free accepts leaves free's memory. entry_spec proves that
+entry meets it. BZFREE (bzlib_private.h:103) is the call it is for.
 L1 is the highest level because trial/oracle-map.tsv:36 gives this function no Oracle.
 """
 followups = ["Move the libc_free_live run lemma into the shared bridge proof library."]

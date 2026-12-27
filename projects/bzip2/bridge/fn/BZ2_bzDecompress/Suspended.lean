@@ -230,18 +230,20 @@ theorem Saved.change_pb {L : Layout} {x : Locals} {m : Mem}
 
 /-- Every parser outcome leaves the saved locals in the returned memory, including errors.
 The next parser call can reuse these values after allocating its own `pos`. -/
-theorem CallPost.saved_after_return {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+theorem CallPost.saved_after_return {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
     {p : Bzip2.Oracle.Stream.Decompress.Machine.Ret × PState} {r : Bits 32}
-    (h : CallPost L g s m p r m') :
+    (h : CallPost E L g s m p r m') :
     ∃ L' x, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       Saved L' x m' := by
   rcases h with ⟨_, L', x, _, m3, hm, _, _, _, hL, _, _, saved, _⟩
   exact ⟨L', x, hL, hm ▸ Saved.after_pos saved m.size⟩
 
 /-- The next call receives the old saved locals under every placement of its new `pos` object. -/
-theorem CallPost.saved_with_new_pos {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
+theorem CallPost.saved_with_new_pos {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s : PState} {m m' : Mem}
     {p : Bzip2.Oracle.Stream.Decompress.Machine.Ret × PState} {r : Bits 32}
-    (h : CallPost L g s m p r m') (addr : Nat) :
+    (h : CallPost E L g s m p r m') (addr : Nat) :
     ∃ L' x, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       Saved L' x (m'.push (Bzip2.Bridge.Fn.BZ2_decompress.posObj addr)) := by
   obtain ⟨L', x, hL, hs⟩ := CallPost.saved_after_return h
@@ -249,9 +251,10 @@ theorem CallPost.saved_with_new_pos {L : Layout} {g : Ghost} {s : PState} {m m' 
 
 /-- For each successful parser return, the wrapper receives the persistent DState and stream
 fields. The next call still needs a new input window and a new `pos` representation. -/
-theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+theorem CallPost.returnedCore {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
     {r : Bits 32} {e : Bzip2.Oracle.Stream.Decompress.Machine.Ret}
-    (h : CallPost L g s m (e, s') r m')
+    (h : CallPost E L g s m (e, s') r m')
     (good : e = .needInput ∨ e = .streamEnd ∨ ∃ o, e = .block o)
     (hd : L.db < m.size) (hs : L.sb < m.size) :
     ∃ L' g' s'',
@@ -277,9 +280,10 @@ theorem CallPost.returnedCore {L : Layout} {g : Ghost} {s s' : PState} {m m' : M
 /-- A normal parser result supplies the saved locals and the persistent fields together,
 after the old `pos` dies and under every placement of the next call's `pos`. The witness
 `L'` is shared, including any workspace changes from the parser call. -/
-theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState}
+theorem CallPost.persistent_with_new_pos {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s' : PState}
     {m m' : Mem} {r : Bits 32} {e : Bzip2.Oracle.Stream.Decompress.Machine.Ret}
-    (h : CallPost L g s m (e, s') r m')
+    (h : CallPost E L g s m (e, s') r m')
     (good : e = .needInput ∨ e = .streamEnd ∨ ∃ o, e = .block o)
     (hd : L.db < m.size) (hs : L.sb < m.size) (addr : Nat) :
     ∃ L' g' x s'',
@@ -311,8 +315,8 @@ theorem CallPost.persistent_with_new_pos {L : Layout} {g : Ghost} {s s' : PState
 /-- The persistent fields, saved locals, and state code for the next call after the parser
 needs input. The next layout names the fresh `pos` object at the end of the returned memory;
 its placement address is arbitrary. The input and output windows still have to be installed. -/
-theorem CallPost.needInput_next_core {L : Layout} {g : Ghost} {s s' : PState}
-    {m m' : Mem} {r : Bits 32} (h : CallPost L g s m (.needInput, s') r m')
+theorem CallPost.needInput_next_core {E : Bzip2.Bridge.Env} {L : Layout} {g : Ghost} {s s' : PState}
+    {m m' : Mem} {r : Bits 32} (h : CallPost E L g s m (.needInput, s') r m')
     (hd : L.db < m.size) (hs : L.sb < m.size) (addr : Nat) :
     ∃ (Lo L' : Layout) (g' : Ghost) (x : Locals),
       Lo = { L with tb := Lo.tb, t := Lo.t, lb := Lo.lb, l := Lo.l } ∧
@@ -339,9 +343,10 @@ theorem CallPost.needInput_next_core {L : Layout} {g : Ghost} {s s' : PState}
 /-- After `needInput`, replacing the four stream window slots leaves the parser's
 persistent fields, saved locals, and state code available under a new `pos` object.
 The actual input bytes and new cursor still have to be related to the Oracle. -/
-theorem CallPost.needInput_after_window {L : Layout} {g : Ghost} {s s' : PState}
+theorem CallPost.needInput_after_window {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s' : PState}
     {m m' mw : Mem} {r : Bits 32}
-    (h : CallPost L g s m (.needInput, s') r m')
+    (h : CallPost E L g s m (.needInput, s') r m')
     (hd : L.db < m.size) (hs : L.sb < m.size)
     (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
       (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m' mw)
@@ -382,9 +387,9 @@ theorem CallPost.needInput_after_window {L : Layout} {g : Ghost} {s s' : PState}
 /-- A completed parser block also leaves the persistent fields and saved locals usable after
 the caller installs another stream window and the next parser call allocates its own `pos`.
 The wrapper must finish the output and CRC check before it can resume at `blkhdr1`. -/
-theorem CallPost.block_after_window {L : Layout} {g : Ghost} {s s' : PState}
+theorem CallPost.block_after_window {E : Bzip2.Bridge.Env} {L : Layout} {g : Ghost} {s s' : PState}
     {m m' mw : Mem} {r : Bits 32} {o : Output.State}
-    (h : CallPost L g s m (.block o, s') r m')
+    (h : CallPost E L g s m (.block o, s') r m')
     (hd : L.db < m.size) (hs : L.sb < m.size)
     (F : Bzip2.Bridge.Fn.BZ2_decompress.Frame
       (Bzip2.Bridge.Fn.BZ2_decompress.Bytes L.sb L.s 36) m' mw)
@@ -429,8 +434,9 @@ def ParseSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop :=
 
 /-- The `needInput` branch of `BZ2_decompress`'s modular contract provides the parser state
 and the two fields that survive the lifetime end of `pos`. -/
-theorem needInput_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
-    {r : Bits 32} (h : CallPost L g s m (.needInput, s') r m') :
+theorem needInput_suspended {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost E L g s m (.needInput, s') r m') :
     ParseSuspended L g s' m m' := by
   rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨g', _, _, _, hcrc, hi, hr, hstate⟩
@@ -453,8 +459,9 @@ def StreamEndSuspended (L : Layout) (g : Ghost) (s : PState) (m m' : Mem) : Prop
     At m' L'.db (L'.d + 3188) (encode 32 g.combinedCRC)
 
 /-- The `streamEnd` branch makes the idle code and combined CRC readable after `pos` dies. -/
-theorem streamEnd_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
-    {r : Bits 32} (h : CallPost L g s m (.streamEnd, s') r m') :
+theorem streamEnd_suspended {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost E L g s m (.streamEnd, s') r m') :
     StreamEndSuspended L g s' m m' := by
   rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨g', _, hverb, _, hcrc, hi, hr, hstate⟩
@@ -493,7 +500,7 @@ set_option maxHeartbeats 1000000 in
 combined-CRC comparison (`bzlib.c:843-849`), including after its local `pos` has died. -/
 theorem streamEnd_call_crc_run (E : Env) {L : Layout} {g : Ghost} {s s' : PState}
     {m m' : Mem} {r : Bits 32} {cc : UInt32}
-    (h : CallPost L g s m (.streamEnd, s') r m') (hold : L.db < m.size)
+    (h : CallPost E L g s m (.streamEnd, s') r m') (hold : L.db < m.size)
     (hcc : g.combinedCRC = cc.toBitVec) (hv : g.verbosity.toInt < 3) (fuel : Nat) :
     (Step.run (step E) (fuel + 3) (.bb99 L.dp (Bits.ofBitVec (4 : BitVec 32)))).run m' =
       .ok (Bits.ofBitVec
@@ -528,8 +535,8 @@ def BlockSuspended (L : Layout) (g : Ghost) (s : PState) (o : Output.State) (m m
 
 /-- The `block` branch provides both output modes' exit facts and the parser state at the next
 block header. A fresh `pos` object and the wrapper's CRC update remain to be shown. -/
-theorem block_suspended {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
-    {r : Bits 32} {o : Output.State} (h : CallPost L g s m (.block o, s') r m') :
+theorem block_suspended {E : Bzip2.Bridge.Env} {L : Layout} {g : Ghost} {s s' : PState} {m m' : Mem}
+    {r : Bits 32} {o : Output.State} (h : CallPost E L g s m (.block o, s') r m') :
     BlockSuspended L g s' o m m' := by
   rcases h with ⟨_, L', x, m2, m3, hm, _, _, _, hL, _, _, saved, result, -⟩
   rcases result with ⟨s1, hs, _, _, hf, hsmall, _, g', _, _, _, hcrc, hi, hr⟩

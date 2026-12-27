@@ -175,8 +175,8 @@ theorem post_of_sym {pc L g r s l m} (hp : IsSym pc) (h : Post .mtf1 L g r s l m
   simp only [e1, e2, ↓reduceIte] at h ⊢
   exact h
 
-theorem armPost_of_sym {pc L g s m r s' l m'} (hp : IsSym pc) (F : Frame (Own L s) m m')
-    (h : Post .mtf1 L g r s' l m') : ArmPost pc L g s m r s' l m' := by
+theorem armPost_of_sym {E pc L g s m r s' l m'} (hp : IsSym pc) (F : Frame (Own L s) m m')
+    (h : Post .mtf1 L g r s' l m') : ArmPost E pc L g s m r s' l m' := by
   have e : pc ≠ .magic4 := by
     rintro rfl
     exact absurd hp.1 (by decide)

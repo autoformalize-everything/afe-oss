@@ -556,14 +556,15 @@ theorem Handle.parsed_at {L : Layout} {g : Ghost} {o : OState} {m m' : Mem}
 /-- **The relation after a parser call**: from the parsing stage, `BZ2_decompress`'s call on the
 memory `Between` describes leaves the relation with the Oracle's state `parsed` gives, for the
 layout with the arrays the call leaves. -/
-theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bits 32}
+theorem Handle.parsed {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bits 32}
     {x0 : Locals} {inp : ByteArray} {pos inEnd : Nat} {a : Bzip2.Oracle.Stream.Alloc}
     {ib io st : Nat} {nx : List Byte} {t : BitVec 64}
     (hh : Handle L g o m) (stage : o.stage = .parsing)
     (inv : Inv o.parser.pc (renewState o.parser inp pos inEnd a))
     (pre : Between (renewLayout L m.size ib io st nx) { g with totalIn := t } o.parser.pc x0
       (renewState o.parser inp pos inEnd a) m)
-    (call : CallPost (renewLayout L m.size ib io st nx) { g with totalIn := t }
+    (call : CallPost E (renewLayout L m.size ib io st nx) { g with totalIn := t }
       (renewState o.parser inp pos inEnd a) m
       (Parser.run (renewState o.parser inp pos inEnd a)) r m') :
     r = Bits.ofBitVec (retCode (Parser.run (renewState o.parser inp pos inEnd a)).1) ∧
@@ -571,7 +572,7 @@ theorem Handle.parsed {L : Layout} {g : Ghost} {o : OState} {m m' : Mem} {r : Bi
       L' = { renewLayout L m.size ib io st nx with
         tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       Handle L' g' (parsed o (Parser.run (renewState o.parser inp pos inEnd a))) m' := by
-  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, same⟩, late, early, hl, P, F23, saved, result, -, blocks⟩ :=
+  obtain ⟨hr, L', x, m2, m3, hm, ⟨_, same⟩, late, early, hl, P, F23, saved, result, -, blocks, -⟩ :=
     call
   obtain ⟨g', hv, _, _, _, h⟩ :=
     hh.parsed_at stage inv pre L' x m2 m3 hm same late early hl P F23 saved result blocks

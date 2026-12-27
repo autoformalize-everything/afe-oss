@@ -505,9 +505,10 @@ the decompressor's bytes (`GrowingFrame W`, `W` apart from `Held`) and installs 
 `Between` holds at the label where the input ran out, for the new layout and the Oracle's state
 with the new input, and `Inv` holds there. The ghost keeps `verbosity` and the combined CRC, and
 `currBlockNo` is as `bump` says. -/
-theorem CallPost.needInput_between {L : Layout} {g : Ghost} {x0 : Locals} {s s1 : PState}
+theorem CallPost.needInput_between {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {x0 : Locals} {s s1 : PState}
     {m m' mw : Mem} {r : Bits 32} {W : Nat → Nat → Prop}
-    (h : CallPost L g s m (.needInput, s1) r m') (pre : Between L g s.pc x0 s m)
+    (h : CallPost E L g s m (.needInput, s1) r m') (pre : Between L g s.pc x0 s m)
     (hinv : Inv s.pc s) (late : 4 ≤ idx s.pc)
     (F : GrowingFrame W m' mw) (hW : ∀ b k, W b k → ¬ Held L s1 b k)
     (hu : idx s1.pc ≤ 3 → Usable mw L.context)
@@ -597,8 +598,9 @@ installs the new window; then `Between` holds at the label where the input ran o
 layout and the Oracle's state with the new input, and `Inv` holds there. The ghost keeps
 `verbosity` and the combined CRC, and `currBlockNo` is as `bump` says. The arrays stay live
 through `killStack` by `CallPost`'s `Mem.Same` (`Reg.killStack_same`). -/
-theorem CallPost.needInput_renew {L : Layout} {g : Ghost} {s s1 : PState} {m m' : Mem}
-    {r : Bits 32} (h : CallPost L g s m (.needInput, s1) r m') :
+theorem CallPost.needInput_renew {E : Bzip2.Bridge.Env}
+    {L : Layout} {g : Ghost} {s s1 : PState} {m m' : Mem}
+    {r : Bits 32} (h : CallPost E L g s m (.needInput, s1) r m') :
     ∃ L' : Layout, L' = { L with tb := L'.tb, t := L'.t, lb := L'.lb, l := L'.l } ∧
       (4 ≤ idx s.pc → L' = L) ∧
       ∀ (mw : Mem) (W : Nat → Nat → Prop), GrowingFrame W m' mw →

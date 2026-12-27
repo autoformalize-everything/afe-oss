@@ -86,13 +86,14 @@ structure Delivered (L : Layout) (nextOut : Ptr) (ob oo A : Nat) (out : ByteArra
   bytes : out.size ≠ 0 → At m' ob oo (bytesOf out)
 
 /-- The memory after a pass that started in `m` with the state `s`: `m'` holds `s'`. -/
-structure After (L : Layout) (g : Ghost) (s : OState) (t : BitVec 64) (nextOut : Ptr)
+structure After (E : Env) (L : Layout) (g : Ghost) (s : OState) (t : BitVec 64) (nextOut : Ptr)
     (ob oo A : Nat) (m : Mem) (L' : Layout) (g' : Ghost) (s' : OState) (out : ByteArray)
     (m' : Mem) : Prop where
   handle : Handle L' g' s' m'
   verbosity : g'.verbosity = g.verbosity
   moved : Moved L L' s.parser s'.parser m
   frame : GrowingFrame (PassWrites L s.parser ob oo A) m m'
+  made : Made E L L' s.parser s'.parser m m'
   delivered : Delivered L nextOut ob oo A out m m'
   source : (∀ status, s'.stage ≠ .halted status) → Source L' s'.parser t m'
 
@@ -204,7 +205,7 @@ theorem parser_after (specs : Specs E) (h : Handle L g s m) (stage : s.stage = .
     (bound : idx s.parser.pc ≤ 9 → g.currBlockNo ≠ BitVec.intMax 32) :
     ∃ (L' : Layout) (g' : Ghost) (s' : OState) (m' : Mem),
       g'.currBlockNo = tick g.currBlockNo s ∧
-      After L g s t nextOut ob oo A m L' g' s' ByteArray.empty m' ∧
+      After E L g s t nextOut ob oo A m L' g' s' ByteArray.empty m' ∧
       GrowingFrame (ParserWrites L s.parser) m m' ∧ Sink L' s'.parser nextOut ob oo A m' ∧
       Tables32 E.glob L' s'.parser ob A m' ∧
       ∀ produced : ByteArray,
@@ -217,7 +218,7 @@ theorem parser_after (specs : Specs E) (h : Handle L g s m) (stage : s.stage = .
             s1 = s' ∧ avail1 = A ∧ produced1 = produced ∧ s'.stage = .output ∧
             ∀ fuel, (Step.run (step E) (fuel + 4) (.bb92 (.mem L.db (L.d : Int)))).run m =
               (Step.run (step E) fuel (.bb15 (.mem L'.db (L'.d : Int)))).run m' := by
-  obtain ⟨L', g', s', m', hv, hn, handle, moved, frame, sink, tables, source, run⟩ :=
+  obtain ⟨L', g', s', m', hv, hn, handle, moved, frame, made, sink, tables, source, run⟩ :=
     parser_run specs.decompress h stage c.verbosity c.room (c.header stage) bound c.source c.sink
       c.tables
   have ds := (h.parsing stage).base.ds
@@ -227,6 +228,7 @@ theorem parser_after (specs : Specs E) (h : Handle L g s m) (stage : s.stage = .
       verbosity := hv
       moved := moved
       frame := GrowingFrame.mono_old frame fun _ _ _ w => ParserWrites.pass w
+      made := made
       delivered := ?_
       source := source }
   have z : ByteArray.empty.size = 0 := rfl
@@ -290,7 +292,7 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
     {t : BitVec 64} {nextOut : Ptr} {ob oo A : Nat}
     (c : Caller E L g s t nextOut ob oo A m) (bound : Bounded g s) (produced : ByteArray) :
     ∃ (L' : Layout) (g' : Ghost) (s' : OState) (out : ByteArray) (m' : Mem),
-      After L g s t nextOut ob oo A m L' g' s' out m' ∧
+      After E L g s t nextOut ob oo A m L' g' s' out m' ∧
       ((∃ (status : Status) (k : Nat), k ≤ 16 ∧
           (∀ fuel, (Step.run (step E) (fuel + k) (.bb15 (.mem L.db (L.d : Int)))).run m =
             .ok (Bits.ofBitVec (BitVec.ofInt 32 status.code), m')) ∧
@@ -339,6 +341,7 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
         verbosity := rfl
         moved := Moved.refl L s.parser s.parser m rfl rfl rfl rfl
         frame := growing_refl _ _
+        made := .of_size rfl fun _ => id
         delivered := Delivered.none c.sink fun _ _ _ ha => ha
         source := fun _ => c.source },
       Or.inl ⟨.sequenceError, 2, by omega, fun fuel => ?_,
@@ -417,34 +420,37 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
     have frame : GrowingFrame (PassWrites L s.parser ob oo A) m m1 :=
       GrowingFrame.mono_old F.growing fun _ _ _ w => StageWrites.pass w
     -- what `output_run` leaves of the parser: its window, and the label after a block
+    have key : s1.parser = s.parser ∨ s1.parser = { s.parser with pc := .blkhdr1 } := by
+      rcases hp : pass s A produced with ⟨status, s2, p2⟩ | ⟨s2, a2, p2⟩
+      · rw [hp] at run
+        obtain ⟨rfl, _⟩ := run
+        have := hp
+        simp only [pass, stage] at this
+        split at this
+        · cases this
+          exact Or.inl rfl
+        split at this
+        · split at this
+          · cases this
+            exact Or.inl rfl
+          · cases this
+        · cases this
+          exact Or.inl rfl
+      · rw [hp] at run
+        obtain ⟨rfl, _⟩ := run
+        rcases pass_next hp with ⟨_, _, w⟩ | ⟨o, _⟩
+        · exact Or.inr w
+        · rw [stage] at o
+          cases o
     have same : (s1.parser.pos = s.parser.pos ∧ s1.parser.inEnd = s.parser.inEnd) ∧
         (Source L s.parser t m1 → Source L s1.parser t m1) := by
-      have key : s1.parser = s.parser ∨ s1.parser = { s.parser with pc := .blkhdr1 } := by
-        rcases hp : pass s A produced with ⟨status, s2, p2⟩ | ⟨s2, a2, p2⟩
-        · rw [hp] at run
-          obtain ⟨rfl, _⟩ := run
-          have := hp
-          simp only [pass, stage] at this
-          split at this
-          · cases this
-            exact Or.inl rfl
-          split at this
-          · split at this
-            · cases this
-              exact Or.inl rfl
-            · cases this
-          · cases this
-            exact Or.inl rfl
-        · rw [hp] at run
-          obtain ⟨rfl, _⟩ := run
-          rcases pass_next hp with ⟨_, _, w⟩ | ⟨o, _⟩
-          · exact Or.inr w
-          · rw [stage] at o
-            cases o
       rcases key with e | e <;> rw [e]
       · exact ⟨⟨rfl, rfl⟩, id⟩
       · exact ⟨⟨rfl, rfl⟩, fun x =>
           { x with outside := fun k k1 k2 => { x.outside k k1 k2 with } }⟩
+    have made1 : Made E L L s.parser s1.parser m m1 := by
+      refine .of_size F.size fun b h => ?_
+      rcases key with e | e <;> rw [e] <;> exact h
     have header : s1.stage = .parsing → s1.parser.pc = .blkhdr1 → ¬ idx s1.parser.pc ≤ 3 :=
       fun _ e => by
         rw [e]
@@ -468,11 +474,12 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
       · exact o.d w
       · exact o.s ⟨w.1, by have := w.2.1; omega, by have := w.2.2; omega⟩
       · exact c.apart k k1 k2 w
-    have after1 : After L g s t nextOut ob oo A m L g1 s1 r.bytes m1 :=
+    have after1 : After E L g s t nextOut ob oo A m L g1 s1 r.bytes m1 :=
       { handle := h1
         verbosity := hv
         moved := moved
         frame := frame
+        made := made1
         delivered := delivered
         source := fun _ => same.2 source1 }
     rcases hp : pass s A produced with ⟨status, s2, p2⟩ | ⟨s2, a2, p2⟩
@@ -562,11 +569,12 @@ theorem pass_run (specs : Specs E) (h : Handle L g s m) (live : ∀ status, s.st
         have o : Outside L s2.parser m1 ob k :=
           moved.outside (Nat.le_of_eq size.symm) (c.sink.outside k k1 (by omega))
         exact o.not_parser
-      have A' : After L g s t nextOut ob oo A m L' g' s' r.bytes m' :=
+      have A' : After E L g s t nextOut ob oo A m L' g' s' r.bytes m' :=
         { handle := after2.handle
           verbosity := after2.verbosity.trans hv
           moved := moved'
           frame := GrowingFrame.trans frame frame2
+          made := made1.trans after2.made F2 (by rw [pc]; decide)
           delivered := delivered'
           source := after2.source }
       have run2 := run2 (produced ++ r.bytes)

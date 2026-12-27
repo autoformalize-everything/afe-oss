@@ -30,6 +30,38 @@ def windows (m : Mem) (s : Address) (dest source : Ptr) (sourceLen : BitVec 32)
     (room : BitVec 32) : Mem :=
   BZ2_bzDecompressInit.write (windowInput m s dest source sourceLen) s 32 (encode 32 room)
 
+/-- Stream-field stores cannot change a load from a different object. -/
+theorem load_write_other (m : Mem) (s : Address) (b : Nat) (o : Int)
+    (i : Nat) (bs : List Byte) (h : b ≠ s.block) (v : BitVec 32) (obj : Obj)
+    (hm : m[b]? = some obj) (hl : obj.live = true) (ho : 0 ≤ o)
+    (hn : o + 4 ≤ obj.bytes.size) (ha : o % 4 = 0)
+    (hv : decode 32 (readBytes obj.bytes o.toNat 4) = some v) :
+    (load 32 (.mem b o) 4).run (BZ2_bzDecompressInit.write m s i bs) =
+      .ok (Bits.ofBitVec v, BZ2_bzDecompressInit.write m s i bs) := by
+  apply run_load (w := 32) (b := b) (o := o) (obj := obj) ?_ hl ho hn ha hv
+  have he : s.block ≠ b := Ne.symm h
+  simpa [BZ2_bzDecompressInit.write, Array.getElem?_modify, he] using hm
+
+/-- The three stores before the `*destLen` read leave its four bytes intact when it belongs
+to a caller object, distinct from the local stream. -/
+theorem windowInput_readLen (m : Mem) (s : Address) (dest source : Ptr)
+    (sourceLen room : BitVec 32) (b : Nat) (o : Int) (obj : Obj)
+    (h : b ≠ s.block) (hm : m[b]? = some obj) (hl : obj.live = true) (ho : 0 ≤ o)
+    (hn : o + 4 ≤ obj.bytes.size) (ha : o % 4 = 0)
+    (hv : decode 32 (readBytes obj.bytes o.toNat 4) = some room) :
+    (load 32 (.mem b o) 4).run (windowInput m s dest source sourceLen) =
+      .ok (Bits.ofBitVec room, windowInput m s dest source sourceLen) := by
+  unfold windowInput windowPointers
+  apply load_write_other _ _ _ _ _ _ h room obj ?_ hl ho hn ha hv
+  have he : s.block ≠ b := Ne.symm h
+  have h1 : (BZ2_bzDecompressInit.write m s 0 (encodePtr source))[b]? = some obj := by
+    simpa [BZ2_bzDecompressInit.write, Array.getElem?_modify, he] using hm
+  have h2 : (BZ2_bzDecompressInit.write
+      (BZ2_bzDecompressInit.write m s 0 (encodePtr source)) s 24 (encodePtr dest))[b]? =
+      some obj := by
+    simpa [BZ2_bzDecompressInit.write, Array.getElem?_modify, he] using h1
+  exact h2
+
 /-- A stream-field store leaves the amount of live stack space unchanged. -/
 theorem stackRoom_writeX {E : Env} {m : Mem} {X : Nat} (h : StackRoom E m X)
     (s : Address) (i : Nat) (bs : List Byte) :

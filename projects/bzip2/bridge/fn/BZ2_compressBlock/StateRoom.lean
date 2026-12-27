@@ -172,12 +172,27 @@ private theorem lastColumn (b : ByteArray) (wf : Nat) :
   simp only [Id.run]
   split <;> rfl
 
-/-- 105 bits through origPtr, at most 272 for the map, then the
-selector header, selectors, six tables and at most nblock + 1 codes. -/
-private theorem blockGrowth (h : Inv s) :
-    Growth (fun w => (writeBlock s.workFactor w s.rl.toBlock).1)
-      (105 + 272 + (18 + 6 * 18002 + 6 * (5 + 35 * 258) + 17 * (s.rl.block.size + 1))) := by
-  let b := s.rl.toBlock
+/-- The sort's last column is as long as the block. -/
+theorem column_size (b : ByteArray) (wf : Nat) : (ExactBwt.bwt b wf).1.size = b.size := by
+  have e := congrArg List.length (lastColumn b wf)
+  rw [Bzip2.Proofs.Bwt.Rotations.length_bwt] at e
+  simpa using e
+
+/-- The symbols of the block (`generateMTFValues`). -/
+def blockSyms (s : State) : Mtf.MtfResult :=
+  Mtf.generateMtf (ExactBwt.bwt s.rl.block s.workFactor).1 s.rl.inUse
+
+/-- What `sendMTFValues` writes for the block (`compress.c:494-598`). -/
+def writePayload (s : State) (w : BitWriter) : BitWriter :=
+  let t := Huffman.choose (blockSyms s).syms ((blockSyms s).nInUse + 2)
+  Stream.writeSymbols (Stream.writeLengths (Stream.writeSelectors
+    (Stream.writeMap w s.rl.inUse) t) t) (blockSyms s).syms t
+
+/-- At most 272 bits for the map, then the selector header, selectors, six tables and at most
+nblock + 1 codes. -/
+private theorem payloadGrowth (h : Inv s) :
+    Growth (writePayload s)
+      (272 + (18 + 6 * 18002 + 6 * (5 + 35 * 258) + 17 * (s.rl.block.size + 1))) := by
   let last := (ExactBwt.bwt s.rl.block s.workFactor).1
   let mt := Mtf.generateMtf last s.rl.inUse
   have he : last.data.toList = Bzip2.Spec.Bwt.bwt s.rl.block.data.toList :=
@@ -211,17 +226,45 @@ private theorem blockGrowth (h : Inv s) :
     · omega
   have hpayload := payload mt.syms (mt.nInUse + 2) (by omega) (by omega) hpos
     (by have := h.level; have := h.blockSize; omega) hv
+  have all := (growth (Map.writes_writeMap s.rl.inUse) (mapBound _)).comp hpayload
+  intro w hw
+  obtain ⟨hw', hwlen, pre⟩ := all w hw
+  exact ⟨hw', hwlen.trans (by omega), pre⟩
+
+/-- The payload comes after the bits before it. -/
+theorem payload_prefix (h : Inv s) {w : BitWriter} (hw : WF w) :
+    view w <+: view (writePayload s w) := (payloadGrowth h w hw).2.2
+
+/-- The block's writer up to the BWT pointer (`compress.c:632-650`). -/
+def writeIntro (s : State) (w : BitWriter) : BitWriter :=
+  ((Stream.writeUInt32 (Stream.writeBytes w #[0x31, 0x41, 0x59, 0x26, 0x53, 0x59])
+    s.rl.toBlock.crc).writeBit false).writeBits 24
+      (ExactBwt.bwt s.rl.block s.workFactor).2.toUInt32
+
+/-- 105 bits through origPtr. -/
+private theorem introGrowth (s : State) : Growth (writeIntro s) 105 := by
   have hmagic := bytesGrowth #[0x31, 0x41, 0x59, 0x26, 0x53, 0x59]
   have hbit := growth (writes_writeBit false) (show [false].length ≤ 1 by decide)
   have hptr := growth (writes_writeBits 24 (by decide)
-    (ExactBwt.bwt b.data s.workFactor).2.toUInt32) (bsW.length_written _ _).le
-  have hmap := growth (Map.writes_writeMap b.inUse) (mapBound _)
-  have all := ((((hmagic.comp (uintGrowth b.crc)).comp hbit).comp hptr).comp hmap).comp hpayload
+    (ExactBwt.bwt s.rl.block s.workFactor).2.toUInt32) (bsW.length_written _ _).le
+  have all := ((hmagic.comp (uintGrowth s.rl.toBlock.crc)).comp hbit).comp hptr
+  rw [show (#[0x31, 0x41, 0x59, 0x26, 0x53, 0x59] : Array UInt8).size = 6 by rfl] at all
+  exact all
+
+theorem intro_bitLen (s : State) {w : BitWriter} (hw : WF w) :
+    WF (writeIntro s w) ∧ (writeIntro s w).bitLen ≤ w.bitLen + 105 :=
+  ⟨(introGrowth s w hw).1, (introGrowth s w hw).2.1⟩
+
+theorem writeBlock_eq (s : State) (w : BitWriter) :
+    (writeBlock s.workFactor w s.rl.toBlock).1 = writePayload s (writeIntro s w) := rfl
+
+/-- 105 bits through origPtr, then the payload. -/
+private theorem blockGrowth (h : Inv s) :
+    Growth (fun w => (writeBlock s.workFactor w s.rl.toBlock).1)
+      (105 + 272 + (18 + 6 * 18002 + 6 * (5 + 35 * 258) + 17 * (s.rl.block.size + 1))) := by
   intro w hw
-  obtain ⟨hw', hwlen, pre⟩ := all w hw
-  refine ⟨hw', hwlen.trans ?_, pre⟩
-  rw [show (#[0x31, 0x41, 0x59, 0x26, 0x53, 0x59] : Array UInt8).size = 6 by rfl]
-  omega
+  obtain ⟨hw', hwlen, pre⟩ := ((introGrowth s).comp (payloadGrowth h)) w hw
+  exact ⟨hw', hwlen.trans (by omega), pre⟩
 
 /-- The writer and last call width just before the optional trailer. -/
 def body (s : State) : BitWriter × Nat :=

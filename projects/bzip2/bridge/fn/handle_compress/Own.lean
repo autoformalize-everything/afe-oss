@@ -14,12 +14,12 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax addPairToBlock)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped modeCode
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped InField modeCode
   charCode PairRoom)
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m : Mem}
-  {s : State} {used : Nat} {out : ByteArray} {os ob : Obj}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m : Mem} {s : State} {used : Nat} {out : ByteArray} {os ob : Obj}
 
 /-- `isempty_RL`'s precondition. -/
 theorem empty_hyps {n k : Nat} (r : Rep E.glob (L.moved n k) s m os ob) (h : Inv s) :
@@ -52,17 +52,13 @@ theorem prepare_hyps {n k : Nat} (r : Rep E.glob (L.moved n k) s m os ob)
   have f : Fixed (L.moved n k) s os.bytes := r.fixed
   exact ⟨r.state, r.sroom.live, r.sroom.writable, r.sroom.aligned, by omega, f.number, hn⟩
 
-/-- The state's bytes after `prepare_new_block` and `s->state = BZ_S_INPUT` (`bzlib.c:376`). -/
-def freshBytes (L : Layout) (s : State) (a : Array Byte) : Array Byte :=
-  writeBytes (prepare_new_block.est a L.state.offset s.prepareNewBlock) (L.state.offset + 12)
-    (encode 32 (2 : BitVec 32))
-
 /-- A new block. -/
-theorem good_prepare (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem good_prepare (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (r : Rep E.glob (L.moved used out.size) s m os ob) (ho : s.outputting = true)
     (hn : s.blockNo + 1 < 2 ^ 31)
-    (hne : ¬ (s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true)) :
-    Good E L B input A m0 s.prepareNewBlock used out
+    (hne : ¬ (s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true))
+    (read : s.zbits.size ≤ s.stateOutPos) :
+    Good E L B input A s0 m0 s.prepareNewBlock used out
       (m.set! L.state.block { os with bytes := freshBytes L s os.bytes }) := by
   have hf := r.sroom.fits
   change L.state.offset + 55768 ≤ _ at hf
@@ -111,7 +107,10 @@ theorem good_prepare (g : Good E L B input A m0 s used out m) (W : Windows E.glo
       (prepare_new_block.readBytes_est_crc (by omega)))
     (fun i hi => ?_) (fun i hi => absurd hi (Nat.not_lt_zero i))
     (fun _ => pending_of (x.bits g.mode hne))) (Inv.prepare g.inv hn) g.mode
-    ⟨by simp, fun b o hbo => ?_⟩ fun b h1 _ => hot b h1
+    ⟨by simp, fun b o hbo => ?_⟩ (fun b h1 _ => hot b h1) (.prepare ho read hne hsr)
+    (by simp [closings, State.prepareNewBlock, ho]) (fun k => k.next
+      (hot _ (ap.other L.arr1.block (by simp)).1) (hot _ (ap.other L.ftab.block (by simp)).1)
+      (fun o hbo => ?_) (Or.inl ⟨hot _ ap.arrays, ho⟩))
   · exact BZ2_compressBlock.read_store _ _ _ (by simp; omega)
   · refine (BZ2_compressBlock.get_apart _ _ _ _ (by rw [l4]; omega)).trans ?_
     exact prepare_new_block.est_u hi (by omega)
@@ -121,6 +120,12 @@ theorem good_prepare (g : Good E L B input A m0 s used out m) (W : Windows E.glo
       cases hbo
       exact ⟨_, hsb, za⟩
     · exact ⟨o.bytes, (hot b h1).trans hbo, rfl⟩
+  · rw [hsr] at hbo
+    cases hbo
+    refine ⟨_, hsb, za, fun i hi' => ?_⟩
+    unfold fieldWrites InField at hi'
+    refine (BZ2_compressBlock.get_apart _ _ _ _ (by rw [l4]; omega)).trans ?_
+    exact prepare_new_block.est_other (by omega)
 
 /-- `flush_RL`'s precondition. -/
 theorem flush_hyps {n k : Nat} (r : Rep E.glob (L.moved n k) s m os ob) (h : Inv s)
@@ -146,10 +151,10 @@ def flushed (m : Mem) (L : Layout) (os ob : Obj) (n : Nat)
     { ob with bytes := add_pair_to_block.blk ob.bytes L.arr2.offset n T.block.data.toList }
 
 /-- The pending run is in the block. -/
-theorem good_flush (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem good_flush (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (r : Rep E.glob (L.moved used out.size) s m os ob) (hi : s.outputting = false)
-    (hs : PairRoom (nblockMax s.level) s.rl) :
-    Good E L B input A m0 s.flushRL used out
+    (hs : PairRoom (nblockMax s.level) s.rl) (last : s.mode ≠ .running ∧ s.availInExpect = 0) :
+    Good E L B input A s0 m0 s.flushRL used out
       (flush_RL.after m L.state.block L.state.offset L.arr2.block L.arr2.offset
         s.rl.block.size s.flushRL.rl) := by
   have hf := r.sroom.fits
@@ -161,14 +166,15 @@ theorem good_flush (g : Good E L B input A m0 s used out m) (W : Windows E.glob 
   have ap := apart_of r.apart
   have l4 (v : BitVec 32) : (encode 32 v).length = 4 := bsW.encode32_length v
   have I := Inv.flush g.inv hs
-  generalize hT : s.flushRL.rl = T
+  have st : Step E.glob L B input A ⟨s, used, out, m⟩ ⟨s.flushRL, used, out, _⟩ := .flush hi last
+  generalize hT : s.flushRL.rl = T at st
   have za : (flush_RL.estBytes os.bytes L.state.offset T).size = os.bytes.size := by
     simp [flush_RL.estBytes, bsW.writeBytes_size]
   have hm : flush_RL.after m L.state.block L.state.offset L.arr2.block L.arr2.offset
       s.rl.block.size T = flushed m L os ob s.rl.block.size T := by
     rw [flushed, flush_RL.after, flush_RL.modify_of_get? hsr, flush_RL.modify_of_get?
       ((copy_input_until_stop.get?_set!_ne ap.arrays).trans hbr)]
-  rw [hm]
+  rw [hm] at st ⊢
   have hot (b : Nat) (h1 : b ≠ L.state.block) (h2 : b ≠ L.arr2.block) :
       (flushed m L os ob s.rl.block.size T)[b]? = m[b]? := by
     rw [flushed, copy_input_until_stop.get?_set!_ne h2, copy_input_until_stop.get?_set!_ne h1]
@@ -182,7 +188,7 @@ theorem good_flush (g : Good E L B input A m0 s used out m) (W : Windows E.glob 
     copy_input_until_stop.get?_set!_eq
       ((copy_input_until_stop.get?_set!_ne ap.arrays).trans hbr)
   have hsz : (flushed m L os ob s.rl.block.size T).size = m.size := by simp [flushed]
-  generalize (flushed m L os ob s.rl.block.size T) = m' at hot hsb hbb hsz ⊢
+  generalize (flushed m L os ob s.rl.block.size T) = m' at hot hsb hbb hsz st ⊢
   -- the bytes of the state
   have ke (d k : Nat) (hd : d + k ≤ 668) (h : d + k ≤ 92 ∨ 100 ≤ d) :
       readBytes (flush_RL.estBytes os.bytes L.state.offset T) (L.state.offset + d) k =
@@ -238,7 +244,10 @@ theorem good_flush (g : Good E L B input A m0 s used out m) (W : Windows E.glob 
     ((rs 116 4 (by omega) (by omega)).trans x.numZ)
     ((ke 648 4 (by omega) (by omega)).trans ?_)
     (fun i hi => ?_) (fun i hi' => ?_)
-    (fun hb => pending_of (x.bits hb))) I g.mode hR hot
+    (fun hb => pending_of (x.bits hb))) I g.mode hR hot st rfl (fun k => k.next
+      (hot _ (ap.other L.arr1.block (by simp)).1 (ap.other L.arr1.block (by simp)).2)
+      (hot _ (ap.other L.ftab.block (by simp)).1 (ap.other L.ftab.block (by simp)).2)
+      (fun o hbo => ?_) (Or.inr ⟨hi, ?_, fun o hbo => ?_⟩))
   · rw [hT]
     unfold flush_RL.estBytes
     rw [BZ2_compressBlock.read_apart _ _ _ _ _ (by simp [bsW.writeBytes_size]; omega)
@@ -269,6 +278,29 @@ theorem good_flush (g : Good E L B input A m0 s used out m) (W : Windows E.glob 
       have h2 : i < T.block.data.toList.length := by
         rw [Bzip2.Proofs.Rle.Split.length_data]; exact hi'
       rw [getElem!_pos _ i h1, getElem!_pos _ i h2, hpre.getElem h1]
+  · rw [hsr] at hbo
+    cases hbo
+    refine ⟨_, hsb, za, fun i hi' => ?_⟩
+    unfold fieldWrites InField at hi'
+    by_cases hlt : i < os.bytes.size
+    · unfold flush_RL.estBytes
+      rw [BZ2_compressBlock.get_apart _ _ _ _ (by rw [l4]; omega),
+        BZ2_compressBlock.get_apart _ _ _ _ (by rw [l4]; omega),
+        add_pair_to_block.est_get! hlt, add_pair_to_block.estByte, ite_neg (by omega),
+        ite_neg (by omega), ite_neg (by omega)]
+    · rw [getElem!_neg _ i (by rw [za]; exact hlt), getElem!_neg _ i hlt]
+  · have := hpre.length_le
+    rw [Bzip2.Proofs.Rle.Split.length_data, Bzip2.Proofs.Rle.Split.length_data] at this
+    rw [hT]
+    exact this
+  · rw [hbr] at hbo
+    cases hbo
+    refine ⟨_, hbb, add_pair_to_block.blk_size, fun i hi' => ?_⟩
+    rw [hT] at hi'
+    by_cases hlt : i < ob.bytes.size
+    · rw [add_pair_to_block.blk_get! hlt, add_pair_to_block.blkByte, ite_neg (by
+        rw [Bzip2.Proofs.Rle.Split.length_data]; omega)]
+    · rw [getElem!_neg _ i (by rw [add_pair_to_block.blk_size]; exact hlt), getElem!_neg _ i hlt]
 
 end
 

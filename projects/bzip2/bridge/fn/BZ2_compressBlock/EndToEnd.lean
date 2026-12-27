@@ -35,18 +35,18 @@ theorem BZ2_compressBlock_spec (E : Env)
     (hgood : 0 < s.rl.block.size → GoodW s.workFactor s.level s.rl.toBlock) :
     ∃ c, c = closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl (v != 0) ∧
       ∃ k ≤ 13, ∃ m', (∃ os' ob', Leaves E.glob L s (v != 0) c m' os' ob') ∧ Frame L m m' ∧
-        Changed L s c.zbits.size m m' ∧
+        Changed L s c.zbits.size m m' ∧ (SortDead E (E.call "BZ2_blockSort") → Grown m m') ∧
         (∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m = .ok ((), m')) ∧
         (v = 0 → WF c.bits ∧ Bzip2.Spec.Format.bits c.zbits.data.toList ++ view c.bits =
           view s.bits ++ appended s.workFactor s.level s.blockNo c.combinedCRC s.rl false) ∧
         (v ≠ 0 → ∃ pad, pad < 8 ∧ Bzip2.Spec.Format.bits c.zbits.data.toList =
           view s.bits ++ appended s.workFactor s.level s.blockNo c.combinedCRC s.rl true ++
             List.replicate pad false) := by
-  obtain ⟨k, hk, m', cl, f, ch, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf
+  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E hsort hinit hputc hputu hbsw hmtf
     hsend hfin L s m os ob r h hi hs g v
   have sp := Bzip2.Proofs.StreamInvariance.Closing.closeBlock_spec s.level s.workFactor s.blockNo
     h.level s.combinedCRC s.bits h.wf s.rl (v != 0) hgood
-  refine ⟨_, rfl, k, hk, m', cl, f, ch, e, fun hv => sp.2.1 (by simp [hv]), fun hv => ?_⟩
+  refine ⟨_, rfl, k, hk, m', cl, f, ch, gr, e, fun hv => sp.2.1 (by simp [hv]), fun hv => ?_⟩
   exact (sp.2.2 (by simpa using hv)).2
 
 end Bzip2.Bridge.Fn.BZ2_compressBlock

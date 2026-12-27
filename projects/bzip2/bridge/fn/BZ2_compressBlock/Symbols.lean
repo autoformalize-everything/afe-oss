@@ -150,6 +150,8 @@ structure Coded (L : Layout) (s : State) (m m' : Mem) : Prop where
     ∀ i, L.arr1.offset + 2 * (blockSyms s).syms.size ≤ i → o'.bytes[i]! = o.bytes[i]!
   other : ∀ b < m.size, b ≠ L.state.block → b ≠ L.arr1.block → m'[b]? = m[b]?
   same : Mem.Same m m'
+  /-- `yy`, the only object added, is dead. -/
+  grown : Grown m m'
   /-- The facts about the symbols. -/
   pos : 1 ≤ (blockSyms s).syms.size
   le : (blockSyms s).syms.size ≤ s.rl.block.size + 1
@@ -413,6 +415,30 @@ theorem mtf_call {k : Nat} (a : At E L s m w k) (h : Inv s) (hn : 0 < s.rl.block
           · exact ⟨o.bytes, by rw [ite_neg h1, ite_neg h2, ho], rfl⟩
       · rw [Mem.stackSize_killStack, ite_neg (show ¬ b < (ctx E L s m os op ob p).m.size from
           Nat.not_lt.mpr hb)]
+    grown := by
+      refine ⟨fun b o ho => ?_, fun b o hb ho => ?_⟩
+      · have hb := bsW.lt_size_of_get? ho
+        rw [get b hb]
+        by_cases h1 : b = L.arr1.block
+        · subst h1
+          rw [e3] at ho; cases ho
+          exact ⟨P, by rw [ite_pos rfl], hPs⟩
+        · by_cases h2 : b = L.state.block
+          · subst h2
+            rw [r.state] at ho; cases ho
+            exact ⟨B, by rw [ite_neg h1, ite_pos rfl], hBs⟩
+          · exact ⟨o.bytes, by rw [ite_neg h1, ite_neg h2, ho], rfl⟩
+      · have lt := bsW.lt_size_of_get? ho
+        simp only [killStack, Array.size_mapIdx, generateMTFValues.memA_size] at lt
+        obtain rfl : b = m.size := by
+          have : b < m.size + 1 := lt
+          omega
+        unfold killStack at ho
+        rw [Array.getElem?_mapIdx, show m.size = (ctx E L s m os op ob p).m.size from rfl,
+          generateMTFValues.memA_y hyp] at ho
+        simp only [Option.map_some, Option.some.injEq] at ho
+        rw [← ho]
+        simp [generateMTFValues.yobj]
     pos := by rw [← hlen]; exact hpos
     le := by rw [← hlen]; exact hle
     lt := fun x hx => by

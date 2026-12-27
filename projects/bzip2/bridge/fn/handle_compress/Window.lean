@@ -25,7 +25,7 @@ window fields and the two windows they point at.
 namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Caller Reshaped)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Caller Grown SortDead)
 open BZ2_bzCompressEnd (Address)
 open private gaps from Bzip2.Oracle.Compress.MainSort
 
@@ -130,24 +130,8 @@ theorem moved_zero (L : Layout) : L.moved 0 0 = L := by
   obtain ⟨h3, h4⟩ := ofNat_total L.totalOutLo L.totalOutHi
   simp only [Layout.moved, Nat.add_zero, h1, h2, h3, h4]
 
-/-- The memories the call can go through, as far as placements see them. From `m`, the bytes of
-objects change, and `BZ2_compressBlock` closes blocks. -/
-inductive Grows (E : Env) (L : Layout) (m : Mem) : Mem → Prop
-  | refl : Grows E L m m
-  | bytes {m1 m2 : Mem} : Grows E L m m1 → Reshaped m1 m2 → Grows E L m m2
-  | close {m1 m2 : Mem} (v : BitVec 8) : Grows E L m m1 →
-      (E.call "BZ2_compressBlock" (BZ2_compressBlock.callArgs L v)).run m1 = .ok (.void, m2) →
-      Grows E L m m2
-
-theorem Grows.trans {E : Env} {L : Layout} {m m1 m2 : Mem} (h : Grows E L m m1)
-    (h' : Grows E L m1 m2) : Grows E L m m2 := by
-  induction h' with
-  | refl => exact h
-  | bytes _ r ih => exact ih.bytes r
-  | close v _ e ih => exact ih.close v e
-
-/-- What closing blocks needs besides `Rep` and `Inv`: `BZ2_compressBlock`'s `Caller`, with its
-condition `place` for every block that the call can close. -/
+/-- What closing blocks needs besides `Rep` and `Inv`: `BZ2_compressBlock`'s `Caller`, with a
+condition on the placement of stack objects, `fits`, for its `place`. -/
 structure Setting (E : Env) (L : Layout) (m : Mem) : Prop where
   /-- The state and the workspaces start their objects, as `malloc`'s blocks do. -/
   state0 : L.state.offset = 0
@@ -164,15 +148,16 @@ structure Setting (E : Env) (L : Layout) (m : Mem) : Prop where
     obg.live = true ∧ 56 ≤ obg.bytes.size ∧
     (∀ k < 14, readBytes obg.bytes (4 * k) 4 = encode 32 (BitVec.ofNat 32 gaps[k]!)) ∧
     ¬ Own L kg ∧ L.stream.block ≠ kg
-  /-- Whenever `BZ2_blockSort` returns, the placement puts the 256-byte array `yy` of
-  `generateMTFValues` (`compress.c:122`) inside the 64-bit address space. -/
-  place : ∀ m1 m2 m3 : Mem, Grows E L m m1 →
-    (E.call "BZ2_blockSort" [.ptr L.state.ptr]).run m1 = .ok (.void, m2) → Reshaped m2 m3 →
-    E.stackPlace m3 256 + 256 < 2 ^ 64
+  /-- The address space has room for the 256-byte array `yy` of `generateMTFValues`
+  (`compress.c:122`): the placement puts it below `2 ^ 64` whenever the live objects are those of
+  `m`, with their sizes and addresses. This says nothing of what a function does. `fits_reuse`
+  proves it for the default placement. -/
+  fits : ∀ m' : Mem, Grown m m' → E.stackPlace m' 256 + 256 < 2 ^ 64
 
-/-- `Caller` for a block closed in the memory `m`. -/
-theorem Setting.caller {E : Env} {L : Layout} {m : Mem} (h : Setting E L m) (n k : Nat) :
-    Caller E (L.moved n k) m where
+/-- `Caller` for a block closed in the memory `m`. `BZ2_blockSort` has added only dead objects when
+`generateMTFValues` runs, so `fits` places `yy`. -/
+theorem Setting.caller {E : Env} {L : Layout} {m : Mem} (h : Setting E L m)
+    (hd : SortDead E (E.call "BZ2_blockSort")) (n k : Nat) : Caller E (L.moved n k) m where
   state0 := h.state0
   arr1_0 := h.arr1_0
   arr2_0 := h.arr2_0
@@ -184,11 +169,11 @@ theorem Setting.caller {E : Env} {L : Layout} {m : Mem} (h : Setting E L m) (n k
     simp only [Own, not_or] at h6
     exact ⟨kg, obg, h1, h2, h3, h4, h5, Ne.symm h6.1, Ne.symm h6.2.1, Ne.symm h6.2.2.1,
       Ne.symm h6.2.2.2⟩
-  place := fun m1 m2 m3 r c r' => h.place m1 m2 m3 (Grows.refl.bytes r) c r'
+  place := fun _ _ m3 r c r' => h.fits m3 ((r.grown.trans (c.grown hd)).trans r'.grown)
 
 /-- `Setting` carries over to a later memory that has `ftab` clean and `incs` as it was. -/
 theorem Setting.later {E : Env} {L : Layout} {m m' : Mem} (h : Setting E L m)
-    (g : Grows E L m m')
+    (g : Grown m m')
     (hc : ∀ o, m'[L.ftab.block]? = some o → ∀ x : Nat, (o.bytes[x]!).bits ≠ none)
     (hk : ∀ g d, E.glob "blocksort.c:incs" = .mem g d → ¬ Own L g → L.stream.block ≠ g →
       g < m.size → m'[g]? = m[g]?) : Setting E L m' :=
@@ -197,52 +182,55 @@ theorem Setting.later {E : Env} {L : Layout} {m m' : Mem} (h : Setting E L m)
     incs := by
       obtain ⟨kg, obg, h1, h2, h3, h4, h5, h6, h7⟩ := h.incs
       exact ⟨kg, obg, h1, (hk _ _ h1 h6 h7 (bsW.lt_size_of_get? h2)).trans h2, h3, h4, h5, h6, h7⟩
-    place := fun m1 m2 m3 r => h.place m1 m2 m3 (g.trans r) }
+    fits := fun m1 r => h.fits m1 (g.trans r) }
 
-/-- **`place` holds for real placements.** It is enough that the placement fits `yy` whenever the
-live objects are those of `m`, with their sizes and addresses, and that the two calls add only dead
-objects (their frames, once they have returned). The default placement (`Placement.reuse`) looks at
-live objects only. -/
-theorem place_of_dead {E : Env} {L : Layout} {m : Mem}
-    (fits : ∀ m', (∀ (b : Nat) (o' : Obj), m'[b]? = some o' → o'.live = true →
-      ∃ o : Obj, m[b]? = some o ∧ o'.addr = o.addr ∧ o'.bytes.size = o.bytes.size) →
-      E.stackPlace m' 256 + 256 < 2 ^ 64)
-    (dead : ∀ f ∈ ["BZ2_compressBlock", "BZ2_blockSort"], ∀ (args : List Val) (m1 m2 : Mem),
-      (E.call f args).run m1 = .ok (.void, m2) →
-      ∀ (b : Nat) (o' : Obj), m2[b]? = some o' → o'.live = true →
-        ∃ o : Obj, m1[b]? = some o ∧ o.live = true ∧ o'.addr = o.addr ∧
-          o'.bytes.size = o.bytes.size) :
-    ∀ m1 m2 m3 : Mem, Grows E L m m1 →
-      (E.call "BZ2_blockSort" [.ptr L.state.ptr]).run m1 = .ok (.void, m2) → Reshaped m2 m3 →
-      E.stackPlace m3 256 + 256 < 2 ^ 64 := by
-  have back {m1 m2 : Mem} (r : Reshaped m1 m2) (b : Nat) (o' : Obj) (h : m2[b]? = some o')
-      (hl : o'.live = true) : ∃ o : Obj, m1[b]? = some o ∧ o.live = true ∧ o'.addr = o.addr ∧
-        o'.bytes.size = o.bytes.size := by
-    have hb : b < m1.size := by rw [← r.1]; exact bsW.lt_size_of_get? h
-    obtain ⟨a, e, z⟩ := r.2 b m1[b] (Array.getElem?_eq_getElem hb)
-    rw [h] at e
-    cases e
-    exact ⟨_, Array.getElem?_eq_getElem hb, hl, rfl, z⟩
-  have live {m1 : Mem} (g : Grows E L m m1) : ∀ (b : Nat) (o' : Obj), m1[b]? = some o' →
-      o'.live = true → ∃ o : Obj, m[b]? = some o ∧ o'.addr = o.addr ∧
-        o'.bytes.size = o.bytes.size := by
-    induction g with
-    | refl => exact fun b o' h _ => ⟨o', h, rfl, rfl⟩
-    | bytes _ r ih =>
-      intro b o' h hl
-      obtain ⟨o, h1, h2, h3, h4⟩ := back r b o' h hl
-      obtain ⟨p, k1, k2, k3⟩ := ih b o h1 h2
-      exact ⟨p, k1, h3.trans k2, h4.trans k3⟩
-    | close v _ e ih =>
-      intro b o' h hl
-      obtain ⟨o, h1, h2, h3, h4⟩ := dead _ (by simp) _ _ _ e b o' h hl
-      obtain ⟨p, k1, k2, k3⟩ := ih b o h1 h2
-      exact ⟨p, k1, h3.trans k2, h4.trans k3⟩
-  intro m1 m2 m3 g c r
-  refine fits m3 fun b o' h hl => ?_
-  obtain ⟨o, h1, h2, h3, h4⟩ := back r b o' h hl
-  obtain ⟨q, j1, j2, j3, j4⟩ := dead _ (by simp) _ _ _ c b o h1 h2
-  obtain ⟨p, k1, k2, k3⟩ := live g b q j1 j2
-  exact ⟨p, k1, (h3.trans j3).trans k2, (h4.trans j4).trans k3⟩
+/-- The objects of `m` have the addresses in `m'` that they have in `m`. -/
+theorem addrOf_grown {m m' : Mem} (g : Grown m m') (base : Nat) {b : Nat} (hb : b < m.size) :
+    Mem.addrOf base m' b = Mem.addrOf base m b := by
+  have top : ∀ k ≤ m.size, Mem.top base m' k = Mem.top base m k := by
+    intro k
+    induction k with
+    | zero => exact fun _ => rfl
+    | succ k ih =>
+      intro hk
+      have e := Array.getElem?_eq_getElem (show k < m.size from hk)
+      obtain ⟨a, e', z⟩ := g.old k _ e
+      simp only [Mem.top, e, e', z, ih (Nat.le_of_lt hk)]
+  have e := Array.getElem?_eq_getElem hb
+  obtain ⟨a, e', -⟩ := g.old b _ e
+  simp only [Mem.addrOf, e, e', top b (Nat.le_of_lt hb)]
+
+/-- **`fits` holds for the default placement** (`Placement.reuse`), which looks at the live objects
+only: it is enough that those of `m` lie below `2 ^ 62`, as `Placement.Room` asks of all. -/
+theorem fits_reuse {E : Env} {m : Mem} (hp : E.stackPlace = Placement.reuse E.addrBase)
+    (hb : E.addrBase < 2 ^ 62)
+    (room : ∀ (b : Nat) (o : Obj), m[b]? = some o → o.live = true →
+      E.addr m b + o.bytes.size < 2 ^ 62) :
+    ∀ m' : Mem, Grown m m' → E.stackPlace m' 256 + 256 < 2 ^ 64 := by
+  intro m' g
+  have h : Placement.reuse E.addrBase m' 256 < 2 ^ 62 + 16 := by
+    rw [Placement.reuse_eq]
+    refine list_foldl_inv _ (fun t => t < 2 ^ 62 + 16) _ _ (Mem.first_lt _ hb) ?_
+    intro t b _ ht
+    unfold reuseStep
+    cases e : m'[b]? with
+    | none => exact ht
+    | some o' =>
+      by_cases hl : o'.live
+      · by_cases hlt : b < m.size
+        · have e0 := Array.getElem?_eq_getElem hlt
+          obtain ⟨a, e1, z⟩ := g.old b _ e0
+          obtain rfl := Option.some.inj (e1.symm.trans e)
+          have hl' : m[b].live = true := hl
+          have h1 := room b _ e0 hl'
+          have h2 := Mem.past_le (Mem.addrOf E.addrBase m b) m[b].bytes.size
+          simp only [hl', ite_true, addrOf_grown g E.addrBase hlt, z]
+          unfold Env.addr at h1
+          exact max_lt ht (by omega)
+        · rw [g.new b o' (by omega) e] at hl
+          cases hl
+      · simpa [hl] using ht
+  rw [hp]
+  omega
 
 end Bzip2.Bridge.Fn.handle_compress

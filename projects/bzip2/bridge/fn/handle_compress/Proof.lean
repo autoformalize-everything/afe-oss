@@ -18,7 +18,7 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Grown SortDead)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Handle (LS hcBody handleCompress_eq)
 
 /-- What a call needs. `L` is the compressor's memory, `B` where `next_in` and `next_out` point,
@@ -38,10 +38,12 @@ structure Hyps (E : Env) (L : Layout) (B : Buffers) (s : State) (input : ByteArr
   /-- `s->blockNo++` (`bzlib.c:125`) does not overflow. -/
   number : (s.handleCompress input availOut).2.2.2.blockNo < 2 ^ 31
 
-/-- What a call leaves, for `r` the Oracle's result: progress, bytes consumed, output, state. The
-fields are those of `Hyps`, so the caller can call again. -/
-structure Left (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (availOut : Nat)
-    (r : Bool × Nat × ByteArray × State) (m m' : Mem) : Prop where
+/-- What a call from the state `s` and the memory `m` leaves, for `r` the Oracle's result: progress,
+bytes consumed, output, state. The first fields are those of `Hyps`, so the caller can call again.
+`trace` is the whole of what the callees' `Spec`s say of the memory. `kept` and `still` are what
+follows from it for a call that closes no block, and for one that finds nothing to do. -/
+structure Left (E : Env) (L : Layout) (B : Buffers) (s : State) (input : ByteArray)
+    (availOut : Nat) (r : Bool × Nat × ByteArray × State) (m m' : Mem) : Prop where
   /-- The memory represents the Oracle's new state. The totals are moved on. -/
   rep : ∃ os ob, Rep E.glob (L.moved r.2.1 r.2.2.1.size) r.2.2.2 m' os ob
   inv : Inv r.2.2.2
@@ -51,19 +53,28 @@ structure Left (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (availOu
   was. -/
   moved : Moved L B input availOut r.2.1 r.2.2.1 m m'
   setting : Setting E L m'
+  /-- Every object of the caller is there, and those that were added are dead. -/
+  grown : Grown m m'
+  /-- The calls that changed the memory, and what each did to it (`Trace.lean`). -/
+  trace : Trace E.glob L B input availOut ⟨s, 0, .empty, m⟩ ⟨r.2.2.2, r.2.1, r.2.2.1, m'⟩
+  /-- If no block was closed, `arr1` and `ftab` are as they were. So are the bytes of the state
+  that `fieldWrites` does not name, and those of `arr2` that are not in the block. -/
+  kept : closings r.2.2.2 = closings s → Kept L r.2.2.2 m m'
+  /-- Without work, no byte has changed. -/
+  still : NoWork s input availOut → m' = m
 
 /-- The Oracle's loop from `x`. -/
 def loop (input : ByteArray) (A : Nat) (x : LS) : LS :=
   forIn (m := Id) Lean.Loop.mk x (hcBody input A)
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 : Mem}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {s0 : State} {m0 : Mem}
 
 /-- The lifted loop is the Oracle's. -/
 theorem loop_goes (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) :
     ∀ (n : Nat) (x : LS) (a b : BitVec 8) (m : Mem), turns input x = n → Tame input x →
-      At E L B input A m0 x a b m → (loop input A x).1.blockNo < 2 ^ 31 →
-      ∃ a' b' m', At E L B input A m0 (loop input A x) a' b' m' ∧
+      At E L B input A s0 m0 x a b m → (loop input A x).1.blockNo < 2 ^ 31 →
+      ∃ a' b' m', At E L B input A s0 m0 (loop input A x) a' b' m' ∧
         Reach E (passBlocks * (n + 1)) (.bb6 (Bits.ofBitVec a) (Bits.ofBitVec b) L.state.ptr) m
           (.bb93 (Bits.ofBitVec a') (Bits.ofBitVec b')) m' := by
   intro n
@@ -121,7 +132,7 @@ end
 
 /-- **`handle_compress` refines `State.handleCompress`.** It returns, after at most
 `28 * avail_in + 30` blocks, whether there was progress, and leaves what `Left` says. The callees
-are known only by their `Spec`s. -/
+are known only by their `Spec`s, and `BZ2_blockSort` by `SortDead`: what it adds is dead. -/
 theorem handle_compress_refines (E : Env)
     (hout : copy_output_until_stop.Spec E (E.call "copy_output_until_stop"))
     (hempty : isempty_RL.Spec E (E.call "isempty_RL"))
@@ -129,18 +140,19 @@ theorem handle_compress_refines (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
+    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) :
     ∃ k ≤ 28 * input.size + 30, ∃ m',
-      Left E L B input availOut (s.handleCompress input availOut) m m' ∧
+      Left E L B s input availOut (s.handleCompress input availOut) m m' ∧
       ∀ fuel, (lifted E (fuel + k) L.stream.ptr).run m =
         .ok (Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0), m') := by
-  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose⟩
+  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose, hdead⟩
   have W := h.windows
   obtain ⟨os, ob, r⟩ := h.rep
   have t : Tame input (s, 0, ByteArray.empty, false) :=
     ⟨Nat.zero_le _, h.mode, h.inv.level.1, h.room⟩
-  have g : Good E L B input availOut m s 0 ByteArray.empty m := {
+  have g : Good E L B input availOut s m s 0 ByteArray.empty m := {
     rep := ⟨os, ob, by rw [show ByteArray.empty.size = 0 from rfl, moved_zero]; exact r⟩
     inv := h.inv
     mode := h.mode
@@ -156,7 +168,10 @@ theorem handle_compress_refines (E : Env)
       shape := fun b o h0 => ⟨o.bytes, h0, rfl⟩
       other := fun b o o' _ h0 h1 _ _ _ => by rw [Option.some.inj (h0.symm.trans h1)]
       same := Mem.Same.refl m }
-    grows := .refl
+    grown := .refl m
+    trace := .refl
+    closed := le_rfl
+    kept := fun _ => .refl L s m
     setting := h.setting }
   have hN := h.number
   rw [handleCompress_eq] at hN
@@ -171,7 +186,8 @@ theorem handle_compress_refines (E : Env)
     unfold passBlocks at hk
     omega
   · rw [handleCompress_eq]
-    exact ⟨g'.rep, g'.inv, g'.mode, t'.room, g'.moved, g'.setting⟩
+    exact ⟨g'.rep, g'.inv, g'.mode, t'.room, g'.moved, g'.setting, g'.grown, g'.trace, g'.kept,
+      fun w => congrArg Stage.m (g'.trace.still w h.room)⟩
   · obtain ⟨oz, hz, fz⟩ := r.others.stream
     have hzz := fz.room.fits
     have hza := fz.room.aligned
@@ -202,11 +218,12 @@ theorem handle_compress_safe (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
+    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) :
     ∃ r, ∀ fuel, 28 * input.size + 30 ≤ fuel → (lifted E fuel L.stream.ptr).run m = .ok r := by
-  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose L B s
-    input availOut m hs h
+  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead L B
+    s input availOut m hs h
   refine ⟨(Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0), m'),
     fun fuel hf => ?_⟩
   rw [← e (fuel - k), Nat.sub_add_cancel (hk.trans hf)]

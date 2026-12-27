@@ -17,7 +17,7 @@ namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout SortDead)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Inv (SInv pend cur flatten_of_fin goodW_of_rInv
   rlEmpty_eq sInv_init)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Handle (handle_spec)
@@ -95,11 +95,12 @@ theorem handle_compress_spec (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
+    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) (P O : List UInt8)
     (hw : Written s P O) (haie : s.mode ≠ .running → s.availInExpect = input.size) :
     ∃ r, r = s.handleCompress input availOut ∧ ∃ k ≤ 28 * input.size + 30, ∃ m',
-      Left E L B input availOut r m m' ∧
+      Left E L B s input availOut r m m' ∧
       (∀ fuel, (lifted E (fuel + k) L.stream.ptr).run m =
         .ok (Bits.ofBitVec (if r.1 then 1 else 0), m')) ∧
       Written r.2.2.2 (P ++ input.data.toList.take r.2.1) (O ++ r.2.2.1.data.toList) ∧
@@ -107,8 +108,8 @@ theorem handle_compress_spec (E : Env)
         r.2.2.2.zbits.size ≤ r.2.2.2.stateOutPos →
         Bzip2.Spec.Format.ValidCompression s.level (P ++ input.data.toList)
           (O ++ r.2.2.1.data.toList)) := by
-  obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose L B s
-    input availOut m hs h
+  obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead L B
+    s input availOut m hs h
   have w := written_step hw h.mode input availOut haie h.room rfl
   exact ⟨_, rfl, k, hk, m', l, e, w.1, w.2⟩
 

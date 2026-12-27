@@ -11,7 +11,7 @@ namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout SortDead)
 
 /-- The arguments of a call: the `bz_stream *`. -/
 def callArgs (L : Layout) : List Val := [.ptr L.stream.ptr]
@@ -26,7 +26,7 @@ def Post (E : Env) (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
   ∀ (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat),
     args = callArgs L → Hyps E L B s input availOut m →
       r = .int 8 (Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0)) ∧
-      Left E L B input availOut (s.handleCompress input availOut) m m'
+      Left E L B s input availOut (s.handleCompress input availOut) m m'
 
 /-- What a caller may assume of `E.call "handle_compress"`, from a memory with room for the 5312
 bytes of its deepest callee (`Stack.lean`). -/
@@ -41,12 +41,12 @@ def fuelBound : Nat := 28 * 2 ^ 32 + 30
 theorem entry_run (E : Env) (c : Callees E) (L : Layout) (B : Buffers) (s : State)
     (input : ByteArray) (availOut : Nat) (m : Mem) (hs : StackRoom E m 5312)
     (h : Hyps E L B s input availOut m) :
-    ∃ m', Left E L B input availOut (s.handleCompress input availOut) m m' ∧
+    ∃ m', Left E L B s input availOut (s.handleCompress input availOut) m m' ∧
       ∀ fuel, fuelBound ≤ fuel → (entry E fuel (callArgs L)).run m =
         .ok (.int 8 (Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0)),
           m') := by
   obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E c.out c.empty c.prepare c.inp c.flush
-    c.close L B s input availOut m hs h
+    c.close c.dead L B s input availOut m hs h
   refine ⟨m', l, fun fuel hf => ?_⟩
   have hA := h.windows.in_lt
   have e := e (fuel - k)
@@ -61,8 +61,9 @@ theorem entry_spec (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
+    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec E (entry E fuel) := by
-  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose⟩
+  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose, hdead⟩
   rintro args m hs ⟨L, B, s, input, availOut, rfl, h⟩
   obtain ⟨m', -, e⟩ := entry_run E c L B s input availOut m hs h
   refine ⟨_, m', e fuel hfuel, ?_⟩

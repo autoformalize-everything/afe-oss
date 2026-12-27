@@ -13,30 +13,15 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped
-  StreamFields)
+  InField StreamFields)
 open copy_output_until_stop (Lay count curBytes vals)
 
-/-- The callee's layout. `oo` is the output's object. -/
-def outLay (L : Layout) (B : Buffers) (s : State) (out : ByteArray) (os ob oz oo : Obj) : Lay where
-  sb := L.state.block
-  so := L.state.offset
-  os := os
-  zb := L.stream.block
-  zo := L.stream.offset
-  oz := oz
-  cb := L.arr2.block
-  co := L.arr2.offset + s.rl.block.size
-  oc := ob
-  ob := B.out.block
-  oo := B.out.offset + out.size
-  oout := oo
-
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m : Mem}
-  {s : State} {used : Nat} {out : ByteArray} {os ob oz oo : Obj}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m : Mem} {s : State} {used : Nat} {out : ByteArray} {os ob oz oo : Obj}
 
 /-- The callee's precondition. -/
-theorem hand_hyps (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem hand_hyps (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (ho : s.outputting = true) (r : Rep E.glob (L.moved used out.size) s m os ob)
     (hz : m[L.stream.block]? = some oz)
     (hoo : 0 < A → m[B.out.block]? = some oo) :
@@ -448,12 +433,14 @@ theorem hand_moved (K : Handed L B A s out n ob m m') (W : Windows E.glob L B in
     same := hm.same.trans hs }
 
 /-- The state after a call that copied `n > 0` bytes. -/
-theorem Handed.good (K : Handed L B A s out n ob m m') (g : Good E L B input A m0 s used out m)
+theorem Handed.good (K : Handed L B A s out n ob m m') (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0)
     (ho : s.outputting = true) (r : Rep E.glob (L.moved used out.size) s m os ob)
     (hz : m[L.stream.block]? = some oz)
-    (h1 : out.size + n ≤ A) (hle : s.stateOutPos + n ≤ s.zbits.size) (h0 : 0 < n) :
-    Good E L B input A m0 { s with stateOutPos := s.stateOutPos + n } used
+    (h1 : out.size + n ≤ A) (hle : s.stateOutPos + n ≤ s.zbits.size) (h0 : 0 < n)
+    (st : Step E.glob L B input A ⟨s, used, out, m⟩ ⟨{ s with stateOutPos := s.stateOutPos + n },
+      used, out ++ s.zbits.extract s.stateOutPos (s.stateOutPos + n), m'⟩) :
+    Good E L B input A s0 m0 { s with stateOutPos := s.stateOutPos + n } used
       (out ++ s.zbits.extract s.stateOutPos (s.stateOutPos + n)) m' := by
   have hzs : (s.zbits.extract s.stateOutPos (s.stateOutPos + n)).size = n := by
     rw [ByteArray.size_extract]; omega
@@ -472,7 +459,7 @@ theorem Handed.good (K : Handed L B A s out n ob m m') (g : Good E L B input A m
   have hR : Reshaped m m' := ⟨K.size, fun b o hb => by
     obtain ⟨c, e, z, -⟩ := K.obj b o hb
     exact ⟨c, e, z⟩⟩
-  have hG : Grows E L m m' := Grows.refl.bytes hR
+  have a1 := ap.other L.arr1.block (by simp)
   exact {
     rep := ⟨o', ob, by rw [ByteArray.size_append, hzs]; exact hr⟩
     inv := Inv.handOut g.inv ho (Nat.le_sub_of_add_le' hle)
@@ -481,8 +468,24 @@ theorem Handed.good (K : Handed L B A s out n ob m m') (g : Good E L B input A m
         rw [extract_get _ _ _ _ hle hi, Nat.add_assoc (L.arr2.offset + s.rl.block.size)]
         exact x.unread (s.stateOutPos + i) (by omega) (by omega))
       hz fz.room.fits a4.1 h1 (Reshaped.same hR)
-    grows := g.grows.trans hG
-    setting := g.setting.later hG
+    grown := g.grown.trans hR.grown
+    trace := g.trace.tail st
+    closed := g.closed
+    kept := fun e => by
+      obtain ⟨p, hp, -⟩ := r.others.arr1
+      obtain ⟨q, hq, -⟩ := r.others.ftab
+      change m[L.arr1.block]? = some p at hp
+      change m[L.ftab.block]? = some q at hq
+      refine (g.kept e).next ((K.keep hp (Ne.symm own.2.1) a1.1 (Ne.symm hd.1.1)).trans hp.symm)
+        ((K.keep hq (Ne.symm own.2.2.2) a2.1 (Ne.symm hd.1.2.1)).trans hq.symm)
+        (fun o ho => ?_) (Or.inl ⟨(K.keep r.block (Ne.symm own.2.2.1) ap.arrays
+          (Ne.symm a4.2)).trans r.block.symm, ho⟩)
+      obtain ⟨c, e1, e2, e3⟩ := K.obj _ o ho
+      refine ⟨c, e1, e2, fun i hi => e3 i (fun e => absurd e.symm own.1) (fun _ => ?_)
+        (fun e => absurd e.symm a4.1)⟩
+      unfold fieldWrites InField at hi
+      omega
+    setting := g.setting.later hR.grown
       (fun o h => by
         obtain ⟨p, hp, -⟩ := r.others.ftab
         change m[L.ftab.block]? = some p at hp
@@ -494,17 +497,18 @@ theorem Handed.good (K : Handed L B A s out n ob m m') (g : Good E L B input A m
           (Ne.symm ns'), Array.getElem?_eq_getElem hlt]) }
 
 /-- **The memory `copy_output_until_stop` leaves**, when it copies `n > 0` bytes. -/
-theorem hand_out (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem hand_out (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (ho : s.outputting = true) (r : Rep E.glob (L.moved used out.size) s m os ob)
     (hz : m[L.stream.block]? = some oz)
     (hoo : 0 < A → m[B.out.block]? = some oo)
     (hn : n = min (A - out.size) (s.zbits.size - s.stateOutPos)) (h0 : 0 < n) :
-    Good E L B input A m0 { s with stateOutPos := s.stateOutPos + n } used
+    Good E L B input A s0 m0 { s with stateOutPos := s.stateOutPos + n } used
       (out ++ s.zbits.extract s.stateOutPos (s.stateOutPos + n))
       (copy_output_until_stop.after m (outLay L B s out os ob oz oo) (A - out.size) s.stateOutPos
         s.zbits.size (total L.totalOutLo L.totalOutHi + out.size)) :=
   (handed rfl rfl (hand_hyps g W ho r hz hoo)
     (by rw [hn, count, Nat.min_comm]) h0).good g W ho r hz (by omega) (by omega) h0
+    (.copyOut ho hn h0 r.state r.block hz (hoo (by omega)))
 
 end
 

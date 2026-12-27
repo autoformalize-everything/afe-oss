@@ -8,6 +8,7 @@ compressor's state with its block open: `Rep` and `Inv` (`StateMem.lean`, `State
 `outputting = false` (`s->state = BZ_S_INPUT`), and `Caller` (`Sort.lean`). It leaves what the
 Oracle's `closeBlock` returns (`Leaves`, `Closed.lean`) and the caller's other objects as they were
 (`Frame`). `Changed` (`Scratch.lean`) accounts for the other bytes of the state and the workspaces.
+The objects it adds are dead if those that `BZ2_blockSort` adds are (`Grown`, `SortDead`).
 `After.lean` turns that into `Rep` and `Inv` of the Oracle's `State.compressBlock` once the caller
 has set `s->state`.
 -/
@@ -40,7 +41,8 @@ def Post (E : Env) (args : List Val) (m : Mem) (r : Val) (m' : Mem) : Prop :=
     (∃ os ob, Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
       s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' ∧
       Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
-        (v != 0)).zbits.size m m'
+        (v != 0)).zbits.size m m' ∧
+      (SortDead E (E.call "BZ2_blockSort") → Grown m m')
 
 /-- What a caller may assume of `E.call "BZ2_compressBlock"`, from a memory with room for the
 5312 bytes of its deepest callee (`Stack.lean`). -/
@@ -58,11 +60,12 @@ theorem entry_run (E : Env) (c : Callees E) (L : Layout) (s : State) (m : Mem) (
       (∃ os ob, Leaves E.glob L s (v != 0) (closeBlock s.level s.workFactor s.blockNo
         s.combinedCRC s.bits s.rl (v != 0)) m' os ob) ∧ Frame L m m' ∧
       Changed L s (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
-        (v != 0)).zbits.size m m' := by
+        (v != 0)).zbits.size m m' ∧
+      (SortDead E (E.call "BZ2_blockSort") → Grown m m') := by
   obtain ⟨os, ob, r⟩ := h.rep
-  obtain ⟨k, hk, m', cl, f, ch, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar c.putUInt32
+  obtain ⟨k, hk, m', cl, f, ch, gr, e⟩ := BZ2_compressBlock_refines E c.sort c.init c.putUChar c.putUInt32
     c.bits c.mtf c.send c.finish L s m os ob r h.inv h.input hs h.caller v
-  refine ⟨m', fun fuel hf => ?_, cl, f, ch⟩
+  refine ⟨m', fun fuel hf => ?_, cl, f, ch, gr⟩
   have e' := e (fuel - k)
   rw [Nat.sub_add_cancel (hk.trans hf)] at e'
   simp only [entry, callArgs, Val.asPtr, Val.asInt, dite_true, pure_bind, run_bind, e', run_pure]

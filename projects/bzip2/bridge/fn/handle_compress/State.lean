@@ -1,10 +1,4 @@
-import fn.handle_compress.Fill
-import fn.handle_compress.Window
-import fn.copy_input_until_stop.Caller
-import fn.copy_output_until_stop.Spec
-import fn.flush_RL.Spec
-import fn.prepare_new_block.Spec
-import fn.isempty_RL.Spec
+import fn.handle_compress.Trace
 
 /-!
 # The state between two calls
@@ -19,23 +13,28 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped modeCode
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown modeCode
   charCode)
 
-/-- The memory `m` in the loop of a call that began in `m0`: it represents the Oracle's state `s`,
-with `used` bytes of the input consumed and the bytes `out` handed out. -/
-structure Good (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (availOut : Nat) (m0 : Mem)
-    (s : State) (used : Nat) (out : ByteArray) (m : Mem) : Prop where
+/-- The memory `m` in the loop of a call that began in the state `s0` and the memory `m0`: it
+represents the Oracle's state `s`, with `used` bytes of the input consumed and the bytes `out` handed out. -/
+structure Good (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (availOut : Nat)
+    (s0 : State) (m0 : Mem) (s : State) (used : Nat) (out : ByteArray) (m : Mem) : Prop where
   rep : ∃ os ob, Rep E.glob (L.moved used out.size) s m os ob
   inv : Inv s
   mode : s.mode ≠ .idle
   moved : Moved L B input availOut used out m0 m
-  grows : Grows E L m0 m
+  /-- The objects that the calls added are dead. -/
+  grown : Grown m0 m
+  /-- The calls that led here, and what each did to the memory. -/
+  trace : Trace E.glob L B input availOut ⟨s0, 0, .empty, m0⟩ ⟨s, used, out, m⟩
+  closed : closings s0 ≤ closings s
+  kept : closings s = closings s0 → Kept L s m0 m
   setting : Setting E L m
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m m' : Mem}
-  {s s' : State} {used : Nat} {out : ByteArray} {os ob : Obj}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m m' : Mem} {s s' : State} {used : Nat} {out : ByteArray} {os ob : Obj}
 
 /-- The compressor's objects are apart from the stream's. -/
 theorem stream_not_own (ap : BZ2_compressBlock.Apart L) : ¬ Own L L.stream.block := by
@@ -88,14 +87,15 @@ theorem Reshaped.same {m m' : Mem} (h : Reshaped m m') : Mem.Same m m' :=
   BZ2_compressBlock.same_of_bytes h.1.ge h.2 fun b hb => Mem.stackSize_of_ge (by rw [h.1]; exact hb)
 
 /-- A step that changes bytes of the state's object and of `arr2` only. -/
-theorem Good.own (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem Good.own (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (r : Rep E.glob (L.moved used out.size) s' m' os ob) (h : Inv s') (hm : s'.mode ≠ .idle)
     (hz : Reshaped m m')
-    (ho : ∀ b, b ≠ L.state.block → b ≠ L.arr2.block → m'[b]? = m[b]?) :
-    Good E L B input A m0 s' used out m' := by
+    (ho : ∀ b, b ≠ L.state.block → b ≠ L.arr2.block → m'[b]? = m[b]?)
+    (st : Step E.glob L B input A ⟨s, used, out, m⟩ ⟨s', used, out, m'⟩)
+    (cl : closings s' = closings s) (kp : Kept L s m0 m → Kept L s' m0 m') :
+    Good E L B input A s0 m0 s' used out m' := by
   have ns : ¬ Own L L.stream.block := stream_not_own (apart_of r.apart)
   have hf := (r.apart.other L.ftab.block (by simp [Layout.moved]))
-  have hG : Grows E L m m' := Grows.refl.bytes hz
   exact {
     rep := ⟨os, ob, r⟩
     inv := h
@@ -103,8 +103,11 @@ theorem Good.own (g : Good E L B input A m0 s used out m) (W : Windows E.glob L 
     moved := g.moved.own W ns hz.2 (fun b _ nb => by
       simp only [Own, not_or] at nb
       exact ho b nb.1 nb.2.2.1) (Reshaped.same hz)
-    grows := g.grows.trans hG
-    setting := g.setting.later hG
+    grown := g.grown.trans hz.grown
+    trace := g.trace.tail st
+    closed := cl ▸ g.closed
+    kept := fun e => kp (g.kept (cl.symm.trans e))
+    setting := g.setting.later hz.grown
       (fun o h1 => g.setting.clean o ((ho _ hf.1 hf.2).symm.trans h1))
       (fun b _ _ nb _ _ => by
         simp only [Own, not_or] at nb

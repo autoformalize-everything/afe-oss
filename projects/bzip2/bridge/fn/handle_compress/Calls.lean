@@ -17,9 +17,10 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed modeCode withState outputting)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed SortDead modeCode withState outputting)
 
-/-- The six functions `handle_compress` calls meet their `Spec`s. -/
+/-- The six functions `handle_compress` calls meet their `Spec`s. `dead` is about a callee of
+`BZ2_compressBlock`, whose own `Spec` does not say it (`fn/BZ2_compressBlock/Grown.lean`). -/
 structure Callees (E : Env) : Prop where
   out : copy_output_until_stop.Spec E (E.call "copy_output_until_stop")
   empty : isempty_RL.Spec E (E.call "isempty_RL")
@@ -27,15 +28,16 @@ structure Callees (E : Env) : Prop where
   inp : copy_input_until_stop.Spec E (E.call "copy_input_until_stop")
   flush : flush_RL.Spec E (E.call "flush_RL")
   close : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock")
+  dead : SortDead E (E.call "BZ2_blockSort")
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m m' : Mem}
-  {s : State} {used : Nat} {out : ByteArray} {os ob : Obj}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m m' : Mem} {s : State} {used : Nat} {out : ByteArray} {os ob : Obj}
 
-theorem Good.room (g : Good E L B input A m0 s used out m) (h : StackRoom E m0 5312) :
+theorem Good.room (g : Good E L B input A s0 m0 s used out m) (h : StackRoom E m0 5312) :
     StackRoom E m 5312 := h.of_same g.moved.same
 
-theorem Good.room0 (g : Good E L B input A m0 s used out m) (h : StackRoom E m0 5312) :
+theorem Good.room0 (g : Good E L B input A s0 m0 s used out m) (h : StackRoom E m0 5312) :
     StackRoom E m 0 := by
   have := g.room h
   unfold StackRoom at *
@@ -48,17 +50,17 @@ def Reads (L : Layout) (m : Mem) (d al : Nat) (v : BitVec 32) : Prop :=
   (gep L.state.ptr [(d : Int)]).run m = .ok (.mem L.state.block (L.state.offset + d : Nat), m) ∧
     (load 32 (.mem L.state.block (L.state.offset + d : Nat)) al).run m = .ok (Bits.ofBitVec v, m)
 
-theorem Good.mode_at (g : Good E L B input A m0 s used out m) :
+theorem Good.mode_at (g : Good E L B input A s0 m0 s used out m) :
     Reads L m 8 8 (BitVec.ofNat 32 (modeCode s.mode)) := by
   obtain ⟨os, ob, r⟩ := g.rep
   exact field r 8 8 _ rfl (by decide) (by decide) (by decide) r.fixed.mode
 
-theorem Good.state_at (g : Good E L B input A m0 s used out m) :
+theorem Good.state_at (g : Good E L B input A s0 m0 s used out m) :
     Reads L m 12 4 (BitVec.ofNat 32 (if s.outputting then 1 else 2)) := by
   obtain ⟨os, ob, r⟩ := g.rep
   exact field r 12 4 _ rfl (by decide) (by decide) (by decide) r.fixed.state
 
-theorem Good.expect_at (g : Good E L B input A m0 s used out m) (h : s.mode ≠ .running) :
+theorem Good.expect_at (g : Good E L B input A s0 m0 s used out m) (h : s.mode ≠ .running) :
     Reads L m 16 8 (BitVec.ofNat 32 s.availInExpect) := by
   obtain ⟨os, ob, r⟩ := g.rep
   refine field r 16 8 _ rfl (by decide) (by decide) (by decide) (r.fixed.expect ?_)
@@ -69,14 +71,14 @@ theorem Good.expect_at (g : Good E L B input A m0 s used out m) (h : s.mode ≠ 
   | flushing => exact Or.inl rfl
   | finishing => exact Or.inr rfl
 
-theorem Good.nblock_at (g : Good E L B input A m0 s used out m) :
+theorem Good.nblock_at (g : Good E L B input A s0 m0 s used out m) :
     Reads L m 108 4 (BitVec.ofNat 32 s.rl.block.size) ∧
       Reads L m 112 8 (BitVec.ofNat 32 (nblockMax s.level)) := by
   obtain ⟨os, ob, r⟩ := g.rep
   exact ⟨field r 108 4 _ rfl (by decide) (by decide) (by decide) r.nblock,
     field r 112 8 _ rfl (by decide) (by decide) (by decide) r.fixed.limit⟩
 
-theorem Good.pos_at (g : Good E L B input A m0 s used out m) (ho : s.outputting = true) :
+theorem Good.pos_at (g : Good E L B input A s0 m0 s used out m) (ho : s.outputting = true) :
     Reads L m 120 8 (BitVec.ofNat 32 s.stateOutPos) ∧
       Reads L m 116 4 (BitVec.ofNat 32 s.zbits.size) := by
   obtain ⟨os, ob, r⟩ := g.rep
@@ -84,7 +86,7 @@ theorem Good.pos_at (g : Good E L B input A m0 s used out m) (ho : s.outputting 
     field r 116 4 _ rfl (by decide) (by decide) (by decide) (r.output ho).numZ⟩
 
 /-- `s->strm->avail_in` (`bzlib.c:395`). -/
-theorem Good.avail_at (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0) :
+theorem Good.avail_at (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0) :
     (gep L.state.ptr []).run m = .ok (L.state.ptr, m) ∧
       (loadPtr L.state.ptr 8).run m = .ok (L.stream.ptr, m) ∧
       (gep L.stream.ptr [8]).run m = .ok (.mem L.stream.block (L.stream.offset + 8 : Nat), m) ∧
@@ -111,12 +113,12 @@ theorem Good.avail_at (g : Good E L B input A m0 s used out m) (W : Windows E.gl
 /-! ## Calls -/
 
 /-- The state after `copy_output_until_stop`: `n` more bytes of `zbits` are out. -/
-theorem call_out (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_out (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) (ho : s.outputting = true)
     {n : Nat} (hn : n = min (A - out.size) (s.zbits.size - s.stateOutPos)) :
     ∃ m', (E.call "copy_output_until_stop" [.ptr L.state.ptr]).run m =
         .ok (.int 8 (Bits.ofBitVec (if 0 < n then 1 else 0)), m') ∧
-      (0 < n → Good E L B input A m0 { s with stateOutPos := s.stateOutPos + n } used
+      (0 < n → Good E L B input A s0 m0 { s with stateOutPos := s.stateOutPos + n } used
         (out ++ s.zbits.extract s.stateOutPos (s.stateOutPos + n)) m') ∧
       (n = 0 → m' = m) := by
   obtain ⟨os, ob, r⟩ := g.rep
@@ -144,7 +146,7 @@ theorem call_out (c : Callees E) (g : Good E L B input A m0 s used out m)
     exact hand_out g W ho r hz hoo hn h0
   · rw [p2, copy_output_until_stop.after, ite_eq_left (hc.trans h0)]
 
-theorem call_empty (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_empty (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (hs : StackRoom E m0 5312) :
     (E.call "isempty_RL" [.ptr L.state.ptr]).run m =
       .ok (.int 8 (Bits.ofBitVec (if s.rlEmpty then 1 else 0)), m) := by
@@ -155,16 +157,17 @@ theorem call_empty (c : Callees E) (g : Good E L B input A m0 s used out m)
   cases s.rlEmpty <;> rfl
 
 /-- `prepare_new_block (s); s->state = BZ_S_INPUT;` (`bzlib.c:375-376`). -/
-theorem call_prepare (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_prepare (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) (ho : s.outputting = true)
     (hn : s.blockNo + 1 < 2 ^ 31)
-    (hne : ¬ (s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true)) :
+    (hne : ¬ (s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true))
+    (read : s.zbits.size ≤ s.stateOutPos) :
     ∃ m1 m', (E.call "prepare_new_block" [.ptr L.state.ptr]).run m = .ok (.void, m1) ∧
       (gep L.state.ptr [((12 : Nat) : Int)]).run m1 =
         .ok (.mem L.state.block (L.state.offset + 12 : Nat), m1) ∧
       (store (Bits.ofBitVec (2 : BitVec 32)) (.mem L.state.block (L.state.offset + 12 : Nat)) 4).run
         m1 = .ok ((), m') ∧
-      Good E L B input A m0 s.prepareNewBlock used out m' := by
+      Good E L B input A s0 m0 s.prepareNewBlock used out m' := by
   obtain ⟨os, ob, r⟩ := g.rep
   have hy := prepare_hyps r hn
   obtain ⟨v, m1, e, p⟩ := c.prepare [.ptr L.state.ptr] m (g.room0 hs) ⟨_, _, _, _, rfl, hy⟩
@@ -173,18 +176,18 @@ theorem call_prepare (c : Callees E) (g : Good E L B input A m0 s used out m)
       os.bytes.size := by simp
   obtain ⟨o1, -, o3⟩ := BZ2_compressBlock.withState_ops (L := L) r.state r.sroom hz 12 4 _ rfl
     (by decide) (by decide) (by decide)
-  refine ⟨m1, _, e, ?_, ?_, good_prepare g W r ho hn hne⟩
+  refine ⟨m1, _, e, ?_, ?_, good_prepare g W r ho hn hne read⟩
   · rw [p2]
     exact o1
   · rw [p2]
     exact o3 _
 
-theorem call_in (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_in (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) (hi : s.outputting = false)
     (hf : s.rl.block.size < nblockMax s.level) :
     ∃ m', (E.call "copy_input_until_stop" [.ptr L.state.ptr]).run m =
         .ok (.int 8 (Bits.ofBitVec (if 0 < (s.copyInput input used).1 then 1 else 0)), m') ∧
-      Good E L B input A m0 (s.copyInput input used).2 (used + (s.copyInput input used).1) out
+      Good E L B input A s0 m0 (s.copyInput input used).2 (used + (s.copyInput input used).1) out
         m' := by
   obtain ⟨os, ob, r⟩ := g.rep
   obtain ⟨oz, hz, -⟩ := r.others.stream
@@ -194,37 +197,39 @@ theorem call_in (c : Callees E) (g : Good E L B input A m0 s used out m)
   obtain ⟨rfl, p2⟩ := p _ _ _ _ _ rfl hy
   refine ⟨m', e, ?_⟩
   rw [p2]
-  exact take_in g W hi r hz (fill_core s g.moved.used_le) (fill_inv g.inv g.moved.used_le hf).1
+  exact take_in g W hi r hz (fill_core s g.moved.used_le) (fill_inv g.inv g.moved.used_le hf).1 rfl
 
-theorem call_flush (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_flush (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) (hi : s.outputting = false)
-    (hp : BZ2_compressBlock.PairRoom (nblockMax s.level) s.rl) :
+    (hp : BZ2_compressBlock.PairRoom (nblockMax s.level) s.rl)
+    (last : s.mode ≠ .running ∧ s.availInExpect = 0) :
     ∃ m', (E.call "flush_RL" [.ptr L.state.ptr]).run m = .ok (.void, m') ∧
-      Good E L B input A m0 s.flushRL used out m' := by
+      Good E L B input A s0 m0 s.flushRL used out m' := by
   obtain ⟨os, ob, r⟩ := g.rep
   have hy := flush_hyps r g.inv hi
   obtain ⟨v, m', e, p⟩ := c.flush [.ptr L.state.ptr] m (g.room0 hs) ⟨_, _, _, _, _, _, _, rfl, hy⟩
   obtain ⟨rfl, p2⟩ := p _ _ _ _ _ _ _ rfl hy
   refine ⟨m', e, ?_⟩
   rw [p2]
-  exact good_flush g W r hi hp
+  exact good_flush g W r hi hp last
 
 /-- `BZ2_compressBlock (s, v); s->state = BZ_S_OUTPUT;` (`bzlib.c:386-387` and `391-392`). -/
-theorem call_close (c : Callees E) (g : Good E L B input A m0 s used out m)
+theorem call_close (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
     (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312) (hi : s.outputting = false)
     (v : BitVec 8)
-    (hl : (v != 0) = true → s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true) :
+    (hl : (v != 0) = true → s.mode = .finishing ∧ s.availInExpect = 0 ∧ s.rlEmpty = true)
+    (why : nblockMax s.level ≤ s.rl.block.size ∨ (s.mode ≠ .running ∧ s.availInExpect = 0)) :
     ∃ m1 m', (E.call "BZ2_compressBlock" [.ptr L.state.ptr, .int 8 (Bits.ofBitVec v)]).run m =
         .ok (.void, m1) ∧
       (gep L.state.ptr [((12 : Nat) : Int)]).run m1 =
         .ok (.mem L.state.block (L.state.offset + 12 : Nat), m1) ∧
       (store (Bits.ofBitVec (1 : BitVec 32)) (.mem L.state.block (L.state.offset + 12 : Nat)) 4).run
         m1 = .ok ((), m') ∧
-      Good E L B input A m0 (s.compressBlock (v != 0)) used out m' := by
-  have hy := close_hyps g hi
+      Good E L B input A s0 m0 (s.compressBlock (v != 0)) used out m' := by
+  have hy := close_hyps g hi c.dead
   obtain ⟨w, m1, e, rfl, p⟩ := c.close [.ptr L.state.ptr, .int 8 (Bits.ofBitVec v)] m (g.room hs)
     ⟨L.moved used out.size, s, v, rfl, hy⟩
-  obtain ⟨⟨os, ob, l⟩, f, ch⟩ := p (L.moved used out.size) s v rfl hy
+  obtain ⟨⟨os, ob, l⟩, f, ch, gr⟩ := p (L.moved used out.size) s v rfl hy
   have hf : BZ2_compressBlock.Frame L m m1 := ⟨f.other, f.same, f.clean⟩
   have h1 : m1[L.state.block]? = some os := l.state
   obtain ⟨p', q', r⟩ := g.rep
@@ -238,7 +243,7 @@ theorem call_close (c : Callees E) (g : Good E L B input A m0 s used out m)
       exact this⟩
   refine ⟨m1, _, e, BZ2_compressBlock.field_gep (L := L) h1 hro 12 (by decide),
     BZ2_compressBlock.field_store (L := L) h1 hro 12 4 (by decide) (by decide) (by decide) _,
-    good_close (L := L) g W hi hl e l hf ch⟩
+    good_close (L := L) g W hi hl why l hf ch (gr c.dead)⟩
 
 end
 

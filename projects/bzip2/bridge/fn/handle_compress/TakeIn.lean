@@ -12,16 +12,16 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped modeCode
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed Others Pending Region Reshaped Grown InField modeCode
   charCode StreamFields)
 open copy_input_until_stop (layOf afterVals esBytes zBytes)
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m : Mem}
-  {s : State} {used : Nat} {out : ByteArray} {os ob oz : Obj}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m : Mem} {s : State} {used : Nat} {out : ByteArray} {os ob oz : Obj}
 
 /-- The input is still at the `next_in` the call found: nothing the call has written touches it. -/
-theorem input_at (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem input_at (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (hp : 0 < input.size) : ∃ o, m[B.inp.block]? = some o ∧ o.live = true ∧
       B.inp.offset + input.size ≤ o.bytes.size ∧
       ∀ j < input.size, o.bytes[B.inp.offset + j]! = .val (input[j]!).toBitVec := by
@@ -39,7 +39,7 @@ theorem input_at (g : Good E L B input A m0 s used out m) (W : Windows E.glob L 
     omega
 
 /-- The callee's precondition. -/
-theorem take_in_hyps (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem take_in_hyps (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (hi : s.outputting = false) (r : Rep E.glob (L.moved used out.size) s m os ob)
     (hz : m[L.stream.block]? = some oz) :
     copy_input_until_stop.Hyps E.glob m
@@ -127,7 +127,7 @@ theorem Took.shape {d : List UInt8} {k : Nat} (K : Took L k d os ob oz V m m')
 
 /-- The caller's part, moved on by `n` bytes of input. -/
 theorem took_moved {d : List UInt8} {k : Nat} (K : Took L k d os ob oz V m m')
-    (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+    (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (hshape : ∀ (b : Nat) (o : Obj), m[b]? = some o →
       ∃ a : Array Byte, m'[b]? = some { o with bytes := a } ∧ a.size = o.bytes.size)
     (hz : m[L.stream.block]? = some oz) (hzz : L.stream.offset + 80 ≤ oz.bytes.size)
@@ -334,11 +334,11 @@ theorem took_rep (K : Took L s.rl.block.size t.rl.block.data.toList os ob oz V m
     (fun hb => by rw [ht] at hb ⊢; exact pending_of (x.bits hb))⟩
 
 /-- **The memory `copy_input_until_stop` leaves**, for the Oracle's `copyInput`. -/
-theorem take_in (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B input A m0)
+theorem take_in (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)
     (hi : s.outputting = false) (r : Rep E.glob (L.moved used out.size) s m os ob)
     (hz : m[L.stream.block]? = some oz) (F : Filled s input used n t)
-    (J : Inv t) :
-    Good E L B input A m0 t (used + n) out
+    (J : Inv t) (ht : s.copyInput input used = (n, t)) :
+    Good E L B input A s0 m0 t (used + n) out
       (copy_input_until_stop.after m
         (layOf (L.moved used out.size) s os ob oz B.inp.block (B.inp.offset + used))
         (input.size - used) (total L.totalInLo L.totalInHi + used) t n) := by
@@ -347,6 +347,8 @@ theorem take_in (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B
   · subst hn
     rw [F.none rfl, copy_input_until_stop.after_zero]
     exact g
+  have st := Step.takeIn (glob := E.glob) (L := L) (B := B) (A := A) (out := out) hi ht
+    (Nat.pos_of_ne_zero hn) r.state r.block hz
   have ap := apart_of r.apart
   have K : Took L s.rl.block.size t.rl.block.data.toList os ob oz
       (afterVals (layOf (L.moved used out.size) s os ob oz B.inp.block (B.inp.offset + used))
@@ -371,14 +373,19 @@ theorem take_in (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B
       ∀ i, x.u i = t.rl.inUse[i]! := by
     rintro x rfl
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
-  generalize copy_input_until_stop.after m _ _ _ t n = m' at K ⊢
+  generalize copy_input_until_stop.after m _ _ _ t n = m' at K st ⊢
   generalize afterVals _ _ _ t n = V at K hv
   obtain ⟨v1, v2, v3, v4, v5⟩ := hv V rfl
   obtain ⟨oz', ez, fz⟩ := r.others.stream
   rw [show (L.moved used out.size).stream = L.stream from rfl, hz] at ez
   cases ez
   have hS := K.shape r.state r.block hz
-  have hG : Grows E L m m' := Grows.refl.bytes ⟨K.size, hS⟩
+  have hG : Grown m m' := Reshaped.grown ⟨K.size, hS⟩
+  have a1 := ap.other L.arr1.block (by simp)
+  have hc : closings t = closings s := by
+    obtain ⟨rl, a, e⟩ := F.shape
+    rw [e]
+    rfl
   have a2 := ap.other L.ftab.block (by simp)
   have hd := ap.distinct
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd
@@ -390,7 +397,33 @@ theorem take_in (g : Good E L B input A m0 s used out m) (W : Windows E.glob L B
       rw [ht]
       exact g.mode
     moved := took_moved K g W hS hz fz.room.fits hn F.used ⟨v1, v2⟩
-    grows := g.grows.trans hG
+    grown := g.grown.trans hG
+    trace := g.trace.tail st
+    closed := hc ▸ g.closed
+    kept := fun e => by
+      refine (g.kept (hc.symm.trans e)).next (K.ne _ a1.1 a1.2 (Ne.symm hd.1.1))
+        (K.ne _ a2.1 a2.2 (Ne.symm hd.1.2.1)) (fun o ho => ?_)
+        (Or.inr ⟨?_, ?_, fun o ho => ?_⟩)
+      · obtain rfl := Option.some.inj ((show m[L.state.block]? = some os from r.state).symm.trans ho)
+        refine ⟨_, K.sb, copy_input_until_stop.esBytes_size _ _ _, fun i hi' => ?_⟩
+        unfold fieldWrites InField at hi'
+        by_cases hlt : i < os.bytes.size
+        · exact copy_input_until_stop.esBytes_get_same hlt (by omega) (by omega) (by omega)
+            (by omega) (by omega)
+        · rw [getElem!_neg _ i (by rw [copy_input_until_stop.esBytes_size]; exact hlt),
+            getElem!_neg _ i hlt]
+      · obtain ⟨rl, a, e⟩ := F.shape
+        rw [e]
+        exact hi
+      · have := F.grown.length_le
+        rwa [Bzip2.Proofs.Rle.Split.length_data, Bzip2.Proofs.Rle.Split.length_data] at this
+      · obtain rfl := Option.some.inj ((show m[L.arr2.block]? = some ob from r.block).symm.trans ho)
+        refine ⟨_, K.bk, add_pair_to_block.blk_size, fun i hi' => ?_⟩
+        by_cases hlt : i < ob.bytes.size
+        · rw [add_pair_to_block.blk_get! hlt, add_pair_to_block.blkByte, ite_neg (by
+            rw [Bzip2.Proofs.Rle.Split.length_data]; omega)]
+        · rw [getElem!_neg _ i (by rw [add_pair_to_block.blk_size]; exact hlt),
+            getElem!_neg _ i hlt]
     setting := g.setting.later hG
       (fun o h1 => g.setting.clean o ((K.ne _ a2.1 a2.2 (Ne.symm hd.1.2.1)).symm.trans h1))
       (fun b _ _ nb ns' _ => by

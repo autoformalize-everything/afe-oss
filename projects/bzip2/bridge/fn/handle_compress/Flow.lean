@@ -113,52 +113,52 @@ theorem state_word (c : Bool) :
 /-! ## The pass -/
 
 section
-variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat} {m0 m m' : Mem}
-  {s : State} {used : Nat} {out : ByteArray}
+variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
+  {s0 : State} {m0 m m' : Mem} {s : State} {used : Nat} {out : ByteArray}
 
 /-- The memory `m` and the two progress bytes at the state `y` of the Oracle's loop. -/
-structure At (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (A : Nat) (m0 : Mem) (y : LS)
-    (a b : BitVec 8) (m : Mem) : Prop where
-  good : Good E L B input A m0 y.1 y.2.1 y.2.2.1 m
+structure At (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (A : Nat) (s0 : State)
+    (m0 : Mem) (y : LS) (a b : BitVec 8) (m : Mem) : Prop where
+  good : Good E L B input A s0 m0 y.1 y.2.1 y.2.2.1 m
   progress : y.2.2.2 = true ↔ a ≠ 0 ∨ b ≠ 0
 
 /-- The lifted code from `l` in `m` does what the Oracle's step `r` does, in at most `n` blocks. -/
-def Goes (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (A : Nat) (m0 : Mem) (n : Nat)
-    (l : Label) (m : Mem) (r : Id (ForInStep LS)) : Prop :=
-  ∃ a b m', At E L B input A m0 (val r) a b m' ∧ Reach E n l m (match r.run with
+def Goes (E : Env) (L : Layout) (B : Buffers) (input : ByteArray) (A : Nat) (s0 : State)
+    (m0 : Mem) (n : Nat) (l : Label) (m : Mem) (r : Id (ForInStep LS)) : Prop :=
+  ∃ a b m', At E L B input A s0 m0 (val r) a b m' ∧ Reach E n l m (match r.run with
     | .done _ => .bb93 (Bits.ofBitVec a) (Bits.ofBitVec b)
     | .yield _ => .bb6 (Bits.ofBitVec a) (Bits.ofBitVec b) L.state.ptr) m'
 
 theorem Goes.after {n n' : Nat} {l l1 : Label} {m1 : Mem} {r : Id (ForInStep LS)}
-    (h : Reach E n l m l1 m1) (g : Goes E L B input A m0 n' l1 m1 r) :
-    Goes E L B input A m0 (n + n') l m r := by
+    (h : Reach E n l m l1 m1) (g : Goes E L B input A s0 m0 n' l1 m1 r) :
+    Goes E L B input A s0 m0 (n + n') l m r := by
   obtain ⟨a, b, m', h1, h2⟩ := g
   exact ⟨a, b, m', h1, h.trans h2⟩
 
 theorem Goes.mono {n n' : Nat} {l : Label} {r : Id (ForInStep LS)}
-    (g : Goes E L B input A m0 n l m r) (h : n ≤ n') : Goes E L B input A m0 n' l m r := by
+    (g : Goes E L B input A s0 m0 n l m r) (h : n ≤ n') : Goes E L B input A s0 m0 n' l m r := by
   obtain ⟨a, b, m', h1, h2⟩ := g
   exact ⟨a, b, m', h1, h2.mono h⟩
 
-theorem Goes.done {l : Label} {a b : BitVec 8} {y : LS} (h : At E L B input A m0 y a b m')
+theorem Goes.done {l : Label} {a b : BitVec 8} {y : LS} (h : At E L B input A s0 m0 y a b m')
     (r : Reach E 1 l m (.bb93 (Bits.ofBitVec a) (Bits.ofBitVec b)) m') :
-    Goes E L B input A m0 1 l m (pure (.done y)) := ⟨a, b, m', h, r⟩
+    Goes E L B input A s0 m0 1 l m (pure (.done y)) := ⟨a, b, m', h, r⟩
 
 /-- `.bb92` only jumps back to the loop's head. -/
-theorem Goes.yield {l : Label} {a b : BitVec 8} {y : LS} (h : At E L B input A m0 y a b m')
+theorem Goes.yield {l : Label} {a b : BitVec 8} {y : LS} (h : At E L B input A s0 m0 y a b m')
     (r : Reach E 1 l m (.bb92 (Bits.ofBitVec a) L.state.ptr (Bits.ofBitVec b)) m') :
-    Goes E L B input A m0 2 l m (pure (.yield y)) :=
+    Goes E L B input A s0 m0 2 l m (pure (.yield y)) :=
   have e : Reach E 1 (.bb92 (Bits.ofBitVec a) L.state.ptr (Bits.ofBitVec b)) m'
       (.bb6 (Bits.ofBitVec a) (Bits.ofBitVec b) L.state.ptr) m' :=
     .one (by simp only [step, bb92, bits_simp, run_pure])
   ⟨a, b, m', h, r.trans e⟩
 
-theorem expect_lt (g : Good E L B input A m0 s used out m) : s.availInExpect < 2 ^ 32 :=
+theorem expect_lt (g : Good E L B input A s0 m0 s used out m) : s.availInExpect < 2 ^ 32 :=
   g.inv.expect
 
 /-- `bzlib.c:383-398`: after taking input. -/
 theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312)
-    (g : Good E L B input A m0 s used out m) (hi : s.outputting = false)
+    (g : Good E L B input A s0 m0 s used out m) (hi : s.outputting = false)
     (hp : BZ2_compressBlock.PairRoom (nblockMax s.level) s.rl) (a b r : BitVec 8) {pr : Bool}
     (hpr : pr = true ↔ a ||| r ≠ 0 ∨ b ≠ 0)
     (hstop : nblockMax s.level ≤ s.rl.block.size ∨ used = input.size ∨
@@ -167,7 +167,7 @@ theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stac
         .ok (.int 8 (Bits.ofBitVec r), m) →
         (step E (.bb54 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec b))).run m1 =
           .ok (.jump l1, m)) ∧
-      Goes E L B input A m0 4 l1 m (afterCopy input s used out pr) := by
+      Goes E L B input A s0 m0 4 l1 m (afterCopy input s used out pr) := by
   obtain ⟨m8, m8'⟩ := g.mode_at
   have hl1 (m1 : Mem) (h : (E.call "copy_input_until_stop" [.ptr L.state.ptr]).run m1 =
         .ok (.int 8 (Bits.ofBitVec r), m)) :
@@ -185,7 +185,7 @@ theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stac
   refine ⟨_, hl1, ?_⟩
   -- `.bb74`: the block is full, or the input is used up
   have h74 (hne : ¬ (s.mode ≠ .running ∧ s.availInExpect = 0)) :
-      Goes E L B input A m0 3 (.bb74 L.state.ptr (Bits.ofBitVec b) (Bits.ofBitVec (a ||| r))) m
+      Goes E L B input A s0 m0 3 (.bb74 L.state.ptr (Bits.ofBitVec b) (Bits.ofBitVec (a ||| r))) m
         (afterCopy input s used out pr) := by
     obtain ⟨⟨n1, n2⟩, n3, n4⟩ := g.nblock_at
     have hb := g.inv.blockSize
@@ -215,7 +215,7 @@ theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stac
       exact hne)]
     by_cases h : nblockMax s.level ≤ s.rl.block.size
     · rw [ite_eq_left h] at hr ⊢
-      obtain ⟨m1, m2, k1, k2, k3, k4⟩ := call_close c g W hs hi 0 (by simp)
+      obtain ⟨m1, m2, k1, k2, k3, k4⟩ := call_close c g W hs hi 0 (by simp) (Or.inl h)
       refine Goes.after hr (Goes.yield (a := a ||| r) (b := b) ⟨k4, hpr⟩ (.one ?_))
       simp only [step, bb80, run_bind, k1]
       rw [show ((12 : Int)) = ((12 : Nat) : Int) from rfl, k2]
@@ -261,13 +261,14 @@ theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stac
       rw [ite_eq_left (by
         simp only [Bool.and_eq_true, mode_bne, beq_iff_eq]
         exact ⟨h1, h2⟩)]
-      obtain ⟨m1, f1, f2⟩ := call_flush c g W hs hi hp
+      obtain ⟨m1, f1, f2⟩ := call_flush c g W hs hi hp ⟨h1, h2⟩
       obtain ⟨p1, p2⟩ := f2.mode_at
       obtain ⟨m2, m3, k1, k2, k3, k4⟩ := call_close c f2 W hs hi
         (if (s.mode == .finishing) = true then 1 else 0) (by
           cases h : (s.mode == Mode.finishing) with
           | false => simp
           | true => exact fun _ => ⟨(mode_beq _ _).mp h, h2, flushRL_rlEmpty s⟩)
+        (Or.inr ⟨h1, h2⟩)
       have hv : ((if (s.mode == .finishing) = true then (1 : BitVec 8) else 0) != 0) =
           (s.mode == .finishing) := by cases (s.mode == Mode.finishing) <;> rfl
       rw [hv] at k4
@@ -290,10 +291,10 @@ theorem goes_copy (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stac
 
 /-- `bzlib.c:381-398`: from the test of `s->state == BZ_S_INPUT`. -/
 theorem goes_input (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312)
-    (g : Good E L B input A m0 s used out m) (hi : s.outputting = false)
+    (g : Good E L B input A s0 m0 s used out m) (hi : s.outputting = false)
     (hf : s.rl.block.size < nblockMax s.level) (a b : BitVec 8) {pr : Bool}
     (hpr : pr = true ↔ a ≠ 0 ∨ b ≠ 0) :
-    Goes E L B input A m0 6 (.bb50 (Bits.ofBitVec b) L.state.ptr (Bits.ofBitVec a)) m
+    Goes E L B input A s0 m0 6 (.bb50 (Bits.ofBitVec b) L.state.ptr (Bits.ofBitVec a)) m
       (inputPhase input used s out pr) := by
   obtain ⟨s1, s2⟩ := g.state_at
   have h1 : Reach E 1 (.bb50 (Bits.ofBitVec b) L.state.ptr (Bits.ofBitVec a)) m
@@ -322,7 +323,7 @@ theorem goes_input (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Sta
   have hstop := F.stop
   rw [← tm, ← tl] at hstop
   have key (p : Bool) (hp : p = true ↔ a ||| (if 0 < n then 1 else 0) ≠ 0 ∨ b ≠ 0) :
-      Goes E L B input A m0 6 (.bb50 (Bits.ofBitVec b) L.state.ptr (Bits.ofBitVec a)) m
+      Goes E L B input A s0 m0 6 (.bb50 (Bits.ofBitVec b) L.state.ptr (Bits.ofBitVec a)) m
         (afterCopy input t (used + n) out p) := by
     obtain ⟨l1, j1, j2⟩ := goes_copy c W hs k2 hto (tl ▸ J.2) a b _ hp hstop
     exact Goes.after h1 (Goes.after (.one (j1 _ k1)) j2)
@@ -338,18 +339,18 @@ theorem goes_input (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Sta
 
 /-- `bzlib.c:371-398`: after copying out. -/
 theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312)
-    (g : Good E L B input A m0 s used out m) (ho : s.outputting = true) (a b r : BitVec 8)
+    (g : Good E L B input A s0 m0 s used out m) (ho : s.outputting = true) (a b r : BitVec 8)
     {pr : Bool} (hpr : pr = true ↔ a ≠ 0 ∨ b ||| r ≠ 0)
     (hN : (val (afterOut input used s out pr)).1.blockNo < 2 ^ 31) {m1 : Mem}
     (h : (E.call "copy_output_until_stop" [.ptr L.state.ptr]).run m1 =
       .ok (.int 8 (Bits.ofBitVec r), m)) :
-    Goes E L B input A m0 13 (.bb10 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec b)) m1
+    Goes E L B input A s0 m0 13 (.bb10 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec b)) m1
       (afterOut input used s out pr) := by
   obtain ⟨os, ob, rp⟩ := g.rep
   have hz := (rp.output ho).count
   have hpos := g.inv.pos
   obtain ⟨⟨p1, p2⟩, p3, p4⟩ := g.pos_at ho
-  have hat : At E L B input A m0 (s, used, out, pr) a (b ||| r) m := ⟨g, hpr⟩
+  have hat : At E L B input A s0 m0 (s, used, out, pr) a (b ||| r) m := ⟨g, hpr⟩
   have h10 : Reach E 1 (.bb10 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec b)) m1
       (if s.stateOutPos < s.zbits.size then
         .bb93 (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r)) else
@@ -375,7 +376,7 @@ theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stack
     exact fun _ => (Goes.done hat h10).mono (by decide)
   rw [ite_eq_right h1] at h10 ⊢
   -- `isempty_RL`, in `.bb30` and `.bb44`
-  have h30 {s' : State} {m' : Mem} (g' : Good E L B input A m0 s' used out m') :
+  have h30 {s' : State} {m' : Mem} (g' : Good E L B input A s0 m0 s' used out m') :
       Reach E 1 (.bb30 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r))) m'
         (if s'.rlEmpty = true then .bb93 (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r)) else
           .bb35 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r))) m' ∧
@@ -389,7 +390,7 @@ theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stack
     · simp only [step, bb44, run_bind, e, Val.run_asInt, bits_simp, Bits.run_branch, flag_word]
       cases s'.rlEmpty <;> rfl
   -- `s->avail_in_expect == 0`, in `.bb26` and `.bb40`
-  have h26 {s' : State} {m' : Mem} (g' : Good E L B input A m0 s' used out m')
+  have h26 {s' : State} {m' : Mem} (g' : Good E L B input A s0 m0 s' used out m')
       (hm : s'.mode ≠ .running) :
       Reach E 1 (.bb26 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r))) m'
         (if (s'.availInExpect == 0) = true then
@@ -468,8 +469,8 @@ theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stack
       exact (pass_input (s := s.prepareNewBlock) ⟨g.moved.used_le, g.mode, this.1, fun _ => by
         show 0 < nblockMax s.level
         exact nblockMax_pos g.inv⟩ rfl).number
-  obtain ⟨m2, m3, k1, k2, k3, k4⟩ := call_prepare c g W hs ho hN' hne
-  have hat' : At E L B input A m0 (s.prepareNewBlock, used, out, pr) a (b ||| r) m3 := ⟨k4, hpr⟩
+  obtain ⟨m2, m3, k1, k2, k3, k4⟩ := call_prepare c g W hs ho hN' hne (by omega)
+  have hat' : At E L B input A s0 m0 (s.prepareNewBlock, used, out, pr) a (b ||| r) m3 := ⟨k4, hpr⟩
   have h35' : Reach E 1 (.bb35 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r))) m
       (if (s.prepareNewBlock.mode == .flushing) = true then
         .bb40 L.state.ptr (Bits.ofBitVec a) (Bits.ofBitVec (b ||| r)) else
@@ -487,7 +488,7 @@ theorem goes_out (c : Callees E) (W : Windows E.glob L B input A m0) (hs : Stack
     simp only [bits_simp, Bits.run_branch]
     rw [show (3 : BitVec 32) = 3#32 from rfl, (mode_code s.prepareNewBlock.mode).2.1]
     cases (s.prepareNewBlock.mode == Mode.flushing) <;> rfl
-  have hin : Goes E L B input A m0 6
+  have hin : Goes E L B input A s0 m0 6
       (.bb50 (Bits.ofBitVec (b ||| r)) L.state.ptr (Bits.ofBitVec a)) m3
       (inputPhase input used s.prepareNewBlock out pr) :=
     goes_input c W hs k4 rfl (show 0 < nblockMax s.level from nblockMax_pos g.inv) a (b ||| r) hpr
@@ -522,9 +523,9 @@ def passBlocks : Nat := 14
 
 /-- **One pass** (`bzlib.c:369-398`). -/
 theorem goes_pass (c : Callees E) (W : Windows E.glob L B input A m0) (hs : StackRoom E m0 5312)
-    {x : LS} (t : Tame input x) {a b : BitVec 8} (h : At E L B input A m0 x a b m)
+    {x : LS} (t : Tame input x) {a b : BitVec 8} (h : At E L B input A s0 m0 x a b m)
     (hN : (val (hcBody input A () x)).1.blockNo < 2 ^ 31) :
-    Goes E L B input A m0 passBlocks (.bb6 (Bits.ofBitVec a) (Bits.ofBitVec b) L.state.ptr) m
+    Goes E L B input A s0 m0 passBlocks (.bb6 (Bits.ofBitVec a) (Bits.ofBitVec b) L.state.ptr) m
       (hcBody input A () x) := by
   obtain ⟨s, used, out, pr⟩ := x
   obtain ⟨g, hpr⟩ := h

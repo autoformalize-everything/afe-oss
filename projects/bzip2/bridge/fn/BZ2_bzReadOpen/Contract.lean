@@ -106,7 +106,7 @@ def atState (m1 : Mem) (e : Option (Nat × Nat)) (f : Ptr) (x : Nat) : Mem :=
 /-- A memory `m` in which the function can call `malloc(sizeof(DState))` (`bzlib.c:508`), from the
 memory `m0` in which it called `malloc(sizeof(bzFile))`. If `nUnused` is 0 there is only one. -/
 def StateCall (E : Env) (a : Args) (m0 m : Mem) : Prop :=
-  Later m0 m ∧ (a.nUnused = 0 → ∃ x,
+  Later E m0 m ∧ (a.nUnused = 0 → ∃ x,
     (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 5104))]).run m0 =
       .ok (.ptr (.mem m0.size 0), m0.push (block 5104 x)) ∧ m = atState m0 a.err a.file x)
 
@@ -132,7 +132,7 @@ theorem Mallocs.of_heap {E : Env} {m0 : Mem} {a : Args} (h : Heap E m0)
   refine ⟨?_, fun m a' later e => ?_, h.free⟩
   · unfold Attempt
     rw [t a.alloc nf]
-    exact h.malloc m0 _ (Later.refl m0) big.1
+    exact h.malloc m0 _ Later.refl big.1
   · rw [t a.alloc nf, Option.some.injEq] at e
     subst e
     unfold Attempt

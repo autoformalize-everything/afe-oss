@@ -310,8 +310,8 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
   have G2 := growing_push (Writes a.err m1.size) m1 (block 5104 x) (by simp [block])
   have fo : FileObject m1.size (m1.push (block 5104 x)) :=
     ⟨block 5104 x, hm2, rfl, rfl, rfl, by simp [block]⟩
-  have later2 : Later m1 (m1.push (block 5104 x)) := (Later.refl m1).push _ (by omega)
-    (by simp [block, BZ2_bzBuffToBuffDecompress.maxBlock])
+  have later2 : Later E m1 (m1.push (block 5104 x)) := Later.refl.heap (by omega)
+    (by unfold BZ2_bzBuffToBuffDecompress.maxBlock; omega) at1
   have size2 : (m1.push (block 5104 x)).size = m1.size + 1 := Array.size_push ..
   have state3 : ∃ x', (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 5104))]).run m1 =
       .ok (.ptr (.mem m1.size 0), m1.push (block 5104 x')) ∧

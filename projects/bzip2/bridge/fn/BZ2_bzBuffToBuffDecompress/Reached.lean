@@ -71,10 +71,12 @@ structure Reached (E : Env) (m mc : Mem) : Prop where
   stream : ∃ obj, mc[m.size]? = some obj ∧ obj.kind = .stack
   state : BZ2_bzDecompress.HeapObject mc (m.size + 1) 0 64144
   room : StackRoom E mc 16
-  later : Later m mc
+  later : Later E m mc
 
-/-- **The memory at the call**, for any windows. -/
-theorem callMem_reached (E : Env) (m : Mem) (hs : StackRoom E m 112) (x : Nat) (v : BitVec 32)
+/-- **The memory at the call**, for any windows, when the `DState` is where `malloc` put it
+(`init_allocation`). -/
+theorem callMem_reached (E : Env) (m : Mem) (hs : StackRoom E m 112) (x : Nat)
+    (hx : Later E m (stateAllocation E m x).memory) (v : BitVec 32)
     (small : Bool) (dest source : Ptr) (sourceLen room : BitVec 32) :
     Reached E m (callMem E m x v small dest source sourceLen room) := by
   let s : Address := ⟨m.size, 0⟩
@@ -96,10 +98,7 @@ theorem callMem_reached (E : Env) (m : Mem) (hs : StackRoom E m 112) (x : Nat) (
   have z1 : m1.size = m.size + 1 := Array.size_push ..
   have z2 : m2.size = m.size + 1 := F1.size.trans z1
   have z3 : m3.size = m.size + 2 := by simp only [m3, Array.size_push, z2]
-  have later1 : Later m m1 :=
-    (Later.refl m).push (stream E m) (by omega) (by simp [stream, maxBlock])
-  have later3 : Later m m3 :=
-    (later1.frame F1).push (block 64144 x) (by omega) (by simp [block, maxBlock])
+  have later3 : Later E m m3 := hx
   have room1 : StackRoom E m1 16 := by
     unfold StackRoom at hs ⊢
     rw [Mem.stackUse_push_stack m (stream E m) rfl rfl]

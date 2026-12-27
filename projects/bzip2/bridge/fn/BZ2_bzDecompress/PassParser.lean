@@ -27,9 +27,10 @@ open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 
 /-- What a call of the parser from a label of the stream's header (`idx p.pc ≤ 3`) needs of the
 allocator (`decompress.c:211-220`): `BZ2_decompress`'s `CallEnv.alloc` and `.apart` for the call
-on `m`, whose `pos` is the next object. A call from a later label allocates nothing. -/
+on `m`, whose `pos` is the next object, at the address `E.stackPlace m 6` that `alloca` gives it. A
+call from a later label allocates nothing. -/
 structure HeaderCall (E : Env) (L : Layout) (p : PState) (m : Mem) : Prop where
-  alloc : ∀ addr p' m', Frame (Own { L with pb := m.size } p) (m.push (posObj addr)) m' →
+  alloc : ∀ p' m', Frame (Own { L with pb := m.size } p) (m.push (posObj (E.stackPlace m 6))) m' →
     kept p' = kept p → AllocationCalls E { L with pb := m.size } p' m'
   apart : HeapApart { L with pb := m.size } p
 
@@ -191,7 +192,7 @@ theorem parser_run (spec : BZ2_decompress.Spec E (E.call "BZ2_decompress"))
   obtain ⟨rb, rfl, post⟩ := spost _ _ _ _ reading
   have post' := post
   obtain ⟨hr, L', x, m2, m3, hm, ⟨_, addr, same⟩, late, early, hl, Pr, F23, saved, result, shape,
-    blocks, _, new⟩ := post
+    blocks, new⟩ := post
   -- the relation after the call
   obtain ⟨g', hv, hneed, hend, hblock, handle⟩ :=
     h.parsed_at stage inv pre L' x m2 m3 hm ⟨addr, same⟩ late early hl Pr F23 saved result blocks

@@ -352,6 +352,35 @@ theorem run_search {M : Mem} {S o : Obj} {n t : Nat} (hso : M[sb]? = some S)
     ((fallbackSort.get?_set! _ _ hlt).trans (ite_eq_left rfl)) hsl
     (by show 52 ≤ B2.size; omega) hd hne' fuel
 
+/-- A store to an object's bytes leaves every object's kind. -/
+theorem upd_kind (M : Mem) (i b : Nat) (B : Array Byte) :
+    (mainSort.upd M i B)[b]?.map Obj.kind = M[b]?.map Obj.kind := by
+  rw [mainSort.upd_getElem?]
+  split
+  · cases M[b]? <;> rfl
+  · rfl
+
+/-- Every object that `mainSort` added to the memory is dead when it returns: its four local arrays
+die with its frame, and those of `mainQSort3` are dead already. -/
+theorem returned_dead {E : Env} {m m' : Mem} {A : mainSort.Args} {O : mainSort.Objs}
+    {r : Option (Array Nat)} (hret : mainSort.Returned E m A O w wf r m') :
+    ∀ (b : Nat) (o : Obj), m.size ≤ b → m'[b]? = some o → o.live = false := by
+  obtain ⟨X, dead, hdead, rfl, -⟩ := hret.memory
+  refine fallbackSort.killStack_dead _ _ fun b o hb e => ?_
+  rw [Array.getElem?_append] at e
+  split at e
+  · have kind : (mainSort.mem E m A X)[b]?.map Obj.kind = (mainSort.allocs E m)[b]?.map Obj.kind :=
+      by simp only [mainSort.mem, upd_kind]
+    rw [e] at kind
+    obtain ⟨o', e', hk⟩ := Option.map_eq_some_iff.1 kind.symm
+    refine .inl (hk.symm.trans ?_)
+    simp only [mainSort.allocs, Array.getElem?_push, Array.size_push] at e'
+    repeat' split at e'
+    all_goals first
+      | (obtain rfl := Option.some.inj e'; rfl)
+      | (rw [Array.getElem?_eq_none hb] at e'; cases e')
+  · exact .inr (hdead o (Array.mem_of_getElem? e)).2
+
 /-- What the call of `mainSort` leaves, whatever its outcome. -/
 theorem held_main (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) {r : Option (Array Nat)}
     {m3 : Mem} (hret : mainSort.Returned E (atCall E m w wf) (callA m pb bb fb w)
@@ -373,7 +402,7 @@ theorem held_main (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) {r : Optio
     obtain ⟨b, hb⟩ := mainSort.words32_byte f4 (x := x) (by omega)
     rw [hb]; exact fun e => by cases e
   refine ⟨⟨by omega, ?_, ⟨P, p1, p2.1⟩, ⟨K, k1, k2, k3⟩, ⟨F, f1, f2.1, fun x hx => ?_⟩,
-    fun k hk _ e1 e2 e3 => hoth k hk e1 e2 e3, fun k hk => ?_⟩, fun o ho => ?_⟩
+    fun k hk _ e1 e2 e3 => hoth k hk e1 e2 e3, fun k hk => ?_, fun b o hb e => ?_⟩, fun o ho => ?_⟩
   · rw [hoth sb hlts h.sb_ne_pb h.sb_ne_bb h.sb_ne_fb]; exact h.s_obj
   · by_cases e : x < 4 * 65537
     · exact hF x e
@@ -381,6 +410,13 @@ theorem held_main (h : Pre E.glob m sb pb bb fb s op ob oh w wf verb) {r : Optio
   · rw [hret.same.2 k]
     unfold Mem.stackSize
     rw [old k hk]
+  · -- `budget`, the object `m.size`, is on the stack; what `mainSort` added is dead
+    by_cases hbs : b = m.size
+    · obtain ⟨B, -, b1, -⟩ := hret.budget
+      subst hbs
+      obtain rfl := Option.some.inj (e.symm.trans b1)
+      exact .inl rfl
+    · exact .inr (returned_dead hret b o (by omega) e)
   · have e : o = { oh with bytes := F } := Option.some.inj (ho.symm.trans f1)
     subst e; exact hF
 

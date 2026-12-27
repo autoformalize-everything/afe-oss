@@ -34,6 +34,34 @@ def startAlloc : Alloc := { live := 1, failIn := none }
 def call (small : Bool) (source : ByteArray) (room : Nat) : Step × Decompress.State × Alloc :=
   Decompress.stepAt (start small) source 0 source.size room startAlloc
 
+/-- The wrapper's call uses the `sourceLen` bytes available from `source`.
+The Oracle's `runFrom` clips a request to the supplied byte array. -/
+def callWindow (small : Bool) (source : ByteArray) (sourceLen room : Nat) :
+    Step × Decompress.State × Alloc :=
+  Decompress.stepAt (start small) source 0 (min sourceLen source.size) room startAlloc
+
+/-- **Init, one bounded call, End**, including an empty input window. This is the
+Oracle run requested by the wrapper for an arbitrary `sourceLen`. -/
+theorem run_window_eq (small : Bool) (source : ByteArray) (sourceLen room : Nat) :
+    Decompress.run small source [(sourceLen, room)] =
+      [{ status := .ok, allocs := 1 }, (callWindow small source sourceLen room).1,
+        { status := .ok, allocs := (Decompress.close
+          (callWindow small source sourceLen room).2.1
+          (callWindow small source sourceLen room).2.2).live }] := by
+  simp only [Decompress.run, Decompress.init, Alloc.take, Decompress.runFrom,
+    Nat.sub_zero]
+  rfl
+
+/-- The wrapper's first terminal branch is exactly the Oracle's `BZ_OK` case. -/
+theorem status_code_ok (status : Status) :
+    (BitVec.ofInt 32 status.code = (0 : BitVec 32)) ↔ status = .ok := by
+  cases status <;> decide
+
+/-- The wrapper's stream-end branch is exactly the Oracle's `BZ_STREAM_END` case. -/
+theorem status_code_streamEnd (status : Status) :
+    (BitVec.ofInt 32 status.code = (4 : BitVec 32)) ↔ status = .streamEnd := by
+  cases status <;> decide
+
 /-- **Init, the call, End**: the three steps of the Oracle's run. -/
 theorem run_eq (small : Bool) (source : ByteArray) (room : Nat) :
     Decompress.run small source [(source.size, room)] =

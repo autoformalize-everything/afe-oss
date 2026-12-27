@@ -18,7 +18,7 @@ open Bzip2.Proofs.Rle
 variable {glob : String → Ptr} {L : Layout} {s : State} {m : Mem} {os ob : Obj}
   {c : UInt8} {w : BitWriter} {Z : List UInt8} {buff : BitVec 32} {live n : Nat} {v : UInt32}
 
-private theorem Others.frame {m' : Mem} {level : Nat}
+theorem Others.frame {m' : Mem} {level : Nat}
     (h : Others glob L level m) (ha : Apart L)
     (he : ∀ i, i ≠ L.state.block → i ≠ L.arr2.block → m'[i]? = m[i]?) :
     Others glob L level m' := by
@@ -35,7 +35,7 @@ private theorem Others.frame {m' : Mem} {level : Nat}
   · rw [keep _ (by simp), ht.obj]
 
 /-- Neither callee writes any fixed field. -/
-private theorem Fixed.frame {a a' : Array Byte} (h : Fixed L s a)
+theorem Fixed.frame {a a' : Array Byte} (h : Fixed L s a)
     (keep : ∀ d n : Nat, d + n ≤ 668 →
       (d + n ≤ 108 ∨ (112 ≤ d ∧ d + n ≤ 116) ∨ (120 ≤ d ∧ d + n ≤ 128) ∨ 652 ≤ d) →
       readBytes a' (L.state.offset + d) n = readBytes a (L.state.offset + d) n) :
@@ -209,7 +209,7 @@ theorem Rep.bsW_hyps (r : Rep glob L s m os ob (.writing w Z buff live)) (h : In
     live_le := x.buffer.bound, buff_low := x.buffer.low
     n_pos := hn, n_le := hn', v_lt := hv }
 
-private theorem writerRead {a : Array Byte} {so : Nat} {nz bb bl : BitVec 32}
+theorem writerRead {a : Array Byte} {so : Nat} {nz bb bl : BitVec 32}
     (hs : so + 668 ≤ a.size) (d n : Nat) (hn : d + n ≤ 668)
     (hd : d + n ≤ 116 ∨ (120 ≤ d ∧ d + n ≤ 640) ∨ 648 ≤ d) :
     readBytes (bsW.est a so nz bb bl) (so + d) n = readBytes a (so + d) n := by

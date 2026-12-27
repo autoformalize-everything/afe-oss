@@ -47,6 +47,40 @@ theorem installZbits_read {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
     simp [encodePtr] at *
     omega
 
+/-- Installing `zbits` preserves every fixed EState field. The header,
+payload, and trailer paths can use the same field representation after `bb43`. -/
+theorem installZbits_fixed {L : Layout} {s : Bzip2.Oracle.Stream.Compress.State}
+    {os : Obj} (f : Fixed L s os.bytes)
+    (hsize : L.state.offset + 55768 ≤ os.bytes.size) :
+    Fixed L s (writeBytes os.bytes (L.state.offset + 80)
+      (encodePtr (.mem L.arr2.block (L.z s)))) := by
+  have keep (d n : Nat) (hn : d + n ≤ 55768)
+      (hd : d + n ≤ 80 ∨ 88 ≤ d) :
+      readBytes (writeBytes os.bytes (L.state.offset + 80)
+        (encodePtr (.mem L.arr2.block (L.z s)))) (L.state.offset + d) n =
+        readBytes os.bytes (L.state.offset + d) n :=
+    installZbits_read hsize d n hn hd
+  constructor <;> simp (disch := decide) only [keep]
+  · exact f.back
+  · exact f.mode
+  · exact f.state
+  · exact f.expect
+  · exact f.arr1
+  · exact f.arr2
+  · exact f.ftab
+  · exact f.ptr
+  · exact f.block
+  · exact f.mtfv
+  · exact f.factor
+  · exact f.ch
+  · exact f.len
+  · exact f.limit
+  · exact f.pos
+  · exact f.combined
+  · exact f.verbosity
+  · exact f.number
+  · exact f.level
+
 /-- The block length used by `bb60` survives installation of `zbits`. -/
 theorem installZbits_nblock {E : Env} {L : Layout}
     {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}

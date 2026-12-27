@@ -33,8 +33,10 @@ successful initialization and all four window stores leave every original
 caller object unchanged. DecompressSpecCall.decompress_block_spec_caller
 discharges the bb27 read from the original caller length word and then applies
 the callee's Spec. CallPre.lean proves the initial live state and block-count
-bound for every sourceLen, including zero. Establishing its Handle and Caller
-premises from the initialized stream and public API buffers remains. The End
+bound for every sourceLen, including zero. WindowHandle.lean proves that the
+four window stores avoid the initialized decompressor bytes and preserve its
+Handle. Establishing that Handle from Init and establishing Caller from the
+public API buffers remains. The End
 preconditions, complete result, caller-memory
 frame and Oracle relation remain.
 The pure Oracle run is now identified for an arbitrary requested sourceLen,
@@ -63,10 +65,10 @@ Additional proved lemmas; these do not yet establish an L1+ theorem for the full
 - Input.lean: windows_get_caller proves the successful Init allocation and all four window stores preserve each original caller object at the actual Decompress call (bzlib.c:1322-1330).
 - DecompressSpecCall.lean: decompress_block_spec_caller connects the caller's original destLen word to bb27's load and BZ2_bzDecompress.Spec, yielding the Oracle CallPost at the reached memory (bzlib.c:1328-1332). CallPre remains a premise.
 - CallPre.lean: initial_call_pre proves the first-call live-state and block-credit parts of BZ2_bzDecompress.CallPre for every unsigned 32-bit sourceLen. Handle and Caller remain premises (bzlib.c:1325-1330).
-- CallPre.lean: windows_frame proves that the four stores to the local stream change only bytes 0-11 and 24-35, preserving the intervening total_in word and every object other than the local stream (bzlib.c:1325-1328).
+- WindowHandle.lean: windows_frame proves that the four stores to the local stream change only bytes 0-11 and 24-35, preserving the intervening total_in word and every object other than the local stream. windowWrites_initial_free proves those stores avoid every Kept byte in the initial parser, and windows_handle_initial carries Handle across the stores (bzlib.c:1325-1328).
 - OracleSpec.lean: run_window_eq identifies the Oracle's Init, bounded one-call, End run for every sourceLen request; status_code_ok and status_code_streamEnd classify return codes 0 and 4 by Oracle status (bzlib.c:1331-1337). These are pure Oracle lemmas, not yet a theorem about the lifted C wrapper.
 '''
 followups = [
-  "Establish the initialized Handle and Caller window premises of initial_call_pre at the actual windows memory from the public buffer condition, compose InitCall.init_after_prefix_heap with decompress_block_spec_caller, then connect the terminal-block lemmas, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
+  "Use BZ2_bzDecompress.handle_initialized and WindowHandle.windows_handle_initial to establish Handle at the actual call; establish Caller from the public buffers, then compose InitCall.init_after_prefix_heap with decompress_block_spec_caller and the terminal blocks, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
   "Example.lean, which shows that 112 bytes is tight, is not written yet.",
 ]

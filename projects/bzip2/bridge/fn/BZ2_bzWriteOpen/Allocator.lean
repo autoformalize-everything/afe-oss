@@ -169,8 +169,8 @@ theorem fresh_old {b : Nat} (hb : b < m0.size) :
   have hd : (⟨m0.size, 0⟩ : Address).block ≠ b := by simp; omega
   set o := fresh ok place level m0 s with ho
   have g0 : o.state = grab ok place m0 55768 := rfl
-  have g1 : o.arr1 = grab ok place (prepared o.state.memory s ⟨m0.size, 0⟩) (arr1Items level).toNat :=
-    rfl
+  have g1 : o.arr1 =
+      grab ok place (prepared o.state.memory s ⟨m0.size, 0⟩) (arr1Items level).toNat := rfl
   have g2 : o.arr2 = grab ok place (o.arr1.linked ⟨m0.size, 0⟩ 24) (arr2Items level).toNat := rfl
   have g3 : o.ftab = grab ok place (o.arr2.linked ⟨m0.size, 0⟩ 32) 262148 := rfl
   have z0 : m0.size ≤ o.state.memory.size := by rw [g0]; exact grab_size _ _
@@ -219,8 +219,8 @@ theorem fresh_target {p : Address} :
     (o.arr1.target = some p → m0.size ≤ p.block) ∧ (o.arr2.target = some p → m0.size ≤ p.block) ∧
       (o.ftab.target = some p → m0.size ≤ p.block) := by
   intro o
-  have g1 : o.arr1 = grab ok place (prepared o.state.memory s ⟨m0.size, 0⟩) (arr1Items level).toNat :=
-    rfl
+  have g1 : o.arr1 =
+      grab ok place (prepared o.state.memory s ⟨m0.size, 0⟩) (arr1Items level).toNat := rfl
   have g2 : o.arr2 = grab ok place (o.arr1.linked ⟨m0.size, 0⟩ 24) (arr2Items level).toNat := rfl
   have g3 : o.ftab = grab ok place (o.arr2.linked ⟨m0.size, 0⟩ 32) 262148 := rfl
   have z0 : m0.size ≤ o.state.memory.size := grab_size _ _

@@ -124,6 +124,26 @@ theorem installZbits_input {E : Env} {L : Layout}
        (keep 644 4 (by decide) (by decide)).trans hb.live_bytes,
        hb.bound, hb.low⟩, hw⟩
 
+/-- The `zbits` pointer store leaves the four other objects, including the
+coding table's memory witness, unchanged. -/
+theorem installZbits_others {E : Env} {L : Layout}
+    {s : Bzip2.Oracle.Stream.Compress.State} {m : Mem} {os ob : Obj} {p : Phase}
+    (r : Rep E.glob L s m os ob p) :
+    Others E.glob L s.level (installZbits m L s os) := by
+  have hkeep (i : Nat) (hne : i ≠ L.state.block) :
+      (installZbits m L s os)[i]? = m[i]? := by
+    simp only [installZbits, Array.set!, Array.getElem?_setIfInBounds_ne hne.symm]
+  obtain ⟨t, ht⟩ := r.others.table
+  refine ⟨?_, ?_, ?_, t, { ht with obj := ?_ }⟩
+  · rw [hkeep _ (r.apart.other L.stream.block (by simp)).1]
+    exact r.others.stream
+  · rw [hkeep _ (r.apart.other L.arr1.block (by simp)).1]
+    exact r.others.arr1
+  · rw [hkeep _ (r.apart.other L.ftab.block (by simp)).1]
+    exact r.others.ftab
+  · rw [hkeep _ (r.apart.other L.table.block (by simp)).1]
+    exact ht.obj
+
 /-- `bb43` installs the output pointer and selects the header path using
 the represented block number. This holds for an empty or nonempty block. -/
 theorem zbits_to_header {E : Env} {L : Layout}

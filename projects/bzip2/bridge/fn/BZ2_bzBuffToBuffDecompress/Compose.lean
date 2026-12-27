@@ -1,6 +1,7 @@
 import fn.BZ2_bzBuffToBuffDecompress.Contract
 import fn.BZ2_bzBuffToBuffDecompress.Reached
 import fn.BZ2_bzBuffToBuffDecompress.FirstCall
+import fn.BZ2_bzBuffToBuffDecompress.NoLeak
 import fn.BZ2_bzBuffToBuffDecompress.Suffix
 
 /-!
@@ -18,9 +19,9 @@ namespace Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress
 open Bzip2.Bridge
 open Bzip2.Oracle Bzip2.Oracle.Stream
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout Ghost PState At Reg Bytes Disj Frame GrowingFrame
-  Preserves encodePtr_length enc32_length)
+  Preserves posObj encodePtr_length enc32_length)
 open Bzip2.Bridge.Fn.BZ2_bzDecompress (Handle Distinct HeapBase HeapObject endLayout OState Call
-  CallPre CallPost Outside Arrays Kept PassWrites allocated bytesOf)
+  CallPre CallPost Outside Arrays Kept PassWrites Alive allocated bytesOf)
 open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (Address initialState)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 
@@ -121,8 +122,8 @@ theorem callPre {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) (hs : StackRoom
     exact ⟨y, (R.caller b hb).trans hy, r⟩
   have table : ∀ {ptr n entry}, Table m a ptr n entry → ∃ b o,
       BZ2_bzDecompress.Table32 (layout m.size a)
-        ((theCall a (joined lo hi)).begin (initialState a.small)).parser (outBlock a) a.room.toNat mc
-        ptr n entry b o := by
+        ((theCall a (joined lo hi)).begin (initialState a.small)).parser (outBlock a) a.room.toNat
+        mc ptr n entry b o := by
     rintro ptr n entry ⟨b, o, e, al, ne, y, hy, live, size, ent⟩
     have lt := (Array.getElem?_eq_some_iff.mp hy).1
     exact ⟨b, o, e, ⟨y, (R.caller b lt).trans hy, live, size, ent⟩, al,
@@ -131,8 +132,8 @@ theorem callPre {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) (hs : StackRoom
   refine ⟨joined lo hi, initial_call_pre E _ (ghost a) mc a.small a.input a.sourceLen a.room.toNat
     startAlloc (joined lo hi) a.dest (outBlock a) a.oo rfl handle ?_⟩
   change BZ2_bzDecompress.Caller E (layout m.size a) (ghost a)
-    ((theCall a (joined lo hi)).begin (initialState a.small)) (joined lo hi) a.dest (outBlock a) a.oo
-    a.room.toNat mc
+    ((theCall a (joined lo hi)).begin (initialState a.small)) (joined lo hi) a.dest (outBlock a)
+    a.oo a.room.toNat mc
   have pos : ((theCall a (joined lo hi)).begin (initialState a.small)).parser.pos = 0 := rfl
   have inp : ((theCall a (joined lo hi)).begin (initialState a.small)).parser.inp = a.input := rfl
   have header : BZ2_bzDecompress.HeaderCall E (layout m.size a)
@@ -221,21 +222,24 @@ structure AfterCall (E : Env) (m : Mem) (V : Nat → Nat → Prop) (L : Layout) 
   caller : Preserves V m mm
   size : m.size ≤ mm.size
   new : ∀ p ∈ targets (endLayout L s.parser), m.size < p.block
+  /-- The live objects after the stream are what End frees. -/
+  only : ∀ b, m.size < b → Alive mm b → b ∈ (targets (endLayout L s.parser)).map (·.block)
 
 /-- The memory when the function has returned: `BZ2_bzDecompressEnd`'s, and the stream dead. -/
 def finalMem (E : Env) (m : Mem) (L : Layout) (p : PState) (mm : Mem) : Mem :=
   killStack m.size ((endLayout L p).closedState (allocator E ⟨L.sb, L.s⟩) (owned L p mm)).memory
 
 /-- **End and the return**: the caller's objects are as the call left them, the live stack objects
-are the caller's, and every block is freed. -/
+are the caller's, every block is freed, and no new object is live. -/
 theorem ending {E : Env} {m : Mem} {V : Nat → Nat → Prop} {L : Layout} {g : Ghost} {s : OState}
     {mm : Mem} (h : AfterCall E m V L g s mm)
     (blocks : ∀ b ∈ (targets (endLayout L s.parser)).map (·.block),
       ∃ o, mm[b]? = some o ∧ o.kind = .heap ∧ o.live = true) :
     (∀ b, b < m.size → (finalMem E m L s.parser mm)[b]? = mm[b]?) ∧
     Preserves V m (finalMem E m L s.parser mm) ∧ Mem.Same m (finalMem E m L s.parser mm) ∧
-    ∀ b ∈ (targets (endLayout L s.parser)).map (·.block), m.size ≤ b ∧
-      ∃ o, (finalMem E m L s.parser mm)[b]? = some o ∧ o.kind = .heap ∧ o.live = false := by
+    (∀ b ∈ (targets (endLayout L s.parser)).map (·.block), m.size ≤ b ∧
+      ∃ o, (finalMem E m L s.parser mm)[b]? = some o ∧ o.kind = .heap ∧ o.live = false) ∧
+    ∀ b, m.size ≤ b → ¬ Alive (finalMem E m L s.parser mm) b := by
   have new : ∀ b ∈ (targets (endLayout L s.parser)).map (·.block), m.size < b := by
     intro b hb
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hb
@@ -265,7 +269,8 @@ theorem ending {E : Env} {m : Mem} {V : Nat → Nat → Prop} {L : Layout} {g : 
     intro b o hb
     rw [old b (Array.getElem?_eq_some_iff.mp hb).1]
     exact h.caller b o hb
-  refine ⟨old, keep, ⟨?_, fun b => ?_⟩, fun b hb => ⟨by have := new b hb; omega, ?_⟩⟩
+  refine ⟨old, keep, ⟨?_, fun b => ?_⟩, fun b hb => ⟨by have := new b hb; omega, ?_⟩,
+    fun b hb a => ?_⟩
   · by_contra c
     have lt : m.size - 1 < m.size := by omega
     obtain ⟨o, ho, _⟩ := keep _ _ (Array.getElem?_eq_getElem lt)
@@ -292,6 +297,32 @@ theorem ending {E : Env} {m : Mem} {V : Nat → Nat → Prop} {L : Layout} {g : 
     have c : o.kind = .stack := c
     rw [k] at c
     cases c
+  · obtain ⟨o, ho, live⟩ := a
+    unfold finalMem at ho
+    simp only [Bzip2.Bridge.killStack, Array.getElem?_mapIdx, Option.map_eq_some_iff] at ho
+    obtain ⟨x, hx, rfl⟩ := ho
+    split at live
+    · cases live
+    · rename_i alive
+      by_cases e : b = m.size
+      · -- the stream, dead since the return
+        refine alive ⟨hb, ?_⟩
+        obtain ⟨y, hy, k⟩ := h.stream
+        subst e
+        rw [closed_memory] at hx
+        unfold BZ2_bzDecompressEnd.Layout.clearState at hx
+        rw [Array.getElem?_modify, ite_eq_left (show (endLayout L s.parser).stream.block = m.size
+          from h.sb), freeAll_get, ite_eq_right fun c => by have := new _ c; omega] at hx
+        change (mm[m.size]?).map _ = _ at hx
+        rw [hy, Option.map_some, Option.some.injEq] at hx
+        subst hx
+        exact k
+      · rw [get b e] at hx
+        split at hx
+        · obtain ⟨y, _, rfl⟩ := Option.map_eq_some_iff.mp hx
+          cases live
+        · rename_i c
+          exact c (h.only b (by omega) ⟨x, hx, live⟩)
 
 /-- Old bytes outside the decompressor are none that the relation between calls reads. -/
 theorem not_kept {L : Layout} {p : PState} {m : Mem} {b k : Nat} (o : Outside L p m b k) :
@@ -318,8 +349,8 @@ theorem after_call {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) {mc : Mem}
       At mc m.size 72 (encodePtr .null))
     {t : BitVec 64} {r : Answer × OState × Alloc} {rb : Bits 32} {L' : Layout} {g' : Ghost}
     {m1 : Mem} (cp : CallPre E (layout m.size a) (ghost a) (initialState a.small) (theCall a t) mc)
-    (post : CallPost (layout m.size a) (ghost a) (initialState a.small) (theCall a t) mc r rb L' g'
-      m1) :
+    (post : CallPost E (layout m.size a) (ghost a) (initialState a.small) (theCall a t) mc r rb L'
+      g' m1) :
     AfterCall E m (Bytes a.ob a.oo a.room.toNat) L' g' r.2.1 m1 ∧
       ∀ k, Outside L' r.2.1.parser m1 a.lb k := by
   have mv := post.moved
@@ -376,7 +407,8 @@ theorem after_call {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) {mc : Mem}
         exact ⟨y, hy, k'.trans k⟩
       caller := caller
       size := by have := post.frame.same.1; omega
-      new := ?_ }, fun k => ?_⟩
+      new := ?_
+      only := ?_ }, fun k => ?_⟩
   · have big : r.2.1.parser.hasTt = true ∨ r.2.1.parser.hasLl16 = true ∨
         r.2.1.parser.hasLl4 = true → 100000 ≤ BZ2_decompress.cap r.2.1.parser := fun e => by
       have := distinct.shape.level e
@@ -414,6 +446,34 @@ theorem after_call {E : Env} {m : Mem} {a : Args} (pre : Pre E m a) {mc : Mem}
       rw [mv.db]
       show m.size < m.size + 1
       omega
+  · -- what is live is the `DState` or an array
+    intro b hb alive
+    have mem : ∀ {o}, (⟨b, o⟩ : BZ2_bzDecompressEnd.Address) ∈ targets (endLayout L' r.2.1.parser) →
+        b ∈ (targets (endLayout L' r.2.1.parser)).map (·.block) := fun h =>
+      List.mem_map.mpr ⟨_, h, rfl⟩
+    rcases Nat.lt_or_ge b mc.size with c | c
+    · have e : b = L'.db := by
+        rw [mv.db]
+        show b = m.size + 1
+        omega
+      refine mem (o := L'.d) ?_
+      unfold targets endLayout
+      simp [e]
+    · obtain ⟨addr, bs, m₁, sup, two, arr, sub⟩ := post.made.made
+      obtain ⟨lt, alive1⟩ := sub b c alive
+      obtain ⟨-, -, blocks⟩ := supplied_blocks pre.heap
+        (R.later.push (posObj addr) (by omega) (by simp [posObj, maxBlock]))
+        (by rw [Array.size_push]; omega) rfl sup two
+      rcases arr b (blocks b (by rw [Array.size_push]; omega) alive1) with ⟨e, f | f⟩ | ⟨e, f⟩
+      · refine mem (o := L'.t) ?_
+        unfold targets endLayout
+        simp [e, f]
+      · refine mem (o := L'.t) ?_
+        unfold targets endLayout
+        simp [e, f]
+      · refine mem (o := L'.l) ?_
+        unfold targets endLayout
+        simp [e, f]
   · refine mv.outside post.frame.same.1 ?_
     exact first_call_outside (layout m.size a) _ mc m.size a.lb k hlb (by omega) rfl rfl rfl rfl rfl
       fun _ _ => id
@@ -450,6 +510,9 @@ theorem AfterCall.store {E : Env} {m : Mem} {V : Nat → Nat → Prop} {L : Layo
         obtain ⟨y', hy', l', w', k', z', ad', e'⟩ := F.obj b y hy
         exact ⟨y', hy', l'.trans l, w'.trans w, k'.trans k, z'.trans z, ad'.trans ad, fun i hi =>
           (e' i fun c => hi (Or.inr c)).trans (e i fun c => hi (Or.inl c))⟩
-      size := by rw [F.size]; exact h.size }
+      size := by rw [F.size]; exact h.size
+      only := fun b hb alive => h.only b hb <| by
+        have lt := (Array.getElem?_eq_some_iff.mp alive.choose_spec.1).1
+        exact BZ2_bzDecompress.Made.old_alive F.obj (F.size ▸ lt) alive }
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

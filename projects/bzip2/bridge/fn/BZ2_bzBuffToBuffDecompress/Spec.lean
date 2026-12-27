@@ -9,7 +9,8 @@ import fn.BZ2_bzBuffToBuffDecompress.Compose
 
 * `BZ2_bzBuffToBuffDecompress_refines` (L3): from the API's preconditions (`Pre`), with the three
   library callees and `default_bzfree` through their own `Spec`s, the lifted function returns
-  within eight of its own blocks, with what `Post` says of the Oracle's answer.
+  within eight of its own blocks, with what `Post` says of the Oracle's answer. On every return
+  the live objects are the caller's: every allocation is freed (`Post.clean`).
 * `BZ2_bzBuffToBuffDecompress_decodes` (L4): when it returns `BZ_OK`, the bytes at `dest`, with
   their number in `*destLen`, are what `Spec.Format.readStream` gives for the first stream of
   `source`. What follows that stream in `source` is ignored, and nothing is said of it.
@@ -169,7 +170,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
     have A2 := A.store (lo := a.lo) out hlb (BitVec.ofNat 32 res.1.produced.size)
     obtain ⟨cpre, tear, nodup, blocks⟩ := closing pre.heap callees.free A2.handle A2.distinct
       A2.base A2.state A2.room A2.free A2.context
-    obtain ⟨old, frame, stack, freed⟩ := ending A2 blocks
+    obtain ⟨old, frame, stack, freed, clean⟩ := ending A2 blocks
     have readLen : (load 32 (.mem a.lb a.lo) 4).run m1 = .ok (Bits.ofBitVec a.room, m1) := by
       have F := A.caller
       have reg : Reg m1 a.lb a.lo 4 := by
@@ -204,7 +205,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
       rw [arg] at h
       exact h
     refine ⟨res.1, 0, finalMem E m L' res.2.1.parser _, final, oracle, ?_, fits, fun ne => ?_,
-      fun _ => ?_, fun c => absurd hend c, ?_, stack, ⟨_, count, nodup, freed⟩⟩
+      fun _ => ?_, fun c => absurd hend c, ?_, stack, ⟨_, count, nodup, freed⟩, clean⟩
     · unfold returned
       rw [hend]
     · refine old_at old (hob (bs := []) (mm := m1) ne) ?_
@@ -221,7 +222,7 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
   · -- the other two branches: nothing of the caller's is stored after the call
     obtain ⟨cpre, tear, nodup, blocks⟩ := closing pre.heap callees.free A.handle A.distinct
       A.base A.state A.room A.free A.context
-    obtain ⟨old, frame, stack, freed⟩ := ending A blocks
+    obtain ⟨old, frame, stack, freed, clean⟩ := ending A blocks
     have c4 : (BitVec.ofInt 32 res.1.status.code == (4 : BitVec 32)) = false := by
       rw [beq_eq_false_iff_ne]
       exact fun c => hend ((status_code_streamEnd _).mp c)
@@ -238,7 +239,8 @@ theorem BZ2_bzBuffToBuffDecompress_refines (E : Env) (callees : Callees E) (m : 
           obtain ⟨z, hz, l, w, k, s, ad, e⟩ := frame b o hb
           exact ⟨z, hz, l, w, k, s, ad, fun i hi => e i fun c => hi (Or.inl c)⟩
         stack := stack
-        freed := ⟨_, count, nodup, freed⟩ }
+        freed := ⟨_, count, nodup, freed⟩
+        clean := clean }
     by_cases hok : res.1.status = .ok
     · -- `BZ_OK`: the input ended, or the room did
       have c0 : (BitVec.ofInt 32 res.1.status.code == (0 : BitVec 32)) = true := by

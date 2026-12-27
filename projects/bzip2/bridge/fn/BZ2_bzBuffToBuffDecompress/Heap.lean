@@ -126,7 +126,8 @@ theorem take_some {a : Bzip2.Oracle.Stream.Alloc} (h : a.failIn = none) :
 
 /-- The outcome of one `malloc(n)`. -/
 def allocation (m : Mem) (n a : Nat) (o : Bzip2.Oracle.Stream.Alloc) : Allocation :=
-  { memory := m.push (block n a), target := some ⟨m.size, 0⟩, after := { o with live := o.live + 1 } }
+  { memory := m.push (block n a), target := some ⟨m.size, 0⟩
+    after := { o with live := o.live + 1 } }
 
 /-- `malloc`, as `default_bzalloc` calls it (`bzlib.c:104`). -/
 theorem Heap.default {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later m0 m) {n : Nat}

@@ -4,7 +4,7 @@ import fn.BZ2_bzBuffToBuffDecompress.Teardown
 # `BZ2_bzDecompressEnd` after the decompression call
 
 Whatever the one call returned, errors included, the function ends with `BZ2_bzDecompressEnd`
-(`bzlib.c:1336`, `1342`, `1345`, `1349`). `closing` gives that call's two preconditions from what
+(`bzlib.c:1336`, `1341`, `1344`, `1349`). `closing` gives that call's two preconditions from what
 `BZ2_bzDecompress` leaves (`Handle`, `Distinct`) and the contract of `malloc` and `free`. The
 memory after it (`closed_memory`) is the memory before with every block freed (`freeAll`) and the
 stream's `state` null.

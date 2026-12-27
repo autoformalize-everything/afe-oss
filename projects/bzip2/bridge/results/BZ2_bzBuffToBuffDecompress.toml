@@ -1,94 +1,69 @@
 function = "BZ2_bzBuffToBuffDecompress"
-level = "L0"
+level = "L4"
 stack = 112
+terminates = true
 theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_decodes",
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_param_error",
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress.BZ2_bzBuffToBuffDecompress_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Stream.Decompress.run"
 preconditions = [
-  "BZ2_bzBuffToBuffDecompress_param_error: StackRoom E m 112. dest, destLen and source are usable pointers (null, a function, or into a live object), since each is compared with NULL. small and verbosity are fully defined ints. At least one of these holds: dest, destLen or source is null, small is neither 0 nor 1, or verbosity is below 0 or above 4 (bzlib.c:1313-1316). Nothing is assumed of sourceLen. At least 4 blocks of fuel.",
+  "BZ2_bzBuffToBuffDecompress_decodes, BZ2_bzBuffToBuffDecompress_refines and entry_spec: Callees E (Spec.lean). The library callees meet their own exported Specs: Fn.BZ2_bzDecompressInit.Spec E (E.call \"BZ2_bzDecompressInit\") (bzlib.c:1322), Fn.BZ2_bzDecompress.Spec E (E.call \"BZ2_bzDecompress\") (bzlib.c:1330), Fn.BZ2_bzDecompressEnd.Spec E (E.call \"BZ2_bzDecompressEnd\") (bzlib.c:1336, 1341, 1344, 1349) and Fn.default_bzfree.Spec E (E.call \"default_bzfree\") (the callback that Init installs and End calls, bzlib.c:506).",
+  "StackRoom E m 112: 96 bytes for the bz_stream and 16 for BZ2_bzDecompress.",
+  "The items from here on are the fields of Pre E m a (Contract.lean), for a reading a of the arguments and of the caller's memory m. small is 0 or 1 (a.small is a Bool). dest and source are usable (null, a function, or into a live object, since they are compared with NULL, bzlib.c:1313-1314) and not null.",
+  "dest: if *destLen is not 0, dest points to *destLen bytes of a live, writable object. They need not be defined. If *destLen is 0, dest is only a usable pointer that is not null.",
+  "source: if sourceLen is not 0, source points to sourceLen bytes of a live object, all defined (their values are a.input). If sourceLen is 0, source is only a usable pointer that is not null. sourceLen is a.input.size, which is below 2^32, as any unsigned int is.",
+  "destLen: destLen points to an unsigned int: 4 bytes of a live, writable object, at an offset that is a multiple of 4, which hold the defined value *destLen.",
+  "No overlap: no byte of source and no byte of *destLen is one of the *destLen bytes at dest. They may be in one object. source and *destLen may overlap: *destLen is written after the last read of source.",
+  "The constant tables are as Globals.lean has them: E.glob \"BZ2_crc32Table\" points to the 256 words of Crc.table (crctable.c) and E.glob \"BZ2_rNums\" to the 512 words of the Oracle's rNums (randtable.c), aligned, in live objects. If *destLen is not 0, neither is in the object of the output buffer.",
+  "verbosity is 0 or 1. BZ2_bzDecompress's Spec needs verbosity below 2, so that nothing is printed. The API also allows 2, 3 and 4.",
+  "Heap E m (Heap.lean), one contract for malloc and free, from the caller's memory m. malloc, asked for at most 3600000 bytes (tt at level 9, decompress.c:218) in a memory that this function can reach from m, returns a new heap object of that size with no byte defined and changes nothing else. So allocations succeed, and BZ_MEM_ERROR is not covered. A memory that can be reached (Later) has m's objects with the same metadata, and at most five more, of at most 3600000 bytes each. free of the base of a live heap object ends its lifetime and changes nothing else. heap_extAt shows that Libc.extAt meets the contract wherever its placement is valid.",
+  "BZ2_bzBuffToBuffDecompress_decodes, last conclusion only: the call returned BZ_OK (rv = 0).",
+  "Fuel: BZ2_bzBuffToBuffDecompress_decodes and BZ2_bzBuffToBuffDecompress_refines hold for every fuel of 8 blocks or more (fuel + 8), entry_spec for 8 or more.",
+  "BZ2_bzBuffToBuffDecompress_param_error, and the first half of Spec: StackRoom E m 112. dest, destLen and source are usable pointers, since each is compared with NULL. small and verbosity are fully defined ints. At least one of these holds: dest, destLen or source is null, small is neither 0 nor 1, or verbosity is below 0 or above 4 (bzlib.c:1313-1316). Nothing is assumed of sourceLen. At least 4 blocks of fuel.",
   "BZ2_bzBuffToBuffDecompress_stack: StackRoom E m 112 and Env.CallsFit [(\"BZ2_bzDecompressInit\", 0), (\"BZ2_bzDecompress\", 16), (\"BZ2_bzDecompressEnd\", 0)]. Nothing is assumed of the arguments, the memory or the fuel.",
 ]
-uses = []
+uses = [
+  "BZ2_bzDecompressInit",
+  "BZ2_bzDecompress",
+  "BZ2_bzDecompressEnd",
+  "default_bzfree",
+]
 blocked = '''
-The terminal blocks at bzlib.c:1334-1350 are proved from BZ2_bzDecompressEnd's Spec,
-with the reached-memory read, write and teardown preconditions stated for stream end.
-The valid entry path reaches callback initialization after three blocks, and
-the three null callback stores establish Init's StreamPre on the fresh stack
-stream. InitCall.lean proves that bb20 calls Init through its Spec and reaches
-bb27 from the valid entry path. Heap.init_allocation now supplies
-Allocation.Call, Room and Matches at that reached memory under Heap E m.
-DecompressCall.lean executes bb27's four window assignments and branches from
-any defined BZ2_bzDecompress result; windows_room carries the callee's stack
-budget across those assignments. Input.lean proves that Init's successful
-result memory, its actual allocation, and the wrapper's window stores leave a
-separate caller destLen object unchanged; initialized_readLen_caller establishes
-the bb27 read from the original caller word. Its public buffer premise still
-needs to be connected to the rest of the API preconditions. DecompressSpecCall.lean
-obtains the call result and its Oracle CallPost from BZ2_bzDecompress's Spec,
-then executes bb27 and selects its terminal branch; it assumes the callee's
-CallPre at the reached windows memory. Input.windows_get_caller proves that
-successful initialization and all four window stores leave every original
-caller object unchanged. DecompressSpecCall.decompress_block_spec_caller
-discharges the bb27 read from the original caller length word and then applies
-the callee's Spec. CallPre.lean proves the initial live state and block-count
-bound for every sourceLen, including zero. WindowHandle.lean proves that the
-four window stores avoid the initialized decompressor bytes and preserve its
-Handle. InitialHandle.lean composes the initialized Handle with those stores,
-given Init's Room, installed allocator fields, distinct stream and DState,
-and an empty allocator heap footprint. InitialHandle.lean now derives the
-installed fields from the wrapper's successful malloc allocation and composes
-Init's actual allocation with the window stores to establish Handle when the
-layout has an empty allocator footprint. CallerApart.first_call_apart now establishes
-the Caller.apart field from the public source/output range separation, including
-zero-length windows. CallerApart.first_call_fresh_disj establishes that every
-original caller range is disjoint from the fresh stream and DState, even when
-the range is empty. CallerApart.first_call_windows_outside establishes the
-source and sink Outside clauses when their objects are original caller objects,
-the parser has no workspace arrays and the default allocator heap footprint
-is empty. The other Caller fields from the public API buffers remain.
-FirstCall.lean now proves that this actual first call starts at byte zero,
-ends within the source array, fits in the unsigned input count and has no
-workspace arrays. It applies the fresh-object result to both actual first-call
-windows, including an empty source or destination window. The source and sink
-contents, tables, header allocator, stack room and verbosity fields remain.
-The End preconditions, complete result, caller-memory
-frame and Oracle relation remain.
-The pure Oracle run is now identified for an arbitrary requested sourceLen,
-including zero and a request shorter than the source byte array; the relation
-from the lifted C result to that run remains.
+Nothing stops the theorems recorded. L4 is for BZ_OK only, as the task asks. For the other returns the theorem relates the call to the Oracle (L3) and not to the format: OracleSpec.lean goes from BZ_STREAM_END of the Oracle's call to readStream, and there is no lemma for the other direction, that an input that readStream decodes, with enough room, ends with BZ_STREAM_END. Not covered, because of the preconditions: an allocation that fails, and verbosity 2 to 4.
 '''
 notes = '''
 Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1302-1351: 11 blocks, bridge/fn/BZ2_bzBuffToBuffDecompress/Lifted.lean.
 
-Proved about the lifted function:
-- BZ2_bzBuffToBuffDecompress_param_error (ParamError.lean): BZ_PARAM_ERROR, no call, and the caller's memory unchanged. The memory left is the caller's with the function's own bz_stream added, dead.
-- BZ2_bzBuffToBuffDecompress_stack (Stack.lean): 112 bytes, 96 for the bz_stream and 16 for BZ2_bzDecompress.
+BZ2_bzBuffToBuffDecompress_refines (Spec.lean, L3) says this. From Pre, lifted E (fuel + 8) returns rv, for every fuel, and Post (Contract.lean) relates rv and the memory to an answer st:
+- oracle: Stream.Decompress.run small source [(sourceLen, *destLen)] is [ok with 1 live allocation, st, ok with 0 live allocations]: Init, the one call, End.
+- value: rv is BZ_OK if st is BZ_STREAM_END. If st is BZ_OK, rv is BZ_UNEXPECTED_EOF when st reports fewer than *destLen bytes and BZ_OUTBUFF_FULL otherwise (bzlib.c:1339-1346). Any other status is returned as it is (bzlib.c:1348-1350).
+- fits, bytes: on every return the bytes st reports are at dest, and there are at most *destLen of them.
+- length, length_kept: on BZ_OK *destLen is their number; on every other return it is as it was.
+- frame: every object of the caller stays, with its size, kind, liveness and address, and only these bytes may differ: the *destLen bytes at dest, and on BZ_OK *destLen. All the bytes at dest are there because the fast mode may write more bytes than it reports on corrupt data.
+- stack: the live stack objects are the caller's.
+- freed: the DState and each block array, as many as the Oracle has live before End, are different heap objects, new since the call began, and dead.
+- clean: no object that is new since the call began is live. So every allocation is freed, on every return, errors included.
+sourceLen = 0 and *destLen = 0 are covered.
 
-Additional proved lemmas; these do not yet establish an L1+ theorem for the full lifted function:
-- Heap.lean: Heap E m0, one contract for malloc and free. init_allocation gives BZ2_bzDecompressInit's Allocation.Call, Room and Matches. header_call gives BZ2_bzDecompress's HeaderCall (AllocationCalls and HeapApart), including the new allocator ownership property: each new array is a heap object at offset zero. heap_extAt: Libc.extAt meets the contract if its placement is valid in every memory that Later describes.
-- Teardown.lean: teardown gives BZ2_bzDecompressEnd's TeardownSpec from Heap and default_bzfree's Spec, for every combination of workspaces, given Held. held_of_heapArrays turns BZ2_bzDecompress's HeapArrays and a live heap DState into Held for exactly the arrays End will free. free_spares gives FreesSpare.
-- OracleSpec.lean: readStream_of_streamEnd. If the one call of Stream.Decompress.run small source [(source.size, room)] ends with BZ_STREAM_END, the bytes it reports are what Spec.Format.readStream gives for source. So decompress_chunks and sim_decode chain, and L4 for BZ_OK needs only the L3 theorem.
-- Suffix.lean: error_suffix, eof_suffix and full_suffix execute the lifted final two blocks from their entry labels, using only BZ2_bzDecompressEnd's Spec. avail_out_branch, eof_after_ok and full_after_ok also execute the preceding bb45 read and branch from the actual stream bytes. stream_end_suffix executes bb39 through the destLen subtraction, write and teardown, with the reached-memory read, write and End preconditions. They prove the terminal return values and exact post-teardown memory (bzlib.c:1334-1350). They are local block lemmas, so they do not by themselves raise the function's level.
-- Prelude.lean: valid_prefix runs the first three lifted blocks for usable, nonnull pointers, valid small mode and verbosity, reaching bb20 with only the newly allocated stack stream added to memory (bzlib.c:1310-1319).
-- Init.lean: stack_stream_region and stack_stream_pre show that the wrapper's three null callback stores establish BZ2_bzDecompressInit.StreamPre for that fresh stream (bzlib.c:1319-1321).
-- InitCall.lean: init_block executes the stores and Init call through BZ2_bzDecompressInit.Spec and reaches bb27 on successful allocation. init_after_prefix composes that block with the valid-parameter prefix, using the actual fresh stack stream and 112-byte stack precondition (bzlib.c:1310-1327).
-- InitCall.lean: later_at_init proves the fresh stream and three callback stores preserve Heap.Later. init_after_prefix_heap uses Heap.init_allocation to discharge the Init call's allocation premises at the reached memory (bzlib.c:1319-1322).
-- DecompressCall.lean: decompress_block runs bb27's input/output pointer and size stores, loads *destLen at the reached memory, calls BZ2_bzDecompress and branches on its fully defined return status. windows names the exact memory passed to the call, and windows_room preserves the callee's 16-byte stack budget (bzlib.c:1325-1332).
-- DecompressCall.lean: windowInput_readLen proves the three stream stores preceding the length read leave a separate caller object intact. Input.lean: initialized_get_other and resultMemory_get_other show Init's result leaves that object intact when distinct from the stream and DState; allocation_get_caller connects the successful Init allocation to the original caller memory; initialized_readLen_caller proves the actual bb27 load sees the original caller word, given its readable four-byte object (bzlib.c:1325-1328).
-- DecompressSpecCall.lean: decompress_block_spec uses BZ2_bzDecompress.Spec and CallPre at the actual windows memory, with the layout stream pointer equal to the wrapper's stream pointer, to obtain the call result and CallPost, then runs bb27 through its return-code branch (bzlib.c:1325-1332). The wrapper still must establish that CallPre from its API premises and initialized memory.
-- Input.lean: windows_get_caller proves the successful Init allocation and all four window stores preserve each original caller object at the actual Decompress call (bzlib.c:1322-1330).
-- DecompressSpecCall.lean: decompress_block_spec_caller connects the caller's original destLen word to bb27's load and BZ2_bzDecompress.Spec, yielding the Oracle CallPost at the reached memory (bzlib.c:1328-1332). CallPre remains a premise.
-- CallPre.lean: initial_call_pre proves the first-call live-state and block-credit parts of BZ2_bzDecompress.CallPre for every unsigned 32-bit sourceLen. Handle and Caller remain premises (bzlib.c:1325-1330).
-- CallerApart.lean: first_call_apart derives the first call's Caller.apart field from the API's nonoverlapping source and destination ranges, for zero-length ranges too (bzlib.c:1325-1330). first_call_fresh_disj proves that every original caller range is disjoint from both the fresh stack stream and the allocated DState (bzlib.c:1310,1322). first_call_windows_outside proves the `Outside` clauses of the initial source and output windows when their objects are among the caller's original objects and the parser has no workspace arrays (bzlib.c:1322-1330).
-- FirstCall.lean: first_call_source_shape proves the actual first parser window's start, end, unsigned bound and absent workspace arrays. first_call_windows_outside_init specializes the source and sink Outside clauses to that parser with no extra array hypotheses (bzlib.c:1322-1330).
-- WindowHandle.lean: windows_frame proves that the four stores to the local stream change only bytes 0-11 and 24-35, preserving the intervening total_in word and every object other than the local stream. windowWrites_initial_free proves those stores avoid every Kept byte in the initial parser, and windows_handle_initial carries Handle across the stores (bzlib.c:1325-1328).
-- InitialHandle.lean: window_handle_from_init composes BZ2_bzDecompress.handle_initialized with windows_handle_initial, giving the initialized Handle at the decompression call from Init's Room, its installed allocator fields, a distinct stream and DState, and an empty allocator heap footprint (bzlib.c:1322-1330).
-- InitialHandle.lean: allocation_fields proves that the successful malloc allocation retains the installed callback slots. window_handle_heap uses Heap.init_allocation, allocation_fields and window_handle_from_init to establish the first-call Handle for the actual fresh stream and DState, given a layout with an empty allocator footprint (bzlib.c:1322-1330).
-- OracleSpec.lean: run_window_eq identifies the Oracle's Init, bounded one-call, End run for every sourceLen request; status_code_ok and status_code_streamEnd classify return codes 0 and 4 by Oracle status (bzlib.c:1331-1337). These are pure Oracle lemmas, not yet a theorem about the lifted C wrapper.
+BZ2_bzBuffToBuffDecompress_decodes (Spec.lean, L4) has the same hypotheses and conclusions, and adds: if rv is BZ_OK, then Spec.Format.readStream .upstream on the bits of source gives some level, bytes out and a rest; out has at most *destLen bytes and is at dest, and the new *destLen is its length. It says nothing of the rest, which the function ignores, so it is not Spec.Format.Decodes. The chain is readStream_of_streamEnd (OracleSpec.lean), from decompress_chunks and sim_decode.
+
+entry_spec gives Spec, what a caller may assume of E.call "BZ2_bzBuffToBuffDecompress": the parameter errors, and every call that meets Pre.
+
+BZ2_bzBuffToBuffDecompress_param_error (ParamError.lean): BZ_PARAM_ERROR, with no call. The memory left is the caller's with the function's own bz_stream added, dead: nothing is written.
+
+BZ2_bzBuffToBuffDecompress_stack (Stack.lean): 112 bytes, 96 for the bz_stream and 16 for BZ2_bzDecompress. Example.lean, with all the callees linked as lifted code: with exactly 112 bytes free, an empty stream returns BZ_OK, its first two bytes BZ_UNEXPECTED_EOF and two other bytes BZ_DATA_ERROR_MAGIC, each with only the caller's objects live after it. With 16 bytes less the first two stop with Stop.stack.
+
+The proof. Prelude, Init and InitCall run the blocks up to the return of Init (bzlib.c:1310-1323). Reached.lean describes the memory at the call. Heap.lean gives from Heap what Init and BZ2_bzDecompress ask of the allocator. callPre (Compose.lean) gives BZ2_bzDecompress's CallPre from Pre, and after_call what the call leaves. NoLeak.lean gives, from BZ2_bzDecompress's Made and Heap, that the new live objects are the DState and the block arrays. Closing.lean and Teardown.lean give BZ2_bzDecompressEnd's two preconditions, and ending (Compose.lean) the memory after it. Suffix.lean runs the blocks after the call (bzlib.c:1331-1350).
+
+For clean, two Specs were strengthened in this task. The conclusions of BZ2_decompress and BZ2_bzDecompress now also say where new objects come from (NewObjects and Made; see their records). No hypothesis was added and no conclusion was weakened.
 '''
 followups = [
-  "Establish the remaining Caller fields from the public buffers and globals, then compose InitCall.init_after_prefix_heap with decompress_block_spec_caller and the terminal blocks, including stream_end_suffix's reached-memory hypotheses; prove the caller-memory frame and Oracle relation.",
-  "Example.lean, which shows that 112 bytes is tight, is not written yet.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzBuffToBuffDecompress.lean, a linked_spec that discharges Callees E in Library.link, once the four callees have theirs.",
+  "Shared library: freed_get and freeAll_get (what a list of frees leaves), at_push, heapObject_preserves, and Alive with Made.old_alive (fn/BZ2_bzDecompress/PassEnv.lean) are not about this function and belong in bridge/Bzip2/Bridge/Proofs/. Heap (Heap.lean) is a contract of malloc and free that BZ2_bzBuffToBuffCompress and the stdio functions can use.",
+  "proofs/: a lemma that an input that readStream decodes, with enough room, ends the Oracle's call with BZ_STREAM_END. With it the theorem would also say when BZ_OK is returned.",
+  "BZ2_bzDecompress for verbosity 2 to 4 (its Spec asks for less than 2).",
 ]

@@ -118,5 +118,8 @@ structure Post (m : Mem) (a : Args) (st : Answer) (rv : BitVec 32) (m' : Mem) : 
   Oracle has live allocations before End: the `DState` and each block array. -/
   freed : ∃ blocks : List Nat, blocks.length = st.allocs ∧ blocks.Nodup ∧
     ∀ b ∈ blocks, m.size ≤ b ∧ ∃ o, m'[b]? = some o ∧ o.kind = .heap ∧ o.live = false
+  /-- **Every allocation is freed**, on every return: no object that is new since the call began is
+  live, whatever its kind. The live objects are the caller's. -/
+  clean : ∀ b, m.size ≤ b → ¬ BZ2_bzDecompress.Alive m' b
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress

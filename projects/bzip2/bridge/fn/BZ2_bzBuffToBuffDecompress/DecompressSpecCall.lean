@@ -38,7 +38,7 @@ theorem decompress_block_spec (E : Env) (m : Mem) (s : Address)
           (if rb == (0 : BitVec 32) then .bb45 s.ptr
            else if rb == (4 : BitVec 32) then .bb39 destLen s.ptr
            else .bb53 s.ptr (Bits.ofBitVec rb))).run m' ∧
-      CallPost L g state c (windows m s dest source sourceLen room)
+      CallPost E L g state c (windows m s dest source sourceLen room)
         (stepAt state c.buf c.start c.avail c.room c.alloc) (Bits.ofBitVec rb) L' g' m' := by
   let mw := windows m s dest source sourceLen room
   have reads : BZ2_bzDecompress.Reads E [.ptr s.ptr] mw L g state c :=
@@ -96,7 +96,7 @@ theorem decompress_block_spec_caller (E : Env) (m : Mem) (b x : Nat) (o : Int) (
           (if rb == (0 : BitVec 32) then .bb45 s.ptr
            else if rb == (4 : BitVec 32) then .bb39 (.mem b o) s.ptr
            else .bb53 s.ptr (Bits.ofBitVec rb))).run m' ∧
-      CallPost L g state c (windows mi s dest source sourceLen room)
+      CallPost E L g state c (windows mi s dest source sourceLen room)
         (stepAt state c.buf c.start c.avail c.room c.alloc) (Bits.ofBitVec rb) L' g' m' := by
   let s : Address := ⟨m.size, 0⟩
   let r := allocation (callbacks.installed (cleared (m.push (stream E m)) s) s) 64144 x a

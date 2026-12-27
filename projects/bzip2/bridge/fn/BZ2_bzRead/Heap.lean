@@ -14,7 +14,7 @@ namespace Bzip2.Bridge.Fn.BZ2_bzRead
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream (Alloc)
 open Bzip2.Bridge.Fn.BZ2_decompress (Layout PState At Reg Preserves Frame GrowingFrame Allocates
-  AllocationCalls HeapApart IntStorage IntBytes Own kept posObj Disj BeforeAlloc frame_put)
+  AllocationCalls HeapApart IntStorage IntBytes Own kept Disj BeforeAlloc frame_put)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
 open Bzip2.Bridge.Fn.BZ2_bzDecompressInit (Allocation)
 open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Later block maxBlock)
@@ -27,7 +27,9 @@ theorem allocates {E : Env} {m : Mem} {L : Layout} {a : Alloc} {n : Nat} (one : 
     (hn : n ≤ maxBlock) :
     ∃ r : Allocation, Allocates E L a n m r ∧ IntStorage r n ∧ r.after = next a ∧
       (∀ d, r.target = some d → d.block = m.size) ∧
-      (r.memory = m ∨ ∃ x, r.memory = m.push (block n x)) := by
+      (r.memory = m ∨ ∃ x, r.memory = m.push (block n x) ∧
+        (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n))]).run m =
+          .ok (.ptr (.mem m.size 0), m.push (block n x))) := by
   have call : ∀ r : Allocation,
       (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n))]).run m =
         .ok (.ptr r.ptr, r.memory) →
@@ -61,7 +63,7 @@ theorem allocates {E : Env} {m : Mem} {L : Layout} {a : Alloc} {n : Nat} (one : 
     rw [t] at one
     obtain ⟨x, e⟩ := one
     refine ⟨⟨m.push (block n x), some ⟨m.size, 0⟩, a'⟩, ⟨call _ e, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩,
-      ?_, ?_⟩, ?_, rfl, ?_, Or.inr ⟨x, rfl⟩⟩
+      ?_, ?_⟩, ?_, rfl, ?_, Or.inr ⟨x, rfl, e⟩⟩
     · unfold Allocation.Matches
       rw [t]
       exact ⟨rfl, rfl⟩
@@ -97,7 +99,7 @@ theorem header_call {E : Env} {m : Mem} {L : Layout} {p : PState}
     (h : Mallocs E L.db m p.alloc) (hd : L.d = 0) (name : L.allocName = "default_bzalloc")
     (owns : ∀ b n a, L.owns b 0 .heap n (some a)) (none_ : ∀ b k, ¬ L.heap b k) :
     BZ2_bzDecompress.HeaderCall E L p m := by
-  refine ⟨fun addr p' m' F hk m1 level F1 _ l1 l9 at40 => ?_,
+  refine ⟨fun p' m' F hk m1 level F1 _ l1 l9 at40 => ?_,
     fun k c => (none_ _ _ c).elim, fun k c => (none_ _ _ c).elim, fun k c => (none_ _ _ c).elim,
     fun k _ _ c => none_ _ _ c⟩
   have ea : p'.alloc = p.alloc := by
@@ -105,8 +107,8 @@ theorem header_call {E : Env} {m : Mem} {L : Layout} {p : PState}
     simp only [Prod.mk.injEq] at hk
     exact hk.2.2.2.2.2.1
   have sz1 : m1.size = m.size + 1 := by rw [F1.size, F.size, Array.size_push]
-  have later1 : Later m m1 :=
-    (((Later.refl m).push (posObj addr) (by omega) (by simp [posObj, maxBlock])).frame F).frame F1
+  have later1 : Later E m m1 :=
+    (((Later.refl (E := E) (m0 := m)).stack (n := 6) (by omega) (by decide)).frame F).frame F1
   dsimp only at at40
   rw [hd, Nat.zero_add] at at40
   obtain ⟨tt, ll16, -⟩ := h m1 level later1 l1 l9 at40
@@ -116,15 +118,15 @@ theorem header_call {E : Env} {m : Mem} {L : Layout} {p : PState}
   · obtain ⟨r1, al1, -, af1, tg1, me1⟩ := allocates (L := { L with pb := m.size }) ll16 name owns
       (by unfold maxBlock; omega)
     let m2 := putBytes r1.memory L.db (L.d + 3160) (encodePtr r1.ptr)
-    have later2 : Later m m2 := by
+    have later2 : Later E m m2 := by
       refine Later.frame ?_ (frame_put ..)
-      rcases me1 with e | ⟨x, e⟩
+      rcases me1 with e | ⟨x, e, run⟩
       · rw [e]; exact later1
       · rw [e]
-        exact later1.push _ (by omega) (by simp [block, maxBlock]; omega)
+        exact later1.heap (by omega) (by unfold maxBlock; omega) run
     have at2 : At m2 L.db 40 (encode 32 (BitVec.ofNat 32 level)) := by
       have at1 : At r1.memory L.db 40 (encode 32 (BitVec.ofNat 32 level)) := by
-        rcases me1 with e | ⟨x, e⟩
+        rcases me1 with e | ⟨x, e, -⟩
         · rw [e]; exact at40
         · rw [e]; exact at40.push _
       refine at1.put ?_

@@ -14,8 +14,8 @@ the last byte of the stream's header (`decompress.c:211-220`). `Mallocs E db m a
 those calls, with failures: each succeeds or fails as the Oracle's allocator `a` says. `Pre.heap`
 asks for it only in the memories `Reached` in which the header is still being read (`InHeader`).
 `Mallocs.of_heap` gives it from `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, when
-no allocation is to fail. The usual allocators do not meet it, for a cause in `BZ2_decompress`'s
-`Spec`: see `DefaultMalloc.lean`.
+no allocation is to fail. The stack and heap addresses in `Later` are the ones chosen by
+`alloca` and successful calls to `malloc` in this environment.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzRead
@@ -125,7 +125,7 @@ def next (a : Alloc) : Alloc :=
 /-- **`malloc`, for the block arrays**, from the memory `m` in which `BZ2_bzDecompress` is called on
 the `DState` `db`. The level is in `blockSize100k`, at byte 40 of the `DState`. -/
 def Mallocs (E : Env) (db : Nat) (m : Mem) (a : Alloc) : Prop :=
-  ∀ (m1 : Mem) (level : Nat), Later m m1 → 1 ≤ level → level ≤ 9 →
+  ∀ (m1 : Mem) (level : Nat), Later E m m1 → 1 ≤ level → level ≤ 9 →
     At m1 db 40 (encode 32 (BitVec.ofNat 32 level)) →
     -- `tt` (`decompress.c:218`), or `ll16` and then `ll4` (`decompress.c:212-215`)
     Attempt E m1 (4 * (100000 * level)) a ∧ Attempt E m1 (2 * (100000 * level)) a ∧

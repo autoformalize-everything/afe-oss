@@ -220,30 +220,36 @@ structure Chosen (L : Lib) (a : Args) (m m1 : Mem) (f : Ptr) (m' : Mem) : Prop w
     if a.std then L.Std a.dir f m
     else ∀ d g G, L.Holds d g G m → G.closed = false → g ≠ f
 
-/-- From the head of the loop to the test of `fp`. -/
-theorem goes_open (hc : Callees E L) {ok : Mem → Nat → Bool} {place : Mem → Nat → Nat} {m : Mem}
-    {a : Args} {s : List (BitVec 8)} (hs : a.mode = some s) (pre : Pre E L ok place m a)
-    {m1 : Mem} (en : Entered m m1) :
-    ∃ f m', Goes E (5 * s.length + 5) (head a m.size {} a.modePtr) m1
-        (.bb75 f (.mem m.size 0) (.mem (m.size + 1) 0) (Bits.ofBitVec (flag a.parsed.writing))
-          (Bits.ofBitVec (BitVec.ofNat 32 a.parsed.blockSize100k))
-          (Bits.ofBitVec (flag a.parsed.small))) m' ∧
-      (do scan E s
-          let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (letter E a.parsed.writing)]
-          let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (E.glob "bzlib.c:.str.8")]
-          choosing E a (.mem (m.size + 2) 0)).run m1 = .ok (f, m') ∧
-      Chosen L a m m1 f m' := by
+/-- **`bzlib.c:1405-1421`**: from the head of the loop to the test of `open_mode`. Then `mode2`
+is `"rb"` or `"wb"`, with its 0 in the 10 bytes it has. -/
+theorem goes_building (hc : Callees E L) {ok : Mem → Nat → Bool} {place : Mem → Nat → Nat}
+    {m : Mem} {a : Args} {s : List (BitVec 8)} (hs : a.mode = some s)
+    (pre : Pre E L ok place m a) {m1 : Mem} (en : Entered m m1) :
+    ∃ m3, Goes E (5 * s.length + 2) (head a m.size {} a.modePtr) m1
+        (if a.openMode = 0 then
+          .bb55 a.pathPtr (.mem m.size 0) (.mem (m.size + 1) 0) (.mem (m.size + 2) 0)
+            (Bits.ofBitVec (flag a.parsed.writing))
+            (Bits.ofBitVec (BitVec.ofNat 32 a.parsed.blockSize100k))
+            (Bits.ofBitVec (flag a.parsed.small))
+        else .bb72 (Bits.ofBitVec a.fd) (.mem m.size 0) (.mem (m.size + 1) 0)
+            (.mem (m.size + 2) 0) (Bits.ofBitVec (flag a.parsed.writing))
+            (Bits.ofBitVec (BitVec.ofNat 32 a.parsed.blockSize100k))
+            (Bits.ofBitVec (flag a.parsed.small))) m3 ∧
+      (∀ k : M Ptr, (do
+        scan E s
+        let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (letter E a.parsed.writing)]
+        let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (E.glob "bzlib.c:.str.8")]
+        k).run m1 = k.run m3) ∧
+      Mode2 L m3 (m.size + 2) a.dir.mode ∧ Upto L m.size m1 m3 := by
   have mn : a.mode ≠ none := by rw [hs]; exact Option.some_ne_none _
   have fr := hc.frame pre.ready (en.agree _)
   obtain ⟨ready1, own1, holds1, std1⟩ := fr
-  have opens1 := hc.frame_opens pre.ready (en.agree _) (fun b x => en.stack b x)
   have lit {g : Global} (hg : g ∈ Globals.all) {t : List (BitVec 8)} (nz : ∀ c ∈ t, c ≠ 0)
       (h : Literal E m g.name t) : Points L m.size m1 (E.glob g.name) t :=
     (h.points hc pre.ready hg nz).entered hc pre.ready en
   have lw := lit (g := Globals.bzlib__str_6) (by simp [Globals.all]) (by decide) (pre.w mn)
   have lr := lit (g := Globals.bzlib__str_7) (by simp [Globals.all]) (by decide) (pre.r mn)
   have lb := lit (g := Globals.bzlib__str_8) (by simp [Globals.all]) (by decide) (pre.b mn)
-  have le := lit (g := Globals.bzlib__str_9) (by simp [Globals.all]) (by simp) (pre.empty mn)
   -- The loop.
   have hmode := pre.mode
   rw [hs] at hmode
@@ -268,14 +274,27 @@ theorem goes_open (hc : Callees E L) {ok : Mem → Nat → Bool} {place : Mem �
     subst this
     exact zero 0 (by decide)
   obtain ⟨m3, g3, s3, h3, U3⟩ := goes_mode hc a U2 (mode2.step st2) lw lr lb
-  have run3 : ∀ k : M Ptr, (do
-      scan E s
-      let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (letter E a.parsed.writing)]
-      let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (E.glob "bzlib.c:.str.8")]
-      k).run m1 = k.run m3 := fun k => by
-    rw [run_bind, s2]
-    exact s3 k
-  have g := g2.trans g3
+  exact ⟨m3, g2.trans g3, fun k => by rw [run_bind, s2]; exact s3 k, h3, U3⟩
+
+/-- From the head of the loop to the test of `fp`. -/
+theorem goes_open (hc : Callees E L) {ok : Mem → Nat → Bool} {place : Mem → Nat → Nat} {m : Mem}
+    {a : Args} {s : List (BitVec 8)} (hs : a.mode = some s) (pre : Pre E L ok place m a)
+    {m1 : Mem} (en : Entered m m1) :
+    ∃ f m', Goes E (5 * s.length + 5) (head a m.size {} a.modePtr) m1
+        (.bb75 f (.mem m.size 0) (.mem (m.size + 1) 0) (Bits.ofBitVec (flag a.parsed.writing))
+          (Bits.ofBitVec (BitVec.ofNat 32 a.parsed.blockSize100k))
+          (Bits.ofBitVec (flag a.parsed.small))) m' ∧
+      (do scan E s
+          let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (letter E a.parsed.writing)]
+          let _ ← callExt E "strcat" [.ptr (.mem (m.size + 2) 0), .ptr (E.glob "bzlib.c:.str.8")]
+          choosing E a (.mem (m.size + 2) 0)).run m1 = .ok (f, m') ∧
+      Chosen L a m m1 f m' := by
+  have mn : a.mode ≠ none := by rw [hs]; exact Option.some_ne_none _
+  obtain ⟨ready1, own1, holds1, std1⟩ := hc.frame pre.ready (en.agree _)
+  have opens1 := hc.frame_opens pre.ready (en.agree _) (fun b x => en.stack b x)
+  have le := (Literal.points (g := Globals.bzlib__str_9) hc pre.ready (by simp [Globals.all])
+    (by simp) (pre.empty mn)).entered hc pre.ready en
+  obtain ⟨m3, g, run3, h3, U3⟩ := goes_building hc hs pre en
   obtain ⟨⟨y, hy, -⟩, -⟩ := h3
   have gy := gep_start hy.buf.object_at hy.buf.live
   have hy' : L.CStr m3 (m.size + 2) 0 y a.dir.mode := hy

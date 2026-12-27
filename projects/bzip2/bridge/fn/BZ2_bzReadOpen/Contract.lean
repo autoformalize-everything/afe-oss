@@ -17,9 +17,9 @@ open Bzip2.Bridge
 open Bzip2.Bridge.Stdio (Lib Region Contract AgreeOn)
 open Bzip2.Oracle.Stdio (File Code Reply)
 open Bzip2.Oracle.Stream (Alloc)
-open Bzip2.Bridge.Fn.BZ2_decompress (At Reg)
+open Bzip2.Bridge.Fn.BZ2_decompress (At Reg putList)
 open Bzip2.Bridge.Fn.BZ2_hbCreateDecodeTables (putBytes)
-open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Heap Later block)
+open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (Heap Later block callbacks)
 open Bzip2.Bridge.Fn.BZ2_bzDecompress (Alive)
 
 /-- What the function needs of the C library's stdio: the contract's clause for `ferror`, its only
@@ -86,33 +86,58 @@ def Attempt (E : Env) (m : Mem) (n : Nat) (a : Alloc) : Prop :=
   | some _ => ∃ x, (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n))]).run m =
       .ok (.ptr (.mem m.size 0), m.push (block n x))
 
+/-- The stores of `bzlib.c:1117-1125` into the `bzFile`, in order. -/
+def fieldWrites (hb : Nat) (f : Ptr) : List (Nat × Nat × List Byte) :=
+  [(hb, 5096, encode 32 (0 : BitVec 32)), (hb, 5100, encode 8 (0 : BitVec 8)),
+    (hb, 0, encodePtr f), (hb, 5008, encode 32 (0 : BitVec 32)),
+    (hb, 5012, encode 8 (0 : BitVec 8)), (hb, 5072, encodePtr .null), (hb, 5080, encodePtr .null),
+    (hb, 5088, encodePtr .null)]
+
+/-- `bzf->strm`. -/
+def strm (hb : Nat) : BZ2_bzDecompressInit.Address := ⟨hb, 5016⟩
+
+/-- The memory in which `malloc(sizeof(DState))` is called (`bzlib.c:508`) if `nUnused` is 0, from
+the memory `m1` in which `malloc(sizeof(bzFile))` was called: the new `bzFile` at the address `x`,
+`BZ_SETERR(BZ_OK)`, the stores into the `bzFile` and the initializer's two callbacks. -/
+def atState (m1 : Mem) (e : Option (Nat × Nat)) (f : Ptr) (x : Nat) : Mem :=
+  callbacks.installed (putList (fieldWrites m1.size f) (setErr (m1.push (block 5104 x)) e 0))
+    (strm m1.size)
+
+/-- A memory `m` in which the function can call `malloc(sizeof(DState))` (`bzlib.c:508`), from the
+memory `m0` in which it called `malloc(sizeof(bzFile))`. If `nUnused` is 0 there is only one. -/
+def StateCall (E : Env) (a : Args) (m0 m : Mem) : Prop :=
+  Later m0 m ∧ (a.nUnused = 0 → ∃ x,
+    (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 5104))]).run m0 =
+      .ok (.ptr (.mem m0.size 0), m0.push (block 5104 x)) ∧ m = atState m0 a.err a.file x)
+
 /-- **`malloc` and `free`**, from the memory `m0` in which `malloc(sizeof(bzFile))` is called. -/
-structure Mallocs (E : Env) (m0 : Mem) (a : Alloc) : Prop where
+structure Mallocs (E : Env) (m0 : Mem) (a : Args) : Prop where
   /-- The `bzFile` (`bzlib.c:1113`). -/
-  file : Attempt E m0 5104 a
-  /-- The `DState` (`bzlib.c:508`), in any memory that the function can have made of `m0`. -/
-  state : ∀ m a', Later m0 m → a.take = some a' → Attempt E m 64144 a'
+  file : Attempt E m0 5104 a.alloc
+  /-- The `DState` (`bzlib.c:508`), in any memory that the function can have made of `m0`: with
+  `nUnused` 0, in the one memory in which it is called. -/
+  state : ∀ m a', StateCall E a m0 m → a.alloc.take = some a' → Attempt E m 64144 a'
   /-- `free` of the base of a live heap object ends its lifetime and changes nothing else. -/
   free : ∀ (m : Mem) b obj, m[b]? = some obj → obj.kind = .heap → obj.live = true →
     (E.call "free" [.ptr (.mem b 0)]).run m = .ok (.void, m.set! b { obj with live := false })
 
 /-- `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, is `Mallocs` where no allocation
 is to fail. -/
-theorem Mallocs.of_heap {E : Env} {m0 : Mem} {a : Alloc} (h : Heap E m0) (nf : a.failIn = none) :
-    Mallocs E m0 a := by
+theorem Mallocs.of_heap {E : Env} {m0 : Mem} {a : Args} (h : Heap E m0)
+    (nf : a.alloc.failIn = none) : Mallocs E m0 a := by
   have t : ∀ a : Alloc, a.failIn = none → a.take = some { a with live := a.live + 1 } :=
     fun _ h => BZ2_bzBuffToBuffDecompress.take_some h
   have big : 5104 ≤ BZ2_bzBuffToBuffDecompress.maxBlock ∧
       64144 ≤ BZ2_bzBuffToBuffDecompress.maxBlock := by decide
   refine ⟨?_, fun m a' later e => ?_, h.free⟩
   · unfold Attempt
-    rw [t a nf]
+    rw [t a.alloc nf]
     exact h.malloc m0 _ (Later.refl m0) big.1
-  · rw [t a nf, Option.some.injEq] at e
+  · rw [t a.alloc nf, Option.some.injEq] at e
     subst e
     unfold Attempt
-    rw [t { live := a.live + 1, failIn := a.failIn } nf]
-    exact h.malloc m _ later big.2
+    rw [t { live := a.alloc.live + 1, failIn := a.alloc.failIn } nf]
+    exact h.malloc m _ later.1 big.2
 
 /-- **What a call assumes.** Nothing is asked of the values of `verbosity`, `small` and `nUnused`
 but that they are defined. -/
@@ -137,13 +162,23 @@ structure Pre (E : Env) (L : Lib) (m : Mem) (a : Args) : Prop where
       ¬ L.Own m a.ub (a.uo + k) ∧ ¬ errBytes a.err a.ub (a.uo + k)
   /-- `malloc` and `free`, from the memory that `ferror` leaves (`bzlib.c:1110`). -/
   heap : ∀ r m1, (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) →
-    Mallocs E m1 a.alloc
+    Mallocs E m1 a
 
 /-- `n` is the number of objects when the function's own allocations begin: the caller's, or those
 there are after `ferror` (which may make objects of the C library's). -/
 def Begins (E : Env) (m : Mem) (a : Args) (n : Nat) : Prop :=
   n = m.size ∨ ∃ r m1,
     (callExt E "ferror" [.ptr a.file]).run (setErr m a.err 0) = .ok (r, m1) ∧ n = m1.size
+
+/-- **The new handle rests on two objects**, the `bzFile` `hb` and the `DState` `db`, both new since
+the call began: it is a `ReadRep` in every memory that has these two as they are, in which the
+stream `f` holds the file and none of their bytes is the C library's. So it survives the end of any
+other object, a stack object of the caller's included, which `ReadAt.frame` does not cover. -/
+def Rests (L : Lib) (hb : Nat) (f : Ptr) (v : BitVec 32) (h : Oracle.Stdio.Handle) (m m' : Mem) :
+    Prop :=
+  ∃ db, m.size ≤ db ∧ Alive m' hb ∧ Alive m' db ∧ ∀ m'' : Mem, m''[hb]? = m'[hb]? →
+    m''[db]? = m'[db]? → L.Holds .read f h.file m'' → (∀ k, ¬ L.Own m'' hb k ∧ ¬ L.Own m'' db k) →
+    ReadRep L hb f v h m''
 
 /-- **What a call leaves**, for the Oracle's answer `R`: the pointer `p` it returns and the memory
 `m'`. -/
@@ -156,7 +191,7 @@ structure Post (E : Env) (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (p : Pt
   null : R.handle = none → p = .null
   /-- Or a new `bzFile` that holds the Oracle's handle. -/
   handle : ∀ h, R.handle = some h → ∃ hb, m.size ≤ hb ∧ p = .mem hb 0 ∧
-    ReadRep L hb a.file a.verbosity h m'
+    ReadRep L hb a.file a.verbosity h m' ∧ Rests L hb a.file a.verbosity h m m'
   /-- `f` holds the Oracle's file, and every other stream what it held. -/
   file : ∀ F, R.file = some F → L.Holds .read a.file F m'
   others : L.Others a.file m m'

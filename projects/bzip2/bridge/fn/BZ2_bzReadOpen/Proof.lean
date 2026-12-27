@@ -1,4 +1,5 @@
 import fn.BZ2_bzReadOpen.Answers
+import fn.BZ2_bzReadOpen.Rests
 
 /-!
 # `BZ2_bzReadOpen` refines `Stdio.readOpen` (`bzlib.c:1090-1142`)
@@ -306,6 +307,11 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
   have later2 : Later m1 (m1.push (block 5104 x)) := (Later.refl m1).push _ (by omega)
     (by simp [block, BZ2_bzBuffToBuffDecompress.maxBlock])
   have size2 : (m1.push (block 5104 x)).size = m1.size + 1 := Array.size_push ..
+  have state3 : ∃ x', (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 5104))]).run m1 =
+      .ok (.ptr (.mem m1.size 0), m1.push (block 5104 x')) ∧
+      callbacks.installed (putList (fieldWrites m1.size a.file)
+        (setErr (m1.push (block 5104 x)) a.err 0)) (strm m1.size) = atState m1 a.err a.file x' :=
+    ⟨x, at1, rfl⟩
   generalize m1.push (block 5104 x) = m2 at *
   -- the fields
   have eok2 := eok1.frame G2
@@ -332,12 +338,13 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
       (.bb96 (errPtr a.err) (Bits.ofBitVec a.verbosity) (Bits.ofBitVec a.small)
         (.mem m1.size 0)) m4 ∧
       Opened m1.size a.file a.nUnused.toNat (a.bytes.getD .empty) m4 ∧
-      Frame (fun b _ => b = m1.size) m3 m4 := by
+      Frame (fun b _ => b = m1.size) m3 m4 ∧ (a.nUnused = 0 → m4 = m3) := by
     rcases Nat.eq_zero_or_pos a.nUnused.toNat with z | pos
     · have z' : a.nUnused = 0 := BitVec.eq_of_toNat_eq z
       rw [z]
       rw [z']
-      exact ⟨m3, (goes_copied m3 _ _ _ _ _).mono (by omega), op3, Frame.refl _ _⟩
+      exact ⟨m3, (goes_copied m3 _ _ _ _ _).mono (by omega), op3, Frame.refl _ _,
+        fun _ => rfl⟩
     · cases hu : a.bytes with
       | none => have := nn hu; omega
       | some u =>
@@ -373,8 +380,8 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
           fun i _ hi => src3 i (by omega)
         rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, show a.uo + 0 = a.uo from rfl, ← hp] at g
         rw [Nat.zero_add] at o4
-        exact ⟨m4, g.mono (by omega), o4, F4⟩
-  obtain ⟨m4, g4, op4, F4⟩ := copy
+        exact ⟨m4, g.mono (by omega), o4, F4, fun z => by rw [z] at pos; cases pos⟩
+  obtain ⟨m4, g4, op4, F4, none4⟩ := copy
   have g4 := g3.trans g4
   have hn5 : a.nUnused.toNat ≤ 5000 := by omega
   have F24 : Frame (Writes a.err m1.size) m2 m4 :=
@@ -386,8 +393,10 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
   have size4 : m4.size = m1.size + 1 := F24.size.trans size2
   have room4 := room1.of_same G4.same
   -- `BZ2_bzDecompressInit`
-  have one := mallocs.state _ a1 ((later2.frame (F24.mono fun _ _ _ => trivial)).frame
-    ((installed_frame m4 m1.size).mono fun _ _ _ => trivial)) t
+  have one := mallocs.state _ a1 ⟨(later2.frame (F24.mono fun _ _ _ => trivial)).frame
+    ((installed_frame m4 m1.size).mono fun _ _ _ => trivial), fun z => by
+      rw [none4 z]
+      exact state3.imp fun _ h => h⟩ t
   have live1 := take_live t
   cases t1 : a1.take with
   | none =>
@@ -418,7 +427,7 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
       cases lz
   | some a2 =>
     rw [readOpen_ok rej fe t t1]
-    obtain ⟨m5, g5, built, size5, G5⟩ := goes_init_ok spec (errPtr a.err) op4 hn5 room4 hv
+    obtain ⟨m5, g5, built, wrote, size5, G5⟩ := goes_init_ok spec (errPtr a.err) op4 hn5 room4 hv
       (a.small.toInt == 1) t1 one
     rw [← hsm] at g5
     obtain ⟨k, hk', run⟩ := (g4.trans g5).ret
@@ -446,10 +455,15 @@ theorem refines (E : Env) (L : Lib) (hc : Callees E L)
         null := fun h => by cases h
         handle := fun h e => by
           cases e
-          refine ⟨m1.size, le1, rfl, ?_⟩
           rw [tn]
-          exact built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened fun k =>
-            ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩
+          refine ⟨m1.size, le1, rfl, built.rep (by omega) hn5 ext.1 ext.2 (holds _ _ _ hh) opened
+            fun k => ⟨noown _ (Nat.le_refl _) k, noown _ (by omega) k⟩, m4.size, by omega, ?_, ?_,
+            fun m6 eh ed hf own6 => (built.congr wrote (by omega) eh ed).rep (by omega) hn5
+              ext.1 ext.2 hf opened own6⟩
+          · obtain ⟨o, ho, hl, -⟩ := built.object
+            exact ⟨o, ho, hl⟩
+          · obtain ⟨-, o, ho, hl, -⟩ := built.state
+            exact ⟨o, ho, hl⟩
         file := fun F' e => by cases e; exact holds _ _ _ hh
         others := O
         step := S

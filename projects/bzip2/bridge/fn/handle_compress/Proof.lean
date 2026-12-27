@@ -18,7 +18,7 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Grown SortDead)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Grown)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Handle (LS hcBody handleCompress_eq)
 
 /-- What a call needs. `L` is the compressor's memory, `B` where `next_in` and `next_out` point,
@@ -132,7 +132,7 @@ end
 
 /-- **`handle_compress` refines `State.handleCompress`.** It returns, after at most
 `28 * avail_in + 30` blocks, whether there was progress, and leaves what `Left` says. The callees
-are known only by their `Spec`s, and `BZ2_blockSort` by `SortDead`: what it adds is dead. -/
+are known only by their `Spec`s. -/
 theorem handle_compress_refines (E : Env)
     (hout : copy_output_until_stop.Spec E (E.call "copy_output_until_stop"))
     (hempty : isempty_RL.Spec E (E.call "isempty_RL"))
@@ -140,14 +140,13 @@ theorem handle_compress_refines (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
-    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) :
     ∃ k ≤ 28 * input.size + 30, ∃ m',
       Left E L B s input availOut (s.handleCompress input availOut) m m' ∧
       ∀ fuel, (lifted E (fuel + k) L.stream.ptr).run m =
         .ok (Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0), m') := by
-  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose, hdead⟩
+  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose⟩
   have W := h.windows
   obtain ⟨os, ob, r⟩ := h.rep
   have t : Tame input (s, 0, ByteArray.empty, false) :=
@@ -218,11 +217,10 @@ theorem handle_compress_safe (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
-    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) :
     ∃ r, ∀ fuel, 28 * input.size + 30 ≤ fuel → (lifted E fuel L.stream.ptr).run m = .ok r := by
-  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead
+  obtain ⟨k, hk, m', -, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose
     L B s input availOut m hs h
   refine ⟨(Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0), m'),
     fun fuel hf => ?_⟩

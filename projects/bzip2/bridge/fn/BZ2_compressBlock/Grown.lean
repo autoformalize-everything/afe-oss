@@ -10,12 +10,8 @@ says what is known of them.
 * `Grown`: every object of the caller is there, with its size, kind, flags and address, and the
   objects that were added are dead.
 * `SortCall`: a call of `BZ2_blockSort` that its `Spec` speaks of, with what the `Spec` gives.
-* `SortDead`: such a call adds only dead objects. **`BZ2_blockSort.Spec` does not say it**: its
-  `Post` describes the caller's objects, and `Mem.Same` the live stack objects, so a live object
-  of another kind may be new. `fallbackSort.Spec`, on which `BZ2_blockSort`'s proof rests, does not
-  say it either. `mainSort.Spec` and `fallbackQSort3.Spec` do. The lifted sorts allocate nothing but
-  their `alloca`s, and the only external function they call is `fprintf`, which needs a verbosity
-  of 2 or more. It is not proved here. `Example.lean` checks it on runs.
+* `SortCall.grown`: such a call adds only dead objects (`BZ2_blockSort.Post.dead`), so the memory it
+  leaves is `Grown`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock
@@ -65,15 +61,12 @@ def SortCall (E : Env) (call : List Val → M Val) (sb : Nat) (m1 m2 : Mem) : Pr
       BZ2_blockSort.Post m1 sb pb bb fb s op ob oh w wf m2) ∧
     (call [.ptr (.mem sb 0)]).run m1 = .ok (.void, m2)
 
-/-- The objects that such a call adds are dead: its frame, and those of its callees. -/
-def SortDead (E : Env) (call : List Val → M Val) : Prop :=
-  ∀ (sb : Nat) (m1 m2 : Mem), SortCall E call sb m1 m2 →
-    ∀ (b : Nat) (o : Obj), m1.size ≤ b → m2[b]? = some o → o.live = false
-
-/-- With `SortDead`, the sort leaves the caller's live objects and no other. -/
+/-- The sort leaves the caller's live objects and no other. -/
 theorem SortCall.grown {E : Env} {call : List Val → M Val} {sb : Nat} {m1 m2 : Mem}
-    (h : SortCall E call sb m1 m2) (d : SortDead E call) : Grown m1 m2 where
-  new := d sb m1 m2 h
+    (h : SortCall E call sb m1 m2) : Grown m1 m2 where
+  new := by
+    obtain ⟨-, ⟨_, _, _, _, _, _, _, _, _, _, -, q⟩, -⟩ := h
+    exact q.dead
   old b o ho := by
     obtain ⟨-, ⟨pb, bb, fb, s, op, ob, oh, w, wf, verb, p, q⟩, -⟩ := h
     by_cases h1 : b = sb

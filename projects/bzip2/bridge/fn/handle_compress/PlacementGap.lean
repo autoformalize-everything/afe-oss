@@ -1,6 +1,6 @@
 import Bzip2.Bridge.Proofs.Layout
 
-/-! A witness for the placement premise in the conditional `handle_compress` proof. -/
+/-! # Why `handle_compress` needs the placement premise `Setting.fits` -/
 
 namespace Bzip2.Bridge.Fn.handle_compress
 

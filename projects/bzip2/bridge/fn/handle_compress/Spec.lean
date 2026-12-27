@@ -4,15 +4,16 @@ import fn.handle_compress.Proof
 # `handle_compress` for its caller (`bzlib.c:360-403`)
 
 `Spec E (E.call "handle_compress")` is what `BZ2_bzCompress` may assume. `entry_spec` proves it of
-the lifted function, in any `Env` whose callees meet their `Spec`s and whose `BZ2_blockSort` adds
-only dead objects (`SortDead`, `fn/BZ2_compressBlock/Grown.lean`), which no `Spec` says yet.
+the lifted function, in any `Env` whose callees meet their `Spec`s. `Pre` has one premise about
+where stack objects are placed, `Setting.fits` (`Window.lean`): in every memory with the caller's
+live objects and no other, 256 bytes fit below `2 ^ 64`. A caller has to carry it.
 -/
 
 namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout SortDead)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout)
 
 /-- The arguments of a call: the `bz_stream *`. -/
 def callArgs (L : Layout) : List Val := [.ptr L.stream.ptr]
@@ -47,15 +48,14 @@ theorem entry_run (E : Env) (c : Callees E) (L : Layout) (B : Buffers) (s : Stat
         .ok (.int 8 (Bits.ofBitVec (if (s.handleCompress input availOut).1 then 1 else 0)),
           m') := by
   obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E c.out c.empty c.prepare c.inp c.flush
-    c.close c.dead L B s input availOut m hs h
+    c.close L B s input availOut m hs h
   refine ⟨m', l, fun fuel hf => ?_⟩
   have hA := h.windows.in_lt
   have e := e (fuel - k)
   rw [Nat.sub_add_cancel (by unfold fuelBound at hf; omega)] at e
   simp only [entry, callArgs, Val.run_asPtr, run_bind, e, run_pure]
 
-/-- **`entry` meets `Spec`** in any `Env` whose callees meet theirs, under `SortDead`, given
-`fuelBound` fuel. -/
+/-- **`entry` meets `Spec`** in any `Env` whose callees meet theirs, given `fuelBound` fuel. -/
 theorem entry_spec (E : Env)
     (hout : copy_output_until_stop.Spec E (E.call "copy_output_until_stop"))
     (hempty : isempty_RL.Spec E (E.call "isempty_RL"))
@@ -63,9 +63,8 @@ theorem entry_spec (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
-    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (fuel : Nat) (hfuel : fuelBound ≤ fuel) : Spec E (entry E fuel) := by
-  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose, hdead⟩
+  have c : Callees E := ⟨hout, hempty, hprep, hin, hflush, hclose⟩
   rintro args m hs ⟨L, B, s, input, availOut, rfl, h⟩
   obtain ⟨m', -, e⟩ := entry_run E c L B s input availOut m hs h
   refine ⟨_, m', e fuel hfuel, ?_⟩

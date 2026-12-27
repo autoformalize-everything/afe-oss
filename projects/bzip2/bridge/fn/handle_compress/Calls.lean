@@ -17,10 +17,9 @@ namespace Bzip2.Bridge.Fn.handle_compress
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed SortDead modeCode withState outputting)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Fixed modeCode withState outputting)
 
-/-- The six functions `handle_compress` calls meet their `Spec`s. `dead` is about a callee of
-`BZ2_compressBlock`, whose own `Spec` does not say it (`fn/BZ2_compressBlock/Grown.lean`). -/
+/-- The six functions `handle_compress` calls meet their `Spec`s. -/
 structure Callees (E : Env) : Prop where
   out : copy_output_until_stop.Spec E (E.call "copy_output_until_stop")
   empty : isempty_RL.Spec E (E.call "isempty_RL")
@@ -28,7 +27,6 @@ structure Callees (E : Env) : Prop where
   inp : copy_input_until_stop.Spec E (E.call "copy_input_until_stop")
   flush : flush_RL.Spec E (E.call "flush_RL")
   close : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock")
-  dead : SortDead E (E.call "BZ2_blockSort")
 
 section
 variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
@@ -227,7 +225,7 @@ theorem call_close (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
       (store (Bits.ofBitVec (1 : BitVec 32)) (.mem L.state.block (L.state.offset + 12 : Nat)) 4).run
         m1 = .ok ((), m') ∧
       Good E L B input A s0 m0 (s.compressBlock (v != 0)) used out m' := by
-  have hy := close_hyps g hi c.dead
+  have hy := close_hyps g hi
   obtain ⟨w, m1, e, rfl, p⟩ := c.close [.ptr L.state.ptr, .int 8 (Bits.ofBitVec v)] m (g.room hs)
     ⟨L.moved used out.size, s, v, rfl, hy⟩
   obtain ⟨⟨os, ob, l⟩, f, ch, gr⟩ := p (L.moved used out.size) s v rfl hy
@@ -244,7 +242,7 @@ theorem call_close (c : Callees E) (g : Good E L B input A s0 m0 s used out m)
       exact this⟩
   refine ⟨m1, _, e, BZ2_compressBlock.field_gep (L := L) h1 hro 12 (by decide),
     BZ2_compressBlock.field_store (L := L) h1 hro 12 4 (by decide) (by decide) (by decide) _,
-    good_close (L := L) g W hi hl why l hf ch (gr c.dead)⟩
+    good_close (L := L) g W hi hl why l hf ch gr⟩
 
 end
 

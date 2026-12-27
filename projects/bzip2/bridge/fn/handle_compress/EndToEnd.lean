@@ -17,7 +17,7 @@ namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout SortDead)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Inv (SInv pend cur flatten_of_fin goodW_of_rInv
   rlEmpty_eq sInv_init)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Handle (handle_spec)
@@ -84,8 +84,8 @@ theorem written_step {s : State} {P O : List UInt8} (hw : Written s P O) (hm : s
     rw [Bzip2.Proofs.Rle.Split.length_data]; exact h3))
   rwa [hu, List.take_of_length_le (by rw [Bzip2.Proofs.Rle.Split.length_data])] at hv
 
-/-- **`handle_compress` against the Spec**, under `SortDead`. `P` and `O` are the bytes the
-stream has taken and handed out before the call. After it, they have grown by the bytes consumed and the output. If the
+/-- **`handle_compress` against the Spec.** `P` and `O` are the bytes the stream has taken and
+handed out before the call. After it, they have grown by the bytes consumed and the output. If the
 stream is finishing and the finish is done (`bzlib.c:458-459`), then the bytes handed out are
 one complete stream that decodes, by the Spec, to all the input. -/
 theorem handle_compress_spec (E : Env)
@@ -95,7 +95,6 @@ theorem handle_compress_spec (E : Env)
     (hin : copy_input_until_stop.Spec E (E.call "copy_input_until_stop"))
     (hflush : flush_RL.Spec E (E.call "flush_RL"))
     (hclose : BZ2_compressBlock.Spec E (E.call "BZ2_compressBlock"))
-    (hdead : SortDead E (E.call "BZ2_blockSort"))
     (L : Layout) (B : Buffers) (s : State) (input : ByteArray) (availOut : Nat) (m : Mem)
     (hs : StackRoom E m 5312) (h : Hyps E L B s input availOut m) (P O : List UInt8)
     (hw : Written s P O) (haie : s.mode ≠ .running → s.availInExpect = input.size) :
@@ -108,7 +107,7 @@ theorem handle_compress_spec (E : Env)
         r.2.2.2.zbits.size ≤ r.2.2.2.stateOutPos →
         Bzip2.Spec.Format.ValidCompression s.level (P ++ input.data.toList)
           (O ++ r.2.2.1.data.toList)) := by
-  obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose hdead
+  obtain ⟨k, hk, m', l, e⟩ := handle_compress_refines E hout hempty hprep hin hflush hclose
     L B s input availOut m hs h
   have w := written_step hw h.mode input availOut haie h.room rfl
   exact ⟨_, rfl, k, hk, m', l, e, w.1, w.2⟩

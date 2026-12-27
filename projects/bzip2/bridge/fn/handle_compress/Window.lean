@@ -25,7 +25,7 @@ window fields and the two windows they point at.
 namespace Bzip2.Bridge.Fn.handle_compress
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Caller Grown SortDead)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Caller Grown)
 open BZ2_bzCompressEnd (Address)
 open private gaps from Bzip2.Oracle.Compress.MainSort
 
@@ -155,9 +155,9 @@ structure Setting (E : Env) (L : Layout) (m : Mem) : Prop where
   fits : ∀ m' : Mem, Grown m m' → E.stackPlace m' 256 + 256 < 2 ^ 64
 
 /-- `Caller` for a block closed in the memory `m`. `BZ2_blockSort` has added only dead objects when
-`generateMTFValues` runs, so `fits` places `yy`. -/
+`generateMTFValues` runs (`SortCall.grown`), so `fits` places `yy`. -/
 theorem Setting.caller {E : Env} {L : Layout} {m : Mem} (h : Setting E L m)
-    (hd : SortDead E (E.call "BZ2_blockSort")) (n k : Nat) : Caller E (L.moved n k) m where
+    (n k : Nat) : Caller E (L.moved n k) m where
   state0 := h.state0
   arr1_0 := h.arr1_0
   arr2_0 := h.arr2_0
@@ -169,7 +169,7 @@ theorem Setting.caller {E : Env} {L : Layout} {m : Mem} (h : Setting E L m)
     simp only [Own, not_or] at h6
     exact ⟨kg, obg, h1, h2, h3, h4, h5, Ne.symm h6.1, Ne.symm h6.2.1, Ne.symm h6.2.2.1,
       Ne.symm h6.2.2.2⟩
-  place := fun _ _ m3 r c r' => h.fits m3 ((r.grown.trans (c.grown hd)).trans r'.grown)
+  place := fun _ _ m3 r c r' => h.fits m3 ((r.grown.trans c.grown).trans r'.grown)
 
 /-- `Setting` carries over to a later memory that has `ftab` clean and `incs` as it was. -/
 theorem Setting.later {E : Env} {L : Layout} {m m' : Mem} (h : Setting E L m)

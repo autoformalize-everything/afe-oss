@@ -1,17 +1,65 @@
 function = "handle_compress"
-level = "L0"
+level = "L4"
 stack = 5312
-theorems = ["Bzip2.Bridge.Fn.handle_compress.handle_compress_stack"]
-oracle = ""
-preconditions = [
-  "handle_compress_stack assumes StackRoom E m 5312 and E.CallsFit for BZ2_compressBlock at 5312 bytes and copy_output_until_stop, isempty_RL, prepare_new_block, copy_input_until_stop and flush_RL at zero bytes. It covers every argument, memory and fuel, including undefined behaviour.",
+theorems = [
+  "Bzip2.Bridge.Fn.handle_compress.handle_compress_spec",
+  "Bzip2.Bridge.Fn.handle_compress.handle_compress_refines",
+  "Bzip2.Bridge.Fn.handle_compress.handle_compress_safe",
+  "Bzip2.Bridge.Fn.handle_compress.entry_spec",
+  "Bzip2.Bridge.Fn.handle_compress.handle_compress_stack",
 ]
-uses = []
-blocked = "L1 termination and safety for every valid caller cannot be established from the current BZ2_compressBlock.Spec. Its Pre requires Caller.place (fn/BZ2_compressBlock/Sort.lean), a bound on E.stackPlace for generateMTFValues's yy after BZ2_blockSort. The current conditional proof supplies it through Setting.fits (fn/handle_compress/Window.lean), but this is an extra placement assumption that StackRoom does not give. reuse_fits_counterexample in PlacementGap.lean proves that a live object can leave zero stack use and have its own one-past address in range while the default Placement.reuse places yy past 2^64. The missing goal is SortDead E (E.call \"BZ2_blockSort\"), namely that for every SortCall E (E.call \"BZ2_blockSort\") sb m1 m2, every object added after m1.size is dead. BZ2_blockSort.Spec (fn/BZ2_blockSort/Spec.lean:17-21) gives only Post and the run result, and fallbackSort.Spec (fn/fallbackSort/Spec.lean:28-38) likewise omits this fact. Their directories are outside this task's permitted paths, so the needed strengthening cannot be completed here."
+oracle = "Bzip2.Oracle.Stream.Compress.State.handleCompress"
+preconditions = [
+  "The six callees meet exactly their proved Specs: copy_output_until_stop.Spec, isempty_RL.Spec, prepare_new_block.Spec, copy_input_until_stop.Spec, flush_RL.Spec and BZ2_compressBlock.Spec, each of E and E.call of that name. Nothing else is assumed of E.call.",
+  "Stack: StackRoom E m 5312, the room of the deepest callee, BZ2_compressBlock. The function has no stack object of its own.",
+  "The argument is L.stream.ptr, the bz_stream of the layout L, and its state field points at the EState (part of Rep).",
+  "Rep E.glob L s m os ob (fn/BZ2_compressBlock/StateMem.lean): the memory m represents the Oracle's compressor state s, taking input or copying out, with the objects of the layout L. The stream, the EState, arr1, arr2, ftab and BZ2_crc32Table are in six different objects, and the workspaces are as large as BZ2_bzCompressInit allocates them (bzlib.c:177-179).",
+  "Inv s (fn/BZ2_compressBlock/StateInv.lean), the state's invariant: level 1 to 9, workFactor 1 to 250, blockNo from 1 and below 2^31, avail_in_expect below 2^32, at most nblockMAX + 5 bytes in the block, a pending run of at most 255, inUse marks exactly the block's bytes, at most 32 pending bits, and state_out_pos <= numZ.",
+  "Hyps.mode: s->mode is not BZ_M_IDLE. BZ2_bzCompress returns first in that mode (bzlib.c:419-420).",
+  "Hyps.room: while the state takes input, nblock < nblockMAX. A new stream has nblock = 0, and every call leaves this again (Left.room).",
+  "Hyps.number: the Oracle's block number after the call is below 2^31, so that s->blockNo++ (bzlib.c:125), a signed 32-bit increment, does not overflow. It fails only once a stream has had 2^31 - 1 blocks.",
+  "Windows (Window.lean), the caller's windows: avail_in and avail_out hold the size of the Oracle's input and availOut, both below 2^32. If avail_in > 0, next_in points at avail_in defined bytes of a live object, the Oracle's input. If avail_out > 0, next_out points at avail_out bytes of a live, writable object, which may be undefined. If a count is 0 its pointer may be anything.",
+  "Windows, where they are: the input and the output are in none of the objects of the EState, arr1, arr2 and ftab, and share no byte with the 80 bytes of the bz_stream or with each other. Either may be in the stream's object, as bzf->buf is (bzlib.c:892-902). The output is not in the object of BZ2_crc32Table or of incs (blocksort.c:480-482).",
+  "Setting (Window.lean), what BZ2_compressBlock asks of its caller (its Caller): the EState, arr1, arr2 and ftab start their objects, as blocks of the allocator do; verbosity is below 2, so that BZ2_compressBlock and the sort print nothing; ftab holds no byte of a stored pointer, and may be undefined; the global incs is linked in, live, holds the 14 gaps, and is none of those four objects nor the stream's. Every call leaves Setting again (Left.setting).",
+  "Setting.fits, the one premise about the placement of stack objects, which the task allows besides StackRoom: the address space has room for the 256-byte array yy of generateMTFValues (compress.c:122), whose address compress.c:205 takes. In every memory that has the objects of m, with their sizes, kinds, flags and addresses, and besides them only dead ones (Grown), E.stackPlace puts 256 bytes below 2^64. It speaks of the placement and of addresses only, not of what a function does or leaves. handle_compress and its callees leave no new live object, so these memories include every one in which yy is placed. fits_reuse (Window.lean) proves it for the default placement, Placement.reuse, if E.addrBase and the live objects of m lie below 2^62. StackRoom alone does not give it: reuse_fits_counterexample (PlacementGap.lean). It is part of Hyps, and so of Spec, and it holds again after the call (Left.setting). BZ2_compressBlock's Caller.place follows from it for each block the call closes (Setting.caller).",
+  "handle_compress_spec alone adds Written s P O (EndToEnd.lean): the stream has taken the bytes P and handed out the bytes O before the call, that is, the Oracle's streaming invariant SInv holds for them. It holds of a new stream with P and O empty (written_new), and handle_compress_spec gives it again after the call.",
+  "handle_compress_spec alone adds: if the mode is not running, avail_in_expect = avail_in. BZ2_bzCompress returns BZ_SEQUENCE_ERROR first if not (bzlib.c:444-445, 454-455). handle_compress_refines does not need it.",
+  "Fuel: handle_compress_refines and handle_compress_spec give a k <= 28 * avail_in + 30 that suffices with any fuel on top. entry_spec needs fuel >= fuelBound = 28 * 2^32 + 30.",
+  "handle_compress_stack holds for every argument list, memory and fuel, undefined behaviour included. It assumes StackRoom E m 5312 and E.CallsFit for BZ2_compressBlock (5312) and the other five callees (0).",
+]
+uses = ["copy_output_until_stop", "isempty_RL", "prepare_new_block", "copy_input_until_stop", "flush_RL", "BZ2_compressBlock"]
+terminates = true
+blocked = ""
 notes = """
-Lifted from upstream/bzlib.c:360-403, 18 blocks. handle_compress_stack proves the recorded 5312-byte stack bound independently of the placement issue. reuse_fits_counterexample (PlacementGap.lean) is a proved witness for the missing placement implication.
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:360-403: 18 blocks, bridge/fn/handle_compress/Lifted.lean (unchanged).
 
-The existing handle_compress_refines, handle_compress_safe, handle_compress_spec and entry_spec are conditional results only. Their Hyps contains Setting.fits, which callers with otherwise valid windows need not satisfy; they are not counted as L1 or higher. The existing Oracle loop and memory lemmas remain available for a future proof once the callee contract and placement issue are resolved.
+Statements.
+- handle_compress_refines (L2, L3): with (progress, used, out, s') = s.handleCompress input availOut, the lifted function returns, without undefined behaviour, 1 if progress and 0 if not, and leaves Left (Proof.lean). The memory represents s' (Rep), Inv s' holds, and the caller's part is Moved (Window.lean): next_in, avail_in, next_out, avail_out and the two 64-bit totals are moved on by used and by the size of out, the bytes out are at the old next_out, every object keeps its size, kind, flags and address, and outside the EState and the workspaces only the stream's window fields and totals and those bytes of the output have changed. The hypotheses about the state and Setting hold again after the call. Windows and Hyps.number are about one call, and the caller shows them for the next.
+- What Left says of the final memory besides. trace (Trace.lean): the memory is reached from m by the callees' own memory updates, one after the other: copy_output_until_stop.after, prepare_new_block's bytes, copy_input_until_stop.after and flush_RL.after, which are exact, and for each block closed BZ2_compressBlock's Leaves, Frame and Changed. Each step has the condition under which the C gets there. kept: if no block was closed, arr1 and ftab are as they were, the EState changes only in the fields of fieldWrites (state, avail_in_expect, the pending run, nblock, numZ, state_out_pos, inUse, blockCRC, blockNo), and arr2 only in the bytes of the block being filled, or not at all if the block is still being copied out. still: if the call finds nothing to do (NoWork: no room for the output that waits, bzlib.c:371; the stream finished, bzlib.c:372-374; no input and no flush or finish at its end, bzlib.c:395), the memory is m. grown: the objects of m are all there, and those added are dead.
+- handle_compress_spec (L4): the same run, and about the stream: Written holds of s', with P and O grown by the bytes taken and handed out. If the mode is finishing and the finish is done, as BZ2_bzCompress tests it (bzlib.c:458-459), then all the bytes handed out since the stream was opened are, by Bzip2.Spec.Format.ValidCompression, one complete stream of the level that decodes to all the input since then.
+- handle_compress_safe (L1), and entry_spec (Spec.lean): entry meets Spec, what BZ2_bzCompress may assume of E.call "handle_compress".
 
-Followups: strengthen BZ2_blockSort's Post (and fallbackSort's Left) to say its added objects are dead, so SortDead follows from its Spec. Then discharge Caller.place within the permitted BZ2_compressBlock directory using the caller's address bounds, and remove Setting.fits from handle_compress's preconditions. If that proof exposes a placement-model gap, record it as a separate toolchain blocker. The sort directories are outside this task's scope.
+The loop ends. The measure is turns (Pass.lean): twice the input left, plus 1 unless the block being copied out was closed at the end of a flush or a finish (Last). A pass that goes on has closed a block. If the block was full, the pass took input, since the block was not full before. If it was closed at the end of a flush or a finish, the next pass stops, at bzlib.c:371, 374 or 379. A pass takes at most 14 blocks of fuel (passBlocks). The Oracle's loop (oracle/Bzip2/Oracle/Stream/Compress.lean) has no fuel parameter, so there is no bound of the Oracle's to match: loop_goes follows its unfolding pass by pass.
+
+The Oracle's function fits in part (trial/oracle-map.tsv:40): it has no pointers and no total_in or total_out. Moved states those.
+
+The proof, by file.
+- Fill.lean and Pass.lean are about the Oracle alone: its steps keep Inv; the loop ends; the block number only grows, which is why the bound on the last one is enough.
+- Window.lean, Trace.lean and State.lean: Windows, Moved, Setting; Step, Trace and Kept; Good, the relation between the memory and a state of the Oracle's loop.
+- HandOut, Own, TakeIn and Close: for each call, the callee's precondition from Good, and Good again from the memory the callee leaves.
+- Calls.lean: the same through the callees' Specs, and the reads of the fields.
+- Flow.lean: the control flow, one lemma for each part of the Oracle's body as Roundtrip/Handle.lean divides it (afterCopy, inputPhase, afterOut, hcBody).
+- Proof.lean: the loop by induction on turns. EndToEnd.lean: the chain with Handle.handle_spec.
+- Example.lean: the #guards run the lifted function and the lifted callees in one memory for the calls of a whole stream, and compare every call with the Oracle: a finish in one call and in pieces of 7 bytes of output, input over several calls with a flush between two blocks, the empty stream, and calls without progress. Each call is also checked against grown and kept (keeps). The Spec decodes each finished output to the input. No run fills a block (99981 bytes at level 1); the theorem covers it. windows_new proves Windows of a concrete memory, and fits_new Setting.fits, from the addresses that a #guard checks. The other hypotheses are not proved of a concrete memory there. 5312 bytes of stack are enough, and with 16 less the run stops with Stop.stack.
+
+What the sort adds to the memory. BZ2_blockSort's Post says that every object it adds is dead (Post.dead, fn/BZ2_blockSort/State.lean). SortCall.grown (fn/BZ2_compressBlock/Grown.lean) turns that into Grown, which Setting.caller uses for Caller.place, and BZ2_compressBlock's Post gives Grown of the whole call. Earlier attempts assumed it as a hypothesis, SortDead, which is gone.
+
+uses. copy_output_until_stop is at L1, its highest level: trial/oracle-map.tsv:39 gives it no Oracle function. The other five are at L2 or above.
+
+Limits of the domain. BZ2_compressBlock is at L2, because a hypothesis about its own callee bsPutUInt32 is not a Spec. This proof uses only BZ2_compressBlock.Spec, so its level does not depend on that; linking the two does. The preconditions leave out verbosity 2 to 4, and layouts with two of the compressor's parts in one object, both as BZ2_compressBlock's do.
+
+Follow-ups, outside this task's files.
+(1) bsPutUInt32: a Spec at L2, for BZ2_compressBlock's L3 and then for linking.
+(2) Shared library (bridge/Bzip2/Bridge/Proofs/): Grown (fn/BZ2_compressBlock/Grown.lean), addrOf_grown and fits_reuse (Window.lean), Reach (Flow.lean; BZ2_compressBlock, copy_input_until_stop, fallbackSort, mainSort and sendMTFValues have their own), Reshaped.same (State.lean), the read of a field of the EState (State.lean, field).
+(3) Linking: bridge/Bzip2/Bridge/Linked/handle_compress.lean from entry_spec, once its callees have theirs.
 """

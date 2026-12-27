@@ -35,7 +35,7 @@ theorem BZ2_compressBlock_spec (E : Env)
     (hgood : 0 < s.rl.block.size → GoodW s.workFactor s.level s.rl.toBlock) :
     ∃ c, c = closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl (v != 0) ∧
       ∃ k ≤ 13, ∃ m', (∃ os' ob', Leaves E.glob L s (v != 0) c m' os' ob') ∧ Frame L m m' ∧
-        Changed L s c.zbits.size m m' ∧ (SortDead E (E.call "BZ2_blockSort") → Grown m m') ∧
+        Changed L s c.zbits.size m m' ∧ Grown m m' ∧
         (∀ fuel, (lifted E (fuel + k) L.state.ptr (Bits.ofBitVec v)).run m = .ok ((), m')) ∧
         (v = 0 → WF c.bits ∧ Bzip2.Spec.Format.bits c.zbits.data.toList ++ view c.bits =
           view s.bits ++ appended s.workFactor s.level s.blockNo c.combinedCRC s.rl false) ∧

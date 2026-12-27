@@ -13,18 +13,17 @@ open Bzip2.Bridge
 open Bzip2.Oracle.Stream.Compress (State Mode)
 open Bzip2.Oracle.Stream.Compress.Block (closeBlock)
 open Bzip2.Oracle.Compress.Blocks (nblockMax)
-open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Leaves Frame Changed Reshaped Grown SortDead
-  withState outputting)
+open Bzip2.Bridge.Fn.BZ2_compressBlock (Layout Rep Inv Leaves Frame Changed Reshaped Grown withState
+  outputting)
 
 section
 variable {E : Env} {L : Layout} {B : Buffers} {input : ByteArray} {A : Nat}
   {s0 : State} {m0 m m' : Mem} {s : State} {used : Nat} {out : ByteArray} {os ob : Obj}
 
 /-- `BZ2_compressBlock`'s precondition. -/
-theorem close_hyps (g : Good E L B input A s0 m0 s used out m) (hi : s.outputting = false)
-    (hd : SortDead E (E.call "BZ2_blockSort")) :
+theorem close_hyps (g : Good E L B input A s0 m0 s used out m) (hi : s.outputting = false) :
     BZ2_compressBlock.Hyps E (L.moved used out.size) s m :=
-  ⟨g.rep, g.inv, hi, g.setting.caller hd _ _⟩
+  ⟨g.rep, g.inv, hi, g.setting.caller _ _⟩
 
 /-- **The memory `BZ2_compressBlock` and `s->state = BZ_S_OUTPUT` leave.** -/
 theorem good_close (g : Good E L B input A s0 m0 s used out m) (W : Windows E.glob L B input A m0)

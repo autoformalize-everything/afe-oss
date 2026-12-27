@@ -3,10 +3,10 @@ import fn.BZ2_compressBlock.Writes
 /-! # What a closing leaves
 
 `Closed` is the memory after `BZ2_compressBlock (s, is_last_block)` in terms of the Oracle's
-`closeBlock`, and `Frame` what it leaves of the caller's memory. `closed_plain` and `closed_last`
-read `Closed` off the writer the memory holds at the end of the two paths of `compress.c:657`.
-`Closed.rep` gives the caller its state relation back once it has set `s->state` to
-`BZ_S_OUTPUT` (`bzlib.c:387`, `392`).
+`closeBlock`, and `Frame` what it leaves of the caller's memory. `closed_plain` reads `Closed` off
+the writer the memory holds when no trailer is written (`compress.c:657`); `Trailer.lean` does it
+for the other path. `After.lean` gives the caller its state relation back once it has set
+`s->state` to `BZ_S_OUTPUT` (`bzlib.c:387`, `392`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_compressBlock
@@ -16,31 +16,32 @@ open Bzip2.Oracle.Stream.Compress (State)
 open Bzip2.Oracle.Stream.Compress.Block (closeBlock)
 open Bzip2.Oracle.BitIO (BitWriter)
 
-/-- The memory `m'` holds what the Oracle's `closeBlock` returns for the state `s`:
+/-- The memory `m'` holds the result `c` of the Oracle's `closeBlock` for the state `s`:
 `zbits[0..numZ)` is its `zbits`, right after the block in `arr2`, `combinedCRC` its combined CRC
 and, unless the block was the last, `bsBuff` and `bsLive` its bit buffer. After the last block the
 Oracle's buffer is empty and the C's is not used again. `s->state` still says `BZ_S_INPUT`: the
 caller changes it. -/
-structure Closed (glob : String → Ptr) (L : Layout) (s : State) (last : Bool) (m' : Mem)
-    (os ob : Obj) : Prop where
+structure Leaves (glob : String → Ptr) (L : Layout) (s : State) (last : Bool)
+    (c : Bzip2.Oracle.Stream.Compress.Block.Closed) (m' : Mem) (os ob : Obj) : Prop where
   others : Others glob L s.level m'
   state : m'[L.state.block]? = some os
   block : m'[L.arr2.block]? = some ob
   sroom : Region L.state 8 55768 os
   broom : Region L.arr2 4 (capacity s.level) ob
-  fixed : Fixed L { s with combinedCRC := (closeBlock s.level s.workFactor s.blockNo
-    s.combinedCRC s.bits s.rl last).combinedCRC } os.bytes
+  fixed : Fixed L { s with combinedCRC := c.combinedCRC } os.bytes
   nblock : readBytes os.bytes (L.state.offset + 108) 4 =
     encode 32 (BitVec.ofNat 32 s.rl.block.size)
   ptr : readBytes os.bytes (L.state.offset + 80) 8 = encodePtr (.mem L.arr2.block (L.z s))
-  numZ : readBytes os.bytes (L.state.offset + 116) 4 = encode 32 (BitVec.ofNat 32
-    (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl last).zbits.size)
-  data : ∀ i < (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl
-      last).zbits.size,
-    ob.bytes[L.z s + i]! = .val ((closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits
-      s.rl last).zbits.data.toList[i]!).toBitVec
-  bits : last = false → Pending L os.bytes
-    (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl last).bits
+  numZ : readBytes os.bytes (L.state.offset + 116) 4 = encode 32 (BitVec.ofNat 32 c.zbits.size)
+  data : ∀ i < c.zbits.size,
+    ob.bytes[L.z s + i]! = .val (c.zbits.data.toList[i]!).toBitVec
+  bits : last = false → Pending L os.bytes c.bits
+
+/-- `Leaves` for what `closeBlock` returns. -/
+abbrev Closed (glob : String → Ptr) (L : Layout) (s : State) (last : Bool) (m' : Mem)
+    (os ob : Obj) : Prop :=
+  Leaves glob L s last
+    (closeBlock s.level s.workFactor s.blockNo s.combinedCRC s.bits s.rl last) m' os ob
 
 /-- What the call leaves of the caller's memory `m`: every object but the state and the three
 workspaces, the live stack objects, and `ftab` free of pointer bytes, as the next closing

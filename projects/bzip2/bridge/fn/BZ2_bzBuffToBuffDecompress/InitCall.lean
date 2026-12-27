@@ -110,16 +110,27 @@ theorem init_after_prefix (E : Env) (m : Mem) (dest destLen source : Ptr)
 /-- The wrapper's own stream allocation and callback stores leave the malloc
 contract applicable at the actual Init call (`bzlib.c:1319-1322`). -/
 theorem later_at_init (E : Env) (m : Mem) :
-    Later m (cleared (m.push (stream E m)) ⟨m.size, 0⟩) := by
+    Later E m (cleared (m.push (stream E m)) ⟨m.size, 0⟩) := by
   let s : Address := ⟨m.size, 0⟩
-  have hp : Later m (m.push (stream E m)) :=
-    (Later.refl m).push (stream E m) (by omega) (by simp [stream, maxBlock])
-  change Later m (BZ2_bzDecompressInit.write
+  have hp : Later E m (m.push (stream E m)) :=
+    Later.refl.stack (n := 80) (by omega) (by unfold maxBlock; omega)
+  change Later E m (BZ2_bzDecompressInit.write
     (BZ2_bzDecompressInit.write
       (BZ2_bzDecompressInit.write (m.push (stream E m)) s 56 (encodePtr .null))
       s 64 (encodePtr .null)) s 72 (encodePtr .null))
   exact (((hp.frame (write_frame _ s 56 _)).frame (write_frame _ s 64 _)).frame
     (write_frame _ s 72 _))
+
+/-- The `bz_stream` is the one new object at the Init call. -/
+theorem size_at_init (E : Env) (m : Mem) :
+    (cleared (m.push (stream E m)) ⟨m.size, 0⟩).size < m.size + 5 := by
+  let s : Address := ⟨m.size, 0⟩
+  have F : BZ2_decompress.Frame (fun _ _ => True) (m.push (stream E m))
+      (cleared (m.push (stream E m)) s) :=
+    ((write_frame _ s 56 (encodePtr .null)).trans (write_frame _ s 64 (encodePtr .null))).trans
+      (write_frame _ s 72 (encodePtr .null))
+  rw [F.size, Array.size_push]
+  omega
 
 /-- On valid public parameters, the common malloc contract supplies all Init
 premises. The returned memory is the callee's exact initialized memory. -/
@@ -146,9 +157,9 @@ theorem init_after_prefix_heap (E : Env) (m : Mem) (dest destLen source : Ptr)
               (some (BZ2_bzDecompressInit.initialState small))) := by
   let s : Address := ⟨m.size, 0⟩
   let ms := m.push (stream E m)
-  have hp := init_allocation hheap (later_at_init E m) s
+  have hp := init_allocation hheap (later_at_init E m) (size_at_init E m) s
     (cleared_pre (stack_stream_region E m)).region nf
-  obtain ⟨x, hc, hr, hm⟩ := hp
+  obtain ⟨x, hc, hr, hm, -⟩ := hp
   refine ⟨x, ?_⟩
   exact init_after_prefix E m dest destLen source sourceLen small verbosity hs ud ul us dn ln sn
     hverb hspec a nf (allocation (callbacks.installed (cleared ms s) s) 64144 x a)

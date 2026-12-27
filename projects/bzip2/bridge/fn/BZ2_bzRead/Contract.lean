@@ -14,7 +14,8 @@ the last byte of the stream's header (`decompress.c:211-220`). `Mallocs E db m a
 those calls, with failures: each succeeds or fails as the Oracle's allocator `a` says. `Pre.heap`
 asks for it only in the memories `Reached` in which the header is still being read (`InHeader`).
 `Mallocs.of_heap` gives it from `Heap`, the contract that `BZ2_bzBuffToBuffDecompress` assumes, when
-no allocation is to fail.
+no allocation is to fail. The usual allocators do not meet it, for a cause in `BZ2_decompress`'s
+`Spec`: see `DefaultMalloc.lean`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzRead

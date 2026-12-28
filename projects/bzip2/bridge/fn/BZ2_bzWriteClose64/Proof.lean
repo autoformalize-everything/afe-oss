@@ -4,7 +4,7 @@ import Bzip2.Bridge.Proofs.Ops
 /-!
 # First return of `BZ2_bzWriteClose64`
 
-The null handle and null error pointer take the short return in `bzlib.c:1034-1035`.
+The null handle and null error pointer take the short return in `bzlib.c:1033-1034`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64

@@ -7,7 +7,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stdio.writeClose64"
 preconditions = [
-  "null_handle_null_error: the handle and bzerror are null; the other pointers and abandon may have any values. StackRoom E m 5312 is stated for compatibility with the eventual full proof. The theorem gives an exact unchanged memory and a return after four blocks (bzlib.c:1034-1035).",
+  "null_handle_null_error: the handle and bzerror are null; the other pointers and abandon may have any values. StackRoom E m 5312 is stated for compatibility with the eventual full proof. The theorem gives an exact unchanged memory and a return after four blocks (bzlib.c:1033-1034).",
   "BZ2_bzWriteClose64_stack: E.CallsFit budgets 5312 bytes for BZ2_bzCompress and zero for BZ2_bzCompressEnd, ferror, fwrite, fflush and free; StackRoom E m 5312. It applies to every argument list and every fuel, including runs that stop for another reason.",
 ]
 uses = []

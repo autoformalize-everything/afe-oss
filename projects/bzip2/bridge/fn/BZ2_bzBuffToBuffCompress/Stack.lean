@@ -2,21 +2,22 @@ import fn.BZ2_bzBuffToBuffCompress.Lifted
 import Bzip2.Bridge.Proofs.Stack
 
 /-!
-# The stack bound of `BZ2_bzBuffToBuffCompress`: 5408 bytes
+# The 5408-byte stack bound of `BZ2_bzBuffToBuffCompress`
 
-The `bz_stream` (`bzlib.c:1259`) is its one stack object: 80 bytes, for which the layout reserves
-96. The callees run while it is live: `BZ2_bzCompressInit` and `BZ2_bzCompressEnd` take no
-stack, `BZ2_bzCompress` at most 5312 bytes.
+The layout reserves 96 bytes for the local 80-byte `bz_stream` (bzlib.c:1259).
+The callees run while it is live. Init and End need no stack, and the
+compressor needs at most 5312 bytes.
 
-The entry block is the `alloca` (`bb_grows`), the other six stay within 5312 bytes and none jumps
-back to it (`step_within`), and `frame` gives the 96 bytes back (`StackGrows.of_frame`).
+The entry block allocates the stream (`bb_grows`). The other six blocks
+stay within 5312 bytes and cannot jump to the entry block (`step_within`).
+The frame returns the 96 bytes on exit (`StackGrows.of_frame`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress
 
 open Bzip2.Bridge
 
-/-- The calls, with their bounds: the literal list of `BZ2_bzBuffToBuffCompress_stack`. -/
+/-- The call bounds used in `BZ2_bzBuffToBuffCompress_stack`. -/
 abbrev Calls : List (String × Nat) :=
   [("BZ2_bzCompressInit", 0), ("BZ2_bzCompress", 5312), ("BZ2_bzCompressEnd", 0)]
 
@@ -25,7 +26,7 @@ def AfterEntry : Label → Prop
   | .bb .. => False
   | _ => True
 
-/-- What a block leaves: a jump to a block that is not the entry block, or a return. -/
+/-- Each block returns or jumps to a label other than the entry point. -/
 abbrev StackNext (s : Step Label (Bits 32)) : Prop := ∀ l', s = .jump l' → AfterEntry l'
 
 /-- The block that calls `BZ2_bzCompress` (`bzlib.c:1277-1284`). -/

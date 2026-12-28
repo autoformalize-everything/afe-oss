@@ -63,8 +63,7 @@ theorem Held.release {E : Env} {s : Address} {st : AllocatorState} (h : Held E s
   · obtain ⟨x, hx, r⟩ := h.context
     exact ⟨x, (keep ns).trans hx, r⟩
 
-/-- **One guarded free** (`bzlib.c:476-479`): `default_bzfree`, through its `Spec`, on an owned
-block. -/
+/-- Apply the default_bzfree contract to one owned block (bzlib.c:476-479). -/
 theorem Held.freeSpec {E : Env} {m0 : Mem} (heap : Heap E m0)
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) {d : Layout} {st : AllocatorState}
     {p : Address} (hp : p ∈ st.owned) : FreeSpec E d (allocator E d.stream) st p := by

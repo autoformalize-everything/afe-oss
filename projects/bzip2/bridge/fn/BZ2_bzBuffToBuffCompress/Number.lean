@@ -132,7 +132,9 @@ theorem bound {lv wf : Nat} (hl : 1 ≤ lv ∧ lv ≤ 9) (hi : input.size < 2^32
   have inv := sInv_setMode (sInv_init lv s.workFactor hl) .finishing input.size
     (by intro h; contradiction) (by intro h; contradiction) (by intro h; contradiction)
   have hx : LInv s.workFactor lv input [] [] .finishing (t, 0, .empty, false) :=
-    ⟨⟨[], false, by simp; exact inv⟩, Nat.zero_le _, rfl, fun _ => rfl,
+    ⟨⟨[], false, by
+        simp only [List.take_zero, List.append_nil, ByteArray.data_empty, Array.toList_empty]
+        exact inv⟩, Nat.zero_le _, rfl, fun _ => rfl,
       fun _ => by change 0 < nblockMax lv; unfold nblockMax; omega⟩
   have hn : (t.handleCompress input cap).2.2.2.blockNo * 99981 ≤ 99981 + 5 * input.size := by
     rw [handleCompress_eq]

@@ -29,16 +29,17 @@ def env (room : Nat) : Env :=
     | "BZ2_bzCompressEnd", args => BZ2_bzCompressEnd.entry init 11 args
     | name, args => init.call name args }
 
-def test (room capacity : Nat) (expected : Int) : Except Stop Bool := do
+def test (room capacity : Nat) (expected : Int) (input := "A".toUTF8) : Except Stop Bool := do
   let bytes := handle_compress.Example.bytes
   let gap := bytes []
   let m : Mem := #[bytes (List.replicate 100 .undef), bytes (encode 32 (BitVec.ofNat 32 capacity)),
-    bytes [.val 65], gap, gap, Globals.BZ2_crc32Table.obj fun _ => .null, gap, gap,
+    bytes (input.data.toList.map fun x => Byte.val x.toBitVec), gap, gap,
+    Globals.BZ2_crc32Table.obj fun _ => .null, gap, gap,
     Globals.blocksort_incs.obj fun _ => .null]
   let (rv, m') ← (lifted (env room) 5 (.mem 0 0) (.mem 1 0) (.mem 2 0)
-    (1 : BitVec 32) (1 : BitVec 32) (0 : BitVec 32) (0 : BitVec 32)).run m
+    (BitVec.ofNat 32 input.size) (1 : BitVec 32) (0 : BitVec 32) (0 : BitVec 32)).run m
   let out := (Bzip2.Oracle.Stream.Compress.step { level := 1, workFactor := 30 }
-    .finish "A".toUTF8 capacity { live := 4 }).1.produced
+    .finish input capacity { live := 4 }).1.produced
   let n := if expected = 0 then out.size else capacity
   return Mem.stackUse m == 0 && (env room).stack == room &&
     rv.full && rv.val.toInt == expected &&
@@ -48,6 +49,10 @@ def test (room capacity : Nat) (expected : Int) : Except Stop Bool := do
 
 #guard (test 5408 100 0).toOption == some true
 #guard (test 5408 2 (-8)).toOption == some true
+-- With zero capacity the one-byte input makes progress. Empty input does not
+-- (bzlib.c:456-459), so the wrapper passes the sequence error through.
+#guard (test 5408 0 (-8)).toOption == some true
+#guard (test 5408 0 (-1) .empty).toOption == some true
 #guard match test 5392 100 0 with | .error .stack => true | _ => false
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.Example

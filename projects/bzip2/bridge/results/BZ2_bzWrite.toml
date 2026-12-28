@@ -1,8 +1,77 @@
 function = "BZ2_bzWrite"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:964-1005: 42 blocks, bridge/fn/BZ2_bzWrite/Lifted.lean."
+level = "L3"
+stack = 5312
+terminates = true
+oracle = "Bzip2.Oracle.Stdio.write"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWrite.BZ2_bzWrite_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzWrite.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzWrite.BZ2_bzWrite_stack",
+]
+preconditions = [
+  "Every theorem takes StackRoom E m 5312. The function has no stack object of its own; the 5312 bytes are BZ2_bzCompress's (bzlib.c:990).",
+  "BZ2_bzWrite_refines and entry_spec: the library callee meets its exported Spec, Fn.BZ2_bzCompress.Spec E (E.call \"BZ2_bzCompress\").",
+  "BZ2_bzWrite_refines: the C library meets Contract E Lb (Bridge/Stdio.lean). Spec, and so entry_spec, asks only Callees E Lb (Contract.lean), five of its clauses: ferror and fwrite (the only stdio calls), holds_ready, frame and own_globals. Callees.of_contract: Contract gives them.",
+  "Fuel. BZ2_bzWrite_refines gives a k of at most 2^31 blocks and holds for k plus any extra; entry_spec takes at least 2^31 blocks (fuelBound).",
+  "The arguments are a.vals: bzerror, b, buf, and any fully defined 32-bit len, negative and 0 included. The Oracle's Alloc is arbitrary.",
+  "Pre.ready: the C library is between two calls.",
+  "Pre.err: bzerror is null, or points to an aligned, live, writable int that is not the C library's.",
+  "Pre.usable, Pre.null: buf may be compared (null, or a pointer to a live object), and is null exactly when the Oracle has no buffer.",
+  "Pre.placed: b is null, or the bzFile's object has an address that malloc can give, not 0 and with its end below 2^64 (the compiled null test of bzlib.c:974 compares the address), and *bzerror is not in that object.",
+  "Pre.write: a handle opened for writing is in memory: WriteRep (fn/BZ2_bzWriteOpen/Handle.lean), and *bzerror is in none of the handle's objects nor in the CRC table. Every mode of the compressor is included, and every error state of the file.",
+  "Pre.read: of a handle opened for reading only the bzFile is asked: a live, writable, aligned region of 5104 bytes, writing = 0, not the C library's.",
+  "The rest is asked only when the call comes to the loop: a write handle, a buffer, len > 0 and no error on the file (Args.Loops, bzlib.c:974-982).",
+  "PreLoop.able.quiet: the compressor's verbosity is below 2, so no progress is printed (CONTRACT.md section 8).",
+  "PreLoop.able.runs: the compressor is between two calls of the stdio layer (Runs): unless it is idle, its state is what some input and output history make of it (Proofs.Stdio.Write.Closing), and a block still taking input is not full. After BZ2_bzWriteOpen it holds (runs_open), and each pass keeps it (Runs.after).",
+  "PreLoop.able.clean: ftab holds no byte of a stored pointer. It may be undefined, as malloc leaves it.",
+  "PreLoop.able.incs: the sort's constant table incs (blocksort.c:480-482) is a live object with its 14 numbers, apart from the handle's blocks.",
+  "PreLoop.ptr, size, src: buf points to len defined bytes in a live object, the Oracle's bytes, none of them the C library's.",
+  "PreLoop.src_apart, src_err: those bytes are not in the handle's blocks and do not overlap *bzerror.",
+  "PreLoop.err: *bzerror is not in the object of incs.",
+  "PreLoop.number: the number of the block that the Oracle's next handle is filling is below 2^31, because s->blockNo is an int that is counted up (bzlib.c:125).",
+  "PreLoop.fits is the permitted placement premise. In each memory in which this call calls BZ2_bzCompress (Reached), and in each memory Grown from it (the same objects at the same addresses, and dead ones), E.stackPlace puts an object of 256 bytes below 2^64, for yy (compress.c:122, compress.c:205). Reached follows the run from the first ferror through the passes, so it has the memories with whatever ferror and fwrite allocate. It speaks of placement only. BZ2_bzWrite.fits_reuse (Contract.lean) derives it for Placement.reuse when E.addrBase and the ends of the live objects of those memories are below 2^62.",
+  "BZ2_bzWrite_stack alone assumes E.CallsFit with 5312 bytes for BZ2_bzCompress and 0 for ferror and fwrite. It is for every memory, argument list and fuel.",
+]
+uses = ["BZ2_bzCompress"]
+blocked = """
+L4 needs a theorem that takes the Oracle's write to the stream format of the Spec (Bzip2.Spec.Format). One call of BZ2_bzWrite
+leaves a stream that is not finished, so the format says nothing of it. The theorems about the Oracle's stdio
+layer, write_then_read and write_reads_back in proofs/Bzip2/Proofs/Stdio.lean, are about whole sequences:
+open, writes, close, and reading back.
+"""
+notes = """
+BZ2_bzWrite_refines: for every argument the function returns, and leaves what Stdio.write answers. Post
+(Contract.lean) says, for the Oracle's reply r:
+- code: *bzerror is r's code, if bzerror is not null. A null bzerror is the case err = none of every theorem.
+- write: a handle opened for writing is r's handle in memory again (WriteRep), at the same address and with r's
+file, whatever the code: BZ_OK, BZ_PARAM_ERROR, BZ_SEQUENCE_ERROR of the compressor or BZ_IO_ERROR. Able and
+Placed hold again, so the next call can be made (Post.next).
+- null and read: with a null handle, or one opened for reading, the exact final memory.
+- others and step: no other stream changes, and of the memory that is not the C library's only *bzerror
+and the handle's blocks. alloc: nothing is allocated.
+
+Termination. The measure is potRun of the compressor's state and the input left (proofs/Bzip2/Proofs/Stdio/
+Potential.lean). Runs.measure (OracleLoop.lean): a pass uses up the input, and the call returns, or it fills
+the 5000 bytes, and potRun falls by 5000. Runs.enough: 2^28 passes are enough for every int len.
+
+fwrite's bytes are defined: its clause in the contract asks for them, and fwrite_call (Passes.lean) proves them
+from BZ2_bzCompress's postcondition, which has the output bytes in bzf->buf. The C does not call fwrite
+when there is nothing to write (bzlib.c:994); the Oracle does, with no effect (fwrite_empty).
+
+Callers can meet the precondition. able_open (Open.lean) proves WriteRep, Able and Placed for the handle of a
+BZ2_bzWriteOpen that succeeds, from its Spec's assumptions and postcondition, a verbosity below 2, a malloc
+whose addresses are C's (valid_heap) and incs in place. BZ2_bzWriteOpen was not changed: that ftab has no
+pointer bytes and that the bzFile is where malloc put it follow from its ExactMemory.
+
+Example.lean runs the lifted function on the lifted library, on handles that the lifted BZ2_bzWriteOpen made,
+and compares with the Oracle: several calls, no bytes, a null bzerror, each error. The stack: with exactly 5312
+bytes free a call that closes a block returns BZ_OK and the file has the block's bytes, and with 5296 it
+stops with Stop.stack. A block of level 1 holds 99981 bytes, too many for a check, so these runs lower the
+field s->nblockMAX to 1; that memory is outside Pre, but not outside BZ2_bzWrite_stack.
+"""
+followups = [
+  "BZ2_bzWriteOpen's Post could say what able_open works out from ExactMemory: that ftab holds no pointer bytes, and the address of the bzFile. That function is not a callee of this one, so it was left as it is.",
+  "Shared library: Made, Blank and Blank.no_field (Open.lean), for blocks as malloc made them; own_step, store_step and object_call (Handle.lean), for stores and stdio calls next to a handle.",
+  "BZ2_bzWriteClose64 calls the compressor in the same way: Goes, Head, compress_call and fwrite_call (Blocks.lean, Loop.lean, Passes.lean) are written for this function's labels but their statements about the handle carry over.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzWrite.lean, once BZ2_bzCompress has a linked_spec.",
+]

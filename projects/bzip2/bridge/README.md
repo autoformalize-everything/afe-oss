@@ -496,15 +496,16 @@ These are call-boundary specifications, with the argument and memory preconditio
 `BZ_OK`, compression produces a valid bzip2 stream and decompression identifies the
 output with the decoded format stream. `roundtrip_closed` composes the two linked calls:
 if compression and then decompression return `BZ_OK`, the third buffer holds the original
-input. Its handoff premise requires the decoder buffers and address bound to hold in the
-memory left by compression; deriving that premise solely from the initial caller layout
-remains open.
+input. Its third buffer and length word are checked in the initial memory and must occupy
+objects separate from compression's output and length word. The compressed source bytes
+follow from the compressor postcondition. A bound on newly allocated objects is still
+assumed after compression; deriving it from the initial caller layout remains open.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
 `compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,
 the one-stream decoder reads its output back to the input bytes; the compressed bytes and
 their length are present in the caller's memory. The sequential library call theorem still
-needs the decompressor's buffer and allocation premises carried across that first call.
+needs an address bound on the compressor's new allocations.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

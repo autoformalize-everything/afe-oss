@@ -462,6 +462,23 @@ structure DecoderInputs (m : Mem) (a : Fn.BZ2_bzBuffToBuffDecompress.Args) : Pro
   tables_apart : 0 < a.room.toNat → a.ob ≠ 10 ∧ a.ob ≠ 11
   verbosity : a.verbosity = 0 ∨ a.verbosity = 1
 
+/-- Decoder obligations about the destination, length word, and disjoint
+ranges. Compression supplies the remaining source obligations below. -/
+structure DecoderTargets (m : Mem) (a : Fn.BZ2_bzBuffToBuffDecompress.Args) : Prop where
+  dest_usable : Usable m a.dest
+  dest_nonnull : a.dest ≠ .null
+  dest : 0 < a.room.toNat → a.dest = .mem a.ob a.oo ∧
+    Fn.BZ2_decompress.Reg m a.ob a.oo a.room.toNat
+  destLen : Fn.BZ2_decompress.Reg m a.lb a.lo 4
+  destLen_aligned : a.lo % 4 = 0
+  destLen_value : Fn.BZ2_decompress.At m a.lb a.lo (encode 32 a.room)
+  source_apart : ∀ b k, Fn.BZ2_decompress.Bytes a.ib a.io a.input.size b k →
+    ¬ Fn.BZ2_decompress.Bytes a.ob a.oo a.room.toNat b k
+  destLen_apart : ∀ b k, Fn.BZ2_decompress.Bytes a.lb a.lo 4 b k →
+    ¬ Fn.BZ2_decompress.Bytes a.ob a.oo a.room.toNat b k
+  tables_apart : 0 < a.room.toNat → a.ob ≠ 10 ∧ a.ob ≠ 11
+  verbosity : a.verbosity = 0 ∨ a.verbosity = 1
+
 theorem decoder_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
     (hg : base.glob = globalAddr Globals.all ext)
     (n : Nat)
@@ -816,6 +833,85 @@ theorem compress_post_source {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
     subst j
     simpa using byte
 
+/-- The compressed output supplies the decoder's source pointer, size, and
+bytes when the decoder points into that output buffer. -/
+theorem compress_post_decoder_source {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (args : CompressorInputs m a)
+    (d : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (hinput : d.input = r.produced)
+    (hptr : d.source = a.buf.out.ptr)
+    (hblock : d.ib = a.buf.out.block)
+    (hoff : d.io = a.buf.out.offset)
+    (nonempty : 0 < r.produced.size) :
+    Usable v d.source ∧ d.source ≠ .null ∧ d.input.size < 2 ^ 32 ∧
+    (0 < d.input.size → d.source = .mem d.ib d.io ∧
+      ∃ x, v[d.ib]? = some x ∧ x.live = true ∧
+        d.io + d.input.size ≤ x.bytes.size) ∧
+    (∀ k < d.input.size,
+      Fn.BZ2_decompress.At v d.ib (d.io + k)
+        [.val (d.input.get! k).toBitVec]) := by
+  obtain ⟨x, hx, live, room, size, usable, bytes⟩ :=
+    compress_post_source post args nonempty
+  refine ⟨by simpa only [hptr] using usable,
+    by simp [hptr, Fn.BZ2_bzCompressEnd.Address.ptr],
+    by simpa only [hinput] using size, ?_, ?_⟩
+  · intro _
+    refine ⟨?_, x, ?_, live, ?_⟩
+    · simpa only [hptr, hblock, hoff] using
+        (show a.buf.out.ptr = .mem a.buf.out.block a.buf.out.offset from rfl)
+    · simpa only [hblock] using hx
+    · simpa only [hoff, hinput] using room
+  · intro k hk
+    have kr : k < r.produced.size := by simpa only [hinput] using hk
+    have ht := bytes k kr
+    rw [Fn.BZ2_compressBlock.get_block r.produced k kr] at ht
+    simpa only [hblock, hoff, hinput] using ht
+
+theorem decoder_inputs_of_compress {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (args : CompressorInputs m a)
+    (d : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (hinput : d.input = r.produced)
+    (hptr : d.source = a.buf.out.ptr)
+    (hblock : d.ib = a.buf.out.block)
+    (hoff : d.io = a.buf.out.offset)
+    (nonempty : 0 < r.produced.size)
+    (target : DecoderTargets v d) : DecoderInputs v d := by
+  obtain ⟨usable, nonnull, size, source, bytes⟩ :=
+    compress_post_decoder_source post args d hinput hptr hblock hoff nonempty
+  exact ⟨target.dest_usable, target.dest_nonnull, usable, nonnull, target.dest,
+    size, source, bytes, target.destLen, target.destLen_aligned,
+    target.destLen_value, target.source_apart, target.destLen_apart,
+    target.tables_apart, target.verbosity⟩
+
+/-- A third buffer and its length word remain ready for decompression when
+neither object is written by compression. -/
+theorem compress_post_decoder_targets {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (d : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (target : DecoderTargets m d)
+    (hdest : d.dest = .mem d.ob d.oo)
+    (hout : d.ob ≠ a.buf.out.block) (hlen : d.ob ≠ a.len.block)
+    (hwordout : d.lb ≠ a.buf.out.block) (hwordlen : d.lb ≠ a.len.block) :
+    DecoderTargets v d := by
+  refine ⟨?_, target.dest_nonnull, ?_, ?_, target.destLen_aligned, ?_,
+    target.source_apart, target.destLen_apart, target.tables_apart, target.verbosity⟩
+  · have hu := target.dest_usable
+    rw [hdest] at hu ⊢
+    exact compress_post_untouched_usable post hout hlen hu
+  · intro pos
+    obtain ⟨eq, reg⟩ := target.dest pos
+    exact ⟨eq, compress_post_untouched_reg post hout hlen reg⟩
+  · exact compress_post_untouched_reg post hwordout hwordlen target.destLen
+  · exact compress_post_untouched_at post hwordout hwordlen target.destLen_value
+
 theorem sample_inputs :
     CompressorInputs
       (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) sampleCompress ∧
@@ -1022,10 +1118,10 @@ theorem compress_roundtrip_stream (base : Env) (ext : String → Ptr)
   exact ⟨out, used, decoded, bytes,
     by simpa only [status, ↓reduceIte] using post.length, post.bytes⟩
 
-/-- Sequential linked buffer calls. The handoff condition states that the
-third buffer, length word, and compressed source form a valid decoder call in
-the memory left by compression. Its address condition concerns only the new
-objects allocated by the compressor. -/
+/-- Sequential linked buffer calls. The third buffer and length word are
+checked in the initial memory, then preserved across compression. The
+compressed output supplies the decoder's source bytes and pointer. The
+address condition concerns only newly allocated objects. -/
 theorem roundtrip_closed (base : Env) (ext : String → Ptr)
     (other : String → List Val → M Val)
     (hg : base.glob = globalAddr Globals.all ext)
@@ -1045,7 +1141,13 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
       base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60)
     (handoff : ∀ r v, Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v →
       Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
-      (d r).input = r.produced ∧ DecoderInputs v (d r) ∧
+      0 < r.produced.size ∧ (d r).input = r.produced ∧
+      (d r).source = a.buf.out.ptr ∧
+      (d r).ib = a.buf.out.block ∧ (d r).io = a.buf.out.offset ∧
+      DecoderTargets (initial ext caller) (d r) ∧
+      (d r).dest = .mem (d r).ob (d r).oo ∧
+      (d r).ob ≠ a.buf.out.block ∧ (d r).ob ≠ a.len.block ∧
+      (d r).lb ≠ a.buf.out.block ∧ (d r).lb ≠ a.len.block ∧
       (∀ b o, (initial ext caller).size ≤ b → v[b]? = some o →
         base.addr v b + o.bytes.size < 2 ^ 60)) :
     ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
@@ -1064,7 +1166,12 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
   obtain ⟨r, v, _, run, post, valid⟩ :=
     compress_closed base ext other hg hb hstack hlibc n hnc caller a hs args hroom
   refine ⟨r, v, run, fun ok => ?_⟩
-  obtain ⟨source, inputs, newRoom⟩ := handoff r v post ok
+  obtain ⟨nonempty, source, ptr, block, off, target, dest, out, len,
+    wordout, wordlen, newRoom⟩ := handoff r v post ok
+  have targetV : DecoderTargets v (d r) :=
+    compress_post_decoder_targets post (d r) target dest out len wordout wordlen
+  have inputs : DecoderInputs v (d r) :=
+    decoder_inputs_of_compress post args (d r) source ptr block off nonempty targetV
   have room := compress_post_below_of_new (E := base) post (2 ^ 60) hroom newRoom
   have stack5408 : StackRoom (Library.link base n) v 5408 := hs.of_same post.stack
   have stack112 : StackRoom (Library.link base n) v 112 := by

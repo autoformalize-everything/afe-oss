@@ -254,4 +254,32 @@ theorem open_no_arrays (f : Option Bzip2.Oracle.Stdio.File) (v sm : Int) (u : Op
   · cases init
     rfl
 
+/-- Closing a read handle before it has allocated block arrays preserves every stdio stream,
+for every library satisfying `Stdio.Contract`. This also covers the null and writing cases. -/
+theorem BZ2_bzReadClose_no_arrays (E : Env) (L : Lib) (hc : Stdio.Contract E L)
+    (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
+    (m : Mem) (a : Args) (hs : StackRoom E m 0) (pre : Pre L m a)
+    (empty : ∀ h s, a.handle = some h → h.strm = .decompress s → allocated s.parser = 0) :
+    ∃ m', (∃ k ≤ fuelBound, ∀ fuel,
+      (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err) a.ptr).run m = .ok ((), m')) ∧
+      Post L m a (Bzip2.Oracle.Stdio.readClose a.handle a.alloc) m' ∧ Untouched L m m' := by
+  obtain ⟨m', run, post⟩ := BZ2_bzReadClose_partial E L hc dend dfree free m a hs pre
+  refine ⟨m', run, post, ?_⟩
+  cases e : a.handle with
+  | none =>
+    exact (post.frame (fun h _ eh _ => by rw [e] at eh; cases eh)).2.1
+  | some h =>
+    cases sh : h.strm with
+    | compress w =>
+      exact (post.frame (fun h' s eh es => by
+        rw [e] at eh
+        obtain rfl := Option.some.inj eh
+        rw [sh] at es
+        cases es)).2.1
+    | decompress s =>
+      obtain ⟨_, _, blocks, closed⟩ := post.read h s e sh
+      obtain ⟨Y, at_, _⟩ := closed.memory
+      exact closed.untouched_header at_ (empty h s e sh)
+
 end Bzip2.Bridge.Fn.BZ2_bzReadClose

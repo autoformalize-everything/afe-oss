@@ -498,8 +498,9 @@ output with the decoded format stream. `roundtrip_closed` composes the two linke
 if compression and then decompression return `BZ_OK`, the third buffer holds the original
 input. Its third buffer and length word are checked in the initial memory and must occupy
 objects separate from compression's output and length word. The compressed source bytes
-follow from the compressor postcondition. A bound on newly allocated objects is still
-assumed after compression; deriving it from the initial caller layout remains open.
+follow from the compressor postcondition, and format validity ensures that the stream is
+nonempty. The address bound on newly allocated objects is still assumed after compression;
+deriving it from the initial caller layout remains open.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
 `compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,

@@ -787,6 +787,27 @@ theorem compress_post_below_of_new {E : Env} {m v : Mem}
   · exact compress_post_old_below post B hroom old hv
   · exact hnew b o new hv
 
+/-- A valid compressed stream has a header, so its output is nonempty. -/
+theorem valid_compression_nonempty {level : Nat} {input output : List UInt8}
+    (h : Bzip2.Spec.Format.ValidCompression level input output) : output ≠ [] := by
+  intro empty
+  obtain ⟨_, _, read⟩ := h
+  rw [empty] at read
+  have nil_read : Bzip2.Spec.Format.readStream .upstream [] = .error .eof := by
+    decide +kernel
+  simp [Bzip2.Spec.Format.bits, nil_read] at read
+
+theorem valid_compression_size_pos {level : Nat} {input : List UInt8}
+    {output : ByteArray}
+    (h : Bzip2.Spec.Format.ValidCompression level input output.data.toList) :
+    0 < output.size := by
+  have ne := valid_compression_nonempty h
+  by_contra hz
+  have empty : output.data.toList = [] := by
+    apply List.length_eq_zero_iff.mp
+    simpa only [Array.length_toList, ByteArray.size] using (show output.size = 0 by omega)
+  exact ne empty
+
 /-- The compressor only changes its caller's output and length objects, so the
 three earlier global table objects retain their initial bytes and metadata. -/
 theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
@@ -1141,7 +1162,7 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
       base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60)
     (handoff : ∀ r v, Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v →
       Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
-      0 < r.produced.size ∧ (d r).input = r.produced ∧
+      (d r).input = r.produced ∧
       (d r).source = a.buf.out.ptr ∧
       (d r).ib = a.buf.out.block ∧ (d r).io = a.buf.out.offset ∧
       DecoderTargets (initial ext caller) (d r) ∧
@@ -1166,8 +1187,9 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
   obtain ⟨r, v, _, run, post, valid⟩ :=
     compress_closed base ext other hg hb hstack hlibc n hnc caller a hs args hroom
   refine ⟨r, v, run, fun ok => ?_⟩
-  obtain ⟨nonempty, source, ptr, block, off, target, dest, out, len,
+  obtain ⟨source, ptr, block, off, target, dest, out, len,
     wordout, wordlen, newRoom⟩ := handoff r v post ok
+  have nonempty : 0 < r.produced.size := valid_compression_size_pos (valid ok).2
   have targetV : DecoderTargets v (d r) :=
     compress_post_decoder_targets post (d r) target dest out len wordout wordlen
   have inputs : DecoderInputs v (d r) :=

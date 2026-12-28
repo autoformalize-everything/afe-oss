@@ -11,6 +11,8 @@ import Bzip2.Bridge.Stdio.Model
 * `Closed.untouched_whole`, `Closed.untouched_header`: `Closed.streams` without its condition, for a
   C library whose footprint is made of whole objects, as `Model.lib`'s is (`model_whole`), and for a
   handle that has no block array yet, as after `BZ2_bzReadOpen` (`open_no_arrays`).
+* `BZ2_bzReadClose_whole`: the complete lifted run and Oracle `Post` preserve every stream for
+  any such whole-object C library, including after failed reads and allocated block arrays.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadClose
@@ -148,6 +150,34 @@ variable {a : Args} {h : Handle} {s : OState} {live : Nat} {blocks : List Nat}
 /-- **Every stream holds what it held**, for such a footprint. -/
 theorem Closed.untouched_whole (c : Closed L m a h s live blocks m') (w : Whole L) :
     Untouched L m m' := c.streams fun b _ k => w m b k
+
+/-- With a whole-object stdio footprint, every successful close preserves the state of every
+stream, including after a read that allocated block arrays. The result also retains the exact
+`Post` relation to the Oracle and the bound on the lifted run. -/
+theorem BZ2_bzReadClose_whole (E : Env) (L : Lib) (hc : Stdio.Contract E L)
+    (whole : Whole L)
+    (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
+    (m : Mem) (a : Args) (hs : StackRoom E m 0) (pre : Pre L m a) :
+    ∃ m', (∃ k ≤ fuelBound, ∀ fuel,
+      (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err) a.ptr).run m = .ok ((), m')) ∧
+      Post L m a (Bzip2.Oracle.Stdio.readClose a.handle a.alloc) m' ∧ Untouched L m m' := by
+  obtain ⟨m', run, post⟩ := BZ2_bzReadClose_partial E L hc dend dfree free m a hs pre
+  refine ⟨m', run, post, ?_⟩
+  cases e : a.handle with
+  | none =>
+    exact (post.frame (fun h _ eh _ => by rw [e] at eh; cases eh)).2.1
+  | some h =>
+    cases sh : h.strm with
+    | compress w =>
+      exact (post.frame (fun h' s eh es => by
+        rw [e] at eh
+        obtain rfl := Option.some.inj eh
+        rw [sh] at es
+        cases es)).2.1
+    | decompress s =>
+      obtain ⟨_, _, blocks, closed⟩ := post.read h s e sh
+      exact closed.untouched_whole whole
 
 /-- **And for a handle without block arrays**: its two objects are apart from the C library's
 bytes as a whole (`CloseAt.apart`). -/

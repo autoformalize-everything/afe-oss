@@ -5,6 +5,7 @@ terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_safe",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_frees",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_whole",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_stack",
 ]
@@ -21,6 +22,7 @@ preconditions = [
   "A handle opened for reading is one of which CloseIn holds (fn/BZ2_bzReadOpen/Handle.lean), with the handle's bytes among those of a.mine: writing is 0 and initialisedOk 1, its stream is open, and the bzFile, the DState and the block arrays that there are are live heap objects, apart from each other and from the C library's bytes. Nothing is asked of what the last call returned: it holds after every call of BZ2_bzRead (pre_after_read, After.lean) and after BZ2_bzReadOpen (pre_after_open).",
   "A handle opened for writing is a bzFile of 5104 bytes in a live, writable object, with writing 1, on an open stream, none of its bytes the C library's (WriteAt, Contract.lean). Nothing is asked of its compressor.",
   "For entry_spec, fuel is at least 9 (fuelBound). BZ2_bzReadClose_partial and BZ2_bzReadClose_safe give a number of blocks that is enough for any more fuel.",
+  "The supplementary BZ2_bzReadClose_whole theorem assumes Whole L: if the C library owns any byte of an object, it owns byte zero. This holds for Stdio.Model.lib (model_whole, After.lean); it is not needed by BZ2_bzReadClose_safe or entry_spec.",
 ]
 uses = ["BZ2_bzDecompressEnd", "default_bzfree"]
 blocked = "L2 needs unconditional preservation of the Oracle's file and other streams for every read state admitted by Pre. Closed.streams currently requires that ownership of any byte of a freed object implies ownership of byte zero. CloseAt.apart in fn/BZ2_bzReadOpen/Handle.lean excludes ownership only of Mine bytes, which need not include offsets past a block array's end. After a read allocates arrays, pre_after_read cannot establish this additional condition from BZ2_bzRead.Post. Strengthening those caller contracts is outside this function task's allowed edits."
@@ -32,6 +34,8 @@ What is proved, for every return of bzlib.c:1146-1160 (Post, Contract.lean):
 - The streams. For a null handle and one opened for writing, every stream holds the file it held. For a read handle this conclusion has a condition (Closed.streams): if the C library owns a byte of an object that is freed, it owns its first byte. CloseAt.apart says that no byte of a block array is the C library's, but not that no byte number past the array's end is, and Stdio.Contract allows such a footprint. The condition holds for a footprint made of whole objects (Closed.untouched_whole), as that of the model of C's stdio (model_whole), and for a handle that has no block array yet (Closed.untouched_header), as after BZ2_bzReadOpen (open_no_arrays). For other footprints, after a read that has allocated the arrays, a caller cannot discharge it from BZ2_bzRead's Post. The level is therefore L1; BZ2_bzReadClose_partial and entry_spec expose the conditional facts without claiming full L2 refinement.
 
 After.lean: pre_after_read gives Pre from what any call of BZ2_bzRead leaves (its Pre and Post), whatever its arguments and its code, for the same bzerror or another int that the caller had. pre_after_open gives it from BZ2_bzReadOpen's Post; it assumes Placed, that the bzFile is at an address C allows, which that Post does not say (see the followups of BZ2_bzRead).
+
+BZ2_bzReadClose_whole proves that the lifted close terminates with the Oracle Post and leaves every stream intact for any whole-object C-library footprint. It covers read handles after reads with block arrays, including failed reads, as well as null and writing handles. Stdio.Model.lib satisfies the additional premise by model_whole. The general Contract does not imply that premise, so this does not raise the recorded level.
 
 The proof uses the Spec of BZ2_bzDecompressEnd for the call at bzlib.c:1158, with the ownership predicate Held of fn/BZ2_bzBuffToBuffDecompress/Teardown.lean. teardown (Closing.lean) is the theorem of that name there, from the contract of free alone instead of Heap.
 

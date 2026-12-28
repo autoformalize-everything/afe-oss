@@ -1,8 +1,58 @@
 function = "BZ2_bzReadClose"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1146-1160: 16 blocks, bridge/fn/BZ2_bzReadClose/Lifted.lean."
+level = "L3"
+stack = 0
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_frees",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_after_read",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_after_open",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.readClose"
+preconditions = [
+  "The C library behind E meets the contract for stdio (Stdio.Contract E L, Bzip2/Bridge/Stdio.lean), for any L. The function calls none of stdio: Spec, and so entry_spec, asks only for the contract's clause frame (Callees L, Contract.lean), that what the C library's state says does not depend on bytes outside its footprint. The contract can be met: Stdio.Meets.contract. BZ2_bzReadClose_stack assumes neither.",
+  "The library callees meet their own Specs: Fn.BZ2_bzDecompressEnd.Spec E (E.call \"BZ2_bzDecompressEnd\") (bzlib.c:1158) and Fn.default_bzfree.Spec E (E.call \"default_bzfree\") (the callback that BZ2_bzDecompressInit installs and BZ2_bzDecompressEnd calls, bzlib.c:506). BZ2_bzReadClose_stack does not assume it.",
+  "free (Frees E, Contract.lean): in any memory, free of the base of a live heap object returns, ends its lifetime and changes nothing else. It is the clause of Heap (fn/BZ2_bzBuffToBuffDecompress/Heap.lean) for free. Nothing is assumed of malloc. BZ2_bzReadClose_stack does not assume it.",
+  "StackRoom E m 0. BZ2_bzReadClose_stack alone also assumes Env.CallsFit with zero-byte bounds for BZ2_bzDecompressEnd and free; it covers all arguments and any fuel.",
+  "The items from here on are the fields of Pre L m a (Contract.lean), for a reading a of the arguments and the caller's memory m.",
+  "The C library is between two calls (L.Ready m).",
+  "bzerror is null, or points to an int: 4 bytes of a live, writable object, at an offset that is a multiple of 4, none of them the C library's or the handle's. They need not be defined.",
+  "b is null or points to the start of a bzFile, at an address that malloc can give: not 0, and the object ends below 2^64 (Placed, fn/BZ2_bzRead/Contract.lean). The IR compares b's address with 0 (bzlib.c:1151).",
+  "A handle opened for reading is one of which CloseIn holds (fn/BZ2_bzReadOpen/Handle.lean), with the handle's bytes among those of a.mine: writing is 0 and initialisedOk 1, its stream is open, and the bzFile, the DState and the block arrays that there are are live heap objects, apart from each other and from the C library's bytes. Nothing is asked of what the last call returned: it holds after every call of BZ2_bzRead (pre_after_read, After.lean) and after BZ2_bzReadOpen (pre_after_open).",
+  "The C library owns nothing of a read handle's objects (Pre.apart): for the bzFile, the DState and each block array b that there is, and every k, not L.Own m b k. Stdio.Contract allows a footprint with a k past the end of an object, and free ends the whole object, so this is asked of objects and not only of the handle's bytes. Callers can meet it: pre_after_read and pre_after_open give it (see notes).",
+  "A handle opened for writing is a bzFile of 5104 bytes in a live, writable object, with writing 1, on an open stream, none of its bytes the C library's (WriteAt, Contract.lean). Nothing is asked of its compressor.",
+  "For entry_spec, fuel is at least 9 (fuelBound). BZ2_bzReadClose_refines and BZ2_bzReadClose_safe give a number of blocks that is enough for any more fuel.",
+  "BZ2_bzReadClose_after_read assumes, in place of Pre: BZ2_bzRead's Pre and Post for a call of it made in m that left m', both for the C library whole L (Whole.lean: L, with its footprint rounded up to whole objects); of the bzerror of the close, null or an int, what Pre asks, for whole L and in m; and StackRoom E m' 0.",
+  "BZ2_bzReadClose_after_open assumes, in place of Pre: BZ2_bzReadOpen's Pre and Post for a call of it made in m that left m' and gave a handle, both for whole L; that the bzFile is at an address malloc can give (Placed), which that Post does not say (see the followups of BZ2_bzRead); and StackRoom E m' 0. The close is given the same bzerror.",
+]
+uses = ["BZ2_bzDecompressEnd", "default_bzfree"]
+blocked = "L4 needs a theorem in proofs/ that relates the Oracle's readClose alone to a Bzip2.Spec constant, and there is none: no theorem in proofs/Bzip2/Proofs mentions readClose, and those of proofs/Bzip2/Proofs/Stdio.lean that have a Bzip2.Spec constant are about streams, handles and whole sequences of reads or writes. The task does not expect L4."
+notes = '''
+What is proved, for every return of bzlib.c:1146-1160 (Post, Contract.lean):
+- *bzerror, if bzerror is not null, is the Oracle's code: BZ_OK for a null handle and for a read handle, BZ_SEQUENCE_ERROR for a handle opened for writing. No object is new, and the live stack objects are the same.
+- A read handle is gone (Closed). There is a list of objects, each once, that were live heap objects and have ended: the bzFile, the DState and the block arrays that there were, 2 to 4 of them, which are all the objects of the handle in every layout that CloseAt can read it with. Closed.memory and BZ2_bzReadClose_frees export the precise gone memory, including every field of each freed object and the state-pointer clear. Every other object keeps its size, kind, liveness, address and bytes, but for *bzerror. The Oracle answers no handle and the file of the handle, and its count of live allocations goes down by the length of that list. This is so whatever the calls of BZ2_bzRead returned.
+- A null handle and one opened for writing: nothing is freed, and only *bzerror and lastErr change. The second is still the handle it was, with BZ_SEQUENCE_ERROR in lastErr.
+- The streams (Post.streams). On every return, every stream holds the file it held, the handle's own included, and the C library is ready, with the footprint it had. There is no condition on this.
+
+Pre.apart, and why callers can meet it. BZ2_bzReadOpen and BZ2_bzRead say that none of the handle's bytes is the C library's (CloseAt.apart), not that no (b, k) past the end of a block array is. Their Specs hold for every C library that meets the contract, and contract_whole (Whole.lean) proves that whole L meets Stdio.Contract E if L does: it has the same streams and calls, and owns every (b, k) of an object of which L owns one. So a caller uses those Specs for whole L. Each object of a handle has a byte of the handle's (base_mine), so what they say then is that L owns nothing of it, and Pre.of_whole gives Pre for L itself. What this asks of the caller is that its own bzerror and buffers are in objects of which the C library owns no byte, as AGENTS.md states it for a function's own objects; it excludes a caller that gave setvbuf a part of the same object.
+
+After.lean: pre_after_read gives Pre from what any call of BZ2_bzRead leaves (its Pre and Post), whatever its arguments and its code, for the same bzerror or another int that the caller had. pre_after_open gives it from BZ2_bzReadOpen's Pre and Post. Both take these for whole L. pre_after_open also assumes Placed, that the bzFile is at an address C allows, which that Post does not say (see the followups of BZ2_bzRead).
+
+BZ2_bzReadClose_after_read and BZ2_bzReadClose_after_open are the refinement for a close made then, a failed read included.
+
+The proof uses the Spec of BZ2_bzDecompressEnd for the call at bzlib.c:1158, with the ownership predicate Held of fn/BZ2_bzBuffToBuffDecompress/Teardown.lean. teardown (Closing.lean) is the theorem of that name there, from the contract of free alone instead of Heap.
+
+Example.lean: closes proves Spec with no assumption, in the environment of the model's C library with the lifted BZ2_bzDecompressEnd and default_bzfree. pre_stdin shows that Pre holds after BZ2_bzReadOpen of stdin. The runs are the lifted code of this function and every callee, after the lifted BZ2_bzReadOpen and calls of the lifted BZ2_bzRead: no read, BZ_STREAM_END, BZ_OK, BZ_SEQUENCE_ERROR, BZ_UNEXPECTED_EOF, BZ_DATA_ERROR_MAGIC, BZ_DATA_ERROR, BZ_IO_ERROR, BZ_PARAM_ERROR and BZ_MEM_ERROR. After each only the caller's objects are live, and all but the BZ_MEM_ERROR run are compared with the Oracle's readOpen, read and readClose. There are also runs of a handle opened for writing (built by hand, not by BZ2_bzWriteOpen), a null handle and a null bzerror. They have a stack of 0 bytes.
+
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1146-1160: 16 blocks.
+
+Callers in the library: BZ2_bzclose (bzlib.c:1530). In the program: bzip2.c:478, 520, 593 and 607. All pass the address of an int.
+'''
+followups = [
+  "Simplification: CloseAt.apart (fn/BZ2_bzReadOpen/Handle.lean) could say that the C library owns nothing of the handle's objects, for every k, where it now says it of the bytes Mine. Callers of BZ2_bzReadClose would then not need whole L. It needs repairs in CloseAt.carry and in fn/BZ2_bzRead.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzReadClose.lean, a linked_spec that discharges the Specs of BZ2_bzDecompressEnd and default_bzfree in Library.link, once these have their own. freeSpec_leaf and callback (Example.lean) are the step for the callback.",
+  "Shared library: whole and contract_whole (Whole.lean) are about Stdio.Contract only and belong next to it. Frees, freeSpec and teardown (Contract.lean, Closing.lean) could replace the versions from Heap in fn/BZ2_bzBuffToBuffDecompress/Teardown.lean, which use only its clause for free. Goes (Blocks.lean) is the same for every function and belongs in bridge/Bzip2/Bridge/Proofs/.",
+]

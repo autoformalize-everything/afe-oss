@@ -15,6 +15,17 @@ namespace Bzip2.Bridge.Fn.BZ2_bzread
 
 open Bzip2.Bridge
 
+/-- The integer codes tested by the C wrapper are exactly the two Oracle
+codes on which `bzread` returns the count (`bzlib.c:1486-1490`). -/
+theorem code_count (c : Bzip2.Oracle.Stdio.Code) :
+    (BZ2_bzReadOpen.codeBits c == 0 || BZ2_bzReadOpen.codeBits c == 4) =
+      ((some c == some Bzip2.Oracle.Stdio.Code.ok) ||
+        (some c == some Bzip2.Oracle.Stdio.Code.streamEnd)) := by
+  cases c with
+  | stream s => cases s <;> decide
+  | ioError => decide
+  | unexpectedEof => decide
+
 /-- Once `BZ2_bzRead` meets its postcondition, the wrapper returns the count
 on codes 0 and 4, and -1 on every other code. -/
 theorem entry_called_post (E : Env) (L : Bzip2.Bridge.Stdio.Lib)

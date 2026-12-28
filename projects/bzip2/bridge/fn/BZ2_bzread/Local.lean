@@ -15,6 +15,36 @@ namespace Bzip2.Bridge.Fn.BZ2_bzread
 open Bzip2.Bridge
 open Bzip2.Bridge.Fn.BZ2_decompress (Reg)
 
+/-- Allocating `bzerr` leaves every pointer usable by the caller usable for
+`BZ2_bzRead`, including a null buffer on the parameter-error path. -/
+theorem pushed_usable (E : Env) (m : Mem) (p : Ptr) (hp : Usable m p) :
+    Usable (m.push (slot E m)) p := by
+  cases p with
+  | mem b o =>
+    obtain ⟨x, hx, hl⟩ := hp
+    have hb : b < m.size := (Array.getElem?_eq_some_iff.mp hx).1
+    exact ⟨x, by rw [Array.getElem?_push, ite_eq_right (by omega), hx], hl⟩
+  | null | fn => trivial
+  | noprov | invalid => exact hp
+
+/-- An existing writable output region stays available to the callee after
+the wrapper allocates its private error word. -/
+theorem pushed_reg (E : Env) (m : Mem) (b o n : Nat) (hr : Reg m b o n) :
+    Reg (m.push (slot E m)) b o n := by
+  obtain ⟨x, hx, hl, hw, hn⟩ := hr
+  have hb : b < m.size := (Array.getElem?_eq_some_iff.mp hx).1
+  exact ⟨x, by rw [Array.getElem?_push, ite_eq_right (by omega), hx], hl, hw, hn⟩
+
+/-- The fresh local slot leaves the malloc placement of an existing handle
+unchanged, as required by the callee's `Given.placed` clause. -/
+theorem pushed_placed (E : Env) (m : Mem) (b : Nat)
+    (hp : BZ2_bzRead.Placed b m) :
+    BZ2_bzRead.Placed b (m.push (slot E m)) := by
+  obtain ⟨x, ad, hx, ha, hzero, hbound⟩ := hp
+  have hb : b < m.size := (Array.getElem?_eq_some_iff.mp hx).1
+  refine ⟨x, ad, ?_, ha, hzero, hbound⟩
+  rw [Array.getElem?_push, ite_eq_right (by omega), hx]
+
 /-- Pushing the wrapper's slot preserves stdio readiness and gives the callee
 its private, writable error word. -/
 theorem pushed_slot (E : Env) (L : Bzip2.Bridge.Stdio.Lib) (m : Mem)

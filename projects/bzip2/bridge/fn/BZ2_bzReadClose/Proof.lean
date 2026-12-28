@@ -4,8 +4,8 @@ import fn.BZ2_bzRead.Memory
 /-!
 # `BZ2_bzReadClose`: the whole function
 
-`refines`: from `Pre`, the lifted function returns within `fuelBound` of its own blocks, with the
-partial relation `Post` to the Oracle's answer. `null_` and `refuse` are `Post` for a null handle
+`refines`: from `Pre`, the lifted function returns within `fuelBound` of its own blocks, with
+`Post` of the Oracle's answer. `null_` and `refuse` are `Post` for a null handle
 and for one opened for writing; `run_read` and `closed` are the run and `Closed` for a read handle.
 -/
 
@@ -72,8 +72,8 @@ theorem null_ (hc : Callees L) (pre : Pre L m a) (h : a.handle = none) :
       stack := Fr.growing.same
       read := fun _ _ c => by rw [h] at c; cases c
       write := fun _ _ c => by rw [h] at c; cases c
-      frame := fun _ => ⟨Fr.mono fun _ _ => Or.inl,
-        untouched hc pre.ready (agree_of_frame Fr fun _ _ w => (err_apart pre w).1), rfl⟩ }
+      streams := untouched hc pre.ready (agree_of_frame Fr fun _ _ w => (err_apart pre w).1)
+      frame := fun _ => ⟨Fr.mono fun _ _ => Or.inl, rfl⟩ }
 
 /-- **A handle opened for writing**: `BZ_SEQUENCE_ERROR`. -/
 theorem refuse (hc : Callees L) (pre : Pre L m a) {h : Handle} {w : Bzip2.Oracle.Stdio.Writer}
@@ -119,7 +119,8 @@ theorem refuse (hc : Callees L) (pre : Pre L m a) {h : Handle} {w : Bzip2.Oracle
             mine := W.mine
             apart := fun k c => W.apart k (U.own ▸ c)
             file := U.holds _ _ _ W.file }, last, rfl⟩
-      frame := fun _ => ⟨Fr.mono fun _ _ => Or.imp_right fun w => ⟨by rw [e]; nofun, w⟩, U, rfl⟩ }
+      streams := U
+      frame := fun _ => ⟨Fr.mono fun _ _ => Or.imp_right fun w => ⟨by rw [e]; nofun, w⟩, rfl⟩ }
 
 /-! ## A read handle -/
 
@@ -231,12 +232,35 @@ theorem object_unique {h : Handle} {s : OState} {Y Y' : Layout}
   · rw [ite_eq_left q, ite_eq_left q] at e3
     exact Or.inr (Or.inr (Or.inr ⟨q, (Ptr.mem.inj e3).1⟩))
 
+/-- Each object of a read handle has its first byte among the handle's. -/
+theorem base_mine {hb : Nat} {f : Ptr} {Y : Layout} {p : BZ2_decompress.PState}
+    {F : Bzip2.Oracle.Stdio.File} {e : Code} (c : CloseAt L hb f Y p F e m) {b : Nat}
+    (o : Object Y p b) : Mine hb Y p b 0 := by
+  have arrays := c.arrays
+  have big : p.hasTt = true ∨ p.hasLl16 = true ∨ p.hasLl4 = true →
+      100000 ≤ BZ2_decompress.cap p := fun e => by
+    have := c.distinct.shape.level e
+    unfold BZ2_decompress.cap
+    omega
+  rcases o with rfl | rfl | ⟨q | q, rfl⟩ | ⟨q, rfl⟩
+  · exact Or.inl c.place.sb
+  · exact Or.inr (Or.inl rfl)
+  · have := big (Or.inl q)
+    exact Or.inr (Or.inr (Or.inl ⟨q, rfl, by have := (arrays.tt q).1.1; omega, by omega⟩))
+  · have := big (Or.inr (Or.inl q))
+    exact Or.inr (Or.inr (Or.inr (Or.inl
+      ⟨q, rfl, by have := (arrays.ll16 q).1.1; omega, by omega⟩)))
+  · have := big (Or.inr (Or.inr q))
+    exact Or.inr (Or.inr (Or.inr (Or.inr
+      ⟨q, rfl, by have := (arrays.ll4 q).1.1; omega, by omega⟩)))
+
 /-- **What the call leaves of a read handle.** -/
 theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y : Layout}
+    (e : a.handle = some h) (hs : h.strm = .decompress s)
     (c : CloseAt L a.hb a.f Y s.parser h.file h.lastErr m)
     (i : ∀ b k, Mine a.hb Y s.parser b k → a.mine b k) :
     let m' := gone a.hb Y s.parser (setBoth m a.err a.hb 0)
-    m'.size = m.size ∧ Mem.Same m m' ∧
+    m'.size = m.size ∧ Mem.Same m m' ∧ Untouched L m m' ∧
       Closed L m a h s (a.alloc.live - (2 + allocated s.parser)) (blocks a.hb Y s.parser) m' := by
   intro m'
   have pl := c.place
@@ -244,25 +268,8 @@ theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y :
   have arrays := c.arrays
   have size : m'.size = m.size := (gone_size _).trans Fr.size
   have hbIn : a.hb ∈ blocks a.hb Y s.parser := (mem_blocks pl.sb).mpr (Or.inl pl.sb.symm)
-  -- each block has its base among the handle's bytes
-  have base : ∀ b ∈ blocks a.hb Y s.parser, Mine a.hb Y s.parser b 0 := fun b hb => by
-    have o := (mem_blocks pl.sb).mp hb
-    have big : s.parser.hasTt = true ∨ s.parser.hasLl16 = true ∨ s.parser.hasLl4 = true →
-        100000 ≤ BZ2_decompress.cap s.parser := fun e => by
-      have := c.distinct.shape.level e
-      unfold BZ2_decompress.cap
-      omega
-    rcases o with rfl | rfl | ⟨q | q, rfl⟩ | ⟨q, rfl⟩
-    · exact Or.inl pl.sb
-    · exact Or.inr (Or.inl rfl)
-    · have := big (Or.inl q)
-      exact Or.inr (Or.inr (Or.inl ⟨q, rfl, by have := (arrays.tt q).1.1; omega, by omega⟩))
-    · have := big (Or.inr (Or.inl q))
-      exact Or.inr (Or.inr (Or.inr (Or.inl
-        ⟨q, rfl, by have := (arrays.ll16 q).1.1; omega, by omega⟩)))
-    · have := big (Or.inr (Or.inr q))
-      exact Or.inr (Or.inr (Or.inr (Or.inr
-        ⟨q, rfl, by have := (arrays.ll4 q).1.1; omega, by omega⟩)))
+  have base : ∀ b ∈ blocks a.hb Y s.parser, Mine a.hb Y s.parser b 0 := fun b hb =>
+    base_mine c ((mem_blocks pl.sb).mp hb)
   have was : ∀ b ∈ blocks a.hb Y s.parser, ∃ x, m[b]? = some x ∧ x.kind = .heap ∧
       x.live = true := fun b hb => by
     rcases (mem_blocks pl.sb).mp hb with rfl | rfl | ⟨q | q, rfl⟩ | ⟨q, rfl⟩
@@ -288,6 +295,7 @@ theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y :
     · exact nj q
     · exact hb hbIn
   refine ⟨size, ⟨Nat.le_of_eq size.symm, fun b => ?_⟩,
+    untouched hc pre.ready ⟨Nat.le_of_eq size.symm, fun b j x hx ho => ?_⟩,
     { nodup := blocks_nodup pl.sb arrays
       memory := ⟨Y, c, rfl⟩
       count := blocks_length _
@@ -298,9 +306,7 @@ theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y :
       was := was
       dead := dead
       live := by rw [blocks_length]
-      rest := rest
-      streams := fun whole => untouched hc pre.ready
-        ⟨Nat.le_of_eq size.symm, fun b j x hx ho => ?_⟩ }⟩
+      rest := rest }⟩
   · -- the live stack objects
     unfold Mem.stackSize
     by_cases hb : b ∈ blocks a.hb Y s.parser
@@ -319,7 +325,7 @@ theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y :
         rw [hx']
         simp only [l, k, z]
   · by_cases hb : b ∈ blocks a.hb Y s.parser
-    · exact absurd (whole b hb j ho) (c.apart _ _ (base b hb))
+    · exact absurd ho (pre.apart h s Y e hs c b ((mem_blocks pl.sb).mp hb) j)
     · obtain ⟨x', hx', l, w, k, z, ad, by_⟩ := rest b x hb hx
       exact ⟨x', hx', ⟨z, k, l, w, ad⟩, by_ j fun q => (err_apart pre q).1 ho⟩
 
@@ -335,8 +341,7 @@ theorem readClose_read {h : Handle} {s : OState} (hs : h.strm = .decompress s)
 
 /-! ## The whole function -/
 
-/-- The lifted function returns with the partial `Post` relation to the Oracle's `readClose`.
-For read handles with block arrays, preservation of streams remains conditional. -/
+/-- The lifted function returns, with `Post` of the Oracle's `readClose`. -/
 theorem refines (hc : Callees L)
     (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
@@ -372,7 +377,7 @@ theorem refines (hc : Callees L)
       obtain ⟨Y, s', hs', c, i⟩ := pre.read h s e hs
       rw [hs] at hs'
       obtain rfl := Bzip2.Oracle.Stdio.Strm.decompress.inj hs'
-      obtain ⟨size, stack, cl⟩ := closed hc pre c i
+      obtain ⟨size, stack, streams, cl⟩ := closed hc pre e hs c i
       obtain ⟨code, none_, file, live⟩ := readClose_read hs a.alloc
       have ne : ∀ k, ¬ errBytes a.err a.hb k := fun k w =>
         (err_apart pre w).2 (i _ k (Or.inl rfl))
@@ -382,6 +387,7 @@ theorem refines (hc : Callees L)
         { code := ⟨.ok, code, fun b o he => ?_⟩
           size := size
           stack := stack
+          streams := streams
           read := fun h' s' e' hs' => by
             rw [e] at e'
             obtain rfl := Option.some.inj e'

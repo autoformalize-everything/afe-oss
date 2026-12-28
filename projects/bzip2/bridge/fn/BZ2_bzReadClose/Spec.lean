@@ -3,15 +3,15 @@ import fn.BZ2_bzReadClose.Proof
 /-!
 # What a caller may assume of `BZ2_bzReadClose`
 
-`BZ2_bzReadClose (bzerror, b)` (`bzlib.c:1146-1160`) returns on a null handle, a handle opened
-for writing, and a read handle, whatever the calls of `BZ2_bzRead` on it returned. `bzerror`
-may be null. The relation to the Oracle's `Stdio.readClose` is partial for read handles with
-block arrays because stream preservation needs a stronger ownership condition.
+`BZ2_bzReadClose (bzerror, b)` (`bzlib.c:1146-1160`) refines the Oracle's `Stdio.readClose` on every
+return: for a null handle, a handle opened for writing, and a read handle whatever the calls of
+`BZ2_bzRead` on it returned. `bzerror` may be null.
 
-* `BZ2_bzReadClose_partial`: from `Pre`, in an environment that meets the contract of C's stdio
+* `BZ2_bzReadClose_refines` (L3): from `Pre`, in an environment that meets the contract of C's stdio
   and that of `free`, and in which `BZ2_bzDecompressEnd` and `default_bzfree` meet their own `Spec`,
   the lifted function returns within `fuelBound` of its own blocks, with what `Post` says of the
-  Oracle's answer. Stream preservation after a read with block arrays remains conditional.
+  Oracle's answer.
+* `BZ2_bzReadClose_frees`: the exact memory it leaves of a read handle.
 * `BZ2_bzReadClose_safe` (L1): it has no undefined behaviour and it returns.
 * `Spec`, `entry_spec`: the same for `E.call`.
 
@@ -27,8 +27,8 @@ open Bzip2.Oracle.Stdio (readClose)
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr CloseAt)
 open Bzip2.Bridge.Fn.BZ2_bzRead (setBoth)
 
-/-- The lifted run satisfies the partial relation to the Oracle's `readClose` on every return. -/
-theorem BZ2_bzReadClose_partial (E : Env) (L : Lib) (hc : Contract E L)
+/-- **`BZ2_bzReadClose` refines the Oracle's `readClose`**, on every return. -/
+theorem BZ2_bzReadClose_refines (E : Env) (L : Lib) (hc : Contract E L)
     (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E) (m : Mem) (a : Args)
     (hs : StackRoom E m 0) (pre : Pre L m a) :
@@ -43,7 +43,7 @@ theorem BZ2_bzReadClose_safe (E : Env) (L : Lib) (hc : Contract E L)
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E) (m : Mem) (a : Args)
     (hs : StackRoom E m 0) (pre : Pre L m a) :
     ∃ k, ∀ fuel, ∃ m', (lifted E (fuel + k) (errPtr a.err) a.ptr).run m = .ok ((), m') :=
-  let ⟨m', ⟨k, _, run⟩, _⟩ := BZ2_bzReadClose_partial E L hc dend dfree free m a hs pre
+  let ⟨m', ⟨k, _, run⟩, _⟩ := BZ2_bzReadClose_refines E L hc dend dfree free m a hs pre
   ⟨k, fun fuel => ⟨m', run fuel⟩⟩
 
 /-- On a read handle, the run ends with the exact `gone` memory: the decompressor allocations
@@ -57,7 +57,7 @@ theorem BZ2_bzReadClose_frees (E : Env) (L : Lib) (hc : Contract E L)
       ∀ h s, a.handle = some h → h.strm = .decompress s →
         ∃ Y, CloseAt L a.hb a.f Y s.parser h.file h.lastErr m ∧
           m' = gone a.hb Y s.parser (setBoth m a.err a.hb 0) := by
-  obtain ⟨m', run, post⟩ := BZ2_bzReadClose_partial E L hc dend dfree free m a hs pre
+  obtain ⟨m', run, post⟩ := BZ2_bzReadClose_refines E L hc dend dfree free m a hs pre
   refine ⟨m', run, fun h s eh es => ?_⟩
   obtain ⟨_, _, _, cl⟩ := post.read h s eh es
   exact cl.memory

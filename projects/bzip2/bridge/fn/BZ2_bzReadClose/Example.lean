@@ -95,6 +95,14 @@ theorem callees : Callees Model.lib := .of_contract Meets.contract
 
 /-! ## `Pre` can be met -/
 
+/-- The model's C library owns whole objects already. -/
+theorem whole_model : whole Model.lib = Model.lib := by
+  have e : (fun (_ : Mem) (b _ : Nat) => ∃ _ : Nat, Model.base ≤ b ∧ b < Model.base + 5) =
+      fun _ b _ => Model.base ≤ b ∧ b < Model.base + 5 := by
+    funext _ b _
+    exact propext ⟨fun ⟨_, h⟩ => h, fun h => ⟨0, h⟩⟩
+  exact congrArg (fun O => { Model.lib with Own := O }) e
+
 /-- **`Pre` holds after `BZ2_bzReadOpen(&bzerror, stdin, ..)`**, if it gave a handle and `malloc`
 put it where C allows. -/
 theorem pre_stdin (init : BZ2_bzDecompressInit.Spec BZ2_bzReadOpen.Example.ample
@@ -113,7 +121,9 @@ theorem pre_stdin (init : BZ2_bzDecompressInit.Spec BZ2_bzReadOpen.Example.ample
     BZ2_bzReadOpen.Example.on_stdin init H ho u verbosity small nUnused hn hs
   refine ⟨p, m', run, fun placed => ?_⟩
   obtain ⟨hb, ep, pre⟩ := pre_after_open
-    (BZ2_bzReadOpen.Example.pre_stdin H ho u verbosity small nUnused hn) post e placed
+    (L := Model.lib)
+    (whole_model.symm ▸ BZ2_bzReadOpen.Example.pre_stdin H ho u verbosity small nUnused hn)
+    (whole_model.symm ▸ post) e placed
   exact ⟨afterOpen _ _ h hb _, rfl, ep, rfl, pre⟩
 
 /-! ## The runs -/

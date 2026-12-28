@@ -9,10 +9,9 @@ a read handle, `bzerror` null or not. Of a read handle it asks for `CloseIn`
 (`fn/BZ2_bzReadOpen/Handle.lean`), which holds after every call of `BZ2_bzRead`, a failed one
 included (`pre_after_read`, `After.lean`).
 
-`Post` records what a call leaves relative to the Oracle's `Stdio.readClose` answer. For a read
-handle that is `Closed`: its `bzFile`, `DState` and block arrays have ended, and nothing else
-has changed but `*bzerror`. Stream preservation
-after a read with block arrays is conditional.
+`Post` is what a call leaves, for the Oracle's `Stdio.readClose` answer. For a read handle that is
+`Closed`: its `bzFile`, `DState` and block arrays have ended, and nothing else has changed but
+`*bzerror`. Every stream holds the file it held, the handle's own included (`Post.streams`).
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadClose
@@ -103,6 +102,13 @@ structure Pre (L : Lib) (m : Mem) (a : Args) : Prop where
   read : ∀ h s, a.handle = some h → h.strm = .decompress s → CloseIn L a.hb a.f a.mine h m
   /-- Or one opened for writing. -/
   write : ∀ h w, a.handle = some h → h.strm = .compress w → WriteAt L a h m
+  /-- None of a read handle's objects (its `bzFile`, its `DState`, its block arrays) is shared with
+  the C library, which may own `(b, k)` for a `k` past the object's end too (`Stdio.Contract`): the
+  call ends them, and the library must not notice. They are `malloc`'s, and only new objects join
+  the footprint. `Pre.of_whole` gets it from what `BZ2_bzReadOpen` and `BZ2_bzRead` leave. -/
+  apart : ∀ h s Y, a.handle = some h → h.strm = .decompress s →
+    CloseAt L a.hb a.f Y s.parser h.file h.lastErr m →
+    ∀ b, Object Y s.parser b → ∀ k, ¬ L.Own m b k
 
 /-- The C library is ready, with the bytes it had, and every stream holds what it held. -/
 structure Untouched (L : Lib) (m m' : Mem) : Prop where
@@ -136,11 +142,6 @@ structure Closed (L : Lib) (m : Mem) (a : Args) (h : Handle) (s : OState) (live 
   live : live = a.alloc.live - blocks.length
   /-- Every other object is there as it was, but for `*bzerror`. -/
   rest : Carried (· ∉ blocks) (errBytes a.err) m m'
-  /-- **The file stays open**, and every stream holds what it held. The condition is about the
-  footprint past the end of a block array: `CloseAt.apart` says that no byte of the array is the C
-  library's, and this that then none of its object's is. It holds if there is no block array yet,
-  and for a footprint made of whole objects (`After.lean`). -/
-  streams : (∀ b ∈ blocks, ∀ k, L.Own m b k → L.Own m b 0) → Untouched L m m'
 
 /-- **What a call leaves**, for the Oracle's answer `R`, in the memory `m'`. -/
 structure Post (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (m' : Mem) : Prop where
@@ -150,6 +151,9 @@ structure Post (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (m' : Mem) : Prop
   /-- No object is new, and the live stack objects are the same. -/
   size : m'.size = m.size
   stack : Mem.Same m m'
+  /-- **The file stays open**: on every return, every stream holds the file it held, and the C
+  library has the bytes it had. -/
+  streams : Untouched L m m'
   /-- **A read handle is gone**, and the file is the one it had. -/
   read : ∀ h s, a.handle = some h → h.strm = .decompress s →
     R.handle = none ∧ R.file = some h.file ∧ ∃ blocks, Closed L m a h s R.alloc.live blocks m'
@@ -161,6 +165,6 @@ structure Post (L : Lib) (m : Mem) (a : Args) (R : Reply Unit) (m' : Mem) : Prop
   /-- **A return for a null handle or one opened for writing changes `*bzerror` and `lastErr` and
   nothing else**: nothing is freed. -/
   frame : (∀ h s, a.handle = some h → h.strm ≠ .decompress s) →
-    Frame a.slots m m' ∧ Untouched L m m' ∧ R.alloc = a.alloc
+    Frame a.slots m m' ∧ R.alloc = a.alloc
 
 end Bzip2.Bridge.Fn.BZ2_bzReadClose

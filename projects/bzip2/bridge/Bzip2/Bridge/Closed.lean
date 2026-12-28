@@ -2,6 +2,7 @@ import Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress
 import Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress
 import fn.mainSimpleSort.Example
 import fn.add_pair_to_block.CrcTable
+import fn.BZ2_bzBuffToBuffDecompress.DefaultMalloc
 
 /-! Facts about the library's initial memory for closed buffer calls. -/
 
@@ -183,6 +184,113 @@ theorem initial_decoder_tables (ext : String → Ptr) (caller : Array Obj)
       (globalAddr Globals.all ext "BZ2_rNums") 512
       (fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!) :=
   decoder_tables ext _ a (initial_crc ext caller) (initial_rnums ext caller) hout
+
+/-- API arguments and caller memory, apart from the two tables supplied by
+`initial_decoder_tables`. -/
+structure DecoderInputs (m : Mem) (a : Fn.BZ2_bzBuffToBuffDecompress.Args) : Prop where
+  dest_usable : Usable m a.dest
+  dest_nonnull : a.dest ≠ .null
+  source_usable : Usable m a.source
+  source_nonnull : a.source ≠ .null
+  dest : 0 < a.room.toNat → a.dest = .mem a.ob a.oo ∧
+    Fn.BZ2_decompress.Reg m a.ob a.oo a.room.toNat
+  source_size : a.input.size < 2 ^ 32
+  source : 0 < a.input.size → a.source = .mem a.ib a.io ∧
+    ∃ x, m[a.ib]? = some x ∧ x.live = true ∧ a.io + a.input.size ≤ x.bytes.size
+  source_bytes : ∀ k < a.input.size,
+    Fn.BZ2_decompress.At m a.ib (a.io + k) [.val (a.input.get! k).toBitVec]
+  destLen : Fn.BZ2_decompress.Reg m a.lb a.lo 4
+  destLen_aligned : a.lo % 4 = 0
+  destLen_value : Fn.BZ2_decompress.At m a.lb a.lo (encode 32 a.room)
+  source_apart : ∀ b k, Fn.BZ2_decompress.Bytes a.ib a.io a.input.size b k →
+    ¬ Fn.BZ2_decompress.Bytes a.ob a.oo a.room.toNat b k
+  destLen_apart : ∀ b k, Fn.BZ2_decompress.Bytes a.lb a.lo 4 b k →
+    ¬ Fn.BZ2_decompress.Bytes a.ob a.oo a.room.toNat b k
+  tables_apart : 0 < a.room.toNat → a.ob ≠ 10 ∧ a.ob ≠ 11
+  verbosity : a.verbosity = 0 ∨ a.verbosity = 1
+
+theorem decoder_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (n : Nat)
+    (a : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (h : DecoderInputs (initial ext caller) a) :
+    Fn.BZ2_bzBuffToBuffDecompress.ApiPre (Library.link base n)
+      (initial ext caller) a := by
+  obtain ⟨crc, rnums⟩ := initial_decoder_tables ext caller a h.tables_apart
+  exact { h with
+    crc := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using crc
+    rnums := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using rnums }
+
+theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String → List Val → M Val)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (hb : base.addrBase < 2 ^ 61)
+    (hstack : base.stackPlace = Placement.reuse base.addrBase)
+    (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
+      base.call f args = Libc.extAt (Placement.fresh base.addrBase) other f args base.addrBase)
+    (print : Fn.BZ2_decompress.Fprintf base)
+    (n : Nat) (hn : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound ≤ n)
+    (caller : Array Obj) (a : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (hs : StackRoom (Library.link base n) (initial ext caller) 112)
+    (args : DecoderInputs (initial ext caller) a)
+    (hroom : ∀ b o, (initial ext caller)[b]? = some o →
+      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 61) :
+    ∃ (st : Fn.BZ2_bzBuffToBuffDecompress.Answer) (rv : BitVec 32) (m' : Mem),
+      Bzip2.Oracle.Stream.Decompress.run a.small a.input
+        [(a.input.size, a.room.toNat)] =
+          [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }] ∧
+      ((Library.link base n).call "BZ2_bzBuffToBuffDecompress" a.vals).run
+        (initial ext caller) = .ok (.int 32 (Bits.ofBitVec rv), m') ∧
+      Fn.BZ2_bzBuffToBuffDecompress.Post (initial ext caller) a st rv m' ∧
+      (rv = 0 → ∃ level out rest,
+        Bzip2.Spec.Format.readStream .upstream (Bzip2.Spec.Format.bits a.input.data.toList) =
+          .ok ((level, out), rest) ∧ out.length ≤ a.room.toNat ∧
+        Fn.BZ2_decompress.At m' a.lb a.lo
+          (encode 32 (BitVec.ofNat 32 out.length)) ∧
+        (out ≠ [] → Fn.BZ2_decompress.At m' a.ob a.oo
+          (out.map fun x => .val x.toBitVec))) := by
+  let E := Library.link base n
+  have pos : 0 < n := by
+    have := hn
+    unfold Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound at this
+    omega
+  have hcalls : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase := by
+    intro f as hf
+    have e : E.call f = base.call f := by
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt pos)
+      exact Bzip2.Bridge.Linked.call_link_succ base k f (by
+        rcases hf with rfl | rfl <;> intro E depth args <;> rfl)
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using congrFun e as |>.trans (hlibc f as hf)
+  have place : E.stackPlace = Placement.reuse E.addrBase := by
+    simpa only [E, Bzip2.Bridge.Linked.link_stackPlace,
+      Bzip2.Bridge.Linked.link_addrBase] using hstack
+  have small : E.addrBase < 2 ^ 61 := by
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using hb
+  have below : ∀ b o, (initial ext caller)[b]? = some o →
+      E.addr (initial ext caller) b + o.bytes.size < 2 ^ 61 := by
+    intro b o hm
+    simpa only [E, Env.addr, Bzip2.Bridge.Linked.link_addrBase] using hroom b o hm
+  have pre : Fn.BZ2_bzBuffToBuffDecompress.Pre E (initial ext caller) a :=
+    ⟨decoder_api base ext caller hg n a args,
+      Fn.BZ2_bzBuffToBuffDecompress.heap_default (Or.inl rfl) hcalls place small below⟩
+  obtain ⟨st, rv, m', oracle, run, post⟩ :=
+    (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.linked_spec base print n hn).2
+      (initial ext caller) a hs pre
+  refine ⟨st, rv, m', oracle, run, post, fun zero => ?_⟩
+  have fin := Fn.BZ2_bzBuffToBuffDecompress.returned_zero (post.value.symm.trans zero)
+  rw [Fn.BZ2_bzBuffToBuffDecompress.run_eq] at oracle
+  have eq : (Fn.BZ2_bzBuffToBuffDecompress.call a.small a.input a.room.toNat).1 = st := by
+    simp only [List.cons.injEq] at oracle
+    exact oracle.2.1
+  obtain ⟨level, rest, read⟩ :=
+    Fn.BZ2_bzBuffToBuffDecompress.readStream_of_streamEnd a.small a.input a.room.toNat
+      (by rw [eq]; exact fin)
+  rw [eq] at read
+  have len : st.produced.data.toList.length = st.produced.size := Array.length_toList
+  refine ⟨level, _, rest, read, by rw [len]; exact post.fits,
+    by rw [len]; exact post.length fin, fun ne => post.bytes fun z => ne ?_⟩
+  rw [← len] at z
+  exact List.eq_nil_of_length_eq_zero z
 
 
 end Bzip2.Bridge.Closed

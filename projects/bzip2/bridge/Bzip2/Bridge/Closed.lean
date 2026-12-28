@@ -657,6 +657,59 @@ structure CompressorInputs (m : Mem) (a : Fn.BZ2_bzBuffToBuffCompress.Args) : Pr
   output_caller : Globals.all.length ≤ a.buf.out.block
   length_caller : Globals.all.length ≤ a.len.block
 
+/-- Any caller object outside the output and length blocks survives compression
+with the same bytes and metadata. This includes a third buffer prepared for a
+subsequent decompression call. -/
+theorem compress_post_untouched {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    {b : Nat} (hout : b ≠ a.buf.out.block) (hlen : b ≠ a.len.block)
+    {x : Obj} (hx : m[b]? = some x) : v[b]? = some x := by
+  obtain ⟨bs, get, size, same⟩ := post.frame b x hx
+  have eq : bs = x.bytes := by
+    apply Array.ext_getElem?
+    intro i
+    by_cases hi : i < bs.size
+    · have hi' : i < x.bytes.size := by omega
+      have e := same i hi (fun h => hout h.1) (fun h => hlen h.2.1)
+      simpa only [Array.getElem?_eq_getElem hi, Array.getElem?_eq_getElem hi',
+        Option.some.injEq, getElem!_pos bs i hi, getElem!_pos x.bytes i hi'] using e
+    · have hi' : ¬ i < x.bytes.size := by omega
+      rw [Array.getElem?_eq_none (by omega : bs.size ≤ i),
+        Array.getElem?_eq_none (by omega : x.bytes.size ≤ i)]
+  simpa only [eq] using get
+
+/-- Readable bytes in an untouched caller object remain available to the decoder. -/
+theorem compress_post_untouched_at {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    {b off : Nat} {bs : List Byte}
+    (hout : b ≠ a.buf.out.block) (hlen : b ≠ a.len.block)
+    (hat : Fn.BZ2_decompress.At m b off bs) : Fn.BZ2_decompress.At v b off bs := by
+  obtain ⟨x, hx, size, bytes⟩ := hat
+  exact ⟨x, compress_post_untouched post hout hlen hx, size, bytes⟩
+
+/-- The space in an untouched third buffer survives the first call. -/
+theorem compress_post_untouched_reg {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    {b off count : Nat}
+    (hout : b ≠ a.buf.out.block) (hlen : b ≠ a.len.block)
+    (hreg : Fn.BZ2_decompress.Reg m b off count) :
+    Fn.BZ2_decompress.Reg v b off count := by
+  obtain ⟨x, hx, live, writable, size⟩ := hreg
+  exact ⟨x, compress_post_untouched post hout hlen hx, live, writable, size⟩
+
+/-- A pointer into an untouched caller object remains usable after compression. -/
+theorem compress_post_untouched_usable {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    {b off : Nat} (hout : b ≠ a.buf.out.block) (hlen : b ≠ a.len.block)
+    (hu : Usable m (.mem b off)) : Usable v (.mem b off) := by
+  obtain ⟨x, hx, live⟩ := hu
+  exact ⟨x, compress_post_untouched post hout hlen hx, live⟩
+
 /-- The compressor only changes its caller's output and length objects, so the
 three earlier global table objects retain their initial bytes and metadata. -/
 theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
@@ -664,25 +717,13 @@ theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.A
     (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
     (args : CompressorInputs m a) {b : Nat} (hb : b < Globals.all.length)
     {x : Obj} (hx : m[b]? = some x) : v[b]? = some x := by
-  obtain ⟨bs, get, size, same⟩ := post.frame b x hx
   have neout : b ≠ a.buf.out.block := by
     have h := args.output_caller
     omega
   have nelen : b ≠ a.len.block := by
     have h := args.length_caller
     omega
-  have eq : bs = x.bytes := by
-    apply Array.ext_getElem?
-    intro i
-    by_cases hi : i < bs.size
-    · have hi' : i < x.bytes.size := by omega
-      have e := same i hi (fun h => neout h.1) (fun h => nelen h.2.1)
-      simpa only [Array.getElem?_eq_getElem hi, Array.getElem?_eq_getElem hi',
-        Option.some.injEq, getElem!_pos bs i hi, getElem!_pos x.bytes i hi'] using e
-    · have hi' : ¬ i < x.bytes.size := by omega
-      rw [Array.getElem?_eq_none (by omega : bs.size ≤ i),
-        Array.getElem?_eq_none (by omega : x.bytes.size ≤ i)]
-  simpa only [eq] using get
+  exact compress_post_untouched post neout nelen hx
 
 /-- A compressor's reported output remains in the caller's live buffer, and
 each reported byte is available as a decoder source byte. -/

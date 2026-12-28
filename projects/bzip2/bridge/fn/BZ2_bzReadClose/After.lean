@@ -222,6 +222,24 @@ theorem BZ2_bzReadClose_apart (E : Env) (L : Lib) (hc : Stdio.Contract E L)
       exact closed.untouched_apart fun b hb k =>
         apart h s Y e sh at_ b ((closed.all Y at_ b).mp hb) k
 
+/-- The call interface exports full Oracle close behavior when every object owned by the read
+handle is separate from the stdio footprint. This includes handles whose read allocated block
+arrays, regardless of the read's return code. -/
+theorem entry_apart (E : Env) (L : Lib) (hc : Stdio.Contract E L)
+    (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
+    (fuel : Nat) (hfuel : fuelBound ≤ fuel) (m : Mem) (a : Args)
+    (hs : StackRoom E m 0) (pre : Pre L m a) (apart : HandleApart L m a) :
+    ∃ m', (entry E fuel a.vals).run m = .ok (.void, m') ∧
+      Post L m a (Bzip2.Oracle.Stdio.readClose a.handle a.alloc) m' ∧
+      Untouched L m m' := by
+  obtain ⟨m', ⟨k, hk, run⟩, post, untouched⟩ :=
+    BZ2_bzReadClose_apart E L hc apart dend dfree free hs pre
+  have e := run (fuel - k)
+  rw [Nat.sub_add_cancel (Nat.le_trans hk hfuel)] at e
+  refine ⟨m', ?_, post, untouched⟩
+  simp only [entry, Args.vals, Val.asPtr, pure_bind, run_bind, e, run_pure]
+
 /-- **And for a handle without block arrays**: its two objects are apart from the C library's
 bytes as a whole (`CloseAt.apart`). -/
 theorem Closed.untouched_header (c : Closed L m a h s live blocks m') {Y : Layout}

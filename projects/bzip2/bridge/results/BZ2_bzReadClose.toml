@@ -8,6 +8,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_whole",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_apart",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_no_arrays",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_apart",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_after_read_whole",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_stack",
@@ -27,6 +28,7 @@ preconditions = [
   "For entry_spec, fuel is at least 9 (fuelBound). BZ2_bzReadClose_partial and BZ2_bzReadClose_safe give a number of blocks that is enough for any more fuel.",
   "The supplementary BZ2_bzReadClose_whole theorem assumes Whole L: if the C library owns any byte of an object, it owns byte zero. This holds for Stdio.Model.lib (model_whole, After.lean); it is not needed by BZ2_bzReadClose_safe or entry_spec.",
   "The supplementary BZ2_bzReadClose_apart theorem assumes HandleApart L m a: for every CloseAt layout of a read handle, the C library owns no byte, at any offset, of any of that handle's objects. It is not required by BZ2_bzReadClose_safe or entry_spec.",
+  "The supplementary entry_apart theorem also assumes HandleApart L m a and fuel at least 9. It exports the full Oracle Post and stream preservation at the entry call interface, including handles with block arrays after a read.",
   "The supplementary BZ2_bzReadClose_no_arrays theorem assumes that any read handle in the call has allocated no block arrays. It proves Oracle Post and preservation of every stdio stream for all stdio contracts, including null and writing handles.",
   "The supplementary BZ2_bzReadClose_after_read_whole theorem assumes Whole L, BZ2_bzRead's Pre and Post for a completed read, this function's callees, free and StackRoom E m' 0 in the post-read memory. It proves a bounded lifted close run, the close's Oracle Post and preservation of every stream, including after failed reads.",
 ]
@@ -42,6 +44,8 @@ What is proved, for every return of bzlib.c:1146-1160 (Post, Contract.lean):
 After.lean: pre_after_read gives Pre from what any call of BZ2_bzRead leaves (its Pre and Post), whatever its arguments and its code, for the same bzerror or another int that the caller had. pre_after_open gives it from BZ2_bzReadOpen's Post; it assumes Placed, that the bzFile is at an address C allows, which that Post does not say (see the followups of BZ2_bzRead).
 
 BZ2_bzReadClose_whole proves that the lifted close terminates with the Oracle Post and leaves every stream intact for any whole-object C-library footprint. It covers read handles after reads with block arrays, including failed reads, as well as null and writing handles. Stdio.Model.lib satisfies the additional premise by model_whole. BZ2_bzReadClose_apart proves the same result under a condition local to the actual objects of a read handle, with no condition for null or writing handles. The general Contract does not imply either premise, so these do not raise the recorded level.
+
+entry_apart carries the object-separated result to the entry call interface at fuelBound or more. It is available to callers that can establish separation for every object of the handle, including allocated block arrays. The read and open contracts currently export separation only for Mine bytes.
 
 BZ2_bzReadClose_no_arrays proves the complete Oracle Post and stream preservation for a handle before any block array allocation, under every Stdio.Contract. The Oracle's readOpen result has no arrays (open_no_arrays, After.lean). The proof also covers null and writing handles.
 

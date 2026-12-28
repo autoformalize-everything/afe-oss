@@ -8,7 +8,8 @@ open Lean Elab Command in
   let theorems := [
     `Bzip2.Bridge.Closed.decoder_tables,
     `Bzip2.Bridge.Closed.incs_table,
-    `Bzip2.Bridge.Closed.compressor_crc
+    `Bzip2.Bridge.Closed.compressor_crc,
+    `Bzip2.Bridge.Closed.initial_decoder_tables
   ]
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
   for thm in theorems do

@@ -142,5 +142,47 @@ theorem compressor_crc (ext : String → Ptr) (m : Mem)
   have lt : 10 < m.size := (Array.getElem?_eq_some_iff.mp hm).1
   exact Fn.add_pair_to_block.table_of_obj ext m (m.size + 1) hm (by omega)
 
+/-- The caller's objects follow the library's generated initial globals. -/
+def initial (ext : String → Ptr) (caller : Array Obj) : Mem :=
+  globalMem Globals.all ext ++ caller
+
+theorem initial_incs (ext : String → Ptr) (caller : Array Obj) :
+    (initial ext caller)[9]? =
+      some (Globals.blocksort_incs.obj (globalAddr Globals.all ext)) := by
+  have h : 9 < (globalMem Globals.all ext).size := by
+    simpa only [globalMem, List.size_toArray, List.length_map] using
+      (show 9 < Globals.all.length by decide)
+  rw [initial, Array.getElem?_append_left h]
+  exact incs_object ext
+
+theorem initial_crc (ext : String → Ptr) (caller : Array Obj) :
+    (initial ext caller)[10]? =
+      some (Globals.BZ2_crc32Table.obj (globalAddr Globals.all ext)) := by
+  have h : 10 < (globalMem Globals.all ext).size := by
+    simpa only [globalMem, List.size_toArray, List.length_map] using
+      (show 10 < Globals.all.length by decide)
+  rw [initial, Array.getElem?_append_left h]
+  exact crc_object ext
+
+theorem initial_rnums (ext : String → Ptr) (caller : Array Obj) :
+    (initial ext caller)[11]? =
+      some (Globals.BZ2_rNums.obj (globalAddr Globals.all ext)) := by
+  have h : 11 < (globalMem Globals.all ext).size := by
+    simpa only [globalMem, List.size_toArray, List.length_map] using
+      (show 11 < Globals.all.length by decide)
+  rw [initial, Array.getElem?_append_left h]
+  exact rnums_object ext
+
+theorem initial_decoder_tables (ext : String → Ptr) (caller : Array Obj)
+    (a : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (hout : 0 < a.room.toNat → a.ob ≠ 10 ∧ a.ob ≠ 11) :
+    Fn.BZ2_bzBuffToBuffDecompress.Table (initial ext caller) a
+      (globalAddr Globals.all ext "BZ2_crc32Table") 256
+      (fun i => (Bzip2.Oracle.Crc.table[i]!).toBitVec) ∧
+    Fn.BZ2_bzBuffToBuffDecompress.Table (initial ext caller) a
+      (globalAddr Globals.all ext "BZ2_rNums") 512
+      (fun i => BitVec.ofNat 32 Bzip2.Oracle.Decompress.Block.Rand.rNums[i]!) :=
+  decoder_tables ext _ a (initial_crc ext caller) (initial_rnums ext caller) hout
+
 
 end Bzip2.Bridge.Closed

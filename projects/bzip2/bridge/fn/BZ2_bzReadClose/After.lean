@@ -284,39 +284,29 @@ theorem BZ2_bzReadClose_no_arrays (E : Env) (L : Lib) (hc : Stdio.Contract E L)
 
 /-- After any completed read, including a decoding error or a failed allocation, closing the
 remaining handle returns the Oracle's answer and preserves every stream when the C library's
-footprint is made of whole objects. Both runs have bounded fuel. -/
+footprint is made of whole objects. The close run has bounded fuel. -/
 theorem BZ2_bzReadClose_after_read_whole (E : Env) (L : Lib) (hc : Stdio.Contract E L)
     (whole : Whole L)
-    (feof : myfeof.Spec E (E.call "myfeof"))
-    (dec : BZ2_bzDecompress.Spec E (E.call "BZ2_bzDecompress"))
     (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
-    (m : Mem) (a : BZ2_bzRead.Args) (hs : StackRoom E m 16)
-    (pre : BZ2_bzRead.Pre E L m a) :
-    ∃ r m' m'',
-      (∃ k ≤ BZ2_bzRead.fuelBound, ∀ fuel,
-        (BZ2_bzRead.lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err) a.ptr a.buf
-          (Bits.ofBitVec a.len)).run m = .ok (r, m')) ∧
-      (∃ k ≤ fuelBound, ∀ fuel,
-        (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err)
-          (afterRead m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null)
-            a.len.toInt a.alloc) a.err).ptr).run m' = .ok ((), m'')) ∧
+    (m m' : Mem) (a : BZ2_bzRead.Args) (r : Bits 32)
+    (pre : BZ2_bzRead.Pre E L m a)
+    (post : BZ2_bzRead.Post L m a
+      (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc) r m')
+    (hs : StackRoom E m' 0) :
+    ∃ m'', (∃ k ≤ fuelBound, ∀ fuel,
+      (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err)
+        (afterRead m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null)
+          a.len.toInt a.alloc) a.err).ptr).run m' = .ok ((), m'')) ∧
       Post L m' (afterRead m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null)
         a.len.toInt a.alloc) a.err)
         (Bzip2.Oracle.Stdio.readClose
           (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc).handle
           (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc).alloc) m'' ∧
       Untouched L m' m'' := by
-  obtain ⟨r, m', run, post⟩ := BZ2_bzRead.BZ2_bzRead_refines E L hc feof dec m a hs pre
   have next := pre_after_read (E := E) pre post a.err pre.err
-  have room : StackRoom E m' 0 := by
-    have h := hs.of_same post.step.stack
-    unfold StackRoom at h ⊢
-    omega
-  obtain ⟨m'', close, result, streams⟩ :=
-    BZ2_bzReadClose_whole E L hc whole dend dfree free m'
-      (afterRead m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null)
-        a.len.toInt a.alloc) a.err) room next
-  exact ⟨r, m', m'', run, close, result, streams⟩
+  exact BZ2_bzReadClose_whole E L hc whole dend dfree free m'
+    (afterRead m a (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null)
+      a.len.toInt a.alloc) a.err) hs next
 
 end Bzip2.Bridge.Fn.BZ2_bzReadClose

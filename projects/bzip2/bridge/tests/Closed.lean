@@ -1,0 +1,22 @@
+import Lean
+import Bzip2.Bridge.Closed
+
+/-! Audit the closed library facts proved so far. -/
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  let theorems := [
+    `Bzip2.Bridge.Closed.decoder_tables,
+    `Bzip2.Bridge.Closed.incs_table,
+    `Bzip2.Bridge.Closed.compressor_crc
+  ]
+  let allowed := [``propext, ``Classical.choice, ``Quot.sound]
+  for thm in theorems do
+    let info ← getConstInfo thm
+    unless info.isTheorem do
+      throwError "{thm} must be a theorem"
+    let axioms ← liftCoreM (Lean.collectAxioms thm)
+    IO.println s!"{thm} axioms: {axioms.toList}"
+    let extra := axioms.filter (fun ax => !allowed.contains ax)
+    unless extra.isEmpty do
+      logError m!"{thm} depends on unexpected axioms: {extra.toList}"

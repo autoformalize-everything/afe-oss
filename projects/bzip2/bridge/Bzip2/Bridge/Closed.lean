@@ -3,6 +3,7 @@ import Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress
 import fn.mainSimpleSort.Example
 import fn.add_pair_to_block.CrcTable
 import fn.BZ2_bzBuffToBuffDecompress.DefaultMalloc
+import fn.BZ2_bzBuffToBuffCompress.DefaultMalloc
 
 /-! Facts about the library's initial memory for closed buffer calls. -/
 
@@ -12,6 +13,184 @@ open Bzip2.Bridge
 open private gaps from Bzip2.Oracle.Compress.MainSort
 
 set_option maxRecDepth 100000
+
+/-- Reuse the next address when it fits; choose the base address on memories
+outside the library's bounded reachable states. -/
+def guardedReuse (base : Nat) : Placement := fun m n =>
+  let a := Placement.reuse base m n
+  if a + n < 2 ^ 64 then a else base
+
+theorem guarded_fits {base : Nat} (hb : base + 256 < 2 ^ 64) (m : Mem) :
+    guardedReuse base m 256 + 256 < 2 ^ 64 := by
+  simp only [guardedReuse]
+  split <;> omega
+
+private def reuseEnv (E : Env) : Env :=
+  { E with stackPlace := Placement.reuse E.addrBase }
+
+/-- The guarded choice agrees with reuse in every allocator memory reachable
+from a small initial memory. -/
+private theorem guarded_later {E : Env} {other : String → List Val → M Val}
+    (B : Nat) (hB : B ≤ 2 ^ 61)
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < B) {m0 t : Mem}
+    (hroom : ∀ b o, m0[b]? = some o → E.addr m0 b + o.bytes.size < B)
+    (later : Fn.BZ2_bzBuffToBuffDecompress.Later E m0 t) :
+    Fn.BZ2_bzBuffToBuffDecompress.Later (reuseEnv E) m0 t := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.fresh F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m0[b]? = some o → F.addr m0 b + o.bytes.size < B := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  induction later with
+  | refl => exact .refl
+  | frame _ frame ih => exact ih.frame frame
+  | @stack m n _ few small ih =>
+    have below := (ih.objects_below_from B (Or.inl rfl) heF rfl
+      (by simpa only [F, reuseEnv] using hb) roomF).2
+    have first : Mem.first F.addrBase ≤
+        Fn.BZ2_bzBuffToBuffDecompress.boundFrom B (m.size - m0.size) := by
+      simp only [F, reuseEnv]
+      unfold Mem.first Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      omega
+    have pa := Fn.BZ2_bzBuffToBuffDecompress.place_le (n := n) (Or.inr rfl) first below
+    have fit : Placement.reuse E.addrBase m n + n < 2 ^ 64 := by
+      have few' := ih.few
+      simp only [F, reuseEnv] at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.maxBlock at pa small
+      omega
+    have eq : E.stackPlace m n = F.stackPlace m n := by
+      rw [hs]
+      simp only [F, reuseEnv, guardedReuse, fit, ↓reduceIte]
+    simpa only [eq] using ih.stack few small
+  | heap _ few small run ih =>
+    exact ih.heap few small (by simpa only [F, reuseEnv] using run)
+
+/-- The existing default allocator proof applies to the guarded placement on
+all memories in the decompressor's `Later` relation. -/
+theorem guarded_decoder_heap {E : Env} {other : String → List Val → M Val}
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < 2 ^ 60) {m : Mem}
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60) :
+    Fn.BZ2_bzBuffToBuffDecompress.Heap E m := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.fresh F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  have heapF : Fn.BZ2_bzBuffToBuffDecompress.Heap F m :=
+    Fn.BZ2_bzBuffToBuffDecompress.heap_default (Or.inl rfl) heF rfl
+      (by simpa only [F, reuseEnv] using (show E.addrBase < 2 ^ 61 by omega)) (by
+        intro b o hm
+        have h := roomF b o hm
+        omega)
+  refine ⟨?_, ?_⟩
+  · intro t n later small
+    obtain ⟨a, run⟩ := heapF.malloc t n
+      (guarded_later (2 ^ 60) (by decide) hs he hb hroom later) small
+    exact ⟨a, by simpa only [F, reuseEnv] using run⟩
+  · intro t b obj hat kind live
+    simpa only [F, reuseEnv] using heapF.free t b obj hat kind live
+
+private theorem guarded_large {E : Env} {other : String → List Val → M Val}
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < 2 ^ 60) {m t : Mem}
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60)
+    (large : Fn.BZ2_bzBuffToBuffCompress.Large E m t) :
+    Fn.BZ2_bzBuffToBuffCompress.Large (reuseEnv E) m t := by
+  let F := reuseEnv E
+  obtain ⟨u, addr, lu, size, alloc, lt⟩ := large
+  have luF := guarded_later (2 ^ 60) (by decide) hs he hb hroom lu
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.fresh F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  have below := (luF.objects_below_from (2 ^ 60) (Or.inl rfl) heF rfl
+    (by simpa only [F, reuseEnv] using hb) roomF).2
+  have first : Mem.first F.addrBase ≤
+      Fn.BZ2_bzBuffToBuffDecompress.boundFrom (2 ^ 60) (u.size - m.size) := by
+    simp only [F, reuseEnv]
+    unfold Mem.first Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+    omega
+  have pa := Fn.BZ2_bzBuffToBuffDecompress.place_le (n := 3600136)
+    (Or.inl rfl) first below
+  have addr_eq : addr = Placement.fresh E.addrBase u 3600136 :=
+    Fn.BZ2_bzBuffToBuffDecompress.malloc_address64 he (by decide) alloc
+  have bu : Fn.BZ2_bzBuffToBuffDecompress.Below F (2 ^ 61) u := by
+    intro b o ho
+    have h := below b o ho
+    have few := luF.few
+    unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      Fn.BZ2_bzBuffToBuffDecompress.maxBlock at h
+    omega
+  have bp : Fn.BZ2_bzBuffToBuffDecompress.Below F (2 ^ 61)
+      (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) := by
+    refine bu.push rfl (le_refl _) ?_
+    simp only [Fn.BZ2_bzBuffToBuffDecompress.block, Array.size_replicate]
+    have past := Mem.past_le addr 3600136
+    rw [addr_eq] at past
+    simp only [F, reuseEnv] at pa
+    rw [← addr_eq] at past
+    unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      Fn.BZ2_bzBuffToBuffDecompress.maxBlock at pa
+    omega
+  have room : ∀ b o,
+      (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr))[b]? = some o →
+      E.addr (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b + o.bytes.size <
+        2 ^ 61 := by
+    intro b o ho
+    have h := bp b o ho
+    have gt := Mem.past_gt (F.addr (u.push
+      (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b) o.bytes.size
+    simpa only [F, reuseEnv, Env.addr] using (show
+      F.addr (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b +
+        o.bytes.size < 2 ^ 61 by omega)
+  have ltF := guarded_later (2 ^ 61) (by decide) hs he (by omega) room lt
+  exact ⟨u, addr, luF, size, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+    F, reuseEnv] using alloc, ltF⟩
+
+/-- The buffer compressor's level-nine allocation contract also survives the
+guarded placement. -/
+theorem guarded_compressor_heap {E : Env} {other : String → List Val → M Val}
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < 2 ^ 60) {m : Mem}
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60) :
+    Fn.BZ2_bzBuffToBuffCompress.Heap E m := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.fresh F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  have heapF : Fn.BZ2_bzBuffToBuffCompress.Heap F m :=
+    Fn.BZ2_bzBuffToBuffCompress.heap_default (Or.inl rfl) heF rfl
+      (by simpa only [F, reuseEnv] using hb) roomF
+  refine ⟨guarded_decoder_heap hs he hb hroom, ?_, ?_⟩
+  · intro u later size
+    obtain ⟨addr, run⟩ := heapF.overshoot u
+      (guarded_later (2 ^ 60) (by decide) hs he hb hroom later) size
+    exact ⟨addr, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+      F, reuseEnv] using run⟩
+  · intro u large size
+    obtain ⟨addr, run⟩ := heapF.last u (guarded_large hs he hb hroom large) size
+    exact ⟨addr, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+      F, reuseEnv] using run⟩
 
 /-- The generated library image places the three compression and decompression
 constant tables in consecutive global objects. -/
@@ -291,6 +470,114 @@ theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String �
     by rw [len]; exact post.length fin, fun ne => post.bytes fun z => ne ?_⟩
   rw [← len] at z
   exact List.eq_nil_of_length_eq_zero z
+
+/-- Buffer arguments for compression, with the library tables supplied by
+`initial` rather than assumed of the caller. -/
+structure CompressorInputs (m : Mem) (a : Fn.BZ2_bzBuffToBuffCompress.Args) : Prop where
+  valid : Fn.BZ2_bzBuffToBuffCompress.bad a.dest a.len.ptr a.src a.level a.v a.wf = false
+  quiet : a.v.toInt < 2
+  dest : Usable m a.dest
+  src : Usable m a.src
+  length : Fn.BZ2_bzBuffToBuffCompress.Length m a.len a.cap
+  in_lt : a.input.size < 2 ^ 32
+  out_lt : a.cap < 2 ^ 32
+  inp : 0 < a.input.size → a.src = a.buf.inp.ptr ∧
+    ∃ o, m[a.buf.inp.block]? = some o ∧ o.live = true ∧
+      a.buf.inp.offset + a.input.size ≤ o.bytes.size ∧
+      ∀ i < a.input.size, o.bytes[a.buf.inp.offset + i]! = .val (a.input[i]!).toBitVec
+  out : 0 < a.cap → a.dest = a.buf.out.ptr ∧
+    ∃ o, m[a.buf.out.block]? = some o ∧ o.live = true ∧ o.writable = true ∧
+      a.buf.out.offset + a.cap ≤ o.bytes.size
+  apart : 0 < a.input.size → 0 < a.cap → a.buf.inp.block = a.buf.out.block →
+    a.buf.inp.offset + a.input.size ≤ a.buf.out.offset ∨
+      a.buf.out.offset + a.cap ≤ a.buf.inp.offset
+  len_out : 0 < a.cap → a.len.block = a.buf.out.block →
+    a.len.offset + 4 ≤ a.buf.out.offset ∨ a.buf.out.offset + a.cap ≤ a.len.offset
+  crc_at : a.crc.block = 10 ∧ a.crc.offset = 0
+  tables_apart : 0 < a.cap → a.buf.out.block ≠ 10 ∧ a.buf.out.block ≠ 9
+
+theorem compressor_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
+    (hg : base.glob = globalAddr Globals.all ext) (n : Nat)
+    (a : Fn.BZ2_bzBuffToBuffCompress.Args)
+    (h : CompressorInputs (initial ext caller) a) :
+    Fn.BZ2_bzBuffToBuffCompress.Api (Library.link base n) (initial ext caller) a := by
+  let E := Library.link base n
+  have crc := compressor_crc ext (initial ext caller) (initial_crc ext caller)
+  have incs := incs_table ext (initial ext caller) (initial_incs ext caller)
+  refine { h with crc := ?_, incs := ?_, tables := ?_ }
+  · refine ⟨Globals.BZ2_crc32Table.obj (globalAddr Globals.all ext), ?_⟩
+    simpa only [E, Bzip2.Bridge.Linked.link_glob, hg, h.crc_at.1,
+      h.crc_at.2] using crc
+  · simpa only [E, Bzip2.Bridge.Linked.link_glob, hg] using incs
+  · intro pos
+    refine ⟨?_, ?_⟩
+    · simpa only [h.crc_at.1] using (h.tables_apart pos).1
+    · intro g d eq
+      have e : (Ptr.mem 9 0) = .mem g d := by
+        simpa only [E, Bzip2.Bridge.Linked.link_glob, hg,
+          (table_addresses ext).1] using eq
+      cases e
+      exact (h.tables_apart pos).2
+
+/-- A linked buffer compression call, with the generated globals and the
+default allocator, produces a valid bzip2 stream whenever it returns `BZ_OK`. -/
+theorem compress_closed (base : Env) (ext : String → Ptr)
+    (other : String → List Val → M Val)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (hb : base.addrBase < 2 ^ 60)
+    (hstack : base.stackPlace = guardedReuse base.addrBase)
+    (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
+      base.call f args = Libc.extAt (Placement.fresh base.addrBase) other f args base.addrBase)
+    (n : Nat) (hn : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ n)
+    (caller : Array Obj) (a : Fn.BZ2_bzBuffToBuffCompress.Args)
+    (hs : StackRoom (Library.link base n) (initial ext caller) 5408)
+    (args : CompressorInputs (initial ext caller) a)
+    (hroom : ∀ b o, (initial ext caller)[b]? = some o →
+      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60) :
+    ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
+      Bzip2.Oracle.Stream.Compress.run a.level.toNat a.wf.toNat a.input
+        [(.finish, a.input.size, a.cap)] =
+          [{ status := .ok, allocs := 4 }, r, { status := .ok, allocs := 0 }] ∧
+      ((Library.link base n).call "BZ2_bzBuffToBuffCompress" a.vals).run
+        (initial ext caller) = .ok (.int 32 (Fn.BZ2_bzBuffToBuffCompress.result r.status), v) ∧
+      Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v ∧
+      (Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 → r.status = .streamEnd ∧
+        Bzip2.Spec.Format.ValidCompression a.level.toNat a.input.data.toList
+          r.produced.data.toList) := by
+  let E := Library.link base n
+  have pos : 0 < n := by
+    have := hn
+    unfold Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound at this
+    omega
+  have hcalls : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase := by
+    intro f as hf
+    have e : E.call f = base.call f := by
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt pos)
+      exact Bzip2.Bridge.Linked.call_link_succ base k f (by
+        rcases hf with rfl | rfl <;> intro env depth args <;> rfl)
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using
+      (congrFun e as).trans (hlibc f as hf)
+  have place : E.stackPlace = guardedReuse E.addrBase := by
+    simpa only [E, Bzip2.Bridge.Linked.link_stackPlace,
+      Bzip2.Bridge.Linked.link_addrBase] using hstack
+  have small : E.addrBase < 2 ^ 60 := by
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using hb
+  have below : ∀ b o, (initial ext caller)[b]? = some o →
+      E.addr (initial ext caller) b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [E, Env.addr, Bzip2.Bridge.Linked.link_addrBase] using hroom b o hm
+  have api := compressor_api base ext caller hg n a args
+  have heap := guarded_compressor_heap place hcalls small below
+  have fit : Fn.BZ2_bzBuffToBuffCompress.Fits E (initial ext caller) := by
+    intro t reached size u grown
+    rw [place]
+    exact guarded_fits (by omega : E.addrBase + 256 < 2 ^ 64) u
+  have pre : Fn.BZ2_bzBuffToBuffCompress.Pre E (initial ext caller) a :=
+    ⟨api, heap, fit⟩
+  exact (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.linked_spec base
+    (by intro m; rw [hstack]; exact guarded_fits (by omega) m) n hn).2
+      (initial ext caller) a hs pre
 
 
 end Bzip2.Bridge.Closed

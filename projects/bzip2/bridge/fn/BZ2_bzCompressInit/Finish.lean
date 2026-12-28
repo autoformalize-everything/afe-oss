@@ -22,7 +22,7 @@ variable {E : Env} {c : Callbacks} {s d : Address} {o : Outcome}
 
 theorem Outcome.Releases.usable {m : Mem} {p : Address} (h : o.Releases E c m p) :
     Usable m p.ptr :=
-  callExt_args h (.ptr p.ptr) (by simp)
+  callExt_args h.2 (.ptr p.ptr) (by simp)
 
 theorem release_usable {m : Mem} {r : Allocation}
     (h : ∀ p, r.target = some p → o.Releases E c m p) : Usable m r.ptr := by
@@ -71,7 +71,7 @@ theorem frees_end {a1 : Ptr} (h0 : StreamPre (o.ftab.linked d 40) s (full c))
     have hr : (callInd E (.fn (freeName c)) [.ptr c.context, .ptr o.arr1.ptr]).run
         (o.ftab.linked d 40) = .ok (.void, o.free (owner p) (o.ftab.linked d 40)) := by
       rw [show o.arr1.ptr = p.ptr by simp only [Allocation.ptr, hp, Option.elim]]
-      exact f.arr1 p hp
+      exact (f.arr1 p hp).2
     simp only [step, bb91, run_bind, run_gep_field hq (i := 24) (by decide),
       run_load_field hq (i := 24) (by decide) (by decide) h1,
       run_gep_field h0.region (i := 64) (by decide), run_gep_field h0.region (i := 72) (by decide),
@@ -89,7 +89,7 @@ theorem frees_end {a1 : Ptr} (h0 : StreamPre (o.ftab.linked d 40) s (full c))
     have hr : (callInd E (.fn (freeName c)) [.ptr c.context, .ptr o.arr2.ptr]).run
         (o.freed1 d) = .ok (.void, o.free (owner p) (o.freed1 d)) := by
       rw [show o.arr2.ptr = p.ptr by simp only [Allocation.ptr, hp, Option.elim]]
-      exact f.arr2 p hp
+      exact (f.arr2 p hp).2
     have h := f.stream1
     simp only [step, bb103, run_bind, run_gep_field f.region1 (i := 32) (by decide),
       run_load_field f.region1 (i := 32) (by decide) (by decide) f.slot2,
@@ -108,7 +108,7 @@ theorem frees_end {a1 : Ptr} (h0 : StreamPre (o.ftab.linked d 40) s (full c))
     have hr : (callInd E (.fn (freeName c)) [.ptr c.context, .ptr o.ftab.ptr]).run
         (o.freed2 d) = .ok (.void, o.free (owner p) (o.freed2 d)) := by
       rw [show o.ftab.ptr = p.ptr by simp only [Allocation.ptr, hp, Option.elim]]
-      exact f.ftab p hp
+      exact (f.ftab p hp).2
     have h := f.stream2
     simp only [step, bb115, run_bind, run_gep_field f.region2 (i := 40) (by decide),
       run_load_field f.region2 (i := 40) (by decide) (by decide) f.slot3,
@@ -122,7 +122,7 @@ theorem frees_end {a1 : Ptr} (h0 : StreamPre (o.ftab.linked d 40) s (full c))
     simp only [step, bb123, run_bind, run_ptrNe f.state.usable (usable_null _), hn,
       Bits.run_branch, ↓reduceIte, run_pure]
   · have hr : (callInd E (.fn (freeName c)) [.ptr c.context, .ptr d.ptr]).run
-        (o.freed3 d) = .ok (.void, o.freed d) := f.state
+        (o.freed3 d) = .ok (.void, o.freed d) := f.state.2
     have h := f.stream3
     simp only [step, bb125, run_bind,
       run_gep_field h.region (i := 64) (by decide), run_gep_field h.region (i := 72) (by decide),

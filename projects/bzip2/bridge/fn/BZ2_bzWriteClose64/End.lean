@@ -67,7 +67,7 @@ theorem Held.callback (hf : Free E) (df : default_bzfree.Spec E (E.call "default
   refine ⟨hp, fun h => Held.release h hp, fun h => ?_⟩
   change Held E d.stream st at h
   have hn : st.owned ≠ [] := by intro e; rw [e] at hp; cases hp
-  refine ⟨"default_bzfree", .null, h.free hn, h.context hn, ?_⟩
+  refine ⟨"default_bzfree", .null, Or.inl rfl, h.free hn, h.context hn, ?_⟩
   obtain ⟨o, ho, hk, hl⟩ := h.live p hp
   have e : p.ptr = .mem p.block 0 := by unfold Address.ptr; rw [h.base p hp]; rfl
   have us : Usable st.memory p.ptr := usable_mem ho hl

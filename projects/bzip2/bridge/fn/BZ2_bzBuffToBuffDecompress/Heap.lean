@@ -191,7 +191,8 @@ theorem Heap.allocates {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later E m
     ∃ x, Allocates E L a n m (allocation m n x a) ∧ IntStorage (allocation m n x a) n ∧
       (m.size < m0.size + 5 → Later E m0 (allocation m n x a).memory) := by
   obtain ⟨x, run, next⟩ := h.default later hn
-  refine ⟨x, ⟨?_, ?_, ⟨⟨by simp [allocation], fun b => ?_⟩, ?_⟩, ?_, ?_⟩, ?_, next⟩
+  refine ⟨x, ⟨Or.inl name, ?_, ?_, ⟨⟨by simp [allocation], fun b => ?_⟩, ?_⟩, ?_, ?_⟩,
+    ?_, next⟩
   · rw [ite_eq_left name]
     exact run
   · unfold Allocation.Matches
@@ -244,7 +245,7 @@ theorem init_allocation {E : Env} {m0 m : Mem} (h : Heap E m0) (later : Later E 
   obtain ⟨o', ho', l', w', _, z', _⟩ := F.obj s.block o ho
   have lt := (Array.getElem?_eq_some_iff.mp ho').1
   refine ⟨x, ?_, ?_, ?_, next (by rw [F.size]; exact room)⟩
-  · unfold Allocation.Call
+  · refine ⟨Or.inl rfl, ?_⟩
     rw [ite_eq_left (show callbacks.allocName = "default_bzalloc" from rfl)]
     exact run
   · rintro d ⟨⟩

@@ -110,7 +110,7 @@ private theorem run_arr1 {target : Option Address}
       workspacePtr]
   | some p =>
     have h := hfree p rfl
-    obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
+    obtain ⟨name, context, _, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
     have hu : Usable s.memory (Address.ptr p) :=
       callExt_args hcall (.ptr (Address.ptr p)) (by simp)
     simp only [Address.ptr] at hcall hu
@@ -141,7 +141,7 @@ private theorem run_arr2 {target : Option Address}
       workspacePtr]
   | some p =>
     have h := hfree p rfl
-    obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
+    obtain ⟨name, context, _, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
     have hu : Usable s.memory (Address.ptr p) :=
       callExt_args hcall (.ptr (Address.ptr p)) (by simp)
     simp only [Address.ptr] at hcall hu
@@ -172,7 +172,7 @@ private theorem run_ftab {target : Option Address}
       workspacePtr]
   | some p =>
     have h := hfree p rfl
-    obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
+    obtain ⟨name, context, _, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := h.callback hin
     have hu : Usable s.memory (Address.ptr p) :=
       callExt_args hcall (.ptr (Address.ptr p)) (by simp)
     simp only [Address.ptr] at hcall hu
@@ -192,7 +192,7 @@ private theorem run_finish (hp : ReadsPtr s.memory d.stream 48 d.state.ptr)
     (Step.run (step E) (fuel + 2) (.bb49 d.arg)).run s.memory =
       .ok (0, d.clearState (a.release s (some d.state)).memory) := by
   obtain ⟨obj, ho, hp⟩ := hp
-  obtain ⟨name, context, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := hfree.callback hin
+  obtain ⟨name, context, _, ⟨fo, hfo, hf⟩, ⟨co, hco, hc⟩, hcall⟩ := hfree.callback hin
   simp only [Address.ptr] at hcall
   obtain ⟨out, hout, hslot, hw⟩ := hclear
   simp only [run_step_succ, Int.reduceToNat, step, bb49, bb57, run_bind, run_pure,

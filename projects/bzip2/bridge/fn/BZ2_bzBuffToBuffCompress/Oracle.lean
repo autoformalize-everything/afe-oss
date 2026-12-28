@@ -7,7 +7,7 @@ the whole window, since the expected input counter is then zero. -/
 namespace Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress
 
 open Bzip2.Oracle.Stream (Status)
-open Bzip2.Oracle.Stream.Compress (State run step)
+open Bzip2.Oracle.Stream.Compress (State run)
 open Bzip2.Proofs.StreamInvariance.Roundtrip (init_eq)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Inv (sInv_init)
 open Bzip2.Proofs.StreamInvariance.Roundtrip.Ops (sInv_setMode)
@@ -19,7 +19,7 @@ def start (lv wf : Nat) : State :=
   { level := lv, workFactor := if wf == 0 then 30 else wf }
 
 def finish (lv wf : Nat) (input : ByteArray) (cap : Nat) : Bzip2.Oracle.Stream.Step :=
-  (step (start lv wf) .finish input cap { live := 4 }).1
+  (Bzip2.Oracle.Stream.Compress.step (start lv wf) .finish input cap { live := 4 }).1
 
 def result (st : Status) : BitVec 32 :=
   if st = .streamEnd then 0 else if st = .finishOk then BitVec.ofInt 32 (-8)

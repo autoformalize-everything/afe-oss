@@ -147,8 +147,9 @@ theorem grab_attempt (hh : Heap E ok place) {c : Callbacks} (ha : c.alloc = none
     simp only [BitVec.ofInt_natCast, BitVec.toNat_ofNat]
     omega
   refine ⟨?_, ?_, ?_⟩
-  · unfold Allocates
-    rw [ite_pos (by simp [Callbacks.allocName, ha])]
+  · have name : c.allocName = "default_bzalloc" := by simp [Callbacks.allocName, ha]
+    refine ⟨Or.inl name, ?_⟩
+    rw [ite_pos name]
     unfold Fn.default_bzalloc.Malloc
     rw [hh.malloc, hn]
     unfold grab
@@ -423,8 +424,9 @@ theorem released {o : Outcome} (hf : o.free = kill) (hh : Heap E ok place)
   have hrun := hh.free c.context p.block m x hs hx hk hl
   have hu : Usable m p.ptr := usable_mem hx hl
   rw [e] at hu
-  unfold Outcome.Releases
-  rw [e, hf, show freeName c = "default_bzfree" by simp [freeName, hc.free], run_callExt]
+  have name : freeName c = "default_bzfree" := by simp [freeName, hc.free]
+  refine ⟨Or.inl name, ?_⟩
+  rw [e, hf, name, run_callExt]
   · exact hrun
   · intro a ha
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ha

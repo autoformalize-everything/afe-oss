@@ -12,6 +12,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stream.Decompress.step"
 preconditions = [
+  "For each allocation while reading the header, bzalloc names default_bzalloc or an external function outside the libbz2 dispatcher.",
   "The refinement theorems and entry_spec: Specs E (Pass.lean). The three library callees meet their own exported Specs: Fn.BZ2_decompress.Spec E (E.call \"BZ2_decompress\") (bzlib.c:842), Fn.unRLE_obuf_to_output_FAST.Spec E (E.call \"unRLE_obuf_to_output_FAST\") and Fn.unRLE_obuf_to_output_SMALL.Spec E (E.call \"unRLE_obuf_to_output_SMALL\") (bzlib.c:820-822).",
   "StackRoom E m 16: BZ2_decompress's 16 bytes. The wrapper has no stack object of its own.",
   "CallPre.handle: Handle L g s m (BetweenState.lean). The memory holds the Oracle's state s between two calls. The 64144-byte DState and the 80-byte stream are live, writable, aligned to 8 and disjoint, and point to each other. The fields of the DState that the stage of s reads from here on hold what s says. The workspace pointers are null or the block arrays, which are apart from both, and each array present is a region of a live, writable object that meets L.owns, with ll16 and ll4 sharing no byte (Closeable.blocks; no more than the rest of Handle says when L.owns is true of everything, blocks_of_arrays). The parser's invariant (Inv) holds. The allocator's bytes (L.heap) are apart from the DState and the stream, and opaque is a usable pointer. handle_initialized (BetweenCall.lean) gives this after BZ2_bzDecompressInit, and CallPost.handle gives it again for the next call.",

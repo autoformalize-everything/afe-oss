@@ -264,6 +264,7 @@ theorem is not vacuous: the dead owner's address can equal the stream's). -/
 theorem same_address_pre :
     ClosePreDead (envQ true) layoutQ allocatorQ deadState (.mem 0 0) ∧
       TeardownSpec (envQ true) layoutQ allocatorQ deadState := by
+  have valid : Callback.Free "bzfree" := Or.inr (fun _ _ _ => rfl)
   refine ⟨⟨?_, ?_, rfl, by decide, ?_, ?_, ?_, ?_, ?_⟩, trivial, by decide, ?_, ?_, ?_, ?_,
     fun _ => trivial⟩
   -- The reads of pointer fields and the final write: each is in range in the memory it is in.
@@ -277,14 +278,14 @@ theorem same_address_pre :
   -- The calls of `bzfree`: on the workspace (object 3), then on the state (object 2).
   · intro p hp
     obtain rfl : p = ⟨3, 0⟩ := (Option.some.inj hp).symm
-    exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 4 0,
+    exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 4 0, valid,
       ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩,
       ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩, rfl⟩⟩
   · intro p hp
     cases hp
   · intro p hp
     cases hp
-  · exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 4 0,
+  · exact ⟨by decide, fun _ => trivial, fun _ => ⟨"bzfree", .mem 4 0, valid,
       ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩,
       ⟨_, rfl, ⟨⟨rfl, by decide, by decide⟩, by decide⟩⟩, rfl⟩⟩
 

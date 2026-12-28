@@ -10,6 +10,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stream.Decompress.close"
 preconditions = [
+  "At each reached free, bzfree names default_bzfree or an external function outside the libbz2 dispatcher.",
   "For BZ_PARAM_ERROR, the stream is null, its state field holds null, or the state's owner is usable and differs from the stream. Each reached field read requires an aligned, in-bounds pointer slot in a live object (bzlib.c:865-868).",
   "On success, the initial state slot points to DState and its owner points back to the stream. The tt, ll16 and ll4 slots at the reached guards hold their respective allocation addresses or null. The final state read still gives the DState address. All these reads use aligned, in-bounds pointer slots in live objects. After the final callback the stream's state slot is live, writable, aligned and in bounds (bzlib.c:870-875). Stream, state and allocation addresses can be at byte offsets in larger objects.",
   "The initial allocator state satisfies the allocator's representation predicate, and its ownership list has no duplicate addresses. At each reached free the target is currently owned.",

@@ -79,7 +79,7 @@ theorem init_alloc {E : Env} {hb k : Nat} {f : Ptr} {u : ByteArray} {m : Mem} {a
         (callbacks.installed m (strm hb)) = .ok (.ptr r.ptr, r.memory) →
       r.Call E callbacks (strm hb) m := by
     intro r e
-    unfold Allocation.Call
+    refine ⟨Or.inl rfl, ?_⟩
     rw [ite_eq_left (show callbacks.allocName = "default_bzalloc" from rfl)]
     unfold default_bzalloc.Malloc
     have b : default_bzalloc.bytes 64144 1 = BitVec.ofNat 64 64144 := by decide

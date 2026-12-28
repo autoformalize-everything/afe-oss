@@ -58,7 +58,8 @@ theorem New.space (h : New E m n r p) : Space r.memory p n := by
 
 theorem New.attempt (h : New E m n r p) {l : Ledger} (hl : owner p ∉ l.owned) :
     Attempt E nullCallbacks (BitVec.ofNat 32 n) l m r := by
-  refine ⟨h.malloc, ?_, fun q eq => by rw [Option.some.inj (eq.symm.trans h.target)]; exact hl⟩
+  refine ⟨⟨Or.inl rfl, h.malloc⟩, ?_,
+    fun q eq => by rw [Option.some.inj (eq.symm.trans h.target)]; exact hl⟩
   obtain ⟨a, e⟩ := h.mem
   rw [e]
   refine ⟨by simp, fun b => ?_⟩

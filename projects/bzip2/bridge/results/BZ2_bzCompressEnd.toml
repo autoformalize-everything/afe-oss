@@ -13,6 +13,7 @@ theorems = [
 quirks = ["cmpDeadPtr"]
 oracle = "Bzip2.Oracle.Stream.Compress.close"
 preconditions = [
+  "At each reached free, bzfree names default_bzfree or an external function outside the libbz2 dispatcher.",
   "For parameter errors the stream is null, its state field holds null, or the state points back to a different owner. Each read needs a live object with an aligned, in-bounds encoded pointer slot. Comparing the owner at bzlib.c:474 now requires Usable (C11 6.2.4p2). The old wrong-owner premises hold in fn/BZ2_bzCompressEnd/Example.lean:125-130, but the run at line 73 stops at the comparison because the owner is dead (the strict theorems; the quirk theorems below cover it). The live and null cases at lines 70-71 return BZ_PARAM_ERROR.",
   "The first state read gives the EState address, and its backpointer gives the stream address. At each guarded free, the current workspace slot contains null or its allocation address. The final state read gives the EState address. All these slots are live, aligned, in bounds and readable where accessed. The final state slot is live, aligned, in bounds and writable after the last callback.",
   "The initial memory and allocator ownership satisfy the supplied representation predicate, and the list of outstanding allocation addresses has no duplicates. Addresses include byte offsets and can share a backing object.",

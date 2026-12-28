@@ -12,6 +12,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzCompressInit.BZ2_bzCompressInit_stack",
 ]
 preconditions = [
+  "Each reached callback names a function outside the libbz2 dispatcher or the default for its slot (default_bzalloc for bzalloc, default_bzfree for bzfree).",
   "Every theorem takes StackRoom E m 0. The lifted theorems hold for any fuel above twenty blocks, and entry_spec for at least twenty.",
   "The environment meets bz_config_ok.Spec, default_bzalloc.Spec, init_RL.Spec and prepare_new_block.Spec. The parameter-error theorem needs only the first.",
   "Parameter error: the stream is null, or it is usable (null, a function, or a pointer into a live object) and blockSize100k is outside 1..9 or workFactor outside 0..250 as ints. The three int arguments are fully defined. No field of the stream is assumed.",

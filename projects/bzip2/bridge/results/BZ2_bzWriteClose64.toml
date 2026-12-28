@@ -1,8 +1,15 @@
 function = "BZ2_bzWriteClose64"
 level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
+stack = 5312
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.null_handle_null_error",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.BZ2_bzWriteClose64_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.writeClose64"
+preconditions = [
+  "null_handle_null_error: the handle and bzerror are null; the other pointers and abandon may have any values. StackRoom E m 5312 is stated for compatibility with the eventual full proof. The theorem gives an exact unchanged memory and a return after four blocks (bzlib.c:1034-1035).",
+  "BZ2_bzWriteClose64_stack: E.CallsFit budgets 5312 bytes for BZ2_bzCompress and zero for BZ2_bzCompressEnd, ferror, fwrite, fflush and free; StackRoom E m 5312. It applies to every argument list and every fuel, including runs that stop for another reason.",
+]
 uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1021-1086: 60 blocks, bridge/fn/BZ2_bzWriteClose64/Lifted.lean."
+blocked = "The other returns and the finishing loop (bzlib.c:1036-1085) need an L1 safety and termination proof; the Oracle and callee-spec refinements remain unproved. No toolchain blocker was found."
+notes = "The lifted function is from upstream/bzlib.c:1021-1086. The stack theorem covers every input and fuel. The null-handle theorem covers one return only, so no L1 or terminates claim is made. Followups: add a tight stack Example.lean and the full L1-L3 proof using the existing callee Specs and stdio contract."

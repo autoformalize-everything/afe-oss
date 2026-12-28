@@ -32,7 +32,8 @@ on an owned block. -/
 theorem freeSpec {E : Env} (free : Frees E)
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) {d : Layout} {st : AllocatorState}
     {p : Address} (hp : p ∈ st.owned) : FreeSpec E d (allocator E d.stream) st p := by
-  refine ⟨hp, fun h => Held.release h hp, fun h => ⟨"default_bzfree", .null, h.free, h.context, ?_⟩⟩
+  refine ⟨hp, fun h => Held.release h hp,
+    fun h => ⟨"default_bzfree", .null, Or.inl rfl, h.free, h.context, ?_⟩⟩
   obtain ⟨o, ho, hk, hl⟩ := Held.live h p hp
   have e : p.ptr = .mem p.block 0 := by
     unfold Address.ptr

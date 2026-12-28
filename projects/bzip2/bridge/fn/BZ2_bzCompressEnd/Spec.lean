@@ -1,4 +1,4 @@
-import Bzip2.Bridge.Semantics
+import Bzip2.Bridge.Callback
 import Bzip2.Oracle.Stream.Compress
 
 /-!
@@ -133,6 +133,7 @@ structure FreeSpec (E : Env) (d : Layout) (a : Allocator) (s : AllocatorState)
   owned : target ∈ s.owned
   preserves : a.Represents s → a.Represents (a.release s (some target))
   callback : a.Represents s → ∃ name context,
+    Callback.Free name ∧
     ReadsPtr s.memory d.stream 64 (.fn name) ∧ ReadsPtr s.memory d.stream 72 context ∧
     (callExt E name [.ptr context, .ptr target.ptr]).run s.memory =
       .ok (.void, (a.release s (some target)).memory)

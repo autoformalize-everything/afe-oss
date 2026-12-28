@@ -74,8 +74,8 @@ theorem freeSpec_leaf {d : BZ2_bzDecompressEnd.Layout} {al : BZ2_bzDecompressEnd
     (h : BZ2_bzDecompressEnd.FreeSpec env d al s t) :
     BZ2_bzDecompressEnd.FreeSpec leaf d al s t :=
   ⟨h.owned, h.preserves, fun r =>
-    let ⟨n, c, h1, h2, h3⟩ := h.callback r
-    ⟨n, c, h1, h2, callback h3⟩⟩
+    let ⟨n, c, name, h1, h2, h3⟩ := h.callback r
+    ⟨n, c, name, h1, h2, callback h3⟩⟩
 
 theorem dend : BZ2_bzDecompressEnd.Spec env (env.call "BZ2_bzDecompressEnd") :=
   have s := BZ2_bzDecompressEnd.entry_spec leaf 11 (Nat.le_refl _)

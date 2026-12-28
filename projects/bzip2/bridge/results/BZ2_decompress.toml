@@ -10,6 +10,7 @@ theorems = [
 ]
 oracle = "Bzip2.Oracle.Stream.Decompress.Parser.run"
 preconditions = [
+  "For each allocation while reading the header, bzalloc names default_bzalloc or an external function outside the libbz2 dispatcher.",
   "BZ2_decompress_refines and entry_spec: Callees E (State.lean). The library callees meet their own exported Specs: Fn.makeMaps_d.Spec E (E.call \"makeMaps_d\") (decompress.c:282), Fn.BZ2_hbCreateDecodeTables.Spec E (E.call \"BZ2_hbCreateDecodeTables\") (decompress.c:345-351), Fn.BZ2_indexIntoF.Spec E (E.call \"BZ2_indexIntoF\") (BZ_GET_SMALL, decompress.c:557, 560) and Fn.default_bzalloc.Spec E (E.call \"default_bzalloc\") (the default allocator behind BZALLOC, decompress.c:212-218). fprintf (external, decompress.c:239, 528) returns an int and leaves the memory as it was (Fprintf).",
   "StackRoom E m 16: room for pos, the one stack object (decompress.c:310).",
   "Inv s.pc s: the Oracle's state s meets the parser invariant (State.lean) at its own label s.pc. The input window lies in inp and has fewer than 2^32 bytes left, and fewer than 32 bits are live. From magic4 on, the level is 1..9 and the arrays that exist are the mode's. At each label hold the bounds that the Oracle's arms keep: the selectors, the code lengths, decoding tables that are TableOk, and the symbol loop's SymInv.",

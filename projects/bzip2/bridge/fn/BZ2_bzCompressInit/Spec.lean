@@ -85,6 +85,7 @@ def Ledger.free (l : Ledger) (t : Option Address) : Ledger :=
 /-- The effect of `BZALLOC(items)` (`bzlib_private.h:102`) in the memory `m`. For the library's
 allocator it is `malloc`'s, and the proof goes through `default_bzalloc`'s contract. -/
 def Allocates (E : Env) (c : Callbacks) (items : BitVec 32) (m : Mem) (r : Allocation) : Prop :=
+  Callback.Alloc c.allocName ∧
   if c.allocName = "default_bzalloc" then Fn.default_bzalloc.Malloc E items 1 m r.ptr r.memory
   else
     (E.call c.allocName [.ptr c.context, .int 32 (Bits.ofBitVec items),
@@ -196,6 +197,7 @@ def Outcome.freed (o : Outcome) (d : Address) : Mem := o.release (some d) (o.fre
 /-- The free callback, called with the opaque pointer and `p` in `m`, has the effect `free`.
 `callExt` requires both arguments to be usable there. -/
 def Outcome.Releases (o : Outcome) (E : Env) (c : Callbacks) (m : Mem) (p : Address) : Prop :=
+  Callback.Free (freeName c) ∧
   (callExt E (freeName c) [.ptr c.context, .ptr p.ptr]).run m = .ok (.void, o.free (owner p) m)
 
 /-- Each free that the C reaches, and what must survive it for the next one: the stream's

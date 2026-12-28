@@ -261,8 +261,7 @@ theorem alloc_run {E : Env} (hd : Fn.default_bzalloc.Spec E (E.call "default_bza
     (callInd E (.fn c.allocName) [.ptr c.context, .int 32 (Bits.ofBitVec items),
       .int 32 (Bits.ofBitVec (1 : BitVec 32))]).run m = .ok (.ptr r.ptr, r.memory) := by
   rw [run_callInd]
-  · have hcall := ha.call
-    unfold Allocates at hcall
+  · have hcall := ha.call.2
     split at hcall
     · rename_i hn
       rw [hn]

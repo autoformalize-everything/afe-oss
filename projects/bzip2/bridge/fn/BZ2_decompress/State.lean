@@ -893,6 +893,7 @@ In either outcome the allocator changes only its own bytes, `L.heap`, and the ob
 creates: old objects stay live with the same size, and stack usage stays the same. -/
 structure Allocates (E : Env) (L : Layout) (a : Bzip2.Oracle.Stream.Alloc) (n : Nat)
     (m : Mem) (r : Allocation) : Prop where
+  name : Callback.Alloc L.allocName
   call : if L.allocName = "default_bzalloc" then
       Fn.default_bzalloc.Malloc E (BitVec.ofNat 32 n) 1 m r.ptr r.memory
     else (E.call L.allocName (allocArgs L n)).run m = .ok (.ptr r.ptr, r.memory)

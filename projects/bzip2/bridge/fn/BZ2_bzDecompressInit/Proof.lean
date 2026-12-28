@@ -224,7 +224,7 @@ private theorem allocator_run (E : Env)
     (callInd E (.fn c.allocName) (allocArgs c.context)).run (c.installed m s) =
       .ok (.ptr r.ptr, r.memory) := by
   rw [run_callInd]
-  · unfold Allocation.Call at ha
+  · obtain ⟨_, ha⟩ := ha
     split at ha
     · rename_i hn
       rw [hn]

@@ -143,7 +143,7 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   cases e : a.take with
   | none =>
     rw [e] at ho
-    refine ⟨⟨m, none, a.afterFailure⟩, ⟨?_, ?_, (Frame.refl _ m).growing,
+    refine ⟨⟨m, none, a.afterFailure⟩, ⟨Or.inl hL, ?_, ?_, (Frame.refl _ m).growing,
       (fun d h => by cases h), (fun d h => by cases h)⟩, (fun d h => by cases h)⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
@@ -155,7 +155,8 @@ theorem allocates_malloc {E : Env} {L : Layout} {a : Bzip2.Oracle.Stream.Alloc} 
   | some a' =>
     rw [e] at ho
     let obj : Obj := { bytes := Array.replicate n .undef, kind := .heap, addr := some (place m n) }
-    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩, ⟨?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_, ?_⟩, ?_⟩
+    refine ⟨⟨m.push obj, some ⟨m.size, 0⟩, a'⟩,
+      ⟨Or.inl hL, ?_, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩, ?_, ?_⟩, ?_⟩
     · rw [ite_eq_left hL]
       refine run _ _ ?_
       unfold Libc.mallocAt
@@ -196,15 +197,19 @@ bytes of its own (`cb`, `co`, `bs`: a counter or a free list, for instance behin
 meets the contract as well. -/
 theorem allocates_arena {E : Env} {L : Layout} {a a' : Bzip2.Oracle.Stream.Alloc}
     {n b o cb co : Nat} {m : Mem} {bs : List Byte}
-    (hL : L.allocName ≠ "default_bzalloc")
+    (external : Callback.External L.allocName)
     (run : (E.call L.allocName (allocArgs L n)).run m = .ok (.ptr (.mem b o), putBytes m cb co bs))
     (ho : a.take = some a') (free : Reg m b o n) (align : o % 8 = 0)
     (arena : ∀ k, o ≤ k → k < o + n → L.heap b k)
     (state : ∀ k, co ≤ k → k < co + bs.length → L.heap cb k)
     (own : ∀ obj, m[b]? = some obj → L.owns b o obj.kind obj.bytes.size obj.addr) :
     Allocates E L a n m ⟨putBytes m cb co bs, some ⟨b, o⟩, a'⟩ := by
-  refine ⟨?_, ?_, ((frame_put m cb co bs).mono ?_).growing, ?_, ?_⟩
-  · rw [ite_eq_right hL]
+  refine ⟨Or.inr external, ?_, ?_, ((frame_put m cb co bs).mono ?_).growing, ?_, ?_⟩
+  · have hL : L.allocName ≠ "default_bzalloc" := by
+      intro eq
+      rw [eq] at external
+      exact Option.some_ne_none (Fn.default_bzalloc.entry E 0 []) (external E 0 [])
+    rw [ite_eq_right hL]
     exact run
   · unfold Fn.BZ2_bzDecompressInit.Allocation.Matches
     simp [ho]

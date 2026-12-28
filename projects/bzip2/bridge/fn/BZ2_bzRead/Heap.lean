@@ -53,7 +53,8 @@ theorem allocates {E : Env} {m : Mem} {L : Layout} {a : Alloc} {n : Nat} (one : 
   cases t : a.take with
   | none =>
     rw [t] at one
-    refine ⟨⟨m, none, a.afterFailure⟩, ⟨call _ one, ?_, BZ2_bzDecompress.growing_refl _ m,
+    refine ⟨⟨m, none, a.afterFailure⟩,
+      ⟨Or.inl name, call _ one, ?_, BZ2_bzDecompress.growing_refl _ m,
       (by intro d hd; cases hd), (by intro d hd; cases hd)⟩, (by intro d hd; cases hd), rfl,
       (by intro d hd; cases hd), Or.inl rfl⟩
     unfold Allocation.Matches
@@ -62,7 +63,8 @@ theorem allocates {E : Env} {m : Mem} {L : Layout} {a : Alloc} {n : Nat} (one : 
   | some a' =>
     rw [t] at one
     obtain ⟨x, e⟩ := one
-    refine ⟨⟨m.push (block n x), some ⟨m.size, 0⟩, a'⟩, ⟨call _ e, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩,
+    refine ⟨⟨m.push (block n x), some ⟨m.size, 0⟩, a'⟩,
+      ⟨Or.inl name, call _ e, ?_, ⟨⟨by simp, fun b => ?_⟩, ?_⟩,
       ?_, ?_⟩, ?_, rfl, ?_, Or.inr ⟨x, rfl, e⟩⟩
     · unfold Allocation.Matches
       rw [t]

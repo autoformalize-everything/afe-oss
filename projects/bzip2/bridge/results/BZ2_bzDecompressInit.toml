@@ -8,6 +8,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzDecompressInit.BZ2_bzDecompressInit_stack",
 ]
 preconditions = [
+  "When allocating DState, bzalloc names default_bzalloc or an external function outside the libbz2 dispatcher.",
   "StackRoom E m 0 for each run. The refinement and parameter-error theorems allow any fuel in addition to the eleven-block bound. The caller-facing entry theorem requires at least eleven blocks.",
   "The environment implements bz_config_ok.Spec and default_bzalloc.Spec. For the parameter-error theorem only the configuration check spec is needed.",
   "Refinement: the signed 32-bit verbosity is in 0 through 4, and the small argument is the fully defined 32-bit encoding of the supplied Bool.",

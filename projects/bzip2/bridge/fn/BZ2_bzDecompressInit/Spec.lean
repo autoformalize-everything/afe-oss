@@ -1,5 +1,6 @@
 import fn.BZ2_bzDecompressInit.Memory
 import fn.default_bzalloc.Spec
+import Bzip2.Bridge.Callback
 import Bzip2.Oracle.Stream.Decompress
 
 /-!
@@ -85,6 +86,7 @@ def allocArgs (context : Ptr) : List Val :=
 /-- The external effects of the chosen allocator. For the library allocator, the environment
 specifies malloc's effect and the proof uses the library allocator's proved contract. -/
 def Allocation.Call (E : Env) (c : Callbacks) (s : Address) (m : Mem) (r : Allocation) : Prop :=
+  Callback.Alloc c.allocName ∧
   if c.allocName = "default_bzalloc" then
     Fn.default_bzalloc.Malloc E 64144 1 (c.installed m s) r.ptr r.memory
   else

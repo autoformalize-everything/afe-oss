@@ -1,27 +1,34 @@
 function = "BZ2_bzread"
-level = "L0"
+level = "L3"
 stack = 32
+terminates = true
 theorems = [
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_ended",
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_ended_oracle",
-  "Bzip2.Bridge.Fn.BZ2_bzread.called_run",
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_called",
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_returns_given_call",
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_called_post",
-  "Bzip2.Bridge.Fn.BZ2_bzread.entry_called_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzread.BZ2_bzread_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzread.BZ2_bzread_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzread.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzread.BZ2_bzread_stack",
 ]
-oracle = ""
+oracle = "Bzip2.Oracle.Stdio.bzread"
 preconditions = [
-  "For entry_ended: b is the start of an existing live object with at least 5100 bytes, and the defined 32-bit lastErr at offset 5096 is BZ_STREAM_END (4); buf and len are arbitrary. StackRoom E m 32 holds. The theorem covers the early return at bzlib.c:1484 only.",
-  "For entry_ended_oracle: the same memory and stack conditions as entry_ended, and the Oracle handle's lastErr is streamEnd. The theorem identifies the early return count with Oracle.Stdio.bzread's value.",
-  "For called_run: b is the start of a live object of at least 5100 bytes, its defined lastErr is not BZ_STREAM_END, and StackRoom E m 32 holds. BZ2_bzRead returns a defined count and memory whose live 4-byte local bzerr slot contains a defined code. This conditional theorem covers the count and error returns at bzlib.c:1485-1490.",
-  "For entry_called: the same handle, stack, callee return and local error-slot conditions as called_run, with the entry arguments b, buf and len. It gives the exact linked entry result for both count and error returns at bzlib.c:1485-1490.",
-  "For entry_returns_given_call: the handle is live and at least 5100 bytes, its lastErr is defined, and StackRoom E m 32 holds. When lastErr is not BZ_STREAM_END, BZ2_bzRead returns a defined count and writes a defined code to a live four-byte local error slot. The theorem gives a terminating linked entry run on either branch.",
-  "For entry_called_post: the handle is live and at least 5100 bytes, its defined lastErr is not BZ_STREAM_END, and StackRoom E m 32 holds. The callee arguments identify the fresh local error slot and the same handle, buffer, and length; BZ2_bzRead.Pre, its call result, and its Post hold on the pushed memory. The theorem gives the exact count or error return from the callee's Oracle reply.",
-  "For entry_called_spec: the same handle, argument, stack and BZ2_bzRead.Pre conditions as entry_called_post, and BZ2_bzRead.Callees and BZ2_bzRead.Spec hold. The theorem obtains the count or error return from the callee's proved spec; the 16-byte callee stack room follows from the wrapper's 32-byte bound.",
-  "For BZ2_bzread_stack: StackRoom E m 32 and Env.CallsFit [(\"BZ2_bzRead\", 16)]. The 4-byte local bzerr reserves 16 bytes, and the callee has a proved 16-byte bound. This resource theorem covers all arguments, including invalid ones, and all fuel values.",
+  "StackRoom E m 32 covers 16 bytes for the local int bzerr and 16 for BZ2_bzRead. BZ2_bzread_stack covers arbitrary arguments, memory and fuel under just this and E.CallsFit with the single pair (BZ2_bzRead, 16).",
+  "For refinement, safety and entry_spec the library call at bzlib.c:1485 meets BZ2_bzRead.Spec E (E.call \"BZ2_bzRead\"). For entry_spec the wrapper has at least three blocks of fuel.",
+  "Refinement and safety assume Stdio.Contract E L for any stdio library L. The exported Spec uses only BZ2_bzRead.Callees E L, the contract clauses for ferror, fread, fgetc, ungetc, readiness of streams, footprint bounds and separation from globals, and preservation across changes outside the footprint.",
+  "Pre.last in Input.lean requires b to point to the start of a live object of at least 5100 bytes. Its 32-bit word at offset 5096 decodes to the Oracle handle's lastErr (bzlib.c:1484). len is any defined 32-bit integer. If lastErr is BZ_STREAM_END, buf is arbitrary and this is all the argument and memory information needed.",
+  "Otherwise Pre.given requires BZ2_bzRead.Given in the original memory with no caller error pointer. Stdio is ready, buf is null, a function pointer or a pointer to a live object, and b has a recorded positive address with the object ending below 2^64.",
+  "On this called path a read handle satisfies ReadIn from fn/BZ2_bzReadOpen/Handle.lean. Its live heap bzFile, decompressor state, block arrays and unread input represent the Oracle handle on an open read stream, with a resumable parser, no halted decoding state and the block count credit invariant. The handle bytes are within a.mine and apart from stdio. Signed verbosity is below 2.",
+  "Alternatively a write handle satisfies WriteAt. Its first 5104 bytes are live and writable, its writing byte is 1, the handle object is in a.mine and apart from stdio, and the library holds its file for writing.",
+  "Only if BZ2_bzRead enters its loop (read handle, non-null buf, positive signed len), buf points to len live writable bytes outside a.mine and the stdio footprint. BZ2_crc32Table and BZ2_rNums point at the Oracle's 256 and 512 words at four-byte aligned offsets in live objects separate from the buffer object and outside a.mine. For the counter at decompress.c:237, 32 + 8 * (5000 + max(file position, file size)) must be at most 80 * (2^31 - 1).",
+  "Only in that loop, Pre.heap requires BZ2_bzRead.Mallocs for each memory Reached at the decompressor call (bzlib.c:1202) starting with the wrapper slot in scope, and each DState still InHeader (state 10 to 13). In every Later memory with level 1 to 9 at DState offset 40, malloc follows the Oracle allocator for tt or ll16 and its state after one attempt for ll4 (decompress.c:211-220). Failure returns null without changing memory. Success appends a fresh undefined heap block of the requested size and returns its base. Later allows stores preserving object metadata and up to five new objects of at most 3600000 bytes placed by the stack allocator or successful malloc calls.",
 ]
-uses = []
-blocked = "L1 is not established: entry_called_spec still assumes the full BZ2_bzRead.Pre on the pushed memory. Local.lean now establishes its error-slot, stdio readiness, usable-buffer, output-region and placed-handle clauses; the remaining handle, globals and allocator clauses must be transported from caller-facing conditions. Then combine the called and ended branches. L2 additionally needs the complete memory and return relation to Oracle.Stdio.bzread."
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1481-1491. BZ2_bzread_stack proves the 32-byte bound; the ended branch is proved against Oracle.Stdio.bzread. Called.lean proves both other returns given a defined callee result. CallBridge.lean proves read_error_slot: BZ2_bzRead.Post supplies the live, decodable local error word. Local.lean proves pushed_slot, pushed_error_pre, pushed_usable, pushed_reg and pushed_placed for five callee precondition clauses after the wrapper allocates its local word. PostReturn.lean proves entry_called_post from that Post and entry_called_spec from BZ2_bzRead.Spec, including the callee stack bound derived from StackRoom E m 32; code_count relates the C error-code test to the Oracle's cases. Example.lean exercises the tight stack bound. Spec.lean is not yet a full caller Spec."
+uses = ["BZ2_bzRead"]
+blocked = "L4 needs a theorem from a single Oracle.Stdio.bzread call to Bzip2.Spec. The read_reads and read_ends theorems in proofs/Bzip2/Proofs/Stdio.lean concern sequences through readUntilEnd."
+notes = '''
+The lifted wrapper (bzlib.c:1481-1491) returns in at most three blocks. After stream end it returns zero and leaves only a new dead local word. Otherwise pushed_pre proves BZ2_bzRead.Pre in the extended memory. It bounds the handle by existing objects before adding bzerr, even when the caller's a.mine includes future objects.
+
+Post relates the defined return and buffer bytes to both components of the Oracle pair. BZ_OK and BZ_STREAM_END return the count. Every other code returns -1 and reports no bytes, even if decompression changed the buffer. Post.called retains the callee's Post for the Oracle handle, file, allocator and bytes with the private code restored. Returned gives the exact killStack result. Only the local word can change at frame exit. Post.step and Post.others describe the caller's frame and other streams. Post.closes and Post.next carry the read handle through frame exit for closing and, when the decoder has not halted, reading again.
+
+Example.lean runs the lifted wrapper and callees after BZ2_bzReadOpen. It checks a full buffer, stream end, a subsequent early return, zero and negative lengths, and a CRC error after buffer writes. With 32 bytes the calls return and restore stack usage. With 16 the same first read stops on the stack.
+'''
+followups = [
+  "Generalize kill_other and returned_stack from Frame.lean to an arbitrary pushed stack object in Bzip2/Bridge/Proofs/Stack.lean. The corresponding stdio frame argument in return_step could be shared in Bzip2/Bridge/Stdio.lean.",
+]

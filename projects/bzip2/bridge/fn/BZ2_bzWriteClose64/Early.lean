@@ -9,7 +9,7 @@ open Bzip2.Bridge
 open BZ2_bzCompressInit (field)
 open BZ2_bzWrite (setBoth usable_handle load_field loadPtr_field decode_encode8 ErrOk)
 open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle gep_handle_nil)
-open Bzip2.Bridge.Stdio (Lib Contract)
+open Bzip2.Bridge.Stdio (Lib)
 open BZ2_bzDecompressInit (Address Region)
 open Bzip2.Oracle.Stdio (Handle Writer Code File writeClose64)
 open Bzip2.Oracle.Stream (Alloc)
@@ -99,7 +99,7 @@ theorem abandon_test (arg : Ptr) (a : BitVec 32) (p q s t : Ptr) :
 
 /-- The first ferror reports an error. The exact memory is the one left by
 ferror followed by the two conditional stores in bzlib.c:886-890. -/
-theorem file_error (E : Env) (L : Lib) (hc : Contract E L) (m : Mem) (_hs : StackRoom E m 5312)
+theorem file_error (E : Env) (L : Lib) (hc : L.Ferror fun args => callExt E "ferror" args) (m : Mem) (_hs : StackRoom E m 5312)
     {h : Handle} {w : Writer} (hw : h.strm = .compress w)
     (r : Region m ⟨n, 0⟩ 5104) (flag : field m ⟨n, 0⟩ 5012 1 = some (encode 8 (1 : BitVec 8)))
     (hf : field m ⟨n, 0⟩ 0 8 = some (encodePtr f)) (holds : L.Holds .write f h.file m)
@@ -114,7 +114,7 @@ theorem file_error (E : Env) (L : Lib) (hc : Contract E L) (m : Mem) (_hs : Stac
       ∃ k ≤ 9, ∀ fuel,
         (lifted E (fuel + k) (errPtr err) (.mem n 0) (0 : BitVec 32) p q s t).run m =
           .ok ((), setBoth err n (BitVec.ofInt 32 Code.ioError.value) m₁) := by
-  obtain ⟨v, m₁, call, iff, holds', st, others⟩ := hc.ferror .write f h.file m holds ho
+  obtain ⟨v, m₁, call, iff, holds', st, others⟩ := hc .write f h.file m holds ho
   have ne := iff.mpr bad
   have r' : Region m₁ ⟨n, 0⟩ 5104 := by
     obtain ⟨ha, x, hx, hr⟩ := id r

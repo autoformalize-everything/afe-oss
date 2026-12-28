@@ -8,7 +8,7 @@ import fn.BZ2_bzWrite.Proof
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
-open Bzip2.Bridge.Stdio (Lib Contract)
+open Bzip2.Bridge.Stdio (Lib)
 open Bzip2.Oracle.Stdio (Handle Writer Counts Code writeClose64)
 open BZ2_bzWriteOpen (WriteRep Framed blocks objects errPtr setErr)
 open BZ2_bzWrite (ErrOk Able setBoth both_rep both_step rep_ready rep_err err_step block_object
@@ -117,7 +117,7 @@ theorem skip (arg : Ptr) (a : BitVec 32) (ha : a ≠ 0) (p q s t b : Ptr) :
 
 /-- **Abandon**, including after an I/O error or failed finish. No assumption on
 the file's error indicator, lastErr, input, verbosity or placement. -/
-theorem abandon (E : Env) (Lb : Lib) (hc : Contract E Lb) (hf : Free E)
+theorem abandon (E : Env) (Lb : Lib) (hc : Framed Lb) (hf : Free E)
     (df : default_bzfree.Spec E (E.call "default_bzfree"))
     (he : BZ2_bzCompressEnd.Spec E (E.call "BZ2_bzCompressEnd"))
     (m : Mem) (hs : StackRoom E m 5312) (r : WriteRep E Lb L f h w m)
@@ -140,8 +140,8 @@ theorem abandon (E : Env) (Lb : Lib) (hc : Contract E Lb) (hf : Free E)
   rw [ite_eq_right ha] at test
   have g' := (((g.trans test).trans (Counters.zero s.valid (errPtr e) a b)).trans
     (skip (errPtr e) a ha p q u v b))
-  have z := put (.of_contract hc) r s {}
-  have last := success (.of_contract hc) hf df he z.rep z.slots (hs.of_same z.same)
+  have z := put hc r s {}
+  have last := success hc hf df he z.rep z.slots (hs.of_same z.same)
   simp only [writeClose64, r.strm, bne_iff_ne.mpr ha, Bool.not_true, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   exact ⟨rfl, rfl, rfl, rfl, rfl, (g'.trans last).ret⟩

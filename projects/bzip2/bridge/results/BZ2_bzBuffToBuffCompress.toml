@@ -4,6 +4,7 @@ stack = 5408
 terminates = true
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.BZ2_bzBuffToBuffCompress_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.BZ2_bzBuffToBuffCompress_refines_default",
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.BZ2_bzBuffToBuffCompress_param_error",
   "Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress.BZ2_bzBuffToBuffCompress_stack",
@@ -19,6 +20,7 @@ preconditions = [
   "Heap E m includes BZ2_bzBuffToBuffDecompress.Heap. In Later memories malloc succeeds for sizes through 3600000, appending one fresh heap object of that size with undefined bytes. Later allows stores preserving object shapes and up to five new objects of at most 3600000 bytes, at stack addresses chosen by E.stackPlace or heap addresses returned by malloc. Freeing a live heap base only ends its lifetime.",
   "Heap also requires malloc to succeed in the same way for the level-nine arr2 of 3600136 bytes (bzlib.c:178) after three new objects in Later, and for ftab of 262148 bytes (bzlib.c:179) after that allocation and any further shape-preserving stores. Large describes that allocation followed by Later from the enlarged memory.",
   "Fits E m requires E.stackPlace u 256 + 256 < 2^64 for yy (compress.c:205). Start from any Later or Large memory with five new objects, including the stream and four allocations. In u the objects may have any bytes of the same sizes, with only dead objects added (Grown). fits_reuse derives this for Placement.reuse when the address base and live object ends in those starting memories are below 2^62.",
+  "BZ2_bzBuffToBuffCompress_refines_default assumes malloc and free use Libc.extAt with either the fresh or reuse heap placement, the default reuse stack placement, E.addrBase below 2^60, and every caller object end below 2^60. It assumes Callees E, StackRoom E m 5408, and Api E m a. The default placement bounds prove Heap E m and Fits E m, including the level-nine arr2 and following ftab allocation.",
   "The format conclusion assumes the wrapper returns BZ_OK. The Oracle and memory conclusions cover every return under Pre.",
   "BZ2_bzBuffToBuffCompress_param_error requires at least two blocks of fuel. It and the first clause of Spec require usable dest, destLen and source and defined signed level, verbosity and workFactor. Some pointer is null or some integer is outside 1 through 9, 0 through 4 or 0 through 250 respectively (bzlib.c:1262-1267). sourceLen may be undefined.",
   "BZ2_bzBuffToBuffCompress_stack assumes only StackRoom and Env.CallsFit for BZ2_bzCompressInit at 0, BZ2_bzCompress at 5312 and BZ2_bzCompressEnd at 0, for arbitrary arguments and fuel.",
@@ -31,7 +33,6 @@ The Oracle runs Init, one FINISH with the entire input and original capacity, an
 Post identifies every produced byte even on errors, preserves all other caller bytes outside the successful length write, and accounts for all four frees (bzlib.c:476-479) and the stack. Oracle.lean uses Roundtrip.Handle.handle_spec for consumption and Roundtrip.Step.step_spec with handle_compress.valid_of_fin for ValidCompression. On success readStream with upstream quirks recovers the original level and input with no bits left.
 '''
 followups = [
-  "Generalize the shared Later and Heap size bound to cover arr2 at level nine and extend the default allocator proof to that bound.",
   "Move the reusable memory shape lemmas in Frame.lean into the shared bridge proofs.",
   "Extend the compressor contracts to cover diagnostics at verbosity 2 through 4.",
 ]

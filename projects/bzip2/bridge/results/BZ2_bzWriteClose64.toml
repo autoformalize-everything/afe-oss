@@ -6,6 +6,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.null_handle_error",
   "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.read_handle",
   "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.file_error",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.abandon",
   "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.BZ2_bzWriteClose64_stack",
 ]
 oracle = "Bzip2.Oracle.Stdio.writeClose64"
@@ -14,8 +15,9 @@ preconditions = [
   "null_handle_error: the handle is null; bzerror points to a live writable object with four in-bounds bytes at an aligned nonnegative offset. StackRoom E m 5312; abandon and all four counter pointers are arbitrary. The theorem gives an exact zero store to bzerror and a return after five blocks (bzlib.c:1033-1034).",
   "read_handle: StackRoom E m 5312, a decompressor handle in the Oracle, a live writable 5104-byte region at the base of the handle object with writing = 0, and bzerror null or pointing to an aligned writable int. The four counters and the 32-bit abandon value are unrestricted (bzlib.c:1035-1036).",
   "file_error: StackRoom E m 5312, Contract E L, an Oracle writer and abandon = 0. The live writable 5104-byte region at the base of the handle object has writing = 1 and holds the pointer to an open output stream represented by L with the error flag set. The handle object and any aligned writable bzerror slot are outside the stdio footprint. All counters are arbitrary (bzlib.c:1040-1041).",
+  "abandon: StackRoom E m 5312, any nonzero 32-bit abandon, Contract E Lb, the exported BZ2_bzCompressEnd and default_bzfree Specs, and free ends the lifetime of any live heap block given its base and leaves everything else unchanged. WriteRep from BZ2_bzWriteOpen relates the writer, file, stream fields and compressor state, with the installed default free callback, distinct live handle and workspace allocations, and CRC table apart from stdio. Each of bzerror and the four counters is null or an aligned writable 32-bit slot outside those objects and the stdio footprint. Slots may alias. The Oracle allocator is arbitrary.",
   "BZ2_bzWriteClose64_stack: E.CallsFit budgets 5312 bytes for BZ2_bzCompress and zero for BZ2_bzCompressEnd, ferror, fwrite, fflush and free; StackRoom E m 5312. It applies to every argument list and every fuel, including runs that stop for another reason.",
 ]
 uses = []
-blocked = "The paths past the initial file check (bzlib.c:1043-1085) still need a safety and termination proof, Oracle refinement and composition with the compressor and teardown specs."
-notes = "The stack theorem covers every input and fuel. All three returns before counter initialization are proved for either form of bzerror. The read and file-error cases match the Oracle reply and give the precise stores, relative to the memory after ferror when called. No full-function termination claim."
+blocked = "Non-abandoning paths past the initial file check (bzlib.c:1043-1085) still need a safety and termination proof, Oracle refinement and composition with the compressor and teardown specs."
+notes = "The stack theorem covers every input and fuel. All three returns before counter initialization are proved for either form of bzerror. The read and file-error cases match the Oracle reply and give the precise stores, relative to the memory after ferror when called. For nonzero abandon the exact memory includes ordered counter stores, error stores and all five frees. Example.lean checks the 5312-byte bound with linked code and retries failed writes and flushes. No full-function termination claim."

@@ -4,9 +4,9 @@ import fn.BZ2_bzRead.Memory
 /-!
 # `BZ2_bzReadClose`: the whole function
 
-`refines`: from `Pre`, the lifted function returns within `fuelBound` of its own blocks, with what
-`Post` says of the Oracle's answer. `null_` and `refuse` are `Post` for a null handle and for one
-opened for writing; `run_read` and `closed` are the run and `Closed` for a read handle.
+`refines`: from `Pre`, the lifted function returns within `fuelBound` of its own blocks, with the
+partial relation `Post` to the Oracle's answer. `null_` and `refuse` are `Post` for a null handle
+and for one opened for writing; `run_read` and `closed` are the run and `Closed` for a read handle.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadClose
@@ -289,6 +289,7 @@ theorem closed (hc : Callees L) (pre : Pre L m a) {h : Handle} {s : OState} {Y :
     · exact hb hbIn
   refine ⟨size, ⟨Nat.le_of_eq size.symm, fun b => ?_⟩,
     { nodup := blocks_nodup pl.sb arrays
+      memory := ⟨Y, c, rfl⟩
       count := blocks_length _
       file := hbIn
       all := fun Y' c' b => (mem_blocks pl.sb).trans
@@ -334,7 +335,8 @@ theorem readClose_read {h : Handle} {s : OState} (hs : h.strm = .decompress s)
 
 /-! ## The whole function -/
 
-/-- **`BZ2_bzReadClose` refines the Oracle's `readClose`.** -/
+/-- The lifted function returns with the partial `Post` relation to the Oracle's `readClose`.
+For read handles with block arrays, preservation of streams remains conditional. -/
 theorem refines (hc : Callees L)
     (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
     (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)

@@ -75,10 +75,6 @@ theorem teardown {E : Env} (free : Frees E)
 
 variable {Y : BZ2_decompress.Layout} {p : PState} {m : Mem}
 
-/-- What `BZ2_bzDecompressEnd` leaves of `m`. -/
-def ended (Y : BZ2_decompress.Layout) (p : PState) (m : Mem) : Mem :=
-  (endLayout Y p).clearState (freeAll (targets (endLayout Y p)) m)
-
 /-- **The call of `BZ2_bzDecompressEnd`** (`bzlib.c:1158`), whichever block arrays there are. -/
 theorem run_end {E : Env} (free : Frees E)
     (dfree : default_bzfree.Spec E (E.call "default_bzfree"))
@@ -139,10 +135,6 @@ theorem blocks_nodup {hb : Nat} (e : Y.sb = hb) (arrays : BZ2_bzDecompress.HeapA
     simp_all [List.nodup_cons]
 
 /-! ## The memory after them -/
-
-/-- What `BZ2_bzDecompressEnd` and then `free` leave of `m`. -/
-def gone (hb : Nat) (Y : BZ2_decompress.Layout) (p : PState) (m : Mem) : Mem :=
-  freed hb (ended Y p m)
 
 theorem ended_get (b : Nat) (h : b ≠ Y.sb) : (ended Y p m)[b]? =
     if b ∈ (targets (endLayout Y p)).map (·.block)

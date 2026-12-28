@@ -1,4 +1,4 @@
-import fn.BZ2_bzRead.Contract
+import fn.BZ2_bzRead.Blocks
 import fn.BZ2_bzBuffToBuffDecompress.Closing
 
 /-!
@@ -9,9 +9,10 @@ a read handle, `bzerror` null or not. Of a read handle it asks for `CloseIn`
 (`fn/BZ2_bzReadOpen/Handle.lean`), which holds after every call of `BZ2_bzRead`, a failed one
 included (`pre_after_read`, `After.lean`).
 
-`Post` is what a call leaves, by what the Oracle's `Stdio.readClose` answers. For a read handle that
-is `Closed`: the objects of the handle, which are the `bzFile`, the `DState` and the block arrays
-that there are, have ended, and nothing else has changed but `*bzerror`.
+`Post` records what a call leaves relative to the Oracle's `Stdio.readClose` answer. For a read
+handle that is `Closed`: its `bzFile`, `DState` and block arrays have ended, and nothing else
+has changed but `*bzerror`. Stream preservation
+after a read with block arrays is conditional.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzReadClose
@@ -24,6 +25,17 @@ open Bzip2.Bridge.Fn.BZ2_decompress (At Reg Bytes Frame)
 open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState Object Carried allocated)
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen (errPtr errBytes codeBits CloseAt CloseIn)
 open Bzip2.Bridge.Fn.BZ2_bzRead (Placed)
+open Bzip2.Bridge.Fn.BZ2_bzRead (setBoth)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (endLayout)
+open Bzip2.Bridge.Fn.BZ2_bzBuffToBuffDecompress (freeAll targets freed)
+
+/-- What `BZ2_bzDecompressEnd` leaves of `m`. -/
+def ended (Y : BZ2_decompress.Layout) (p : BZ2_decompress.PState) (m : Mem) : Mem :=
+  (endLayout Y p).clearState (freeAll (targets (endLayout Y p)) m)
+
+/-- The exact memory after ending the decompressor and freeing the handle. -/
+def gone (hb : Nat) (Y : BZ2_decompress.Layout) (p : BZ2_decompress.PState) (m : Mem) : Mem :=
+  freed hb (ended Y p m)
 
 /-- What the function needs of the C library's state, whose functions it does not call: that it
 does not notice changes outside its footprint. -/
@@ -104,6 +116,10 @@ structure Untouched (L : Lib) (m m' : Mem) : Prop where
 counts after the call. -/
 structure Closed (L : Lib) (m : Mem) (a : Args) (h : Handle) (s : OState) (live : Nat)
     (blocks : List Nat) (m' : Mem) : Prop where
+  /-- The exact final memory: clear `strm->state`, end every decompressor allocation, then end
+  the `bzFile`. This also fixes every field of each freed object. -/
+  memory : ∃ Y, CloseAt L a.hb a.f Y s.parser h.file h.lastErr m ∧
+    m' = gone a.hb Y s.parser (setBoth m a.err a.hb 0)
   /-- They are the `bzFile`, the `DState` and the block arrays of `s`, each once. -/
   nodup : blocks.Nodup
   count : blocks.length = 2 + allocated s.parser

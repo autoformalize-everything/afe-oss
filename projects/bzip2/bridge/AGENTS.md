@@ -173,11 +173,9 @@ theorem for the Oracle function, the function stops at L3; say so in `blocked`.
 
 ## Linking specifications
 
-`Bzip2/Bridge/Linked/<f>.lean` proves `linked_spec` for the functions listed in the README's
-"Linking proofs". These theorems discharge the corresponding callee hypotheses of L3 proofs
-in `Library.link base n` from a stated bound on.
-
-Work in callee order for follow-up linking tasks.
+`Bzip2/Bridge/Linked/<f>.lean` proves `linked_spec` for all 64 functions. These theorems
+discharge the corresponding callee hypotheses of L3 proofs in `Library.link base n` from a
+stated bound on. The buffer functions are the final callers in this callee order.
 
 1. Check which fields the existing `Spec` reads, including its preconditions and postconditions.
    `Linked/Basic.lean` shows that linking preserves every field except `call` at every depth.

@@ -1,8 +1,46 @@
 function = "BZ2_bzwrite"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1495-1505: 1 blocks, bridge/fn/BZ2_bzwrite/Lifted.lean."
+level = "L3"
+stack = 5328
+terminates = true
+oracle = "Bzip2.Oracle.Stdio.bzwrite"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzwrite.BZ2_bzwrite_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzwrite.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzwrite.BZ2_bzwrite_stack",
+]
+preconditions = [
+  "Every theorem assumes StackRoom E m 5328. The local int bzerr (bzlib.c:1497) reserves 16 bytes while BZ2_bzWrite (bzlib.c:1499) can use 5312.",
+  "Refinement and entry_spec assume Fn.BZ2_bzWrite.Spec E (E.call \"BZ2_bzWrite\"). The wrapper needs one block of fuel. Refinement holds with any extra fuel and entry_spec takes fuel at least 1.",
+  "Refinement takes Contract E Lb for any stdio model Lb. The exported Spec used by entry_spec takes only Callees E Lb, the contract clauses for ferror, fwrite, holds_ready, frame, own_globals and own_lt.",
+  "Args gives the C handle pointer (null for no Oracle handle, otherwise the base of the bzFile), buffer pointer and any fully defined signed 32-bit length. The Oracle allocation state is arbitrary.",
+  "Pre.ready, usable and null require stdio to be ready between calls and buf to be usable for comparison, null exactly for an absent Oracle buffer.",
+  "Pre.placed requires a non-null handle's object to have a recorded positive address with its end below 2^64.",
+  "Pre.write requires WriteRep for a writing handle. Its live, writable bzFile holds the handle fields and the stream, its compressor and workspaces represent the Oracle state with its invariant and totals, bzfree is default_bzfree with a null opaque pointer, and the open file is held by stdio. The five live heap blocks and CRC table are distinct and outside the stdio footprint.",
+  "Pre.read requires only a live writable 5104-byte bzFile region at offset zero with writing clear and outside the stdio footprint for a reading handle.",
+  "Pre.loop asks for Input only for a writing handle with a buffer, positive length and no file error (bzlib.c:974-982).",
+  "Input.able requires verbosity below 2, Runs (a history for a non-idle compressor and room in a block taking input), no stored pointer fragments in ftab, and the live incs table with its 14 entries (blocksort.c:480-482) separate from the handle blocks.",
+  "Input.ptr, size, src and apart require at least len Oracle bytes and the first len defined bytes at buf in a live object outside the handle blocks. Those bytes are outside stdio's footprint.",
+  "Input.number requires the next Oracle writer's block number below 2^31 for the signed increment at bzlib.c:125.",
+  "Input.fits requires the 256-byte yy placement to end below 2^64 (compress.c:122, compress.c:205) in each Grown memory of a Reached compressor call, starting with bzerr live and including stdio allocations. Grown preserves object shapes and addresses and permits extra dead objects. fits_reuse proves this for Placement.reuse when the base and live object ends in those calls are below 2^62.",
+  "BZ2_bzwrite_stack alone assumes E.CallsFit with 5312 bytes for BZ2_bzWrite and covers every argument list, memory and fuel.",
+]
+uses = ["BZ2_bzWrite"]
+blocked = """
+L4 would need a Spec theorem for one Oracle bzwrite. The write_reads_back and write_then_read
+theorems in proofs/Bzip2/Proofs/Stdio.lean concern sequences of writes and a close.
+"""
+notes = """
+The lifted wrapper returns len for BZ_OK and -1 otherwise (bzlib.c:1500-1504). Post.write gives
+WriteRep for the Oracle's new handle and file on either return, preserving Placed and any Able
+needed for another call. Post.effect includes the callee's memory description and the end of
+the stack frame. Post.step and Post.others preserve caller bytes outside the handle and stdio,
+the live stack and other streams. No caller has to supply an error slot.
+
+Example.lean runs a negative length, a zero length and two bytes on the same opened handle.
+For stack tightness it reuses BZ2_bzWrite.Example.small, which lowers nblockMAX to 1 outside
+the functional precondition. The same block-closing input returns 2 at 5328 bytes and stops
+with Stop.stack at 5312. The stack theorem covers this memory too.
+"""
+followups = [
+  "Generalize the one-slot frame lemmas pop_other, pop_agree and pop_same in Frame.lean for the shared stack and stdio proofs.",
+]

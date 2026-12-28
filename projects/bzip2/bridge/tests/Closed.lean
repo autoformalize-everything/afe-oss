@@ -27,6 +27,7 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.compress_post_old_addr,
     `Bzip2.Bridge.Closed.compress_post_old_below,
     `Bzip2.Bridge.Closed.compress_post_below_of_new,
+    `Bzip2.Bridge.Closed.compress_done_initial_objects_below,
     `Bzip2.Bridge.Closed.valid_compression_nonempty,
     `Bzip2.Bridge.Closed.valid_compression_size_pos,
     `Bzip2.Bridge.Closed.compress_global_unchanged,

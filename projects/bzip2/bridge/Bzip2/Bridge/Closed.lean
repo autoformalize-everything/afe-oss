@@ -787,6 +787,25 @@ theorem compress_post_below_of_new {E : Env} {m v : Mem}
   · exact compress_post_old_below post B hroom old hv
   · exact hnew b o new hv
 
+/-- A compressor call preserves the address bound of each object it receives,
+including its stream and four heap allocations. This isolates the additional
+dead objects that a callee may append while the call runs. -/
+theorem compress_done_initial_objects_below {E : Env} {m t u : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    (done : Fn.BZ2_bzBuffToBuffCompress.Done E m a t u)
+    (B : Nat)
+    (below : ∀ b o, t[b]? = some o → E.addr t b + o.bytes.size < B)
+    {b : Nat} {o : Obj} (hb : b < m.size + 5) (hu : u[b]? = some o) :
+    E.addr u b + o.bytes.size < B := by
+  have ht : b < t.size := by simpa only [done.size] using hb
+  have hx : t[b]? = some t[b]! := by simp [ht]
+  obtain ⟨bs, hu', size⟩ := done.grown.old b _ hx
+  rw [hu] at hu'
+  have eq : o = { t[b]! with bytes := bs } := Option.some.inj hu'
+  subst o
+  have addr := Fn.handle_compress.addrOf_grown done.grown E.addrBase ht
+  simpa only [Env.addr, Obj.bytes, size, addr] using below b _ hx
+
 /-- A valid compressed stream has a header, so its output is nonempty. -/
 theorem valid_compression_nonempty {level : Nat} {input output : List UInt8}
     (h : Bzip2.Spec.Format.ValidCompression level input output) : output ≠ [] := by

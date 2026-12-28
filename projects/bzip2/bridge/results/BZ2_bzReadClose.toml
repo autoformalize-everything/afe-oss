@@ -10,6 +10,7 @@ theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_no_arrays",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_apart",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_after_read_whole",
+  "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_after_open",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.entry_spec",
   "Bzip2.Bridge.Fn.BZ2_bzReadClose.BZ2_bzReadClose_stack",
 ]
@@ -31,6 +32,7 @@ preconditions = [
   "The supplementary entry_apart theorem also assumes HandleApart L m a and fuel at least 9. It exports the full Oracle Post and stream preservation at the entry call interface, including handles with block arrays after a read.",
   "The supplementary BZ2_bzReadClose_no_arrays theorem assumes that any read handle in the call has allocated no block arrays. It proves Oracle Post and preservation of every stdio stream for all stdio contracts, including null and writing handles.",
   "The supplementary BZ2_bzReadClose_after_read_whole theorem assumes Whole L, BZ2_bzRead's Pre and Post for a completed read, this function's callees, free and StackRoom E m' 0 in the post-read memory. It proves a bounded lifted close run, the close's Oracle Post and preservation of every stream, including after failed reads.",
+  "The supplementary BZ2_bzReadClose_after_open theorem assumes BZ2_bzReadOpen's Pre and Post for a successful open, that its result is the Oracle's readOpen result, the malloc address placement guarantee, this function's callees, free and StackRoom E m' 0. It proves a bounded lifted close run, the close's Oracle Post and preservation of every stream under the general stdio contract.",
 ]
 uses = ["BZ2_bzDecompressEnd", "default_bzfree"]
 blocked = "L2 needs unconditional preservation of the Oracle's file and other streams for every read state admitted by Pre. Closed.streams currently requires that ownership of any byte of a freed object implies ownership of byte zero. CloseAt.apart in fn/BZ2_bzReadOpen/Handle.lean excludes ownership only of Mine bytes, which need not include offsets past a block array's end. After a read allocates arrays, pre_after_read cannot establish this additional condition from BZ2_bzRead.Post. The no-arrays and whole-footprint cases are proved separately."
@@ -50,6 +52,8 @@ entry_apart carries the object-separated result to the entry call interface at f
 BZ2_bzReadClose_no_arrays proves the complete Oracle Post and stream preservation for a handle before any block array allocation, under every Stdio.Contract. The Oracle's readOpen result has no arrays (open_no_arrays, After.lean). The proof also covers null and writing handles.
 
 BZ2_bzReadClose_after_read_whole takes BZ2_bzRead's Pre and Post after any completed read, including failed reads and reads that allocated block arrays. It establishes a bounded lifted close run, the close's Oracle Post and stream preservation under Whole L; Stdio.Model.lib satisfies Whole L. BZ2_bzRead_refines supplies that Post under its own preconditions. The general Stdio.Contract still lacks the ownership property, so the recorded level remains L1.
+
+BZ2_bzReadClose_after_open composes BZ2_bzReadOpen's Post with pre_after_open, open_no_arrays and BZ2_bzReadClose_no_arrays. It proves an immediate close of a successfully opened handle under every Stdio.Contract, without Whole L. The malloc placement premise remains explicit because the open Post does not export Placed.
 
 The proof uses the Spec of BZ2_bzDecompressEnd for the call at bzlib.c:1158, with the ownership predicate Held of fn/BZ2_bzBuffToBuffDecompress/Teardown.lean. teardown (Closing.lean) is the theorem of that name there, from the contract of free alone instead of Heap.
 

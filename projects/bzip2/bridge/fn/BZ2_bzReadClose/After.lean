@@ -300,6 +300,36 @@ theorem BZ2_bzReadClose_no_arrays (E : Env) (L : Lib) (hc : Stdio.Contract E L)
       obtain ⟨Y, at_, _⟩ := closed.memory
       exact closed.untouched_header at_ (empty h s e sh)
 
+/-- A successful `BZ2_bzReadOpen` can be followed immediately by a close. The new handle has
+no block arrays, so every stream is preserved under the general stdio contract. -/
+theorem BZ2_bzReadClose_after_open (E : Env) (L : Lib) (hc : Stdio.Contract E L)
+    (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
+    (m m' : Mem) (a : BZ2_bzReadOpen.Args) (R : Reply Unit) (p : Ptr)
+    (open_ : BZ2_bzReadOpen.Pre E L m a)
+    (hR : R = Bzip2.Oracle.Stdio.readOpen a.oracleFile a.verbosity.toInt a.small.toInt
+      a.bytes a.nUnused.toInt a.alloc)
+    (post : BZ2_bzReadOpen.Post E L m a R p m') {h : Handle}
+    (e : R.handle = some h) (placed : ∀ hb, p = .mem hb 0 → Placed hb m')
+    (hs : StackRoom E m' 0) :
+    ∃ hb, p = .mem hb 0 ∧
+      ∃ m'', (∃ k ≤ fuelBound, ∀ fuel,
+        (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err)
+          (afterOpen m a h hb R.alloc).ptr).run m' = .ok ((), m'')) ∧
+        Post L m' (afterOpen m a h hb R.alloc)
+          (Bzip2.Oracle.Stdio.readClose (some h) R.alloc) m'' ∧ Untouched L m' m'' := by
+  obtain ⟨hb, hp, next⟩ := pre_after_open open_ post e placed
+  refine ⟨hb, hp, ?_⟩
+  exact BZ2_bzReadClose_no_arrays E L hc dend dfree free m'
+    (afterOpen m a h hb R.alloc) hs next (fun h' s eh sh => by
+      change some h = some h' at eh
+      obtain rfl := Option.some.inj eh
+      apply open_no_arrays a.oracleFile a.verbosity.toInt a.small.toInt a.bytes
+        a.nUnused.toInt a.alloc
+      · rw [← hR]
+        exact e
+      · exact sh)
+
 /-- After any completed read, including a decoding error or a failed allocation, closing the
 remaining handle returns the Oracle's answer and preserves every stream when the C library's
 footprint is made of whole objects. The close run has bounded fuel. -/

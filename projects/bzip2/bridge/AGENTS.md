@@ -191,8 +191,9 @@ Work in callee order for follow-up linking tasks.
    Include 1 in the maximum when the predecessor needs to forward external calls.
 3. Transport the entry specification to the successor environment using the fields checked in
    step 1. See `Linked/BZ2_bzlibVersion.lean` for a leaf and
-   `Linked/BZ2_bz__AssertH__fail.lean` for a caller. Add the module and theorem to
-   `tests/LinkedSpecs.lean`, then run `bridge/verify.sh`.
+   `Linked/BZ2_bz__AssertH__fail.lean` for a caller. Add the module and run
+   `tests/linked-specs.sh`, which discovers and audits every linked theorem, then run
+   `bridge/verify.sh`.
 
 ## The stack
 

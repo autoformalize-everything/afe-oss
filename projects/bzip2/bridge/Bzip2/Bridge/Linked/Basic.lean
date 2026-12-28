@@ -22,6 +22,22 @@ theorem link_glob (base : Env) (n : Nat) : (link base n).glob = base.glob := by
 theorem link_stackPlace (base : Env) (n : Nat) : (link base n).stackPlace = base.stackPlace := by
   cases n <;> rfl
 
+theorem link_addrBase (base : Env) (n : Nat) : (link base n).addrBase = base.addrBase := by
+  cases n <;> rfl
+
+theorem link_arb (base : Env) (n : Nat) : (link base n).arb = base.arb := by
+  cases n <;> rfl
+
+theorem link_quirks (base : Env) (n : Nat) : (link base n).quirks = base.quirks := by
+  cases n <;> rfl
+
+/-- An external name is passed to the base environment at positive depth. -/
+theorem call_link_succ (base : Env) (fuel : Nat) (f : String)
+    (h : ∀ E k args, Library.call E k f args = none) :
+    (link base (fuel + 1)).call f = base.call f := by
+  funext args
+  simp only [link, h, Option.getD_none]
+
 /-- Argument checks are the same as in the base for a name outside the dispatcher. -/
 theorem callExt_link_succ (base : Env) (fuel : Nat) (f : String)
     (h : ∀ E k args, Library.call E k f args = none) (args : List Val) :

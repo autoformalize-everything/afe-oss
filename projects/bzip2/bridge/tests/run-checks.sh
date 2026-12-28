@@ -22,11 +22,8 @@ lake build +Bzip2.Bridge.Lifted.Library +fn.BZ2_bzlibVersion.Stack +fn.BZ2_bz__A
 lake env lean bridge/tests/StackLink.lean > "$out/link.log" 2>&1 \
   || { cat "$out/link.log"; echo "run-checks: FAILED"; exit 1; }
 echo "run-checks: linked stack bounds ok"
-if ! lake build bridge/Bzip2/Bridge/Linked/*.lean > "$out/spec-build.log" 2>&1; then
-  tail -20 "$out/spec-build.log"; echo "run-checks: FAILED"; exit 1
-fi
-if ! lake env lean bridge/tests/LinkedSpecs.lean > "$out/spec-axioms.log" 2>&1; then
-  cat "$out/spec-axioms.log"; echo "run-checks: FAILED"; exit 1
+if ! sh bridge/tests/linked-specs.sh > "$out/spec-axioms.log" 2>&1; then
+  tail -60 "$out/spec-axioms.log"; echo "run-checks: FAILED"; exit 1
 fi
 cat "$out/spec-axioms.log"
 echo "run-checks: linked specification axioms ok"

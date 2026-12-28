@@ -30,7 +30,8 @@ theorem null_handle_error (E : Env) (m : Mem) (_hs : StackRoom E m 5312)
     (h0 : 0 ≤ o) (hn : o + 4 ≤ obj.bytes.size) (ha : o % 4 = 0)
     (abandon : Bits 32) (inLo inHi outLo outHi : Ptr) (fuel : Nat) :
     (lifted E (fuel + 5) (.mem b o) .null abandon inLo inHi outLo outHi).run m =
-      .ok ((), m.set! b { obj with bytes := writeBytes obj.bytes o.toNat (encode 32 (0 : BitVec 32)) }) := by
+      .ok ((), m.set! b
+        { obj with bytes := writeBytes obj.bytes o.toNat (encode 32 (0 : BitVec 32)) }) := by
   have hu : Usable m (.mem b o) := usable_mem hobj hl
   have hs := run_store (v := (0 : BitVec 32)) hobj hl hw h0 hn ha
   have hb : (Ptr.mem b o != Ptr.null) = true := rfl

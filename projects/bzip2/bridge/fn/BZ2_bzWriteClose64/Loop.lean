@@ -169,7 +169,8 @@ theorem loop (hc : Callees E Lb) (hz : BZ2_bzCompress.Spec E (E.call "BZ2_bzComp
     have rep := rep_call C.rep st hold ((fwrite_closed F out).trans C.rep.isOpen)
     have he2 := he.step st2
     have cond : ((F.fwrite (pass w.state a).1.produced).1 != (pass w.state a).1.produced.size ||
-        (F.fwrite (pass w.state a).1.produced).2.ferror) = failed F (pass w.state a).1.produced := rfl
+        (F.fwrite (pass w.state a).1.produced).2.ferror) =
+        failed F (pass w.state a).1.produced := rfl
     rw [cond] at io
     by_cases fail : failed F (pass w.state a).1.produced = true
     · rw [ite_eq_left fail] at io ⊢
@@ -182,7 +183,8 @@ theorem loop (hc : Callees E Lb) (hz : BZ2_bzCompress.Spec E (E.call "BZ2_bzComp
     have written := wr (Bool.eq_false_iff.mpr fail)
     have ok2 : file.ferror = false := by
       unfold failed at fail
-      exact Bool.eq_false_iff.mpr fun e => fail (by change (_ || file.ferror) = true; rw [e, Bool.or_true])
+      exact Bool.eq_false_iff.mpr fun e =>
+        fail (by change (_ || file.ferror) = true; rw [e, Bool.or_true])
     have last := status_test (E := E) (n := L.stream.block) (m := m2) arg p q s t v
     rcases good with again | stop
     · rw [ite_eq_right (by rw [again]; decide)]

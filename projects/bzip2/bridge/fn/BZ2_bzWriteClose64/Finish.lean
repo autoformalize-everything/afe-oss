@@ -92,7 +92,8 @@ theorem finish_flush (hc : Callees E Lb) (hf : Free E)
 theorem last_test (r : WriteRep E Lb L f h w m) (e : Option Address) (d : Counters) :
     Goes E 2 (.bb55 (errPtr e) (0 : BitVec 32) (errPtr d.il) (errPtr d.ih) (errPtr d.ol)
         (errPtr d.oh) (.mem L.stream.block 0)) m
-      (if h.lastErr = .ok then loopHead e L.stream.block d else flushHead e L.stream.block d) m := by
+      (if h.lastErr = .ok then loopHead e L.stream.block d
+       else flushHead e L.stream.block d) m := by
   refine Goes.trans (n := 1) (n' := 1) (m' := m)
     (l' := .bb57 (errPtr e) (0 : BitVec 32) (errPtr d.il) (errPtr d.ih) (errPtr d.ol)
       (errPtr d.oh) (.mem L.stream.block 0)) (Goes.one ?_) (Goes.one ?_)

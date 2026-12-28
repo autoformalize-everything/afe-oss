@@ -69,7 +69,8 @@ theorem goes_compress (r : Region m ⟨n, 0⟩ 5104) (arg p q s t : Ptr) {v : Bi
   rfl
 
 /-- `if (avail_out < BZ_MAX_UNUSED)` (`bzlib.c:1056`). -/
-theorem goes_full (r : Region m ⟨n, 0⟩ 5104) (arg p q s t : Ptr) (v : Bits 32) {k : Nat} (hk : k ≤ 5000)
+theorem goes_full (r : Region m ⟨n, 0⟩ 5104) (arg p q s t : Ptr) (v : Bits 32)
+    {k : Nat} (hk : k ≤ 5000)
     (h : field m ⟨n, 0⟩ 5048 4 = some (encode 32 (BitVec.ofNat 32 (5000 - k)))) :
     Goes E 1 (.bb82 arg (0 : BitVec 32) p q s t (.mem n 0) v) m
       (if k = 0
@@ -156,7 +157,8 @@ theorem goes_ferror' (r : Region m ⟨n, 0⟩ 5104) (hf : field m ⟨n, 0⟩ 0 8
     (arg p q s t : Ptr) (status : Bits 32) :
     Goes E 1 (.bb100 arg (0 : BitVec 32) p q s t (.mem n 0) status) m
       (if v = 0
-       then .bb114 arg (0 : BitVec 32) p q s t (.mem n 0) status else .bb105 arg (.mem n 0)) m' := by
+       then .bb114 arg (0 : BitVec 32) p q s t (.mem n 0) status
+       else .bb105 arg (.mem n 0)) m' := by
   refine Goes.one ?_
   simp only [step, bb100]
   rw [run_bind, gep_handle_nil r]

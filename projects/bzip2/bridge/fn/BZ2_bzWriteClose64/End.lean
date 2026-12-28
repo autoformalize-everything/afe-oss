@@ -113,15 +113,16 @@ theorem teardown (r : WriteRep E Lb L f h w m) (room : StackRoom E m 0) (hf : Fr
       exact r.bases p (by simp [owned] at hp; simp; tauto)
     · intro p hp
       apply r.heap
-      simp [owned] at hp
+      simp only [owned, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl <;> simp [blocks]
-    · simp [owned]
+    · simp only [owned, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
+        List.nodup_nil, and_true, not_false_eq_true]
       have ne {a b : Address} (h : a.block ≠ b.block) : a ≠ b :=
         fun e => h (congrArg Address.block e)
       repeat' first | apply And.intro | apply ne
       all_goals tauto
     · intro p hp
-      simp [owned] at hp
+      simp only [owned, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl <;> exact Ne.symm (by tauto)
     · intro _; rw [← r.free]; exact r.endFields.free
     · intro _; rw [← r.opaquePtr]; exact r.endFields.context

@@ -74,17 +74,18 @@ private theorem guarded_later {E : Env} {other : String → List Val → M Val}
 /-- The existing default allocator proof applies to the guarded placement on
 all memories in the decompressor's `Later` relation. -/
 theorem guarded_decoder_heap {E : Env} {other : String → List Val → M Val}
+    (B : Nat) (hB : B ≤ 2 ^ 61) (hbase : E.addrBase < B)
     (hs : E.stackPlace = guardedReuse E.addrBase)
     (he : ∀ f args, f = "malloc" ∨ f = "free" →
       E.call f args = Libc.extAt (Placement.fresh E.addrBase) other f args E.addrBase)
     (hb : E.addrBase < 2 ^ 60) {m : Mem}
-    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60) :
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < B) :
     Fn.BZ2_bzBuffToBuffDecompress.Heap E m := by
   let F := reuseEnv E
   have heF : ∀ f args, f = "malloc" ∨ f = "free" →
       F.call f args = Libc.extAt (Placement.fresh F.addrBase) other f args F.addrBase := by
     simpa only [F, reuseEnv] using he
-  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < B := by
     intro b o hm
     simpa only [F, reuseEnv, Env.addr] using hroom b o hm
   have heapF : Fn.BZ2_bzBuffToBuffDecompress.Heap F m :=
@@ -96,7 +97,7 @@ theorem guarded_decoder_heap {E : Env} {other : String → List Val → M Val}
   refine ⟨?_, ?_⟩
   · intro t n later small
     obtain ⟨a, run⟩ := heapF.malloc t n
-      (guarded_later (2 ^ 60) (by decide) hs he hb hroom later) small
+      (guarded_later B hB hs he hbase hroom later) small
     exact ⟨a, by simpa only [F, reuseEnv] using run⟩
   · intro t b obj hat kind live
     simpa only [F, reuseEnv] using heapF.free t b obj hat kind live
@@ -181,7 +182,7 @@ theorem guarded_compressor_heap {E : Env} {other : String → List Val → M Val
   have heapF : Fn.BZ2_bzBuffToBuffCompress.Heap F m :=
     Fn.BZ2_bzBuffToBuffCompress.heap_default (Or.inl rfl) heF rfl
       (by simpa only [F, reuseEnv] using hb) roomF
-  refine ⟨guarded_decoder_heap hs he hb hroom, ?_, ?_⟩
+  refine ⟨guarded_decoder_heap (2 ^ 60) (by decide) hb hs he hb hroom, ?_, ?_⟩
   · intro u later size
     obtain ⟨addr, run⟩ := heapF.overshoot u
       (guarded_later (2 ^ 60) (by decide) hs he hb hroom later) size
@@ -400,6 +401,17 @@ theorem decoder_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
     crc := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using crc
     rnums := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using rnums }
 
+private theorem decoder_api_from (base : Env) (ext : String → Ptr) (m : Mem)
+    (hg : base.glob = globalAddr Globals.all ext) (n : Nat)
+    (a : Fn.BZ2_bzBuffToBuffDecompress.Args) (h : DecoderInputs m a)
+    (hc : m[10]? = some (Globals.BZ2_crc32Table.obj (globalAddr Globals.all ext)))
+    (hr : m[11]? = some (Globals.BZ2_rNums.obj (globalAddr Globals.all ext))) :
+    Fn.BZ2_bzBuffToBuffDecompress.ApiPre (Library.link base n) m a := by
+  obtain ⟨crc, rnums⟩ := decoder_tables ext m a hc hr h.tables_apart
+  exact { h with
+    crc := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using crc
+    rnums := by simpa only [Bzip2.Bridge.Linked.link_glob, hg] using rnums }
+
 theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String → List Val → M Val)
     (hg : base.glob = globalAddr Globals.all ext)
     (hb : base.addrBase < 2 ^ 61)
@@ -495,6 +507,35 @@ structure CompressorInputs (m : Mem) (a : Fn.BZ2_bzBuffToBuffCompress.Args) : Pr
     a.len.offset + 4 ≤ a.buf.out.offset ∨ a.buf.out.offset + a.cap ≤ a.len.offset
   crc_at : a.crc.block = 10 ∧ a.crc.offset = 0
   tables_apart : 0 < a.cap → a.buf.out.block ≠ 10 ∧ a.buf.out.block ≠ 9
+  output_caller : Globals.all.length ≤ a.buf.out.block
+  length_caller : Globals.all.length ≤ a.len.block
+
+/-- The compressor only changes its caller's output and length objects, so the
+three earlier global table objects retain their initial bytes and metadata. -/
+theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (args : CompressorInputs m a) {b : Nat} (hb : b < Globals.all.length)
+    {x : Obj} (hx : m[b]? = some x) : v[b]? = some x := by
+  obtain ⟨bs, get, size, same⟩ := post.frame b x hx
+  have neout : b ≠ a.buf.out.block := by
+    have h := args.output_caller
+    omega
+  have nelen : b ≠ a.len.block := by
+    have h := args.length_caller
+    omega
+  have eq : bs = x.bytes := by
+    apply Array.ext_getElem?
+    intro i
+    by_cases hi : i < bs.size
+    · have hi' : i < x.bytes.size := by omega
+      have e := same i hi (fun h => neout h.1) (fun h => nelen h.2.1)
+      simpa only [Array.getElem?_eq_getElem hi, Array.getElem?_eq_getElem hi',
+        Option.some.injEq, getElem!_pos bs i hi, getElem!_pos x.bytes i hi'] using e
+    · have hi' : ¬ i < x.bytes.size := by omega
+      rw [Array.getElem?_eq_none (by omega : bs.size ≤ i),
+        Array.getElem?_eq_none (by omega : x.bytes.size ≤ i)]
+  simpa only [eq] using get
 
 theorem compressor_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
     (hg : base.glob = globalAddr Globals.all ext) (n : Nat)

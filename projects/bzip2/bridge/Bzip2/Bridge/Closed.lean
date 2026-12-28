@@ -684,6 +684,37 @@ theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.A
         Array.getElem?_eq_none (by omega : x.bytes.size ≤ i)]
   simpa only [eq] using get
 
+/-- A compressor's reported output remains in the caller's live buffer, and
+each reported byte is available as a decoder source byte. -/
+theorem compress_post_source {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (args : CompressorInputs m a) (nonempty : 0 < r.produced.size) :
+    ∃ x, v[a.buf.out.block]? = some x ∧ x.live = true ∧
+      a.buf.out.offset + r.produced.size ≤ x.bytes.size ∧
+      r.produced.size < 2 ^ 32 ∧ Usable v a.buf.out.ptr ∧
+      ∀ k < r.produced.size,
+        Fn.BZ2_decompress.At v a.buf.out.block (a.buf.out.offset + k)
+          [.val r.produced.data.toList[k]!.toBitVec] := by
+  have fits := post.fits
+  have outlt := args.out_lt
+  have cap : 0 < a.cap := by omega
+  obtain ⟨_, x, hx, live, _, room⟩ := args.out cap
+  obtain ⟨bs, hv, size, _⟩ := post.frame a.buf.out.block x hx
+  have limit : a.buf.out.offset + r.produced.size ≤ bs.size := by omega
+  refine ⟨{ x with bytes := bs }, hv, live, by simpa using limit, by omega, ?_, ?_⟩
+  · change ∃ obj, v[a.buf.out.block]? = some obj ∧ obj.live = true
+    exact ⟨_, hv, live⟩
+  · intro k hk
+    obtain ⟨y, hy, byte⟩ := post.bytes k hk
+    rw [hv] at hy
+    cases Option.some.inj hy
+    refine ⟨{ x with bytes := bs }, hv, by simp; omega, ?_⟩
+    intro j hj
+    have zero : j = 0 := by simp at hj; omega
+    subst j
+    simpa using byte
+
 theorem sample_inputs :
     CompressorInputs
       (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) sampleCompress ∧

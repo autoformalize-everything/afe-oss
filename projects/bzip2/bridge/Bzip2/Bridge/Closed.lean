@@ -710,6 +710,66 @@ theorem compress_post_untouched_usable {m v : Mem}
   obtain ⟨x, hx, live⟩ := hu
   exact ⟨x, compress_post_untouched post hout hlen hx, live⟩
 
+/-- Compression preserves the address layout through every original caller
+object, including objects whose bytes it writes. -/
+theorem compress_post_old_top {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (base k : Nat) (hk : k ≤ m.size) :
+    Mem.top base v k = Mem.top base m k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have lt : k < m.size := hk
+    have hx : m[k]? = some m[k]! := by simp [lt]
+    obtain ⟨bs, hv, sz, _⟩ := post.frame k m[k]! hx
+    have top := ih (Nat.le_of_lt lt)
+    simp only [Mem.top, hv, hx, sz, top]
+
+/-- An original caller object keeps its address even when compression changes
+its output or length bytes. -/
+theorem compress_post_old_addr {E : Env} {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    {b : Nat} {x : Obj} (hx : m[b]? = some x) :
+    E.addr v b = E.addr m b := by
+  obtain ⟨bs, hv, _, _⟩ := post.frame b x hx
+  have hb : b ≤ m.size := (Nat.le_of_lt (Mem.mem_lt_size hx))
+  simp only [Env.addr, Mem.addrOf, hv, hx,
+    compress_post_old_top post E.addrBase b hb]
+
+/-- The address bound on each original caller object survives compression.
+The newly allocated objects require a separate bound. -/
+theorem compress_post_old_below {E : Env} {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (B : Nat) (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < B)
+    {b : Nat} {o : Obj} (hb : b < m.size) (hv : v[b]? = some o) :
+    E.addr v b + o.bytes.size < B := by
+  have hx : m[b]? = some m[b]! := by simp [hb]
+  obtain ⟨bs, hv', sz, _⟩ := post.frame b m[b]! hx
+  rw [hv] at hv'
+  have ho : o = { m[b]! with bytes := bs } := Option.some.inj hv'
+  subst o
+  rw [compress_post_old_addr (E := E) post hx]
+  simpa only [Obj.bytes, sz] using hroom b m[b]! hx
+
+/-- To retain the address bound after compression, it suffices to bound the
+objects allocated during that call. -/
+theorem compress_post_below_of_new {E : Env} {m v : Mem}
+    {a : Fn.BZ2_bzBuffToBuffCompress.Args}
+    {r : Fn.BZ2_bzBuffToBuffCompress.Report}
+    (post : Fn.BZ2_bzBuffToBuffCompress.Post m a r v)
+    (B : Nat) (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < B)
+    (hnew : ∀ b o, m.size ≤ b → v[b]? = some o → E.addr v b + o.bytes.size < B) :
+    ∀ b o, v[b]? = some o → E.addr v b + o.bytes.size < B := by
+  intro b o hv
+  rcases Nat.lt_or_ge b m.size with old | new
+  · exact compress_post_old_below post B hroom old hv
+  · exact hnew b o new hv
+
 /-- The compressor only changes its caller's output and length objects, so the
 three earlier global table objects retain their initial bytes and metadata. -/
 theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.Args}
@@ -964,7 +1024,8 @@ theorem compress_roundtrip_stream (base : Env) (ext : String → Ptr)
 
 /-- Sequential linked buffer calls. The handoff condition states that the
 third buffer, length word, and compressed source form a valid decoder call in
-the memory left by compression. -/
+the memory left by compression. Its address condition concerns only the new
+objects allocated by the compressor. -/
 theorem roundtrip_closed (base : Env) (ext : String → Ptr)
     (other : String → List Val → M Val)
     (hg : base.glob = globalAddr Globals.all ext)
@@ -985,7 +1046,8 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
     (handoff : ∀ r v, Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v →
       Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
       (d r).input = r.produced ∧ DecoderInputs v (d r) ∧
-      (∀ b o, v[b]? = some o → base.addr v b + o.bytes.size < 2 ^ 60)) :
+      (∀ b o, (initial ext caller).size ≤ b → v[b]? = some o →
+        base.addr v b + o.bytes.size < 2 ^ 60)) :
     ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
       ((Library.link base n).call "BZ2_bzBuffToBuffCompress" a.vals).run
         (initial ext caller) =
@@ -1002,7 +1064,8 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
   obtain ⟨r, v, _, run, post, valid⟩ :=
     compress_closed base ext other hg hb hstack hlibc n hnc caller a hs args hroom
   refine ⟨r, v, run, fun ok => ?_⟩
-  obtain ⟨source, inputs, room⟩ := handoff r v post ok
+  obtain ⟨source, inputs, newRoom⟩ := handoff r v post ok
+  have room := compress_post_below_of_new (E := base) post (2 ^ 60) hroom newRoom
   have stack5408 : StackRoom (Library.link base n) v 5408 := hs.of_same post.stack
   have stack112 : StackRoom (Library.link base n) v 112 := by
     unfold StackRoom at *

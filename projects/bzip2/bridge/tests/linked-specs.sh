@@ -23,11 +23,19 @@ source += '''\nopen Lean Elab Command in
 #eval show CommandElabM Unit from do
   let theorems := [
 '''
-source += ',\n'.join(f'    ``Bzip2.Bridge.Linked.{name}.linked_spec' for name in modules) + '\n'
+source += ',\n'.join(f'    `Bzip2.Bridge.Linked.{name}.linked_spec' for name in modules) + '\n'
 source += '''  ]
+  let env ← getEnv
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
   for thm in theorems do
-    let _ ← getConstInfo thm
+    let info ← getConstInfo thm
+    unless info.isTheorem do
+      throwError "{thm} must be a theorem"
+    let some idx := env.getModuleIdxFor? thm
+      | throwError "no defining module for {thm}"
+    let owner := env.header.moduleNames[idx.toNat]!
+    unless owner == thm.getPrefix do
+      throwError "{thm} is declared in {owner}, expected {thm.getPrefix}"
     let axioms ← liftCoreM (Lean.collectAxioms thm)
     IO.println s!"{thm} axioms: {axioms.toList}"
     let extra := axioms.filter (fun ax => !allowed.contains ax)

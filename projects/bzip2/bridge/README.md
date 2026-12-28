@@ -502,7 +502,9 @@ with that name. `callInd` uses the same name-based dispatch, which also contains
 targets outside the dispatcher. Transporting the existing teardown spec also needs to
 account for internal targets across depths.
 
-`tests/linked-specs.sh` discovers all linked modules, builds them, prints the axioms of each
-`linked_spec`, and rejects any outside `propext`, `Classical.choice` and `Quot.sound`.
+`tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
+`Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.
+The script prints each theorem's axioms and rejects any outside `propext`, `Classical.choice`
+and `Quot.sound`.
 `verify.sh` runs this audit through `tests/run-checks.sh`. See `AGENTS.md` for the recipe
 for later linking proofs.

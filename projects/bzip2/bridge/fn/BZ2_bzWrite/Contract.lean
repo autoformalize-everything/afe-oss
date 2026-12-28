@@ -33,7 +33,8 @@ open private gaps from Bzip2.Oracle.Compress.MainSort
 /-! ## The C library -/
 
 /-- What the function needs of the C library: the contract's clauses for its two calls, `ferror`
-and `fwrite`, and three about the library's state (with `Framed`, four). -/
+and `fwrite`, and three about the library's state: `own_globals`, and `Framed`'s `holds_ready` and
+`frame`. -/
 structure Callees (E : Env) (Lb : Lib) : Prop extends BZ2_bzWriteOpen.Framed Lb where
   ferror : Lb.Ferror fun args => callExt E "ferror" args
   fwrite : Lb.Fwrite fun args => callExt E "fwrite" args
@@ -169,7 +170,8 @@ structure Able (E : Env) (L : Layout) (w : Writer) (m : Mem) : Prop where
 /-- The bytes `c` at `s`, if there are any: defined, in a live object, and none of them the C
 library's. -/
 structure Src (Lb : Lib) (m : Mem) (s : Address) (c : ByteArray) : Prop where
-  bytes : 0 < c.size → ∃ o, m[s.block]? = some o ∧ o.live = true ∧ s.offset + c.size ≤ o.bytes.size ∧
+  bytes : 0 < c.size → ∃ o, m[s.block]? = some o ∧ o.live = true ∧
+    s.offset + c.size ≤ o.bytes.size ∧
     ∀ j < c.size, o.bytes[s.offset + j]! = .val (c[j]!).toBitVec
   apart : ∀ i, s.offset ≤ i → i < s.offset + c.size → ¬ Lb.Own m s.block i
 

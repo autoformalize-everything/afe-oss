@@ -126,8 +126,8 @@ theorem _root_.Bzip2.Proofs.Stdio.Write.Ready.runs {wf lv : Nat} {s : State} {P 
   exact ⟨fun _ => ⟨wf, lv, P, O, h.sinv, .inl h.mode, h.notFull, h.bnd⟩,
     fun ho => by rw [i.level]; exact h.notFull ho⟩
 
-/-- A compressor that is not running refuses and stays as it is (`bzlib.c:416-417`,
-`bzlib.c:441-442`, `bzlib.c:452-453`). -/
+/-- A compressor that is not running refuses and stays as it is (`bzlib.c:419-420`,
+`bzlib.c:442-443`, `bzlib.c:452-453`). -/
 theorem pass_refused {s : State} (h : Runs s) (hm : s.mode ≠ .running) (input : ByteArray)
     (a : Alloc) : (pass s input a).1.status = .sequenceError ∧ (pass s input a).1.consumed = 0 ∧
       (pass s input a).1.produced = .empty ∧ (pass s input a).2.1 = s := by
@@ -163,7 +163,8 @@ theorem left_size (w : Writer) (input : ByteArray) (a : Alloc) :
 /-- **The measure.** With input left to take, a running compressor answers `BZ_RUN_OK`, and either
 it takes all of it or it fills the buffer; the potential falls by the bytes put out. -/
 theorem Runs.measure (h : Runs w.state) (hm : w.state.mode = .running) (hi : 0 < input.size)
-    (a : Alloc) : (pass w.state input a).1.status = .runOk ∧ (next w input a).state.mode = .running ∧
+    (a : Alloc) : (pass w.state input a).1.status = .runOk ∧
+      (next w input a).state.mode = .running ∧
       potRun (next w input a).state (left w input a).size + (pass w.state input a).1.produced.size ≤
         potRun w.state input.size ∧
       ((left w input a).size = 0 ∨ (pass w.state input a).1.produced.size = maxUnused) := by
@@ -193,7 +194,8 @@ theorem handleCompress_number {s : State} (h : Runs s) (hm : s.mode = .running)
   obtain ⟨wf, lv, P, O, r⟩ := h.ready hm
   obtain ⟨bs, fin, i⟩ := r.sinv
   have t : handle_compress.Tame input (s, 0, ByteArray.empty, false) :=
-    ⟨Nat.zero_le _, by rw [hm]; decide, by show 1 ≤ s.level; rw [i.level]; exact i.levelOk.1, h.room⟩
+    ⟨Nat.zero_le _, by rw [hm]; decide, by show 1 ≤ s.level; rw [i.level]; exact i.levelOk.1,
+      h.room⟩
   rw [Bzip2.Proofs.StreamInvariance.Roundtrip.Handle.handleCompress_eq]
   exact (handle_compress.loop_tame A _ _ rfl t).2
 

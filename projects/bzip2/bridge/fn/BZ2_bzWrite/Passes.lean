@@ -298,7 +298,8 @@ theorem loop (hc : Callees E Lb) (hz : BZ2_bzCompress.Spec E (E.call "BZ2_bzComp
     · rw [o]
       exact ⟨m', d, g.mono (by omega)⟩
     · rw [G.oracle] at hN ⊢
-      obtain ⟨m2, d, g⟩ := ih (L.moved _ _) _ _ _ _ m' hL (hs.of_same G.step.stack) (he.step G.step) G.head
+      obtain ⟨m2, d, g⟩ := ih (L.moved _ _) _ _ _ _ m' hL (hs.of_same G.step.stack)
+        (he.step G.step) G.head
         G.noError G.more G.reached (fun _ => by
           have := G.measure
           have := hp G.running

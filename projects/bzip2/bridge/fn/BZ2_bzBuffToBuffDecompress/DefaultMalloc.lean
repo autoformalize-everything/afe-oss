@@ -117,14 +117,13 @@ theorem Below.push {E : Env} {B B' a : Nat} {m : Mem} {obj : Obj} (h : Below E B
     exact le_trans old le
 
 /-- The bridge's `malloc` returns a new block only at the address that its placement gives. -/
-theorem malloc_address {E : Env} {place : Placement} {other : String → List Val → M Val}
+theorem malloc_address64 {E : Env} {place : Placement} {other : String → List Val → M Val}
     (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
       Libc.extAt place other f args E.addrBase)
-    {m : Mem} {n a : Nat} (hn : n ≤ maxBlock)
+    {m : Mem} {n a : Nat} (hn : n < 2 ^ 64)
     (run : (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n))]).run m =
       .ok (.ptr (.mem m.size 0), m.push (block n a))) : a = place m n := by
   have hz : (BitVec.ofNat 64 n).toNat = n := by
-    unfold maxBlock at hn
     rw [BitVec.toNat_ofNat]
     omega
   rw [hE _ _ (Or.inl rfl)] at run
@@ -146,28 +145,41 @@ theorem malloc_address {E : Env} {place : Placement} {other : String → List Va
     simp only [Array.getElem?_push_size, Option.map_some, block, Option.some.injEq] at at_
     exact at_.symm
 
+theorem malloc_address {E : Env} {place : Placement} {other : String → List Val → M Val}
+    (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
+      Libc.extAt place other f args E.addrBase)
+    {m : Mem} {n a : Nat} (hn : n ≤ maxBlock)
+    (run : (E.call "malloc" [.int 64 (Bits.ofBitVec (BitVec.ofNat 64 n))]).run m =
+      .ok (.ptr (.mem m.size 0), m.push (block n a))) : a = place m n := by
+  exact malloc_address64 hE (by unfold maxBlock at hn; omega) run
+
 /-- The bound after `k` new objects, from objects of the caller's that end below `2^61`. -/
 def bound (k : Nat) : Nat := 2 ^ 61 + 64 + k * (maxBlock + 16)
 
+/-- The same bound from any upper bound on the caller's object ends. -/
+def boundFrom (B k : Nat) : Nat := B + 64 + k * (maxBlock + 16)
+
 /-- **In every memory that `Later` describes, every object ends below the bound.** -/
-theorem Later.objects_below {E : Env} {place : Placement} {other : String → List Val → M Val}
+theorem Later.objects_below_from {E : Env} {place : Placement}
+    {other : String → List Val → M Val} (B : Nat)
     (hplace : place = Placement.fresh E.addrBase ∨ place = Placement.reuse E.addrBase)
     (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
       Libc.extAt place other f args E.addrBase)
-    (hstack : E.stackPlace = Placement.reuse E.addrBase) (hbase : E.addrBase < 2 ^ 61)
-    {m0 m : Mem} (hroom : ∀ b o, m0[b]? = some o → E.addr m0 b + o.bytes.size < 2 ^ 61)
-    (h : Later E m0 m) : m0.size ≤ m.size ∧ Below E (bound (m.size - m0.size)) m := by
-  have first : ∀ k, Mem.first E.addrBase ≤ bound k := fun k => by
-    unfold bound Mem.first
+    (hstack : E.stackPlace = Placement.reuse E.addrBase) (hbase : E.addrBase < B)
+    {m0 m : Mem} (hroom : ∀ b o, m0[b]? = some o → E.addr m0 b + o.bytes.size < B)
+    (h : Later E m0 m) : m0.size ≤ m.size ∧ Below E (boundFrom B (m.size - m0.size)) m := by
+  have first : ∀ k, Mem.first E.addrBase ≤ boundFrom B k := fun k => by
+    unfold boundFrom Mem.first
     omega
   have grow : ∀ (m : Mem) (n a : Nat) (obj : Obj), m0.size ≤ m.size → obj.bytes.size = n →
-      n ≤ maxBlock → obj.addr = some a → a ≤ bound (m.size - m0.size) →
-      Below E (bound (m.size - m0.size)) m →
-      m0.size ≤ (m.push obj).size ∧ Below E (bound ((m.push obj).size - m0.size)) (m.push obj) := by
+      n ≤ maxBlock → obj.addr = some a → a ≤ boundFrom B (m.size - m0.size) →
+      Below E (boundFrom B (m.size - m0.size)) m →
+      m0.size ≤ (m.push obj).size ∧
+        Below E (boundFrom B ((m.push obj).size - m0.size)) (m.push obj) := by
     intro m n a obj size hsize hn haddr ha below
-    have next : bound ((m.push obj).size - m0.size) =
-        bound (m.size - m0.size) + (maxBlock + 16) := by
-      unfold bound
+    have next : boundFrom B ((m.push obj).size - m0.size) =
+        boundFrom B (m.size - m0.size) + (maxBlock + 16) := by
+      unfold boundFrom
       rw [Array.size_push, show m.size + 1 - m0.size = m.size - m0.size + 1 by omega,
         Nat.add_mul]
       omega
@@ -181,7 +193,7 @@ theorem Later.objects_below {E : Env} {place : Placement} {other : String → Li
     refine ⟨le_refl _, fun b o hb => ?_⟩
     have := hroom b o hb
     have := Mem.past_le (E.addr m0 b) o.bytes.size
-    unfold bound
+    unfold boundFrom
     omega
   | frame _ F ih =>
     obtain ⟨size, below⟩ := ih
@@ -196,6 +208,17 @@ theorem Later.objects_below {E : Env} {place : Placement} {other : String → Li
     refine grow m n a _ size (by simp [block]) hn rfl ?_ below
     rw [malloc_address hE hn run]
     exact place_le hplace (first _) below
+
+/-- The original decompressor bound, as a specialization of the general bound. -/
+theorem Later.objects_below {E : Env} {place : Placement} {other : String → List Val → M Val}
+    (hplace : place = Placement.fresh E.addrBase ∨ place = Placement.reuse E.addrBase)
+    (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
+      Libc.extAt place other f args E.addrBase)
+    (hstack : E.stackPlace = Placement.reuse E.addrBase) (hbase : E.addrBase < 2 ^ 61)
+    {m0 m : Mem} (hroom : ∀ b o, m0[b]? = some o → E.addr m0 b + o.bytes.size < 2 ^ 61)
+    (h : Later E m0 m) : m0.size ≤ m.size ∧ Below E (bound (m.size - m0.size)) m := by
+  simpa only [boundFrom, bound] using
+    Later.objects_below_from (2 ^ 61) hplace hE hstack hbase hroom h
 
 /-! ## The contract -/
 

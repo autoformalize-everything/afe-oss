@@ -7,6 +7,7 @@ theorems = [
 ]
 oracle = ""
 preconditions = [
+  "The caller-facing Spec requires a Chain of four successive bsW.Hyps states and StackRoom E s.m 0, exactly as BZ2_compressBlock.PutUInt32 does",
   "E.call bsW meets the proved bsW.Spec for calls satisfying its precondition",
   "s is a writer state whose initial and three successive predicted states each satisfy bsW.Hyps for the corresponding 8-bit high-to-low byte of u (Chain); this includes a live, writable, aligned EState, a separate live writable zbits object with enough room for each call, its numZ/bsBuff/bsLive fields holding a valid bit writer, and each byte fitting in 8 bits",
   "StackRoom E s.m 0: no stack allocation is required by this function or its bsW callee",

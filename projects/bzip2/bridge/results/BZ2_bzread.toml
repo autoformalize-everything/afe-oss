@@ -3,13 +3,15 @@ level = "L0"
 stack = 32
 theorems = [
   "Bzip2.Bridge.Fn.BZ2_bzread.entry_ended",
+  "Bzip2.Bridge.Fn.BZ2_bzread.called_run",
   "Bzip2.Bridge.Fn.BZ2_bzread.BZ2_bzread_stack",
 ]
 oracle = ""
 preconditions = [
   "For entry_ended: b is the start of an existing live object with at least 5100 bytes, and the defined 32-bit lastErr at offset 5096 is BZ_STREAM_END (4); buf and len are arbitrary. StackRoom E m 32 holds. The theorem covers the early return at bzlib.c:1484 only.",
+  "For called_run: b is the start of a live object of at least 5100 bytes, its defined lastErr is not BZ_STREAM_END, and StackRoom E m 32 holds. BZ2_bzRead returns a defined count and memory whose live 4-byte local bzerr slot contains a defined code. This conditional theorem covers the count and error returns at bzlib.c:1485-1490.",
   "For BZ2_bzread_stack: StackRoom E m 32 and Env.CallsFit [(\"BZ2_bzRead\", 16)]. The 4-byte local bzerr reserves 16 bytes, and the callee has a proved 16-byte bound. This resource theorem covers all arguments, including invalid ones, and all fuel values.",
 ]
 uses = []
-blocked = "L1 is not established: the count and error returns after BZ2_bzRead (bzlib.c:1486-1490) still need a proof that the caller establishes Fn.BZ2_bzRead.Pre for the local bzerr slot, and that the callee's Spec yields a defined code and count. L2 and L3 also require relating those paths and the early return to Oracle.Stdio.bzread using exactly Fn.BZ2_bzRead.Spec."
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1481-1491. Partial proofs: BZ2_bzread_stack establishes and restores the 32-byte stack bound for every run; ended_run and entry_ended prove the full lifted early-return path and give its exact memory, with only the dead local stack object appended. Example.lean evaluates a count return with 32 bytes and Stop.stack with 16 bytes under a model callee that borrows the callee's 16 bytes. Spec.lean currently exposes the early-return theorem, not a full caller Spec."
+blocked = "L1 is not established: called_run assumes a defined result from BZ2_bzRead and a defined code in the local error slot. The caller must establish Fn.BZ2_bzRead.Pre for that slot from the initial handle and use Fn.BZ2_bzRead.Spec to discharge these assumptions. L2 and L3 also require relating both paths to Oracle.Stdio.bzread."
+notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1481-1491. Partial proofs: BZ2_bzread_stack establishes and restores the 32-byte stack bound for every run; ended_run and entry_ended prove the stream-end path; initial_call, called_block and called_run prove the complete count and error path given a defined callee result, with exact final memory up to killing local stack objects. Example.lean evaluates a count return with 32 bytes and Stop.stack with 16 bytes under a model callee that borrows the callee's 16 bytes. Spec.lean is not yet a full caller Spec."

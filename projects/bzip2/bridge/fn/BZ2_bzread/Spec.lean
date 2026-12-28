@@ -1,10 +1,12 @@
-import fn.BZ2_bzread.Ended
+import fn.BZ2_bzread.Called
 
 /-!
-# `BZ2_bzread`: the stream-ended entry case
+# `BZ2_bzread`: proved branches
 
-This module exposes the proved case to callers. A full `Spec` will relate every
-return to `Bzip2.Oracle.Stdio.bzread` and use `BZ2_bzRead.Spec` at the call.
+This module exposes the proved stream-ended case to callers. `Called.lean`
+proves the full lifted path after a callee result, including count and error
+returns. A full `Spec` will relate every return to `Bzip2.Oracle.Stdio.bzread`
+and use `BZ2_bzRead.Spec` at the call.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzread

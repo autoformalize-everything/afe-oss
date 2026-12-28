@@ -1,4 +1,5 @@
 import fn.BZ2_bzBuffToBuffCompress.Api
+import fn.BZ2_bzBuffToBuffCompress.Number
 import fn.BZ2_hbCreateDecodeTables.Mem
 
 /-! The stores at bzlib.c:1277-1280 establish both windows while
@@ -89,7 +90,7 @@ theorem compressor_pre (h : Api E m a) (made : Made E m t)
       (setup t (base m.size) a) := by
   have hr := ready_region ready
   obtain ⟨x, hx, _⟩ := hr.2
-  refine ⟨?_, ?_, h.number⟩
+  refine ⟨?_, ?_, Number.bound (wf := a.wf.toNat) h.level h.in_lt a.cap⟩
   · rw [setup_eq a hx]
     exact ready.windows hx _ _ _ _
   have old := (made.setup a).old

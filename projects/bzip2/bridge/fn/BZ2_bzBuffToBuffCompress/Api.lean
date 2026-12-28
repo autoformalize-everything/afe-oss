@@ -58,8 +58,6 @@ structure Api (E : Env) (m : Mem) (a : Args) : Prop where
     ∀ k < 14, readBytes o.bytes (4 * k) 4 = encode 32 (BitVec.ofNat 32 gaps[k]!)
   tables : 0 < a.cap → a.buf.out.block ≠ a.crc.block ∧
     ∀ g d, E.glob "blocksort.c:incs" = .mem g d → a.buf.out.block ≠ g
-  number : (Bzip2.Proofs.StreamInvariance.Roundtrip.Step.callOf a.initial .finish a.input
-    a.cap).2.2.2.blockNo < 2^31
 
 variable {E : Env} {m : Mem} {a : Args}
 

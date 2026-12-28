@@ -21,7 +21,7 @@ open Bzip2.Bridge
 open Bzip2.Bridge.Stdio (Lib)
 open Bzip2.Oracle.Stdio (Reply Handle)
 open Bzip2.Bridge.Fn.BZ2_decompress (Reg Layout)
-open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState allocated)
+open Bzip2.Bridge.Fn.BZ2_bzDecompress (OState Object allocated)
 open Bzip2.Bridge.Fn.BZ2_bzReadOpen (CloseAt)
 open Bzip2.Bridge.Fn.BZ2_bzRead (Placed step_reg')
 
@@ -151,6 +151,19 @@ variable {a : Args} {h : Handle} {s : OState} {live : Nat} {blocks : List Nat}
 theorem Closed.untouched_whole (c : Closed L m a h s live blocks m') (w : Whole L) :
     Untouched L m m' := c.streams fun b _ k => w m b k
 
+/-- The exact object-level separation needed when closing a read handle. This places no
+restriction on the footprint of objects outside that handle. -/
+def HandleApart (L : Lib) (m : Mem) (a : Args) : Prop :=
+  ∀ h s Y, a.handle = some h → h.strm = .decompress s →
+    CloseAt L a.hb a.f Y s.parser h.file h.lastErr m →
+    ∀ b, Object Y s.parser b → ∀ k, ¬ L.Own m b k
+
+/-- The `Closed` result preserves every stream when the library owns no byte of any object
+that the handle owns. -/
+theorem Closed.untouched_apart (c : Closed L m a h s live blocks m')
+    (apart : ∀ b ∈ blocks, ∀ k, ¬ L.Own m b k) : Untouched L m m' :=
+  c.streams fun b hb k own => False.elim ((apart b hb k) own)
+
 /-- With a whole-object stdio footprint, every successful close preserves the state of every
 stream, including after a read that allocated block arrays. The result also retains the exact
 `Post` relation to the Oracle and the bound on the lifted run. -/
@@ -178,6 +191,36 @@ theorem BZ2_bzReadClose_whole (E : Env) (L : Lib) (hc : Stdio.Contract E L)
     | decompress s =>
       obtain ⟨_, _, blocks, closed⟩ := post.read h s e sh
       exact closed.untouched_whole whole
+
+/-- The lifted close returns the Oracle's answer and preserves every stream if the C library
+owns no byte of any of this handle's objects. The premise concerns this handle only, including
+its allocated block arrays after an unsuccessful read. -/
+theorem BZ2_bzReadClose_apart (E : Env) (L : Lib) (hc : Stdio.Contract E L)
+    (apart : HandleApart L m a)
+    (dend : BZ2_bzDecompressEnd.Spec E (E.call "BZ2_bzDecompressEnd"))
+    (dfree : default_bzfree.Spec E (E.call "default_bzfree")) (free : Frees E)
+    (hs : StackRoom E m 0) (pre : Pre L m a) :
+    ∃ m', (∃ k ≤ fuelBound, ∀ fuel,
+      (lifted E (fuel + k) (BZ2_bzReadOpen.errPtr a.err) a.ptr).run m = .ok ((), m')) ∧
+      Post L m a (Bzip2.Oracle.Stdio.readClose a.handle a.alloc) m' ∧ Untouched L m m' := by
+  obtain ⟨m', run, post⟩ := BZ2_bzReadClose_partial E L hc dend dfree free m a hs pre
+  refine ⟨m', run, post, ?_⟩
+  cases e : a.handle with
+  | none =>
+    exact (post.frame (fun h _ eh _ => by rw [e] at eh; cases eh)).2.1
+  | some h =>
+    cases sh : h.strm with
+    | compress w =>
+      exact (post.frame (fun h' s eh es => by
+        rw [e] at eh
+        obtain rfl := Option.some.inj eh
+        rw [sh] at es
+        cases es)).2.1
+    | decompress s =>
+      obtain ⟨_, _, blocks, closed⟩ := post.read h s e sh
+      obtain ⟨Y, at_, _⟩ := closed.memory
+      exact closed.untouched_apart fun b hb k =>
+        apart h s Y e sh at_ b ((closed.all Y at_ b).mp hb) k
 
 /-- **And for a handle without block arrays**: its two objects are apart from the C library's
 bytes as a whole (`CloseAt.apart`). -/

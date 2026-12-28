@@ -180,10 +180,12 @@ in `Library.link base n` from a stated bound on.
 Work in callee order for follow-up linking tasks.
 
 1. Check which fields the existing `Spec` reads, including its preconditions and postconditions.
-   `Linked/Basic.lean` shows that linking preserves `stack`, `glob` and `stackPlace` at every depth.
+   `Linked/Basic.lean` shows that linking preserves every field except `call` at every depth.
    For an external name whose `Library.call` branch is `none`, use `callExt_link_succ` at positive
-   depth. Check indirect targets too. A user callback outside the dispatcher goes to `base`,
-   and an internal target such as `default_bzfree` goes through the dispatcher.
+   depth. If the spec uses `E.call` directly, `call_link_eq` compares two positive depths
+   (see `Linked/default_bzalloc.lean`). Check indirect targets too. A user callback outside
+   the dispatcher goes to `base`, and an internal target such as `default_bzfree` goes through
+   the dispatcher.
 2. Take the maximum of the `entry_spec` fuel bound and the linked bounds of the callees whose
    specs it requires. Add one for dispatch. With `linked_of_entry`, the call at depth `fuel + 1`
    uses `entry (Library.link base fuel) fuel`. Use each callee's `linked_spec` at that predecessor

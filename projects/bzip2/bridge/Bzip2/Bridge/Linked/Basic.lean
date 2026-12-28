@@ -38,6 +38,14 @@ theorem call_link_succ (base : Env) (fuel : Nat) (f : String)
   funext args
   simp only [link, h, Option.getD_none]
 
+/-- A specification that refers to an external call can use it at either positive depth. -/
+theorem call_link_eq (base : Env) {m n : Nat} (hm : 0 < m) (hn : 0 < n) (f : String)
+    (h : ∀ E k args, Library.call E k f args = none) :
+    (link base m).call f = (link base n).call f := by
+  obtain ⟨i, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hm)
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hn)
+  exact (call_link_succ base i f h).trans (call_link_succ base j f h).symm
+
 /-- Argument checks are the same as in the base for a name outside the dispatcher. -/
 theorem callExt_link_succ (base : Env) (fuel : Nat) (f : String)
     (h : ∀ E k args, Library.call E k f args = none) (args : List Val) :

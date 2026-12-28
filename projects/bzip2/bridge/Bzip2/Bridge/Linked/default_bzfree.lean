@@ -14,13 +14,9 @@ theorem linked_spec (base : Env) (n : Nat) (hn : max 3 1 + 1 ≤ n) :
   refine linked_of_entry (entry := entry) (fun _ _ _ => rfl) Spec ?_ n hn
   intro fuel hfuel
   have hentry : 3 ≤ fuel := (Nat.le_max_left 3 1).trans hfuel
-  cases fuel with
-  | zero => omega
-  | succ k =>
-    have hcall (j : Nat) : (Library.link base (j + 1)).call "free" =
-        base.call "free" :=
-      call_link_succ base j _ (fun _ _ _ => rfl)
-    simpa only [Spec, StackRoom, link_stack, Free, hcall] using
-      entry_spec (Library.link base (k + 1)) (k + 1) hentry
+  have hpos : 0 < fuel := (Nat.le_max_right 3 1).trans hfuel
+  have hcall := call_link_eq base (Nat.succ_pos fuel) hpos "free" (fun _ _ _ => rfl)
+  simpa only [Spec, StackRoom, link_stack, Free, hcall] using
+    entry_spec (Library.link base fuel) fuel hentry
 
 end Bzip2.Bridge.Linked.default_bzfree

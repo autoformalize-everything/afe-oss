@@ -5,6 +5,7 @@ import fn.add_pair_to_block.CrcTable
 import fn.BZ2_bzBuffToBuffDecompress.DefaultMalloc
 import fn.BZ2_bzBuffToBuffCompress.DefaultMalloc
 import Bzip2.Bridge.Stdio.Base
+import Bzip2.Proofs.Stdio
 
 /-! Facts about the library's initial memory for closed buffer calls. -/
 
@@ -775,6 +776,45 @@ theorem compress_closed (base : Env) (ext : String → Ptr)
   exact (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.linked_spec base
     (by intro m; rw [hstack]; exact guarded_fits (by omega) m) n hn).2
       (initial ext caller) a hs pre
+
+/-- After a successful linked compression call, the bytes written to the
+caller output are a complete stream that the one-stream Oracle decodes back
+to the input. This supplies the stream and memory facts for a later sequential
+call theorem. -/
+theorem compress_roundtrip_stream (base : Env) (ext : String → Ptr)
+    (other : String → List Val → M Val)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (hb : base.addrBase < 2 ^ 60)
+    (hstack : base.stackPlace = guardedReuse base.addrBase)
+    (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
+      base.call f args = Libc.extAt (Placement.fresh base.addrBase) other f args base.addrBase)
+    (n : Nat) (hn : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ n)
+    (caller : Array Obj) (a : Fn.BZ2_bzBuffToBuffCompress.Args)
+    (hs : StackRoom (Library.link base n) (initial ext caller) 5408)
+    (args : CompressorInputs (initial ext caller) a)
+    (hroom : ∀ b o, (initial ext caller)[b]? = some o →
+      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60) :
+    ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
+      ((Library.link base n).call "BZ2_bzBuffToBuffCompress" a.vals).run
+        (initial ext caller) =
+          .ok (.int 32 (Fn.BZ2_bzBuffToBuffCompress.result r.status), v) ∧
+      Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v ∧
+      (Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
+        ∃ out used, Bzip2.Oracle.decompressStream r.produced = .ok (out, used) ∧
+          out.data.toList = a.input.data.toList ∧
+          Fn.BZ2_bzBuffToBuffCompress.Length v a.len r.produced.size ∧
+          ∀ i < r.produced.size, ∃ x, v[a.buf.out.block]? = some x ∧
+            x.bytes[a.buf.out.offset + i]? =
+              some (.val r.produced.data.toList[i]!.toBitVec)) := by
+  obtain ⟨r, v, _, run, post, valid⟩ :=
+    compress_closed base ext other hg hb hstack hlibc n hn caller a hs args hroom
+  refine ⟨r, v, run, post, fun ok => ?_⟩
+  obtain ⟨status, _, _, hread⟩ := valid ok
+  obtain ⟨out, used, decoded, bytes⟩ :=
+    Bzip2.Proofs.Stdio.decompressStream_of_readStream r.produced a.level.toNat
+      a.input.data.toList [] hread
+  exact ⟨out, used, decoded, bytes,
+    by simpa only [status, ↓reduceIte] using post.length, post.bytes⟩
 
 
 end Bzip2.Bridge.Closed

@@ -497,6 +497,10 @@ These are call-boundary specifications, with the argument and memory preconditio
 output with the decoded format stream. The sequential round-trip theorem remains open.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
+`compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,
+the one-stream decoder reads its output back to the input bytes; the compressed bytes and
+their length are present in the caller's memory. The sequential library call theorem still
+needs the decompressor's buffer and allocation premises carried across that first call.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

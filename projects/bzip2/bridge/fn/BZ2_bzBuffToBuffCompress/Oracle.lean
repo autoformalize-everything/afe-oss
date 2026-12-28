@@ -49,7 +49,8 @@ theorem finish_cases {lv wf : Nat} (hl : 1 ≤ lv ∧ lv ≤ 9) (input : ByteArr
     omega
   have e : (t.handleCompress input cap).2.2.2.availInExpect =
       input.size - (t.handleCompress input cap).2.1 :=
-    (handle_spec inv (by intro h; contradiction) input cap (fun _ => rfl) (fun _ => nt)).1.aie (by intro h; contradiction)
+    (handle_spec inv (by intro h; contradiction) input cap (fun _ => rfl) (fun _ => nt)).1.aie
+      (by intro h; contradiction)
   have u : (t.handleCompress input cap).2.1 ≤ input.size :=
     (handle_spec inv (by intro h; contradiction) input cap (fun _ => rfl) (fun _ => nt)).1.used
   change ((t.finishing .finish input cap).1 = .streamEnd ∧

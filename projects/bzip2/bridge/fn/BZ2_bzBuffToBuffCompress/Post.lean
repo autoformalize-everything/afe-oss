@@ -37,7 +37,8 @@ theorem after_old {b : Nat} (hb : b < m.size) (a : Args) (u : Mem) :
   have ne : (ending m).stream.block ≠ b := Nat.ne_of_gt hb
   rw [Array.getElem?_mapIdx, Array.getElem?_modify, ite_eq_right ne]
   unfold released
-  rw [freed_other (by omega), freed_other (by omega), freed_other (by omega), freed_other (by omega)]
+  rw [freed_other (by omega), freed_other (by omega), freed_other (by omega),
+    freed_other (by omega)]
   simp [Nat.not_le.mpr hb]
 
 theorem Done.caller (d : Done E m a t u) {b : Nat} {x : Obj} (e : m[b]? = some x) :
@@ -73,7 +74,8 @@ theorem Done.length (d : Done E m a t u) (h : Api E m a) :
   by_cases ok : a.answer.status = .streamEnd
   · rw [ite_eq_left ok, ite_eq_left ok]
     obtain ⟨al, x, e, l, w, sz, _⟩ := d.len h
-    refine ⟨al, _, get?_write_same e _ _, l, w, by dsimp only; rw [bsW.writeBytes_size]; exact sz, ?_⟩
+    refine ⟨al, _, get?_write_same e _ _, l, w,
+      by dsimp only; rw [bsW.writeBytes_size]; exact sz, ?_⟩
     dsimp only
     rw [(bsW.readBytes_four_eq _ _ _ (by rw [bsW.writeBytes_size]; exact sz))]
     intro i hi

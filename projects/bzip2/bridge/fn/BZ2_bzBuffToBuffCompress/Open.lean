@@ -40,7 +40,8 @@ theorem init_call (h : Api E m a) (hs : StackRoom E m 5408)
     have := (made_before E m).room hs
     unfold StackRoom at *
     omega
-  have full : o.complete = true := by simp [Outcome.complete, ha.one.target, ha.two.target, ha.tab.target]
+  have full : o.complete = true := by
+    simp [Outcome.complete, ha.one.target, ha.two.target, ha.tab.target]
   have c := hi.2 _ _ _ a.v _ _ _ _ room h.normal (stack_stream_pre E m) ha.calls
     (fun _ _ e => absurd e (by simp [full]))
   rw [answer_ok ⟨by simp [ha.state.target], full⟩, normalized] at c
@@ -73,7 +74,8 @@ theorem init_run (h : Api E m a) (hs : StackRoom E m 5408)
       (Step.run (step E) fuel (.bb36 a.dest a.len.ptr a.src a.n (base m.size).ptr)).run
         (opened m o a.v a.initial) := by
   obtain ⟨_, _, e, l, _⟩ := h.length
-  rw [check E m a.dest a.len.ptr a.src a.n a.level a.v a.wf hs h.dest (usable_mem e l) h.src (fuel + 1),
+  rw [check E m a.dest a.len.ptr a.src a.n a.level a.v a.wf hs h.dest (usable_mem e l) h.src
+      (fuel + 1),
     h.valid, ite_eq_right (by decide), run_step_succ]
   let s := base m.size
   simp only [step]
@@ -85,9 +87,12 @@ theorem init_run (h : Api E m a) (hs : StackRoom E m 5408)
   have call := (init_call h hs hi ha).1
   unfold callArgs chosen before cleared at call
   simp only [bb26, run_bind, bits_simp, Bits.run_select,
-    run_gep_field hr (i := 56) (by decide), run_store_ptr_field hr (i := 56) (by decide) (by decide),
-    run_gep_field h1 (i := 64) (by decide), run_store_ptr_field h1 (i := 64) (by decide) (by decide),
-    run_gep_field h2 (i := 72) (by decide), run_store_ptr_field h2 (i := 72) (by decide) (by decide),
+    run_gep_field hr (i := 56) (by decide),
+    run_store_ptr_field hr (i := 56) (by decide) (by decide),
+    run_gep_field h1 (i := 64) (by decide),
+    run_store_ptr_field h1 (i := 64) (by decide) (by decide),
+    run_gep_field h2 (i := 72) (by decide),
+    run_store_ptr_field h2 (i := 72) (by decide) (by decide),
     Int.reduceToNat, call, Val.run_asInt, s]
   rfl
 

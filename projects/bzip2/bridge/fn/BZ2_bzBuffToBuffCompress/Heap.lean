@@ -88,7 +88,8 @@ theorem later_write (l : Later E m t) (s : Address) (i : Nat) (bs : List Byte) :
 theorem allocate (h : Heap E m) (lv : BitVec 32) (hl : lv.toNat ≤ 9) :
     ∃ o, Allocated E m lv o ∧ Reached E m o.ftab.memory := by
   have l : Later E m (installed E m) := by
-    unfold installed BZ2_bzDecompressInit.Callbacks.installed BZ2_bzDecompressInit.Callbacks.withAlloc
+    unfold installed BZ2_bzDecompressInit.Callbacks.installed
+      BZ2_bzDecompressInit.Callbacks.withAlloc
       before cleared
     simp only [nullCallbacks, Option.isNone_none, ↓reduceIte]
     iterate 5 apply later_write

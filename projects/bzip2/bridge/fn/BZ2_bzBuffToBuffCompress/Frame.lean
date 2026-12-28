@@ -81,7 +81,8 @@ variable {lv : BitVec 32} {o : Outcome}
 
 theorem Allocated.made (h : Allocated E m lv o) : Made E m o.ftab.memory := by
   have i : Made E m (installed E m) := by
-    unfold installed BZ2_bzDecompressInit.Callbacks.installed BZ2_bzDecompressInit.Callbacks.withAlloc
+    unfold installed BZ2_bzDecompressInit.Callbacks.installed
+      BZ2_bzDecompressInit.Callbacks.withAlloc
     simp only [nullCallbacks, Option.isNone_none, ↓reduceIte]
     iterate 2 apply Made.write _ (le_refl _)
     exact made_before E m

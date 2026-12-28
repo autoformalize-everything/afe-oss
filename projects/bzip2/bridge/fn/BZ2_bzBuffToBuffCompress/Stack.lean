@@ -36,7 +36,8 @@ theorem bb36_within (E : Env) (hc : E.CallsFit Calls) (arg arg1 arg2 : Ptr) (arg
     StackNeutral E (fun _ => True) _).within 5312) fun _ _ => ?_
   refine StackWithin.bind (P := fun _ => True) (StackWithin.bind (P := fun _ => True)
     (StackWithin.call (hc _ 5312 (by simp)) (by decide) _) fun _ _ =>
-      (by stack_neutral : StackNeutral E (fun _ => True) (Val.asInt 32 _)).within 5312) fun _ _ => ?_
+      (by stack_neutral : StackNeutral E (fun _ => True) (Val.asInt 32 _)).within 5312)
+      fun _ _ => ?_
   exact (by stack_neutral : StackNeutral E StackNext _).within 5312
 
 /-- Every block but the entry block stays within `BZ2_bzCompress`'s 5312 bytes. -/

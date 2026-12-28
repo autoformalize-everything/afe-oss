@@ -61,7 +61,8 @@ def Args.vals (a : Args) : List Val :=
 Pre for the other calls includes placement of the compressor's 256-byte yy. -/
 def Spec (E : Env) (call : List Val → M Val) : Prop :=
   (∀ (m : Mem) (d len src : Ptr) (n : Bits 32) (level v wf : BitVec 32),
-    StackRoom E m 5408 → Usable m d → Usable m len → Usable m src → bad d len src level v wf = true →
+    StackRoom E m 5408 → Usable m d → Usable m len → Usable m src →
+    bad d len src level v wf = true →
     (call [.ptr d, .ptr len, .ptr src, .int 32 n, .int 32 level, .int 32 v, .int 32 wf]).run m =
       .ok (.int 32 (Bits.ofBitVec (BitVec.ofInt 32 (-2))),
         m.push { stream E m with live := false })) ∧
@@ -88,6 +89,7 @@ theorem entry_spec (E : Env) (c : Callees E) (fuel : Nat) (hf : 5 ≤ fuel) :
     refine ⟨r, v, o, ?_, post⟩
     have e := run (fuel - 5)
     rw [Nat.sub_add_cancel hf] at e
-    simp only [entry, Args.vals, Val.asPtr, Val.asInt, ↓reduceDIte, pure_bind, run_bind, e, run_pure]
+    simp only [entry, Args.vals, Val.asPtr, Val.asInt, ↓reduceDIte, pure_bind, run_bind, e,
+      run_pure]
 
 end Bzip2.Bridge.Fn.BZ2_bzBuffToBuffCompress

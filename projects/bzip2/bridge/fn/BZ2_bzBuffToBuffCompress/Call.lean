@@ -36,7 +36,8 @@ theorem call_block (h : Api E m a) (made : Made E m t)
   unfold setup at call
   dsimp only [s] at first h1 h2 h3 ld
   simp only [bb36, run_bind, run_gep_base hr, first,
-    run_gep_field h1 (i := 24) (by decide), run_store_ptr_field h1 (i := 24) (by decide) (by decide),
+    run_gep_field h1 (i := 24) (by decide),
+    run_store_ptr_field h1 (i := 24) (by decide) (by decide),
     run_gep_field h2 (i := 8) (by decide), run_store_int_field h2 (i := 8) (align := 8)
       (w := 32) (by decide) (by simp),
     ld, run_gep_field h3 (i := 32) (by decide), run_store_int_field h3 (i := 32)

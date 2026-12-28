@@ -37,7 +37,8 @@ theorem swap (bs : Array Byte) (d : Ptr) (n : BitVec 32) :
   intro i hi
   simp only [bsW.writeBytes_size] at hi
   rw [bsW.writeBytes_get! _ _ _ _ (by rw [bsW.writeBytes_size]; exact hi),
-    bsW.writeBytes_get! (writeBytes bs 8 (encode 32 n)) _ _ _ (by rw [bsW.writeBytes_size]; exact hi),
+    bsW.writeBytes_get! (writeBytes bs 8 (encode 32 n)) _ _ _
+      (by rw [bsW.writeBytes_size]; exact hi),
     bsW.writeBytes_get! _ _ _ _ hi, bsW.writeBytes_get! _ _ _ _ hi]
   rw [bsW.encode32_length, encodePtr_length]
   split_ifs <;> first | rfl | omega

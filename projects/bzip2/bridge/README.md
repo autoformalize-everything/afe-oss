@@ -494,7 +494,11 @@ These are call-boundary specifications, with the argument and memory preconditio
 `fn/<function>/Spec.lean`. `Bzip2/Bridge/Closed.lean` proves `compress_closed` and
 `decompress_closed` from the initial globals and the bridge's default allocator. On
 `BZ_OK`, compression produces a valid bzip2 stream and decompression identifies the
-output with the decoded format stream. The sequential round-trip theorem remains open.
+output with the decoded format stream. `roundtrip_closed` composes the two linked calls:
+if compression and then decompression return `BZ_OK`, the third buffer holds the original
+input. Its handoff premise requires the decoder buffers and address bound to hold in the
+memory left by compression; deriving that premise solely from the initial caller layout
+remains open.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
 `compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,

@@ -24,10 +24,7 @@ private theorem call_run (E : Env) (Lb : Lib)
         .ptr (BZ2_bzWriteOpen.errPtr x.d.ol), .ptr .null]).run m = .ok (.void, m') ∧
       Post E Lb m x (writeClose x.handle (x.abandon != 0) x.alloc) m' := by
   obtain ⟨m', hr, hp⟩ := hc Lb hl m (wide x) hs pre
-  refine ⟨m', ?_, Bzip2.Oracle.Stdio.writeClose64 x.handle (x.abandon != 0) x.alloc,
-    hp, ?_⟩
-  · simpa only [wide_vals] using hr
-  rfl
+  exact ⟨m', by simpa only [wide_vals] using hr, hp, rfl⟩
 
 /-- The wrapper returns after one basic block and carries all of the close64 postcondition.
 The high counters passed to close64 are null. -/

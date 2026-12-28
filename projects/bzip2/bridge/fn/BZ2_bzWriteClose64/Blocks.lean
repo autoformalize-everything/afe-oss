@@ -1,21 +1,22 @@
 import fn.BZ2_bzWriteClose64.Lifted
-import fn.BZ2_bzDecompressInit.Memory
+import fn.BZ2_bzWriteOpen.Run
 import fn.unRLE_obuf_to_output_SMALL.Mem
-import Bzip2.Oracle.Stdio
 
 /-!
 # Bounded paths and optional word stores
 
 As in BZ2_bzWrite/Blocks.lean, compose paths by adding bounds on the number of
 blocks. The four counters and the error pointer all use the same conditional store.
-The memory operations here are definitionally the ones in BZ2_bzWriteOpen/Changes.lean.
+Use the slot and memory definitions of BZ2_bzWriteOpen.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
-open BZ2_bzDecompressInit (Address Region write run_store_field)
-open unRLE_obuf_to_output_SMALL (decode_encode32)
+open BZ2_bzDecompressInit (Address Region write)
+open BZ2_bzCompressInit (field)
+open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle store_handle
+  handle_ne)
 
 /-- Within `n` blocks, from `l` in `m` to `l'` in `m'`. -/
 def Goes (E : Env) (n : Nat) (l : Label) (m : Mem) (l' : Label) (m' : Mem) : Prop :=
@@ -56,86 +57,15 @@ variable {E : Env} {err : Option Address} {n : Nat} {m m' : Mem} {f : Ptr}
 
 /-! ## Accesses to the `bzFile` -/
 
-def field (m : Mem) (a : Address) (i len : Nat) : Option (List Byte) :=
-  m[a.block]?.map fun o => readBytes o.bytes (a.offset + i) len
-
-def errPtr (err : Option Address) : Ptr := err.elim .null Address.ptr
-
-def setErr (err : Option Address) (v : BitVec 32) (m : Mem) : Mem :=
-  err.elim m fun a => write m a 0 (encode 32 v)
-
-def IntAt (m : Mem) (a : Address) : Prop :=
-  a.offset % 4 = 0 ∧ ∃ x, m[a.block]? = some x ∧ x.live = true ∧ x.writable = true ∧
-    a.offset + 4 ≤ x.bytes.size
-
 def setBoth (err : Option Address) (hb : Nat) (v : BitVec 32) (m : Mem) : Mem :=
   write (setErr err v m) ⟨hb, 0⟩ 5096 (encode 32 v)
-
-theorem errPtr_usable (h : ∀ a, err = some a → IntAt m a) : Usable m (errPtr err) := by
-  cases err with
-  | none => exact usable_null m
-  | some a =>
-    obtain ⟨-, x, hx, hl, -⟩ := h a rfl
-    exact usable_mem hx hl
-
-/-- The store to `*bzerror`. -/
-theorem run_store_err {a : Address} (h : IntAt m a) (v : BitVec 32) :
-    (store (Bits.ofBitVec v) (errPtr (some a)) 4).run m = .ok ((), setErr (some a) v m) := by
-  obtain ⟨h4, x, hx, hl, hw, hs⟩ := h
-  -- `a` as a field of the 8-aligned region it lies in
-  have hr : Region m ⟨a.block, a.offset - a.offset % 8⟩ (a.offset % 8 + 4) :=
-    ⟨by simp only; omega, x, hx, hl, hw, by simp only; omega⟩
-  have e := run_store_field hr (i := a.offset % 8) (align := 4) (bytes := encode 32 v)
-    (by simp [encode]) (by simp only; omega)
-  have e1 : ((a.offset - a.offset % 8 : Nat) : Int) + ((a.offset % 8 : Nat) : Int) = a.offset := by
-    omega
-  have e2 : a.offset - a.offset % 8 + a.offset % 8 = a.offset + 0 := by omega
-  simp only [e1, write, e2] at e
-  unfold store
-  rw [bytes_ofBitVec]
-  exact e
-
-
-theorem gep_handle (h : Region m ⟨n, 0⟩ 5104) {o i : Int} (h0 : 0 ≤ o) (hi : 0 ≤ i)
-    (hs : o + i ≤ 5104) : (gep (.mem n o) [i]).run m = .ok (.mem n (o + i), m) := by
-  obtain ⟨-, x, hx, hl, -, hz⟩ := h
-  simp only at hz
-  have := run_gep (o := o) (ds := [i]) hx hl (by simp [inbounds]; omega)
-  simpa using this
-
-theorem gep_handle_nil (h : Region m ⟨n, 0⟩ 5104) :
-    (gep (.mem n 0) []).run m = .ok (.mem n 0, m) := by
-  obtain ⟨-, x, hx, hl, -, hz⟩ := h
-  simpa using run_gep (o := 0) (ds := []) hx hl (by simp [inbounds])
-
-theorem store_handle {w : Nat} (h : Region m ⟨n, 0⟩ 5104) {o : Int} {align : Nat} (c : BitVec w)
-    (h0 : 0 ≤ o) (hs : o.toNat + w / 8 ≤ 5104) (ha : o.toNat % align = 0) :
-    (store (Bits.ofBitVec c) (.mem n o) align).run m =
-      .ok ((), write m ⟨n, 0⟩ o.toNat (encode w c)) := by
-  obtain ⟨j, rfl⟩ := Int.eq_ofNat_of_zero_le h0
-  simp only [Int.toNat_natCast] at hs ha ⊢
-  unfold store
-  rw [bytes_ofBitVec]
-  simpa using run_store_field h (i := j) (align := align) (bytes := encode w c)
-    (by simpa [encode] using hs) (by simpa using ha)
-
-theorem storePtr_handle (h : Region m ⟨n, 0⟩ 5104) {o : Int} (p : Ptr)
-    (h0 : 0 ≤ o) (hs : o.toNat + 8 ≤ 5104) (ha : o.toNat % 8 = 0) :
-    (storePtr p (.mem n o) 8).run m = .ok ((), write m ⟨n, 0⟩ o.toNat (encodePtr p)) := by
-  obtain ⟨j, rfl⟩ := Int.eq_ofNat_of_zero_le h0
-  simp only [Int.toNat_natCast] at hs ha ⊢
-  unfold storePtr
-  simpa using run_store_field h (i := j) (align := 8) (bytes := encodePtr p)
-    (by simpa [encodePtr] using hs) (by simpa using ha)
-
-theorem handle_ne (n : Nat) (o : Int) : (Ptr.mem n o != Ptr.null) = true := rfl
 
 theorem decode_encode8 (v : BitVec 8) : decode 8 (encode 8 v) = some v := by
   simp [encode, decode, decodeNat, List.range_succ]
 
 theorem usable_handle (r : Region m ⟨n, 0⟩ 5104) : Usable m (.mem n 0) := r.usable
 
-/-- A 32-bit field, loaded. -/
+/-- An integer field, loaded. -/
 theorem load_field {i w : Nat} (hw : w / 8 = i) (r : Region m ⟨n, 0⟩ 5104) {o : Nat} {align : Nat}
     {v : BitVec w} (hf : field m ⟨n, 0⟩ o i = some (encode w v))
     (hd : decode w (encode w v) = some v) (h8 : w % 8 = 0) (hs : o + i ≤ 5104)

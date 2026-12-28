@@ -6,6 +6,8 @@ import Bzip2.Bridge.Stdio
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
+open BZ2_bzCompressInit (field)
+open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle gep_handle_nil)
 open Bzip2.Bridge.Stdio (Lib Contract)
 open BZ2_bzDecompressInit (Address Region)
 open Bzip2.Oracle.Stdio (Handle Writer Code File writeClose64)
@@ -59,7 +61,6 @@ theorem goes_ferror (r : Region m ⟨n, 0⟩ 5104) (hf : field m ⟨n, 0⟩ 0 8 
   · subst h0; rfl
   · have : (v != 0) = true := bne_iff_ne.mpr h0
     simp only [this, h0, ↓reduceIte, run_pure]
-
 
 /-- The read handle and the caller receive the same sequence error. The counter
 pointers are arbitrary, even when closing with abandon. -/

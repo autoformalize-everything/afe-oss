@@ -398,7 +398,10 @@ theorem goes_fwrite (r : Region m ⟨n, 0⟩ 5104) (hf : field m ⟨n, 0⟩ 0 8 
     omega
   have e2 : (BitVec.ofNat 32 k).signExtend 64 = BitVec.ofNat 64 k := by
     rw [BitVec.signExtend_eq_setWidth_of_msb_false
-      (by rw [BitVec.msb_eq_decide]; simp only [BitVec.toNat_ofNat, decide_eq_false_iff_not]; omega)]
+      (by
+        rw [BitVec.msb_eq_decide]
+        simp only [BitVec.toNat_ofNat, decide_eq_false_iff_not]
+        omega)]
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
     omega

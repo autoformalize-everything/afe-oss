@@ -4,7 +4,8 @@ import fn.BZ2_bzWrite.Proof
 # What a caller may assume of `BZ2_bzWrite`
 
 `Pre` and `Post` are in `Contract.lean`. The theorems under "What the callers use" say what
-`Post` is for the next call on the handle.
+`Post` is for the next call on the handle. `Open.lean` has the first call after
+`BZ2_bzWriteOpen`.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzWrite

@@ -1,8 +1,52 @@
 function = "BZ2_bzclose"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1517-1535: 8 blocks, bridge/fn/BZ2_bzclose/Lifted.lean."
+level = "L3"
+stack = 5328
+terminates = true
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzclose.BZ2_bzclose_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzclose.BZ2_bzclose_safe",
+  "Bzip2.Bridge.Fn.BZ2_bzclose.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzclose.BZ2_bzclose_stack",
+]
+oracle = "Bzip2.Oracle.Stdio.bzclose"
+preconditions = [
+  "The C library behind E meets the contract for stdio (Stdio.Contract E Lb, Bzip2/Bridge/Stdio.lean), for any Lb. Spec, and so entry_spec, asks only for the clauses in Callees (Contract.lean): ferror, fwrite, fflush, fclose, holds_ready, holds_usable, std_iff, std_load, own_lt, own_globals and frame. The contract can be met: Stdio.Meets.contract. BZ2_bzclose_stack does not assume it.",
+  "The library callees meet their own Specs: Fn.BZ2_bzWriteClose.Spec E (E.call \"BZ2_bzWriteClose\") (bzlib.c:1525, bzlib.c:1527) and Fn.BZ2_bzReadClose.Spec E (E.call \"BZ2_bzReadClose\") (bzlib.c:1530). Nothing else is assumed of them, and nothing of malloc or free, which the function does not call itself.",
+  "StackRoom E m 5328: 16 bytes for bzerr (bzlib.c:1519) and the 5312 of BZ2_bzWriteClose. BZ2_bzclose_stack alone also assumes E.CallsFit with 5312 bytes for BZ2_bzWriteClose and 0 for BZ2_bzReadClose and fclose; it covers every argument list, memory and fuel.",
+  "The items from here on are the fields of Pre E Lb m a (Contract.lean), for a reading a of the argument and the caller's memory m. The Oracle's allocator a.alloc is arbitrary.",
+  "Pre.ready: the C library is between two calls.",
+  "Pre.std, if b is not null: the variables stdin and stdout hold usable pointers (Lb.Std). The C compares fp with both (bzlib.c:1532).",
+  "Pre.read, for a handle opened for reading (Reading): the bzFile is at an address malloc can give, not 0 and with its end below 2^64 (Placed), because BZ2_bzReadClose compares it with 0 (bzlib.c:1151). CloseAt (fn/BZ2_bzReadOpen/Handle.lean) holds: writing is 0 and initialisedOk 1, the stream is open and holds the Oracle's file, and the bzFile, the DState and the block arrays that there are are live heap objects, apart from each other. The C library owns nothing of these objects. Nothing is asked of what the last call returned.",
+  "Pre.write, for a handle opened for writing: WriteRep (fn/BZ2_bzWriteOpen/Handle.lean), which BZ2_bzWriteOpen leaves and BZ2_bzWrite keeps whatever it answers. The bzFile, the EState and its three workspaces are live heap blocks, distinct and apart from the CRC table and the C library's bytes, they hold the Oracle's handle, bzfree is default_bzfree with a null opaque, and the stream is open and holds the Oracle's file.",
+  "Pre.finish asks for Finish only of a writer whose file has no error and whose last code is BZ_OK: no other close compresses (bzlib.c:1040, bzlib.c:1048). The entries below are Finish.",
+  "Finish.empty: no input is left over. Every BZ2_bzWriteOpen and BZ2_bzWrite leaves it so, unless the file is in error (tidy_open and tidy_write, After.lean).",
+  "Finish.able (Able, fn/BZ2_bzWrite/Contract.lean): the compressor's verbosity is below 2, so that no progress message is printed; its state has a history in the stdio layer (Runs); ftab holds no byte of a stored pointer; the constant table incs (blocksort.c:480-482) is in place. BZ2_bzWrite keeps it.",
+  "Finish.number: after each finishing pass the Oracle's block number is below 2^31, because s->blockNo is an int that is counted up (bzlib.c:125).",
+  "Finish.fits is the permitted placement premise, and besides StackRoom the only one about the stack. In each memory in which the first BZ2_bzWriteClose calls the compressor (Reached, fn/BZ2_bzWriteClose64/Loop.lean), which starts from the caller's memory with bzerr live and has what ferror and fwrite allocate, and in each memory Grown from it (the same objects with the same shapes, and any others dead), the placement of an object of 256 bytes ends below 2^64: yy (compress.c:122, compress.c:205). It speaks of placement only. fits_reuse (Contract.lean) derives it for Placement.reuse when E.addrBase and the ends of the live objects of those memories are below 2^62.",
+  "For entry_spec, fuel is at least 7 (fuelBound). BZ2_bzclose_refines gives a number of blocks, at most 7, that is enough for any more fuel.",
+]
+uses = ["BZ2_bzWriteClose", "BZ2_bzReadClose"]
+blocked = "L4 needs a theorem in proofs/ that relates the Oracle's bzclose to a Bzip2.Spec constant, and there is none: no file under proofs/ mentions bzclose, and the theorems about files in proofs/Bzip2/Proofs/Stdio.lean are about whole sequences of calls. The task does not expect L4."
+notes = '''
+What is proved, for every return of bzlib.c:1517-1535 (Post, Contract.lean), of the Oracle's reply:
+- A null handle: nothing changes but the ended bzerr after the caller's memory.
+- Everything is freed (Closed.made to Closed.live): the five blocks of a writer, or the bzFile, the DState and the block arrays that a reader has, each once, were live heap objects and have ended, as many as the Oracle's allocator has fewer.
+- Nothing is read through the handle after it is freed: the blocks are dead in t, the memory after the inner closes, where a load from them would be undefined behaviour, and the run has none. fp is loaded before the closes (bzlib.c:1523).
+- The file is closed once unless it is stdin or stdout (Closed.fclose, FileClosed): from t the run makes one call of fclose, or none for stdin and stdout, and the stream holds the Oracle's file. Every other stream holds what it held.
+- The retry (Closed.writer, WriterClosed): if the first BZ2_bzWriteClose does not answer BZ_OK, all five blocks are alive when it returns, and the second, with abandon 1 and a null bzerror, ends them. Its precondition is WriterPost.retry of fn/BZ2_bzWriteClose64/Spec.lean.
+- Nothing else of the caller's changes (Closed.ended): no byte, size, kind, liveness or address, and the live stack objects are the same.
+
+Callers can meet Pre (After.lean): pre_after_read for any call of BZ2_bzRead on a read handle and pre_after_write for any call of BZ2_bzWrite on a write handle, failed ones included; pre_after_read_open and pre_after_write_open for a handle just opened. The two about reading take the Pre and Post of BZ2_bzRead and BZ2_bzReadOpen for whole Lb (fn/BZ2_bzReadClose/Whole.lean), and pre_after_read_open assumes Placed, which BZ2_bzReadOpen's Post does not say. The two about writing assume Finish.number and Finish.fits of the memory they leave. After a write that failed, or with the file in error, nothing is asked of the block number or the placement.
+
+What the contract of C's stdio leaves open: which objects of its own the C library allocates. Post says that no object of the handle is lost, not that no object is new.
+
+Example.lean runs the linked library: BZ2_bzopen, then BZ2_bzread or BZ2_bzwrite, then this function, on a named file, stdin and stdout, and compares the file and the live objects with the Oracle. Its fclose stops on a stream that is closed already. A short write and a failed flush take the second BZ2_bzWriteClose. With 5328 bytes the close returns, with 5312 it stops with Stop.stack.
+
+The end of bzerr uses the frame lemmas of fn/BZ2_bzwrite/Frame.lean (slot, inside, pop_other, pop_agree, pop_same) and code_tests of fn/BZ2_bzwrite/Run.lean. Nothing is assumed of BZ2_bzwrite.
+
+Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1517-1535: 8 blocks.
+'''
+followups = [
+  "Shared library: Goes (Blocks.lean) is the same for every function, and the one-slot frame lemmas of fn/BZ2_bzwrite/Frame.lean are used here too. Both belong in bridge/Bzip2/Bridge/Proofs/. Ended and Ended.call (Contract.lean, Ending.lean) are about Stdio.Lib only and could stand next to Lib.Step.",
+  "Linking: bridge/Bzip2/Bridge/Linked/BZ2_bzclose.lean, once BZ2_bzWriteClose and BZ2_bzReadClose have a linked_spec.",
+]

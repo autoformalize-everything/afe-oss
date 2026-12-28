@@ -1,100 +1,90 @@
-import fn.BZ2_bzread.Spec
-import fn.BZ2_bzread.CallBridge
-import fn.BZ2_bzread.Local
-import fn.BZ2_bzRead.Spec
+import fn.BZ2_bzread.Output
 
 /-!
-# The wrapper's called return from `BZ2_bzRead.Post`
+# The two code tests and the memory after the call
 
-The callee's postcondition supplies the defined count and error code used at
-`bzlib.c:1486-1490`. The remaining caller proof must construct `Pre` for the
-fresh local slot and apply `BZ2_bzRead.Spec`.
+The code in the wrapper's private word selects the count or -1
+(bzlib.c:1486-1490). The Oracle pair also selects the bytes to report.
+On error the inner read already reports no bytes, even if the caller's
+buffer was modified during decompression.
 -/
 
 namespace Bzip2.Bridge.Fn.BZ2_bzread
 
 open Bzip2.Bridge
+open Bzip2.Bridge.Stdio (Lib)
+open Bzip2.Oracle.Stdio (Code Reply)
+open Bzip2.Bridge.Fn.BZ2_bzReadOpen (codeBits)
 
-/-- The integer codes tested by the C wrapper are exactly the two Oracle
-codes on which `bzread` returns the count (`bzlib.c:1486-1490`). -/
-theorem code_count (c : Bzip2.Oracle.Stdio.Code) :
-    (BZ2_bzReadOpen.codeBits c == 0 || BZ2_bzReadOpen.codeBits c == 4) =
-      ((some c == some Bzip2.Oracle.Stdio.Code.ok) ||
-        (some c == some Bzip2.Oracle.Stdio.Code.streamEnd)) := by
+theorem code_end (c : Code) :
+    (codeBits c = 4 ↔ c = .streamEnd) ∧ ((c == .streamEnd) = true ↔ c = .streamEnd) := by
   cases c with
   | stream s => cases s <;> decide
   | ioError => decide
   | unexpectedEof => decide
 
-/-- Once `BZ2_bzRead` meets its postcondition, the wrapper returns the count
-on codes 0 and 4, and -1 on every other code. -/
-theorem entry_called_post (E : Env) (L : Bzip2.Bridge.Stdio.Lib)
-    (m m' : Mem) (b : Nat) (obj : Obj) (buf : Ptr) (len before : BitVec 32)
-    (a : BZ2_bzRead.Args) (R : Bzip2.Oracle.Stdio.Reply ByteArray) (r : Bits 32)
-    (hm : m[b]? = some obj) (hl : obj.live = true) (hz : 5100 ≤ obj.bytes.size)
-    (hs : StackRoom E m 32)
-    (hd : decode 32 (readBytes obj.bytes 5096 4) = some before)
-    (hne : before ≠ 4)
-    (herr : a.err = some (m.size, 0))
-    (hargs : a.vals = [.ptr (.mem m.size 0), .ptr (.mem b 0), .ptr buf,
-      .int 32 (Bits.ofBitVec len)])
-    (pre : BZ2_bzRead.Pre E L (m.push (slot E m)) a)
-    (hcall : (E.call "BZ2_bzRead" a.vals).run (m.push (slot E m)) =
-      .ok (.int 32 r, m'))
-    (post : BZ2_bzRead.Post L (m.push (slot E m)) a R r m') :
-    ∃ c : Bzip2.Oracle.Stdio.Code, R.code = some c ∧
-      ∀ fuel, (entry E (fuel + 3)
-        [.ptr (.mem b 0), .ptr buf, .int 32 (Bits.ofBitVec len)]).run m =
-          .ok (.int 32 (Bits.ofBitVec
-            (if BZ2_bzReadOpen.codeBits c == 0 || BZ2_bzReadOpen.codeBits c == 4 then
-              BitVec.ofNat 32 R.value.size else BitVec.ofInt 32 (-1))),
-            killStack m.size m') := by
-  obtain ⟨c, errObj, hcode, hm', hl', hz', hd'⟩ :=
-    read_error_slot pre post herr
-  have hc : (E.call "BZ2_bzRead" [.ptr (.mem m.size 0), .ptr (.mem b 0), .ptr buf,
-      .int 32 (Bits.ofBitVec len)]).run (m.push (slot E m)) =
-      .ok (.int 32 (Bits.ofBitVec (BitVec.ofNat 32 R.value.size)), m') := by
-    rw [hargs] at hcall
-    simpa only [post.value] using hcall
-  refine ⟨c, hcode, ?_⟩
-  exact entry_called E m m' b obj buf len before (BitVec.ofNat 32 R.value.size)
-    (BZ2_bzReadOpen.codeBits c) errObj hm hl hz hs hd hne hc hm' hl'
-    (by simpa using hz') hd'
+theorem code_count (c : Code) :
+    (codeBits c == 0 || codeBits c == 4) =
+      ((some c == some Code.ok) || (some c == some Code.streamEnd)) := by
+  cases c with
+  | stream s => cases s <;> decide
+  | ioError => decide
+  | unexpectedEof => decide
 
-/-- The called path using exactly `BZ2_bzRead.Spec`; the caller still has to
-establish its `Pre` for the newly allocated local error slot. -/
-theorem entry_called_spec (E : Env) (L : Bzip2.Bridge.Stdio.Lib)
-    (m : Mem) (b : Nat) (obj : Obj) (buf : Ptr) (len before : BitVec 32)
-    (a : BZ2_bzRead.Args)
-    (hm : m[b]? = some obj) (hl : obj.live = true) (hz : 5100 ≤ obj.bytes.size)
-    (hs : StackRoom E m 32)
-    (hd : decode 32 (readBytes obj.bytes 5096 4) = some before)
-    (hne : before ≠ 4)
-    (herr : a.err = some (m.size, 0))
-    (hargs : a.vals = [.ptr (.mem m.size 0), .ptr (.mem b 0), .ptr buf,
-      .int 32 (Bits.ofBitVec len)])
-    (hcallees : BZ2_bzRead.Callees E L)
-    (pre : BZ2_bzRead.Pre E L (m.push (slot E m)) a)
-    (hread : BZ2_bzRead.Spec E (E.call "BZ2_bzRead")) :
-    ∃ (m' : Mem) (c : Bzip2.Oracle.Stdio.Code),
-      (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc).code = some c ∧
-      ∀ fuel, (entry E (fuel + 3)
-        [.ptr (.mem b 0), .ptr buf, .int 32 (Bits.ofBitVec len)]).run m =
-          .ok (.int 32 (Bits.ofBitVec
-            (if BZ2_bzReadOpen.codeBits c == 0 || BZ2_bzReadOpen.codeBits c == 4 then
-              BitVec.ofNat 32
-                (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc).value.size
-            else BitVec.ofInt 32 (-1))), killStack m.size m') := by
-  have hroom : StackRoom E (m.push (slot E m)) 16 := by
-    unfold StackRoom at *
-    rw [Mem.stackUse_push_stack m (slot E m) rfl rfl]
-    have hreserve : Mem.reserve (slot E m).bytes.size = 16 := by norm_num [slot, Mem.reserve]
-    rw [hreserve]
-    omega
-  obtain ⟨r, m', hcall, post⟩ := hread L hcallees (m.push (slot E m)) a hroom pre
-  obtain ⟨c, hc, hr⟩ := entry_called_post E L m m' b obj buf len before a
-    (Bzip2.Oracle.Stdio.read a.handle (a.buf != .null) a.len.toInt a.alloc) r
-    hm hl hz hs hd hne herr hargs pre hcall post
-  exact ⟨m', c, hc, hr⟩
+/-- The non-ended branch of the Oracle's bzread. -/
+def wrap (q : Reply ByteArray) : Reply (Int × ByteArray) :=
+  { code := none
+    value := if q.code == some .ok || q.code == some .streamEnd then (q.value.size, q.value)
+      else (-1, .empty)
+    handle := q.handle
+    file := q.file
+    alloc := q.alloc }
+
+theorem wrap_value {q : Reply ByteArray} {c : Code} (hc : q.code = some c) :
+    (if codeBits c == 0 || codeBits c == 4 then BitVec.ofNat 32 q.value.size
+      else BitVec.ofInt 32 (-1)) = BitVec.ofInt 32 (wrap q).value.1 := by
+  simp only [wrap, hc, code_count]
+  split
+  · exact (BitVec.ofInt_natCast ..).symm
+  · rfl
+
+variable {E : Env} {L : Lib} {a : Args} {m mid : Mem} {q : Reply ByteArray} {n : Bits 32}
+
+theorem wrap_bytes
+    (p : BZ2_bzRead.Post L (m.push (slot E m)) (a.callArgs m) q n mid) :
+    (wrap q).value.2 = q.value := by
+  simp only [wrap]
+  split
+  · rfl
+  · rename_i fail
+    exact (p.value_error (fun e => fail (by rw [e]; decide))
+      (fun e => fail (by rw [e]; decide))).symm
+
+theorem called_post (hc : BZ2_bzRead.Callees E L) (ready : L.Ready m)
+    (ne : a.handle.lastErr ≠ .streamEnd)
+    (p : BZ2_bzRead.Post L (m.push (slot E m)) (a.callArgs m) q n mid) :
+    Post E L m a (wrap q) (Bits.ofBitVec (BitVec.ofInt 32 (wrap q).value.1))
+      (killStack m.size mid) := by
+  obtain ⟨ret, step, holds⟩ := return_step (V := a.input.writes) hc ready p.step
+    (fun _ _ lt w => by
+      rcases w with err | buf | mine
+      · exact absurd err.1 (Nat.ne_of_lt lt)
+      · obtain ⟨⟨h, s, reads⟩, region⟩ := buf
+        exact Or.inr (Or.inl ⟨⟨h, s, reads.handle, reads.strm, reads.buf, reads.len⟩, region⟩)
+      · exact Or.inr (Or.inr mine.2))
+  have bytes := wrap_bytes p
+  refine ⟨rfl, ?_, fun _ => step, ?_, fun e => absurd e ne, ?_⟩
+  · rw [bytes]
+    intro pos
+    obtain ⟨ptr, data⟩ := p.bytes pos
+    exact ⟨ptr, data.killStack _⟩
+  · exact fun d f F nf hf => ret.holds d f F (p.others d f F nf (holds d f F hf))
+  · intro _
+    obtain ⟨c, code, _⟩ := p.code
+    have eq : inner (wrap q) c = q := by
+      unfold inner
+      rw [bytes, ← code]
+      rfl
+    exact ⟨mid, c, n, ret, by rw [eq]; exact p⟩
 
 end Bzip2.Bridge.Fn.BZ2_bzread

@@ -10,6 +10,7 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.incs_table,
     `Bzip2.Bridge.Closed.compressor_crc,
     `Bzip2.Bridge.Closed.initial_decoder_tables,
+    `Bzip2.Bridge.Closed.decoder_api,
     `Bzip2.Bridge.Closed.decompress_closed
   ]
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]

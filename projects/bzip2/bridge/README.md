@@ -491,8 +491,10 @@ also relies on its `fprintf` clause, and the compressor requires an address-fitt
 placement for its MTF array.
 
 These are call-boundary specifications, with the argument and memory preconditions in
-`fn/<function>/Spec.lean`. A closed theorem that supplies the global tables and the default
-allocator from an initial library memory remains to be proved.
+`fn/<function>/Spec.lean`. `Bzip2/Bridge/Closed.lean` proves `decompress_closed` for the
+linked buffer decompressor: it reads the constant tables from the initial globals, uses
+the bridge's default allocator and, on `BZ_OK`, identifies the output with the decoded
+format stream. The corresponding closed compressor and round-trip theorems remain open.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

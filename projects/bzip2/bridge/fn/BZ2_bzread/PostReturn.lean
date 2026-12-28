@@ -1,5 +1,6 @@
 import fn.BZ2_bzread.Spec
 import fn.BZ2_bzread.CallBridge
+import fn.BZ2_bzread.Local
 import fn.BZ2_bzRead.Spec
 
 /-!

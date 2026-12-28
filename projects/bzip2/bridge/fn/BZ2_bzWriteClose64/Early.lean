@@ -7,6 +7,7 @@ namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
 open BZ2_bzCompressInit (field)
+open BZ2_bzWrite (setBoth usable_handle load_field loadPtr_field decode_encode8 ErrOk)
 open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle gep_handle_nil)
 open Bzip2.Bridge.Stdio (Lib Contract)
 open BZ2_bzDecompressInit (Address Region)
@@ -96,18 +97,6 @@ theorem abandon_test (arg : Ptr) (a : BitVec 32) (p q s t : Ptr) :
   · subst ha; rfl
   · simp only [bne_iff_ne.mpr ha, ha, ↓reduceIte, run_pure]
 
-/-- The error slot belongs to the caller and remains writable across stdio calls. -/
-def Slot (L : Lib) (m : Mem) (err : Option Address) : Prop :=
-  ∀ e, err = some e → IntAt m e ∧ ∀ i, e.offset ≤ i → i < e.offset + 4 → ¬ L.Own m e.block i
-
-theorem Slot.step {L : Lib} (h : Slot L m err) {W : Stdio.Region} (st : L.Step W m m') :
-    Slot L m' err := by
-  intro e he
-  obtain ⟨⟨ha, o, ho, hl, hw, hz⟩, apart⟩ := h e he
-  obtain ⟨o', ho', sh, -⟩ := st.keeps _ _ _ ho (apart e.offset le_rfl (by omega))
-  exact ⟨⟨ha, o', ho', sh.live.trans hl, sh.writable.trans hw, by rw [sh.size]; exact hz⟩,
-    fun i hi hj => st.apart (Stdio.lt_size ho) (apart i hi hj)⟩
-
 /-- The first ferror reports an error. The exact memory is the one left by
 ferror followed by the two conditional stores in bzlib.c:886-890. -/
 theorem file_error (E : Env) (L : Lib) (hc : Contract E L) (m : Mem) (_hs : StackRoom E m 5312)
@@ -115,7 +104,7 @@ theorem file_error (E : Env) (L : Lib) (hc : Contract E L) (m : Mem) (_hs : Stac
     (r : Region m ⟨n, 0⟩ 5104) (flag : field m ⟨n, 0⟩ 5012 1 = some (encode 8 (1 : BitVec 8)))
     (hf : field m ⟨n, 0⟩ 0 8 = some (encodePtr f)) (holds : L.Holds .write f h.file m)
     (ho : h.file.closed = false) (bad : h.file.ferror = true) (apart : ∀ i, ¬ L.Own m n i)
-    (he : Slot L m err) (p q s t : Ptr) (al : Alloc) :
+    (he : ErrOk L err m) (p q s t : Ptr) (al : Alloc) :
     let reply := writeClose64 (some h) false al
     reply.code = some .ioError ∧ reply.value = none ∧
     reply.handle = some { h with lastErr := .ioError } ∧ reply.file = some h.file ∧

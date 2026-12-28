@@ -10,6 +10,7 @@ namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
 open BZ2_bzCompressInit (field)
+open BZ2_bzWrite (region_err load_field)
 open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle gep_handle_nil)
 open BZ2_bzDecompressInit (Address Region write)
 open Bzip2.Oracle.Stdio (Counts)

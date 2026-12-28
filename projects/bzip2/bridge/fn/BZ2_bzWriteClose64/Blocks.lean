@@ -1,6 +1,5 @@
 import fn.BZ2_bzWriteClose64.Lifted
-import fn.BZ2_bzWriteOpen.Run
-import fn.unRLE_obuf_to_output_SMALL.Mem
+import fn.BZ2_bzWrite.Blocks
 
 /-!
 # Bounded paths and optional word stores
@@ -13,8 +12,8 @@ Use the slot and memory definitions of BZ2_bzWriteOpen.
 namespace Bzip2.Bridge.Fn.BZ2_bzWriteClose64
 
 open Bzip2.Bridge
-open BZ2_bzDecompressInit (Address Region write)
-open BZ2_bzCompressInit (field)
+open BZ2_bzDecompressInit (Address Region)
+open BZ2_bzWrite (setBoth region_err usable_handle store_lastErr)
 open BZ2_bzWriteOpen (errPtr setErr IntAt errPtr_usable run_store_err gep_handle store_handle
   handle_ne)
 
@@ -55,39 +54,6 @@ end Goes
 
 variable {E : Env} {err : Option Address} {n : Nat} {m m' : Mem} {f : Ptr}
 
-/-! ## Accesses to the `bzFile` -/
-
-def setBoth (err : Option Address) (hb : Nat) (v : BitVec 32) (m : Mem) : Mem :=
-  write (setErr err v m) ⟨hb, 0⟩ 5096 (encode 32 v)
-
-theorem decode_encode8 (v : BitVec 8) : decode 8 (encode 8 v) = some v := by
-  simp [encode, decode, decodeNat, List.range_succ]
-
-theorem usable_handle (r : Region m ⟨n, 0⟩ 5104) : Usable m (.mem n 0) := r.usable
-
-/-- An integer field, loaded. -/
-theorem load_field {i w : Nat} (hw : w / 8 = i) (r : Region m ⟨n, 0⟩ 5104) {o : Nat} {align : Nat}
-    {v : BitVec w} (hf : field m ⟨n, 0⟩ o i = some (encode w v))
-    (hd : decode w (encode w v) = some v) (h8 : w % 8 = 0) (hs : o + i ≤ 5104)
-    (ha : o % align = 0) :
-    (load w (.mem n (o : Int)) align).run m = .ok (Bits.ofBitVec v, m) := by
-  obtain ⟨-, x, hx, hl, -, hz⟩ := r
-  simp only at hz
-  subst hw
-  refine run_load hx hl (by omega) (by omega) (by exact_mod_cast ha) ?_ h8
-  simp only [field, hx, Option.map_some, Option.some.injEq, Nat.zero_add] at hf
-  rw [Int.toNat_natCast, hf, hd]
-
-/-- A pointer field, loaded. -/
-theorem loadPtr_field (r : Region m ⟨n, 0⟩ 5104) {o : Nat} {p : Ptr}
-    (hf : field m ⟨n, 0⟩ o 8 = some (encodePtr p)) (hs : o + 8 ≤ 5104) (ha : o % 8 = 0) :
-    (loadPtr (.mem n (o : Int)) 8).run m = .ok (p, m) := by
-  obtain ⟨-, x, hx, hl, -, hz⟩ := r
-  simp only at hz
-  apply run_loadPtr hx hl (by omega) (by omega) (by omega)
-  simp only [field, hx, Option.map_some, Option.some.injEq, Nat.zero_add] at hf
-  rw [Int.toNat_natCast, hf, unRLE_obuf_to_output_SMALL.decodePtr_encodePtr]
-
 /-! ## `BZ_SETERR` -/
 
 /-- `if (bzerror != NULL) *bzerror = v`: a test and a store. -/
@@ -114,23 +80,6 @@ theorem goes_err (h : ∀ e, err = some e → IntAt m e) (v : BitVec 32) {l t l'
       simp only [run_bind, hc, Bits.run_branch, hb, ↓reduceIte, run_pure]
     · rw [s2]
       simp only [run_bind, run_store_err (h e rfl), run_pure]
-
-theorem region_err (r : Region m ⟨n, 0⟩ 5104) (v : BitVec 32) :
-    Region (setErr err v m) ⟨n, 0⟩ 5104 := by
-  cases err with
-  | none => exact r
-  | some e => exact r.after_write _ _ _
-
-theorem region_both (r : Region m ⟨n, 0⟩ 5104) (v : BitVec 32) :
-    Region (setBoth err n v m) ⟨n, 0⟩ 5104 := (region_err r v).after_write _ _ _
-
-theorem store_lastErr (r : Region m ⟨n, 0⟩ 5104) (v : BitVec 32) :
-    (do let i ← gep (.mem n 0) [5096]; store (Bits.ofBitVec v) i 8 : M Unit).run m =
-      .ok ((), write m ⟨n, 0⟩ 5096 (encode 32 v)) := by
-  rw [run_bind, gep_handle r (by decide) (by decide) (by decide)]
-  dsimp only
-  rw [Int.zero_add, store_handle r _ (by decide) (by decide) (by decide)]
-  rfl
 
 /-- **`BZ_SETERR` with a handle**: two tests and two stores. -/
 theorem goes_exit (h : ∀ e, err = some e → IntAt m e) (r : Region m ⟨n, 0⟩ 5104) (v : BitVec 32)

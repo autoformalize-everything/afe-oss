@@ -1,8 +1,21 @@
 function = "BZ2_bzWriteClose"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1009-1018: 1 blocks, bridge/fn/BZ2_bzWriteClose/Lifted.lean."
+level = "L3"
+stack = 5312
+terminates = true
+oracle = "Bzip2.Oracle.Stdio.writeClose"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose.BZ2_bzWriteClose_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose.BZ2_bzWriteClose_stack",
+]
+preconditions = [
+  "All recorded theorems require StackRoom E m 5312, the bound of BZ2_bzWriteClose64; the wrapper itself allocates no stack object (bzlib.c:1009-1018).",
+  "The stack theorem alone assumes E.CallsFit [(BZ2_bzWriteClose64, 5312)] for all inputs and fuel.",
+  "The refinement assumes the stdio Contract E Lb, and BZ2_bzWriteClose64.Spec E (E.call BZ2_bzWriteClose64). entry_spec asks for the callee Spec and its Callees clauses.",
+  "The call's memory and handle meet BZ2_bzWriteClose64.Pre with the input and output high-counter pointers set to null. Its writer case carries the finish-loop placement, compressor and file assumptions from that Pre.",
+  "The five supplied arguments are a defined 32-bit abandon value, an error pointer, a null or represented handle, and optional low input and output counter pointers. The low words may alias as permitted by the callee Pre.",
+  "The refinement returns after one basic block for any additional fuel. entry_spec requires at least one block of fuel.",
+]
+uses = ["BZ2_bzWriteClose64"]
+blocked = "L4 has no Oracle-to-Spec theorem for one writeClose call; proofs/Bzip2/Proofs/Stdio.lean proves whole call sequences."
+notes = "The postcondition carries BZ2_bzWriteClose64.Post in full and identifies the low-counter projection with Oracle.Stdio.writeClose (bzlib.c:1015-1017)."

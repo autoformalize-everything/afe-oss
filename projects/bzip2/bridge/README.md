@@ -495,6 +495,8 @@ These are call-boundary specifications, with the argument and memory preconditio
 `decompress_closed` from the initial globals and the bridge's default allocator. On
 `BZ_OK`, compression produces a valid bzip2 stream and decompression identifies the
 output with the decoded format stream. The sequential round-trip theorem remains open.
+`sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
+empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

@@ -16,7 +16,12 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.guarded_compressor_heap,
     `Bzip2.Bridge.Closed.compressor_api,
     `Bzip2.Bridge.Closed.compress_closed,
-    `Bzip2.Bridge.Closed.compress_global_unchanged
+    `Bzip2.Bridge.Closed.compress_global_unchanged,
+    `Bzip2.Bridge.Closed.stdio_base_facts,
+    `Bzip2.Bridge.Closed.sample_inputs,
+    `Bzip2.Bridge.Closed.sample_stack,
+    `Bzip2.Bridge.Closed.sample_room,
+    `Bzip2.Bridge.Closed.sample_closed_premises
   ]
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
   for thm in theorems do

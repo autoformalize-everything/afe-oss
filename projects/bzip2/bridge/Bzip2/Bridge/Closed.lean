@@ -4,6 +4,7 @@ import fn.mainSimpleSort.Example
 import fn.add_pair_to_block.CrcTable
 import fn.BZ2_bzBuffToBuffDecompress.DefaultMalloc
 import fn.BZ2_bzBuffToBuffCompress.DefaultMalloc
+import Bzip2.Bridge.Stdio.Base
 
 /-! Facts about the library's initial memory for closed buffer calls. -/
 
@@ -24,6 +25,77 @@ theorem guarded_fits {base : Nat} (hb : base + 256 < 2 ^ 64) (m : Mem) :
     guardedReuse base m 256 + 256 < 2 ^ 64 := by
   simp only [guardedReuse]
   split <;> omega
+
+/-- One concrete external environment meets the common library premises of
+both closed buffer theorems. -/
+theorem stdio_base_facts :
+    Bzip2.Bridge.Stdio.base.glob =
+      globalAddr Globals.all Bzip2.Bridge.Stdio.Model.stdVar ∧
+    Bzip2.Bridge.Stdio.base.addrBase < 2 ^ 60 ∧
+    Bzip2.Bridge.Stdio.base.stackPlace =
+      guardedReuse Bzip2.Bridge.Stdio.base.addrBase ∧
+    (∀ f args, f = "malloc" ∨ f = "free" →
+      Bzip2.Bridge.Stdio.base.call f args =
+        Libc.extAt (Placement.fresh Bzip2.Bridge.Stdio.base.addrBase)
+          Bzip2.Bridge.Stdio.Model.call f args Bzip2.Bridge.Stdio.base.addrBase) ∧
+    Fn.BZ2_decompress.Fprintf Bzip2.Bridge.Stdio.base := by
+  refine ⟨rfl, by decide, rfl, ?_, ?_⟩
+  · intro f args hf
+    rcases hf with rfl | rfl <;> rfl
+  · obtain ⟨_, _, _, _, print, _, _⟩ := Bzip2.Bridge.Stdio.base_meets
+    exact print
+
+private def sampleCaller : Array Obj :=
+  #[{ bytes := (encode 32 (0 : BitVec 32)).toArray, kind := .heap },
+    { bytes := #[], kind := .heap }, { bytes := #[], kind := .heap }]
+
+private def sampleCompress : Fn.BZ2_bzBuffToBuffCompress.Args :=
+  { dest := .mem (Globals.all.length + 1) 0
+    len := ⟨Globals.all.length, 0⟩
+    src := .mem (Globals.all.length + 2) 0
+    input := ByteArray.empty
+    cap := 0
+    level := 1
+    v := 0
+    wf := 0
+    buf := ⟨⟨Globals.all.length + 2, 0⟩, ⟨Globals.all.length + 1, 0⟩⟩
+    crc := ⟨10, 0⟩ }
+
+private def sampleDecompress : Fn.BZ2_bzBuffToBuffDecompress.Args :=
+  { dest := .mem (Globals.all.length + 1) 0
+    ob := Globals.all.length + 1
+    oo := 0
+    lb := Globals.all.length
+    lo := 0
+    source := .mem (Globals.all.length + 2) 0
+    ib := Globals.all.length + 2
+    io := 0
+    input := ByteArray.empty
+    room := 0
+    small := false
+    verbosity := 0 }
+
+private theorem sample_len_obj :
+    (globalMem Globals.all Bzip2.Bridge.Stdio.Model.stdVar ++ sampleCaller)[Globals.all.length]? =
+      some sampleCaller[0]! := by decide +kernel
+
+private theorem sample_out_obj :
+    (globalMem Globals.all Bzip2.Bridge.Stdio.Model.stdVar ++ sampleCaller)[Globals.all.length + 1]? =
+      some sampleCaller[1]! := by decide +kernel
+
+private theorem sample_src_obj :
+    (globalMem Globals.all Bzip2.Bridge.Stdio.Model.stdVar ++ sampleCaller)[Globals.all.length + 2]? =
+      some sampleCaller[2]! := by decide +kernel
+
+private theorem sample_len_at :
+    Fn.BZ2_decompress.At
+      (globalMem Globals.all Bzip2.Bridge.Stdio.Model.stdVar ++ sampleCaller)
+      Globals.all.length 0 (encode 32 (0 : BitVec 32)) := by
+  refine ⟨sampleCaller[0]!, sample_len_obj, by decide +kernel, ?_⟩
+  intro k hk
+  have h4 : k < 4 := by simpa [encode] using hk
+  interval_cases k <;> decide +kernel
+
 
 private def reuseEnv (E : Env) : Env :=
   { E with stackPlace := Placement.reuse E.addrBase }
@@ -414,8 +486,8 @@ private theorem decoder_api_from (base : Env) (ext : String → Ptr) (m : Mem)
 
 theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String → List Val → M Val)
     (hg : base.glob = globalAddr Globals.all ext)
-    (hb : base.addrBase < 2 ^ 61)
-    (hstack : base.stackPlace = Placement.reuse base.addrBase)
+    (hb : base.addrBase < 2 ^ 60)
+    (hstack : base.stackPlace = guardedReuse base.addrBase)
     (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
       base.call f args = Libc.extAt (Placement.fresh base.addrBase) other f args base.addrBase)
     (print : Fn.BZ2_decompress.Fprintf base)
@@ -424,7 +496,7 @@ theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String �
     (hs : StackRoom (Library.link base n) (initial ext caller) 112)
     (args : DecoderInputs (initial ext caller) a)
     (hroom : ∀ b o, (initial ext caller)[b]? = some o →
-      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 61) :
+      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60) :
     ∃ (st : Fn.BZ2_bzBuffToBuffDecompress.Answer) (rv : BitVec 32) (m' : Mem),
       Bzip2.Oracle.Stream.Decompress.run a.small a.input
         [(a.input.size, a.room.toNat)] =
@@ -452,18 +524,18 @@ theorem decompress_closed (base : Env) (ext : String → Ptr) (other : String �
       exact Bzip2.Bridge.Linked.call_link_succ base k f (by
         rcases hf with rfl | rfl <;> intro E depth args <;> rfl)
     simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using congrFun e as |>.trans (hlibc f as hf)
-  have place : E.stackPlace = Placement.reuse E.addrBase := by
+  have place : E.stackPlace = guardedReuse E.addrBase := by
     simpa only [E, Bzip2.Bridge.Linked.link_stackPlace,
       Bzip2.Bridge.Linked.link_addrBase] using hstack
-  have small : E.addrBase < 2 ^ 61 := by
+  have small : E.addrBase < 2 ^ 60 := by
     simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using hb
   have below : ∀ b o, (initial ext caller)[b]? = some o →
-      E.addr (initial ext caller) b + o.bytes.size < 2 ^ 61 := by
+      E.addr (initial ext caller) b + o.bytes.size < 2 ^ 60 := by
     intro b o hm
     simpa only [E, Env.addr, Bzip2.Bridge.Linked.link_addrBase] using hroom b o hm
   have pre : Fn.BZ2_bzBuffToBuffDecompress.Pre E (initial ext caller) a :=
     ⟨decoder_api base ext caller hg n a args,
-      Fn.BZ2_bzBuffToBuffDecompress.heap_default (Or.inl rfl) hcalls place small below⟩
+      guarded_decoder_heap (2 ^ 60) (by decide) small place hcalls small below⟩
   obtain ⟨st, rv, m', oracle, run, post⟩ :=
     (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.linked_spec base print n hn).2
       (initial ext caller) a hs pre
@@ -536,6 +608,90 @@ theorem compress_global_unchanged {m v : Mem} {a : Fn.BZ2_bzBuffToBuffCompress.A
       rw [Array.getElem?_eq_none (by omega : bs.size ≤ i),
         Array.getElem?_eq_none (by omega : x.bytes.size ≤ i)]
   simpa only [eq] using get
+
+theorem sample_inputs :
+    CompressorInputs
+      (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) sampleCompress ∧
+    DecoderInputs
+      (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) sampleDecompress := by
+  constructor
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals first | decide +kernel | simp [sampleCompress]
+    all_goals first
+      | exact ⟨sampleCaller[1]!, by simpa only [initial] using sample_out_obj, rfl⟩
+      | exact ⟨sampleCaller[2]!, by simpa only [initial] using sample_src_obj, rfl⟩
+      | exact ⟨rfl, sampleCaller[0]!, by simpa only [initial] using sample_len_obj,
+          rfl, rfl, by decide, by decide +kernel⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals first | decide +kernel | simp [sampleDecompress]
+    all_goals first
+      | exact ⟨sampleCaller[1]!, by simpa only [initial] using sample_out_obj, rfl⟩
+      | exact ⟨sampleCaller[2]!, by simpa only [initial] using sample_src_obj, rfl⟩
+      | exact ⟨sampleCaller[0]!, by simpa only [initial] using sample_len_obj,
+          rfl, rfl, by decide⟩
+      | (intro b k h; simp [Fn.BZ2_decompress.Bytes] at h ⊢)
+      | simpa [initial, sampleDecompress, encode] using sample_len_at
+
+theorem sample_stack (n : Nat) :
+    StackRoom (Library.link Bzip2.Bridge.Stdio.base n)
+      (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) 5408 := by
+  simp only [StackRoom, Bzip2.Bridge.Linked.link_stack]
+  decide +kernel
+
+theorem sample_room :
+    ∀ b o, (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller)[b]? = some o →
+      Bzip2.Bridge.Stdio.base.addr
+        (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) b + o.bytes.size <
+        2 ^ 60 := by
+  let m := initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller
+  have hs : m.size = 50 := by decide +kernel
+  have hc : ∀ b : Fin 50,
+      Bzip2.Bridge.Stdio.base.addr m b.val + (m[b.val]!).bytes.size < 2 ^ 60 := by
+    decide +kernel
+  intro b o ho
+  have hb : b < 50 := by
+    have := (Array.getElem?_eq_some_iff.mp ho).1
+    have hsize : (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller).size = 50 := hs
+    omega
+  have hbm : b < m.size := by omega
+  change m[b]? = some o at ho
+  have hval : m[b]! = o := by
+    simpa only [Array.getElem?_eq_getElem hbm,
+      getElem!_pos m b hbm, Option.some.injEq] using ho
+  simpa only [hval] using hc ⟨b, hb⟩
+
+private def sampleN : Nat :=
+  max Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound
+    Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound
+
+/-- Concrete empty buffers and the stdio environment satisfy all premises of
+both closed buffer calls at one common library depth. -/
+theorem sample_closed_premises :
+    let E := Bzip2.Bridge.Stdio.base
+    let ext := Bzip2.Bridge.Stdio.Model.stdVar
+    let m := initial ext sampleCaller
+    E.glob = globalAddr Globals.all ext ∧
+    E.addrBase < 2 ^ 60 ∧
+    E.stackPlace = guardedReuse E.addrBase ∧
+    (∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.fresh E.addrBase)
+        Bzip2.Bridge.Stdio.Model.call f args E.addrBase) ∧
+    Fn.BZ2_decompress.Fprintf E ∧
+    Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ sampleN ∧
+    Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound ≤ sampleN ∧
+    StackRoom (Library.link E sampleN) m 5408 ∧
+    StackRoom (Library.link E sampleN) m 112 ∧
+    CompressorInputs m sampleCompress ∧ DecoderInputs m sampleDecompress ∧
+    (∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60) := by
+  obtain ⟨hg, hb, hp, hc, hf⟩ := stdio_base_facts
+  obtain ⟨hcomp, hdecomp⟩ := sample_inputs
+  have hstack := sample_stack sampleN
+  have hstack' : StackRoom (Library.link Bzip2.Bridge.Stdio.base sampleN)
+      (initial Bzip2.Bridge.Stdio.Model.stdVar sampleCaller) 112 := by
+    unfold StackRoom at *
+    omega
+  exact ⟨hg, hb, hp, hc, hf, Nat.le_max_left _ _, Nat.le_max_right _ _,
+    hstack, hstack', hcomp, hdecomp, sample_room⟩
 
 theorem compressor_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
     (hg : base.glob = globalAddr Globals.all ext) (n : Nat)

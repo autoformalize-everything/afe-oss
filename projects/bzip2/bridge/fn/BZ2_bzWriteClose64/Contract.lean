@@ -32,7 +32,7 @@ def Args.vals (x : Args) : List Val :=
     .ptr (errPtr x.d.ih), .ptr (errPtr x.d.ol), .ptr (errPtr x.d.oh)]
 
 /-- Only a call that will finish the stream needs the compressor invariant.
-A successful write consumes its input (bzlib.c:1002-1003). WriteOpen sets
+A successful positive-length write consumes its input (bzlib.c:1002-1003). WriteOpen sets
 avail_in to zero (bzlib.c:956). -/
 structure LoopPre (E : Env) (L : Layout) (d : Counters) (f : Ptr) (a : Alloc)
     (h : Handle) (w : Writer) (m : Mem) : Prop where

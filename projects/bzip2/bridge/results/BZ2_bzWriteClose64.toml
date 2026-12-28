@@ -36,7 +36,9 @@ writer's five blocks, preserving other streams. Initial file errors precede any 
 Otherwise the counters are cleared, then on success filled with the totals. The last error store
 follows the counters (bzlib.c:1043-1046, bzlib.c:1074-1083). All are conditional and ordered.
 
-A failed finish or flush leaves WriteRep and Slots for a second close. Abandon skips both the loop
+A failed close on a writer leaves WriteRep and Slots. WriterPost.retry in Spec.lean derives
+StackRoom and Pre for the next close with any abandon value, reusing any of the output slots or
+passing null as in bzlib.c:1525-1527 via bzlib.c:1016-1017. Abandon skips both the loop
 and flush even with a file error. On success the exact teardown frees arr1, arr2, ftab and the state,
 clears the state pointer and frees the handle (bzlib.c:476-481, bzlib.c:1084-1085).
 

@@ -139,4 +139,62 @@ theorem entry_spec (E : Env) (hf : Free E)
   refine ⟨u, ?_, post⟩
   simp only [entry, Args.vals, Val.run_asPtr, Val.run_asInt, run_bind, done, run_pure]
 
+theorem setErr_same (e : Option Address) (v : BitVec 32) (m : Mem) :
+    Mem.Same m (setErr e v m) := by
+  cases e with
+  | none => exact .refl m
+  | some x => exact BZ2_bzWrite.write_same m x 0 (encode 32 v)
+
+theorem Path.same {u : Mem} {value : Option Bzip2.Oracle.Stdio.Counts}
+    (p : Path Lb L f d m value u) : Mem.Same m u := by
+  obtain ⟨v, st, st'⟩ := p.before
+  refine st.stack.trans (Mem.Same.trans ?_ st'.stack)
+  split
+  · exact (((setErr_same d.il _ v).trans (setErr_same d.ih _ _)).trans
+      (setErr_same d.ol _ _)).trans (setErr_same d.oh _ _)
+  · exact .refl v
+
+/-- A retry after any error on a writer, including the abandoning retry
+with null outputs in bzlib.c:1525-1527 via bzlib.c:1016-1017. It may
+reuse any of the original output slots. No new placement or compressor
+premise is needed because lastErr now records the failure. -/
+theorem WriterPost.retry {r : Answer} {u : Mem} (hc : BZ2_bzWriteOpen.Framed Lb)
+    (hs : StackRoom E m 5312) (p : WriterPost E Lb L f d e a m r u)
+    (bad : r.code ≠ some .ok) :
+    StackRoom E u 5312 ∧ ∃ i j, ∀ ab al e' (d' : Counters),
+      (∀ x ∈ e' :: d'.slots, x = none ∨ x ∈ e :: d.slots) →
+      Pre E Lb u ⟨e', r.handle, L.moved i j, f, ab, d', al⟩ := by
+  obtain ⟨c, v, i, j, h, w, code, _, _, path, _, result⟩ := p.result
+  have ne : c ≠ .ok := fun he => bad (he ▸ code)
+  rw [ite_eq_right ne] at result
+  obtain ⟨handle, _, _, mem, rep, slots⟩ := result
+  refine ⟨?_, i, j, ?_⟩
+  · rw [mem]
+    exact hs.of_same ((path.same.trans (setErr_same e _ _)).trans
+      (BZ2_bzWrite.write_same _ ⟨L.stream.block, 0⟩ 5096 _))
+  intro ab al e' d' reuse
+  have s : Slots Lb (L.moved i j) d' e' u := by
+    constructor
+    · intro x hx
+      rcases reuse x hx with rfl | hx'
+      · intro y eq; contradiction
+      · exact slots.ok _ hx'
+    · intro x hx y eq
+      rcases reuse x hx with rfl | hx'
+      · contradiction
+      · exact slots.apart x hx' y eq
+  rw [handle]
+  refine ⟨rep_ready hc rep, s.ok _ (by simp), ?_, ?_, ?_⟩
+  · intro h' t eq hd
+    obtain rfl := Option.some.inj eq
+    rw [rep.strm] at hd
+    contradiction
+  · intro h' w' eq hw
+    obtain rfl := Option.some.inj eq
+    obtain rfl := Bzip2.Oracle.Stdio.Strm.compress.inj (rep.strm.symm.trans hw)
+    exact ⟨rep, s⟩
+  · intro h' w' eq _ _ _ last
+    obtain rfl := Option.some.inj eq
+    exact absurd last ne
+
 end Bzip2.Bridge.Fn.BZ2_bzWriteClose64

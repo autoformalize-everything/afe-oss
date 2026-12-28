@@ -482,7 +482,11 @@ the specification at the call boundary.
 
 `Bzip2/Bridge/Linked/` proves `linked_spec` for `BZ2_bzlibVersion`, `BZ2_bz__AssertH__fail`,
 `BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `BZ2_hbMakeCodeLengths`, `BZ2_indexIntoF`,
-`add_pair_to_block`, `bsW`, `mainGtU`, `makeMaps_d`, `myfeof` and `unRLE_obuf_to_output_FAST`.
+`add_pair_to_block`, `bsW`, `mainGtU`, `makeMaps_d`, `myfeof`, `unRLE_obuf_to_output_FAST`,
+`BZ2_bsInitWrite`, `bsFinishWrite`, `bz_config_ok`, `init_RL`, `isempty_RL`,
+`prepare_new_block`, `copy_output_until_stop`, `makeMaps_e`, `mmed3`, `fallbackSimpleSort`,
+`default_bzalloc`, `default_bzfree`, `BZ2_bzflush`, `BZ2_bzerror` and
+`BZ2_bzReadGetUnused`.
 Each theorem gives a bound from which the call in `Library.link base n` meets its existing
 specification in that environment. At depth `fuel + 1` the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
 The bound therefore covers the entry and every callee specification it uses, plus one for
@@ -498,6 +502,9 @@ with that name. `callInd` uses the same name-based dispatch, which also contains
 targets outside the dispatcher. Transporting the existing teardown spec also needs to
 account for internal targets across depths.
 
-`tests/LinkedSpecs.lean` prints the axioms of each linked specification and rejects any
-outside `propext`, `Classical.choice` and `Quot.sound`. `verify.sh` runs this audit through
-`tests/run-checks.sh`. See `AGENTS.md` for the recipe for later linking proofs.
+`tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
+`Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.
+The script prints each theorem's axioms and rejects any outside `propext`, `Classical.choice`
+and `Quot.sound`.
+`verify.sh` runs this audit through `tests/run-checks.sh`. See `AGENTS.md` for the recipe
+for later linking proofs.

@@ -1,8 +1,52 @@
 function = "BZ2_bzWriteClose64"
-level = "L0"
-theorems = []
-oracle = ""
-preconditions = []
-uses = []
-blocked = ""
-notes = "Lifted by bridge/tools/lift_llvm.py from upstream/bzlib.c:1021-1086: 60 blocks, bridge/fn/BZ2_bzWriteClose64/Lifted.lean."
+level = "L3"
+stack = 5312
+terminates = true
+oracle = "Bzip2.Oracle.Stdio.writeClose64"
+theorems = [
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.BZ2_bzWriteClose64_refines",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.entry_spec",
+  "Bzip2.Bridge.Fn.BZ2_bzWriteClose64.BZ2_bzWriteClose64_stack",
+]
+preconditions = [
+  "All three theorems require StackRoom E m 5312. The close routine allocates no stack objects of its own. Its largest callee is BZ2_bzCompress (bzlib.c:1052).",
+  "BZ2_bzWriteClose64_stack alone assumes E.CallsFit with 5312 bytes for BZ2_bzCompress and zero for ferror, fwrite, fflush, BZ2_bzCompressEnd and free. It covers all argument lists and all fuel.",
+  "The refinement and entry_spec assume the exported Specs of BZ2_bzCompress, BZ2_bzCompressEnd and the callback default_bzfree. Free E says that free on the base of any live heap allocation returns void and marks only that object dead.",
+  "The refinement assumes the C library Contract E Lb from Bridge/Stdio.lean. Spec asks only for Callees E Lb, the clauses for ferror, fwrite, fflush, holds_ready, frame and own_globals. Callees.of_contract derives them.",
+  "The refinement supplies k at most fuelBound and works for k plus any extra fuel. entry_spec requires at least fuelBound = 5 * 2^32 + 64 basic blocks.",
+  "Args.vals represents bzerror, a null handle or the base of the handle object, any defined 32-bit abandon value and four independently optional counter pointers in C order. The Oracle allocator is arbitrary.",
+  "Pre.ready and Pre.err require the C library to be between calls and bzerror to be null or an aligned writable int in a live object outside the stdio footprint.",
+  "Pre.read requires a live writable aligned 5104-byte bzFile region with writing = 0, outside the stdio footprint, with bzerror outside the handle object. Null and reading handles have no counter requirements.",
+  "Pre.write requires WriteRep from BZ2_bzWriteOpen. The handle and four compressor allocations are distinct live heap objects at their bases, separate from the CRC table, all outside the stdio footprint. The handle fields, embedded stream, totals, compressor representation and invariant match the Oracle. The free callback is default_bzfree with null context. The output stream holds the open Oracle file, including its error state.",
+  "For a writer, Slots requires every supplied output word to be aligned, live and writable, outside the stdio footprint and in none of those six objects. The words can alias each other.",
+  "The remaining conditions apply only on entry to the finish loop, when abandon is zero, the file error flag is clear and lastErr is BZ_OK (bzlib.c:1040-1048). LoopPre.empty requires no unused input. Open clears avail_in (bzlib.c:956), a successful positive-length write consumes the input (bzlib.c:1002-1003), and a zero-length write leaves it alone (bzlib.c:981-982).",
+  "LoopPre.able requires compressor verbosity below 2 and Runs from BZ2_bzWrite. Unless idle the state has a Closing history in the stdio proofs. A block still taking input is below capacity. ftab contains no pointer bytes. The live incs global holds the 14 gaps (blocksort.c:480-482) apart from the five writer blocks. LoopPre.table keeps counter stores out of incs.",
+  "LoopPre.number requires the Oracle block number after each finish pass, starting with the current writer and continuing on BZ_FINISH_OK, to fit below 2^31 (the signed increment in bzlib.c:125).",
+  "LoopPre.fits is the permitted placement assumption for yy (compress.c:122, compress.c:205). In each memory Reached at a compressor call, including allocations from the initial ferror and intervening stdio calls, and each memory Grown from it with the same object shapes and only dead additions, the placement of 256 bytes ends strictly below 2^64. Loop.lean proves fits_reuse for the default placement when addrBase and the ends of live objects in the reached memories are below 2^62.",
+]
+uses = ["BZ2_bzCompress", "BZ2_bzCompressEnd", "default_bzfree"]
+blocked = """
+L4 would require a specification for an individual close, including failures. The format theorems
+write_then_read and write_reads_back in proofs/Bzip2/Proofs/Stdio.lean cover sequences of calls.
+"""
+notes = """
+Post in Contract.lean gives exact stores for a null or reading handle. WriterPost relates the file,
+code, returned handle and allocator to the Oracle. Path frames the stdio calls and the work on the
+writer's five blocks, preserving other streams. Initial file errors precede any counter writes.
+Otherwise the counters are cleared, then on success filled with the totals. The last error store
+follows the counters (bzlib.c:1043-1046, bzlib.c:1074-1083). All are conditional and ordered.
+
+A failed close on a writer leaves WriteRep and Slots. WriterPost.retry in Spec.lean derives
+StackRoom and Pre for the next close with any abandon value, reusing any of the output slots or
+passing null as in bzlib.c:1525-1527 via bzlib.c:1016-1017. Abandon skips both the loop
+and flush even with a file error. On success the exact teardown frees arr1, arr2, ftab and the state,
+clears the state pointer and frees the handle (bzlib.c:476-481, bzlib.c:1084-1085).
+
+Loop.lean uses the drop in potFin by at least 5000 on continuing passes to rule out exhaustion
+of the Oracle's outputFuel. Example.lean runs linked open, write and close on a byte. It checks
+the file, counters, error and deallocation, the 5312-byte success and 5296-byte stack stop, and
+retries a short write and a flush failure with abandon and all output pointers null.
+"""
+followups = [
+  "Factor the bounded paths in Blocks.lean and BZ2_bzWrite/Blocks.lean into the shared proof library, parameterized by the lifted step function.",
+]

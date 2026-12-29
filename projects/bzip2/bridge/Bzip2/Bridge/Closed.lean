@@ -76,6 +76,34 @@ private def sampleDecompress : Fn.BZ2_bzBuffToBuffDecompress.Args :=
     small := false
     verbosity := 0 }
 
+private def roundBase : Env :=
+  { Bzip2.Bridge.Stdio.base with
+    call := fun f args =>
+      if f = "malloc" ∨ f = "free" then
+        Libc.extAt (Placement.reuse 4096) Bzip2.Bridge.Stdio.Model.call f args 4096
+      else Bzip2.Bridge.Stdio.base.call f args }
+
+private def roundCaller : Array Obj :=
+  #[{ bytes := (encode 32 (100 : BitVec 32)).toArray, kind := .heap },
+    { bytes := Array.replicate 100 .undef, kind := .heap },
+    { bytes := #[], kind := .heap },
+    { bytes := (encode 32 (1 : BitVec 32)).toArray, kind := .heap },
+    { bytes := Array.replicate 1 .undef, kind := .heap }]
+
+private def roundCompress : Fn.BZ2_bzBuffToBuffCompress.Args :=
+  { sampleCompress with cap := 100 }
+
+private def roundDecoder (r : Fn.BZ2_bzBuffToBuffCompress.Report) :
+    Fn.BZ2_bzBuffToBuffDecompress.Args :=
+  { sampleDecompress with
+    dest := .mem (Globals.all.length + 4) 0
+    ob := Globals.all.length + 4
+    lb := Globals.all.length + 3
+    source := roundCompress.buf.out.ptr
+    ib := Globals.all.length + 1
+    input := r.produced
+    room := 1 }
+
 private theorem sample_len_obj :
     (globalMem Globals.all Bzip2.Bridge.Stdio.Model.stdVar ++ sampleCaller)[Globals.all.length]? =
       some sampleCaller[0]! := by decide +kernel
@@ -175,6 +203,122 @@ theorem guarded_decoder_heap {E : Env} {other : String → List Val → M Val}
   · intro t b obj hat kind live
     simpa only [F, reuseEnv] using heapF.free t b obj hat kind live
 
+private theorem guarded_later_reuse {E : Env} {other : String → List Val → M Val}
+    (B : Nat) (hB : B ≤ 2 ^ 61)
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < B) {m0 t : Mem}
+    (hroom : ∀ b o, m0[b]? = some o → E.addr m0 b + o.bytes.size < B)
+    (later : Fn.BZ2_bzBuffToBuffDecompress.Later E m0 t) :
+    Fn.BZ2_bzBuffToBuffDecompress.Later (reuseEnv E) m0 t := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.reuse F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m0[b]? = some o → F.addr m0 b + o.bytes.size < B := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  induction later with
+  | refl => exact .refl
+  | frame _ frame ih => exact ih.frame frame
+  | @stack m n _ few small ih =>
+    have below := (ih.objects_below_from B (Or.inr rfl) heF rfl
+      (by simpa only [F, reuseEnv] using hb) roomF).2
+    have first : Mem.first F.addrBase ≤
+        Fn.BZ2_bzBuffToBuffDecompress.boundFrom B (m.size - m0.size) := by
+      simp only [F, reuseEnv]
+      unfold Mem.first Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      omega
+    have pa := Fn.BZ2_bzBuffToBuffDecompress.place_le (n := n) (Or.inr rfl) first below
+    have fit : Placement.reuse E.addrBase m n + n < 2 ^ 64 := by
+      have few' := ih.few
+      simp only [F, reuseEnv] at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.maxBlock at pa small
+      omega
+    have eq : E.stackPlace m n = F.stackPlace m n := by
+      rw [hs]
+      simp only [F, reuseEnv, guardedReuse, fit, ↓reduceIte]
+    simpa only [eq] using ih.stack few small
+  | heap _ few small run ih =>
+    exact ih.heap few small (by simpa only [F, reuseEnv] using run)
+
+/-- The guarded stack placement agrees with reuse on the decoder's reachable
+memories even if dead objects occupy high addresses. -/
+private theorem guarded_later_live {E : Env} {other : String → List Val → M Val}
+    (B : Nat) (hB : B ≤ 2 ^ 61)
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < B) {m0 t : Mem}
+    (hroom : ∀ b o, m0[b]? = some o → o.live = true →
+      E.addr m0 b + o.bytes.size < B)
+    (later : Fn.BZ2_bzBuffToBuffDecompress.Later E m0 t) :
+    Fn.BZ2_bzBuffToBuffDecompress.Later (reuseEnv E) m0 t := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.reuse F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m0[b]? = some o → o.live = true →
+      F.addr m0 b + o.bytes.size < B := by
+    intro b o hm hl
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm hl
+  induction later with
+  | refl => exact .refl
+  | frame _ frame ih => exact ih.frame frame
+  | @stack m n _ few small ih =>
+    have below := (ih.live_objects_below_from B heF rfl
+      (by simpa only [F, reuseEnv] using hb) roomF).2
+    have first : Mem.first F.addrBase ≤
+        Fn.BZ2_bzBuffToBuffDecompress.boundFrom B (m.size - m0.size) := by
+      simp only [F, reuseEnv]
+      unfold Mem.first Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      omega
+    have pa := Fn.BZ2_bzBuffToBuffDecompress.reuse_le_live (n := n) first below
+    have fit : Placement.reuse E.addrBase m n + n < 2 ^ 64 := by
+      have few' := ih.few
+      simp only [F, reuseEnv] at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom at pa
+      unfold Fn.BZ2_bzBuffToBuffDecompress.maxBlock at pa small
+      omega
+    have eq : E.stackPlace m n = F.stackPlace m n := by
+      rw [hs]
+      simp only [F, reuseEnv, guardedReuse, fit, ↓reduceIte]
+    simpa only [eq] using ih.stack few small
+  | heap _ few small run ih =>
+    exact ih.heap few small (by simpa only [F, reuseEnv] using run)
+
+theorem guarded_decoder_heap_reuse_live {E : Env} {other : String → List Val → M Val}
+    (B : Nat) (hB : B ≤ 2 ^ 61) (hbase : E.addrBase < B)
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    {m : Mem}
+    (hroom : ∀ b o, m[b]? = some o → o.live = true →
+      E.addr m b + o.bytes.size < B) :
+    Fn.BZ2_bzBuffToBuffDecompress.Heap E m := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.reuse F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → o.live = true →
+      F.addr m b + o.bytes.size < 2 ^ 61 := by
+    intro b o hm hl
+    have h := hroom b o hm hl
+    simpa only [F, reuseEnv, Env.addr] using
+      (show E.addr m b + o.bytes.size < 2 ^ 61 by omega)
+  have heapF : Fn.BZ2_bzBuffToBuffDecompress.Heap F m :=
+    Fn.BZ2_bzBuffToBuffDecompress.heap_reuse_live heF rfl
+      (by simpa only [F, reuseEnv] using (show E.addrBase < 2 ^ 61 by omega)) roomF
+  refine ⟨?_, ?_⟩
+  · intro t n later small
+    obtain ⟨a, run⟩ := heapF.malloc t n
+      (guarded_later_live B hB hs he hbase hroom later) small
+    exact ⟨a, by simpa only [F, reuseEnv] using run⟩
+  · intro t b obj hat kind live
+    simpa only [F, reuseEnv] using heapF.free t b obj hat kind live
+
 private theorem guarded_large {E : Env} {other : String → List Val → M Val}
     (hs : E.stackPlace = guardedReuse E.addrBase)
     (he : ∀ f args, f = "malloc" ∨ f = "free" →
@@ -236,6 +380,67 @@ private theorem guarded_large {E : Env} {other : String → List Val → M Val}
   exact ⟨u, addr, luF, size, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
     F, reuseEnv] using alloc, ltF⟩
 
+private theorem guarded_large_reuse {E : Env} {other : String → List Val → M Val}
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < 2 ^ 60) {m t : Mem}
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60)
+    (large : Fn.BZ2_bzBuffToBuffCompress.Large E m t) :
+    Fn.BZ2_bzBuffToBuffCompress.Large (reuseEnv E) m t := by
+  let F := reuseEnv E
+  obtain ⟨u, addr, lu, size, alloc, lt⟩ := large
+  have luF := guarded_later_reuse (2 ^ 60) (by decide) hs he hb hroom lu
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.reuse F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  have below := (luF.objects_below_from (2 ^ 60) (Or.inr rfl) heF rfl
+    (by simpa only [F, reuseEnv] using hb) roomF).2
+  have first : Mem.first F.addrBase ≤
+      Fn.BZ2_bzBuffToBuffDecompress.boundFrom (2 ^ 60) (u.size - m.size) := by
+    simp only [F, reuseEnv]
+    unfold Mem.first Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+    omega
+  have pa := Fn.BZ2_bzBuffToBuffDecompress.place_le (n := 3600136)
+    (Or.inr rfl) first below
+  have addr_eq : addr = Placement.reuse E.addrBase u 3600136 :=
+    Fn.BZ2_bzBuffToBuffDecompress.malloc_address64 he (by decide) alloc
+  have bu : Fn.BZ2_bzBuffToBuffDecompress.Below F (2 ^ 61) u := by
+    intro b o ho
+    have h := below b o ho
+    have few := luF.few
+    unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      Fn.BZ2_bzBuffToBuffDecompress.maxBlock at h
+    omega
+  have bp : Fn.BZ2_bzBuffToBuffDecompress.Below F (2 ^ 61)
+      (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) := by
+    refine bu.push rfl (le_refl _) ?_
+    simp only [Fn.BZ2_bzBuffToBuffDecompress.block, Array.size_replicate]
+    have past := Mem.past_le addr 3600136
+    rw [addr_eq] at past
+    simp only [F, reuseEnv] at pa
+    rw [← addr_eq] at past
+    unfold Fn.BZ2_bzBuffToBuffDecompress.boundFrom
+      Fn.BZ2_bzBuffToBuffDecompress.maxBlock at pa
+    omega
+  have room : ∀ b o,
+      (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr))[b]? = some o →
+      E.addr (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b + o.bytes.size <
+        2 ^ 61 := by
+    intro b o ho
+    have h := bp b o ho
+    have gt := Mem.past_gt (F.addr (u.push
+      (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b) o.bytes.size
+    simpa only [F, reuseEnv, Env.addr] using (show
+      F.addr (u.push (Fn.BZ2_bzBuffToBuffDecompress.block 3600136 addr)) b +
+        o.bytes.size < 2 ^ 61 by omega)
+  have ltF := guarded_later_reuse (2 ^ 61) (by decide) hs he (by omega) room lt
+  exact ⟨u, addr, luF, size, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+    F, reuseEnv] using alloc, ltF⟩
+
 /-- The buffer compressor's level-nine allocation contract also survives the
 guarded placement. -/
 theorem guarded_compressor_heap {E : Env} {other : String → List Val → M Val}
@@ -263,6 +468,35 @@ theorem guarded_compressor_heap {E : Env} {other : String → List Val → M Val
       F, reuseEnv] using run⟩
   · intro u large size
     obtain ⟨addr, run⟩ := heapF.last u (guarded_large hs he hb hroom large) size
+    exact ⟨addr, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+      F, reuseEnv] using run⟩
+
+theorem guarded_compressor_heap_reuse {E : Env} {other : String → List Val → M Val}
+    (hs : E.stackPlace = guardedReuse E.addrBase)
+    (he : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hb : E.addrBase < 2 ^ 60) {m : Mem}
+    (hroom : ∀ b o, m[b]? = some o → E.addr m b + o.bytes.size < 2 ^ 60) :
+    Fn.BZ2_bzBuffToBuffCompress.Heap E m := by
+  let F := reuseEnv E
+  have heF : ∀ f args, f = "malloc" ∨ f = "free" →
+      F.call f args = Libc.extAt (Placement.reuse F.addrBase) other f args F.addrBase := by
+    simpa only [F, reuseEnv] using he
+  have roomF : ∀ b o, m[b]? = some o → F.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [F, reuseEnv, Env.addr] using hroom b o hm
+  have heapF : Fn.BZ2_bzBuffToBuffCompress.Heap F m :=
+    Fn.BZ2_bzBuffToBuffCompress.heap_default (Or.inr rfl) heF rfl
+      (by simpa only [F, reuseEnv] using hb) roomF
+  refine ⟨guarded_decoder_heap_reuse_live (2 ^ 60) (by decide) hb hs he (by
+    intro b o hm _; exact hroom b o hm), ?_, ?_⟩
+  · intro u later size
+    obtain ⟨addr, run⟩ := heapF.overshoot u
+      (guarded_later_reuse (2 ^ 60) (by decide) hs he hb hroom later) size
+    exact ⟨addr, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
+      F, reuseEnv] using run⟩
+  · intro u large size
+    obtain ⟨addr, run⟩ := heapF.last u (guarded_large_reuse hs he hb hroom large) size
     exact ⟨addr, by simpa only [Fn.BZ2_bzBuffToBuffCompress.Malloc,
       F, reuseEnv] using run⟩
 
@@ -557,6 +791,79 @@ theorem decompress_closed_from (base : Env) (ext : String → Ptr) (other : Stri
   have pre : Fn.BZ2_bzBuffToBuffDecompress.Pre E m a :=
     ⟨decoder_api_from base ext m hg n a args hc hr,
       guarded_decoder_heap (2 ^ 60) (by decide) small place hcalls small below⟩
+  obtain ⟨st, rv, m', oracle, run, post⟩ :=
+    (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.linked_spec base print n hn).2
+      m a hs pre
+  refine ⟨st, rv, m', oracle, run, post, fun zero => ?_⟩
+  have fin := Fn.BZ2_bzBuffToBuffDecompress.returned_zero (post.value.symm.trans zero)
+  rw [Fn.BZ2_bzBuffToBuffDecompress.run_eq] at oracle
+  have eq : (Fn.BZ2_bzBuffToBuffDecompress.call a.small a.input a.room.toNat).1 = st := by
+    simp only [List.cons.injEq] at oracle
+    exact oracle.2.1
+  obtain ⟨level, rest, read⟩ :=
+    Fn.BZ2_bzBuffToBuffDecompress.readStream_of_streamEnd a.small a.input a.room.toNat
+      (by rw [eq]; exact fin)
+  rw [eq] at read
+  have len : st.produced.data.toList.length = st.produced.size := Array.length_toList
+  refine ⟨level, _, rest, read, by rw [len]; exact post.fits,
+    by rw [len]; exact post.length fin, fun ne => post.bytes fun z => ne ?_⟩
+  rw [← len] at z
+  exact List.eq_nil_of_length_eq_zero z
+
+theorem decompress_closed_from_reuse_live (base : Env) (ext : String → Ptr) (other : String → List Val → M Val)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (hb : base.addrBase < 2 ^ 60)
+    (hstack : base.stackPlace = guardedReuse base.addrBase)
+    (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
+      base.call f args = Libc.extAt (Placement.reuse base.addrBase) other f args base.addrBase)
+    (print : Fn.BZ2_decompress.Fprintf base)
+    (n : Nat) (hn : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound ≤ n)
+    (m : Mem) (a : Fn.BZ2_bzBuffToBuffDecompress.Args)
+    (hs : StackRoom (Library.link base n) m 112)
+    (args : DecoderInputs m a)
+    (hc : m[10]? = some (Globals.BZ2_crc32Table.obj (globalAddr Globals.all ext)))
+    (hr : m[11]? = some (Globals.BZ2_rNums.obj (globalAddr Globals.all ext)))
+    (hroom : ∀ b o, m[b]? = some o → o.live = true →
+      base.addr m b + o.bytes.size < 2 ^ 60) :
+    ∃ (st : Fn.BZ2_bzBuffToBuffDecompress.Answer) (rv : BitVec 32) (m' : Mem),
+      Bzip2.Oracle.Stream.Decompress.run a.small a.input
+        [(a.input.size, a.room.toNat)] =
+          [{ status := .ok, allocs := 1 }, st, { status := .ok, allocs := 0 }] ∧
+      ((Library.link base n).call "BZ2_bzBuffToBuffDecompress" a.vals).run
+        m = .ok (.int 32 (Bits.ofBitVec rv), m') ∧
+      Fn.BZ2_bzBuffToBuffDecompress.Post m a st rv m' ∧
+      (rv = 0 → ∃ level out rest,
+        Bzip2.Spec.Format.readStream .upstream (Bzip2.Spec.Format.bits a.input.data.toList) =
+          .ok ((level, out), rest) ∧ out.length ≤ a.room.toNat ∧
+        Fn.BZ2_decompress.At m' a.lb a.lo
+          (encode 32 (BitVec.ofNat 32 out.length)) ∧
+        (out ≠ [] → Fn.BZ2_decompress.At m' a.ob a.oo
+          (out.map fun x => .val x.toBitVec))) := by
+  let E := Library.link base n
+  have pos : 0 < n := by
+    have := hn
+    unfold Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound at this
+    omega
+  have hcalls : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase := by
+    intro f as hf
+    have e : E.call f = base.call f := by
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt pos)
+      exact Bzip2.Bridge.Linked.call_link_succ base k f (by
+        rcases hf with rfl | rfl <;> intro E depth args <;> rfl)
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using congrFun e as |>.trans (hlibc f as hf)
+  have place : E.stackPlace = guardedReuse E.addrBase := by
+    simpa only [E, Bzip2.Bridge.Linked.link_stackPlace,
+      Bzip2.Bridge.Linked.link_addrBase] using hstack
+  have small : E.addrBase < 2 ^ 60 := by
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using hb
+  have below : ∀ b o, m[b]? = some o → o.live = true →
+      E.addr m b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm hl
+    simpa only [E, Env.addr, Bzip2.Bridge.Linked.link_addrBase] using hroom b o hm hl
+  have pre : Fn.BZ2_bzBuffToBuffDecompress.Pre E m a :=
+    ⟨decoder_api_from base ext m hg n a args hc hr,
+      guarded_decoder_heap_reuse_live (2 ^ 60) (by decide) small place hcalls below⟩
   obtain ⟨st, rv, m', oracle, run, post⟩ :=
     (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.linked_spec base print n hn).2
       m a hs pre
@@ -1036,6 +1343,75 @@ theorem sample_closed_premises :
   exact ⟨hg, hb, hp, hc, hf, Nat.le_max_left _ _, Nat.le_max_right _ _,
     hstack, hstack', hcomp, hdecomp, sample_room⟩
 
+private theorem round_base_facts :
+    roundBase.glob = globalAddr Globals.all Bzip2.Bridge.Stdio.Model.stdVar ∧
+    roundBase.addrBase < 2 ^ 60 ∧
+    roundBase.stackPlace = guardedReuse roundBase.addrBase ∧
+    (∀ f args, f = "malloc" ∨ f = "free" →
+      roundBase.call f args = Libc.extAt (Placement.reuse roundBase.addrBase)
+        Bzip2.Bridge.Stdio.Model.call f args roundBase.addrBase) ∧
+    Fn.BZ2_decompress.Fprintf roundBase := by
+  refine ⟨rfl, by decide, rfl, ?_, ?_⟩
+  · intro f args hf
+    rcases hf with rfl | rfl <;> rfl
+  · intro args m _
+    exact ⟨0, rfl⟩
+
+private theorem round_inputs :
+    CompressorInputs (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller)
+      roundCompress ∧
+    ∀ r, DecoderTargets (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller)
+      (roundDecoder r) := by
+  constructor
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals first | decide +kernel | simp [roundCompress, sampleCompress]
+    all_goals first
+      | exact ⟨roundCaller[1]!, by decide +kernel, rfl⟩
+      | exact ⟨roundCaller[2]!, by decide +kernel, rfl⟩
+      | exact ⟨rfl, roundCaller[0]!, by decide +kernel,
+          rfl, rfl, by decide, by decide +kernel⟩
+  · intro r
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals dsimp only [roundDecoder, sampleDecompress, roundCompress, sampleCompress]
+    · exact ⟨roundCaller[4]!, by decide +kernel, rfl⟩
+    · decide
+    · intro _
+      refine ⟨rfl, roundCaller[4]!, by decide +kernel, rfl, rfl, by decide⟩
+    · exact ⟨roundCaller[3]!, by decide +kernel, rfl, rfl, by decide⟩
+    · refine ⟨roundCaller[3]!, by decide +kernel, by decide +kernel, ?_⟩
+      intro k hk
+      have h4 : k < 4 := by simpa [encode] using hk
+      interval_cases k <;> decide +kernel
+    · intro b k h
+      simp [Fn.BZ2_decompress.Bytes, roundDecoder, sampleDecompress] at h ⊢
+      omega
+    · intro b k h
+      simp [Fn.BZ2_decompress.Bytes, roundDecoder, sampleDecompress] at h ⊢
+      omega
+    · decide
+    · exact Or.inl rfl
+
+private theorem round_room :
+    ∀ b o, (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller)[b]? = some o →
+      roundBase.addr (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller) b +
+        o.bytes.size < 2 ^ 60 := by
+  let m := initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller
+  have hs : m.size = 52 := by decide +kernel
+  have hc : ∀ b : Fin 52,
+      roundBase.addr m b.val + (m[b.val]!).bytes.size < 2 ^ 60 := by
+    decide +kernel
+  intro b o ho
+  have hb : b < 52 := by
+    have := (Array.getElem?_eq_some_iff.mp ho).1
+    have hsize : (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller).size = 52 := hs
+    omega
+  have hbm : b < m.size := by omega
+  change m[b]? = some o at ho
+  have hval : m[b]! = o := by
+    simpa only [Array.getElem?_eq_getElem hbm,
+      getElem!_pos m b hbm, Option.some.injEq] using ho
+  simpa only [hval] using hc ⟨b, hb⟩
+
 theorem compressor_api (base : Env) (ext : String → Ptr) (caller : Array Obj)
     (hg : base.glob = globalAddr Globals.all ext) (n : Nat)
     (a : Fn.BZ2_bzBuffToBuffCompress.Args)
@@ -1119,6 +1495,64 @@ theorem compress_closed (base : Env) (ext : String → Ptr)
     (by intro m; rw [hstack]; exact guarded_fits (by omega) m) n hn).2
       (initial ext caller) a hs pre
 
+theorem compress_closed_reuse (base : Env) (ext : String → Ptr)
+    (other : String → List Val → M Val)
+    (hg : base.glob = globalAddr Globals.all ext)
+    (hb : base.addrBase < 2 ^ 60)
+    (hstack : base.stackPlace = guardedReuse base.addrBase)
+    (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
+      base.call f args = Libc.extAt (Placement.reuse base.addrBase) other f args base.addrBase)
+    (n : Nat) (hn : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ n)
+    (caller : Array Obj) (a : Fn.BZ2_bzBuffToBuffCompress.Args)
+    (hs : StackRoom (Library.link base n) (initial ext caller) 5408)
+    (args : CompressorInputs (initial ext caller) a)
+    (hroom : ∀ b o, (initial ext caller)[b]? = some o →
+      base.addr (initial ext caller) b + o.bytes.size < 2 ^ 60) :
+    ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
+      Bzip2.Oracle.Stream.Compress.run a.level.toNat a.wf.toNat a.input
+        [(.finish, a.input.size, a.cap)] =
+          [{ status := .ok, allocs := 4 }, r, { status := .ok, allocs := 0 }] ∧
+      ((Library.link base n).call "BZ2_bzBuffToBuffCompress" a.vals).run
+        (initial ext caller) = .ok (.int 32 (Fn.BZ2_bzBuffToBuffCompress.result r.status), v) ∧
+      Fn.BZ2_bzBuffToBuffCompress.Post (initial ext caller) a r v ∧
+      (Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 → r.status = .streamEnd ∧
+        Bzip2.Spec.Format.ValidCompression a.level.toNat a.input.data.toList
+          r.produced.data.toList) := by
+  let E := Library.link base n
+  have pos : 0 < n := by
+    have := hn
+    unfold Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound at this
+    omega
+  have hcalls : ∀ f args, f = "malloc" ∨ f = "free" →
+      E.call f args = Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase := by
+    intro f as hf
+    have e : E.call f = base.call f := by
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt pos)
+      exact Bzip2.Bridge.Linked.call_link_succ base k f (by
+        rcases hf with rfl | rfl <;> intro env depth args <;> rfl)
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using
+      (congrFun e as).trans (hlibc f as hf)
+  have place : E.stackPlace = guardedReuse E.addrBase := by
+    simpa only [E, Bzip2.Bridge.Linked.link_stackPlace,
+      Bzip2.Bridge.Linked.link_addrBase] using hstack
+  have small : E.addrBase < 2 ^ 60 := by
+    simpa only [E, Bzip2.Bridge.Linked.link_addrBase] using hb
+  have below : ∀ b o, (initial ext caller)[b]? = some o →
+      E.addr (initial ext caller) b + o.bytes.size < 2 ^ 60 := by
+    intro b o hm
+    simpa only [E, Env.addr, Bzip2.Bridge.Linked.link_addrBase] using hroom b o hm
+  have api := compressor_api base ext caller hg n a args
+  have heap := guarded_compressor_heap_reuse place hcalls small below
+  have fit : Fn.BZ2_bzBuffToBuffCompress.Fits E (initial ext caller) := by
+    intro t reached size u grown
+    rw [place]
+    exact guarded_fits (by omega : E.addrBase + 256 < 2 ^ 64) u
+  have pre : Fn.BZ2_bzBuffToBuffCompress.Pre E (initial ext caller) a :=
+    ⟨api, heap, fit⟩
+  exact (Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.linked_spec base
+    (by intro m; rw [hstack]; exact guarded_fits (by omega) m) n hn).2
+      (initial ext caller) a hs pre
+
 /-- After a successful linked compression call, the bytes written to the
 caller output are a complete stream that the one-stream Oracle decodes back
 to the input. This supplies the stream and memory facts for a later sequential
@@ -1160,15 +1594,15 @@ theorem compress_roundtrip_stream (base : Env) (ext : String → Ptr)
 
 /-- Sequential linked buffer calls. The third buffer and length word are
 checked in the initial memory, then preserved across compression. The
-compressed output supplies the decoder's source bytes and pointer. The
-address condition concerns only newly allocated objects. -/
+compressed output supplies the decoder's source bytes and pointer. Reuse
+places decompressor allocations using only the live caller objects. -/
 theorem roundtrip_closed (base : Env) (ext : String → Ptr)
     (other : String → List Val → M Val)
     (hg : base.glob = globalAddr Globals.all ext)
     (hb : base.addrBase < 2 ^ 60)
     (hstack : base.stackPlace = guardedReuse base.addrBase)
     (hlibc : ∀ f args, f = "malloc" ∨ f = "free" →
-      base.call f args = Libc.extAt (Placement.fresh base.addrBase) other f args base.addrBase)
+      base.call f args = Libc.extAt (Placement.reuse base.addrBase) other f args base.addrBase)
     (print : Fn.BZ2_decompress.Fprintf base)
     (n : Nat)
     (hnc : Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ n)
@@ -1187,9 +1621,7 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
       DecoderTargets (initial ext caller) (d r) ∧
       (d r).dest = .mem (d r).ob (d r).oo ∧
       (d r).ob ≠ a.buf.out.block ∧ (d r).ob ≠ a.len.block ∧
-      (d r).lb ≠ a.buf.out.block ∧ (d r).lb ≠ a.len.block ∧
-      (∀ b o, (initial ext caller).size ≤ b → v[b]? = some o →
-        base.addr v b + o.bytes.size < 2 ^ 60)) :
+      (d r).lb ≠ a.buf.out.block ∧ (d r).lb ≠ a.len.block) :
     ∃ (r : Fn.BZ2_bzBuffToBuffCompress.Report) (v : Mem),
       ((Library.link base n).call "BZ2_bzBuffToBuffCompress" a.vals).run
         (initial ext caller) =
@@ -1204,16 +1636,21 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
             (a.input.size ≠ 0 → Fn.BZ2_decompress.At w (d r).ob (d r).oo
               (a.input.data.toList.map fun x => .val x.toBitVec)))) := by
   obtain ⟨r, v, _, run, post, valid⟩ :=
-    compress_closed base ext other hg hb hstack hlibc n hnc caller a hs args hroom
+    compress_closed_reuse base ext other hg hb hstack hlibc n hnc caller a hs args hroom
   refine ⟨r, v, run, fun ok => ?_⟩
   obtain ⟨source, ptr, block, off, target, dest, out, len,
-    wordout, wordlen, newRoom⟩ := handoff r v post ok
+    wordout, wordlen⟩ := handoff r v post ok
   have nonempty : 0 < r.produced.size := valid_compression_size_pos (valid ok).2
   have targetV : DecoderTargets v (d r) :=
     compress_post_decoder_targets post (d r) target dest out len wordout wordlen
   have inputs : DecoderInputs v (d r) :=
     decoder_inputs_of_compress post args (d r) source ptr block off nonempty targetV
-  have room := compress_post_below_of_new (E := base) post (2 ^ 60) hroom newRoom
+  have room : ∀ b o, v[b]? = some o → o.live = true →
+      base.addr v b + o.bytes.size < 2 ^ 60 := by
+    intro b o hv hl
+    rcases Nat.lt_or_ge b (initial ext caller).size with old | new
+    · exact compress_post_old_below post (2 ^ 60) hroom old hv
+    · exact False.elim (by rw [post.clean b o new hv] at hl; cases hl)
   have stack5408 : StackRoom (Library.link base n) v 5408 := hs.of_same post.stack
   have stack112 : StackRoom (Library.link base n) v 112 := by
     unfold StackRoom at *
@@ -1225,7 +1662,7 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
       some (Globals.BZ2_rNums.obj (globalAddr Globals.all ext)) :=
     compress_global_unchanged post args (by decide) (initial_rnums ext caller)
   obtain ⟨st, rv, w, _, runD, _, decoded⟩ :=
-    decompress_closed_from base ext other hg hb hstack hlibc print n hnd v (d r)
+    decompress_closed_from_reuse_live base ext other hg hb hstack hlibc print n hnd v (d r)
       stack112 inputs crc rnums room
   refine ⟨st, rv, w, runD, fun zero => ?_⟩
   obtain ⟨level, out, rest, read, _, len, bytes⟩ := decoded zero
@@ -1241,6 +1678,70 @@ theorem roundtrip_closed (base : Env) (ext : String → Ptr)
       have sz := congrArg List.length empty
       simp only [Array.length_toList, List.length_nil, input_size] at sz
       exact nonempty sz)
+
+/-- Concrete disjoint caller buffers satisfy the sequential call's handoff
+conditions, for every compressor report and final memory. -/
+theorem round_handoff :
+    ∀ r v, Fn.BZ2_bzBuffToBuffCompress.Post
+      (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller) roundCompress r v →
+      Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
+      (roundDecoder r).input = r.produced ∧
+      (roundDecoder r).source = roundCompress.buf.out.ptr ∧
+      (roundDecoder r).ib = roundCompress.buf.out.block ∧
+      (roundDecoder r).io = roundCompress.buf.out.offset ∧
+      DecoderTargets (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller) (roundDecoder r) ∧
+      (roundDecoder r).dest = .mem (roundDecoder r).ob (roundDecoder r).oo ∧
+      (roundDecoder r).ob ≠ roundCompress.buf.out.block ∧
+      (roundDecoder r).ob ≠ roundCompress.len.block ∧
+      (roundDecoder r).lb ≠ roundCompress.buf.out.block ∧
+      (roundDecoder r).lb ≠ roundCompress.len.block := by
+  intro r v _ _
+  have target := round_inputs.2 r
+  refine ⟨rfl, rfl, rfl, rfl, target, rfl, ?_, ?_, ?_, ?_⟩
+  all_goals simp only [roundDecoder, roundCompress, sampleCompress, sampleDecompress,
+    ne_eq] <;> omega
+
+/-- A concrete reuse allocator and five caller objects satisfy the full
+sequential-call interface at a common link depth. -/
+theorem round_premises :
+    let ext := Bzip2.Bridge.Stdio.Model.stdVar
+    let m := initial ext roundCaller
+    roundBase.glob = globalAddr Globals.all ext ∧
+    roundBase.addrBase < 2 ^ 60 ∧
+    roundBase.stackPlace = guardedReuse roundBase.addrBase ∧
+    (∀ f args, f = "malloc" ∨ f = "free" →
+      roundBase.call f args = Libc.extAt (Placement.reuse roundBase.addrBase)
+        Bzip2.Bridge.Stdio.Model.call f args roundBase.addrBase) ∧
+    Fn.BZ2_decompress.Fprintf roundBase ∧
+    Bzip2.Bridge.Linked.BZ2_bzBuffToBuffCompress.bound ≤ sampleN ∧
+    Bzip2.Bridge.Linked.BZ2_bzBuffToBuffDecompress.bound ≤ sampleN ∧
+    StackRoom (Library.link roundBase sampleN) m 5408 ∧
+    CompressorInputs m roundCompress ∧
+    (∀ b o, m[b]? = some o → roundBase.addr m b + o.bytes.size < 2 ^ 60) ∧
+    (∀ r v, Fn.BZ2_bzBuffToBuffCompress.Post m roundCompress r v →
+      Fn.BZ2_bzBuffToBuffCompress.result r.status = 0 →
+      (roundDecoder r).input = r.produced ∧
+      (roundDecoder r).source = roundCompress.buf.out.ptr ∧
+      (roundDecoder r).ib = roundCompress.buf.out.block ∧
+      (roundDecoder r).io = roundCompress.buf.out.offset ∧
+      DecoderTargets m (roundDecoder r) ∧
+      (roundDecoder r).dest = .mem (roundDecoder r).ob (roundDecoder r).oo ∧
+      (roundDecoder r).ob ≠ roundCompress.buf.out.block ∧
+      (roundDecoder r).ob ≠ roundCompress.len.block ∧
+      (roundDecoder r).lb ≠ roundCompress.buf.out.block ∧
+      (roundDecoder r).lb ≠ roundCompress.len.block) := by
+  obtain ⟨hg, hb, hs, hc, hp⟩ := round_base_facts
+  have stack : StackRoom (Library.link roundBase sampleN)
+      (initial Bzip2.Bridge.Stdio.Model.stdVar roundCaller) 5408 := by
+    simp only [StackRoom, Bzip2.Bridge.Linked.link_stack]
+    decide +kernel
+  exact ⟨hg, hb, hs, hc, hp, Nat.le_max_left _ _, Nat.le_max_right _ _,
+    stack, round_inputs.1, round_room, round_handoff⟩
+
+-- The Oracle's run on these empty input bytes finishes with BZ_STREAM_END,
+-- so the linked compressor's reported result is BZ_OK under `round_premises`.
+#guard ((Bzip2.Oracle.Stream.Compress.run 1 0 ByteArray.empty
+  [(.finish, 0, 100)])[1]!).status.name == "BZ_STREAM_END"
 
 
 end Bzip2.Bridge.Closed

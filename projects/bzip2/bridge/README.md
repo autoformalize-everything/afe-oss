@@ -499,14 +499,21 @@ if compression and then decompression return `BZ_OK`, the third buffer holds the
 input. Its third buffer and length word are checked in the initial memory and must occupy
 objects separate from compression's output and length word. The compressed source bytes
 follow from the compressor postcondition, and format validity ensures that the stream is
-nonempty. The address bound on newly allocated objects is still assumed after compression;
-deriving it from the initial caller layout remains open.
+nonempty. For the sequential call, heap allocation uses `Placement.reuse`. Its next
+address depends only on live objects, and the compressor leaves every new object dead;
+the caller's initial address bound therefore suffices after compression. The guarded
+stack placement uses reuse wherever the address fits in 64 bits. Plain reuse alone
+does not satisfy the compressor's unconditional MTF address bound when memory reaches
+the top of the address space.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
+`round_premises` checks a separate concrete layout and a reuse allocator against every
+premise of the sequential theorem; its empty input reaches `BZ_STREAM_END` in the Oracle
+with 100 bytes of compression output space.
 `compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,
 the one-stream decoder reads its output back to the input bytes; the compressed bytes and
-their length are present in the caller's memory. The sequential library call theorem still
-needs an address bound on the compressor's new allocations.
+their length are present in the caller's memory. The sequential library call theorem also
+requires a third output buffer and length word that compression leaves untouched.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

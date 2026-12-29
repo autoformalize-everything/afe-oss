@@ -116,6 +116,58 @@ theorem Below.push {E : Env} {B B' a : Nat} {m : Mem} {obj : Obj} (h : Below E B
       top_push obj b (Nat.le_of_lt lt)]
     exact le_trans old le
 
+/-- Only live objects restrict a placement that reuses freed addresses. -/
+def LiveBelow (E : Env) (B : Nat) (m : Mem) : Prop :=
+  ∀ b o, m[b]? = some o → o.live = true → Mem.past (E.addr m b) o.bytes.size ≤ B
+
+theorem reuse_le_live {E : Env} {B n : Nat} {m : Mem}
+    (first : Mem.first E.addrBase ≤ B) (below : LiveBelow E B m) :
+    Placement.reuse E.addrBase m n ≤ B := by
+  rw [Placement.reuse_eq]
+  refine list_foldl_inv _ (fun t => t ≤ B) _ _ first fun t b _ ht => ?_
+  unfold reuseStep
+  cases hb : m[b]? with
+  | none => exact ht
+  | some o =>
+    by_cases hl : o.live = true
+    · simp only [hl, ite_true]
+      exact max_le ht (below b o hb hl)
+    · simpa [hl] using ht
+
+theorem LiveBelow.frame {E : Env} {B : Nat} {W : Nat → Nat → Prop} {m m' : Mem}
+    (h : LiveBelow E B m) (F : Frame W m m') : LiveBelow E B m' := by
+  intro b o' hb hl
+  have lt : b < m.size := F.size ▸ Mem.mem_lt_size hb
+  obtain ⟨y, hy, live, _, _, size, addr, _⟩ :=
+    F.obj b m[b] (Array.getElem?_eq_getElem lt)
+  rw [hb, Option.some.injEq] at hy
+  subst hy
+  have old := h b _ (Array.getElem?_eq_getElem lt) (live.symm.trans hl)
+  simp only [Env.addr, Mem.addrOf, Array.getElem?_eq_getElem lt] at old
+  simp only [Env.addr, Mem.addrOf, hb, top_frame F b]
+  rw [size, addr]
+  exact old
+
+theorem LiveBelow.push {E : Env} {B B' a : Nat} {m : Mem} {obj : Obj}
+    (h : LiveBelow E B m) (addr : obj.addr = some a) (le : B ≤ B')
+    (end_ : Mem.past a obj.bytes.size ≤ B') : LiveBelow E B' (m.push obj) := by
+  intro b o hb live
+  rw [Array.getElem?_push] at hb
+  split at hb
+  · rename_i e
+    cases hb
+    simp only [Env.addr, Mem.addrOf, Array.getElem?_push, ite_eq_left e, addr,
+      Option.getD_some]
+    exact end_
+  · rename_i e
+    have lt : b < m.size := Mem.mem_lt_size hb
+    have old := h b o hb live
+    simp only [Env.addr, Mem.addrOf, hb] at old
+    simp only [Env.addr, Mem.addrOf, Array.getElem?_push, ite_eq_right e, hb,
+      top_push obj b (Nat.le_of_lt lt)]
+    exact le_trans old le
+
+
 /-- The bridge's `malloc` returns a new block only at the address that its placement gives. -/
 theorem malloc_address64 {E : Env} {place : Placement} {other : String → List Val → M Val}
     (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
@@ -209,6 +261,60 @@ theorem Later.objects_below_from {E : Env} {place : Placement}
     rw [malloc_address hE hn run]
     exact place_le hplace (first _) below
 
+/-- With reuse, dead objects need no address bound: only live objects influence
+the next heap or stack placement. -/
+theorem Later.live_objects_below_from {E : Env} {other : String → List Val → M Val}
+    (B : Nat)
+    (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
+      Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hstack : E.stackPlace = Placement.reuse E.addrBase) (hbase : E.addrBase < B)
+    {m0 m : Mem}
+    (hroom : ∀ b o, m0[b]? = some o → o.live = true →
+      E.addr m0 b + o.bytes.size < B)
+    (h : Later E m0 m) :
+    m0.size ≤ m.size ∧ LiveBelow E (boundFrom B (m.size - m0.size)) m := by
+  have first : ∀ k, Mem.first E.addrBase ≤ boundFrom B k := fun k => by
+    unfold boundFrom Mem.first
+    omega
+  have grow : ∀ (m : Mem) (n a : Nat) (obj : Obj), m0.size ≤ m.size →
+      obj.bytes.size = n → n ≤ maxBlock → obj.addr = some a →
+      a ≤ boundFrom B (m.size - m0.size) →
+      LiveBelow E (boundFrom B (m.size - m0.size)) m →
+      m0.size ≤ (m.push obj).size ∧
+        LiveBelow E (boundFrom B ((m.push obj).size - m0.size)) (m.push obj) := by
+    intro m n a obj size hsize hn haddr ha below
+    have next : boundFrom B ((m.push obj).size - m0.size) =
+        boundFrom B (m.size - m0.size) + (maxBlock + 16) := by
+      unfold boundFrom
+      rw [Array.size_push, show m.size + 1 - m0.size = m.size - m0.size + 1 by omega,
+        Nat.add_mul]
+      omega
+    refine ⟨by rw [Array.size_push]; omega, ?_⟩
+    rw [next]
+    refine below.push haddr (Nat.le_add_right ..) ?_
+    have := Mem.past_le a obj.bytes.size
+    omega
+  induction h with
+  | refl =>
+    refine ⟨le_refl _, fun b o hb hl => ?_⟩
+    have := hroom b o hb hl
+    have := Mem.past_le (E.addr m0 b) o.bytes.size
+    unfold boundFrom
+    omega
+  | frame _ F ih =>
+    obtain ⟨size, below⟩ := ih
+    rw [F.size]
+    exact ⟨size, below.frame F⟩
+  | @stack m n _ _ hn ih =>
+    obtain ⟨size, below⟩ := ih
+    exact grow m n _ _ size (by simp [stackObj]) hn rfl
+      (by rw [hstack]; exact reuse_le_live (first _) below) below
+  | @heap m n a _ _ hn run ih =>
+    obtain ⟨size, below⟩ := ih
+    refine grow m n a _ size (by simp [block]) hn rfl ?_ below
+    rw [malloc_address hE hn run]
+    exact reuse_le_live (first _) below
+
 /-- The original decompressor bound, as a specialization of the general bound. -/
 theorem Later.objects_below {E : Env} {place : Placement} {other : String → List Val → M Val}
     (hplace : place = Placement.fresh E.addrBase ∨ place = Placement.reuse E.addrBase)
@@ -247,6 +353,41 @@ theorem heap_default {E : Env} {place : Placement} {other : String → List Val 
   rcases hplace with rfl | rfl
   · exact Placement.fresh_ok E mc n room
   · exact Placement.reuse_ok E mc n room
+
+/-- Reuse only consults live objects, so dead objects from an earlier call may
+have arbitrary addresses. -/
+theorem heap_reuse_live {E : Env} {other : String → List Val → M Val}
+    (hE : ∀ f args, f = "malloc" ∨ f = "free" → E.call f args =
+      Libc.extAt (Placement.reuse E.addrBase) other f args E.addrBase)
+    (hstack : E.stackPlace = Placement.reuse E.addrBase)
+    (hbase : E.addrBase < 2 ^ 61) {m : Mem}
+    (hroom : ∀ b o, m[b]? = some o → o.live = true →
+      E.addr m b + o.bytes.size < 2 ^ 61) : Heap E m := by
+  refine heap_extAt hE fun mc n later hn => ?_
+  have few := later.few
+  obtain ⟨_, below⟩ :=
+    later.live_objects_below_from (2 ^ 61) hE hstack hbase hroom
+  have first : Mem.first E.addrBase ≤ boundFrom (2 ^ 61) (mc.size - m.size) := by
+    unfold Mem.first boundFrom
+    omega
+  have pa := reuse_le_live (n := n) first below
+  have pa' : Placement.reuse E.addrBase mc n < 2 ^ 62 + 16 := by
+    unfold boundFrom maxBlock at pa
+    omega
+  rw [Placement.valid_iff]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have := Placement.reuse_ge_first E.addrBase mc n
+    have := Mem.first_ge E.addrBase
+    omega
+  · exact Nat.mod_eq_zero_of_dvd (Placement.reuse_dvd E.addrBase mc n)
+  · unfold maxBlock at hn
+    omega
+  · intro b obj hobj hl
+    right
+    have h1 := Mem.past_gt (E.addr mc b) obj.bytes.size
+    have h2 := Placement.reuse_above_live (base := E.addrBase) n hobj hl
+    simp only [Env.addr] at h1 ⊢
+    omega
 
 /-- **`BZ2_bzBuffToBuffDecompress` with the bridge's `malloc` and `free`**:
 `BZ2_bzBuffToBuffDecompress_refines` with nothing assumed of the allocator but which it is. -/

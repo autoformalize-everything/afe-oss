@@ -9,7 +9,7 @@
 # checker on hypotheses and calls in theorem statements and on the `StackRoom` hypotheses of
 # statements. It checks the exact callee lists and budgets, then proves that the linked
 # library supplies the budgets of sendMTFValues. It also audits the axioms of the linked
-# specifications. From projects/bzip2, in the image.
+# specifications and the closed library theorems. From projects/bzip2, in the image.
 set -eu
 cd "$(dirname "$0")/../.."
 out=bridge/build/check-quirks
@@ -27,4 +27,10 @@ if ! sh bridge/tests/linked-specs.sh > "$out/spec-axioms.log" 2>&1; then
 fi
 cat "$out/spec-axioms.log"
 echo "run-checks: linked specification axioms ok"
+lake build +Bzip2.Bridge.Closed > "$out/closed-build.log" 2>&1 \
+  || { tail -60 "$out/closed-build.log"; echo "run-checks: FAILED"; exit 1; }
+lake env lean bridge/tests/Closed.lean > "$out/closed-axioms.log" 2>&1 \
+  || { cat "$out/closed-axioms.log"; echo "run-checks: FAILED"; exit 1; }
+cat "$out/closed-axioms.log"
+echo "run-checks: closed theorem axioms ok"
 echo "run-checks: ok ($(grep -c ' as it should$' "$out/run.log") cases)"

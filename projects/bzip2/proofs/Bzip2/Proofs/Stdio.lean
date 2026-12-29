@@ -1,3 +1,4 @@
+import Bzip2.Proofs.Stdio.OneCall
 import Bzip2.Proofs.Stdio.Progress
 import Bzip2.Proofs.Stdio.Read
 import Bzip2.Proofs.Stdio.Write

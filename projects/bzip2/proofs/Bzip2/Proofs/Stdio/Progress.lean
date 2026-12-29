@@ -9,13 +9,13 @@ import Bzip2.Proofs.Stdio.Read
 `BZ_STREAM_END`. Here: while the whole input holds a stream, it answers one of the two, and
 `BZ_OK` only with all the bytes asked for (`bzlib.c:1214-1215`).
 
-`Live` is the invariant: a decompressor with all the input ends the stream from here. A call of
-the decompressor keeps it (`loop_live`, `step_live`), never reports an error, and ends with
-`BZ_OK` only when it has filled its room, or used all its input and there is more of it. That is
-the converse, for the calls, of `Bzip2.Proofs.StreamInvariance.Chunks.Call.call_sim`, and it is
-what keeps the loop of `BZ2_bzRead` from stopping at the end of the file (`readLoop_live`,
-`read_live`). A stream that `Bzip2.Oracle.decompressStream` reads is `Live` at the start
-(`live_start`).
+`Live` means that a decompressor with all the input ends the stream from here. A call of
+the decompressor keeps this invariant (`loop_live`, `stepAt_live`), never reports an error,
+and ends with `BZ_OK` only when it has filled its room with more to write, or used all its
+input with more input to offer. This converse of
+`Bzip2.Proofs.StreamInvariance.Chunks.Call.call_sim` keeps the loop of `BZ2_bzRead` from
+stopping short at the end of the file (`readLoop_live`, `read_live`). A stream that
+`Bzip2.Oracle.decompressStream` reads is `Live` at the start (`live_start`).
 -/
 
 namespace Bzip2.Proofs.Stdio.Progress
@@ -77,8 +77,8 @@ theorem fut_parse {wp : Machine.State} {out : Output.State} {cc : UInt32} {P : B
 
 /-- A pass of the output stage in any room, in either mode, on a block that the decompressor with
 all the input ends the stream from: the block is not corrupt. If the pass writes it out, its CRC
-is right and the decompressor goes on to the next block. If not, it has filled its room, and the
-decompressor ends the stream from the state the pass left. -/
+is right and the decompressor goes on to the next block. Otherwise the pass has filled its room
+with bytes still to write, and the decompressor ends the stream from the state the pass left. -/
 theorem fut_out {mw : Machine.State} {o : Output.State} {cc : UInt32} {P : ByteArray} {pe : Nat}
     (h : Fut ⟨.output, mw, o, cc⟩ P pe) (sc : Bool) (avail : Nat) :
     let r := Output.run sc o avail
@@ -89,7 +89,7 @@ theorem fut_out {mw : Machine.State} {o : Output.State} {cc : UInt32} {P : ByteA
             Fut ⟨.parsing, { mw with pc := .blkhdr1 }, r.state,
               Crc.combine cc (Crc.finalise r.state.crc)⟩ P' pe) ∧
       (r.state.finished = false →
-        r.bytes.size = avail ∧
+        r.bytes.size = avail ∧ avail < P.size ∧
           ∃ P', P = r.bytes ++ P' ∧ Fut ⟨.output, mw, r.state, cc⟩ P' pe) := by
   intro r
   obtain ⟨fuel, room, s', h, hp⟩ := h
@@ -142,7 +142,9 @@ theorem fut_out {mw : Machine.State} {o : Output.State} {cc : UInt32} {P : ByteA
     have hlt : avail < (Output.rem o).1.length := by
       rw [ne_eq, List.drop_eq_nil_iff] at hne
       omega
-    refine ⟨by omega, ?_⟩
+    refine ⟨by omega, ?_, ?_⟩
+    · rw [hP, ByteArray.size_append, hsize, w1]
+      exact Nat.lt_add_right _ hlt
     -- the rest of the block, in the room that leaves what the whole block left
     have hflag₂ : (Output.rem r.state).2 = false := by rw [r2]; exact hflag
     have hc₂ := Output.corrupt_false_of_flag mw.small r.state
@@ -195,7 +197,8 @@ bytes `P` at byte `pe`, in a call with the input up to byte `e` and `avail` byte
 def Keeps (input : ByteArray) (e avail : Nat) (P : ByteArray) (pe : Nat) (st : Status)
     (c' : Decompress.State) (X : ByteArray) : Prop :=
   (st = .streamEnd ∧ P = X ∧ c'.parser.pos = pe) ∨
-    (st = .ok ∧ X.size ≤ avail ∧ (X.size = avail ∨ c'.parser.pos = e ∧ e < input.size) ∧
+    (st = .ok ∧ X.size ≤ avail ∧
+      (X.size = avail ∧ avail < P.size ∨ c'.parser.pos = e ∧ e < input.size) ∧
       ∃ P', P = X ++ P' ∧ Live input c'.parser.pos c' P' pe)
 
 /-- The loop of a call keeps `Live` and reports no error (`bzlib.c:808-858`). -/
@@ -332,32 +335,33 @@ theorem loop_live (input : ByteArray) (e : Nat) (he : e ≤ input.size) (F : Nat
         · exact Or.inl ⟨hs, by rw [hP, hPY], hpp⟩
         · refine Or.inr ⟨hs, by rw [ByteArray.size_append]; omega, ?_, P'',
             by rw [hP, hPY, ByteArray.append_assoc], hl⟩
-          rcases hfull with h | h
+          rcases hfull with ⟨h, hlt⟩ | h
           · left
-            rw [ByteArray.size_append]
+            rw [hP, ByteArray.size_append, ByteArray.size_append]
             omega
           · exact Or.inr h
       · have hf' : (Output.run parser.small out avail).state.finished = false := by simpa using hf
-        obtain ⟨hfull, P', hP, hfut'⟩ := hpart hf'
+        obtain ⟨hfull, hlt, P', hP, hfut'⟩ := hpart hf'
         rw [loop_out_partial hc hf', ByteArray.empty_append] at hloop
         simp only [Prod.mk.injEq] at hloop
         obtain ⟨rfl, rfl, rfl⟩ := hloop
-        refine Or.inr ⟨rfl, hfull.le, Or.inl hfull, P', hP, ?_⟩
+        refine Or.inr ⟨rfl, hfull.le, Or.inl ⟨hfull, hlt⟩, P', hP, ?_⟩
         refine ⟨⟨.output, wp, (Output.run parser.small out avail).state, cc⟩,
           Or.inr ⟨rfl, rfl, ?_, rfl, rfl⟩, hfut', hwb, fun _ => hb⟩
         subst hpos
         exact hpi
 
-/-- A `BZ2_bzDecompress` call keeps `Live` and reports no error: it ends the stream with the
-rest of it, or answers `BZ_OK` having filled its room, or having used all its input and there
-being more. -/
+/-- A `BZ2_bzDecompress` call on a live stream ends it with the remaining bytes or answers
+`BZ_OK` and keeps `Live`. In the latter case it has filled its room with more to write or
+consumed all the offered input with more input to offer. -/
 theorem stepAt_live {input : ByteArray} {pos n availOut : Nat} {a : Alloc}
     {c : Decompress.State} {P : ByteArray} {pe : Nat} (hl : Live input pos c P pe)
     (hn : pos + n ≤ input.size) (ha : a.failIn = none) {st : Step}
     {c' : Decompress.State} {a' : Alloc} (h : stepAt c input pos n availOut a = (st, c', a')) :
-    st.status = .streamEnd ∨
+    (st.status = .streamEnd ∧ st.produced = P) ∨
       (st.status = .ok ∧ st.produced.size ≤ availOut ∧
-        (st.produced.size = availOut ∨ st.consumed = n ∧ pos + n < input.size) ∧
+        (st.produced.size = availOut ∧ availOut < P.size ∨
+          st.consumed = n ∧ pos + n < input.size) ∧
         ∃ P', P = st.produced ++ P' ∧ Live input (pos + st.consumed) c' P' pe) := by
   obtain ⟨w, hrel, hfut, hwb, hcb⟩ := hl
   have hstage : c.stage = .parsing ∨ c.stage = .output := by
@@ -389,8 +393,8 @@ theorem stepAt_live {input : ByteArray} {pos n availOut : Nat} {a : Alloc}
   have := loop_live input (pos + n) hn (2 * (pos + n - pos) + 4) _ pos availOut P pe
     ⟨w, hrel', hfut, hwb, hcb⟩ rfl rfl rfl (by omega) (by simpa using ha)
     (Or.inl (by omega)) _ _ _ hlp
-  rcases this with ⟨hs, -, -⟩ | ⟨hs, hle, hfull, P', hP, hl'⟩
-  · exact Or.inl hs
+  rcases this with ⟨hs, hP, -⟩ | ⟨hs, hle, hfull, P', hP, hl'⟩
+  · exact Or.inl ⟨hs, hP.symm⟩
   · refine Or.inr ⟨hs, hle, ?_, P', hP, ?_⟩
     · rcases hfull with h | ⟨h, hlt⟩
       · exact Or.inl h
@@ -424,7 +428,9 @@ theorem step_live {input buf : ByteArray} {pos availOut : Nat} {a : Alloc}
   have hstep : stepAt c input pos buf.size availOut a = (st, c', a') := by
     rw [← Window.step_extract c input pos buf.size availOut a (by omega), hext]
     exact h
-  exact stepAt_live hl (by omega) ha hstep
+  rcases stepAt_live hl (by omega) ha hstep with ⟨hs, -⟩ | ⟨hs, hle, hfull, hrest⟩
+  · exact Or.inl hs
+  · exact Or.inr ⟨hs, hle, hfull.imp_left And.left, hrest⟩
 
 /-! ### `BZ2_bzRead` -/
 

@@ -480,27 +480,42 @@ the specification at the call boundary.
 
 ## Linking proofs
 
-`Bzip2/Bridge/Linked/` proves `linked_spec` for `BZ2_bzlibVersion`, `BZ2_bz__AssertH__fail`,
-`BZ2_hbAssignCodes`, `BZ2_hbCreateDecodeTables`, `BZ2_hbMakeCodeLengths`, `BZ2_indexIntoF`,
-`add_pair_to_block`, `bsW`, `mainGtU`, `makeMaps_d`, `myfeof`, `unRLE_obuf_to_output_FAST`,
-`BZ2_bsInitWrite`, `bsFinishWrite`, `bz_config_ok`, `init_RL`, `isempty_RL`,
-`prepare_new_block`, `copy_output_until_stop`, `makeMaps_e`, `mmed3`, `fallbackSimpleSort`,
-`default_bzalloc`, `default_bzfree`, `BZ2_bzflush`, `BZ2_bzerror` and
-`BZ2_bzReadGetUnused`.
-Each theorem gives a bound from which the call in `Library.link base n` meets its existing
-specification in that environment. At depth `fuel + 1` the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
-The bound therefore covers the entry and every callee specification it uses, plus one for
-dispatch. The assertion handler uses the linked version-query theorem and takes its `fprintf`
-and `exit` hypotheses on `base`. The `myfeof` specification's `fgetc` and `ungetc` calls
-also go to `base` at both depths.
+`Bzip2/Bridge/Linked/` proves `linked_spec` for all 64 lifted libbz2 functions, including
+`BZ2_bzBuffToBuffCompress` and `BZ2_bzBuffToBuffDecompress`. From each theorem's stated
+depth onward, calling that function through `Library.link base n` meets its existing `Spec`.
+At depth `fuel + 1`, the dispatcher runs the entry with fuel `fuel` in `Library.link base fuel`.
+The bound covers the entry, its linked callees and one dispatch step. The buffer functions'
+proofs use the linked stream functions and the default free callback. Their allocator
+contracts rely on the base environment's `malloc` and `free`; the decompressor's parser
+also relies on its `fprintf` clause, and the compressor requires an address-fitting stack
+placement for its MTF array.
 
-`BZ2_bzCompressEnd` is outside this transport argument. Its `FreeSpec.callback`
-(`fn/BZ2_bzCompressEnd/Spec.lean`) reads a function name from the stream and uses `callExt`
-with that name. `callInd` uses the same name-based dispatch, which also contains
-`default_bzfree`, the callback installed by compressor initialization
-(`fn/BZ2_bzCompressInit/Lifted.lean`). A base hypothesis about external callbacks covers
-targets outside the dispatcher. Transporting the existing teardown spec also needs to
-account for internal targets across depths.
+These are call-boundary specifications, with the argument and memory preconditions in
+`fn/<function>/Spec.lean`. `Bzip2/Bridge/Closed.lean` proves `compress_closed` and
+`decompress_closed` from the initial globals and the bridge's default allocator. On
+`BZ_OK`, compression produces a valid bzip2 stream and decompression identifies the
+output with the decoded format stream. `roundtrip_closed` composes the two linked calls:
+if compression and then decompression return `BZ_OK`, the third buffer holds the original
+input. Its third buffer and length word are checked in the initial memory and must occupy
+objects separate from compression's output and length word. The compressed source bytes
+follow from the compressor postcondition, and format validity ensures that the stream is
+nonempty. For the sequential call, heap allocation uses `Placement.reuse`. Its next
+address depends only on live objects, and the compressor leaves every new object dead;
+the caller's initial address bound therefore suffices after compression. The guarded
+stack placement uses reuse wherever the address fits in 64 bits. Plain reuse alone
+does not satisfy the compressor's unconditional MTF address bound when memory reaches
+the top of the address space.
+`sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
+empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
+`round_premises` checks a separate concrete layout and a reuse allocator against every
+premise of the sequential theorem; its empty input reaches `BZ_STREAM_END` in the Oracle
+with 100 bytes of compression output space.
+`compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,
+the one-stream decoder reads its output back to the input bytes; the compressed bytes and
+their length are present in the caller's memory. The sequential library call theorem also
+requires a third output buffer and length word that compression leaves untouched.
+Showing that the second call returns `BZ_OK` whenever its output buffer has enough room
+remains a followup; the Oracle does not yet prove that property.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

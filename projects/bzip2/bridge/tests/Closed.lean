@@ -12,6 +12,7 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.initial_decoder_tables,
     `Bzip2.Bridge.Closed.decoder_api,
     `Bzip2.Bridge.Closed.decompress_closed,
+    `Bzip2.Bridge.Closed.decompress_closed_ok,
     `Bzip2.Bridge.Closed.decompress_closed_from,
     `Bzip2.Bridge.Closed.decompress_closed_from_reuse_live,
     `Bzip2.Bridge.Closed.guarded_decoder_heap,
@@ -23,6 +24,7 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.compress_closed_reuse,
     `Bzip2.Bridge.Closed.compress_roundtrip_stream,
     `Bzip2.Bridge.Closed.roundtrip_closed,
+    `Bzip2.Bridge.Closed.roundtrip_closed_ok,
     `Bzip2.Bridge.Closed.compress_post_untouched,
     `Bzip2.Bridge.Closed.compress_post_untouched_at,
     `Bzip2.Bridge.Closed.compress_post_untouched_reg,
@@ -45,7 +47,8 @@ open Lean Elab Command in
     `Bzip2.Bridge.Closed.sample_room,
     `Bzip2.Bridge.Closed.sample_closed_premises,
     `Bzip2.Bridge.Closed.round_handoff,
-    `Bzip2.Bridge.Closed.round_premises
+    `Bzip2.Bridge.Closed.round_premises,
+    `Bzip2.Bridge.Closed.round_ok_premises
   ]
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
   for thm in theorems do

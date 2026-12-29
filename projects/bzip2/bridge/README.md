@@ -494,9 +494,11 @@ These are call-boundary specifications, with the argument and memory preconditio
 `fn/<function>/Spec.lean`. `Bzip2/Bridge/Closed.lean` proves `compress_closed` and
 `decompress_closed` from the initial globals and the bridge's default allocator. On
 `BZ_OK`, compression produces a valid bzip2 stream and decompression identifies the
-output with the decoded format stream. `roundtrip_closed` composes the two linked calls:
-if compression and then decompression return `BZ_OK`, the third buffer holds the original
-input. Its third buffer and length word are checked in the initial memory and must occupy
+output with the decoded format stream. `decompress_closed_ok` proves that any valid first
+stream returns `BZ_OK` when its decoded output fits the destination, including at equal size.
+`roundtrip_closed_ok` composes the two linked calls: if compression returns `BZ_OK` and the
+third buffer holds the input, decompression returns `BZ_OK` and the third buffer holds the
+original input. Its third buffer and length word are checked in the initial memory and must occupy
 objects separate from compression's output and length word. The compressed source bytes
 follow from the compressor postcondition, and format validity ensures that the stream is
 nonempty. For the sequential call, heap allocation uses `Placement.reuse`. Its next
@@ -507,15 +509,33 @@ does not satisfy the compressor's unconditional MTF address bound when memory re
 the top of the address space.
 `sample_closed_premises` checks that one concrete stdio environment, memory, and pair of
 empty-buffer calls satisfy every premise of both closed theorems at a common link depth.
-`round_premises` checks a separate concrete layout and a reuse allocator against every
-premise of the sequential theorem; its empty input reaches `BZ_STREAM_END` in the Oracle
+`round_ok_premises` checks a separate concrete layout and a reuse allocator against every
+premise of the sequential theorem, including the third buffer's room; its empty input reaches `BZ_STREAM_END` in the Oracle
 with 100 bytes of compression output space.
 `compress_roundtrip_stream` also proves that, when the linked compressor returns `BZ_OK`,
 the one-stream decoder reads its output back to the input bytes; the compressed bytes and
 their length are present in the caller's memory. The sequential library call theorem also
 requires a third output buffer and length word that compression leaves untouched.
-Showing that the second call returns `BZ_OK` whenever its output buffer has enough room
-remains a followup; the Oracle does not yet prove that property.
+Showing that the first call returns `BZ_OK` from a destination size alone remains a followup:
+the compressor needs a bound on the size of its compressed stream.
+
+## What a caller must do
+
+Use valid, live buffers for every byte the call reads or writes. Keep input and output byte
+regions disjoint, including the output length word. Keep a stream and its state in place and
+unchanged between calls, and use allocation and free callbacks that honor their contracts.
+Pass an open `FILE *` in the direction required by the read or write operation. Pass a
+non-null handle to `BZ2_bzread` and `BZ2_bzerror`.
+
+After `BZ_DATA_ERROR`, `BZ_DATA_ERROR_MAGIC`, or `BZ_MEM_ERROR`, close the affected stream;
+do not make another decompress or read call on it. See the
+[call-after-error note](../docs/upstream-bugs/stream-vm-call-after-error.md).
+
+These proofs cover corrupt input, out-of-range parameters, and calls in the wrong order
+through their specified error codes. They do not cover verbosity 2 through 4 where a
+function's record requires less than 2, more than about 21 GB of input to one
+decompression, or a failing `malloc` in either buffer function. They also do not model
+threads or files modified concurrently by another actor.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.

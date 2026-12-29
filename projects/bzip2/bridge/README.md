@@ -514,6 +514,8 @@ with 100 bytes of compression output space.
 the one-stream decoder reads its output back to the input bytes; the compressed bytes and
 their length are present in the caller's memory. The sequential library call theorem also
 requires a third output buffer and length word that compression leaves untouched.
+Showing that the second call returns `BZ_OK` whenever its output buffer has enough room
+remains a followup; the Oracle does not yet prove that property.
 
 `tests/linked-specs.sh` discovers and builds the linked modules. Each `<f>.lean` except
 `Basic.lean` must itself declare the theorem `Bzip2.Bridge.Linked.<f>.linked_spec`.
